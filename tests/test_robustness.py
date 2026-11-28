@@ -1263,3 +1263,15 @@ def test_a_note_referenced_from_many_sections_is_judged_in_linear_time(assert_li
             classifier.classify_under(atom, chains_at(headings, notes, atom.start), scan)
 
     assert_linear(one_note, judge, 50, "judging a note referenced from many sections")
+
+
+@pytest.mark.parametrize("mark", ['"', "'"])
+def test_a_link_s_definition_is_read_in_linear_time(assert_linear, mark: str) -> None:
+    """A definition's target is read piece by piece up to its title (Basile, 2026-11-28,
+    "Hide them"), and a title in quotation marks that does not close was looked for at
+    every piece to the line's end: `[q]: x` and pieces that each open one, `"a "a "a`, read
+    the line once for each piece, a square of its length."""
+    from manuscript_guard.text.inline import definition_spans
+
+    assert_linear(lambda count: "[q]: x" + f" {mark}a" * count + "\n", definition_spans,
+                  50, f"a definition's target of pieces opening with {mark}")

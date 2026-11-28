@@ -275,14 +275,26 @@ def _titled(rest: str) -> bool | None:
     """Read `rest`, what follows a definition's label on its line, or its next line where
     nothing does, as pandoc's `referenceKey` reads a target: an address in angle brackets
     or pieces up to a title, then a title and attributes, each there or not. Whether a title
-    was read; None where something follows them, and pandoc prints the line as text."""
+    was read; None where something follows them, and pandoc prints the line as text.
+
+    A title in quotation marks that does not close is read to the line's end, so one that
+    failed is not looked for again: a later piece's mark stands after a space, where the
+    reading that failed passed it as a mark inside the title, and no closing mark after it
+    is to be found either. A mark before a space fails at once and proves nothing. The
+    other titles and `_TARGET_ENDS` stop at the next opening bracket or brace."""
     at = len(rest) - len(rest.lstrip(" \t"))
     close = rest.find(">", at) if rest.startswith("<", at) else -1
     if close != -1:
         at = close + 1
     else:
+        unclosed: set[str] = set()
         while (piece := _TARGET_PIECE.match(rest, at)) is not None:
-            if _TITLE.match(rest, piece.start(1)) or _TARGET_ENDS.match(rest, piece.start(1)):
+            start = piece.start(1)
+            mark = rest[start]
+            title = None if mark in unclosed else _TITLE.match(rest, start)
+            if title is None and mark in "\"'" and not rest[start + 1 : start + 2].isspace():
+                unclosed.add(mark)
+            if title is not None or _TARGET_ENDS.match(rest, start):
                 break
             at = piece.end()
     title = _TITLE.match(rest, at)

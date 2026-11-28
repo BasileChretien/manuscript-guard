@@ -1644,6 +1644,24 @@ def test_an_escaped_bracket_is_no_reference_s() -> None:
         ("QLS", "quiet \\[a\\]\\[ref\\] lake survey")]
 
 
+def test_the_link_reader_misses_a_link_after_a_note_s_marker_and_an_escaped_bracket() -> None:
+    """Two shapes the link reader reads otherwise than pandoc 3.9 (DESIGN.md, Known gaps). A
+    link right after a footnote's marker is not found, so its text defines by its brackets,
+    which pandoc does not print. After an escaped bracket, `\\[small deep][ref]`, pandoc
+    prints "[small deep]" and a link "ref", and the link reader reads `[small deep]` as the
+    text of a reference by the label ref."""
+    text = ("The reporting odds ratio [^1][ROR](https://x.org) was read.\n\n"
+            "[^1]: A note.")
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("ROR", "reporting odds ratio")]
+    text = ("The quiet \\[small deep][ref] lake survey (QLS) was read.\n\n"
+            "[ref]: https://q.example")
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("QLS", "quiet \\ small deep lake survey")]
+
+
 def test_a_link_in_a_heading_defines_nothing() -> None:
     """A heading under a named section defines (decision 29), but not by a link's text in it
     (Basile, 2026-11-28, "A link defines nothing"; round 1 of the review)."""

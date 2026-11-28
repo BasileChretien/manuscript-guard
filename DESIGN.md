@@ -26251,6 +26251,13 @@ Open, recorded as each change landed:
     its own, is left as typed where it follows the `]` that closes the text's bracket, so
     the long form holding it is none too (round 2 of the review).
     Pinned by `tests/test_language.py::test_a_long_form_holding_a_link_s_markup_is_none`.
+  - The link reader reads two more shapes otherwise than pandoc 3.9. A link right after a
+    footnote's marker, "reporting odds ratio [^1][ROR](https://...)", is not found, so ROR
+    is defined by its brackets, which pandoc does not print. A reference after an escaped
+    bracket, "quiet \[small deep][ref] lake survey (QLS)" over `[ref]: https://...`, which
+    pandoc prints as "[small deep]" and a link "ref", is read as a link whose text is "small
+    deep", and QLS is defined as "quiet \ small deep lake survey".
+    Pinned by `tests/test_language.py::test_the_link_reader_misses_a_link_after_a_note_s_marker_and_an_escaped_bracket`.
   - A link's definition, `[ROR]: https://...`, which pandoc does not print, is read as
     text: its label is a use of a short form, so a definition the text does not use again
     is not reported as unused.

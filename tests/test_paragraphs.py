@@ -76,10 +76,13 @@ def layout_of(lines: list[str], *, poppler: bool = True) -> str:
 
 def raw_of(lines: list[str], *, joined: bool = False) -> str:
     """A page read without `-layout`: poppler's line by line, or Xpdf's with a paragraph's
-    lines run together, the two lines of the running head among them."""
-    if not joined:
-        return "\n".join(lines) + "\n\f"
-    return " ".join(lines) + "\n\f"
+    lines run together, the two lines of the running head among them. Both drop a hyphen
+    that ends a line, and the break after it, as both builds read SRQR's supplement
+    ("study-" and "specific" as "studyspecific", poppler 24.04 and Xpdf 4.00)."""
+    text = "\n".join(lines) + "\n"
+    while "-\n" in text:
+        text = text.replace("-\n", "")
+    return (text.replace("\n", " ").rstrip() + "\n" if joined else text) + "\f"
 
 
 def pages_are(
@@ -160,8 +163,8 @@ def test_the_running_head_is_read_into_an_item_unless_it_is_ignored(
 def test_a_suspended_hyphen_at_a_line_end_loses_its_space(monkeypatch: pytest.MonkeyPatch) -> None:
     """A Known gap (DESIGN.md), as in the rows reader: a line ending in a hyphen joins the
     next with none, so "sex- and gender-based" broken after "sex-" reads "sex-and". The second
-    reading keeps the break as a space, so the item is named as not found there, and so would
-    be one whose compound, "step-by-step", is broken at its hyphen."""
+    reading drops the hyphen and the break, "sexand", so the item is named as not found
+    there."""
     pages = replaced(1, "Item 1. Name of the thing: What the thing is, said",
                      "Item 1. Name of the thing: What the thing is, its sex-")  # fmt: skip
     pages = {**pages, 1: [("and gender-based plainly, and why." if line == "plainly, and why."
@@ -244,6 +247,20 @@ def test_an_item_with_no_colon_after_its_name_is_refused(monkeypatch: pytest.Mon
                      "Item 3. Limits, what the thing cannot show.")  # fmt: skip
     with pytest.raises(RecipeError, match="item 3 has no name and text either side of a colon"):
         read(monkeypatch, pages)
+
+
+def test_an_item_whose_name_lost_its_colon_is_split_at_a_later_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Known gap (DESIGN.md, round 1 of #862): the name is what stands before the paragraph's
+    first colon and space, so an item printed without the colon after its name is split at one
+    further on, and the second reading finds the paragraph as read."""
+    pages = replaced(3, "Item 3. Limits: What the thing cannot show.",
+                     "Item 3. Limits what the thing cannot show: in short, little.")  # fmt: skip
+    items, unverified = read(monkeypatch, pages)
+    assert (items[2].topic, items[2].text) == ("Limits what the thing cannot show",
+                                               "in short, little.")  # fmt: skip
+    assert unverified == []
 
 
 def test_a_count_other_than_the_recipes_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

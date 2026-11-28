@@ -1804,6 +1804,30 @@ def test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed(
     assert [(short, long) for _at, short, long in read.definitions] == defined
 
 
+@pytest.mark.parametrize(
+    ("text", "defined"),
+    [
+        ("The reporting odds ratio [[ROR][]]{.mark} was read. The ROR rose.\n\n"
+         "[ROR]: https://x.org", [("ROR", "reporting odds ratio")]),
+        ("The reporting odds ratio [[ROR][ref]]{.mark} was read. The ROR rose.\n\n"
+         "[ref]: https://x.org", []),
+        ("The reporting odds ratio [[ROR](https://x.org)]{.mark} was read. The ROR rose.", []),
+    ],
+)  # fmt: skip
+def test_a_collapsed_reference_in_a_span_is_not_found(
+    text: str, defined: list[tuple[str, str]]
+) -> None:
+    """A known gap (DESIGN.md, Known gaps): a collapsed reference inside a span,
+    `[[ROR][]]{.mark}`, leaves the span round it unfound: the link reader finds the
+    reference's text (`text.inline.link_text_spans`), but its empty label, `[]`, is left in
+    what `text.attributes.span_markup` reads, which meets a bracket in the span and passes
+    it over. ROR is then defined by brackets pandoc does not print ("The reporting odds
+    ratio ROR was read."), as before Basile's decision of 2026-11-28. A full reference and a
+    link to an address in a span are read without their markup (round 1 of the review)."""
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == defined
+
+
 def test_a_span_in_a_heading_defines_nothing() -> None:
     """A heading under a named section defines (decision 29), but not by a span's text in it
     (Basile, 2026-11-28, "Span defines nothing")."""

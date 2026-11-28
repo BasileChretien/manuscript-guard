@@ -26337,8 +26337,9 @@ Open, recorded as each change landed:
     `[ROR]` where the file defines the label, or a link to a file, in the text or in a
     heading (Basile, 2026-11-28, "A link defines nothing"); nor is a span's, whatever its
     attributes, `[ROR]{.mark}`, `{.underline}`, `{.smallcaps}`, `{#ror .term key="value"}` or
-    a key alone, nested in another span, round a link or inside one, in the text or in a
-    heading (Basile, 2026-11-28, "Span defines nothing"). Each is still a use. An image's
+    a key alone, nested in another span, round a link to an address or a full reference or
+    inside a link, in the text or in a heading (Basile, 2026-11-28, "Span defines nothing");
+    a span round a collapsed reference is not found (below). Each is still a use. An image's
     text, to a file or an address, is not read at all. A bracket whose label nothing defines,
     `[ROR][none]`, is printed with its brackets, and defines, and so does one before braces
     that are no attributes, `[ROR]{see below}`.
@@ -26383,9 +26384,21 @@ Open, recorded as each change landed:
     (`text.attributes.span_markup` reads one line, as `without_spans` does), so its brackets
     are read as typed: "hazard quiet ratio [HQR, as" over "highlighted]{.mark}" defines HQR,
     where pandoc prints no bracket. A long form that is such a span's text, "[hazard quiet"
-    over "ratio]{.mark} (HQR)", is read as printed all the same. A Word paper is not written
-    so: the audit has pandoc write each paragraph on one line (`--wrap=none`).
-    Pinned by `tests/test_language.py::test_a_span_across_a_line_break_is_not_found`.
+    over "ratio]{.mark} (HQR)", is read as printed all the same. A Word paper seldom has
+    one: the audit has pandoc write each paragraph on one line (`--wrap=none`), which joins
+    the lines Word wraps, but a manual line break, Shift+Enter (`<w:br/>`), inside a
+    highlighted run is written as a hard break inside the span, `[HQR, as\` over
+    `highlighted]{.mark}`, and HQR is defined so, and not reported as used undefined.
+    Pinned by `tests/test_language.py::test_a_span_across_a_line_break_is_not_found` and `tests/test_definition_shapes.py::test_a_manual_line_break_in_a_highlighted_run_leaves_a_span_unfound`.
+  - A collapsed reference inside a span, "reporting odds ratio [[ROR][]]{.mark}" over
+    `[ROR]: https://...`, is not found as a span: the link reader finds the reference's
+    text in it, but its empty label, `[]`, is left in what `span_markup` reads, which meets a
+    bracket in the span and passes it over, and ROR is defined by brackets pandoc does not print,
+    "reporting odds ratio ROR", as it was before "Span defines nothing". A full reference,
+    `[[ROR][ref]]{.mark}`, and a link to an address, `[[ROR](https://...)]{.mark}`, are read
+    without their markup. An audit meets none: pandoc writes a Word link inline, to its
+    address (round 1 of the review).
+    Pinned by `tests/test_language.py::test_a_collapsed_reference_in_a_span_is_not_found`.
   - A link's definition, `[ROR]: https://...`, which pandoc does not print, is read as
     text: its label is a use of a short form, so a definition the text does not use again
     is not reported as unused.
@@ -32180,9 +32193,10 @@ Closed since, and why each mattered (an open gap goes above this line):
   read 6 of them as definitions, of shapes such as these, made fictional: a short form
   highlighted after words that hold its letters, "the committee queried both [CQB]{.mark}",
   which gave CQB a second meaning, and a journal's name underlined after a title holding
-  its letters, "Quiet Data Access: A Survey. [QDA Letters]{.underline}", which defined QDA. A span defines nothing now (Basile,
-  2026-11-28, "Span defines nothing"), as a link does not: each span's markup, found as
-  `without_spans` finds a span and a link in a span's text found as well, is taken out of
+  its letters, "Quiet Data Access: A Survey. [QDA Letters]{.underline}", which defined QDA.
+  A span defines nothing now (Basile, 2026-11-28, "Span defines nothing"), as a link does
+  not: each span's markup, found as `without_spans` finds a span, and a link to an address
+  or a full reference in a span's text found as well, is taken out of
   what the definitions are read in, so its text is a use, and what stands round it or
   inside it is read as printed, "hazard ratio ([HR]{.mark})" and "[Central Quiet Board
   (CQB)]{.mark}" defining as before.

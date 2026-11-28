@@ -1510,6 +1510,27 @@ def test_an_ordinary_english_word_is_not_an_adherence_claim(project: Path, sente
     assert not claimed, claimed
 
 
+@pytest.mark.parametrize(("declared", "claimed"), [(["SRQR-2014"], False), (["STROBE"], True)],
+                         ids=["its-recipe", "another"])  # fmt: skip
+def test_a_claim_of_srqr_is_covered_by_its_recipe_s_name(
+    project: Path, declared: list[str], claimed: bool
+) -> None:
+    """SRQR is in `CLAIMABLE`, and its recipe is SRQR-2014: a paper that declares SRQR-2014
+    and says it followed SRQR is not told the claim is undeclared, and one that declares
+    another guideline is."""
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates import check_reporting
+
+    edit_yaml(project / "paper.yaml", lambda d: d.update(reporting_guideline=declared))
+    path = project / "manuscript" / "main.md"
+    sentence = "The interviews are reported following the SRQR checklist."
+    path.write_text(path.read_text(encoding="utf-8") + f"\n\n{sentence}\n", encoding="utf-8")
+    said = [f.message for f in check_reporting(load_project(project)[0]).findings
+            if f.code == "guideline-claimed-not-declared"]  # fmt: skip
+    assert bool(said) is claimed, said
+    assert all("SRQR" in message for message in said), said
+
+
 def test_the_example_claims_no_guideline_it_has_not_completed(project: Path) -> None:
     """The template every new user copies must model the behaviour the gate asks for."""
     from manuscript_guard.contracts import load_project

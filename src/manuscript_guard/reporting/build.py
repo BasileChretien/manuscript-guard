@@ -18,6 +18,8 @@ RECIPE_SUFFIX = ".recipe.yaml"
 
 #: The keys only a `pdf-rows` recipe has.
 ROWS_KEYS = ("columns", "rows", "start_after", "ignore", "topics", "marker")
+#: The keys only a `pdf-paragraphs` recipe has.
+PARAGRAPHS_KEYS = ("label", "ends_at", "sections", "start_after", "ignore")
 
 
 def load_recipe(path: Path) -> tuple[Recipe, dict]:
@@ -48,6 +50,10 @@ def load_recipe(path: Path) -> tuple[Recipe, dict]:
         # The rows reader's (`reporting/rows.py`), taken out of its own recipes only, so that a
         # recipe of any other format that carries one is still refused as an unknown key.
         layout.update({key: parse.pop(key, None) for key in ROWS_KEYS})
+    if layout["format"] == "pdf-paragraphs":
+        # The paragraphs reader's (`reporting/paragraphs.py`), taken out of its own recipes
+        # only, as the rows reader's are.
+        layout.update({key: parse.pop(key, None) for key in PARAGRAPHS_KEYS})
     if layout["format"] == "jats-table":
         # A paper's table is not the checklist file: the recipe says which it read.
         for required in ("read_from",):
@@ -166,6 +172,23 @@ def build_profile(
         items = transcribe_rows(document, rows_recipe)
         unverified = []
         meta = {**meta, "verification": VERIFICATION[rows_recipe.rows]}
+    elif parse_mode == "pdf-paragraphs":
+        # Paragraphs of running text, each opening with its label and number. Each item is
+        # looked for again in a second reading of the pages; the profile claims that check only
+        # where every item passed it.
+        from manuscript_guard.reporting.paragraphs import (
+            VERIFICATION as PARAGRAPHS_VERIFICATION,
+        )
+        from manuscript_guard.reporting.paragraphs import (
+            ParagraphsRecipe,
+            transcribe_paragraphs,
+        )
+
+        items, unverified = transcribe_paragraphs(
+            document, ParagraphsRecipe.from_layout(recipe.document, layout)
+        )
+        if not unverified:
+            meta = {**meta, "verification": PARAGRAPHS_VERIFICATION}
     elif str(parse_mode).startswith("pdf"):
         from manuscript_guard.literature.sources import contains
         from manuscript_guard.reporting.columns import ColumnRecipe, transcribe_columns

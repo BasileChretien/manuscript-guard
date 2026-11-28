@@ -42354,6 +42354,7 @@ def _guideline_said(root: Path) -> list[str]:
         ("case-series", ["STROBE"], True),
         # A qualitative study follows SRQR, or COREQ for interviews and focus groups.
         ("qualitative", ["SRQR"], False),
+        ("qualitative", ["SRQR-2014"], False),
         ("qualitative", ["COREQ"], False),
         ("qualitative", ["STROBE"], True),
         (None, [], False),

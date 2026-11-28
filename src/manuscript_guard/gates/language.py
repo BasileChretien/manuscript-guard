@@ -84,6 +84,7 @@ from manuscript_guard.text.blocks import Heading, find_headings
 from manuscript_guard.text.inline import (
     code_spans,
     equation_spans,
+    escaped_at,
     holds_a_reference,
     link_labels,
     link_text_spans,
@@ -1831,9 +1832,16 @@ def _unlinked(prose: str, links: Iterable[tuple[int, int]]) -> str:
     the mask leaves before an address it takes, and a reference's label in its brackets
     after the text, `[ref]` of `[ROR][ref]`. pandoc prints none of them, so "A link defines
     nothing" (Basile, 2026-11-28): its text is no short form in square brackets, and a long
-    form is read as printed, "[European Open Science Cloud](https://...) (EOSC)"."""
+    form is read as printed, "[European Open Science Cloud](https://...) (EOSC)".
+
+    Not a link the link reader found that is the label of a reference whose text it missed,
+    one across a line break, `[small\\ndeep][ref]` (`_closes_a_bracket`): pandoc does not
+    print the label, and left as typed it refuses the long form that holds it
+    (`text.inline.holds_a_reference`; round 2 of the review)."""
     chars = list(prose)
     for start, end in links:
+        if _closes_a_bracket(prose, start - 1):
+            continue
         chars[start] = chars[end - 1] = " "
         label = _LABEL_AFTER.match(prose, end)
         if prose.startswith("(", end):
@@ -1841,6 +1849,30 @@ def _unlinked(prose: str, links: Iterable[tuple[int, int]]) -> str:
         elif label is not None:
             chars[end : label.end()] = " " * (label.end() - end)
     return "".join(chars)
+
+
+#: How far back a bracket is looked for that a `]` closes: as far as a long form is read.
+_BRACKET_BACK = 400
+
+
+def _closes_a_bracket(prose: str, at: int) -> bool:
+    """Whether `prose[at]` is a `]` no backslash escapes that closes a `[` in its paragraph,
+    no backslash escaping that either and brackets between them paired: the text of a
+    reference link, after which a bracket is its label, as pandoc reads `[small\\ndeep][ref]`.
+    After `\\[a]`, `a]` or `[a\\]` the `]` closes nothing, and `[ref]` is a shortcut link."""
+    if at < 0 or prose[at] != "]" or escaped_at(prose, at):
+        return False
+    depth, low = 1, max(0, at - _BRACKET_BACK)
+    for index in range(at - 1, low - 1, -1):
+        char = prose[index]
+        if char == "\n" and _BLANK_LINE.match(prose, index):
+            return False
+        if char not in "[]" or escaped_at(prose, index):
+            continue
+        depth += 1 if char == "]" else -1
+        if depth == 0:
+            return True
+    return False
 
 
 #: What a bracket points to after its semicolon, a display: "Figure 1, Panel B", "see Table

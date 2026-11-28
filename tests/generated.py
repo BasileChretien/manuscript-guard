@@ -1119,8 +1119,10 @@ def bracketed(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, bool]]]:
 #: and one after a link and a comma. A link to an address whose text runs across a line
 #: break, which the link reader does not find (DESIGN.md, Known gaps): the `](` the mask
 #: leaves stays, and no long form holds it; nor a collapsed reference's, whose text the file
-#: defines as a label. A bracket that is no link, its label defined nowhere, defines as
-#: before, and so do brackets in a long form that are no link's, `[1][2]`. And from round 1
+#: defines as a label, nor a full one's, whose label the link reader reads as a shortcut
+#: link of its own (round 2 of the review). A bracket that is no link, its label defined
+#: nowhere, defines as before, and so do brackets in a long form that are no link's,
+#: `[1][2]`. And from round 1
 #: of the review: an image to an address, whose text defines nothing, and a link in a
 #: heading, which `linked_definitions` puts under the Methods, where a heading defines.
 LINKED = (
@@ -1143,6 +1145,7 @@ LINKED = (
     ("the hazard quiet zone [HQZ][nolabel] held", "[HQZ", "HQZ", "hazard quiet zone"),
     ("the quiet lake [1][2] survey (QLS) held", "(QLS", "QLS", "quiet lake [1][2] survey"),
     ("the dark [tall\nreed][] marsh count (DMC) held", "(DMC", "DMC", None),
+    ("the dark [low\nmoor][{m}] heath count (DHC) held", "(DHC", "DHC", None),
     ("the bright moon map ![BMM](https://example.org/m.png) held", "[BMM", "BMM", None),
     ("## Reporting quiet ratio [RQR]({t})", "[RQR", "RQR", None),
 )  # fmt: skip
@@ -10898,7 +10901,8 @@ WRITTEN_OUT = (("ROR", "reporting odds ratio"), ("PRR", "proportional reporting 
                ("OR", "odds ratio"), ("CFR", "case fatality rate"),
                ("IQR", "interquartile range"), ("SAE", "serious adverse event"),
                ("AOR", "adjusted odds ratio"), ("CCI", "Charlson comorbidity index"),
-               ("LVEF", "left ventricular ejection fraction"))  # fmt: skip
+               ("LVEF", "left ventricular ejection fraction"),
+               ("PPV", "positive predictive value"))  # fmt: skip
 
 #: Abbreviations only the list of abbreviations gives, and the forms an entry of the list is
 #: written in, each read as a definition. Only the two with a bracket look like the text's,
@@ -10929,10 +10933,11 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
     defined in the text and again by a funder, whose sentence stays. Left as they are: one
     used again, one whose bracket holds more, a funder's, one after "an" in each shape,
     which no edit puts right, a span's, whose square bracket runs on into its attributes, a
-    link's, which defines nothing (Basile, 2026-11-28, "A link defines nothing"), and the
-    entries of the list of abbreviations, one in each form an entry is written in, which the
-    list is to drop (rounds 1 and 2 of #645)."""
-    a, b, c, d, e, f, g, h, i, j, k, m, n, o = draw(st.permutations(WRITTEN_OUT))
+    link's, which defines nothing (Basile, 2026-11-28, "A link defines nothing"), to an
+    address or a shortcut reference whose label the file defines, which an edit broke, and
+    the entries of the list of abbreviations, one in each form an entry is written in, which
+    the list is to drop (rounds 1 and 2 of #645)."""
+    a, b, c, d, e, f, g, h, i, j, k, m, n, o, q = draw(st.permutations(WRITTEN_OUT))
     opening = d[1][:1].upper() + d[1][1:]
     kept, cited = draw(st.sampled_from(KEEPS_ITS_CASE)), draw(st.sampled_from(CITED_AFTER))
     pairs = [
@@ -10949,6 +10954,7 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
         (f"the {g[1]} ({g[0]}; a measure) read",) * 2,
         (f"the {j[1]} [{j[0]}](https://example.org/{j[0]}) read",) * 2,
         (f"the {o[1]} [{o[0]}]{{.smallcaps}} read",) * 2,
+        (f"the {q[1]} [{q[0]}] read",) * 2,
         (f"the {m[1]} ({m[0]}) read", f"the {m[1]} read"),
         (f"the {n[1]} ({n[0]}) read", f"the {n[1]} read"),
     ]  # fmt: skip
@@ -10957,8 +10963,9 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
               for form, pair in zip(draw(st.permutations(ENTRY_FORMS)), (k, *LISTED_ONLY),
                                     strict=True)]  # fmt: skip
     listed.append(draw(st.sampled_from(ENTRY_FORMS)).format(*m))
-    after = ("# Abbreviations\n\n" + "".join(f"{entry}\n\n" for entry in
-                                              draw(st.permutations(listed)))
+    # The shortcut's label, in small letters, which are no use of the short form.
+    after = (f"[{q[0].lower()}]: https://example.org/{q[0].lower()}\n\n# Abbreviations\n\n"
+             + "".join(f"{entry}\n\n" for entry in draw(st.permutations(listed)))
              + f"# Acknowledgements\n\nFunded by the {h[1]} ({h[0]}) and the {n[1]} ({n[0]}).\n")
     return typed + after, edited + after
 

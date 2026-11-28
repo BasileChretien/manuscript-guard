@@ -287,13 +287,27 @@ def holds_a_reference(words: str, labels: frozenset[str]) -> bool:
     """Whether `words` hold a reference link's markup, `][label]`, by a label of `labels`
     (`link_labels`): by its own label, or, empty, by the text of the bracket before it, as
     pandoc reads `[text][]`. `[1][2]` with no label 2 defined is no link's, and pandoc
-    prints its brackets."""
+    prints its brackets; nor is a bracket a backslash escapes, `\\[a\\]\\[ref\\]`, which the
+    mask leaves as typed (round 2 of the review)."""
     for found in _REFERENCE.finditer(words):
         text, label = found.group(1, 2)
+        if any(escaped_at(words, at) for at in
+               (found.start(2) - 2, found.start(2) - 1, found.end() - 1)):  # fmt: skip
+            continue
+        if text is not None and escaped_at(words, found.start(1) - 1):
+            text = None
         named = label if label.strip() else text
         if named is not None and _label(named) in labels:
             return True
     return False
+
+
+def escaped_at(text: str, at: int) -> bool:
+    """Whether a backslash escapes the character at `at`: an odd run of them before it."""
+    run = at
+    while run > 0 and text[run - 1] == "\\":
+        run -= 1
+    return (at - run) % 2 == 1
 
 
 def _is_link(found: re.Match[str], labels: set[str]) -> bool:

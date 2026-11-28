@@ -1608,14 +1608,40 @@ def test_a_long_form_holding_a_link_s_markup_is_none() -> None:
     assert _long_form("DLS", "with [Data4lifestudies]( ,") is None
     # `][label]` only where the file defines the label, in any case and its spaces run
     # together, a collapsed reference's by its text (round 1 of the review). A full
-    # reference's label the file defines is read as a shortcut link of its own, `[ref]`, so
-    # its markup is taken out and the long form holds the first bracket as typed.
-    for written, label, defines in (("[ref]", "REF", True), ("[ref]", "other", True),
+    # reference's label the file defines, which the link reader reads as a shortcut link of
+    # its own, `[ref]`, is the label still where it follows the `]` that closes the text's
+    # bracket, so it is not taken out, and the long form is refused (round 2).
+    for written, label, defines in (("[ref]", "REF", False), ("[ref]", "other", True),
                                     ("[]", "Small  Deep", False), ("[]", "other", True)):
         text = (f"The quiet [small\ndeep]{written} lake survey (QLS) was read.\n\n"
                 f"[{label}]: https://q.example")
         read = _file(0, Path("main.md"), text, [], False)
         assert bool(read.definitions) is defines, (written, label, read.definitions)
+    # After a `]` that closes no bracket, escaped or with no `[` before it, `[ref]` is a
+    # shortcut link, as pandoc reads it, and is taken out as one.
+    from manuscript_guard.gates.language import _closes_a_bracket
+
+    for before, closes in (("[small\ndeep]", True), ("[a [b] c]", True), ("\\[a]", False),
+                           ("a]", False), ("[a\\]", False), ("[a\n\nb]", False)):
+        assert _closes_a_bracket(before, len(before) - 1) is closes, before
+
+
+def test_an_escaped_bracket_is_no_reference_s() -> None:
+    """pandoc prints `\\[a\\]\\[ref\\]` as the text "[a][ref]", and `[ref]` after `\\]` as a
+    shortcut link of its own: an escaped bracket is none of a reference's markup (round 2 of
+    the review). The mask leaves the backslashes, so they are in the long form as typed."""
+    from manuscript_guard.text.inline import holds_a_reference
+
+    labels = frozenset({"ref"})
+    assert holds_a_reference("quiet [a][ref] lake", labels)
+    assert not holds_a_reference("quiet [a\\][ref] lake", labels)
+    assert not holds_a_reference("quiet \\[a\\]\\[ref\\] lake", labels)
+    assert holds_a_reference("quiet [a\\\\][ref] lake", labels)
+    text = ("The quiet \\[a\\]\\[ref\\] lake survey (QLS) was read.\n\n"
+            "[ref]: https://q.example")
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("QLS", "quiet \\[a\\]\\[ref\\] lake survey")]
 
 
 def test_a_link_in_a_heading_defines_nothing() -> None:

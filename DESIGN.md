@@ -26246,8 +26246,10 @@ Open, recorded as each change landed:
     form holding `](`, or `][label]` by a label the file defines, is none, so "of [Qata4"
     over "lifesciences](https://...), [QLS]" on the next line defines nothing, where pandoc
     prints "Qata4 lifesciences, [QLS]"; brackets that are no link's, "odds ratio [1][2]
-    (OR)", are kept as before. A full reference's label after such a text, defined, is read
-    as a shortcut link of its own, so the long form keeps the first bracket as typed.
+    (OR)", or that a backslash escapes, "\[a\]\[ref\]", are kept as before. A full
+    reference's label after such a text, which the link reader reads as a shortcut link of
+    its own, is left as typed where it follows the `]` that closes the text's bracket, so
+    the long form holding it is none too (round 2 of the review).
     Pinned by `tests/test_language.py::test_a_long_form_holding_a_link_s_markup_is_none`.
   - A link's definition, `[ROR]: https://...`, which pandoc does not print, is read as
     text: its label is a use of a short form, so a definition the text does not use again

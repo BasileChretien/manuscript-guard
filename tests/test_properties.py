@@ -2442,6 +2442,13 @@ def _an_image_s_text_is_read(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_IMAGE", re.compile(r"(?!)"))
 
 
+def _a_missed_reference_s_label_is_taken_out(patch: pytest.MonkeyPatch) -> None:
+    """Round 2 of the review: `[pm]` after the text of a reference the link reader misses,
+    `[low` on one line and `moor][pm]` on the next, taken out as the shortcut link the reader
+    reads it as, so that the long form keeps "pm", which pandoc never prints."""
+    patch.setattr(language_gate, "_closes_a_bracket", lambda prose, at: False)
+
+
 def _a_link_in_a_heading_defines(patch: pytest.MonkeyPatch) -> None:
     real = language_gate._in_titles
     patch.setattr(language_gate, "_in_titles",
@@ -31561,6 +31568,14 @@ BROKEN = {
     "a link in a heading defines": (
         _a_link_in_a_heading_defines,
         test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a missed reference's label is taken out": (
+        _a_missed_reference_s_label_is_taken_out,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a link's text defines, in the property of edits": (
+        _a_link_s_text_defines,
+        test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
     ),
     "only known as and referred to as name a short form": (
         _only_known_as_names_a_short_form,

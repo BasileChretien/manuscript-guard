@@ -2573,6 +2573,98 @@ def _any_braces_make_a_span(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(attributes_module, "_is_a_span", lambda span: True)
 
 
+from generated import link_definitions  # noqa: E402
+
+from manuscript_guard.text import inline as inline_module  # noqa: E402
+
+
+@holds(60, link_definitions())
+def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
+    drawn: tuple[str, list[tuple[int, str, bool]]],
+) -> None:
+    """Basile, 2026-11-28, "Hide them": pandoc prints nothing of a link's definition, so G14
+    reads no short form in one, in its label or its title, on its line or the next, at the
+    margin, in a quotation or in a list item, whatever its target. It reads what pandoc
+    prints: a footnote, a line shaped like a definition that is a paragraph's, and a
+    definition pandoc refuses for the words after its title or a bracket for its target."""
+    text, planted = drawn
+    read = _file(0, Path("main.md"), text, [], False)
+    for at, short, kept in planted:
+        assert (read.prose[at : at + len(short)] == short) is kept, (short, kept, text)
+
+
+def _a_link_s_definition_is_read(patch: pytest.MonkeyPatch) -> None:
+    """The rule before Basile's decision of 2026-11-28: a definition is read as text."""
+    patch.setattr(language_gate, "definition_spans", lambda text: [])
+
+
+def _with_lines(found: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    """A stand-in under which every line `found` holds is hidden as a definition is."""
+
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        real = language_gate.definition_spans
+
+        def spans(text: str) -> list[tuple[int, int]]:
+            starts = [0, *(at + 1 for at, char in enumerate(text) if char == "\n")]
+            lines = [(start, start + len(line)) for start, line
+                     in zip(starts, text.split("\n"), strict=True) if found(line)]  # fmt: skip
+            return sorted({*real(text), *lines})
+
+        patch.setattr(language_gate, "definition_spans", spans)
+
+    return broken
+
+
+_a_footnote_s_definition_is_hidden = _with_lines(
+    lambda line: re.match(r"[ ]{0,3}\[\^[^\]\n]+\]:", line) is not None)
+_a_line_in_a_paragraph_shaped_like_a_definition_is_hidden = _with_lines(
+    lambda line: inline_module._defined(line) is not None)
+
+
+def _a_definition_s_title_is_read(patch: pytest.MonkeyPatch) -> None:
+    """A definition hidden up to its title, on its line or the next, which is read."""
+    real = language_gate.definition_spans
+
+    def spans(text: str) -> list[tuple[int, int]]:
+        cut = []
+        for start, end in real(text):
+            colon = text.index("]:", start) + 2
+            title = re.search(r"[\"'(]", text[colon:end])
+            cut.append((start, end if title is None else colon + title.start()))
+        return cut
+
+    patch.setattr(language_gate, "definition_spans", spans)
+
+
+def _a_definition_in_a_quotation_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(inline_module, "_marks_end", lambda text, start=0: start)
+
+
+def _a_definition_in_a_list_item_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(inline_module, "_ITEM_MARK", re.compile(r"(?!)"))
+
+
+def _a_title_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
+    """No line under a definition's target is read for its title."""
+    real = inline_module._lines_taken
+    patch.setattr(inline_module, "_lines_taken",
+                  lambda rest, after: real(rest, [] if rest.strip() else after[:1]))  # fmt: skip
+
+
+def _a_target_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
+    """A definition with nothing after its label takes no target from the next line."""
+    real = inline_module._lines_taken
+    patch.setattr(inline_module, "_lines_taken",
+                  lambda rest, after: real(rest, after if rest.strip() else []))  # fmt: skip
+
+
+def _a_definition_pandoc_prints_as_text_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """Words after a definition's title, which make it text to pandoc, refuse nothing."""
+    real = inline_module._titled
+    patch.setattr(inline_module, "_titled",
+                  lambda rest: False if (titled := real(rest)) is None else titled)  # fmt: skip
+
+
 from generated import apart_forms  # noqa: E402
 
 
@@ -32042,6 +32134,43 @@ BROKEN = {
     "any braces after a bracket make a span": (
         _any_braces_make_a_span,
         test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    # Basile, 2026-11-28, "Hide them".
+    "a link's definition is read": (
+        _a_link_s_definition_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a footnote's definition is hidden": (
+        _a_footnote_s_definition_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition's title is read": (
+        _a_definition_s_title_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition in a quotation is read": (
+        _a_definition_in_a_quotation_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition in a list item is read": (
+        _a_definition_in_a_list_item_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a line in a paragraph shaped like a definition is hidden": (
+        _a_line_in_a_paragraph_shaped_like_a_definition_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a title on the next line is read": (
+        _a_title_on_the_next_line_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a target on the next line is read": (
+        _a_target_on_the_next_line_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition pandoc prints as text is hidden": (
+        _a_definition_pandoc_prints_as_text_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "only known as and referred to as name a short form": (
         _only_known_as_names_a_short_form,

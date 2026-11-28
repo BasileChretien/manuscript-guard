@@ -25892,12 +25892,8 @@ Open, recorded as each change landed:
   - reference definitions are looked for one file at a time, so `[Table 2][tbl]` in one
     file, with `[tbl]: #results` in another, has its 2 marked, and the copy the build joins
     prints `Table [2](#mg-n1)` as text, as `main`'s does; "never reads otherwise than the
-    manuscript" holds file by file (the fix-only round);
+    manuscript" holds file by file (the fix-only round).
     Pinned by `tests/test_corruption.py::test_a_reference_definition_in_another_file_is_not_found_by_the_annotator`.
-  - a definition on a list item's own line, `- [t]: #x`, which pandoc reads, is not
-    found, and a paragraph using it loses every mark, as `main`'s copy misreads it (the
-    fix-only round).
-    Pinned by `tests/test_corruption.py::test_some_numbers_the_annotated_copy_lists_are_not_marked_in_its_text`.
 
   The follow-ups of #76 closed the rest: a number in a link's definition takes no mark;
   definitions are read where pandoc reads one, outside listings and comments, not under a
@@ -26399,10 +26395,15 @@ Open, recorded as each change landed:
     without their markup. An audit meets none: pandoc writes a Word link inline, to its
     address (round 1 of the review).
     Pinned by `tests/test_language.py::test_a_collapsed_reference_in_a_span_is_not_found`.
-  - A link's definition, `[ROR]: https://...`, which pandoc does not print, is read as
-    text: its label is a use of a short form, so a definition the text does not use again
-    is not reported as unused.
-    Pinned by `tests/test_language.py::test_a_link_s_definition_is_read_as_text`.
+  - A link's definition is hidden as pandoc reads one (see "Closed since"), with these
+    limits. A title that runs across a line break, `"Quiet` over `Query Index (QQI)"`, is
+    hidden on its first line only, so QQI is read from the second; after an address in
+    angle brackets, the definition is read whole, as text. A title that holds quotation
+    marks of its own, `"Quiet "Query" Index"`, is read as words after a title, and its
+    line as text. A definition in a list item marked by a letter or a roman
+    numeral, `a. [QQR]: ...`, or in a later paragraph of an item, indented under a blank
+    line, is read as text. Pandoc prints none of them.
+    Pinned by `tests/test_language.py::test_a_definition_s_title_across_a_line_break_or_in_a_lettered_item_is_read`.
   - The unit symbols exempt are the nine shipped. `MW`, `MJ`, `MV`, `MDa`, `TWh`, `IU` and
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.
@@ -32184,6 +32185,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
     #835). Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
+
+- **A link's definition was read as text (2026-11-28).** It stood under "G14 reads a
+  definition by its shape": the mask blanked a definition's target, but its label and its
+  title stayed, so `[ROR]: https://...` was a use of ROR, and a definition the text did not
+  use again was not reported as unused; a title, `"Quiet Query Index (QQI)"`, defined QQI.
+  Pandoc prints nothing of a definition, and G14 reads nothing of one now (Basile,
+  2026-11-28, "Hide them"), nor do the readings that borrow its view, the novelty of a
+  claim and the models named; the code names set one aside already. The definitions are read as pandoc 3.9 reads
+  them (`text.inline._definitions`): in a quotation or a list item as well as at the
+  margin; a title on the label's line or the next; a target on the next line where none
+  follows the label; and none where pandoc prints the line as text, under a paragraph's
+  line, with words after the title or a bracket for the target. A footnote's definition is
+  printed, and read as before. The link reader's labels and the marks `annotate` refuses
+  in a definition come from the same reading, so a definition on a list item's own line,
+  `- [t]: #x`, which stood under "Some numbers are listed in the annotated copy's appendix
+  and not marked in its text" (the fix-only round of #76), is found: a paragraph using it
+  keeps its marks, and its link's text takes none.
+  Held by `tests/test_corruption.py::test_a_definition_used_only_in_a_link_s_definition_is_caught`.
 
 - **A span's text was read as a definition (the real-paper corpus, 2026-11-28).** It stood
   under "G14 reads a definition by its shape": a span's text in square brackets defined,

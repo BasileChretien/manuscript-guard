@@ -1739,13 +1739,107 @@ def test_a_colon_pair_round_a_link_s_text_in_a_note_reads_as_with_no_link(
         assert found(report, "abbreviation-redefined") == said, typed
 
 
-def test_a_link_s_definition_is_read_as_text(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps): a link's definition, `[ROR]: https://...`, which
-    pandoc does not print, is read as text, so its label is a use of a short form, and a
-    definition not used again in the text is not reported as unused."""
+def test_a_link_s_definition_is_no_use_and_its_title_no_definition(project: Path) -> None:
+    """Basile, 2026-11-28, "Hide them": pandoc prints nothing of a link's definition,
+    `[ROR]: https://...`, so its label is no use of a short form, and a definition the text
+    does not use again is reported as unused; nor does its title define, on its line or the
+    next. A footnote's definition is printed, and defines."""
     text = "The reporting odds ratio (ROR) was read."
     assert reported(project, text) == [("unused", "ROR")]
-    assert reported(project, f"{text}\n\n[ROR]: https://x.example") == []
+    assert reported(project, f"{text}\n\n[ROR]: https://x.example") == [("unused", "ROR")]
+    titled = '[x]: https://x.example\n    "Quiet Query Index (QQI)"\n\nThe QQI held.'
+    assert reported(project, titled) == [("undefined", "QQI")]
+    noted = "The QQI held.[^1]\n\n[^1]: The quiet query index (QQI) was read."
+    assert reported(project, noted) == [("used-before-defined", "QQI")]
+
+
+#: Definitions and lines shaped like them, each with the capitals G14 reads in it, as
+#: pandoc 3.9 prints it (`test_pandoc_prints_the_capitals_g14_reads_of_a_definition`).
+DEFINITION_LINES = [
+    # Pandoc prints nothing of a definition: its label, its target, its title on its line
+    # in either quotation marks or in round brackets, or on the next line, indented or not,
+    # its attributes, its target on the next line, and words there, which it reads as one.
+    ("[QQR]: https://x.example", []),
+    ('[QQR]: https://x.example "Quiet Query Index (QQI)"', []),
+    ("[QQR]: https://x.example 'Quiet Query Index (QQI)'", []),
+    ("[QQR]: https://x.example (Quiet Query Index (QQI))", []),
+    ('[QQR]: https://x.example\n    "Quiet Query Index (QQI)"', []),
+    ('[QQR]: https://x.example\n"Quiet Query Index (QQI)"', []),
+    ('[QQR]: <https://x.example> "Quiet Query Index (QQI)"', []),
+    ("[QQR]: https://x.example {#qqr .term}", []),
+    ('[QQR]:\n  https://x.example "Quiet Query Index (QQI)"', []),
+    ("[QQR]:\nThe quiet words QQW held", []),
+    # In a quotation, its title on a line of the quotation's or on a lazy line; in a list
+    # item, bulleted or numbered, the first or a later one, and in a quotation in an item.
+    ('> [QQR]: https://x.example "Quiet Query Index (QQI)"', []),
+    ('> [QQR]: https://x.example\n"Quiet Query Index (QQI)"', []),
+    ('- [QQR]: https://x.example "Quiet Query Index (QQI)"', []),
+    ("1. [QQR]: https://x.example", []),
+    ("- One item.\n- [QQR]: https://x.example", []),
+    ("- > [QQR]: https://x.example", []),
+    # A footnote is printed, and so is a line shaped like a definition under a paragraph's
+    # line, in a quotation, in a list item, or at the margin: these four as before.
+    ("Some text.[^qn]\n\n[^qn]: The quiet note (QQN) held.", ["QQN"]),
+    ('The quiet reed was read.\n[QQR]: https://x.example "Quiet Query Index (QQI)"',
+     ["QQI", "QQR"]),
+    ("> Quoted text.\n> [QQR]: https://x.example", ["QQR"]),
+    ("- One item.\n  [QQR]: https://x.example", ["QQR"]),
+    # Words after a title, or after an address in angle brackets, or a line under a target
+    # that opens with a title and goes on, make the definition text, and so does a bracket
+    # where its target would be: printed, and read, as before.
+    ('[QQR]: https://x.example "The title" and QQW held', ["QQR", "QQW"]),
+    ("[QQR]: <https://x.example> and QQW held", ["QQR", "QQW"]),
+    ("[QQR]: https://x.example\n(the QQW) is read.", ["QQR", "QQW"]),
+    ("[QQR]:\n[QQS]: https://x.example", ["QQR", "QQS"]),
+    # A line under a definition that holds no title is a paragraph of its own, and a
+    # quotation under one is a quotation: the definition is not, and they are.
+    ("[QQR]: https://x.example\nThe quiet index (QQI) held.", ["QQI"]),
+    ('[QQR]: https://x.example\n> "Quiet Query Index (QQI)"', ["QQI"]),
+]  # fmt: skip
+
+
+def _capitals(text: str) -> list[str]:
+    return sorted(set(re.findall(r"\b[A-Z]{2,}\b", text)))
+
+
+@pytest.mark.parametrize(("text", "read"), DEFINITION_LINES)
+def test_g14_reads_nothing_of_a_link_s_definition(text: str, read: list[str]) -> None:
+    """Basile, 2026-11-28, "Hide them": G14 reads a link's definition as pandoc prints it,
+    which is not at all, and a line shaped like one that pandoc prints as text as text."""
+    assert _capitals(_hidden(f"Para.\n\n{text}\n").replace("\0", " ")) == read
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_pandoc_prints_the_capitals_g14_reads_of_a_definition() -> None:
+    """Each row of `DEFINITION_LINES` is what pandoc prints: its capitals in pandoc's plain
+    text, an address taken out."""
+    import subprocess
+
+    for text, read in DEFINITION_LINES:
+        printed = subprocess.run(
+            [shutil.which("pandoc"), "-f", "markdown", "-t", "plain", "--wrap=none"],
+            input=f"Para.\n\n{text}\n", capture_output=True, text=True, encoding="utf-8",
+            check=True,
+        ).stdout
+        assert _capitals(printed) == read, (text, printed)
+
+
+def test_a_definition_s_title_across_a_line_break_or_in_a_lettered_item_is_read() -> None:
+    """A known gap (DESIGN.md, Known gaps): a definition's title that runs across a line
+    break, `"Quiet` over `Query Index (QQI)"`, is read from the line break on, and after an
+    address in angle brackets whole; one holding quotation marks of its own is read with
+    its line as text; and a definition in a list item marked by a letter or a roman
+    numeral, `a. [QQR]: ...`, or in a later paragraph of an item, indented, is read whole.
+    Pandoc prints none of them."""
+    for text, read in (
+        ('[QQR]: https://x.example "Quiet\nQuery Index (QQI)"', ["QQI"]),
+        ('[QQR]: <https://x.example> "Quiet\nQuery Index (QQI)"', ["QQI", "QQR"]),
+        ('[QQR]: https://x.example "Quiet "Query" Index (QQI)"', ["QQI", "QQR"]),
+        ("a. [QQR]: https://x.example", ["QQR"]),
+        ("iv. [QQR]: https://x.example", ["QQR"]),
+        ("- One item.\n\n    [QQR]: https://x.example", ["QQR"]),
+    ):
+        assert _capitals(_hidden(f"Para.\n\n{text}\n").replace("\0", " ")) == read, text
 
 
 def test_no_edit_writes_out_a_link_s_text(project: Path) -> None:

@@ -1155,8 +1155,8 @@ LINKED_TARGETS = ("https://example.org/a", "<https://example.org/b>",
                   "#methods", "notes.md")  # fmt: skip
 #: The labels a reference link gives, each with the ways its definition may write it, which
 #: pandoc matches: in another case, and with its spaces run together or not. No word of a
-#: label of two words is in capitals: a link's definition is read as text (DESIGN.md, Known
-#: gaps), and "[TALL reed]: ... title" was read as a pair.
+#: label of two words is in capitals: until a link's definition was hidden (Basile,
+#: 2026-11-28, "Hide them"), "[TALL reed]: ... title" was read as a pair.
 LINKED_LABELS = {"l": ("Ref One", ("ref one", "Ref  One", "ref One")),
                  "m": ("pm", ("pm", "PM")),
                  "NBR": ("NBR", ("nbr", "NBR", "Nbr")),
@@ -1281,6 +1281,73 @@ def spanned_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]
              for start, piece, (_template, needle, short, long) in zip(starts, pieces, planted,
                                                                        strict=True)
              if long is not None]  # fmt: skip
+    return text, sorted(found)
+
+
+#: Link definitions and lines shaped like them (Basile, 2026-11-28, "Hide them"), each with
+#: the short forms in it: what finds each, the short form, and whether G14 reads it, as
+#: pandoc prints it or not. Pandoc prints nothing of a definition, `{t}` its target: its
+#: label, a title in double or single quotation marks or round brackets on its line, one on
+#: the next line, indented or at the margin, one after an address in angle brackets, a
+#: target and its title on the line after the label; in a quotation, its title on the
+#: quotation's line or on a lazy one; in a list item, bulleted or numbered. It prints a
+#: footnote, a line shaped like a definition under a paragraph's line, in a quotation or a
+#: list item, a definition with words after its title, or a line under it that opens with
+#: a title and goes on, a bracket where a target would be, and a line under a definition
+#: that holds no title, which is a paragraph of its own. And a title across a line break,
+#: after an address not in angle brackets, whose second line is read (DESIGN.md, Known gaps).
+LINK_DEFINITIONS = (
+    ('[QDL]: {t} "Quiet Dune Level (QDV)"', (("[QDL", "QDL", False), ("(QDV", "QDV", False))),
+    ("[QSL]: {t} 'Quiet Sand Level (QSV)'", (("[QSL", "QSL", False), ("(QSV", "QSV", False))),
+    ("[QPL]: {t} (Quiet Pine Level (QPV))", (("[QPL", "QPL", False), ("(QPV", "QPV", False))),
+    ('[QFL]: {t}\n    "Quiet Fen Level (QFV)"', (("[QFL", "QFL", False), ("(QFV", "QFV", False))),
+    ('[QML]: {t}\n"Quiet Marsh Level (QMV)"', (("[QML", "QML", False), ("(QMV", "QMV", False))),
+    ('[QAL]: <https://example.org/q> "Quiet Ash Level (QAV)"',
+     (("[QAL", "QAL", False), ("(QAV", "QAV", False))),
+    ('[QUL]:\n  {t} "Quiet Upland Level (QUV)"', (("[QUL", "QUL", False), ("(QUV", "QUV", False))),
+    ('> [QBL]: {t} "Quiet Bay Level (QBV)"', (("[QBL", "QBL", False), ("(QBV", "QBV", False))),
+    ('> [QLL]: {t}\n"Quiet Loch Level (QLV)"', (("[QLL", "QLL", False), ("(QLV", "QLV", False))),
+    ('- [QIL]: {t} "Quiet Isle Level (QIV)"', (("[QIL", "QIL", False), ("(QIV", "QIV", False))),
+    ("1. [QNL]: {t}", (("[QNL", "QNL", False),)),
+    ("The note was read.[^qn]\n\n[^qn]: The quiet note level (QOV) held.",
+     (("(QOV", "QOV", True),)),
+    ('The quiet reed was read.\n[QRL]: {t} "Quiet Rush Level (QRV)"',
+     (("[QRL", "QRL", True), ("(QRV", "QRV", True))),
+    ("> The quiet bay was read.\n> [QKL]: {t}", (("[QKL", "QKL", True),)),
+    ("- The quiet item was read.\n  [QCL]: {t}", (("[QCL", "QCL", True),)),
+    ('[QWL]: {t} "Quiet Wold Level" and QWV held', (("[QWL", "QWL", True), ("QWV", "QWV", True))),
+    ("[QTL]: {t}\n(the QTV) is read.", (("[QTL", "QTL", True), ("QTV", "QTV", True))),
+    ("[QEL]:\n[QEV]: {t}", (("[QEL", "QEL", True), ("[QEV", "QEV", True))),
+    ("[QHL]: {t}\nThe quiet heath level (QHV) held.",
+     (("[QHL", "QHL", False), ("(QHV", "QHV", True))),
+    ('[QGL]: https://example.org/g "Quiet Glen\nLevel (QGV)"',
+     (("[QGL", "QGL", False), ("(QGV", "QGV", True))),
+)  # fmt: skip
+#: A definition's target, of each form pandoc reads with a title after it: an address, one
+#: in angle brackets, one with no scheme, a DOI, a section and a file.
+LINK_DEFINITION_TARGETS = ("https://example.org/a", "<https://example.org/b>",
+                           "www.example.org/d", "doi:10.1000/e5", "#methods",
+                           "notes.md")  # fmt: skip
+#: Each piece of `LINK_DEFINITIONS` as a block the readings draw (`ABBREVIATION_BLOCKS`), to
+#: the first of `LINK_DEFINITION_TARGETS`.
+LINK_DEFINITION_BLOCKS = tuple(template.replace("{t}", LINK_DEFINITION_TARGETS[0])
+                               for template, _forms in LINK_DEFINITIONS)  # fmt: skip
+
+
+@st.composite
+def link_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, bool]]]:
+    """A Methods section with every piece of `LINK_DEFINITIONS`, in an order drawn, each
+    `{t}` drawn from `LINK_DEFINITION_TARGETS`; and each short form in them, where it stands
+    and whether G14 reads it there, in order."""
+    planted = draw(st.permutations(LINK_DEFINITIONS))
+    pieces = [template.replace("{t}", draw(st.sampled_from(LINK_DEFINITION_TARGETS)))
+              for template, _forms in planted]  # fmt: skip
+    text, starts = _paragraphs(draw, pieces)
+    # Under the Methods, as the other generators of G14 put their pieces.
+    text, starts = "# Methods\n\n" + text, [start + len("# Methods\n\n") for start in starts]
+    found = [(start + piece.index(needle) + needle.index(short), short, read)
+             for start, piece, (_template, forms) in zip(starts, pieces, planted, strict=True)
+             for needle, short, read in forms]  # fmt: skip
     return text, sorted(found)
 
 
@@ -3031,6 +3098,7 @@ ABBREVIATION_BLOCKS = tuple(
         DISPLAYS_AFTER,
         *LINKED_BLOCKS,
         *SPANNED_BLOCKS,
+        *LINK_DEFINITION_BLOCKS,
     )
 )
 

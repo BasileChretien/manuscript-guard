@@ -37691,11 +37691,9 @@ _OTHERWISE = "READ_OTHERWISE"
             {"\\\\$10-\\\\$50": "IN_MARKUP", "40": ""},
         ),
         ("Fees were \\$10-\\$50 at 40 sites.", {"\\$10-\\$50": "", "40": ""}),
-        # A definition on a list item's own line; the other side, at the margin.
-        (
-            "As in [Table 2][t] for 40 sites.\n\n- [t]: #x",
-            {"2": _OTHERWISE, "40": _OTHERWISE},
-        ),
+        # A definition on a list item's own line, found since "Hide them" (Basile,
+        # 2026-11-28) and read as the one at the margin is: no longer a point of the gap.
+        ("As in [Table 2][t] for 40 sites.\n\n- [t]: #x", {"2": "IN_LINK", "40": ""}),
         ("As in [Table 2][t] for 40 sites.\n\n[t]: #x", {"2": "IN_LINK", "40": ""}),
     ],
     ids=[
@@ -39744,6 +39742,27 @@ def test_a_definition_made_a_span_is_no_definition(project: Path, span: str) -> 
     assert language_findings(project) == [
         ("abbreviation-undefined", line_of(spanned, span))
     ]
+
+
+@pytest.mark.parametrize("definition", [
+    "[ROR]: https://example.org/ror",
+    '[ROR]: <https://example.org/ror> "The ROR"',
+    "> [ROR]: https://example.org/ror",
+    "- [ROR]: https://example.org/ror",
+    '[ror]: https://example.org/ror\n    "Reporting odds ratio (ROR)"',
+])  # fmt: skip
+def test_a_definition_used_only_in_a_link_s_definition_is_caught(
+    project: Path, definition: str
+) -> None:
+    """A revision cuts the Methods' one use of ROR and leaves a link's definition for it at
+    the foot of the file, at the margin, in a quotation or a list item, its title on its
+    line or the next. Pandoc prints nothing of a definition (Basile, 2026-11-28, "Hide
+    them"), so its label is no use and its title no definition: ROR is defined and not used
+    again."""
+    mended = with_ror_defined(project)
+    cut = mended.replace(ABBREVIATED, SPELT_OUT) + f"\n{definition}\n"
+    main_md(project).write_text(cut, encoding="utf-8")
+    assert language_findings(project) == [("abbreviation-unused", line_of(cut, "(ROR)"))]
 
 
 def test_an_estimate_after_words_that_begin_with_its_letters_is_still_undefined(

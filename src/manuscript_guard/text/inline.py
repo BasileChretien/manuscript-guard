@@ -273,6 +273,43 @@ def _labels(text: str) -> set[str]:
     return labels | {_label(label) for _start, _end, label in _definitions(text)}
 
 
+def link_labels(text: str) -> frozenset[str]:
+    """The labels `text` defines, as pandoc matches them (`_labels`)."""
+    return frozenset(_labels(text))
+
+
+# A bracket and the label in the bracket after it, as a reference link writes them, the
+# first bracket's opening one where it is there to be read.
+_REFERENCE = re.compile(r"(?:\[([^\[\]\n]*))?\]\[([^\[\]\n]*)\]")
+
+
+def holds_a_reference(words: str, labels: frozenset[str]) -> bool:
+    """Whether `words` hold a reference link's markup, `][label]`, by a label of `labels`
+    (`link_labels`): by its own label, or, empty, by the text of the bracket before it, as
+    pandoc reads `[text][]`. `[1][2]` with no label 2 defined is no link's, and pandoc
+    prints its brackets; nor is a bracket a backslash escapes, `\\[a\\]\\[ref\\]`, which the
+    mask leaves as typed (round 2 of the review)."""
+    for found in _REFERENCE.finditer(words):
+        text, label = found.group(1, 2)
+        if any(escaped_at(words, at) for at in
+               (found.start(2) - 2, found.start(2) - 1, found.end() - 1)):  # fmt: skip
+            continue
+        if text is not None and escaped_at(words, found.start(1) - 1):
+            text = None
+        named = label if label.strip() else text
+        if named is not None and _label(named) in labels:
+            return True
+    return False
+
+
+def escaped_at(text: str, at: int) -> bool:
+    """Whether a backslash escapes the character at `at`: an odd run of them before it."""
+    run = at
+    while run > 0 and text[run - 1] == "\\":
+        run -= 1
+    return (at - run) % 2 == 1
+
+
 def _is_link(found: re.Match[str], labels: set[str]) -> bool:
     """Whether pandoc reads the bracket `found` as a link's text. A target makes it one. A
     second bracket makes it a reference by that label, or, empty, holding a citation or a
@@ -289,11 +326,16 @@ def _is_link(found: re.Match[str], labels: set[str]) -> bool:
     return _label(text) in labels
 
 
-def link_text_spans(text: str) -> list[tuple[int, int]]:
+def link_text_spans(text: str, in_spans: bool = False) -> list[tuple[int, int]]:
     """Link texts in `text` as written: masked, a target that is not a URL, `(#tbl-2)`, is
     blanked, and its text was not found. Pandoc reads `[95% CI 1.2-3.4][^2]`,
     `[…][@smith2021]` and `[12][13]` as text, unless the file defines the first one's
-    text, and their numbers are marked."""
+    text, and their numbers are marked.
+
+    With `in_spans`, a link in a span's text too, `[the [QX](https://...) one]{.mark}`, as
+    pandoc writes a link Word highlights with the words round it: the span is read as one
+    bracket, and the link in it was not found (G14, Basile, 2026-11-28, "Span defines
+    nothing")."""
     labels = _labels(text)
     spans: list[tuple[int, int]] = []
     label_at = -1
@@ -314,5 +356,9 @@ def link_text_spans(text: str) -> list[tuple[int, int]]:
             defines = marks_end == found.start()
         if found.start() != label_at and not defines and _is_link(found, labels):
             spans.append(found.span())
+        elif in_spans and found.group(4) and found.group(3) is None and not found.group(2):
+            spans += [inner.span() for inner in
+                      _LINK_TEXT.finditer(text, found.start() + 1, found.end() - 1)
+                      if _is_link(inner, labels)]  # fmt: skip
         label_at = found.end() if found.group(3) is not None else -1
     return spans

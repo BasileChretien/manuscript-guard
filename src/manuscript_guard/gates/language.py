@@ -79,9 +79,16 @@ from manuscript_guard.keys import NONE, Keyed
 from manuscript_guard.keys import placed as placed_in
 from manuscript_guard.paths import SHIPPED_RECIPES
 from manuscript_guard.policy import DRAFTING
-from manuscript_guard.text.attributes import strip_attributes
+from manuscript_guard.text.attributes import span_markup, strip_attributes
 from manuscript_guard.text.blocks import Heading, find_headings
-from manuscript_guard.text.inline import code_spans, equation_spans
+from manuscript_guard.text.inline import (
+    code_spans,
+    equation_spans,
+    escaped_at,
+    holds_a_reference,
+    link_labels,
+    link_text_spans,
+)
 from manuscript_guard.text.masking import (
     NUL,
     front_matter_end,
@@ -137,11 +144,21 @@ _JOINS = re.compile(r"[-.]")
 # three paragraphs later.
 _PAREN = re.compile(r"\(([^()]{1,300})\)")
 # The form a journal uses inside a parenthesis: "(hazard ratio [HR], 0.75)". A citation is
-# not read as one, since `mask` has taken its key and left no word in the bracket, nor a
-# link to a file, whose `](target)` is masked with its bracket. A link to a URL is: `mask`
-# takes the URL first and leaves the `]`, so "reporting odds ratio [ROR](https://...)"
-# defines ROR, which is what it says.
+# not read as one, since `mask` has taken its key and left no word in the bracket. Nor is a
+# link's text, whichever shape the link takes, `[ROR](https://...)`, `[ROR][ref]`, `[ROR][]`
+# or `[ROR]` where the file defines the label: pandoc prints no brackets round it, so "A
+# link defines nothing" (Basile, 2026-11-28; docx-meta-2 of the real-paper corpus), and its
+# brackets are taken out before this is looked for (`_unlinked`). Its text is still a use.
+# Nor is a span's text, `[HR]{.mark}`, whose brackets pandoc does not print either: "Span
+# defines nothing" (Basile, 2026-11-28; 6 definitions of the real-paper corpus), and its
+# markup is taken out too (`_unspanned`).
 _SQUARE = re.compile(r"\[([^\[\]]{1,300})\]")
+#: A link's markup before its target, which pandoc does not print: no long form holds it
+#: (Basile, 2026-11-28). A reference's, `][label]`, only where the file defines the label
+#: (`holds_a_reference`): `[1][2]` with no label 2 is printed as typed (round 1 of the review).
+_LINK_MARKUP = re.compile(r"\]\(")
+#: The label a reference link gives after its text, the `[ref]` of `[ROR][ref]`, or none.
+_LABEL_AFTER = re.compile(r"\[[^\[\]\n]*\]")
 # A count written as pandoc writes a subscript: the 2 of `CO~2~`.
 _SUBSCRIPT = re.compile(r"~(\d{1,2})~")
 _BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
@@ -619,7 +636,10 @@ def _long_form(short: str, before: str, wider: str = "") -> str | None:
     A letter is not taken from inside a bracket the long form would open: where the nearest
     is, the bracket is passed over and its letters looked for before it, so the `S` of
     "Depression Scale (French version) (HADS)" is the one of "Scale". A long form that
-    closes a bracket it does not open is none (`_unmatched`).
+    closes a bracket it does not open is none (`_unmatched`), and so is one that holds a
+    link's `](`, which pandoc does not print: "Data4lifesciences](" before the next link's
+    text (Basile, 2026-11-28; docx-meta-2 of the real-paper corpus). A reference's `][label]`
+    is refused where the file defines the label (`_definitions`).
     """
     searched = before
     while True:
@@ -634,6 +654,8 @@ def _long_form(short: str, before: str, wider: str = "") -> str | None:
     found = read.strip(_EDGES).strip()
     text = wider if wider.endswith(before) else before
     if len(found) <= len(short) or _unmatched(text, len(text) - len(before) + matched[-1], short):
+        return None
+    if _LINK_MARKUP.search(found):
         return None
     # A short form does not define itself, nor through its plural: in "expressed as ORs
     # (OR, 95% CI)" the letters of OR are all in "ORs".
@@ -1740,7 +1762,13 @@ def _one_word(short: str, words: list[str]) -> bool:
             and word[:1].casefold() == short[:1].casefold())  # fmt: skip
 
 
-def _definitions(prose: str, typed: str | None = None) -> list[tuple[int, str, str]]:
+def _definitions(
+    prose: str,
+    typed: str | None = None,
+    links: Iterable[tuple[int, int]] = (),
+    labels: frozenset[str] = frozenset(),
+    spanned: Iterable[tuple[int, int, int]] = (),
+) -> list[tuple[int, str, str]]:
     """Every definition in `prose`: where its short form stands, the form it defines, and
     the long form. Both orders in round brackets, "reporting odds ratio (ROR)" and "ROR
     (reporting odds ratio)", and the short form in square ones, "hazard ratio [HR]"; in
@@ -1753,7 +1781,17 @@ def _definitions(prose: str, typed: str | None = None) -> list[tuple[int, str, s
     form of a bracket that lists them, "(CAP, CAP-T)"; "X = long form" and "X: long form"
     (`_paired`); "known as X" and its kin (`_named_as`); and a LaTeX citation's optional
     argument opening with the short form, `\\citep[SDSS DR15;][]{key}`, after its long form
-    (`_cited_as`), read in `typed`."""
+    (`_cited_as`), read in `typed`.
+
+    `links` are where each link's text stands in `prose`, its brackets with it, as pandoc
+    reads a link (`text.inline.link_text_spans`): all of it is read without their markup
+    (`_unlinked`), so a link defines nothing (Basile, 2026-11-28). `labels` are the labels
+    the file defines (`text.inline.link_labels`): no long form holds a reference by one,
+    `][label]`, a reference link the link reader missed (round 1 of the review). `spanned`
+    are where each span's markup stands in `prose` (`text.attributes.span_markup`), which
+    is read without it too (`_unspanned`), so a span defines nothing either (Basile,
+    2026-11-28, "Span defines nothing")."""
+    prose = _unspanned(_unlinked(prose, links), spanned)
     found: list[tuple[int, str, str]] = []
     listed: list[tuple[int, str, str]] = []
     # Where a bracket opens that defines its short forms after their long form, "(CAP-PD)"
@@ -1792,7 +1830,71 @@ def _definitions(prose: str, typed: str | None = None) -> list[tuple[int, str, s
         if each[0] not in taken:
             taken.add(each[0])
             found.append(each)
-    return found
+    return [each for each in found if not holds_a_reference(each[2], labels)]
+
+
+def _unlinked(prose: str, links: Iterable[tuple[int, int]]) -> str:
+    """`prose` with each link's markup a space and its text kept, offsets kept: the brackets
+    round the text of each link of `links` (`_definitions`), the `(` its target opens, which
+    the mask leaves before an address it takes, and a reference's label in its brackets
+    after the text, `[ref]` of `[ROR][ref]`. pandoc prints none of them, so "A link defines
+    nothing" (Basile, 2026-11-28): its text is no short form in square brackets, and a long
+    form is read as printed, "[European Open Science Cloud](https://...) (EOSC)".
+
+    Not a link the link reader found that is the label of a reference whose text it missed,
+    one across a line break, `[small\\ndeep][ref]` (`_closes_a_bracket`): pandoc does not
+    print the label, and left as typed it refuses the long form that holds it
+    (`text.inline.holds_a_reference`; round 2 of the review)."""
+    chars = list(prose)
+    for start, end in links:
+        if _closes_a_bracket(prose, start - 1):
+            continue
+        chars[start] = chars[end - 1] = " "
+        label = _LABEL_AFTER.match(prose, end)
+        if prose.startswith("(", end):
+            chars[end] = " "
+        elif label is not None:
+            chars[end : label.end()] = " " * (label.end() - end)
+    return "".join(chars)
+
+
+def _unspanned(prose: str, spanned: Iterable[tuple[int, int, int]]) -> str:
+    """`prose` with each span's markup a space and its text kept, offsets kept: the brackets
+    round its text and its attribute block, each span of `spanned` its opening bracket, its
+    closing one and where its block ends (`text.attributes.span_markup`). pandoc prints none
+    of them, so a span defines nothing (Basile, 2026-11-28, "Span defines nothing"): its
+    text is no short form in square brackets, "hazard ratio [HR]{.mark}", and what stands
+    round it or inside it is read as printed, "hazard ratio ([HR]{.mark})" and "[Hazard
+    Quiet Tool (HQT)]{.mark}" as before."""
+    chars = list(prose)
+    for start, close, end in spanned:
+        chars[start] = " "
+        chars[close:end] = " " * (end - close)
+    return "".join(chars)
+
+
+#: How far back a bracket is looked for that a `]` closes: as far as a long form is read.
+_BRACKET_BACK = 400
+
+
+def _closes_a_bracket(prose: str, at: int) -> bool:
+    """Whether `prose[at]` is a `]` no backslash escapes that closes a `[` in its paragraph,
+    no backslash escaping that either and brackets between them paired: the text of a
+    reference link, after which a bracket is its label, as pandoc reads `[small\\ndeep][ref]`.
+    After `\\[a]`, `a]` or `[a\\]` the `]` closes nothing, and `[ref]` is a shortcut link."""
+    if at < 0 or prose[at] != "]" or escaped_at(prose, at):
+        return False
+    depth, low = 1, max(0, at - _BRACKET_BACK)
+    for index in range(at - 1, low - 1, -1):
+        char = prose[index]
+        if char == "\n" and _BLANK_LINE.match(prose, index):
+            return False
+        if char not in "[]" or escaped_at(prose, index):
+            continue
+        depth += 1 if char == "]" else -1
+        if depth == 0:
+            return True
+    return False
 
 
 #: What a bracket points to after its semicolon, a display: "Figure 1, Panel B", "see Table
@@ -2294,6 +2396,7 @@ def _file(
         given = _lines_spanned(text, displays)
         displayed = lambda paired: given  # noqa: E731 - the same shape as above
     regions = _title_again(prose, text, regions)
+    links = tuple(link_text_spans(text, in_spans=True))
     return _assembled(
         order, path, text, hidden, prose, regions,
         captions=captions,
@@ -2304,7 +2407,18 @@ def _file(
         initials=_initials(prose, _contributions(hidden, titled, statements)),
         title_page=title_page, front=_front(hidden, headings, abstract_title), undue=undue,
         titles=_titles(hidden, spans, named), headings=tuple(sorted(spans)), from_pdf=from_pdf,
+        links=links, labels=link_labels(text), spanned=_spanned(text, hidden, links),
     )  # fmt: skip
+
+
+def _spanned(
+    text: str, hidden: str, links: Iterable[tuple[int, int]]
+) -> tuple[tuple[int, int, int], ...]:
+    """Where each span's markup stands in `text`, as `text.attributes.span_markup` finds
+    it, a span round a link's text among them (`links`): only a span whose brackets the
+    mask leaves in `hidden`, not one in code or a comment."""
+    return tuple(each for each in span_markup(text, links)
+                 if hidden[each[0]] == "[" and hidden[each[1]] == "]")  # fmt: skip
 
 
 #: The longest paragraph in bold read as a heading typed in Word, in characters.
@@ -2368,10 +2482,23 @@ def _under_a_section(headings: Sequence[Heading], chain: Iterable[Section] = ())
     return frozenset(found)
 
 
-def _in_titles(titles: Iterable[tuple[int, str]]) -> list[tuple[int, str, str]]:
-    """The definitions in each heading of `titles` (`_titles`), at their places in the file."""
+def _in_titles(
+    titles: Iterable[tuple[int, str]],
+    links: Iterable[tuple[int, int]] = (),
+    labels: frozenset[str] = frozenset(),
+    spanned: Iterable[tuple[int, int, int]] = (),
+) -> list[tuple[int, str, str]]:
+    """The definitions in each heading of `titles` (`_titles`), at their places in the file,
+    each read without the markup of the `links` in it, where in the file each link's text
+    stands, nor of the spans of `spanned`, where each span's markup stands, and with the
+    `labels` the file defines (`_definitions`)."""
+    links, spanned = list(links), list(spanned)
     return [(start + at, short, long) for start, title in titles
-            for at, short, long in _definitions(title)]  # fmt: skip
+            for at, short, long in _definitions(title, links=[
+                (low - start, high - start) for low, high in links
+                if start <= low and high <= start + len(title)], labels=labels, spanned=[
+                (low - start, close - start, high - start) for low, close, high in spanned
+                if start <= low and high <= start + len(title)])]  # fmt: skip
 
 
 def _markdown_tables(text: str) -> tuple[tuple[int, int], ...]:
@@ -2477,13 +2604,21 @@ def _assembled(
     regions: list[_Region],
     *,
     titles: tuple[tuple[int, str], ...] = (),
+    links: tuple[tuple[int, int], ...] = (),
+    labels: frozenset[str] = frozenset(),
+    spanned: tuple[tuple[int, int, int], ...] = (),
     **more,
 ) -> _File:
     """A file read: its regions, its definitions, and the texts each reading reads in. A
     glossary's entries are definitions, after those of its sentences, and one of them stands
     where a sentence's would. `titles` are the headings' texts (`_titles`): a definition in
     a heading counts as one in the text does (decision 29, the author, 2026-11-16), "Force
-    and electromyography (EMG)", though no use in a heading is read."""
+    and electromyography (EMG)", though no use in a heading is read. `links` are where each
+    link's text stands, which defines nothing, and `labels` the labels the file defines
+    (`_definitions`); a note's pairs are read without the links' markup too, so that a pair
+    round a link's text, "[ROR](https://...): reporting odds ratio", makes the note one as
+    it defines (round 1 of the review). `spanned` are where each span's markup stands, read
+    as a link's is (Basile, 2026-11-28, "Span defines nothing")."""
     ends = [*(region.start for region in regions[1:]), len(text)]
     spans = list(zip(regions, ends, strict=True))
     references = [(region.start, end) for region, end in spans if region.scope is None]
@@ -2495,9 +2630,9 @@ def _assembled(
               for span in glossaries for entry in glossary.entries(prose, raw, span)
               if _may_be_defined(entry.short)]  # fmt: skip
     entries = {at for at, _short, _long in listed}
-    headed = _in_titles(titles)
-    sentences = [*_definitions(prose, raw), *headed]
-    paired = _paired(prose, raw)
+    headed = _in_titles(titles, links=links, labels=labels, spanned=spanned)
+    sentences = [*_definitions(prose, raw, links, labels, spanned), *headed]
+    paired = _paired(_unspanned(_unlinked(prose, links), spanned), raw)
     # A designation and a name underscores join define nothing, whatever stands beside them.
     apart = _no_short_forms(raw)
     definitions = [each for each in (*(each for each in sentences if each[0] not in entries),
@@ -3688,8 +3823,12 @@ def _after_an_article(text: str, at: int) -> bool:
 def _runs_on(text: str, end: int) -> bool:
     """Does a square bracket closing just before `end` run on into a link's address, a
     reference or a span's attributes, "[ROR](https://...)", "[HR]{.smallcaps}" (round 1 of
-    #645)? A round bracket is no link's: "(ROR)[@smith2020]" is a definition and a citation
-    (round 2 of #645)."""
+    #645)? A link's text and a span's define nothing since Basile's decisions of 2026-11-28,
+    "A link defines nothing" and "Span defines nothing", so no edit meets either; this keeps
+    a bracket pandoc prints whose edit would run the long form into what follows it, braces
+    that are no attributes, "[HR]{see below}", or a label nothing defines, "[HR][none]". A
+    round bracket is no link's: "(ROR)[@smith2020]" is a definition and a citation (round 2
+    of #645)."""
     return text[end - 1 : end] == "]" and text[end : end + 1] in ("(", "[", "{")
 
 

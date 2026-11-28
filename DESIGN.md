@@ -6256,10 +6256,16 @@ bracket holds the one form and nothing more, and never an entry of a list of abb
 which the list is to drop, nor a definition among the acknowledgements, which nothing is
 expected to use, nor one after "a" or "an", chosen for how the short form is said ("an
 SAE"), across spaces, line breaks, LaTeX ties and the marks of emphasis and quotation
-`*_"'` and curly quotes, nor a square bracket that runs on into a link, a reference or a
-span ("[ROR](https://...)"), nor the main text's where the supplementary material uses the
+`*_"'` and curly quotes, nor a square bracket pandoc prints that runs on into braces
+that are no attributes or a label nothing defines ("[HR]{see below}", "[HR][none]"), nor
+the main text's where the supplementary material uses the
 form and does not define it, so leans on it, which is then not reported as unused either
-(rounds 1 to 3 of #645). A round bracket is no link's: in "the
+(rounds 1 to 3 of #645). A link's text defines nothing (Basile, 2026-11-28, "A link
+defines nothing"), so no edit meets one, a shortcut reference `[ROR]` among them, whose
+brackets an edit took out before; nor does a span's ("Span defines nothing", the same
+day), "[HR]{.smallcaps}", and a definition inside a span is written out inside it,
+"[the hazard ratio (HR)]{.mark}" becoming "[the hazard ratio]{.mark}". A round bracket is
+no link's: in "the
 number needed to treat (NNT)[@smith2020]" the bracket goes and the citation stays.
 Where the readings
 are not sure there is no edit, and the finding stays for the author: two forms used as
@@ -26349,10 +26355,77 @@ Open, recorded as each change landed:
     opening a sentence is not a defined `t-PA`, where `Hs-CRP` is `hs-CRP`.
     Pinned by `tests/test_language.py::test_the_capital_a_name_takes_opening_a_sentence_is_read_one_way_only`.
   - A short form in square brackets is read as a definition wherever the words before it
-    spell it: a reference link's text, `[ROR][ref]`, and a link to a URL,
-    `[ROR](https://...)`, included. A link to a file, `[ROR](glossary.md)`, is not, since
-    its bracket is masked with its target.
-    Pinned by `tests/test_language.py::test_a_definition_is_read_by_the_shapes_g14_reads_and_no_other`.
+    spell it and pandoc prints the brackets. A link's text is no short form in square
+    brackets, whichever shape the link takes, `[ROR](https://...)`, `[ROR][ref]`, `[ROR][]`,
+    `[ROR]` where the file defines the label, or a link to a file, in the text or in a
+    heading (Basile, 2026-11-28, "A link defines nothing"); nor is a span's, whatever its
+    attributes, `[ROR]{.mark}`, `{.underline}`, `{.smallcaps}`, `{#ror .term key="value"}` or
+    a key alone, nested in another span, round a link to an address or a full reference or
+    inside a link, in the text or in a heading (Basile, 2026-11-28, "Span defines nothing");
+    a span round a collapsed reference is not found (below). Each is still a use. An image's
+    text, to a file or an address, is not read at all. A bracket whose label nothing defines,
+    `[ROR][none]`, is printed with its brackets, and defines, and so does one before braces
+    that are no attributes, `[ROR]{see below}`.
+    Pinned by `tests/test_language.py::test_a_definition_is_read_by_the_shapes_g14_reads_and_no_other`, `tests/test_language.py::test_a_link_in_a_heading_defines_nothing` and `tests/test_language.py::test_a_span_in_a_heading_defines_nothing`.
+  - What stands round a span or inside it is read as pandoc prints it, with no span's
+    markup: "hazard ratio ([HR]{.mark})" defines HR, as it did before, and so do "[Hazard
+    Quiet Tool (HQT)]{.mark}", in a table's cell as Word highlights one too, "[hazard
+    ratio]{.underline} (HR)" and "[ROR]{.mark}: reporting odds ratio"; a long form never
+    holds a span's attributes, which the mask does not hide where they are a key alone,
+    `{lang="en"}`.
+    Pinned by `tests/test_language.py::test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed`.
+  - Round brackets or a colon round a link's text are read as pandoc prints them, with no
+    link's markup, as the words before or after a link are: "reporting odds ratio
+    ([ROR](https://...))" defines ROR, as it did before, and so does "[ROR](https://...):
+    reporting odds ratio" in a note, which did not, and the note restates a definition or
+    is a table's own as it would be with no link (round 1 of the review).
+    Pinned by `tests/test_language.py::test_a_definition_beside_a_link_is_read_as_pandoc_prints_it` and `tests/test_language.py::test_a_colon_pair_round_a_link_s_text_in_a_note_reads_as_with_no_link`.
+  - A link whose text runs across a line break is not found as a link's text
+    (`text.inline.link_text_spans`), so its markup stays in what a long form is read from:
+    the `](` the mask leaves before an address, or a collapsed reference's `][]`. A long
+    form holding `](`, or `][label]` by a label the file defines, is none, so "of [Qata4"
+    over "lifesciences](https://...), [QLS]" on the next line defines nothing, where pandoc
+    prints "Qata4 lifesciences, [QLS]"; brackets that are no link's, "odds ratio [1][2]
+    (OR)", or that a backslash escapes, "\[a\]\[ref\]", are kept as before. A full
+    reference's label after such a text, which the link reader reads as a shortcut link of
+    its own, is left as typed where it follows the `]` that closes the text's bracket, so
+    the long form holding it is none too (round 2 of the review). So is a link after a
+    citation or a number in brackets, "reporting odds ratio [@smith2020][ROR](https://...)"
+    and "[1][ROR](https://...)", which pandoc 3.9 prints as literal text, brackets and all
+    ("[Smith (2020)][ROR](https://...)" with --citeproc): the link reader takes `[ROR]` for
+    the bracket's label, and its brackets define ROR, with a long form holding the `[` before
+    it, "reporting odds ratio [" and "reporting odds ratio [1" (round 3 of the review).
+    Pinned by `tests/test_language.py::test_a_long_form_holding_a_link_s_markup_is_none` and `tests/test_language.py::test_a_link_after_a_citation_or_a_number_in_brackets_is_text`.
+  - The link reader reads two more shapes otherwise than pandoc 3.9. A link right after a
+    footnote's marker, "reporting odds ratio [^1][ROR](https://...)", is not found, so ROR
+    is defined by its brackets, which pandoc does not print. A reference after an escaped
+    bracket, "quiet \[small deep][ref] lake survey (QLS)" over `[ref]: https://...`, which
+    pandoc prints as "[small deep]" and a link "ref", is read as a link whose text is "small
+    deep", and QLS is defined as "quiet \ small deep lake survey".
+    Pinned by `tests/test_language.py::test_the_link_reader_misses_a_link_after_a_note_s_marker_and_an_escaped_bracket`.
+  - A span whose text runs across a line break is not found as a span
+    (`text.attributes.span_markup` reads one line, as `without_spans` does), so its brackets
+    are read as typed: "hazard quiet ratio [HQR, as" over "highlighted]{.mark}" defines HQR,
+    where pandoc prints no bracket. A long form that is such a span's text, "[hazard quiet"
+    over "ratio]{.mark} (HQR)", is read as printed all the same. A Word paper seldom has
+    one: the audit has pandoc write each paragraph on one line (`--wrap=none`), which joins
+    the lines Word wraps, but a manual line break, Shift+Enter (`<w:br/>`), inside a
+    highlighted run is written as a hard break inside the span, `[HQR, as\` over
+    `highlighted]{.mark}`, and HQR is defined so, and not reported as used undefined.
+    Pinned by `tests/test_language.py::test_a_span_across_a_line_break_is_not_found` and `tests/test_definition_shapes.py::test_a_manual_line_break_in_a_highlighted_run_leaves_a_span_unfound`.
+  - A collapsed reference inside a span, "reporting odds ratio [[ROR][]]{.mark}" over
+    `[ROR]: https://...`, is not found as a span: the link reader finds the reference's
+    text in it, but its empty label, `[]`, is left in what `span_markup` reads, which meets a
+    bracket in the span and passes it over, and ROR is defined by brackets pandoc does not print,
+    "reporting odds ratio ROR", as it was before "Span defines nothing". A full reference,
+    `[[ROR][ref]]{.mark}`, and a link to an address, `[[ROR](https://...)]{.mark}`, are read
+    without their markup. An audit meets none: pandoc writes a Word link inline, to its
+    address (round 1 of the review).
+    Pinned by `tests/test_language.py::test_a_collapsed_reference_in_a_span_is_not_found`.
+  - A link's definition, `[ROR]: https://...`, which pandoc does not print, is read as
+    text: its label is a use of a short form, so a definition the text does not use again
+    is not reported as unused.
+    Pinned by `tests/test_language.py::test_a_link_s_definition_is_read_as_text`.
   - The unit symbols exempt are the nine shipped. `MW`, `MJ`, `MV`, `MDa`, `TWh`, `IU` and
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.
@@ -32135,6 +32208,37 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 Closed since, and why each mattered (an open gap goes above this line):
 
+- **A span's text was read as a definition (the real-paper corpus, 2026-11-28).** It stood
+  under "G14 reads a definition by its shape": a span's text in square brackets defined,
+  though pandoc prints no brackets round it. The corpus's Markdown texts hold 1,596 spans
+  in 31 of 57 papers, nearly all Word's highlighting, underlining and small capitals as
+  pandoc writes them, `[...]{.mark}`, `[...]{.underline}`, `[...]{.smallcaps}`, and G14
+  read 6 of them as definitions, of shapes such as these, made fictional: a short form
+  highlighted after words that hold its letters, "the committee queried both [CQB]{.mark}",
+  which gave CQB a second meaning, and a journal's name underlined after a title holding
+  its letters, "Quiet Data Access: A Survey. [QDA Letters]{.underline}", which defined QDA.
+  A span defines nothing now (Basile, 2026-11-28, "Span defines nothing"), as a link does
+  not: each span's markup, found as `without_spans` finds a span, and a link to an address
+  or a full reference in a span's text found as well, is taken out of
+  what the definitions are read in, so its text is a use, and what stands round it or
+  inside it is read as printed, "hazard ratio ([HR]{.mark})" and "[Central Quiet Board
+  (CQB)]{.mark}" defining as before.
+  Held by `tests/test_corruption.py::test_a_definition_made_a_span_is_no_definition`.
+
+- **A link's text was read as a definition (docx-meta-2, 2026-11-28).** It stood under "G14
+  reads a definition by its shape": a short form in square brackets defined, a link's text
+  included, though pandoc prints no brackets round it. In docx-meta-2, a Word paper,
+  "infrastructures like [EOSC](http://...)" defined EOSC as "emerging national and
+  international data infrastructures like", and "[Data4lifesciences](https://...),
+  [DTL](https://...)" defined DTL as "Data4lifesciences](": four false
+  `abbreviation-redefined` findings, in `check` and in `audit`, where the glossary defined
+  both. A link defines nothing now, whichever shape it takes (Basile, 2026-11-28, "A link
+  defines nothing"): each link's markup, found as pandoc finds a link, is taken out of what
+  the definitions are read in, so a definition beside a link is read as printed,
+  "[European Open Science Cloud](https://...) (EOSC)", and no long form holds `](`, nor
+  `][label]` by a label the file defines.
+  Held by `tests/test_corruption.py::test_a_definition_made_a_link_is_no_definition`.
+
 - **A front matter's `nocite` printed nothing (2026-11-28).** It stood under "G7 takes a
   `nocite` of every entry for what the build prints, as typed": the build stripped each
   file's front matter and wrote its own header, so `nocite: '@*'` warned of each uncited
@@ -32407,8 +32511,9 @@ Closed since, and why each mattered (an open gap goes above this line):
   was placed in both (round 3 of #587). A link's target that is an address is masked now
   after its `(` up to its own `)`: brackets in the address one deep, a title in quotes or
   brackets, angle brackets round it, spaces between the brackets and the address. Its `](`
-  is left, as before, so `[ROR](https://...)` still defines ROR and the reference census
-  reads `[11](https://...)` as a link and not as citation 11. Any other link's target is
+  is left, as before, so the reference census reads `[11](https://...)` as a link and not
+  as citation 11 (and G14 read `[ROR](https://...)` through it as defining ROR, until a
+  link came to define nothing, 2026-11-28). Any other link's target is
   found where it is typed, to its first `)`, so a binding in it is hidden with it,
   `[the code]({{repo}}/tree/v2.1)`, and it no longer runs on past that `)`; a `](` already
   masked, in a comment say, starts none.

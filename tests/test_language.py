@@ -1485,11 +1485,44 @@ _UNDEFINED_ROR = [("undefined", "ROR")]
          "not used). The ROR and the PRR rose.", _UNDEFINED_ROR),
         ("The ratio was high (ROR, reporting odds ratio (crude)). The ROR rose.",
          _UNDEFINED_ROR),
-        # A short form in square brackets, a link's text included, but not a file's.
+        # A short form in square brackets defines, but a link's text does not, whichever
+        # shape the link takes (Basile, 2026-11-28, "A link defines nothing"): to an
+        # address, a reference, a collapsed one, a shortcut whose label the file defines in
+        # any case, and a file; nor an image's. A bracket whose label nothing defines is
+        # printed with its brackets, and defines.
+        ("The reporting odds ratio [ROR] was read. The ROR rose.", []),
         ("The reporting odds ratio [ROR][ref] was read. The ROR rose.\n\n"
-         "[ref]: https://example.org", []),
-        ("The reporting odds ratio [ROR](https://example.org) was read. The ROR rose.", []),
+         "[ref]: https://example.org", _UNDEFINED_ROR),
+        ("The reporting odds ratio [ROR](https://example.org) was read. The ROR rose.",
+         _UNDEFINED_ROR),
+        ("The reporting odds ratio [ROR][] was read. The ROR rose.\n\n"
+         "[ROR]: https://example.org", _UNDEFINED_ROR),
+        ("The reporting odds ratio [ROR] was read. The ROR rose.\n\n"
+         "[ror]: https://example.org", _UNDEFINED_ROR),
         ("The reporting odds ratio [ROR](glossary.md) was read. The ROR rose.", _UNDEFINED_ROR),
+        ("The reporting odds ratio ![ROR](x.png) was read. The ROR rose.", _UNDEFINED_ROR),
+        ("The reporting odds ratio ![ROR](https://example.org/x.png) was read. The ROR rose.",
+         _UNDEFINED_ROR),
+        ("The reporting odds ratio [ROR][none] was read. The ROR rose.", []),
+        # Nor does a span's text, whose brackets pandoc does not print either, whatever its
+        # attributes (Basile, 2026-11-28, "Span defines nothing"); braces that are no
+        # attributes leave a bracket pandoc prints, which defines.
+        ("The reporting odds ratio [ROR]{.mark} was read. The ROR rose.", _UNDEFINED_ROR),
+        ("The reporting odds ratio [ROR]{.underline} was read. The ROR rose.",
+         _UNDEFINED_ROR),
+        ("The reporting odds ratio [ROR]{.smallcaps} was read. The ROR rose.",
+         _UNDEFINED_ROR),
+        ('The reporting odds ratio [ROR]{#ror .term lang="en"} was read. The ROR rose.',
+         _UNDEFINED_ROR),
+        ("The reporting odds ratio [[ROR]{.mark}]{.underline} was read. The ROR rose.",
+         _UNDEFINED_ROR),
+        ("The reporting odds ratio [ROR]{see below} was read. The ROR rose.", []),
+        # Brackets that are no link's in a long form, `[1][2]` with no label 2 defined, are
+        # no link's markup (round 1 of the review); a collapsed reference whose text, across a
+        # line break, the link reader misses, and whose text the file defines as a label, is.
+        ("The odds ratio [1][2] (OR) was read. The OR rose.", []),
+        ("The quiet [small\ndeep][] lake survey (QLS) was read. The QLS rose.\n\n"
+         "[Small  Deep]: https://q.example", [("undefined", "QLS")]),
     ],
 )  # fmt: skip
 def test_a_definition_is_read_by_the_shapes_g14_reads_and_no_other(
@@ -1500,9 +1533,341 @@ def test_a_definition_is_read_by_the_shapes_g14_reads_and_no_other(
     "programmes, or ROR" define nothing, where "known as", "referred to as", "called" and
     "hereafter" do; `(ROR [@key])` defines nothing, where `(ROR; ...)` and `(ROR, ...)` do;
     of brackets inside brackets the inner is read and the outer not, and a long form in the
-    bracket holding a bracket is missed; and a short form in square brackets defines, a
-    reference link's or a URL link's text included, and not a link to a file."""
+    bracket holding a bracket is missed; and a short form in square brackets defines, where
+    pandoc prints the brackets, and a link's text of any shape does not (Basile, 2026-11-28,
+    "A link defines nothing"), nor a span's (Basile, 2026-11-28, "Span defines nothing")."""
     assert reported(project, text) == said
+
+
+#: docx-meta-2 of the real-paper corpus, a Word paper, made fictional: two short forms its
+#: glossary defines, each the text of a link the text gives after words that hold its
+#: letters, one of them a link's text after another link's. Read as definitions, each was a
+#: second meaning: EDIC as "emerging national ... infrastructures like", and DLS as
+#: "Data4lifestudies](".
+LINKED_AGAIN = (
+    "# Abbreviations\n\n"
+    "the European Data Infrastructure Commons (EDIC) and the Dutch Life Sciences hub (DLS) "
+    "were named.\n\n"
+    "# Introduction\n\n"
+    "Stewards need skills to be able to interact with emerging national and international "
+    "data infrastructures like [EDIC](http://www.edic-portal.example) and "
+    "[Health-QX](https://www.health-qx.example).\n\n"
+    "Alignment with SARF, [LQRDM](https://www.lqrdm.example/en), ZanMw, "
+    "[Data4lifestudies](https://data4lifestudies.example/), "
+    "[DLS](https://www.dls.example/fair-data/), [Health-QX](https://www.health-qx.example) "
+    "was sought. The EDIC and the DLS met.\n"
+)
+
+
+def test_a_link_s_text_after_words_that_hold_its_letters_defines_nothing(project: Path) -> None:
+    """Basile, 2026-11-28, "A link defines nothing": pandoc prints no brackets round a link's
+    text, so the text of a link is no short form in square brackets after its long form. The
+    two short forms the glossary defines, the text of links later on, are defined once, and
+    each link's text is a use: nothing is said of either."""
+    report = written(project, LINKED_AGAIN)
+    said = [f.message for f in report.findings if f.code.startswith("abbreviation-")
+            and f.message.split()[0] in ("EDIC", "DLS")]  # fmt: skip
+    assert said == [], said
+    read = _file(0, Path("main.md"), LINKED_AGAIN, [], False)
+    assert sorted((short, long) for _at, short, long in read.definitions
+                  if short in ("EDIC", "DLS")) == [
+        ("DLS", "Dutch Life Sciences hub"), ("EDIC", "European Data Infrastructure Commons")]
+
+
+@pytest.mark.parametrize(
+    ("text", "short", "long"),
+    [
+        # A round bracket after a link, its long form the link's text.
+        ("The [European Open Science Cloud](https://eosc.example) (EOSC) was read.", "EOSC",
+         "European Open Science Cloud"),
+        ("The [Northern Quiet Network][nq] (NQN) was read.\n\n[nq]: https://nq.example",
+         "NQN", "Northern Quiet Network"),
+        # A link's text in round brackets or before a colon, read as printed (round 1 of the
+        # review): the first as before, the second a pair it was not.
+        ("The reporting odds ratio ([ROR](https://x.example)) was read.", "ROR",
+         "reporting odds ratio"),
+        ("*Note.* [ROR](https://x.example): reporting odds ratio.", "ROR",
+         "reporting odds ratio"),
+        # A long form a link's text is a part of, read as pandoc prints it.
+        ("The [quiet](https://q.example) lake index (QLI) was read.", "QLI",
+         "quiet lake index"),
+        ("The [Quiet Lake](https://q.example) Survey [QLS] was read.", "QLS",
+         "Quiet Lake Survey"),
+        ("Of [Qata4lifesciences](https://q.example/), [QLS] was read.", "QLS",
+         "Qata4lifesciences"),
+    ],
+)  # fmt: skip
+def test_a_definition_beside_a_link_is_read_as_pandoc_prints_it(
+    text: str, short: str, long: str
+) -> None:
+    """A link defines nothing, but a definition after one is read (Basile, 2026-11-28): its
+    long form the link's text, or words a link's text is one of, without the link's markup,
+    which pandoc does not print. A long form never holds `](`."""
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(found, words) for _at, found, words in read.definitions] == [(short, long)]
+
+
+def test_a_long_form_holding_a_link_s_markup_is_none() -> None:
+    """A link whose text runs across a line break is not found as a link's text (DESIGN.md,
+    Known gaps), so its markup is left in what G14 reads: a long form holding `](`, or
+    `][label]` by a label the file defines, is none, rather than one pandoc never prints,
+    "Qata4 lifesciences](" (Basile, 2026-11-28; round 1 of the review).
+    One that closes a bracket it does not open inside it was none already (`_unmatched`)."""
+    text = "Of [Qata4\nlifesciences](https://q.example/), [QLS] was read."
+    read = _file(0, Path("main.md"), text, [], False)
+    assert read.definitions == []
+    assert _long_form("DLS", "with [Data4lifestudies]( ,") is None
+    # `][label]` only where the file defines the label, in any case and its spaces run
+    # together, a collapsed reference's by its text (round 1 of the review). A full
+    # reference's label the file defines, which the link reader reads as a shortcut link of
+    # its own, `[ref]`, is the label still where it follows the `]` that closes the text's
+    # bracket, so it is not taken out, and the long form is refused (round 2).
+    for written, label, defines in (("[ref]", "REF", False), ("[ref]", "other", True),
+                                    ("[]", "Small  Deep", False), ("[]", "other", True)):
+        text = (f"The quiet [small\ndeep]{written} lake survey (QLS) was read.\n\n"
+                f"[{label}]: https://q.example")
+        read = _file(0, Path("main.md"), text, [], False)
+        assert bool(read.definitions) is defines, (written, label, read.definitions)
+    # After a `]` that closes no bracket, escaped or with no `[` before it, `[ref]` is a
+    # shortcut link, as pandoc reads it, and is taken out as one.
+    from manuscript_guard.gates.language import _closes_a_bracket
+
+    for before, closes in (("[small\ndeep]", True), ("[a [b] c]", True), ("\\[a]", False),
+                           ("a]", False), ("[a\\]", False), ("[a\n\nb]", False)):
+        assert _closes_a_bracket(before, len(before) - 1) is closes, before
+
+
+def test_an_escaped_bracket_is_no_reference_s() -> None:
+    """pandoc prints `\\[a\\]\\[ref\\]` as the text "[a][ref]", and `[ref]` after `\\]` as a
+    shortcut link of its own: an escaped bracket is none of a reference's markup (round 2 of
+    the review). The mask leaves the backslashes, so they are in the long form as typed."""
+    from manuscript_guard.text.inline import holds_a_reference
+
+    labels = frozenset({"ref"})
+    assert holds_a_reference("quiet [a][ref] lake", labels)
+    assert not holds_a_reference("quiet [a\\][ref] lake", labels)
+    assert not holds_a_reference("quiet \\[a\\]\\[ref\\] lake", labels)
+    assert holds_a_reference("quiet [a\\\\][ref] lake", labels)
+    # A collapsed reference whose text's `[` is escaped: pandoc 3.9 prints "[Small Deep][]"
+    # as typed, and no link, so the bracket's text is no label the reference is read by.
+    assert not holds_a_reference("quiet \\[Small Deep][] lake", frozenset({"small deep"}))
+    text = ("The quiet \\[a\\]\\[ref\\] lake survey (QLS) was read.\n\n"
+            "[ref]: https://q.example")
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("QLS", "quiet \\[a\\]\\[ref\\] lake survey")]
+
+
+def test_the_link_reader_misses_a_link_after_a_note_s_marker_and_an_escaped_bracket() -> None:
+    """Two shapes the link reader reads otherwise than pandoc 3.9 (DESIGN.md, Known gaps). A
+    link right after a footnote's marker is not found, so its text defines by its brackets,
+    which pandoc does not print. After an escaped bracket, `\\[small deep][ref]`, pandoc
+    prints "[small deep]" and a link "ref", and the link reader reads `[small deep]` as the
+    text of a reference by the label ref."""
+    text = ("The reporting odds ratio [^1][ROR](https://x.org) was read.\n\n"
+            "[^1]: A note.")
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("ROR", "reporting odds ratio")]
+    text = ("The quiet \\[small deep][ref] lake survey (QLS) was read.\n\n"
+            "[ref]: https://q.example")
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("QLS", "quiet \\ small deep lake survey")]
+
+
+@pytest.mark.parametrize(
+    ("text", "long"),
+    [
+        ("The reporting odds ratio [@smith2020][ROR](https://x.org) was read. The ROR rose.",
+         "reporting odds ratio ["),
+        ("The reporting odds ratio [1][ROR](https://x.org) was read. The ROR rose.",
+         "reporting odds ratio [1"),
+    ],
+)  # fmt: skip
+def test_a_link_after_a_citation_or_a_number_in_brackets_is_text(text: str, long: str) -> None:
+    """A known gap (DESIGN.md, Known gaps): after a citation in brackets or a number in
+    brackets, `[ROR](https://...)` is no link to pandoc 3.9, which prints it as typed: its
+    native AST is Str "[", a Cite, Str "][ROR](https://x.org)", and with --citeproc it prints
+    "[Smith (2020)][ROR](https://x.org)"; `[1][ROR](https://x.org)` is one Str. The link
+    reader takes `[ROR]` for the label of the bracket before it and leaves it as typed, so
+    its brackets, which pandoc prints, define ROR, with a long form that holds the `[` of
+    the bracket before it (#860, round 3 of the review)."""
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, words) for _at, short, words in read.definitions] == [("ROR", long)]
+
+
+def test_a_link_in_a_heading_defines_nothing() -> None:
+    """A heading under a named section defines (decision 29), but not by a link's text in it
+    (Basile, 2026-11-28, "A link defines nothing"; round 1 of the review)."""
+    for heading, defined in (("## Reporting odds ratio [ROR](https://x.example)", []),
+                             ("## Reporting odds ratio (ROR)", ["ROR"])):
+        text = f"# Methods\n\n{heading}\n\nThe ROR rose.\n"
+        read = _file(0, Path("main.md"), text, [], False)
+        assert [short for _at, short, _long in read.definitions] == defined, heading
+
+
+#: Notes that pair a link's text with its long form after a colon, read as printed (round 1
+#: of the review): one in the text after the text's definition, which it restates, and one
+#: under a table, the table's own, giving ROR another meaning than the text's.
+NOTED_LINKS = (
+    "# Methods\n\nThe reporting odds ratio (ROR) was computed.\n\n"
+    "*Note.* [ROR](https://x.example): reporting odds ratio.\n\nThe ROR rose.\n",
+    "# Methods\n\nThe ratio of odds reported (ROR) was computed, and the ROR rose.\n\n"
+    "| Drug | n |\n|---|---|\n| one | 3 |\n\n*Note.* [ROR](https://x.example): reporting odds "
+    "ratio.\n",
+)
+#: What G14 says of each, as it says it with no link.
+NOTED_SAID = (
+    [],
+    ["ROR is defined as 'reporting odds ratio' here, in a table's or a figure's own text, and "
+     "as 'reported' at manuscript/main.md:3 in the text: is it the same thing?"],
+)
+
+
+@pytest.mark.parametrize(("text", "said"), zip(NOTED_LINKS, NOTED_SAID, strict=True))
+def test_a_colon_pair_round_a_link_s_text_in_a_note_reads_as_with_no_link(
+    project: Path, text: str, said: list[str]
+) -> None:
+    """A link's text before a colon in a note is read as pandoc prints it, "ROR: reporting
+    odds ratio", and the note is found by that pair as it is with no link: one in the text
+    restates the text's definition, and one under a table is the table's own (round 1 of
+    the review). The pairs a note is found by were read with the link's markup in, and the
+    first said ROR was defined again."""
+    for typed in (text, text.replace("[ROR](https://x.example)", "ROR")):
+        report = written(project, typed)
+        assert found(report, "abbreviation-redefined") == said, typed
+
+
+def test_a_link_s_definition_is_read_as_text(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps): a link's definition, `[ROR]: https://...`, which
+    pandoc does not print, is read as text, so its label is a use of a short form, and a
+    definition not used again in the text is not reported as unused."""
+    text = "The reporting odds ratio (ROR) was read."
+    assert reported(project, text) == [("unused", "ROR")]
+    assert reported(project, f"{text}\n\n[ROR]: https://x.example") == []
+
+
+def test_no_edit_writes_out_a_link_s_text(project: Path) -> None:
+    """A shortcut reference, `[ROR]` where a heading's title is the label, as pandoc reads
+    one, runs on into nothing, so the edit that writes out a definition not used again took
+    its brackets out and broke the link. A link defines nothing now (Basile, 2026-11-28), so
+    no edit meets one."""
+    from manuscript_guard.corrections import corrections
+    from manuscript_guard.gates.language import language_edits
+
+    text = "# Methods\n\n## ROR\n\nThe reporting odds ratio [ROR] was read.\n"
+    written(project, text)
+    assert [one.old for one in corrections(language_edits(load_project(project)[0]))
+            if "abbreviation-unused" in one.codes] == []
+    # The same bracket with no label defined is a definition, and its edit is made.
+    written(project, text.replace("## ROR\n\n", ""))
+    assert [one.old for one in corrections(language_edits(load_project(project)[0]))
+            if "abbreviation-unused" in one.codes] == ["reporting odds ratio [ROR]"]
+
+
+@pytest.mark.parametrize(
+    ("text", "defined"),
+    [
+        # A span's text after words that hold its letters, as Word's highlighting, underlining
+        # and small capitals are written, is a use and no definition.
+        ("The hazard quiet ratio [HQR]{.mark} was read.", []),
+        ("Quiet Data Access: A Survey. [QDA Letters]{.underline}, v. 11, p. 56726--56740.", []),
+        ('The hazard quiet ratio [HQR]{lang="en"} was read.', []),
+        # Round brackets round a span are printed, and define as they do round its text.
+        ("The hazard quiet ratio ([HQR]{.mark}) was read.", [("HQR", "hazard quiet ratio")]),
+        # A definition inside a span, in the text or in a table's cell as Word highlights one.
+        ("The [Hazard Quiet Tool (HQT)]{.mark} was read.", [("HQT", "Hazard Quiet Tool")]),
+        ("| Board |\n|---|\n| - [Central Quiet Board (CQB)]{.mark} |\n",
+         [("CQB", "Central Quiet Board")]),
+        ("| Board |\n|---|\n| - [CQB (central quiet board)]{.mark} |\n",
+         [("CQB", "central quiet board")]),
+        # A long form a span's text is, or is a part of, read as pandoc prints it.
+        ("The [hazard quiet ratio]{.underline} (HQR) was read.", [("HQR", "hazard quiet ratio")]),
+        ("The [hazard]{.mark} quiet ratio [HQR] was read.", [("HQR", "hazard quiet ratio")]),
+        # A colon round a span's text pairs it as printed.
+        ("*Note.* [ROR]{.mark}: reporting odds ratio.", [("ROR", "reporting odds ratio")]),
+        # A span holding a link, as pandoc writes a link Word highlights with the words round
+        # it, and a link holding a span, as it writes a highlighted link.
+        ("The hazard quiet ratio [[HQR](https://x.example)]{.mark} was read.", []),
+        ("The hazard quiet ratio [and the [HQR](https://x.example) one]{.mark} was read.", []),
+        ("The hazard quiet ratio [[HQR]{.mark}](https://x.example) was read.", []),
+    ],
+)  # fmt: skip
+def test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed(
+    text: str, defined: list[tuple[str, str]]
+) -> None:
+    """Basile, 2026-11-28, "Span defines nothing": pandoc prints no brackets round a span's
+    text, so it is no short form in square brackets after its long form, as a link's is not
+    (#860); its text is still a use. What stands round it or inside it is read as printed."""
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == defined
+
+
+@pytest.mark.parametrize(
+    ("text", "defined"),
+    [
+        ("The reporting odds ratio [[ROR][]]{.mark} was read. The ROR rose.\n\n"
+         "[ROR]: https://x.org", [("ROR", "reporting odds ratio")]),
+        ("The reporting odds ratio [[ROR][ref]]{.mark} was read. The ROR rose.\n\n"
+         "[ref]: https://x.org", []),
+        ("The reporting odds ratio [[ROR](https://x.org)]{.mark} was read. The ROR rose.", []),
+    ],
+)  # fmt: skip
+def test_a_collapsed_reference_in_a_span_is_not_found(
+    text: str, defined: list[tuple[str, str]]
+) -> None:
+    """A known gap (DESIGN.md, Known gaps): a collapsed reference inside a span,
+    `[[ROR][]]{.mark}`, leaves the span round it unfound: the link reader finds the
+    reference's text (`text.inline.link_text_spans`), but its empty label, `[]`, is left in
+    what `text.attributes.span_markup` reads, which meets a bracket in the span and passes
+    it over. ROR is then defined by brackets pandoc does not print ("The reporting odds
+    ratio ROR was read."), as before Basile's decision of 2026-11-28. A full reference and a
+    link to an address in a span are read without their markup (round 1 of the review)."""
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == defined
+
+
+def test_a_span_in_a_heading_defines_nothing() -> None:
+    """A heading under a named section defines (decision 29), but not by a span's text in it
+    (Basile, 2026-11-28, "Span defines nothing")."""
+    for heading, defined in (("## Hazard quiet ratio [HQR]{.mark}", []),
+                             ("## Hazard quiet ratio ([HQR]{.mark})", ["HQR"])):
+        text = f"# Methods\n\n{heading}\n\nThe HQR rose.\n"
+        read = _file(0, Path("main.md"), text, [], False)
+        assert [short for _at, short, _long in read.definitions] == defined, heading
+
+
+def test_no_edit_writes_out_a_span_s_text(project: Path) -> None:
+    """A span defines nothing (Basile, 2026-11-28), so no edit takes its brackets out, and
+    a definition inside one is written out inside it. Braces that are no attributes are
+    printed after a bracket that defines, and no edit runs the long form into them."""
+    from manuscript_guard.corrections import corrections
+    from manuscript_guard.gates.language import language_edits
+
+    for text, old in (("The hazard quiet ratio [HQR]{.mark} was read.", []),
+                      ("The [hazard quiet ratio (HQR)]{.mark} was read.",
+                       ["hazard quiet ratio (HQR)"]),
+                      ("The hazard quiet ratio [HQR]{see below} was read.", [])):
+        written(project, f"# Methods\n\n{text}\n")
+        assert [one.old for one in corrections(language_edits(load_project(project)[0]))
+                if "abbreviation-unused" in one.codes] == old, text
+
+
+def test_a_span_across_a_line_break_is_not_found() -> None:
+    """A known gap (DESIGN.md, Known gaps): a span whose text runs across a line break is not
+    found as a span (`text.attributes.span_markup` reads one line, as `without_spans` does),
+    so its brackets are read as typed, and a short form opening them defines, where pandoc
+    prints none. A long form that is a span's text across the break is read as printed all
+    the same."""
+    text = "The hazard quiet ratio [HQR, as\nhighlighted]{.mark} was read."
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("HQR", "hazard quiet ratio")]
+    text = "The [hazard quiet\nratio]{.mark} (HQR) was read."
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("HQR", "hazard quiet ratio")]
 
 
 def test_a_long_form_matched_by_letters_may_start_early(project: Path) -> None:

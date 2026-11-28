@@ -8582,11 +8582,11 @@ COMPARISON_HEADINGS = {
                               "Comparisons with the literature",
                               "Comparison of case findings with existing literature",
                               "Comparison with previous literature")),
-    "controls": (True, ("Comparison versus controls", "Comparison with a control group",
-                        "Comparison with sex- and age-matched controls",
+    "controls": (True, ("Comparison with sex- and age-matched controls",
+                        "Comparison versus controls", "Comparison with a control group",
                         "Comparison with healthy volunteer controls")),
-    "other series or studies": (True, ("Comparison of results with published series",
-                                       "Comparison with other single-centre series",
+    "other series or studies": (True, ("Comparison with other single-centre series",
+                                       "Comparison of results with published series",
                                        "Comparison with previous study",
                                        "Comparison with previous large series",
                                        "Comparison with a historical cohort")),
@@ -8615,7 +8615,7 @@ def comparison_plans(draw: st.DrawFn) -> list[tuple[dict[str, str], str, bool]]:
         heading = draw(st.sampled_from(headings))
         heading = draw(st.sampled_from(("", "3. ", "B) ", "2.1 "))) + heading
         heading = draw(st.sampled_from((heading, heading.upper())))
-        heading = heading.replace("-", draw(st.sampled_from((chr(0x2011), chr(0x2010), "-"))))
+        heading = heading.replace("-", draw(st.sampled_from((chr(0x2010), chr(0x2011), "-"))))
         heading += draw(st.sampled_from(("", ":", " (PROCESS 8b)")))
         under = draw(st.booleans())
         mark = "###" if under else "##"
@@ -22187,13 +22187,11 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "deviations": texts(),
     "planned results": planned_plans().map(lambda drawn: drawn[0]),
     "plan declarations": declared_plans().map(lambda drawn: drawn["plan"]),
-    # One input in two is a case series' plan of one comparison heading: among the plans
-    # of every design, one in fifty or so drew its comparison under another heading, and a
-    # hundred inputs missed the closed list's change to it.
-    "plan sections asked": st.sampled_from((False, True)).flatmap(
-        lambda comparing: comparison_plans().flatmap(
-            lambda drawn: st.sampled_from([plan for plan, _heading, _found in drawn]))
-        if comparing else sectioned_plans().map(lambda drawn: drawn[0])),
+    "plan sections asked": sectioned_plans().map(lambda drawn: drawn[0]),
+    # Among the plans of every design, one in fifty or so drew a case series' comparison
+    # under another heading, and a hundred of them missed the closed list's change to it.
+    "case series comparison": comparison_plans().flatmap(
+        lambda drawn: st.sampled_from([plan for plan, _heading, _found in drawn])),
     "registration named": st.fixed_dictionaries(
         {
             "text": texts(tuple(written for written, _kept, _found in REGISTERED) + NOT_REGISTERED),

@@ -80,11 +80,13 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "word abstract": 40,
                                             "written shares": 40,
                                             "plan sections asked": 100,
+                                            "case series comparison": 100,
                                             # A PDF typeset and read by pdftotext, twice.
                                             "pdf paragraphs": 20}
 #: And how many when the two sides are this same source under two hash seeds.
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
-                                          "plan sections asked": 20, "pdf paragraphs": 4}
+                                          "plan sections asked": 20,
+                                          "case series comparison": 20, "pdf paragraphs": 4}
 
 
 # ------------------------------------------------------------------------- the two sides
@@ -246,22 +248,23 @@ CHANGED = {
         "_HYPHENS = str.maketrans({})\n",
         "plan sections asked",
     ),
-    # A case series' comparison is a closed list (Basile, 2026-11-28): one input in two is a
-    # case series' plan of one heading of `COMPARISON_HEADINGS`, which these two copies, main's
-    # open "comparison with" put back and the object no longer ending the heading, read
-    # otherwise ("Comparison with baseline values", "Comparison with previous study visits").
+    # A case series' comparison is a closed list (Basile, 2026-11-28): each input of its reading
+    # is a case series' plan of one heading of `COMPARISON_HEADINGS`, which these two copies,
+    # main's open "comparison with" put back and the object no longer ending the heading,
+    # read otherwise ("Comparison with baseline values", "Comparison with previous study
+    # visits").
     "a case series' comparison is any comparison with something": (
         "data/study_types.yaml",
         "        heading: '(?i)\\bcomparators?\\b|\\bcomparison (?:groups?|cohorts?|series)\\b|",
         "        heading: '(?i)\\bcomparators?\\b|\\bcomparisons? (?:with|to|against)\\b"
         "|\\bcomparison (?:groups?|cohorts?|series)\\b|",
-        "plan sections asked",
+        "case series comparison",
     ),
     "a case series' comparison need not end with its object": (
         "data/study_types.yaml",
         "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)(?:\\s*\\([^()]*\\))?\\W*$'\n",
         "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)'\n",
-        "plan sections asked",
+        "case series comparison",
     ),
     # A heading that names its section exactly, `{#sample-size}`, is its section's whatever
     # its words; the drawn plans hold one in every example.

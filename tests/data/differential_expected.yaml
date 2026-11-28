@@ -34,7 +34,7 @@ expected:
       or a parenthesis, "PROCESS-2023", "the CARE Guidelines", "the CARE and STROBE
       statements" (rounds 2 and 3). The reading is new, and the base's rule reads neither
       name; the paragraphs drawn are new too, claiming every name alone and in a way drawn
-  - reading: plan sections asked
+  - reading: case series comparison
     why: >-
       a case series' comparison is found under a closed list of headings, the exact forms
       the review rounds of #849 and #853 collected and the section's own words (Basile,
@@ -42,10 +42,9 @@ expected:
       the heading, so "Comparison with baseline values", "Comparison with previous study
       visits", "Comparisons" whole and "Historical data sources", which main took, are no
       comparison, and "Comparison versus the literature", "Comparison and benchmarking"
-      and "Historical group", which main refused, are. One input in two is now a case
-      series' plan of one such heading (`comparison_plans`), and the plans of every design
-      draw them first among the comparison's (`PLAN_HEADINGS`); the entry it replaces, for
-      the qualitative design, is spent
+      and "Historical group", which main refused, are. The reading is new: what "plan
+      sections asked" says, of a case series' plan of one heading the rounds collected
+      (`COMPARISON_HEADINGS`)
   - reading: pdf headings
     why: >-
       a run-in "Keywords:" after the words under a PDF's Abstract heading ends the Abstract,

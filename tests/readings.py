@@ -1518,6 +1518,16 @@ def _plan_sections_asked() -> Reading:
     return sections
 
 
+@reading("case series comparison")
+def _case_series_comparison() -> Reading:
+    """What G12 says of a case series' plan of one heading, drawn from the headings the
+    review rounds of #849 and #853 collected for its comparison (`COMPARISON_HEADINGS`), as
+    "plan sections asked" says it. A reading of its own, so that a change to the comparison's
+    words is seen on every input, and the plans of every design that reading draws are
+    left as they were."""
+    return _plan_sections_asked()
+
+
 @reading("registration named")
 def _registration_named() -> Reading:
     from manuscript_guard.gates.registration import named_in

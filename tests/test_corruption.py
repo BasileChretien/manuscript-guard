@@ -41728,6 +41728,14 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with the current standard of care", True),
         ("## Comparison with a historical group", True),
         ("## Comparison with our previous series", True),
+        # Round 1 of #863: the listed objects' own words in other forms, which main found
+        # (Basile, 2026-11-28, "Widen close forms").
+        ("## Comparison with previously published series", True),
+        ("## Comparison with existing studies", True),
+        ("## Comparison with earlier reports", True),
+        ("## Comparison of our results with those of previous studies", True),
+        ("## Comparison with those in the literature", True),
+        ("## Comparison with published series in the literature", True),
         # The comparisons an analysis makes (round 1 of #849; rounds 2 and 3 of #853).
         ("## Statistical comparisons", False),
         ("## Correction for multiple comparisons", False),
@@ -41752,6 +41760,11 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with previous visits (study days 1 to 30)", False),
         ("## Comparison with the whole series", False),
         ("## Comparison with our series", False),
+        # And with round 1 of #863's lead words, which still need a listed object last.
+        ("## Comparison with earlier visits", False),
+        ("## Comparison with existing baseline values", False),
+        ("## Comparison with those at baseline", False),
+        ("## Comparison with previously recorded visits", False),
         # A data source (round 2 of #849, round 2 of #853), and a history.
         ("## External data sources", False),
         ("## Sources of historical data", False),
@@ -41759,6 +41772,7 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Historical data collection", False),
         ("## Historical data sets", False),
         ("## Historical data sources", False),
+        ("## External data", False),
         ("## Historical background", False),
         # What the closed list cannot tell (DESIGN.md, Known gaps): an external comparison
         # in other words is refused, a false alarm its identifier answers; and an
@@ -41770,9 +41784,14 @@ def test_a_case_series_section_is_found_by_its_own_words(
         # Two Methods headings of case-series papers at Europe PMC, which main refused too.
         ("## Indirect comparison with the literature", False),
         ("## Prespecified propensity-score matched comparison with a contemporary cohort", False),
+        # Two objects, the first not last (round 1 of #863).
+        ("## Comparison with the literature and other series", False),
         ("## Comparison with the general population {#comparison}", True),
         ("### Comparison", True),
         ("### Choice of comparator", True),
+        # A data source named by words found wherever they stand (round 1 of #863).
+        ("## Historical controls: data sources", True),
+        ("## External cohort data sources", True),
     ],
 )  # fmt: skip
 def test_a_case_series_comparison_is_found_by_a_closed_list_of_headings(

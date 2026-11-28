@@ -8439,13 +8439,10 @@ PLAN_HEADINGS = {
     "case selection": ("Case-finding", "Consecutive patients", "Recruitment",
                        "Case identification", "Case‑finding", "Patient selection"),
     "follow-up": ("Loss to follow-up", "Follow up", "Follow‑up", "Length of observation"),
-    # First, the headings main's words and the closed list read apart, the ones Hypothesis
-    # draws most, so that a pattern put back is noticed (the closed list, 2026-11-28).
-    "comparison": ("Comparison with baseline values", "Comparison versus the literature",
-                   "Historical data sources", "Comparison and benchmarking",
-                   "Comparison with previous study visits", "Historical group", "Comparisons",
-                   "Comparison with sex- and age-matched controls",
-                   "Comparison with published series", "Historical controls",
+    # Only headings main's words and the closed list read alike, so that these plans can
+    # differ from main's nowhere through the comparison (round 1 of #863): its new forms and
+    # near misses are drawn by the reading "case series comparison" (`COMPARISON_HEADINGS`).
+    "comparison": ("Comparison with published series", "Historical controls",
                    "External controls", "Statistical comparisons"),
     "consent and ethics": ("Ethical approval", "Informed consent", "Ethics committee",
                            "Data protection"),
@@ -8575,13 +8572,15 @@ COMPARISON_HEADINGS = {
         "Comparison with previous study visits", "Comparison with the previous study visit",
         "Comparison with prior study time points", "Comparison with baseline values",
         "Comparison to pre-operative scores", "Comparison with previous visits by group",
-        "Comparison with the whole series")),
+        "Comparison with the whole series", "Comparison with earlier visits",
+        "Comparison with those at baseline", "Comparison with existing baseline values")),
     "the heading whole": (True, ("Historical group", "Comparison", "Historical data",
                                  "External group", "Comparator")),
     "the literature": (True, ("Comparison versus the literature",
                               "Comparisons with the literature",
                               "Comparison of case findings with existing literature",
-                              "Comparison with previous literature")),
+                              "Comparison with previous literature",
+                              "Comparison with published series in the literature")),
     "controls": (True, ("Comparison with sex- and age-matched controls",
                         "Comparison versus controls", "Comparison with a control group",
                         "Comparison with healthy volunteer controls")),
@@ -8589,7 +8588,11 @@ COMPARISON_HEADINGS = {
                                        "Comparison of results with published series",
                                        "Comparison with previous study",
                                        "Comparison with previous large series",
-                                       "Comparison with a historical cohort")),
+                                       "Comparison with a historical cohort",
+                                       "Comparison with previously published series",
+                                       "Comparison of our results with those of previous studies",
+                                       "Comparison with existing studies",
+                                       "Comparison with earlier reports")),
     "words found anywhere": (True, ("Comparison and benchmarking", "Historical controls",
                                     "External controls", "Comparison group")),
     "an analysis's comparisons": (False, (
@@ -8598,7 +8601,7 @@ COMPARISON_HEADINGS = {
         "Comparisons adjusted to control for confounding")),
     "a data source": (False, ("Historical data sources", "Sources of historical data",
                               "External data sources", "Historical data: sources",
-                              "Historical data collection")),
+                              "Historical data collection", "External data")),
 }  # fmt: skip
 
 

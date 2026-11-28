@@ -721,3 +721,65 @@ def test_the_audit_reads_no_definition_in_a_word_link_s_text(tmp_path: Path, cap
     report = json.loads(capsys.readouterr().out)
     said = [f["message"] for f in report["findings"] if f["code"] == "abbreviation-redefined"]
     assert said == [], said
+
+
+# ------------------------------------------------------------ a span defines nothing
+
+
+def _highlighted_docx(path: Path, paragraphs: list[tuple[str, list[tuple[str, str, str]]]]) -> Path:
+    """A .docx of `paragraphs`, each its style and its runs: each run's text, its run
+    properties (`<w:highlight w:val="yellow"/>`, `<w:u w:val="single"/>`, or none), and the
+    address it links to, or none, which Word writes as a hyperlink to an outside relationship."""
+    body, relations = "", []
+    for style, runs in paragraphs:
+        styled = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+        written = ""
+        for text, properties, url in runs:
+            looks = f"<w:rPr>{properties}</w:rPr>" if properties else ""
+            run = f'<w:r>{looks}<w:t xml:space="preserve">{text}</w:t></w:r>'
+            if url:
+                ident = f"rId{100 + len(relations)}"
+                relations.append(_LINK_RELATION.format(id=ident, url=url))
+                run = f'<w:hyperlink r:id="{ident}">{run}</w:hyperlink>'
+            written += run
+        body += f"<w:p>{styled}{written}</w:p>"
+    parts = word_package(body)
+    parts["word/_rels/document.xml.rels"] = parts["word/_rels/document.xml.rels"].replace(
+        "</Relationships>", "".join(relations) + "</Relationships>")
+    parts["word/styles.xml"] = f"<w:styles {NS}>{STYLES}</w:styles>"
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, part in parts.items():
+            archive.writestr(name, part)
+    return path
+
+
+def test_the_audit_reads_no_definition_in_a_word_span_s_text(tmp_path: Path, capsys) -> None:
+    """Basile, 2026-11-28, "Span defines nothing", in a fictional Word paper: two short forms
+    its glossary defines stand later highlighted after words that hold their letters, one
+    alone, which pandoc writes `[CQB]{.mark}`, and one a link highlighted with the words
+    round it, `[the [HQR](https://...) one]{.mark}`; and a journal's name is underlined in
+    the reference list, `[Quiet Data Access]{.underline}`. The first two were read as second
+    meanings of each, "committee queried both" and "Hazards quieted rapidly, as the"; neither
+    is said now, and the glossary's definitions are each a definition still."""
+    from manuscript_guard.cli import main
+
+    if shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not installed")
+    mark, underline = '<w:highlight w:val="yellow"/>', '<w:u w:val="single"/>'
+    paper = _highlighted_docx(tmp_path / "paper.docx", [
+        ("Heading1", [("Abbreviations", "", "")]),
+        ("", [("the Central Quiet Board (CQB) and the hazard quiet ratio (HQR) were named.",
+               "", "")]),
+        ("Heading1", [("Introduction", "", "")]),
+        ("", [("The committee queried both ", "", ""), ("CQB", mark, ""), (".", "", "")]),
+        ("", [("Hazards quieted rapidly, as ", "", ""), ("the ", mark, ""),
+              ("HQR", mark, "https://www.hqr.example"), (" one", mark, ""),
+              (" showed. The CQB and the HQR met.", "", "")]),
+        ("Heading1", [("References", "", "")]),
+        ("", [("1. Quiet D. Based on open data: a survey. ", "", ""),
+              ("Quiet Data Access", underline, ""), (", v. 11, p. 56726-56740.", "", "")]),
+    ])  # fmt: skip
+    assert main(["audit", str(paper), "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    said = [f["message"] for f in report["findings"] if f["code"].startswith("abbreviation-")]
+    assert said == [], said

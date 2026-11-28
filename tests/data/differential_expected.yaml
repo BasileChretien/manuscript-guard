@@ -83,23 +83,21 @@ expected:
       in the real-paper corpus); the entry it replaces, decision 31's, is spent
   - reading: abbreviations
     why: >-
-      a link defines nothing (Basile, 2026-11-28, "A link defines nothing"; docx-meta-2 of
-      the real-paper corpus): pandoc prints no brackets round a link's text, so the text of a
-      link after words that hold its letters is no definition, whichever shape the link
-      takes, to an address or a file, a reference, a collapsed one or a shortcut whose label
-      the file defines or a heading's title is, "with [Qata4lifesciences](https://...),
-      [QLS](https://...)", where the base read QLS as defined, and it is a use; a definition
-      beside a link is read without the link's markup, "the [Dark Fern](https://...) Census
-      [DFC]" defining DFC as "Dark Fern Census", and a colon round a link's text pairs it as
-      printed, "[ROR](https://...): reporting odds ratio", in a note too; no long form holds
-      `](`, nor `][label]` by a label the file defines, and a link in a heading defines
-      nothing either. The inputs now hold a piece of each shape (tests/generated.py,
-      `LINKED`). The entry it replaces, for the shapes of decisions D2, D5, D8 and D10, is
-      spent
+      a span defines nothing (Basile, 2026-11-28, "Span defines nothing"; 6 definitions of
+      the real-paper corpus): pandoc prints no brackets round a span's text, so the text of a
+      span after words that hold its letters is no definition, whatever its attributes,
+      `{.mark}`, `{.underline}`, `{.smallcaps}`, `{#id .class key="value"}` or a key alone,
+      nested or not, round a link or inside one, in the text or in a heading, "the quiet pond
+      index [QPI]{.mark}", where the base read QPI as defined, and it is a use; what stands
+      round a span or inside it is read as printed, "the wide shore scan ([WSS]{.mark})" and
+      "[the Grey Heron Survey (GHS)]{.mark}" defining as before, "[the [BRM](https://...)
+      one]{.mark}" finding the link in the span, and "[QRT]{.mark}: quiet river transect"
+      pairing as printed. The inputs now hold a piece of each shape (tests/generated.py,
+      `SPANNED`). The entry it replaces, for "A link defines nothing", is spent
   - reading: abbreviations of a PDF's text
     why: >-
-      the same, in a file the audit staged from a PDF (the entry for `abbreviations`); the
-      entry it replaces, for decisions D2, D5, D8 and D10, is spent
+      the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Span
+      defines nothing"); the entry it replaces, for "A link defines nothing", is spent
   - reading: abbreviation edits
     why: >-
       the same (the entry for `abbreviations`): a link's text defines nothing, so no edit
@@ -109,8 +107,8 @@ expected:
       short form, is spent
   - reading: audit abbreviations
     why: >-
-      the audit gives G14's findings, so the same (the entry for `abbreviations`); the entry
-      it replaces, for decisions D2, D5, D8 and D10, is spent
+      the audit gives G14's findings, so the same (the entry for `abbreviations`, "Span
+      defines nothing"); the entry it replaces, for "A link defines nothing", is spent
   - reading: abstract against results
     why: >-
       a number of the Abstract not found where the paper reports that the Introduction, its

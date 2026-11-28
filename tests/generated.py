@@ -1205,6 +1205,85 @@ def linked_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]]
     return text, sorted(found)
 
 
+#: Spans after a long form, round a definition and holding one (Basile, 2026-11-28, "Span
+#: defines nothing"; 6 definitions of the real-paper corpus), each with what finds its short
+#: form, the short form, and the long form it is defined with, or None. A span's text after
+#: words that hold its letters, one of each kind of attributes pandoc writes, `{.mark}` for
+#: Word's highlighting, `{.underline}`, `{.smallcaps}`, an identifier with a class and a key,
+#: and a key alone, which the mask does not hide; nested spans; a journal's name underlined
+#: after a title that holds its letters, as a reference list has it. A definition beside a
+#: span or in one, read as pandoc prints it, `{a}` an attributes block drawn from
+#: `SPAN_ATTRIBUTES`: a span in round brackets, a definition in a span either way round, in
+#: a table's cell as Word highlights one too, a long form a span's text is a word of, before
+#: a round bracket and a square one, and a colon after a span. A span holding a link to `{t}`
+#: alone or with words, as pandoc writes a link Word highlights with the words round it, and
+#: a link holding a span, as it writes a highlighted link; a span in a heading, which
+#: `spanned_definitions` puts under the Methods, where a heading defines, and a definition
+#: round one there. And braces that are no attributes, after which pandoc prints the
+#: bracket, which defines.
+SPANNED = (
+    ("the quiet pond index [QPI]{.mark} held", "[QPI", "QPI", None),
+    ("the rough wave count [RWC]{.underline} held", "[RWC", "RWC", None),
+    ("the narrow crest ratio [NCR]{.smallcaps} held", "[NCR", "NCR", None),
+    ('the thin reed model [TRM]{#trm .term key="value"} held', "[TRM", "TRM", None),
+    ('the pale reed index [PRI]{lang="en"} held', "[PRI", "PRI", None),
+    ("the grey cliff level [[GCL]{a}]{.underline} held", "[GCL", "GCL", None),
+    ("Quiet Data Access: A Survey. [QDA Letters]{.underline}, v. 11, p. 56726--56740.", "[QDA",
+     "QDA", None),
+    ("the wide shore scan ([WSS]{a}) held", "[WSS", "WSS", "wide shore scan"),
+    ("[the Grey Heron Survey (GHS)]{a} held", "(GHS", "GHS", "Grey Heron Survey"),
+    ("[PSI (pale sedge index)]{a} held", "[PSI", "PSI", "pale sedge index"),
+    ("| Board |\n|---|\n| - [Central Quiet Board (CQB)]{.mark} |", "(CQB", "CQB",
+     "Central Quiet Board"),
+    ("| Board |\n|---|\n| - [CRB (central reed board)]{.mark} |", "[CRB", "CRB",
+     "central reed board"),
+    ('the [silver]{lang="en"} sedge count (SSC) held', "(SSC", "SSC", "silver sedge count"),
+    ("the [Dark Moss]{a} Survey [DMS] held", "[DMS", "DMS", "Dark Moss Survey"),
+    ("[QRT]{a}: quiet river transect.", "[QRT", "QRT", "quiet river transect"),
+    ("the bright fern map [[BFM]({t})]{a} held", "[BFM", "BFM", None),
+    ("the bright reed map [and the [BRM]({t}) one]{a} held", "[BRM", "BRM", None),
+    ("the hazard reed zone [[HRZ]{a}]({t}) held", "[HRZ", "HRZ", None),
+    ("## Reporting quiet span [RQS]{a}", "[RQS", "RQS", None),
+    ("## Reporting quiet total ([RQT]{a})", "[RQT", "RQT", "Reporting quiet total"),
+    ("the hazard reed ratio [HRR]{see below} held", "[HRR", "HRR", "hazard reed ratio"),
+)  # fmt: skip
+#: The attributes a span is written with, of each kind `SPANNED` holds one of.
+SPAN_ATTRIBUTES = ("{.mark}", "{.underline}", "{.smallcaps}", '{#qx .term key="value"}',
+                   '{lang="en"}')  # fmt: skip
+
+
+def _spanned_block(template: str) -> str:
+    """A piece of `SPANNED` with the first of `SPAN_ATTRIBUTES` and of `LINKED_TARGETS`."""
+    return template.replace("{a}", SPAN_ATTRIBUTES[0]).replace("{t}", LINKED_TARGETS[0])
+
+
+#: Each piece of `SPANNED` as a block the readings draw (`ABBREVIATION_BLOCKS`).
+SPANNED_BLOCKS = tuple(_spanned_block(template) for template, *_rest in SPANNED)
+
+
+@st.composite
+def spanned_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]]]:
+    """A Methods section with every piece of `SPANNED`, in an order drawn, each `{a}` drawn
+    from `SPAN_ATTRIBUTES` and each `{t}` from `LINKED_TARGETS`; and the definitions G14 owes
+    it, where each short form stands, the short form and its long form, in order."""
+    planted = draw(st.permutations(SPANNED))
+    pieces = []
+    for template, *_rest in planted:
+        piece = template
+        for mark, pool in (("{a}", SPAN_ATTRIBUTES), ("{t}", LINKED_TARGETS)):
+            while mark in piece:
+                piece = piece.replace(mark, draw(st.sampled_from(pool)), 1)
+        pieces.append(piece)
+    text, starts = _paragraphs(draw, pieces)
+    # Under the Methods, so that a heading may define (decision 29).
+    text, starts = "# Methods\n\n" + text, [start + len("# Methods\n\n") for start in starts]
+    found = [(start + piece.rindex(needle) + needle.index(short), short, long)
+             for start, piece, (_template, needle, short, long) in zip(starts, pieces, planted,
+                                                                       strict=True)
+             if long is not None]  # fmt: skip
+    return text, sorted(found)
+
+
 #: How a paper's title typed as a heading stands over its opening (round 1 of #698): a
 #: heading of the opening's level before it, the Introduction, the Background or the
 #: Abstract, and one a level above the opening. `{}` is the title.
@@ -2951,6 +3030,7 @@ ABBREVIATION_BLOCKS = tuple(
         DISPLAYS_TEXT,
         DISPLAYS_AFTER,
         *LINKED_BLOCKS,
+        *SPANNED_BLOCKS,
     )
 )
 
@@ -11120,7 +11200,8 @@ WRITTEN_OUT = (("ROR", "reporting odds ratio"), ("PRR", "proportional reporting 
                ("IQR", "interquartile range"), ("SAE", "serious adverse event"),
                ("AOR", "adjusted odds ratio"), ("CCI", "Charlson comorbidity index"),
                ("LVEF", "left ventricular ejection fraction"),
-               ("PPV", "positive predictive value"))  # fmt: skip
+               ("PPV", "positive predictive value"), ("NPV", "negative predictive value"),
+               ("MDD", "minimal detectable difference"), ("LOS", "length of stay"))  # fmt: skip
 
 #: Abbreviations only the list of abbreviations gives, and the forms an entry of the list is
 #: written in, each read as a definition. Only the two with a bracket look like the text's,
@@ -11148,14 +11229,16 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
     square ones, before its long form inside a sentence and opening one, where the long form
     takes the capital unless its first word keeps its own case, one defined twice, one just
     before a citation, one also listed among the abbreviations, whose entry stays, and one
-    defined in the text and again by a funder, whose sentence stays. Left as they are: one
-    used again, one whose bracket holds more, a funder's, one after "an" in each shape,
-    which no edit puts right, a span's, whose square bracket runs on into its attributes, a
-    link's, which defines nothing (Basile, 2026-11-28, "A link defines nothing"), to an
-    address or a shortcut reference whose label the file defines, which an edit broke, and
-    the entries of the list of abbreviations, one in each form an entry is written in, which
-    the list is to drop (rounds 1 and 2 of #645)."""
-    a, b, c, d, e, f, g, h, i, j, k, m, n, o, q = draw(st.permutations(WRITTEN_OUT))
+    defined in the text and again by a funder, whose sentence stays, and one in a span, which
+    is written out inside it. Left as they are: one used again, one whose bracket holds more,
+    a funder's, one after "an" in each shape, which no edit puts right, a span's and a
+    link's, which define nothing (Basile, 2026-11-28, "A link defines nothing" and "Span
+    defines nothing"), a link to an address or a shortcut reference whose label the file
+    defines, which an edit broke, a square bracket pandoc prints that runs on into braces
+    that are no attributes or into a label nothing defines, and the entries of the list of
+    abbreviations, one in each form an entry is written in, which the list is to drop
+    (rounds 1 and 2 of #645)."""
+    a, b, c, d, e, f, g, h, i, j, k, m, n, o, q, r, s, u = draw(st.permutations(WRITTEN_OUT))
     opening = d[1][:1].upper() + d[1][1:]
     kept, cited = draw(st.sampled_from(KEEPS_ITS_CASE)), draw(st.sampled_from(CITED_AFTER))
     pairs = [
@@ -11172,6 +11255,9 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
         (f"the {g[1]} ({g[0]}; a measure) read",) * 2,
         (f"the {j[1]} [{j[0]}](https://example.org/{j[0]}) read",) * 2,
         (f"the {o[1]} [{o[0]}]{{.smallcaps}} read",) * 2,
+        (f"the {r[1]} [{r[0]}]{{see below}} read",) * 2,
+        (f"the {s[1]} [{s[0]}][nolabel] read",) * 2,
+        (f"[the {u[1]} ({u[0]})]{{.mark}} read", f"[the {u[1]}]{{.mark}} read"),
         (f"the {q[1]} [{q[0]}] read",) * 2,
         (f"the {m[1]} ({m[0]}) read", f"the {m[1]} read"),
         (f"the {n[1]} ({n[0]}) read", f"the {n[1]} read"),

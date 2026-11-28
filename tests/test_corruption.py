@@ -39724,6 +39724,28 @@ def test_a_definition_made_a_link_is_no_definition(project: Path, link: str) -> 
     ]
 
 
+@pytest.mark.parametrize("span", [
+    "[ROR]{.mark}",
+    "[ROR]{.underline}",
+    "[ROR]{.smallcaps}",
+    '[ROR]{#ror .term lang="en"}',
+    "[[ROR]{.mark}]{.underline}",
+])  # fmt: skip
+def test_a_definition_made_a_span_is_no_definition(project: Path, span: str) -> None:
+    """A revision highlights the short form where the Introduction defines it, as Word
+    writes highlighting, underlining or small capitals, and the bracket round it goes:
+    pandoc prints "reporting odds ratio ROR". A span defines nothing (Basile, 2026-11-28,
+    "Span defines nothing"), whatever its attributes, so ROR is undefined where it is first
+    used, the span's text."""
+    mended = with_ror_defined(project)
+    spanned = mended.replace("ratio (ROR) of", f"ratio {span} of")
+    assert spanned != mended
+    main_md(project).write_text(spanned, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-undefined", line_of(spanned, span))
+    ]
+
+
 def test_an_estimate_after_words_that_begin_with_its_letters_is_still_undefined(
     project: Path,
 ) -> None:

@@ -326,11 +326,16 @@ def _is_link(found: re.Match[str], labels: set[str]) -> bool:
     return _label(text) in labels
 
 
-def link_text_spans(text: str) -> list[tuple[int, int]]:
+def link_text_spans(text: str, in_spans: bool = False) -> list[tuple[int, int]]:
     """Link texts in `text` as written: masked, a target that is not a URL, `(#tbl-2)`, is
     blanked, and its text was not found. Pandoc reads `[95% CI 1.2-3.4][^2]`,
     `[…][@smith2021]` and `[12][13]` as text, unless the file defines the first one's
-    text, and their numbers are marked."""
+    text, and their numbers are marked.
+
+    With `in_spans`, a link in a span's text too, `[the [QX](https://...) one]{.mark}`, as
+    pandoc writes a link Word highlights with the words round it: the span is read as one
+    bracket, and the link in it was not found (G14, Basile, 2026-11-28, "Span defines
+    nothing")."""
     labels = _labels(text)
     spans: list[tuple[int, int]] = []
     label_at = -1
@@ -351,5 +356,9 @@ def link_text_spans(text: str) -> list[tuple[int, int]]:
             defines = marks_end == found.start()
         if found.start() != label_at and not defines and _is_link(found, labels):
             spans.append(found.span())
+        elif in_spans and found.group(4) and found.group(3) is None and not found.group(2):
+            spans += [inner.span() for inner in
+                      _LINK_TEXT.finditer(text, found.start() + 1, found.end() - 1)
+                      if _is_link(inner, labels)]  # fmt: skip
         label_at = found.end() if found.group(3) is not None else -1
     return spans

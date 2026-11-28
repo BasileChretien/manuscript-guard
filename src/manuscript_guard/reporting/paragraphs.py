@@ -79,28 +79,54 @@ class ParagraphsRecipe:
 
     @classmethod
     def from_layout(cls, document: str, layout: dict) -> ParagraphsRecipe:
-        """The recipe's `pdf-paragraphs` keys, checked for what the reading needs."""
+        """The recipe's `pdf-paragraphs` keys, each checked for its kind, so that a recipe
+        written wrongly is refused in a sentence rather than read wrongly or not at all: an
+        `ignore` written as one line was read letter by letter, and `pages: 7` was a
+        TypeError (round 2 of #862)."""
         for key in ("label", "ends_at"):
-            if not isinstance(layout.get(key), str) or not layout[key].strip():
+            if not _is_text(layout.get(key)):
                 raise RecipeError(f"a pdf-paragraphs recipe names its `{key}`")
-        sections = layout.get("sections")
-        if not isinstance(sections, list) or not all(
-            isinstance(s, str) and s.strip() for s in sections
-        ) or not sections:
+        for key in ("start_after", "stop_at"):
+            if layout.get(key) is not None and not _is_text(layout[key]):
+                raise RecipeError(f"`{key}` is a line of text, as the page prints it")
+        sections = _texts(layout.get("sections"))
+        if not sections:
             raise RecipeError("a pdf-paragraphs recipe lists its `sections` as printed")
-        if not isinstance(layout.get("items"), int):
+        ignore = _texts(layout.get("ignore") or [])
+        if ignore is None:
+            raise RecipeError("`ignore` lists the lines to pass over, each as the page prints it")
+        pages = layout.get("pages") or [1]
+        if not isinstance(pages, list) or not all(_is_count(p) and p > 0 for p in pages):
+            raise RecipeError("`pages` lists the pages to read, each by its number from 1")
+        if not _is_count(layout.get("items")):
             raise RecipeError("a pdf-paragraphs recipe states how many `items` the checklist has")
         return cls(
             document=document,
-            pages=tuple(layout.get("pages") or (1,)),
+            pages=tuple(pages),
             label=_spaced(layout["label"]),
             ends_at=_spaced(layout["ends_at"]),
             sections=tuple(_spaced(s) for s in sections),
             items=layout["items"],
             start_after=_spaced(layout["start_after"]) if layout.get("start_after") else None,
             stop_at=_spaced(layout["stop_at"]) if layout.get("stop_at") else None,
-            ignore=tuple(_spaced(line) for line in layout.get("ignore") or ()),
+            ignore=tuple(_spaced(line) for line in ignore),
         )
+
+
+def _is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_count(value: object) -> bool:
+    """A whole number, and not a truth value, which YAML's `true` is and Python counts as one."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _texts(value: object) -> list[str] | None:
+    """A list of lines of text, or None where the value is anything else."""
+    if not isinstance(value, list) or not all(_is_text(one) for one in value):
+        return None
+    return value
 
 
 def _spaced(text: str) -> str:

@@ -77,8 +77,8 @@ than buried in a file nobody opens.
 
 ## Download links
 
-All twenty-four recipes carry a `download_url`: the document's own address, except SRQR
-2014's, which is the publisher's link the article prints and sends the request on to the file. The first thirteen were verified the
+All twenty-four recipes carry a `download_url`. SRQR 2014's is the publisher's link the article
+prints, which sends the request on to the file. The first thirteen were verified the
 only way worth doing: fetched into an empty directory and checked against the sha256 the
 recipe records, then transcribed. Thirteen fetched, thirteen checksums matched, thirteen
 profiles built; SANRA, the fourteenth, was added later and verified the same way against

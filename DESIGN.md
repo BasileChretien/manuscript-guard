@@ -24510,10 +24510,12 @@ Open, recorded as each change landed:
     `tests/test_paragraphs.py::test_the_running_head_is_read_into_an_item_unless_it_is_ignored`.
   - A line that ends in a hyphen joins the next with no space, as in the rows reader: right
     for a compound broken at its hyphen, wrong for a suspended one ("sex-" and "and
-    gender-based"). Either way the item is named as not found in the second reading, which
-    drops a hyphen that ends a line and the break after it ("study-" and "specific" read as
-    "studyspecific" in SRQR's supplement, by poppler 24.04 and Xpdf 4.00 alike), and the
-    profile does not claim the check. No line of SRQR's items ends in a hyphen. Pinned by
+    gender-based"). Either way the item is named as not found in the second reading, and the
+    profile does not claim the check: that reading drops a hyphen that ends a line within a
+    paragraph, and the break after it, as poppler 24.04 and Xpdf 4.00 both did at each of the
+    seven such lines of SRQR's supplement ("study-" and "specific" read as "studyspecific").
+    A hyphen before a paragraph's break was not measured. No line of SRQR's items ends in a
+    hyphen. Pinned by
     `tests/test_paragraphs.py::test_a_suspended_hyphen_at_a_line_end_loses_its_space`.
   - An item whose label is misprinted ("Item 2 How", with no full stop) is passed over with
     the explanations; the number of the next item, or the item count for the last, is what
@@ -24528,10 +24530,6 @@ Open, recorded as each change landed:
     and the paragraph is found in the second reading, so the profile claims the check. Each
     of SRQR's items has its colon after its name. Pinned by
     `tests/test_paragraphs.py::test_an_item_whose_name_lost_its_colon_is_split_at_a_later_one`.
-  - The recipe's keys are checked for being there, not for their kind: `ignore` given as one
-    string rather than a list is read letter by letter, which shreds the second reading, so
-    every item is named as not found and the profile claims no check; `items: true` is read
-    as a count of one, and refused. Accepted.
 - **Recipes are tuned to one document each.** A guideline that reformats its checklist
   breaks its recipe, loudly — the transcription fails rather than producing something
   plausible, which is the right failure, but it is still work. Accepted.

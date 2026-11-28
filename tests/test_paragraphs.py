@@ -160,17 +160,28 @@ def test_the_running_head_is_read_into_an_item_unless_it_is_ignored(
     assert unverified == []
 
 
-def test_a_suspended_hyphen_at_a_line_end_loses_its_space(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("broken", "carried", "read_as"),
+    [("its sex-", "and gender-based plainly, and why.",
+      "What the thing is, its sex-and gender-based plainly, and why."),
+     ("its step-by-", "step plainly, and why.",
+      "What the thing is, its step-by-step plainly, and why.")],
+    ids=["suspended", "compound"],
+)  # fmt: skip
+def test_a_suspended_hyphen_at_a_line_end_loses_its_space(
+    monkeypatch: pytest.MonkeyPatch, broken: str, carried: str, read_as: str
+) -> None:
     """A Known gap (DESIGN.md), as in the rows reader: a line ending in a hyphen joins the
-    next with none, so "sex- and gender-based" broken after "sex-" reads "sex-and". The second
-    reading drops the hyphen and the break, "sexand", so the item is named as not found
-    there."""
+    next with none, so "sex- and gender-based" broken after "sex-" reads "sex-and", and a
+    compound broken at its hyphen, "step-by-" and "step", reads as it should. The second
+    reading drops the hyphen and the break, "sexand" and "step-bystep", so either way the item
+    is named as not found there (round 2 of #862)."""
     pages = replaced(1, "Item 1. Name of the thing: What the thing is, said",
-                     "Item 1. Name of the thing: What the thing is, its sex-")  # fmt: skip
-    pages = {**pages, 1: [("and gender-based plainly, and why." if line == "plainly, and why."
-                           else line) for line in pages[1]]}  # fmt: skip
+                     f"Item 1. Name of the thing: What the thing is, {broken}")  # fmt: skip
+    pages = {**pages, 1: [(carried if line == "plainly, and why." else line)
+                          for line in pages[1]]}  # fmt: skip
     items, unverified = read(monkeypatch, pages)
-    assert items[0].text == "What the thing is, its sex-and gender-based plainly, and why."
+    assert items[0].text == read_as
     assert unverified == ["1"]
 
 
@@ -387,8 +398,18 @@ def test_a_paragraphs_recipe_takes_its_own_keys(tmp_path: Path) -> None:
         ({"sections": []}, "lists its `sections` as printed"),
         ({"sections": "OPENING"}, "lists its `sections` as printed"),
         ({"items": None}, "states how many `items`"),
+        # Round 2 of #862: each of these was read as given, or crashed.
+        ({"items": True}, "states how many `items`"),
+        ({"ignore": FOOT}, "`ignore` lists the lines to pass over"),
+        ({"ignore": [FOOT, 3]}, "`ignore` lists the lines to pass over"),
+        ({"pages": 7}, "`pages` lists the pages to read"),
+        ({"pages": [0, 1]}, "`pages` lists the pages to read"),
+        ({"start_after": ["The Imaginary Appendix"]}, "`start_after` is a line of text"),
+        ({"stop_at": 5}, "`stop_at` is a line of text"),
     ],
-    ids=["label", "ends_at", "no-sections", "sections-not-a-list", "count"],
+    ids=["label", "ends_at", "no-sections", "sections-not-a-list", "count", "count-true",
+         "ignore-one-line", "ignore-not-text", "pages-one-number", "page-zero", "start_after",
+         "stop_at"],  # fmt: skip
 )
 def test_a_recipe_that_does_not_say_enough_is_refused(layout: dict, said: str) -> None:
     with pytest.raises(RecipeError, match=said):

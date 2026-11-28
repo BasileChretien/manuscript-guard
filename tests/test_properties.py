@@ -109,6 +109,7 @@ from generated import (
     commented_numbered_citations,
     commented_prose_share_papers,
     communication_texts,
+    comparison_plans,
     count_cells,
     counted_tables,
     credited_plans,
@@ -7305,6 +7306,60 @@ def _a_section_s_name_on_its_heading_is_not_read(patch: pytest.MonkeyPatch) -> N
     from manuscript_guard.gates import design
 
     patch.setattr(design, "section_identifier", lambda name: "\0")
+
+
+@holds(20, comparison_plans())
+def test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other(
+    drawn: list[tuple[dict[str, str], str, bool]],
+) -> None:
+    """A case series' comparison was any "comparison with" something, so a comparison
+    within the series, an analysis's "### Comparisons" and a historical data source were
+    taken for it, and "Comparison versus the literature" was not (#849, #853). It is a
+    closed list (DESIGN.md, Known gaps, "A design's sections are found by the words of
+    their headings"; Basile, 2026-11-28): each example holds a plan of every kind of
+    heading the review rounds collected, and the comparison is found under the kinds that
+    are one and under no other, numbered, in capitals, with Word's hyphens or a section of
+    the analysis."""
+    read = READINGS["plan sections asked"]()
+    for plan, heading, found in drawn:
+        missing = {f["message"] for f in read(plan)["findings"]
+                   if f["code"] == "plan-section-missing"}  # fmt: skip
+        assert ("the plan says nothing about comparison" not in missing) is found, (
+            heading, plan["plan"])
+
+
+#: The case series' comparison as main had it before the closed list.
+_ANY_COMPARISON_WITH = (
+    r"(?i)\bcomparators?\b|\bcomparisons? (?:with|to|against)\b|\bcomparison (?:groups?|"
+    r"cohorts?|series)\b|\b(?:external|historical) (?:comparisons?|comparators?|controls?|"
+    r"cohorts?|series|data)\b|\bbenchmarks?\b|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)"
+    r"[.)]\s*|\d+(?:\.\d+)*\s+)?(?:the\s+)?comparisons?(?:\s*\([^()]*\))?\W*$"
+)
+#: How the closed list's last branch, "Comparison with" an object, ends the heading.
+_ENDS_THE_HEADING = r"(?:\s*\([^()]*\))?\W*$"
+
+
+def _the_comparison_heading_is(patch: pytest.MonkeyPatch, change: Callable[[str], str]) -> None:
+    import copy
+
+    from manuscript_guard.gates import design
+
+    table = copy.deepcopy(design.study_types())
+    (section,) = [s for s in table["case-series"]["sections"] if s["id"] == "comparison"]
+    section["heading"] = change(section["heading"])
+    patch.setattr(design, "study_types", lambda: table)
+
+
+def _a_comparison_with_anything_is_the_series_comparison(patch: pytest.MonkeyPatch) -> None:
+    _the_comparison_heading_is(patch, lambda heading: _ANY_COMPARISON_WITH)
+
+
+def _a_comparison_s_object_need_not_end_the_heading(patch: pytest.MonkeyPatch) -> None:
+    def unended(heading: str) -> str:
+        assert heading.endswith(_ENDS_THE_HEADING), heading
+        return heading.removesuffix(_ENDS_THE_HEADING)
+
+    _the_comparison_heading_is(patch, unended)
 
 
 # ------------------------------------------------------------- the results a plan promises
@@ -30777,6 +30832,14 @@ BROKEN = {
     "a design's set-aside sections are asked": (
         _a_design_s_set_aside_sections_are_asked,
         test_a_section_its_design_sets_aside_is_never_asked_whatever_the_plan_holds,
+    ),
+    "a comparison with anything is the case series' comparison": (
+        _a_comparison_with_anything_is_the_series_comparison,
+        test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other,
+    ),
+    "a comparison's object need not end the heading": (
+        _a_comparison_s_object_need_not_end_the_heading,
+        test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other,
     ),
     "the mask keeps a comment's line breaks": (
         _the_mask_keeps_a_comment_s_line_breaks,

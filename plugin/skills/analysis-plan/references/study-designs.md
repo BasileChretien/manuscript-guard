@@ -126,10 +126,14 @@ self-controlled case series, which is `self-controlled`. No general guideline is
 for case series: the paper follows PROCESS (2023), written for surgical case series, or
 Kempen (2011), for uncontrolled case series in any field, and G5 accepts either. The plan
 is asked for all seven sections, the analysis being the counts and summaries the series
-will give. The sections cite PROCESS 2023. The comparison is found under a comparator,
-a comparison with something, historical or external controls, or a heading that is
-"Comparison" whole; a comparison the analysis makes ("Multiple comparisons") is not it.
-Name a section these words miss exactly: `## Comparisons {#comparison}`.
+will give. The sections cite PROCESS 2023. The comparison is found under a closed list of
+headings: "Comparison" whole, a comparator, historical or external controls, a benchmark,
+or "Comparison with" the literature, controls, other or previous series or studies, a
+historical group or the standard of care, which ends the heading. A comparison the
+analysis makes ("Multiple comparisons", "Comparisons"), one within the series
+("Comparison with baseline values") and a data source ("Historical data sources") are
+not it. Name a section these words miss exactly:
+`## Comparison with the general population {#comparison}`.
 
 - **Case selection.** How the cases are found and chosen: from which records or referrals,
   over which period, and whether the series holds every case seen or only some. (PROCESS

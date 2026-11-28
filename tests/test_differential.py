@@ -246,6 +246,23 @@ CHANGED = {
         "_HYPHENS = str.maketrans({})\n",
         "plan sections asked",
     ),
+    # A case series' comparison is a closed list (Basile, 2026-11-28): one input in two is a
+    # case series' plan of one heading of `COMPARISON_HEADINGS`, which these two copies, main's
+    # open "comparison with" put back and the object no longer ending the heading, read
+    # otherwise ("Comparison with baseline values", "Comparison with previous study visits").
+    "a case series' comparison is any comparison with something": (
+        "data/study_types.yaml",
+        "        heading: '(?i)\\bcomparators?\\b|\\bcomparison (?:groups?|cohorts?|series)\\b|",
+        "        heading: '(?i)\\bcomparators?\\b|\\bcomparisons? (?:with|to|against)\\b"
+        "|\\bcomparison (?:groups?|cohorts?|series)\\b|",
+        "plan sections asked",
+    ),
+    "a case series' comparison need not end with its object": (
+        "data/study_types.yaml",
+        "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)(?:\\s*\\([^()]*\\))?\\W*$'\n",
+        "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)'\n",
+        "plan sections asked",
+    ),
     # A heading that names its section exactly, `{#sample-size}`, is its section's whatever
     # its words; the drawn plans hold one in every example.
     "a section's name on its heading is not read": (

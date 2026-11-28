@@ -36,12 +36,16 @@ expected:
       name; the paragraphs drawn are new too, claiming every name alone and in a way drawn
   - reading: plan sections asked
     why: >-
-      a qualitative study is a design of `data/study_types.yaml`: a plan whose paper.yaml
-      names it is asked for its sampling and saturation, data collection, analytic
-      approach, reflexivity, trustworthiness, and consent and ethics, each from its SRQR
-      item, and not for the exposure, the outcome or the analysis every other plan has
-      (Basile, 2026-11-28), where main read `study_type: qualitative` as no design of its
-      table and refused it
+      a case series' comparison is found under a closed list of headings, the exact forms
+      the review rounds of #849 and #853 collected and the section's own words (Basile,
+      2026-11-28, "Closed list"): "Comparison with" holds only where a listed object ends
+      the heading, so "Comparison with baseline values", "Comparison with previous study
+      visits", "Comparisons" whole and "Historical data sources", which main took, are no
+      comparison, and "Comparison versus the literature", "Comparison and benchmarking"
+      and "Historical group", which main refused, are. One input in two is now a case
+      series' plan of one such heading (`comparison_plans`), and the plans of every design
+      draw them first among the comparison's (`PLAN_HEADINGS`); the entry it replaces, for
+      the qualitative design, is spent
   - reading: pdf headings
     why: >-
       a run-in "Keywords:" after the words under a PDF's Abstract heading ends the Abstract,

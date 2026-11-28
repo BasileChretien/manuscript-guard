@@ -795,8 +795,9 @@ def test_a_manual_line_break_in_a_highlighted_run_leaves_a_span_unfound(
     and pandoc 3.9 writes `[HQR, as\\` over `highlighted]{.mark}` though the paper is written
     with `--wrap=none`. The span reader reads one line, so the span is not found, its
     brackets are read as typed, and HQR is defined as "hazard quiet ratio", where pandoc
-    prints no bracket; the audit then says nothing of HQR, which is used undefined, as it
-    says of the same run with a space for the break. Pinned as read today."""
+    prints no bracket; the audit then says nothing of HQR, which is used undefined. With a
+    space for the break, the span is found and HQR is reported as used undefined. Pinned
+    as read today."""
     from manuscript_guard.cli import main
     from manuscript_guard.from_word import convert
 

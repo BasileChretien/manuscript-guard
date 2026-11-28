@@ -41778,6 +41778,8 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with earlier reports", True),
         ("## Comparison of our results with those of previous studies", True),
         ("## Comparison with those in the literature", True),
+        ("## Comparison with that of a historical cohort", True),
+        ("## Comparison with that in published series", True),
         ("## Comparison with published series in the literature", True),
         # The comparisons an analysis makes (round 1 of #849; rounds 2 and 3 of #853).
         ("## Statistical comparisons", False),
@@ -41827,14 +41829,23 @@ def test_a_case_series_section_is_found_by_its_own_words(
         # Two Methods headings of case-series papers at Europe PMC, which main refused too.
         ("## Indirect comparison with the literature", False),
         ("## Prespecified propensity-score matched comparison with a contemporary cohort", False),
-        # Two objects, the first not last (round 1 of #863).
+        # Two objects, the first not last (round 1 of #863), and other nouns before the
+        # object or objects the list lacks (round 2; Basile, 2026-11-28, "Pin them").
         ("## Comparison with the literature and other series", False),
+        ("## Comparison with the results of previous studies", False),
+        ("## Comparison with previously reported cases", False),
+        ("## Comparison with literature data", False),
+        ("## Comparison with previously reported data", False),
+        ("## Comparison with data reported in the published literature", False),
         ("## Comparison with the general population {#comparison}", True),
         ("### Comparison", True),
         ("### Choice of comparator", True),
         # A data source named by words found wherever they stand (round 1 of #863).
         ("## Historical controls: data sources", True),
         ("## External cohort data sources", True),
+        # A series' own earlier patients, set against its later ones (round 2 of #863).
+        ("## Comparison with the earlier cohort", True),
+        ("## Comparison with the previous cohort", True),
     ],
 )  # fmt: skip
 def test_a_case_series_comparison_is_found_by_a_closed_list_of_headings(

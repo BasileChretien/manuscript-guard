@@ -31722,7 +31722,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_definition_shapes.py::test_a_bracket_of_pairs_defines_each_pair_and_one_item_of_another_shape_voids_it`.
   - A pointer after a bracket's semicolon is a figure's, a table's, a box's or a panel's with
     its number, "see" and "Supplementary" or "online" before it allowed: "(LR hierarchy;
-    Appendix 2)" defines nothing. Its long form loses its last word while the words before it
+    Appendix 2)" defines nothing. Its long form loses its last words while those before them
     still spell the short form whole, two kept at the least, so a last word goes though it
     holds one of the short form's letters: "low rank role (LR group; Figure 1)" gives "low
     rank". Pinned by
@@ -31758,10 +31758,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     be told from the second year of "(IQR 1850, 2010)", which is no citation. Accepted.
   - The words before a part's year are not asked to be a name, so "(UKB 2006, Finland
     2012)" is a list and UKB there owes nothing. And the typed-citation reading
-    (`typed_citations.typed_citation`, which `_authors_a_citation` asks first) takes a
-    capitalised word with a year and the close after it for a citation, so "(SD 1950)"
-    leaves SD owing nothing at that use (round 2 of #838). Both shapes are rare in a paper's
-    prose. Accepted.
+    (`typed_citations.typed_citation`, which `_authors_a_citation` asks first) takes the last
+    word of a round bracket's part, capitalised, with a year after it and the close or a
+    semicolon after the year, for a citation, so "(SD 1950)", "(SD 1950; n = 40)" and "(the
+    SD 1950)" leave SD owing nothing at that use (rounds 2 and 3 of #838). Both shapes are
+    rare in a paper's prose. Accepted.
   - Only the statistical list's forms owe no later definition, and only one a table's or a
     figure's own text gives; one the running text gives later, and one listed in paper.yaml,
     on the shipped list or among G2's names, is used before it. A PDF whose lines are not

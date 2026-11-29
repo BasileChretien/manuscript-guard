@@ -792,12 +792,11 @@ def test_a_manual_line_break_in_a_highlighted_run_leaves_a_span_unfound(
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A span whose text runs across a line break"): a
     manual line break, Shift+Enter, inside a highlighted run is a hard break inside the span,
-    and pandoc 3.9 writes `[HQR, as\\` over `highlighted]{.mark}` though the paper is written
-    with `--wrap=none`. The span reader reads one line, so the span is not found, its
-    brackets are read as typed, and HQR is defined as "hazard quiet ratio", where pandoc
-    prints no bracket; the audit then says nothing of HQR, which is used undefined. With a
-    space for the break, the span is found and HQR is reported as used undefined. Pinned
-    as read today."""
+    which `convert` writes as `[HQR, as\\` over `highlighted]{.mark}`. The span reader reads
+    one line, so the span is not found, its brackets are read as typed, and HQR is defined as
+    "hazard quiet ratio", where pandoc prints no bracket; the audit then says nothing of HQR,
+    which is used undefined. With a space for the break, the span is found, no definition is
+    read and HQR is reported as used undefined. Pinned as read today."""
     from manuscript_guard.cli import main
     from manuscript_guard.from_word import convert
 

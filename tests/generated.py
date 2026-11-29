@@ -2222,7 +2222,7 @@ TITLE_PAGES_END = ((True, "# Abstract"), (True, "**Abstract**"), (False, "# Intr
 TITLE_PAGE_FORMS = (
     ("Quiet dune injury (QDI), a case", "QDI"), ("A. Author^1^, B. Other^2^", ""),
     ("^1^ Quiet Elm Institute (QEI), Fen, Marsh", "QEI"),
-    ("Department of Dunes, University of Quiet Towns (QUT), 1000 Elm, Fen", "QUT"),
+    ("Department of Dunes, Quiet University of Tides (QUT), 1000 Elm, Fen", "QUT"),
 )  # fmt: skip
 
 
@@ -2232,22 +2232,25 @@ def title_page_institutions(
 ) -> list[tuple[str, list[tuple[str, str]] | None]]:
     """A paper for each way of `TITLE_PAGES_END`, its title and its blocks in an order drawn,
     a sentence that defines QFS among them, with its findings, each by its code and its short
-    form: none on QEI and QUT, which the title page alone gives, nor on QDI, which the title
-    and the Methods give, nor on QBX, which a box before the Abstract defines and the Methods
-    use; QFS, which nothing uses; and QDN, the Methods' own, defined there and not used. None
-    where the Abstract is not named, where it is read as it was."""
+    form: none on QEI and QUT, institutions' in affiliations, nor on QBX, which a bullet
+    before the Abstract defines and the Methods use; QDI, which the title and the Methods
+    give; QFS and QHA, which a sentence and a bullet there define and nothing uses; and QDN,
+    the Methods' own, defined there and not used. None where the Abstract is not named, where
+    it is read as it was."""
     papers = []
     rest = draw(st.permutations(TITLE_PAGE_FORMS[1:]))
     for named, opening in TITLE_PAGES_END:
         blocks = [TITLE_PAGE_FORMS[0][0], *(block for block, _short in rest)]
-        blocks.insert(draw(st.integers(1, len(blocks))),
-                      "The quiet fen score (QFS) was read by two authors in the two years of "
-                      "the study.")  # fmt: skip
-        blocks += ["* The quiet box (QBX) was read in the dunes."]
+        # After the title, so that no title page is found by its lines.
+        blocks.insert(1, "The quiet fen score (QFS) was read by two authors in the two years of "
+                         "the study.")  # fmt: skip
+        blocks += ["* The quiet box (QBX) was read in the dunes.", "# What is known",
+                   "* Quiet heath ache (QHA) follows hospital admission."]
         text = "\n\n".join([*blocks, opening, "The dunes held, and the fens fell.", "# Methods",
                             "The quiet dune injury (QDI) was read, and QDI rose. The quiet dune "
                             "note (QDN) was read. The QBX rose."]) + "\n"  # fmt: skip
-        papers.append((text, [("unused", "QDN"), ("unused", "QFS")] if named else None))
+        found = [("redefined", "QDI"), ("unused", "QDN"), ("unused", "QFS"), ("unused", "QHA")]
+        papers.append((text, found if named else None))
     return papers
 
 
@@ -2256,6 +2259,7 @@ def title_page_institutions(
 LICENCES = ("CC BY", "CC BY 4.0", "CC-BY", "CC BY-NC-ND", "CC-BY-SA 4.0", "CC0", "CC\nBY",
             "CC BY 4.0 International")  # fmt: skip
 NO_LICENCES = (("the quick check (CC) was read", ["CC"]), ("the CCBY base held", ["CCBY"]),
+               ("the Creative Commons (CC) terms held, and the rest (CC BY 4.0)", []),
                ("the CC-X base held", ["CC-X"]), ("the QCC BY rose", ["QCC"]),
                ("the cover check (CC) was read; it agreed (CC 0.92)", []),
                ("the Creative Commons (CC) terms held, as CC BY does", []))  # fmt: skip
@@ -2264,8 +2268,8 @@ NO_LICENCES = (("the quick check (CC) was read", ["CC"]), ("the CCBY base held",
 @st.composite
 def licence_lines(draw: st.DrawFn) -> list[tuple[str, list[str]]]:
     """A Methods section for each of `LICENCES` beside the licence's name, its code in a
-    bracket, which gives no short form; and one for each of `NO_LICENCES`, with the forms G14
-    says something of."""
+    bracket, which defines nothing, its words the uses they are; and one for each of
+    `NO_LICENCES`, with the forms G14 says something of."""
     words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
     papers = [(f"# Methods\n\nThe {words} held under a Creative Commons Attribution licence "
                f"({code}).\n", []) for code in LICENCES]  # fmt: skip

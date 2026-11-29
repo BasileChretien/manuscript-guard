@@ -101,10 +101,10 @@ expected:
       nothing", is spent
   - reading: named once
     why: >-
-      a short form defined on a title page's own lines, its title or an affiliation, is not
-      unused where the Abstract is named, nor given twice by the text's own definition, and a
-      Creative Commons licence's code alone in a bracket, "(CC BY)", is no short form (Basile,
-      2026-11-29, "Licence, funders, suppliers"): the base warned of each. The reading is new
+      an institution's acronym in an affiliation is not unused where the Abstract is named,
+      and a Creative Commons licence's code alone in a bracket, "(CC BY)", defines nothing
+      (Basile, 2026-11-29, "Licence, funders, suppliers"): the base warned of each. The
+      reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Hide

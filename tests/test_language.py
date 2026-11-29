@@ -244,6 +244,8 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
         ("The scores agreed (CC 0.92).", [("undefined", "CC")]),
         ("The data are under a Creative Commons (CC) licence, and the code is under CC BY 4.0.",
          []),
+        ("The data are under a Creative Commons (CC) licence. The figures are open (CC BY 4.0).",
+         []),
         ("The CC rose, and the CC-X held.", [("undefined", "CC"), ("undefined", "CC-X")]),
     ],
 )
@@ -252,8 +254,12 @@ def test_a_licence_s_code_in_a_bracket_is_no_short_form(
 ) -> None:
     """Basile, 2026-11-29, "Licence, funders, suppliers"."""
     report = written(project, f"# Methods\n\n{text}\n")
-    assert sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
-                  for f in report.findings if f.message.split()[0] != "BY") == said, found(report)
+    told = [(f.code.removeprefix("abbreviation-"), f.message.split()[0]) for f in report.findings]
+    # The code's words are uses, as they were.
+    uses = {("undefined", "BY"), ("undefined", "BY-NC-ND"), ("undefined", "CC0")}
+    if not any(short == "CC" for _code, short in said):
+        uses.add(("undefined", "CC"))
+    assert sorted(each for each in told if each not in uses) == said, found(report)
 
 
 def _told(text: str, pdf: bool = True) -> list[tuple[str, str]]:
@@ -269,15 +275,14 @@ def test_an_institution_before_the_abstract_is_not_unused() -> None:
     """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-med-B2, tex-stat-ap-B2): a title
     page with a sentence on it is no title page to G14's reader, and its institutions'
     acronyms were unused definitions; where the Abstract is named, they are not. The title's
-    form is the main text's to define again (pdf-med-C3), and to use. A sentence's is as
-    before."""
+    own short form and a sentence's are read as before (round 2 of #879)."""
     page = ("Injury of the quiet dunes (IQD) in two years\n\nThis preprint was accepted for "
             "publication in the Journal of Dunes.\n\n1 Quiet Elm Institute (QEI), Fen, Marsh\n\n")
     body = ("# Abstract\n\nIt held.\n\n# Methods\n\nThe injury of the quiet dunes (IQD) was "
             "read, and IQD rose.\n")  # fmt: skip
+    assert _told(page + body) == [("redefined", "IQD")]
+    body = body.replace("The injury of the quiet dunes (IQD)", "The IQD")
     assert _told(page + body) == []
-    # Cut, the use is found, though the title has the form.
-    assert _told(page + body.replace(", and IQD rose", "")) == [("unused", "IQD")]
     # A sentence before the Abstract defines as it did, and so does all of it under none.
     said = page.replace("was accepted", "of the Quiet Vale Group (QVG) was accepted")
     assert _told(said + body) == [("unused", "QVG")]
@@ -293,6 +298,9 @@ def test_an_institution_before_the_abstract_is_not_unused() -> None:
     "# What is known on the topic\n\n* We studied acute kidney injury (AKI) in adults.\n\n",
     "# What is known on the topic\n\n*We studied acute kidney injury (AKI) in adults.*\n\n",
     "# What is known on the topic\n\nAcute kidney injury (AKI) follows surgery.\n\n",
+    "# The dunes\n\n# What is known\n\n* Acute kidney injury (AKI) follows hospital admission.\n\n",
+    "# The dunes\n\n# What is known\n\n* Acute kidney injury (AKI) follows surgery^1^.\n\n",
+    "# The dunes\n\n# What is known\n\nAcute kidney injury (AKI) follows hospital admission.\n\n",
 ])  # fmt: skip
 def test_what_stands_before_the_abstract_defines_as_before(before: str) -> None:
     """Round 1 of #879: a list of abbreviations, a bullet, a line in italics and a short sentence

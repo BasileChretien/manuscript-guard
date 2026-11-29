@@ -468,9 +468,8 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
-    #: On a title page's line before the Abstract, its title or an affiliation
-    #: (`_on_front_lines`): nothing later is expected to use it, and the paper's own text may
-    #: give it again.
+    #: An institution's, in an affiliation before the Abstract (`_in_an_affiliation`): nothing
+    #: later is expected to use it.
     fronts: bool = False
 
 
@@ -2311,8 +2310,8 @@ class _File:
     #: which makes what stands before it the title page to G14's places (`_front`,
     #: `_fronts`); None where nothing in the file opens the paper.
     front: tuple[int, bool] | None = None
-    #: Where the lines of a title page run before `front`, its title, its authors and their
-    #: institutions (`text.title_page.front_lines`).
+    #: Where the lines of a title page that are its own run before `front`, affiliations among
+    #: them (`text.title_page.front_lines`).
     front_lines: tuple[tuple[int, int], ...] = ()
     #: Where no use of a short form is owed its definition, besides the title page and the
     #: statements: a keywords line or section, a LaTeX statement, a PDF's running line; in
@@ -2603,7 +2602,8 @@ def _initials(prose: str, spans: Iterable[tuple[int, int]]) -> frozenset[str]:
 
 #: A Creative Commons licence's code alone in a bracket, "(CC BY 4.0)", "[CC-BY-NC-ND]", "(CC0)",
 #: which abbreviates none of the words before it (Basile, 2026-11-29, "Licence, funders,
-#: suppliers"). A code in a sentence, "under CC BY 4.0", is read as it was.
+#: suppliers"): it defines nothing, and its words are uses as they were (rounds 1 and 2 of
+#: #879).
 _LICENCE = re.compile(
     r"[(\[]\s*(?P<code>CC(?:0|[\s-]BY(?:[\s-](?:NC|ND|SA))*))(?:[\s-]?\d(?:\.\d)?)?"
     r"(?:\s+(?:International|Unported|licen[cs]e))?\s*[)\]]"
@@ -2613,11 +2613,9 @@ _LICENCE = re.compile(
 def _no_short_forms(raw: str) -> tuple[tuple[int, int], ...]:
     """Where a word stands, in the text as typed, that is no short form, though its letters
     read as one: a catalogue's designation, the form of "[KX92]30" (`_DESIGNATION`), a name
-    whose parts underscores join, "QMP_RATE" (`_JOINED_BY_UNDERSCORES`), and a licence's code
-    alone in a bracket (`_LICENCE`). In order."""
+    whose parts underscores join, "QMP_RATE" (`_JOINED_BY_UNDERSCORES`). In order."""
     spans = [*(found.span("form") for found in _DESIGNATION.finditer(raw)),
-             *(found.span() for found in _JOINED_BY_UNDERSCORES.finditer(raw)),
-             *(found.span("code") for found in _LICENCE.finditer(raw))]  # fmt: skip
+             *(found.span() for found in _JOINED_BY_UNDERSCORES.finditer(raw))]  # fmt: skip
     return _united(spans)
 
 
@@ -2659,10 +2657,13 @@ def _assembled(
     headed = _in_titles(titles, links=links, labels=labels, spanned=spanned)
     sentences = [*_definitions(prose, raw, links, labels, spanned), *headed]
     paired = _paired(_unspanned(_unlinked(prose, links), spanned), raw)
-    # A designation and a name underscores join define nothing, whatever stands beside them.
+    # A designation and a name underscores join define nothing, whatever stands beside them,
+    # nor does a licence's code.
     apart = _no_short_forms(raw)
+    licences = tuple(found.span("code") for found in _LICENCE.finditer(prose))
     definitions = [each for each in (*(each for each in sentences if each[0] not in entries),
-                                     *listed) if not _inside(apart, each[0])]  # fmt: skip
+                                     *listed) if not _inside(apart, each[0])
+                   and not _inside(licences, each[0])]  # fmt: skip
     # A heading's definition and a note's, "X = long form", may restate the text's, as a
     # caption's may (Basile, 2026-11-16, "As a restatement"; round 1 of #698).
     restated = {at for at, _short, _long in (*headed, *paired)}
@@ -3012,9 +3013,9 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
             defining.add((file.order, offset))
             scopes[region.scope].defined.setdefault(short, []).append(
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
-                            offset in file.restating or _on_front_lines(file, offset, fronts),
+                            offset in file.restating,
                             _rejoined(file.prose, offset, long) if file.from_pdf else (),
-                            _on_front_lines(file, offset, fronts))
+                            _in_an_affiliation(file, offset, fronts))
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3060,14 +3061,23 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
     return scopes
 
 
-def _on_front_lines(file: _File, offset: int, fronts: Mapping[int, int]) -> bool:
-    """Whether a definition at `offset` stands on a line of the title page before the Abstract,
-    where the Abstract is named (`_fronts`): the title's own short form, or an institution's
-    in an affiliation (Basile, 2026-11-29, "Licence, funders, suppliers"), and no entry of a
-    list of abbreviations there. It defines its form as before; it is neither unused nor given
-    twice by the text's own definition (round 1 of #879)."""
-    return (offset < fronts.get(file.order, 0) and _inside(file.front_lines, offset)
-            and not _in_a_glossary(file, offset))  # fmt: skip
+#: A word an institution's name holds.
+_INSTITUTION = re.compile(
+    r"\b(?:universit\w*|institut\w*|cent(?:er|re)s?|school|college|academy|hospital|department|"
+    r"faculty|laborator(?:y|ies)|council|foundation|society|clinic)\b", re.IGNORECASE)
+
+
+def _in_an_affiliation(file: _File, offset: int, fronts: Mapping[int, int]) -> bool:
+    """Whether a definition at `offset` is an institution's in a block of the title page before
+    the Abstract, where the Abstract is named (`_fronts`): the block is one only a title page
+    holds, and it holds an institution's word before the short form (`_INSTITUTION`), in the
+    long form or before it, "Institute for Innovation and Sustained Development in Food Chain
+    (ISFOOD)" (Basile, 2026-11-29, "Licence, funders, suppliers"; pdf-med-B2, tex-stat-ap-B2).
+    It defines its form as before, and is not unused (rounds 1 and 2 of #879)."""
+    if offset >= fronts.get(file.order, 0) or not _inside(file.front_lines, offset):
+        return False
+    start = file.front_lines[bisect_right(file.front_lines, (offset, float("inf"))) - 1][0]
+    return _INSTITUTION.search(file.prose, start, offset) is not None
 
 
 #: A citation's year after its author, a comma between them or none: "NIH 2016a", "APA, 2020".

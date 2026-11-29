@@ -5545,13 +5545,13 @@ section the one before it ended in.
 
 **A licence's code defines nothing, and an affiliation's acronym is not unused** (the author,
 2026-11-29, "Licence, funders, suppliers"). A Creative Commons licence's code alone in a
-bracket, "a Creative Commons Attribution License (CC BY 4.0)", is no short form, as a
-catalogue's designation is none; in a sentence, "under CC BY 4.0", it is read as before. And
-where a heading or a label names the Abstract of a Markdown paper or a PDF, a short form
-defined before it on the title page's own lines, the title or an affiliation
-(`text.title_page.front_lines`), is not unused, and the text's own definition does not give
-it twice; it defines its form all the same, and every other block there, a summary box's
-sentence or a list of abbreviations, is read as before (round 1 of #879). A funder's or a
+bracket, "a Creative Commons Attribution License (CC BY 4.0)", is no definition of CC; its
+words are the uses they were, so the question on forms never defined may list them. And
+where a heading or a label names the Abstract of a Markdown paper or a PDF, an institution's
+acronym in an affiliation before it, "Quiet Elm Institute (QEI), Fen", is not unused: the block
+is one only a title page holds (`text.title_page.front_lines`), and holds an institution's
+word before the short form. It defines its form all the same, and the title, a summary
+box and every other line there are read as before (rounds 1 and 2 of #879). A funder's or a
 supplier's acronym in a sentence is read as any: of those judged in the real-paper corpus
 some were no fault and some were, the same one at two places among them, and nothing in the
 form tells them apart.

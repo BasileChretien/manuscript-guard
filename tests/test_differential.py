@@ -218,14 +218,14 @@ CHANGED = {
     # reading them there changed nothing.
     "a title page's institution defines its acronym": (
         "text/title_page.py",
-        "        if kind == SIGNAL or (at == 0 and kind == NEUTRAL):\n",
-        "        if False:\n",
+        "        if (_kind(block, abstract_title, first=at == 0) == SIGNAL\n",
+        "        if (False\n",
         "named once",
     ),
     "a licence's code is a short form": (
         "gates/language.py",
-        '             *(found.span("code") for found in _LICENCE.finditer(raw))]  # fmt: skip\n',
-        "             ]  # fmt: skip\n",
+        '    licences = tuple(found.span("code") for found in _LICENCE.finditer(prose))\n',
+        "    licences = ()\n",
         "named once",
     ),
     "a plan's population heading read by its first word": (

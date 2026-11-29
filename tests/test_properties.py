@@ -2916,9 +2916,10 @@ def test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart(
     drawn: list[tuple[str, bool]],
 ) -> None:
     """Basile, 2026-11-29, "All three" (tex-stat-me-1): a LaTeX line that is only a bold or a
-    centred "Abstract" opens the Abstract, to the next heading, to the next title typed the
+    centred "Abstract" opens the Abstract, to the next heading, to an Introduction typed the
     same way or to a file input; not where nothing ends it within the words an Abstract holds,
-    nor under a heading, nor beside the reader's own Abstract (round 1 of #875)."""
+    nor where another line in bold or centred stands between, nor under a heading, nor beside
+    the reader's own Abstract (rounds 1 and 2 of #875)."""
     for text, abstract in drawn:
         source = latex_structure.Source("main.tex", text, latex_mask.read(text))
         regions = language_gate._latex_regions(source, supplementary=False)
@@ -3001,7 +3002,7 @@ def _a_line_of_text_may_name_an_abstract(patch: pytest.MonkeyPatch) -> None:
 
 
 def _no_keywords_end_a_second_abstract(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(abstract_places, "_KEYWORDS_ELSEWHERE", re.compile(r"(?!)"))
+    patch.setattr(abstract_places, "_labels_keywords", lambda line: False)
 
 
 def _a_second_abstract_is_as_long_as_it_runs(patch: pytest.MonkeyPatch) -> None:
@@ -3022,7 +3023,16 @@ def _a_latex_comment_s_line_is_a_title(patch: pytest.MonkeyPatch) -> None:
 
 
 def _only_a_heading_ends_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(abstract_places, "_TYPED_TITLE", re.compile(r"(?!)"))
+    patch.setattr(abstract_places, "_TYPED_INTRODUCTION", re.compile(r"(?!)"))
+
+
+def _a_bold_line_may_stand_in_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_BOLD_LINE", re.compile(r"(?!)"))
+
+
+def _keywords_are_labelled_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_labels_keywords", lambda line: re.match(
+        r"\s*(?:key[ -]?words|palabras clave)", line, re.IGNORECASE) is not None)  # fmt: skip
 
 
 def _a_heading_may_stand_in_a_second_abstract(patch: pytest.MonkeyPatch) -> None:
@@ -3034,9 +3044,9 @@ def _a_part_of_a_section_is_an_abstract(patch: pytest.MonkeyPatch) -> None:
 
 
 def _an_abstract_in_another_language_may_be_a_part(patch: pytest.MonkeyPatch) -> None:
-    kept = language_gate.section_name_alone
+    kept, plain = language_gate.section_name_alone, language_gate.plain_title
     patch.setattr(language_gate, "_a_part", lambda section, above:
-                  any(kept(one.title) is not None for one in above))  # fmt: skip
+                  any(kept(plain(one.title)) is not None for one in above))  # fmt: skip
 
 
 def _a_typed_abstract_is_as_long_as_it_runs(patch: pytest.MonkeyPatch) -> None:
@@ -32304,6 +32314,14 @@ BROKEN = {
     "an Abstract in another language may be a part": (
         _an_abstract_in_another_language_may_be_a_part,
         test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "a bold line may stand in a typed Abstract": (
+        _a_bold_line_may_stand_in_a_typed_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "keywords are labelled in any case": (
+        _keywords_are_labelled_in_any_case,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
     ),
     "a typed Abstract is as long as it runs": (
         _a_typed_abstract_is_as_long_as_it_runs,

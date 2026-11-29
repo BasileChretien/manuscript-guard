@@ -100,7 +100,6 @@ from manuscript_guard.text.masking import (
 from manuscript_guard.text.placeholders import VALUE_NAMESPACES
 from manuscript_guard.text.reference_lists import unmarked_reference_lists
 from manuscript_guard.text.section_names import (
-    abstract_alone,
     names_highlights,
     names_other_abstract,
     names_statement,
@@ -1406,13 +1405,13 @@ def _region(
 
 
 def _a_part(section: Section, above: list[Section]) -> bool:
-    """Whether a heading that names an Abstract by its English word is a part of the section
-    it is typed under, "## Generated abstract" under "# Methods": a section whose whole title
-    is a section's name, and not the Abstract's, under which a second one may be typed. One
-    in another language, "## Résumé" typed under the last section, is no part of it (round 1
-    of #875)."""
-    return "abstract" in section.title.casefold() and any(
-        section_name_alone(one.title) is not None and not abstract_alone(one.title)
+    """Whether a heading that names an Abstract in English alone is a part of the section it is
+    typed under, "## Generated abstract" under "# Methods": one whose whole title, in emphasis
+    or not, is a section's name and names no Abstract, under which a second one may be typed.
+    One in another language, "## Résumé" or "## Resumo / Abstract" typed under the last
+    section, is no part of it (rounds 1 and 2 of #875)."""
+    return all("abstract" in part.casefold() for part in re.split(r"[/|]", section.title)) and any(
+        section_name_alone(plain_title(one.title)) is not None and not one.names_abstract(None)
         for one in above)
 
 

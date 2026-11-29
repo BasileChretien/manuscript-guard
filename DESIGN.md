@@ -5541,8 +5541,10 @@ journal's profile keep to the section named "Abstract" (`names_abstract`).
   no heading between: a "Visual Abstract" that labels a figure opens none. The word under
   a heading that names a section, "## Generated abstract" under "# Methods", is a part of it.
 - In LaTeX, a line that is only a bold or a centred "Abstract" before the first heading, to
-  the next heading, to the next title typed the same way, "{\bf Background}", or to a file
-  input, within 600 words.
+  the next heading, to an Introduction's title typed the same way, or to a file input, within
+  600 words. Where another line that opens in bold or is centred stands between, "{\bf
+  Background}" or a sentence's first words, nothing says which it is, and the paper is read
+  as before.
 - In a PDF in which no heading names an Abstract, the text before the Introduction, its
   keywords among it, or, where no heading names the Introduction, the text before the
   keywords. Headings an Abstract has as its own parts may stand before either. Where the
@@ -26530,7 +26532,8 @@ Open, recorded as each change landed:
     Pinned by `tests/test_language.py::test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop`.
   - An Abstract no heading names is found in a PDF and in LaTeX by what ends it, and not
     otherwise: not in a PDF with neither keywords nor an Introduction's heading after it,
-    not under a LaTeX title with no title after it, and not under a bold line in Markdown.
+    not under a LaTeX title with no heading after it or with another bold line before that,
+    and not under a bold line in Markdown.
     A line of a PDF that names one in another language, with no keywords under it, opens none.
     A definition its text and the main text both give is reported as given twice, as before.
     Pinned by `tests/test_language.py::test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says`.

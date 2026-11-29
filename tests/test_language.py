@@ -315,11 +315,21 @@ def test_a_latex_abstract_titled_by_a_line_of_its_own_is_read_apart(tmp_path: Pa
                                                 ("unused", "ROR"), ("unused", "ROR")]  # fmt: skip
 
 
-@pytest.mark.parametrize("title", ["\\textbf{Background}", "{\\bf Main}",
-                                   "\\begin{center}\n\\textbf{1. The field}\n\\end{center}"])
-def test_any_title_typed_as_a_line_ends_a_latex_abstract(tmp_path: Path, title: str) -> None:
-    """Round 1 of #875: only a typed "Introduction" ended it, and a paper whose sections are
-    typed in bold had its main text read as its Abstract, up to the first real heading."""
+@pytest.mark.parametrize("title", [
+    "\\textbf{Background}", "{\\bf Main}", "\\textbf{1.\\ Background}", "\\textbf{Main} % main",
+    "\\begin{center}\n\\textbf{1. The field}\n\\end{center}", "\\bigskip\\noindent\\textbf{Main}",
+])  # fmt: skip
+def test_a_latex_paper_whose_titles_are_typed_in_bold_is_read_as_it_was(
+    tmp_path: Path, title: str
+) -> None:
+    """Round 1 of #875: only a typed "Introduction" ended the Abstract, and a paper whose
+    sections are typed in bold had its main text read as its Abstract, up to the first real
+    heading. Round 2: where any bold line ended it, so did a sentence's first words. Where
+    another bold line stands before its end, the paper is read as it was."""
+    sentence = "\\textbf{The quiet dunes of the north held as the\nother dunes rose.}"
+    wrapped = (f"\\textbf{{Abstract}}\n\nThe quiet ember field (QEF) was read.\n{sentence} The QEF "
+               "fell.\n\n\\section{Introduction}\n\nIt held.\n")  # fmt: skip
+    assert _latex_findings(tmp_path, wrapped) == []
     body = (f"\\textbf{{Abstract}}\n\nIt held.\n\n{title}\n\nThe quiet ember field (QEF) was "
             "read.\n\n\\section*{Methods}\n\nThe QEF fell.\n")  # fmt: skip
     assert _latex_findings(tmp_path, body) == []

@@ -2113,7 +2113,8 @@ NO_ABSTRACTS_BESIDE = ("# Title and abstract screening", "# Title and abstract",
                        "# Coding of each abstract", "# Resumen de los resultados",
                        "# The abstract", "# Graphical abstracts of trials",
                        "# Resumen / Methods",
-                       "# Results\n\n## Generated abstract")  # fmt: skip
+                       "# Results\n\n## Generated abstract",
+                       "# **2. Results**\n\n## Generated abstract")  # fmt: skip
 
 
 @st.composite
@@ -2221,7 +2222,9 @@ def abstract_lines(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]:
                for at, line in enumerate((*ABSTRACT_LINES, *NO_ABSTRACT_LINES))),
              (ABSTRACT_LINES[0], "# Results", ""), (ABSTRACT_LINES[4], "# Results", ""),
              (ABSTRACT_LINES[0], "", ""), (ABSTRACT_LINES[1], ends[0], long),
-             (ABSTRACT_LINES[2], f"# Results\n\nIt held.\n\n{ends[0]}", "")]  # fmt: skip
+             (ABSTRACT_LINES[2], f"# Results\n\nIt held.\n\n{ends[0]}", ""),
+             (ABSTRACT_LINES[3], "keywords such as dunes held", ""),
+             (ABSTRACT_LINES[5], "palabras clave dunes", "")]  # fmt: skip
     for line, end, more in given:
         words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=6)))
         paragraph = f"The {words} held. The quiet abbey base (QAB) was read, and the QAB fell."
@@ -2249,11 +2252,19 @@ NO_TYPED_ABSTRACTS = (
     "% \\textbf{Abstract}", "\\textbf{Abstracts}", "\\textbf{Extended abstract methods}",
     "\\newcommand{\\mytitle}{\n\\textbf{Abstract}\n}",
 )  # fmt: skip
-#: What ends it: a heading, a file input, and any title typed as it is (round 1 of #875).
+#: What ends it: a heading, a file input, an Introduction typed as it is, its keywords before
+#: one of them or not.
 TYPED_ABSTRACT_ENDS = ("\\section{Introduction}", "\\section*{Background}",
-                       "\\textbf{1. Introduction}", "\\input{intro}", "{\\bf Background}",
-                       "\\centerline{The quiet dunes}",
-                       "\\begin{center}\n2. Main\n\\end{center}")  # fmt: skip
+                       "\\textbf{1. Introduction}", "\\input{intro}",
+                       "{\\bf Keywords:} dunes\n\n\\section{Introduction}",
+                       "\\begin{center}\nIntroduction\n\\end{center}")  # fmt: skip
+#: Other lines in bold or in the middle of the page, before which nothing says where it ends
+#: (rounds 1 and 2 of #875).
+BOLD_LINES = ("{\\bf Background}", "\\centerline{The quiet dunes}",
+              "\\begin{center}\n2. Main\n\\end{center}", "\\textbf{1.\\ Background}",
+              "\\textbf{Background} % main", "\\bigskip\\noindent\\textbf{Background}",
+              "\\textbf{The quiet dunes of the north held as the\nother dunes rose.} Both fell.",
+              "\\vspace{2mm}\\textbf{Methods}\\\\[4pt]")  # fmt: skip
 
 
 @st.composite
@@ -2261,8 +2272,9 @@ def typed_abstracts(draw: st.DrawFn) -> list[tuple[str, bool]]:
     """A LaTeX paper with each line of `TYPED_ABSTRACTS` and of `NO_TYPED_ABSTRACTS`, ended by
     one of `TYPED_ABSTRACT_ENDS` as drawn, and whether the text between the line and its end,
     MARKED, is the Abstract's; the main text's, AFTER, never is. And one with nothing to end
-    it, one ended past the words an Abstract holds, one under a heading, and one beside the
-    reader's own Abstract, where it is none. Each end is drawn in every input."""
+    it, one with each line of `BOLD_LINES` before its end, one ended past the words an Abstract
+    holds, one under a heading, and one beside the reader's own Abstract, where it is none.
+    Each end is drawn in every input."""
     papers = []
     ends = draw(st.permutations(TYPED_ABSTRACT_ENDS))
 
@@ -2276,6 +2288,8 @@ def typed_abstracts(draw: st.DrawFn) -> list[tuple[str, bool]]:
         papers.append((paper(line, ends[at % len(ends)]), line in TYPED_ABSTRACTS))
     first = TYPED_ABSTRACTS[0]
     papers += [(paper(first, end), True) for end in TYPED_ABSTRACT_ENDS]
+    papers += [(paper(first, f"{line}\n\nThe dunes held.\n\n{ends[at % len(ends)]}"), False)
+               for at, line in enumerate(BOLD_LINES)]  # fmt: skip
     papers.append((paper(first, ""), False))
     papers.append((paper(f"{first}\n\n" + "The dunes held. " * 250, ends[0]), False))
     papers.append((paper(first, ends[0], "\\section{Methods}\nIt held.\n\n"), False))

@@ -77,7 +77,7 @@ _KEYWORDS_ELSEWHERE = re.compile(
     r"[ \t]*(?:palabras[ -]claves?|palavras[ -]chaves?|descriptores|descritores|mots[ -]cl[ée]s"
     r"|schl[üu]sselw[öo]rter|schlagw[öo]rter|parole[ -]chiave|anahtar[ -](?:kelimeler|sözcükler)"
     r"|kata[ -]kunci|paraules[ -]clau|trefwoorden|nyckelord|słowa[ -]kluczowe|klíčová[ -]slova"
-    r"|ключевые[ -]слова|关键词|關鍵詞|キーワード|key[ -]?words)(?!\w)[^\n]*",
+    r"|ключевые[ -]слова|关键词|關鍵詞|キーワード)(?!\w)",
     re.IGNORECASE,
 )
 #: The most words an Abstract found here holds: one with no end within them is not read apart.
@@ -96,8 +96,7 @@ def beside_lines(hidden: str, headings: list[Heading]) -> list[tuple[int, int]]:
     found: list[tuple[int, int]] = []
     opened: re.Match | None = None
     for line in re.finditer(r"^[^\n]+$", hidden, re.MULTILINE):
-        keywords = _KEYWORDS_ELSEWHERE.match(hidden, line.start())
-        if opened is not None and keywords is not None:
+        if opened is not None and _labels_keywords(line[0]):
             at = bisect_right(stops, opened.start())
             apart = at < len(stops) and stops[at] < line.start()
             if not apart and len(hidden[opened.end() : line.start()].split()) <= _LONGEST:
@@ -106,6 +105,15 @@ def beside_lines(hidden: str, headings: list[Heading]) -> list[tuple[int, int]]:
         elif _titles_an_abstract(line[0]):
             opened = line
     return found
+
+
+def _labels_keywords(line: str) -> bool:
+    """Whether a line opens on the keywords' label, in English (`_KEYWORDS_LABEL`) or in another
+    language, a capital first where the script has any: not a running line that wraps at
+    "keywords such as dunes" (round 2 of #875)."""
+    if _KEYWORDS_LABEL.match(line):
+        return True
+    return _KEYWORDS_ELSEWHERE.match(line) is not None and not line.lstrip()[0].islower()
 
 
 def _titles_an_abstract(line: str) -> bool:
@@ -132,23 +140,35 @@ _TITLE_LINE_OF = (
     r"(?:[ \t.:}]|\\end\{center\}|\\\\)*$"
 )
 _TYPED_ABSTRACT = re.compile(_TITLE_LINE_OF % "abstract", re.IGNORECASE | re.MULTILINE)
-#: Any title typed the same way, which ends it: "\textbf{1. Introduction}", "{\bf Background}".
-_TYPED_TITLE = re.compile(_TITLE_LINE_OF % r"[^\s\\{}%.:][^\\{}%\n]{0,80}",
-                          re.IGNORECASE | re.MULTILINE)  # fmt: skip
+#: The Introduction's title typed the same way, its number before it or not, which ends it.
+_TYPED_INTRODUCTION = re.compile(_TITLE_LINE_OF % r"(?:[0-9IVX]+[.)]?[ \t~]+)?introduction",
+                                 re.IGNORECASE | re.MULTILINE)  # fmt: skip
+#: Any line that opens on bold type or is set in the middle of the page, past braces and other
+#: commands: another title perhaps, "\bigskip\noindent\textbf{1.\ Background}", or the
+#: first words of a sentence; not the keywords' label.
+_BOLD_LINE = re.compile(
+    r"^(?:[ \t{]|\\[A-Za-z]+\*?(?:\{[^{}\n]*\})?)*?"
+    r"\\(?:textbf|bfseries|bf|centerline|centering|begin\{center\})(?![A-Za-z])"
+    r"(?![ \t{]*(?:key[ -]?words|index terms)\b)",
+    re.IGNORECASE | re.MULTILINE,
+)
 #: What says the line is a title: bold, or set in the middle of the page.
 _SET_AS_A_TITLE = re.compile(r"\\(?:bf|bfseries|textbf|centering|centerline)(?![A-Za-z@])"
                              r"|\\begin\{center\}")  # fmt: skip
+_CENTER = "\\begin{center}"
 #: How far from a line the `center` around it alone is looked for, in characters.
 _BESIDE = 80
 
 
 def typed(source: Source) -> list[tuple[int, int]]:
     """Where an Abstract runs whose title is a line of its own, bold or centred, and no heading
-    (`_TYPED_ABSTRACT`): from the line to the next heading, to the next title typed as it is,
-    or to a file input (Basile, 2026-11-29, "All three"; tex-stat-me-1). Only before the first
-    heading, in a file with no Abstract the reader marks (`Reading.abstracts`), and where
-    something ends it within `_LONGEST` words: a paper whose sections are typed some other way
-    is read as it was (round 1 of #875)."""
+    (`_TYPED_ABSTRACT`): from the line to the next heading, to an Introduction's title typed
+    as it is, or to a file input (Basile, 2026-11-29, "All three"; tex-stat-me-1). Only before
+    the first heading, in a file with no Abstract the reader marks (`Reading.abstracts`), and
+    where one of them ends it within `_LONGEST` words with no other line that opens in bold
+    or is centred between (`_BOLD_LINE`): whether that is the next section's title, a part's
+    of a structured Abstract or a sentence's first words, nothing says, and the paper is read
+    as it was (rounds 1 and 2 of #875)."""
     reading = source.reading
     if reading.abstracts or source.under or "abstract" in source.environments:
         return []
@@ -157,14 +177,23 @@ def typed(source: Source) -> list[tuple[int, int]]:
                   if _a_title_line(source, line)), None)  # fmt: skip
     if found is None or (headings and headings[0] < found.start()):
         return []
-    title = next((line.start() for line in _TYPED_TITLE.finditer(source.text, found.end())
-                  if _a_title_line(source, line)), None)  # fmt: skip
     ends = [*headings, *(each.offset for each in reading.inputs),
-            *(() if title is None else (title,))]  # fmt: skip
+            *(_where_it_opens(source.text, line)
+              for line in _TYPED_INTRODUCTION.finditer(source.text, found.end())
+              if _a_title_line(source, line))]  # fmt: skip
     end = min((at for at in ends if at > found.end()), default=None)
-    if end is None or len(reading.masked[found.end() : end].split()) > _LONGEST:
+    if (end is None or _BOLD_LINE.search(source.text, found.end(), end) is not None
+            or len(reading.masked[found.end() : end].split()) > _LONGEST):  # fmt: skip
         return []
     return [(found.start(), end)]
+
+
+def _where_it_opens(text: str, line: re.Match) -> int:
+    """Where a title typed as a line opens: at the `center` opened on the line before it, where
+    one is."""
+    near = max(0, line.start() - _BESIDE)
+    before = text[near : line.start()].rstrip()
+    return near + len(before) - len(_CENTER) if before.endswith(_CENTER) else line.start()
 
 
 def _a_title_line(source: Source, line: re.Match) -> bool:
@@ -177,8 +206,7 @@ def _a_title_line(source: Source, line: re.Match) -> bool:
     if any(start <= line.start() < end for start, end in source.reading.bodies):
         return False
     return bool(_SET_AS_A_TITLE.search(line[0])) or (
-        source.text[max(0, line.start() - _BESIDE) : line.start()].rstrip().endswith(
-            "\\begin{center}")
+        source.text[max(0, line.start() - _BESIDE) : line.start()].rstrip().endswith(_CENTER)
         and source.text[line.end() : line.end() + _BESIDE].lstrip().startswith("\\end{center}"))
 
 

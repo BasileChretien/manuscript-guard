@@ -2459,6 +2459,43 @@ def _a_link_in_a_heading_defines(patch: pytest.MonkeyPatch) -> None:
                   real(titles, (), labels, spanned))  # fmt: skip
 
 
+from generated import unused_forms  # noqa: E402
+
+
+@holds(60, unused_forms())
+def test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of(
+    drawn: tuple[str, dict[str, bool]],
+) -> None:
+    """Basile, 2026-11-29, "Report as a question": a short form with a digit in it, defined
+    and not used again, is most often a name given once, the symbol of a gene or a protein
+    beside it, and is a question to the author, with no edit; one with none is warned of, and
+    an edit writes it out. A short form used again is neither, its digit or not."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    read = _file(0, Path("main.md"), text, [], False)
+    report = language_gate._judge([read], nothing, Path("."))
+    unused = [f for f in report.findings if f.code == "abbreviation-unused"]
+    assert {f.message.split()[0]: f.question for f in unused} == expected, (unused, text)
+    assert all(f.severity == ("info" if f.question else "warn") for f in unused)
+    assert len(unused) == len(expected)
+    edits = language_gate.abbreviation_edits([read], nothing)
+    edited = {short for short in expected for edit in edits
+              if short in text[slice(*edit.within)]}  # fmt: skip
+    assert edited == {short for short, digit in expected.items() if not digit}, (edits, text)
+
+
+def _no_short_form_holds_a_digit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_holds_a_digit", lambda short: False)
+
+
+def _every_short_form_holds_a_digit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_holds_a_digit", lambda short: True)
+
+
+def _a_digit_ends_a_short_form(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_holds_a_digit", lambda short: short[-1].isdigit())
+
+
 from generated import spanned_definitions  # noqa: E402
 
 from manuscript_guard.text import attributes as attributes_module  # noqa: E402
@@ -32255,6 +32292,19 @@ BROKEN = {
     "a shortcut reference is never a link, in the property of edits": (
         _a_shortcut_reference_is_never_a_link,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "Report as a question".
+    "no short form holds a digit": (
+        _no_short_form_holds_a_digit,
+        test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of,
+    ),
+    "every short form holds a digit": (
+        _every_short_form_holds_a_digit,
+        test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of,
+    ),
+    "only a digit that ends a short form counts": (
+        _a_digit_ends_a_short_form,
+        test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of,
     ),
     # Basile, 2026-11-28, "Span defines nothing".
     "a span's text defines": (

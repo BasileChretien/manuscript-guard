@@ -657,10 +657,11 @@ def words_of(run) -> list[Finding]:
 
 def asked_of_words(report) -> list[str]:
     """What G14 asks the author of each paper, the short forms used and never defined
-    (`auditing.undefined`), said with the report's other questions (`_notes`): at the place
-    of the first form, which its message quotes, as the findings on the words say a place
-    (`_placing`) after the paper's name, "paper.md, line 3: 2 short forms ...", or by its
-    path in the paper's folder in another file of it, "sections/methods.tex:3: ..."."""
+    (`auditing.undefined`) and each short form it asks of by itself, said with the report's
+    other questions (`_notes`): at the place of the first form, which its message quotes, as
+    the findings on the words say a place (`_placing`) after the paper's name, "paper.md, line
+    3: 2 short forms ...", or by its path in the paper's folder in another file of it,
+    "sections/methods.tex:3: ..."."""
     asked = []
     for run in report.gates:
         show = _Show(None, report.placers).within(run.paper, run.places)
@@ -1419,10 +1420,11 @@ def _gates(report, root: Path | None, show: _Show) -> list[str]:
         if run.note:
             lines.append(f"  {run.note}")
             continue
-        # G14's question on the short forms never defined, which is said with the other
-        # questions and whose forms are listed below (decision 30).
-        asked = (f", and its question for the author (under \"{QUESTIONS.split(' (')[0]}\")"
-                 if any(finding.question for finding in run.language) else "")
+        # G14's questions, which are said with the other questions; the forms of the one on
+        # those never defined are listed below (decision 30).
+        many = sum(1 for finding in run.language if finding.question)
+        asked = (f", and its question{'s' if many > 1 else ''} for the author "
+                 f"(under \"{QUESTIONS.split(' (')[0]}\")" if many else "")
         lines.append(f"  {show(run.paper)}: {len(run.writing)} from G6, "
                      f"{counted(run.language)} from G14{asked}"
                      + ("; lines are those of the text pandoc converts it to, as `init "

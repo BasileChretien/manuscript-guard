@@ -61,6 +61,9 @@ VERIFICATION = (
     "each item found verbatim in the same pages read again without -layout"
 )
 
+#: What a refused line says of a number: YAML reads 043 as 35, which no page prints.
+QUOTED = "; a line that is a number goes in quotes"
+
 
 @dataclass(frozen=True)
 class ParagraphsRecipe:
@@ -82,21 +85,24 @@ class ParagraphsRecipe:
         """The recipe's `pdf-paragraphs` keys, each checked for its kind, so that a recipe
         written wrongly is refused in a sentence rather than read wrongly or not at all: an
         `ignore` written as one line was read letter by letter, and `pages: 7` was a
-        TypeError (round 2 of #862)."""
+        TypeError (round 2 of #862). A key left out or null gets its default, and no other
+        value does (round 3)."""
         for key in ("label", "ends_at"):
             if not _is_text(layout.get(key)):
                 raise RecipeError(f"a pdf-paragraphs recipe names its `{key}`")
         for key in ("start_after", "stop_at"):
             if layout.get(key) is not None and not _is_text(layout[key]):
-                raise RecipeError(f"`{key}` is a line of text, as the page prints it")
+                raise RecipeError(f"`{key}` is a line of text, as the page prints it{QUOTED}")
         sections = _texts(layout.get("sections"))
         if not sections:
             raise RecipeError("a pdf-paragraphs recipe lists its `sections` as printed")
-        ignore = _texts(layout.get("ignore") or [])
+        ignore = _texts([] if layout.get("ignore") is None else layout["ignore"])
         if ignore is None:
-            raise RecipeError("`ignore` lists the lines to pass over, each as the page prints it")
-        pages = layout.get("pages") or [1]
-        if not isinstance(pages, list) or not all(_is_count(p) and p > 0 for p in pages):
+            raise RecipeError(
+                f"`ignore` lists the lines to pass over, each as the page prints it{QUOTED}"
+            )
+        pages = [1] if layout.get("pages") is None else layout["pages"]
+        if not isinstance(pages, list) or not pages or not all(map(_is_count, pages)):
             raise RecipeError("`pages` lists the pages to read, each by its number from 1")
         if not _is_count(layout.get("items")):
             raise RecipeError("a pdf-paragraphs recipe states how many `items` the checklist has")
@@ -118,8 +124,9 @@ def _is_text(value: object) -> bool:
 
 
 def _is_count(value: object) -> bool:
-    """A whole number, and not a truth value, which YAML's `true` is and Python counts as one."""
-    return isinstance(value, int) and not isinstance(value, bool)
+    """A whole number from 1, and not a truth value, which YAML's `true` is and Python counts
+    as one."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def _texts(value: object) -> list[str] | None:

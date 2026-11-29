@@ -3,11 +3,13 @@ them (`referenceKey`, Text.Pandoc.Readers.Markdown), which prints nothing of one
 
 A definition opens a block: under a blank line, another definition, or, for one in a list
 item, a line of another item; at the margin, in a quotation, or after a list item's marker.
-Its label is no citation's bracket (`_cited`). Its target is an address in angle brackets
-or pieces up to a title, on its line or the next; its title is in quotation marks or round
-brackets, on the target's line or the next, and may run over line breaks; attributes may
-follow, and then nothing but the line's end. Where anything else follows, pandoc prints the
-whole as a paragraph's text.
+A label is taken as it is typed: a citation's bracket before a colon, `[@key]:`, which
+pandoc reads before a definition, is found as one here, and `inline.hidden_definitions`
+hides none whose label holds a `@`. Its target is an address in angle brackets or pieces
+up to a title, on its line or the next; its title is in quotation marks or round brackets,
+on the target's line or the next, and may run over line breaks; attributes may follow, and
+then nothing but the line's end. Where anything else follows, pandoc prints the whole as a
+paragraph's text.
 
 The titles, the addresses in angle brackets and the brackets a target stops at are read
 once for each paragraph, from its end back (`_Paragraph`), so that a line of many pieces
@@ -95,188 +97,6 @@ def _defined(line: str) -> re.Match[str] | None:
     """The link definition `line` opens, its label in group 1, or None. The label's
     bracket follows the marks: after fewer of them there is another mark, and no bracket."""
     return _DEFINED.match(line, _opener_end(line)[0])
-
-
-# ------------------------------------------------------------------ a citation's bracket
-
-#: What a word pandoc reads as one `Str` ends in, after which a `@` opens no citation's key.
-_AFTER_A_WORD = "._*"
-_KEY_INSIDE = ":.#$%&-+?<>~/"
-
-
-def _brace_closes(label: str) -> dict[int, int]:
-    """Where each `{` of `label` closes, the place after the `}` that brings its braces
-    back to none, with no space between: a braced key's braces, `@{qq 2020}` holding none.
-    Read in one pass. A brace read from each `@{` to its close, or to the label's end when
-    none closed it, took a square of the label's length for a run of them (round 2 of the
-    review)."""
-    closes: dict[int, int] = {}
-    opened: list[int] = []
-    for index, char in enumerate(label):
-        if char.isspace():
-            opened.clear()
-        elif char == "{":
-            opened.append(index)
-        elif char == "}" and opened:
-            closes[opened.pop()] = index + 1
-    return closes
-
-
-def _key_end(label: str, at: int, closes: dict[int, int] | None = None) -> int | None:
-    """Where the citation's key whose `@` stands at `at` ends, as pandoc's `citeKey` reads
-    one, or None: not after a word, then a letter, a digit, `_` or `*` and the rest of an
-    identifier, or braces round characters that are no space (`closes`, `_brace_closes` of
-    `label`, read here where not given)."""
-    if _after_a_word(label, at) or _escapes_before(label, at):
-        return None
-    at += 1
-    if label.startswith("{", at):
-        return (_brace_closes(label) if closes is None else closes).get(at)
-    if at >= len(label) or not (label[at].isalnum() or label[at] in "_*"):
-        return None
-    at += 1
-    while at < len(label):
-        char, after = label[at], label[at + 1 : at + 2]
-        word = after.isalnum() or after == "_"
-        inside = (char in _KEY_INSIDE and word) or (char in ":/" and after == "/")
-        if not (char.isalnum() or char == "_" or inside):
-            break
-        at += 1
-    return at
-
-
-def _inside(label: str, at: int) -> bool:
-    """Whether the `_` at `at` stands inside a word, after a character that is no space and
-    no `_`, where pandoc reads it as a letter of the text and no emphasis: a key may follow
-    it, as in `[x_@a]`, where `[_@a]` and `[x__@a]` hold none."""
-    before = label[at - 1 : at]
-    return label[at] == "_" and bool(before) and not before.isspace() and before != "_"
-
-
-def _key_at(label: str, at: int, closes: dict[int, int] | None = None) -> int | None:
-    """Where a key that opens at `at`, `@key` or `-@key`, ends, or None."""
-    if label.startswith("-@", at):
-        return _key_end(label, at + 1, closes)
-    return _key_end(label, at, closes) if label.startswith("@", at) else None
-
-
-def _blank(text: str, at: int) -> int:
-    while at < len(text) and text[at].isspace():
-        at += 1
-    return at
-
-
-def _paired(words: str) -> bool:
-    """Whether the emphasis marks in a citation's words before or after its key pair, by
-    their number alone: an odd number of `*` or of `_` leaves the bracket a citation's no
-    more, as an emphasis pandoc's inline reader cannot close does. That is not pandoc's
-    rule of emphasis, and three shapes are read otherwise (DESIGN.md, Known gaps)."""
-    return all((words.count(mark) - words.count("\\" + mark)) % 2 == 0 for mark in "*_")
-
-
-_TICKS = re.compile(r"`+")
-
-
-def _code_in(label: str) -> list[tuple[int, int]]:
-    """Where pandoc's `code` reads inline code in `label`. From a backtick, the rest of its
-    run opens code that the next run of the same length closes, the runs between being
-    code, a backslash in it a letter. Where no run closes it, the first backtick is text,
-    and code is read again from the next one, the run one shorter. A backslash outside
-    code escapes the first backtick of a run.
-
-    Each run's next run of a length is looked up, not read for. A pattern that read the
-    label for code took a cube of its length for a run of backticks, and the run read
-    whole as text read `` ``a` `` otherwise than pandoc (round 2 of the review)."""
-    runs = [found.span() for found in _TICKS.finditer(label)]
-    of_length: dict[int, list[int]] = {}
-    for index, (start, end) in enumerate(runs):
-        of_length.setdefault(end - start, []).append(index)
-    spans: list[tuple[int, int]] = []
-    index, outside = 0, 0
-    while index < len(runs):
-        start, end = runs[index]
-        at = start + 1 if start >= outside and _escapes_before(label, start) else start
-        close = None
-        while at < end and close is None:
-            later = of_length.get(end - at, [])
-            found = bisect.bisect_right(later, index)
-            close, at = (later[found], at) if found < len(later) else (None, at + 1)
-        if close is None:
-            index += 1
-            continue
-        spans.append((at, runs[close][1]))
-        outside, index = runs[close][1], close + 1
-    return spans
-
-
-def _escapes_before(text: str, at: int) -> bool:
-    """Whether an odd run of backslashes stands just before `at`, which escapes it."""
-    run = at
-    while run > 0 and text[run - 1] == "\\":
-        run -= 1
-    return (at - run) % 2 == 1
-
-
-def _after_a_word(label: str, at: int) -> bool:
-    """Whether the `@` at `at` follows a word pandoc reads as one `Str`, after which it
-    opens no key: a letter or a digit, or one of `_AFTER_A_WORD` that is no `_` inside a
-    word. A character a backslash escapes is no word's, and nor is a TeX command, `\\name`,
-    which pandoc reads as raw TeX, so `[see \\\\@a]` and `[see \\a@a]` are citations
-    (round 2 of the review)."""
-    before = label[at - 1 : at]
-    if not before or (not before.isalnum() and _escapes_before(label, at - 1)):
-        return False
-    if before.isalnum():
-        word = at - 1
-        while word > 0 and label[word - 1].isalnum():
-            word -= 1
-        command = label[word:at].isascii() and label[word:at].isalpha()
-        return not (command and _escapes_before(label, word))
-    return before in _AFTER_A_WORD and not _inside(label, at - 1)
-
-
-def _separator(label: str, at: int) -> int:
-    """Where the next `;` from `at` that parts a citation's keys stands, or -1: one a
-    backslash escapes is a letter of the words."""
-    at = label.find(";", at)
-    while at != -1 and _escapes_before(label, at):
-        at = label.find(";", at + 1)
-    return at
-
-
-def _cited(label: str) -> bool:
-    """Whether pandoc reads the bracket round `label` as a citation's, `[@key]`, `[see
-    @key, p. 3]` or `[@a; @b]`, before a definition (`normalCite`): each part a key with
-    words before and after it, the parts split by `;`. Words before a key hold no `;`, so
-    `[see; @key]` is none, and so is a part with no key, or with emphasis marks unpaired in
-    its words (`_paired`). A `@` in its inline code opens no key (`_code_in`)."""
-    chars = list(label)
-    for start, end in _code_in(label):
-        chars[start:end] = " " * (end - start)
-    label = "".join(chars)
-    closes = _brace_closes(label)
-    at = _blank(label, 0)
-    while True:
-        end, index = None, at
-        stop = _separator(label, at)
-        stop = len(label) if stop == -1 else stop
-        while index < stop:
-            if label[index] in "-@":
-                end = _key_at(label, index, closes)
-                if end is not None:
-                    break
-            index += 1
-        if end is None:
-            return False
-        semicolon = _separator(label, end)
-        after = label[end:] if semicolon == -1 else label[end:semicolon]
-        inside = index > at and _inside(label, index - 1)
-        before = label[at : index - 1] if inside else label[at:index]
-        if not (_paired(before) and _paired(after)):
-            return False
-        if semicolon == -1:
-            return True
-        at = _blank(label, semicolon + 1)
 
 
 # ------------------------------------------------------------------------ the reading
@@ -450,9 +270,9 @@ def _line_end(text: str, at: int) -> int | None:
 
 
 def definitions(text: str) -> list[tuple[int, int, str, int]]:
-    """Each link definition in `text` as pandoc reads one, outside listings and comments:
-    where it starts and ends, from its label's line to the end of its last line, its label,
-    and where its label's bracket opens."""
+    """Each link definition in `text` as pandoc reads one, a citation's bracket taken for a
+    label, outside listings and comments: where it starts and ends, from its label's line
+    to the end of its last line, its label, and where its label's bracket opens."""
     from manuscript_guard.text.sections import scannable
 
     scanned = scannable(text)
@@ -469,7 +289,7 @@ def definitions(text: str) -> list[tuple[int, int, str, int]]:
         opened, marks, item = _opener_end(line)
         defined = _DEFINED.match(line, opened)
         end = None
-        if defined is not None and (starts or (item and listed)) and not _cited(defined[1]):
+        if defined is not None and (starts or (item and listed)):
             if bool(marks) not in readers:
                 readers[bool(marks)] = _Reader(_unquoted(scanned) if marks else scanned)
             end = readers[bool(marks)].end(offsets[index] + defined.end())

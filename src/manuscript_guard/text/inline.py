@@ -208,6 +208,21 @@ def definition_spans(text: str) -> list[tuple[int, int]]:
     return [(start, end) for start, end, _label_text, _bracket in definitions(text)]
 
 
+def hidden_definitions(text: str) -> list[tuple[int, int]]:
+    """The definitions of `text` whose label holds no `@`, which print nothing. One that
+    holds a `@` may be a citation's bracket before a colon, `[@key]: ...`, which pandoc
+    prints, and is read as text, as is a definition straight under it: under a citation's
+    line it is the citation's paragraph, which pandoc prints too (round 3 of the review)."""
+    spans: list[tuple[int, int]] = []
+    below = -1
+    for start, end, label, _bracket in definitions(text):
+        if "@" in label or start == below:
+            below = end + 1
+        else:
+            spans.append((start, end))
+    return spans
+
+
 def _labels(text: str, defined: list[tuple[int, int, str, int]] | None = None) -> set[str]:
     """The labels `text` defines, as pandoc reads them: each link definition's, `defined`
     where they are read already, and each printed heading's title, which pandoc takes for a

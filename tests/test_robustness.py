@@ -1290,25 +1290,6 @@ _DEFINITIONS_OPENING = {
 }
 
 
-#: Definitions whose label is `count` pieces the citation reader reads each to its end:
-#: braced keys none of which closes, `@{@{@{`, and a run of backticks that no run closes.
-_LABELS_OPENING = {
-    "braced keys left open": lambda count: "[" + "@{" * count + "]: x\n",
-    "a run of backticks": lambda count: "[" + "`" * count + "]: x\n",
-}
-
-
-@pytest.mark.parametrize("shape", sorted(_LABELS_OPENING))
-def test_a_link_s_definition_s_label_is_read_in_linear_time(assert_linear, shape: str) -> None:
-    """Round 2 of the review: a label is read for a citation's bracket, `[@key]:`, which is
-    no definition. Each braced key was read to its close or the label's end, a square of
-    its length for a run of them, and a pattern read its inline code, a cube of it for a
-    run of backticks."""
-    from manuscript_guard.text.inline import definition_spans
-
-    assert_linear(_LABELS_OPENING[shape], definition_spans, 50, shape)
-
-
 @pytest.mark.parametrize("shape", sorted(_DEFINITIONS_OPENING))
 def test_a_link_s_definition_is_read_in_linear_time_whatever_it_opens(
     assert_linear, shape: str

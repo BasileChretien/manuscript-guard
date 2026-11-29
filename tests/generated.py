@@ -1322,16 +1322,15 @@ LINK_DEFINITIONS = (
     ("[QHL]: {t}\nThe quiet heath level (QHV) held.",
      (("[QHL", "QHL", False), ("(QHV", "QHV", True))),
     ('[QGL]: {t} "Quiet Glen\nLevel (QGV)"', (("[QGL", "QGL", False), ("(QGV", "QGV", False))),
-    # Round 1 of the review: a citation's bracket, which is no label, and one whose `@`
-    # follows a word's letter, which is; quotation marks inside a title; round brackets
-    # three deep; braces that are no attributes, after a title and before one, there a piece
-    # of an address not in angle brackets, after which pandoc prints them.
+    # A label that holds a `@` is read as text, a citation's bracket, which pandoc prints,
+    # and an e-mail address, which it reads as a definition (round 3 of the review); so is a
+    # line shaped like a definition straight under a citation's. Round 1: quotation marks
+    # inside a title; round brackets three deep; braces that are no attributes, after a
+    # title and before one, there a piece of an address not in angle brackets, after which
+    # pandoc prints them.
     ("[@qq2020]: the quiet citation level (ZQC)", (("(ZQC", "ZQC", True),)),
-    ('[a@b.example]: {t} "Quiet Mail Level (ZQE)"', (("(ZQE", "ZQE", False),)),
-    # Round 2: a `@` in inline code of the label opens no citation, and one after an escaped
-    # backslash does.
-    ('[`@zqk`]: {t} "Quiet Kite Level (ZRA)"', (("(ZRA", "ZRA", False),)),
-    ("[see \\\\@zql]: the quiet lantern level (ZRB)", (("(ZRB", "ZRB", True),)),
+    ('[a@b.example]: {t} "Quiet Mail Level (ZQE)"', (("(ZQE", "ZQE", True),)),
+    ("[@qq2021]: the quiet words\n[ZRC]: {t}", (("[ZRC", "ZRC", True),)),
     ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
     ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
     ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),

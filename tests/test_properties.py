@@ -2575,6 +2575,7 @@ def _any_braces_make_a_span(patch: pytest.MonkeyPatch) -> None:
 
 from generated import link_definitions  # noqa: E402
 
+from manuscript_guard.text import inline as inline_module  # noqa: E402
 from manuscript_guard.text import link_definitions as definitions_module  # noqa: E402
 
 
@@ -2587,9 +2588,9 @@ def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
     margin, in a quotation or in a list item of any marker, whatever its target, and its
     title read as pandoc reads one, over line breaks, with quotation marks or brackets of
     its own inside. It reads what pandoc prints: a footnote, a line shaped like a
-    definition that is a paragraph's, a citation's bracket before a colon, and a definition
-    pandoc refuses for the words or the braces after its title or a bracket for its target
-    (round 1 of the review)."""
+    definition that is a paragraph's, a citation's bracket before a colon, as every label
+    that holds a `@` (round 3), and the line under it, and a definition pandoc refuses for
+    the words or the braces after its title or a bracket for its target (round 1)."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     for at, short, kept in planted:
@@ -2598,14 +2599,14 @@ def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
 
 def _a_link_s_definition_is_read(patch: pytest.MonkeyPatch) -> None:
     """The rule before Basile's decision of 2026-11-28: a definition is read as text."""
-    patch.setattr(language_gate, "definition_spans", lambda text: [])
+    patch.setattr(language_gate, "hidden_definitions", lambda text: [])
 
 
 def _with_lines(found: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], None]:
     """A stand-in under which every line `found` holds is hidden as a definition is."""
 
     def broken(patch: pytest.MonkeyPatch) -> None:
-        real = language_gate.definition_spans
+        real = language_gate.hidden_definitions
 
         def spans(text: str) -> list[tuple[int, int]]:
             starts = [0, *(at + 1 for at, char in enumerate(text) if char == "\n")]
@@ -2613,7 +2614,7 @@ def _with_lines(found: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], 
                      in zip(starts, text.split("\n"), strict=True) if found(line)]  # fmt: skip
             return sorted({*real(text), *lines})
 
-        patch.setattr(language_gate, "definition_spans", spans)
+        patch.setattr(language_gate, "hidden_definitions", spans)
 
     return broken
 
@@ -2626,7 +2627,7 @@ _a_line_in_a_paragraph_shaped_like_a_definition_is_hidden = _with_lines(
 
 def _a_definition_s_title_is_read(patch: pytest.MonkeyPatch) -> None:
     """A definition hidden up to its title, on its line or the next, which is read."""
-    real = language_gate.definition_spans
+    real = language_gate.hidden_definitions
 
     def spans(text: str) -> list[tuple[int, int]]:
         cut = []
@@ -2636,7 +2637,7 @@ def _a_definition_s_title_is_read(patch: pytest.MonkeyPatch) -> None:
             cut.append((start, end if title is None else colon + title.start()))
         return cut
 
-    patch.setattr(language_gate, "definition_spans", spans)
+    patch.setattr(language_gate, "hidden_definitions", spans)
 
 
 def _a_definition_in_a_quotation_is_read(patch: pytest.MonkeyPatch) -> None:
@@ -2672,8 +2673,17 @@ def _a_definition_pandoc_prints_as_text_is_hidden(patch: pytest.MonkeyPatch) -> 
 
 
 # Round 1 of the review.
-def _a_citation_s_bracket_is_a_definition_s_label(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(definitions_module, "_cited", lambda label: False)
+def _a_label_holding_an_at_sign_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """Every definition hidden, whatever its label, and a citation's line with them."""
+    patch.setattr(language_gate, "hidden_definitions", inline_module.definition_spans)
+
+
+def _a_definition_straight_under_a_citation_s_line_is_hidden(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    patch.setattr(language_gate, "hidden_definitions", lambda text: [
+        (start, end) for start, end, label, _bracket in definitions_module.definitions(text)
+        if "@" not in label])  # fmt: skip
 
 
 def _a_title_holds_no_quotation_marks_of_its_own(patch: pytest.MonkeyPatch) -> None:
@@ -32201,8 +32211,12 @@ BROKEN = {
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     # Round 1 of the review.
-    "a citation's bracket is a definition's label": (
-        _a_citation_s_bracket_is_a_definition_s_label,
+    "a label holding an at-sign is hidden": (
+        _a_label_holding_an_at_sign_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition straight under a citation's line is hidden": (
+        _a_definition_straight_under_a_citation_s_line_is_hidden,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "a title holds no quotation marks of its own": (

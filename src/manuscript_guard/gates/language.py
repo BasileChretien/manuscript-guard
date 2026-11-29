@@ -83,9 +83,9 @@ from manuscript_guard.text.attributes import span_markup, strip_attributes
 from manuscript_guard.text.blocks import Heading, find_headings
 from manuscript_guard.text.inline import (
     code_spans,
-    definition_spans,
     equation_spans,
     escaped_at,
+    hidden_definitions,
     holds_a_reference,
     link_labels,
     link_text_spans,
@@ -831,7 +831,7 @@ def _views(text: str) -> tuple[str, str]:
     # A link's definition prints nothing, its label and its title no more than its target
     # (Basile, 2026-11-28, "Hide them").
     unread = [(0, front_matter_end(text)), *(found.span() for found in _IMAGE.finditer(text)),
-              *definition_spans(text)]
+              *hidden_definitions(text)]
     spans = [*code, *equation_spans(masked, code), *unread, *_rrids(masked),
              *_indented_code(text)]
     kept = "".join(

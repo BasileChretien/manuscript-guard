@@ -263,6 +263,20 @@ def opening(
     return None
 
 
+def no_sentences(
+    seen: str, headings: Sequence[Heading], end: int | None, abstract_title: str | None
+) -> tuple[tuple[int, int], ...]:
+    """Where the blocks before `end`, or all where it is None, run that are no sentences, in
+    order: a title page's title, authors, affiliations and notes, and its headings."""
+    spans = []
+    for at, block in enumerate(_blocks(seen.replace(NUL, " "), headings)):
+        if end is not None and block.start >= end:
+            break
+        if _kind(block, abstract_title, first=at == 0) != PROSE:
+            spans.append((block.start, block.start + len(block.text)))
+    return tuple(spans)
+
+
 def _names_the_abstract(block: _Block, abstract_title: str | None) -> bool:
     """Whether a block that opens the paper names the Abstract: a heading whose title does
     (`section_names.names_abstract`), "Abstract" alone on a paragraph, in bold or not, or a

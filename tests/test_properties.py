@@ -3059,6 +3059,69 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert sections_module.measure(text).abstract_words == words, text
 
 
+from generated import licence_lines, title_page_institutions  # noqa: E402
+
+
+@holds(30, title_page_institutions())
+def test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named(
+    drawn: list[tuple[str, list[tuple[str, str]] | None]],
+) -> None:
+    """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-med-B2, pdf-med-C3,
+    tex-stat-ap-B2): an institution's acronym, or the title's, in a block before the Abstract
+    that is no sentence, defines nothing and is no use; a sentence there defines as before, and
+    so does every block where the Abstract is not named."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+
+    def told(file) -> list[tuple[str, str]]:
+        report = _g14_warned([file], nothing, Path("."))
+        return sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                      for f in report.findings)  # fmt: skip
+
+    for text, expected in drawn:
+        file = _file(0, Path("main.md"), text, [], False)
+        as_it_was = told(dataclasses.replace(file, unsaid=()))
+        assert told(file) == (as_it_was if expected is None else expected), text
+
+
+@holds(30, licence_lines())
+def test_a_licence_s_code_is_no_short_form(drawn: list[tuple[str, list[str]]]) -> None:
+    """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-biol-2, pdf-psych-1): "CC BY" and
+    its kin define nothing and are no use."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    for text, shorts in drawn:
+        report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+        told = [f.message.split()[0] for f in report.findings if f.message.startswith(("C", "QC"))]
+        assert told == shorts, text
+
+
+def _a_title_page_s_institution_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "no_sentences", lambda *given: ())
+
+
+def _a_title_page_s_sentence_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "no_sentences", lambda seen, headings, end, title:
+                  ((0, len(seen) if end is None else end),))  # fmt: skip
+
+
+def _a_title_page_needs_no_abstract(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate._collect
+
+    def collected(files, known):
+        patch.setattr(language_gate, "_fronts", lambda files: {
+            file.order: file.front[0] for file in files if file.front is not None})  # fmt: skip
+        return kept(files, known)
+
+    patch.setattr(language_gate, "_collect", collected)
+
+
+def _a_licence_s_code_is_a_short_form(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_LICENCE", re.compile(r"(?!)"))
+
+
+def _cc_is_a_licence_wherever_it_stands(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_LICENCE", re.compile(r"CC[A-Z0-9 -]*"))
+
+
 @holds(10, apa_layouts())
 def test_an_apa_abstract_ends_at_the_title_repeated_in_bold(
     drawn: list[tuple[str, list[tuple[str, str]]]],
@@ -32255,6 +32318,27 @@ BROKEN = {
     "a shortcut reference is never a link, in the property of edits": (
         _a_shortcut_reference_is_never_a_link,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "Licence, funders, suppliers".
+    "a title page's institution defines": (
+        _a_title_page_s_institution_defines,
+        test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named,
+    ),
+    "a title page's sentence defines nothing": (
+        _a_title_page_s_sentence_defines_nothing,
+        test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named,
+    ),
+    "a title page needs no Abstract": (
+        _a_title_page_needs_no_abstract,
+        test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named,
+    ),
+    "a licence's code is a short form": (
+        _a_licence_s_code_is_a_short_form,
+        test_a_licence_s_code_is_no_short_form,
+    ),
+    "CC is a licence wherever it stands": (
+        _cc_is_a_licence_wherever_it_stands,
+        test_a_licence_s_code_is_no_short_form,
     ),
     # Basile, 2026-11-28, "Span defines nothing".
     "a span's text defines": (

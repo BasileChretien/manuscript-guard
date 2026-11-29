@@ -99,6 +99,13 @@ expected:
       before, and the rest of its paragraph. The inputs now hold a piece of each shape
       (tests/generated.py, `LINK_DEFINITIONS`). The entry it replaces, for "Span defines
       nothing", is spent
+  - reading: named once
+    why: >-
+      a short form given in a title page's block that is no sentence, an institution's acronym
+      or the title's own, defines nothing where the Abstract is named, and a Creative Commons
+      licence's code, "CC BY", is no short form (Basile, 2026-11-29, "Licence, funders,
+      suppliers"): the base read each as a definition, unused or given again later. The
+      reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Hide

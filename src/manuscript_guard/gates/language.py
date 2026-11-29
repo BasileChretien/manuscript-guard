@@ -107,7 +107,7 @@ from manuscript_guard.text.section_names import (
 from manuscript_guard.text.section_names import plain as plain_title
 from manuscript_guard.text.sections import Section
 from manuscript_guard.text.tables import table_lines
-from manuscript_guard.text.title_page import opening, title_page_end
+from manuscript_guard.text.title_page import no_sentences, opening, title_page_end
 
 if TYPE_CHECKING:
     from manuscript_guard.text.latex.structure import Source
@@ -2307,6 +2307,9 @@ class _File:
     #: which makes what stands before it the title page to G14's places (`_front`,
     #: `_fronts`); None where nothing in the file opens the paper.
     front: tuple[int, bool] | None = None
+    #: Where the blocks of a title page that are no sentences run, its title, its authors and
+    #: their institutions, before `front` (`text.title_page.no_sentences`).
+    unsaid: tuple[tuple[int, int], ...] = ()
     #: Where no use of a short form is owed its definition, besides the title page and the
     #: statements: a keywords line or section, a LaTeX statement, a PDF's running line; in
     #: order, none inside another (`_undue`).
@@ -2401,6 +2404,7 @@ def _file(
         given = _lines_spanned(text, displays)
         displayed = lambda paired: given  # noqa: E731 - the same shape as above
     regions = _title_again(prose, text, regions)
+    front = _front(hidden, headings, abstract_title)
     links = tuple(link_text_spans(text, in_spans=True))
     return _assembled(
         order, path, text, hidden, prose, regions,
@@ -2410,7 +2414,9 @@ def _file(
         headed=bool(headings), supplementary=supplementary, code=code,
         tables=_markdown_tables(text),
         initials=_initials(prose, _contributions(hidden, titled, statements)),
-        title_page=title_page, front=_front(hidden, headings, abstract_title), undue=undue,
+        title_page=title_page, front=front, undue=undue,
+        unsaid=no_sentences(hidden, headings, None if front is None else front[0],
+                            abstract_title),
         titles=_titles(hidden, spans, named), headings=tuple(sorted(spans)), from_pdf=from_pdf,
         links=links, labels=link_labels(text), spanned=_spanned(text, hidden, links),
     )  # fmt: skip
@@ -2591,12 +2597,18 @@ def _initials(prose: str, spans: Iterable[tuple[int, int]]) -> frozenset[str]:
     return frozenset(found)
 
 
+#: A Creative Commons licence's code, which abbreviates nothing in the paper: "CC BY 4.0",
+#: "CC-BY-NC-ND", "CC0" (Basile, 2026-11-29, "Licence, funders, suppliers").
+_LICENCE = re.compile(r"(?<![A-Za-z0-9-])CC(?:0|[ -](?:0|BY)(?:[ -](?:NC|ND|SA))*)(?![A-Za-z0-9])")
+
 def _no_short_forms(raw: str) -> tuple[tuple[int, int], ...]:
     """Where a word stands, in the text as typed, that is no short form, though its letters
-    read as one: a catalogue's designation, the form of "[KX92]30" (`_DESIGNATION`), and a
-    name whose parts underscores join, "QMP_RATE" (`_JOINED_BY_UNDERSCORES`). In order."""
+    read as one: a catalogue's designation, the form of "[KX92]30" (`_DESIGNATION`), a name
+    whose parts underscores join, "QMP_RATE" (`_JOINED_BY_UNDERSCORES`), and a licence's code
+    (`_LICENCE`). In order."""
     spans = [*(found.span("form") for found in _DESIGNATION.finditer(raw)),
-             *(found.span() for found in _JOINED_BY_UNDERSCORES.finditer(raw))]  # fmt: skip
+             *(found.span() for found in _JOINED_BY_UNDERSCORES.finditer(raw)),
+             *(found.span() for found in _LICENCE.finditer(raw))]  # fmt: skip
     return _united(spans)
 
 
@@ -2974,10 +2986,16 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
     scopes = {name: _Scope(name) for name in (ABSTRACT, BODY, SUPPLEMENT)}
     defined: set[str] = set()
     defining: set[tuple[int, int]] = set()
+    fronts = _fronts(files)
 
     for file in files:
         for offset, short, long in file.definitions:
             region = file.region_at(offset)
+            # Nor is an institution named with its acronym before the Abstract, where it is
+            # named, or the title's own (Basile, 2026-11-29): in no sentence, and no use.
+            if offset < fronts.get(file.order, 0) and _inside(file.unsaid, offset):
+                defining.add((file.order, offset))
+                continue
             # Nothing on the title page is a definition: its institutions' names are not
             # the paper's terms (Basile, 2026-11-12).
             if region.scope is None or _on_the_title_page(file, offset):
@@ -2997,7 +3015,6 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
     # The authors' initials a contributions statement names, which are people in a bracket
     # of initials anywhere in the paper: "by a single author (CD)".
     initials = frozenset().union(*(file.initials for file in files))
-    fronts = _fronts(files)
     for file in files:
         capitals = _in_capitals(file.prose)
         starts = [start for start, _end in capitals]

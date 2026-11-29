@@ -5543,6 +5543,17 @@ the paper, so it inherits the main text's definitions and nothing else. Files ar
 the order the build prints them, and a file that opens without a heading continues the
 section the one before it ended in.
 
+**A licence's code and a title page's acronyms define nothing** (the author, 2026-11-29,
+"Licence, funders, suppliers"). A Creative Commons licence's code, "CC BY 4.0", is no short
+form, as a catalogue's designation is none. And where a heading or a label names the
+Abstract, what stands before it is the title page (decision 28): a short form given there in
+a block that is no sentence, an institution's acronym in an affiliation or the title's own,
+is no definition and no use, as on a title page G14's reader finds by its lines; one a
+sentence there gives is a definition as before, since a paper may print a part of its text
+there. A funder's or a supplier's acronym in a sentence is read as any: of those judged in
+the real-paper corpus some were no fault and some were, the same one at two places among
+them, and nothing in the form tells them apart.
+
 **What is not a sentence is not read.** Listings, comments, bindings, citation keys and
 link targets go with `mask`, and inline code, equations, image captions, front matter and
 headings go after them: a heading in capitals is not an abbreviation. Nor is one typed as

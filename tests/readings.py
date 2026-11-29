@@ -2715,6 +2715,21 @@ def _abbreviations_of_a_pdf() -> Reading:
     return abbreviations
 
 
+@reading("named once")
+def _named_once() -> Reading:
+    """G14's findings on the short forms a title page or a licence gives (Basile, 2026-11-29,
+    "Licence, funders, suppliers")."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    def found(texts: list[str]) -> dict[str, Any]:
+        known = _Known(frozenset(), frozenset())
+        return {f"{at}": _told(_judge([_file(text)], known, Path(".")))
+                for at, text in enumerate(texts)}  # fmt: skip
+
+    _file("")
+    return found
+
+
 @reading("abbreviation edits")
 def _abbreviation_edits() -> Reading:
     from manuscript_guard.corrections import corrections

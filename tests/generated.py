@@ -2213,6 +2213,61 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
     return papers
 
 
+#: How the paper's own text opens over its Abstract's paragraph: whether it names the Abstract,
+#: which makes a title page of what stands before it.
+TITLE_PAGES_END = ((True, "# Abstract"), (True, "**Abstract**"), (False, "# Introduction"),
+                   (False, ""))  # fmt: skip
+#: A title page's blocks that are no sentences, each with the short form it gives, and one that
+#: is a sentence.
+TITLE_PAGE_FORMS = (
+    ("Quiet dune injury (QDI), a case", "QDI"), ("A. Author^1^, B. Other^2^", ""),
+    ("^1^ Quiet Elm Institute (QEI), Fen, Marsh", "QEI"),
+    ("Department of Dunes, University of Quiet Towns (QUT), 1000 Elm, Fen", "QUT"),
+)  # fmt: skip
+
+
+@st.composite
+def title_page_institutions(
+    draw: st.DrawFn,
+) -> list[tuple[str, list[tuple[str, str]] | None]]:
+    """A paper for each way of `TITLE_PAGES_END`, its title and its blocks in an order drawn,
+    a sentence that defines QFS among them, with its findings, each by its code and its short
+    form: none on QEI and QUT, which the title page alone gives, nor on QDI, which the title
+    and the Methods give; QFS, which nothing uses; and QDN, the Methods' own, defined there
+    and not used. None where the Abstract is not named, where it is read as it was."""
+    papers = []
+    rest = draw(st.permutations(TITLE_PAGE_FORMS[1:]))
+    for named, opening in TITLE_PAGES_END:
+        blocks = [TITLE_PAGE_FORMS[0][0], *(block for block, _short in rest)]
+        blocks.insert(draw(st.integers(1, len(blocks))),
+                      "The quiet fen score (QFS) was read by two authors in the two years of "
+                      "the study.")  # fmt: skip
+        text = "\n\n".join([*blocks, opening, "The dunes held, and the fens fell.", "# Methods",
+                            "The quiet dune injury (QDI) was read, and QDI rose. The quiet dune "
+                            "note (QDN) was read."]) + "\n"  # fmt: skip
+        papers.append((text, [("unused", "QDN"), ("unused", "QFS")] if named else None))
+    return papers
+
+
+#: Codes of Creative Commons licences, and forms that only look like one.
+LICENCES = ("CC BY", "CC BY 4.0", "CC-BY", "CC BY-NC-ND", "CC-BY-SA 4.0", "CC0", "CC 0")
+NO_LICENCES = (("the quick check (CC) was read", "CC"), ("the CCBY base held", "CCBY"),
+               ("the CC-X base held", "CC-X"), ("the QCC BY rose", "QCC"))  # fmt: skip
+
+
+@st.composite
+def licence_lines(draw: st.DrawFn) -> list[tuple[str, list[str]]]:
+    """A Methods section for each of `LICENCES` beside the licence's name, its code in a bracket
+    and in the sentence, which gives no short form; and one for each of `NO_LICENCES`, with
+    the form G14 says something of."""
+    words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+    papers = [(f"# Methods\n\nThe {words} held under a Creative Commons Attribution licence "
+               f"({code}). It is {code}.\n", []) for code in LICENCES]  # fmt: skip
+    papers += [(f"# Methods\n\nThe {words} held, and {line}.\n", [short])
+               for line, short in NO_LICENCES]  # fmt: skip
+    return papers
+
+
 #: An APA manuscript's title, written as its Introduction repeats it in bold with no heading:
 #: in its case or in capitals, with a stop or a colon, in asterisks or underscores (decision
 #: D6, the author, 2026-11-27); and bold paragraphs in the Abstract that are not the title,
@@ -22745,6 +22800,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "audit abbreviations": st.one_of(
         undefined_forms().map(lambda drawn: drawn[0][0][1]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
+    ),
+    "named once": st.tuples(title_page_institutions(), licence_lines()).map(
+        lambda drawn: [text for papers in drawn for text, _found in papers]
     ),
     "abbreviations of a PDF's text": st.one_of(
         pdf_displays().map(lambda drawn: drawn["text"]),

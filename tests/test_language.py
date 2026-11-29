@@ -230,6 +230,56 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
                   for f in report.findings) == said  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        # A licence's code, beside its name or alone (pdf-biol-2, pdf-psych-1, pdf-psych-C1).
+        ("It is open under a Creative Commons Attribution License (CC BY).", []),
+        ("It is open under CC BY-NC-ND 4.0, and the data under CC0.", []),
+        ("It is open under a CC-BY licence.", []),
+        # CC that is no licence's.
+        ("The quick check (CC) was read.", [("unused", "CC")]),
+        ("The CC rose, and the CC-X held.", [("undefined", "CC"), ("undefined", "CC-X")]),
+        ("The CCBY rose.", [("undefined", "CCBY")]),
+    ],
+)
+def test_a_licence_s_code_is_no_short_form(
+    project: Path, text: str, said: list[tuple[str, str]]
+) -> None:
+    """Basile, 2026-11-29, "Licence, funders, suppliers"."""
+    report = written(project, f"# Methods\n\n{text}\n")
+    assert sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings) == said, found(report)  # fmt: skip
+
+
+def _told(text: str, pdf: bool = True) -> list[tuple[str, str]]:
+    from manuscript_guard.gates.language import _judge, _Known
+
+    file = _file(0, Path("main.md"), text, [], False, from_pdf=pdf)
+    report = _judge([file], _Known(frozenset(), frozenset()), Path("."))
+    return sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in unasked(list(report.findings)))  # fmt: skip
+
+
+def test_an_institution_before_the_abstract_defines_nothing() -> None:
+    """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-med-B2, tex-stat-ap-B2): a title
+    page with a sentence on it is no title page to G14's reader, and its institutions'
+    acronyms were unused definitions; where the Abstract is named, what stands before it and
+    is no sentence defines nothing. The title's form is the main text's to define and to use
+    (pdf-med-C3), and a sentence's is as before."""
+    page = ("Injury of the quiet dunes (IQD) in two years\n\nThis preprint was accepted for "
+            "publication in the Journal of Dunes.\n\n1 Quiet Elm Institute (QEI), Fen, Marsh\n\n")
+    body = ("# Abstract\n\nIt held.\n\n# Methods\n\nThe injury of the quiet dunes (IQD) was "
+            "read, and IQD rose.\n")  # fmt: skip
+    assert _told(page + body) == []
+    # Cut, the Methods' use is still found, though the title has the form.
+    assert _told(page + body.replace(", and IQD rose", "")) == [("unused", "IQD")]
+    # A sentence before the Abstract defines as it did, and so does all of it under none.
+    said = page.replace("was accepted", "of the Quiet Vale Group (QVG) was accepted")
+    assert _told(said + body) == [("unused", "QVG")]
+    assert ("unused", "QEI") in _told(page + body.replace("# Abstract", "# Results"))
+
+
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:
     report = written(
         project,

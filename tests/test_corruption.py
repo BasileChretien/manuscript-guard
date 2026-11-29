@@ -39645,6 +39645,21 @@ def test_a_definition_pasted_a_second_time_is_caught(project: Path) -> None:
     ]
 
 
+def test_a_definition_beside_a_licence_s_code_is_still_held(project: Path) -> None:
+    """A licence's code, "CC BY 4.0", is no short form (Basile, 2026-11-29): ROR defined in the
+    sentence beside it and given again is still given twice."""
+    mended = with_ror_defined(project)
+    licensed = mended.replace(ABBREVIATED, "It is under CC BY 4.0 (CC BY). " + ABBREVIATED)
+    main_md(project).write_text(licensed, encoding="utf-8")
+    assert language_findings(project) == []
+    again = licensed.replace("It is under CC BY 4.0 (CC BY).",
+                             "The reporting odds ratio (ROR) is under CC BY 4.0 (CC BY).")
+    main_md(project).write_text(again, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(again, "ratio (ROR) is under"))
+    ]
+
+
 def test_a_definition_whose_only_use_was_cut_is_caught(project: Path) -> None:
     mended = with_ror_defined(project)
     cut = mended.replace(ABBREVIATED, SPELT_OUT)

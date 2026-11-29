@@ -41763,11 +41763,11 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with previous large series", True),
         ("## Comparison with other single-centre series", True),
         ("## Comparison versus controls", True),
-        # Case-series papers at Europe PMC, and the section's own words: published studies,
-        # the current standard of care, a historical group.
+        # Case-series papers at Europe PMC (the first two), and the section's own words:
+        # published studies, the current standard of care, a historical group.
         ("## Comparison of case findings with existing literature", True),
         ("## Comparison with previous literature", True),
-        # Every other form of the words, so that none can be dropped unseen (round 5 of #863).
+        # An example of each further form of the words (rounds 5 and 6 of #863).
         ("## Comparison to published series", True),
         ("## Comparison against the literature", True),
         ("## Comparison vs. published series", True),
@@ -41779,6 +41779,15 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Historical comparator", True),
         ("## External series", True),
         ("## Benchmarks", True),
+        ("## External comparison", True),
+        ("## External comparator", True),
+        ("## Comparison with published data", True),
+        ("## Comparison with historical data", True),
+        ("## Comparison with external data", True),
+        ("## Comparison with reported data", True),
+        ("## Comparison with an external group", True),
+        ("## Comparison with control cohorts", True),
+        ("## Comparison with standard care", True),
         ("## Comparison with published studies", True),
         ("## Comparison with the current standard of care", True),
         ("## Comparison with a historical group", True),
@@ -41845,6 +41854,12 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with previous ability to work", False),
         ("## Comparison with prior days off work", False),
         ("## Comparison of outcomes with prior blood work", False),
+        # And external comparisons with a word between them, which main took (round 6 of #863;
+        # Basile, 2026-11-29, "Pin them, stop adjusting").
+        ("## Comparison with previously published work", False),
+        ("## Comparison with previous published research", False),
+        ("## Comparison with other published work", False),
+        ("## Comparison with prior clinical research", False),
         # A data source (round 2 of #849, round 2 of #853), and a history.
         ("## External data sources", False),
         ("## Sources of historical data", False),

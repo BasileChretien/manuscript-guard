@@ -20143,40 +20143,40 @@ Added by the adversarial review, verified and **not** fixed:
   heading names none of them (round 1 of #849). Its comparison's words are a closed list,
   in the exact forms of the headings the review rounds of #849, #853 and #863 collected,
   of the section's own words, published studies, the standard of care and a historical
-  group, and for "work" and "research" of case-series papers at Europe PMC (Basile,
-  2026-11-28, "Closed list", "Section's own words only"; 2026-11-29, "Widen close forms",
-  "Add work/research, pin rest"): three rounds of #853 had widened and narrowed a looser
-  rule, and each found headings the next took or refused wrongly. A comparator, a
-  comparison group, cohort or series, historical or external comparisons, comparators,
-  controls, cohorts or series, and a benchmark or benchmarking are found wherever they
-  stand; "Comparison", "Historical data", "Historical group" or "External group" as the
-  whole heading, numbered or not, and not "External data"; and "Comparison" or
-  "Comparisons", with "of the results" or the like after it or not, then with, to,
-  against, versus or vs., and a listed object that ends the heading, a few words or "those
-  of" before it or not, for instance "Comparison with the literature", "Comparison with
-  published series in the literature", "Comparison with sex- and age-matched controls",
-  "Comparison with other single-centre series", "Comparison of our results with those of
-  previous studies", "Comparison with that of a historical cohort", "Comparison with prior
-  work", "Comparison with the data reported in published literature" or "Comparison with
-  the current standard of care"; "work" and "research" stand right after the lead word
-  ("Comparison with prior work"), and the rows of
-  `test_a_case_series_comparison_is_found_by_a_closed_list_of_headings` hold an example of
-  each form. So the comparisons an analysis makes, for instance "Statistical comparisons",
+  group, and of case-series papers at Europe PMC (Basile, 2026-11-28, "Closed list",
+  "Section's own words only"; 2026-11-29, "Widen close forms", "Add work/research, pin
+  rest"): three rounds of #853 had widened and narrowed a looser rule, and each found
+  headings the next took or refused wrongly. A comparator, a comparison group, cohort or
+  series, historical or external comparisons, comparators, controls, cohorts or series,
+  and a benchmark or benchmarking are found wherever they stand; "Comparison", "Historical
+  data", "Historical group" or "External group" as the whole heading, numbered or not, and
+  not "External data"; and "Comparison" or "Comparisons", with "of the results" or the
+  like after it or not, then with, to, against, versus or vs., and a listed object that
+  ends the heading, a few words or "those of" before it or not, for instance "Comparison
+  with the literature", "Comparison with published series in the literature", "Comparison
+  with sex- and age-matched controls", "Comparison with other single-centre series",
+  "Comparison of our results with those of previous studies", "Comparison with that of a
+  historical cohort", "Comparison with prior work", "Comparison with the data reported in
+  published literature" or "Comparison with the current standard of care"; "work" and
+  "research" stand right after the lead word ("Comparison with prior work"), and the rows
+  of `test_a_case_series_comparison_is_found_by_a_closed_list_of_headings` hold examples
+  of them. So the comparisons an analysis makes, for instance "Statistical comparisons",
   "Multiple comparisons with control of the false discovery rate" or "Comparisons" whole,
   a comparison within the series, for instance "Comparison with baseline values",
   "Comparison with previous study visits" or "Comparison with earlier visits", and a data
   source, for instance "External data sources", "Sources of historical data" or "External
   data", are not its comparison. An external comparison in other words is refused, a false
-  alarm the identifier answers; main's "comparison with, to or against" took every one of
-  these, for instance "Comparison with the general population", "Comparison with normative
-  data", "Comparison with national registry data", "Comparisons" whole where it heads the
-  series' own, "Comparison with the literature and other series", "Comparison with the
-  results of previous studies", "Comparison with previously reported cases", "Comparison
-  with literature data", "Comparison with previously reported data", "Comparison with data
+  alarm the identifier answers; main's pattern took each of these, for instance
+  "Comparison with the general population", "Comparison with normative data", "Comparison
+  with national registry data", "Comparisons" whole where it heads the series' own,
+  "Comparison with the literature and other series", "Comparison with the results of
+  previous studies", "Comparison with previously reported cases", "Comparison with
+  previously published work", "Comparison with prior clinical research", "Comparison with
+  literature data", "Comparison with previously reported data", "Comparison with data
   reported in the published literature", "Comparison with the world's literature",
   "Indirect comparison with the literature", "Comparison to patients without GU
   malignancies undergoing CRS-HIPEC" or "Clinical manifestations: Comparison with existing
-  literature" (rounds 2 to 4 of #863; Basile, 2026-11-29, "Pin them in Known gaps", "Add
+  literature" (rounds 2 to 6 of #863; Basile, 2026-11-29, "Pin them in Known gaps", "Add
   work/research, pin rest"). Taken for it, false passes, are an analysis's subsection, for
   instance "Comparison" or "Choice of comparator", a data source named by the words found
   wherever they stand, for instance "Historical controls: data sources" or "External

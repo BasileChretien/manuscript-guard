@@ -38,8 +38,8 @@ expected:
     why: >-
       a case series' comparison is found under a closed list of headings, the exact forms
       of headings the review rounds of #849 and #853 collected, of the section's own words
-      and, for work and research, of case-series papers at Europe PMC (Basile, 2026-11-28
-      and 2026-11-29): "Comparison with" holds only where a listed object ends
+      and of case-series papers at Europe PMC (Basile, 2026-11-28 and 2026-11-29):
+      "Comparison with" holds only where a listed object ends
       the heading, so "Comparison with baseline values", "Comparison with previous study
       visits", "Comparisons" whole and "Historical data sources", which main took, are no
       comparison, and "Comparison versus the literature", "Comparison and benchmarking"

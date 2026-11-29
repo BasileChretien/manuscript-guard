@@ -624,8 +624,8 @@ types:
         read_on: 2026-11-28
       - id: comparison
         # A closed list, in the exact forms of the headings the review rounds of #849 and #853
-        # collected, of the section's own words, and for "work" and "research" of case-series
-        # papers at Europe PMC (Basile, 2026-11-28 and 2026-11-29): the comparison an
+        # collected, of the section's own words and of case-series papers at Europe PMC
+        # (Basile, 2026-11-28 and 2026-11-29): the comparison an
         # analysis makes ("Multiple comparisons", "### Comparisons") is not the series' own,
         # nor one within the series ("Comparison with baseline values") or a data source
         # ("Historical data sources"). "Comparison with" holds only where a listed object

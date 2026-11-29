@@ -111,8 +111,10 @@ expected:
       text, so a definition the Introduction gives again was given twice. The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
-      the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Hide
-      them"); the entry it replaces, for "Span defines nothing", is spent
+      in a PDF's text with no heading that names the Abstract, what stands before its keywords
+      is read apart (the entry for "abstracts read apart"), so a form defined above a line of
+      keywords, "Key words: QXE, ROR", and one used in its first section are in two texts; the
+      entry it replaces, for "Hide them", is spent
   - reading: abbreviation edits
     why: >-
       the same (the entry for `abbreviations`, "Hide them"): a title in a link's definition

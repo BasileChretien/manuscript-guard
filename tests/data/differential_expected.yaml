@@ -93,7 +93,7 @@ expected:
       with a title over line breaks or holding quotation marks or brackets of its own, and
       attributes only where pandoc reads a block, so `[ZQI]: https://... "T" {1,2}` is text;
       and a label that holds a `@`, `[@qq2020]: the quiet citation level (ZQC)`, is read as
-      before, and the line straight under it. The inputs now hold a piece of each shape
+      before, and the rest of its paragraph. The inputs now hold a piece of each shape
       (tests/generated.py, `LINK_DEFINITIONS`). The entry it replaces, for "Span defines
       nothing", is spent
   - reading: abbreviations of a PDF's text

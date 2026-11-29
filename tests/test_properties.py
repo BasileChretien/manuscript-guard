@@ -2589,8 +2589,9 @@ def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
     title read as pandoc reads one, over line breaks, with quotation marks or brackets of
     its own inside. It reads what pandoc prints: a footnote, a line shaped like a
     definition that is a paragraph's, a citation's bracket before a colon, as every label
-    that holds a `@` (round 3), and the line under it, and a definition pandoc refuses for
-    the words or the braces after its title or a bracket for its target (round 1)."""
+    that holds a `@` (round 3), and the rest of its paragraph, and a definition pandoc
+    refuses for the words or the braces after its title or a bracket for its target
+    (round 1)."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     for at, short, kept in planted:
@@ -2684,6 +2685,23 @@ def _a_definition_straight_under_a_citation_s_line_is_hidden(
     patch.setattr(language_gate, "hidden_definitions", lambda text: [
         (start, end) for start, end, label, _bracket in definitions_module.definitions(text)
         if "@" not in label])  # fmt: skip
+
+
+def _a_definition_further_down_a_citation_s_paragraph_is_hidden(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """One straight under a line read as text is read with it, and no other."""
+
+    def spans(text: str) -> list[tuple[int, int]]:
+        kept, below = [], -1
+        for start, end, label, _bracket in definitions_module.definitions(text):
+            if "@" in label or start == below:
+                below = end + 1
+            else:
+                kept.append((start, end))
+        return kept
+
+    patch.setattr(language_gate, "hidden_definitions", spans)
 
 
 def _a_title_holds_no_quotation_marks_of_its_own(patch: pytest.MonkeyPatch) -> None:
@@ -32217,6 +32235,10 @@ BROKEN = {
     ),
     "a definition straight under a citation's line is hidden": (
         _a_definition_straight_under_a_citation_s_line_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition further down a citation's paragraph is hidden": (
+        _a_definition_further_down_a_citation_s_paragraph_is_hidden,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "a title holds no quotation marks of its own": (

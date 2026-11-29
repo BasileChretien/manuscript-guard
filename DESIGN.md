@@ -26399,10 +26399,10 @@ Open, recorded as each change landed:
     on the side of reading it. One whose label holds a `@` is read as text, whatever pandoc
     makes of it: a citation's bracket before a colon, `[@key]: ...`, is printed, and which
     labels pandoc's inline reader takes for one is not modelled, so an e-mail address,
-    `[a@b.example]: https://...`, is read, where pandoc hides it. A definition straight under
-    such a line is read with it, under a citation's because pandoc prints it. And a
-    definition in a later paragraph of a list item, indented under a blank line, is read,
-    where pandoc hides it.
+    `[a@b.example]: https://...`, is read, where pandoc hides it. A definition after
+    such a one and before the next blank line is read with it, in a citation's paragraph
+    because pandoc prints it. And a definition in a later paragraph of a list item, indented
+    under a blank line, is read, where pandoc hides it.
     Pinned by `tests/test_language.py::test_g14_reads_a_definition_whose_label_holds_an_at_sign_as_text` and `tests/test_language.py::test_pandoc_prints_nothing_of_the_definitions_g14_reads_as_text`.
   - The unit symbols exempt are the nine shipped. `MW`, `MJ`, `MV`, `MDa`, `TWh`, `IU` and
     `HU` are reported: several have a second meaning, and the list is the project's to
@@ -32213,9 +32213,9 @@ Closed since, and why each mattered (an open gap goes above this line):
   a letter or a roman numeral; it found too that a citation's bracket, `[@key]:`, had been
   taken for a label, which hid a definition the text gave after it. A reader of pandoc's
   citations answered it and read new shapes wrong in rounds 2 and 3, so a strict rule
-  took its place: no definition whose label holds a `@` is hidden, nor one straight under
-  it (`text.inline.hidden_definitions`), while the link labels and annotate take every
-  label. The titles, the addresses in angle
+  took its place: no definition whose label holds a `@` is hidden, nor one after it before
+  the next blank line (`text.inline.hidden_definitions`), while the link labels and
+  annotate take every label. The titles, the addresses in angle
   brackets and the brackets a target stops at are read once for each paragraph, from its
   end back, so a line of many pieces, `"a "a "a`, is read in linear time.
   Held by `tests/test_corruption.py::test_a_definition_used_only_in_a_link_s_definition_is_caught`, `tests/test_corruption.py::test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines` and `tests/test_robustness.py::test_a_link_s_definition_is_read_in_linear_time_whatever_it_opens`.

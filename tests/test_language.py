@@ -1797,7 +1797,7 @@ DEFINITION_LINES = [
     ('[QQR]: https://x.example\n> "Quiet Query Index (QQI)"', ["QQI"]),
     # A label holding a `@` is read as text, so a citation's bracket before a colon, which
     # pandoc prints, is never hidden, whatever its words (round 3 of the review); nor is a
-    # line shaped like a definition straight under it, which is its paragraph's.
+    # line shaped like a definition later in its paragraph, up to the next blank line.
     ("[@qq2020]: The quiet index (QQI) held.", ["QQI"]),
     ("[@qq2020; @rr2021]: The QQI held.", ["QQI"]),
     ("[see @qq2020]: The QQI.", ["QQI"]),
@@ -1810,7 +1810,10 @@ DEFINITION_LINES = [
     ("[@qq2020]: the quiet words\n[QQR]: https://x.example", ["QQR"]),
     ("[@qq2020]: the quiet words\n- [QQR]: https://x.example", ["QQR"]),
     ("> [@qq2020]: the quiet words\n> [QQR]: https://x.example", ["QQR"]),
+    ("[@qq2020]: the quiet words\n1. the quiet text\n2. [QQR]: https://x.example", ["QQR"]),
+    ("[@qq2020]: the quiet words\n- [QQS]: the\n- [QQR]: https://x.example", ["QQR", "QQS"]),
     ("[@qq2020]: the quiet words\n\n[QQR]: https://x.example", []),
+    ("[@qq2020]: the quiet words\n  \n[QQR]: https://x.example", []),
     # A title as pandoc's `referenceTitle` reads one: quotation marks of its own inside it,
     # round brackets to any depth, across a line break, and on the line after a blank one
     # where nothing follows the label; a round bracket that does not close, or a quotation
@@ -1901,9 +1904,11 @@ DEFINITIONS_READ_OTHERWISE = [
     ('[@{qq 2020}]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
     ('[,_@qq]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
     ('[\\emph{see @qq}]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
-    # A definition straight under such a one, and one in the item after a citation's.
+    # A definition straight under such a one, one in the item after a citation's, and one
+    # under a blank line of a citation's quotation.
     ("[a@b.example]: https://x.example\n[QQR]: https://x.example", ["QQR"]),
     ("- [@qq2020]: the quiet words\n- [QQR]: https://x.example", ["QQR"]),
+    ("> [@qq2020]: the quiet words\n>\n> [QQR]: https://x.example", ["QQR"]),
     # A definition in a later paragraph of a list item, indented under a blank line.
     ("- One item.\n\n    [QQR]: https://x.example", ["QQR"]),
 ]  # fmt: skip

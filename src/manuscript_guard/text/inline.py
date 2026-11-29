@@ -208,16 +208,22 @@ def definition_spans(text: str) -> list[tuple[int, int]]:
     return [(start, end) for start, end, _label_text, _bracket in definitions(text)]
 
 
+_BLANK_LINE = re.compile(r"\n[ \t]*\n")
+
+
 def hidden_definitions(text: str) -> list[tuple[int, int]]:
     """The definitions of `text` whose label holds no `@`, which print nothing. One that
     holds a `@` may be a citation's bracket before a colon, `[@key]: ...`, which pandoc
-    prints, and is read as text, as is a definition straight under it: under a citation's
-    line it is the citation's paragraph, which pandoc prints too (round 3 of the review)."""
+    prints, and is read as text, as is any after it up to the next blank line: after a
+    citation's bracket it is the citation's paragraph, which pandoc prints too (round 3 of
+    the review)."""
     spans: list[tuple[int, int]] = []
-    below = -1
+    paragraph: int | None = None
     for start, end, label, _bracket in definitions(text):
-        if "@" in label or start == below:
-            below = end + 1
+        if paragraph is not None and _BLANK_LINE.search(text, paragraph, start):
+            paragraph = None
+        if "@" in label or paragraph is not None:
+            paragraph = end
         else:
             spans.append((start, end))
     return spans

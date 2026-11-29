@@ -1324,13 +1324,15 @@ LINK_DEFINITIONS = (
     ('[QGL]: {t} "Quiet Glen\nLevel (QGV)"', (("[QGL", "QGL", False), ("(QGV", "QGV", False))),
     # A label that holds a `@` is read as text, a citation's bracket, which pandoc prints,
     # and an e-mail address, which it reads as a definition (round 3 of the review); so is a
-    # line shaped like a definition straight under a citation's. Round 1: quotation marks
-    # inside a title; round brackets three deep; braces that are no attributes, after a
-    # title and before one, there a piece of an address not in angle brackets, after which
-    # pandoc prints them.
+    # line shaped like a definition later in a citation's paragraph, straight under it or
+    # in a line shaped like a list's. Round 1: quotation marks inside a title; round
+    # brackets three deep; braces that are no attributes, after a title and before one,
+    # there a piece of an address not in angle brackets, after which pandoc prints them.
     ("[@qq2020]: the quiet citation level (ZQC)", (("(ZQC", "ZQC", True),)),
     ('[a@b.example]: {t} "Quiet Mail Level (ZQE)"', (("(ZQE", "ZQE", True),)),
     ("[@qq2021]: the quiet words\n[ZRC]: {t}", (("[ZRC", "ZRC", True),)),
+    ("[@qq2022]: the quiet words\n1. the quiet text\n2. [ZRD]: {t}",
+     (("[ZRD", "ZRD", True),)),
     ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
     ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
     ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),

@@ -237,7 +237,8 @@ def test_submit_latex_packs_a_markdown_manuscript_as_latex(
 #: Two entries nothing in the example cites, for a `nocite` to print.
 _UNCITED = (
     "\n@article{zeta2001,\n  author = {Zeta, Zoe}, title = {T}, year = {2001},\n}\n"
-    "\n@article{alpha2002,\n  author = {Alpha, Al}, title = {U}, year = {2002},\n}\n"
+    "\n@article{alpha2002,\n  author = {Alpha, Al}, title = {U}, year = {2002},\n"
+    "  crossref = {zeta2001},\n}\n"
 )
 
 
@@ -338,8 +339,12 @@ def _journal_template_without_nocite(project: Path) -> None:
 
 
 @needs_pandoc
+@pytest.mark.parametrize(("value", "asked", "left"), [
+    ("['@fictionalHepaticCohort2021', '@zeta2001']", "(@zeta2001)", "@zeta2001"),
+    ("@*", "(every entry of references.bib)", "some of them"),
+])  # fmt: skip
 def test_a_journal_template_that_prints_no_nocite_is_warned_of(
-    project: Path, monkeypatch: pytest.MonkeyPatch
+    project: Path, monkeypatch: pytest.MonkeyPatch, value: str, asked: str, left: str
 ) -> None:
     """Round 1 of #852: pandoc's default template writes `\\nocite` from `nocite-ids`, and a
     journal's own template may not. There nothing prints the works the `nocite` names that
@@ -347,15 +352,14 @@ def test_a_journal_template_that_prints_no_nocite_is_warned_of(
     from manuscript_guard.findings import WARN
 
     _journal_template_without_nocite(project)
-    packed = _latex_with_nocite(project, monkeypatch, "main.md",
-                                "['@fictionalHepaticCohort2021', '@zeta2001']")  # fmt: skip
+    packed = _latex_with_nocite(project, monkeypatch, "main.md", value)
     held = {path.name: path for path in packed.files}
     assert "\\nocite" not in held["manuscript.tex"].read_text(encoding="utf-8")
     (finding,) = [f for f in packed.report.findings if f.code == "nocite-not-in-template"]
     assert finding.severity == WARN and finding.gate == "BUILD"
     assert finding.path.name == "template.latex"
     assert "prints no" in finding.message and "manuscript.tex" in finding.message
-    assert "@zeta2001" in finding.message, finding.message
+    assert f"{asked}, and the `.bib` leaves out {left}" in finding.message, finding.message
     assert "fictionalHepaticCohort2021" not in finding.message, finding.message
 
 
@@ -368,6 +372,58 @@ def test_a_journal_template_is_not_warned_of_where_the_nocite_names_only_cited_w
     _journal_template_without_nocite(project)
     packed = _latex_with_nocite(project, monkeypatch, "main.md", "@fictionalHepaticCohort2021")
     assert [f for f in packed.report.findings if f.code == "nocite-not-in-template"] == []
+
+
+_S1 = "supplementary/S1_code_lists.md"
+
+
+@needs_pandoc
+@pytest.mark.parametrize(("relative", "value", "typed", "said"), [
+    # One `.bib` for both documents: it keeps what main.md cites, and what that needs.
+    (_S1, "@fictionalHepaticCohort2021", "", "(@fictionalHepaticCohort2021)"),
+    (_S1, "['@fictionalHepaticCohort2021', '@zeta2001']", "",
+     "(@fictionalHepaticCohort2021, @zeta2001), and the `.bib` leaves out @zeta2001"),
+    ("main.md", "@zeta2001", "As was said [@alpha2002].", "(@zeta2001)"),
+    # The works the text cites are those pandoc reads there, an escaped `@` none. The keys
+    # `find_citations` does not read hold no digit, which `compare_digits` would refuse.
+    ("main.md", "@_who", "As was said [@_who].", None),
+    ("main.md", "@zeta.book", "As was said [@{zeta.book}].", None),
+    ("main.md", "@zetabook", "As was said\\citep{zetabook}.", None),
+    ("main.md", "@zetabook", "As \\@zetabook said.", "(@zetabook)"),
+    # The works the `nocite` names too: the joined string hides `@zeta2001` in a code span,
+    # and a YAML block of the body sets the field again.
+    ("main.md", "['`x', '@zeta2001` @alpha2002']", "",
+     "(@alpha2002), and the `.bib` leaves out @alpha2002"),
+    ("main.md", "@zeta2001", "---\nnocite: '@alpha2002'\n---",
+     "(@alpha2002), and the `.bib` leaves out @alpha2002"),
+])  # fmt: skip
+def test_the_nocite_warning_names_the_works_pandoc_reads(
+    project: Path, monkeypatch: pytest.MonkeyPatch, relative: str, value: str, typed: str,
+    said: str | None,
+) -> None:  # fmt: skip
+    """Round 3 of #852: in the `nocite` and in the text, and it says the `.bib` leaves one
+    out where the `.bib` does."""
+    _journal_template_without_nocite(project)
+    _typed_into_results(project, typed)
+    packed = _latex_with_nocite(project, monkeypatch, relative, value)
+    warned = [f.message.partition("its text does not cite ")[2] for f in packed.report.findings
+              if f.code == "nocite-not-in-template"]  # fmt: skip
+    assert warned == ([said] if said else [])
+
+
+@needs_pandoc
+def test_a_journal_template_with_the_block_is_not_blamed_for_a_joined_string(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 3 of #852: the block prints nothing of a key the joined string hides, and the
+    template that has it was told to add it."""
+    _journal_template_without_nocite(project)
+    path = project / "profiles" / "journals" / "latex" / "demo-journal" / "template.latex"
+    block = "$if(nocite-ids)$\\nocite{$for(nocite-ids)$$it$$sep$, $endfor$}$endif$"
+    path.write_text(path.read_text(encoding="utf-8").replace("$body$", f"$body$\n{block}"),
+                    encoding="utf-8")  # fmt: skip
+    packed = _latex_with_nocite(project, monkeypatch, "main.md", "['`x', '@zeta2001`']")
+    assert packed.report.findings == ()
 
 
 @needs_pandoc

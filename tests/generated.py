@@ -2395,19 +2395,30 @@ NO_TYPED_ABSTRACTS = (
     "% \\textbf{Abstract}", "\\textbf{Abstracts}", "\\textbf{Extended abstract methods}",
     "\\newcommand{\\mytitle}{\n\\textbf{Abstract}\n}",
 )  # fmt: skip
-#: What ends it: a heading, a file input, an Introduction typed as it is, its keywords before
-#: one of them or not.
-TYPED_ABSTRACT_ENDS = ("\\section{Introduction}", "\\section*{Background}",
-                       "\\textbf{1. Introduction}", "\\input{intro}",
+#: What ends it: the Introduction's title, a heading or typed as it is, numbered or not, its
+#: keywords before it or not.
+TYPED_ABSTRACT_ENDS = ("\\section{Introduction}", "\\section*{INTRODUCTION}",
+                       "\\textbf{1. Introduction}", "\\subsection*{Introduction.}",
                        "{\\bf Keywords:} dunes\n\n\\section{Introduction}",
                        "\\begin{center}\nIntroduction\n\\end{center}")  # fmt: skip
-#: Other lines in bold or in the middle of the page, before which nothing says where it ends
-#: (rounds 1 and 2 of #875).
+#: What says nothing of where it ends: another heading, a file input, with the Introduction's
+#: title after it or not, and text after the keywords that no title is over (round 3 of #875).
+NO_TYPED_ABSTRACT_ENDS = (
+    "\\section*{Background}", "\\section{Methods}", "\\section{Introduction to dunes}",
+    "\\input{intro}", "\\input{intro}\n\n\\section{Introduction}",
+    "\\section{Background}\n\nIt held.\n\n\\textbf{Introduction}",
+    "\\textbf{Keywords: dunes}\n\nThe dunes held.\n\n\\section{Methods}",
+    "{\\bf Keywords:} dunes\n\nThe dunes held.\n\n\\section{Methods}",
+)  # fmt: skip
+#: Words set as a title's are, before which nothing says where it ends (rounds 1 to 3 of #875).
 BOLD_LINES = ("{\\bf Background}", "\\centerline{The quiet dunes}",
               "\\begin{center}\n2. Main\n\\end{center}", "\\textbf{1.\\ Background}",
               "\\textbf{Background} % main", "\\bigskip\\noindent\\textbf{Background}",
               "\\textbf{The quiet dunes of the north held as the\nother dunes rose.} Both fell.",
-              "\\vspace{2mm}\\textbf{Methods}\\\\[4pt]")  # fmt: skip
+              "\\vspace{2mm}\\textbf{Methods}\\\\[4pt]",
+              "\\vskip 12pt\\noindent{\\bf Background}", "\\\\[4pt]\\textbf{Background}",
+              "\\fontsize{12}{14}\\selectfont\\textbf{Background}", "1. {\\bf Background}",
+              "\\textsc{Background}", "\\underline{Background}")  # fmt: skip
 
 
 @st.composite
@@ -2415,9 +2426,9 @@ def typed_abstracts(draw: st.DrawFn) -> list[tuple[str, bool]]:
     """A LaTeX paper with each line of `TYPED_ABSTRACTS` and of `NO_TYPED_ABSTRACTS`, ended by
     one of `TYPED_ABSTRACT_ENDS` as drawn, and whether the text between the line and its end,
     MARKED, is the Abstract's; the main text's, AFTER, never is. And one with nothing to end
-    it, one with each line of `BOLD_LINES` before its end, one ended past the words an Abstract
-    holds, one under a heading, and one beside the reader's own Abstract, where it is none.
-    Each end is drawn in every input."""
+    it, one with each of `NO_TYPED_ABSTRACT_ENDS`, one with each line of `BOLD_LINES` before its
+    end, one ended past the words an Abstract holds, one under a heading, and one beside the
+    reader's own Abstract, where it is none. Each end is drawn in every input."""
     papers = []
     ends = draw(st.permutations(TYPED_ABSTRACT_ENDS))
 
@@ -2431,6 +2442,7 @@ def typed_abstracts(draw: st.DrawFn) -> list[tuple[str, bool]]:
         papers.append((paper(line, ends[at % len(ends)]), line in TYPED_ABSTRACTS))
     first = TYPED_ABSTRACTS[0]
     papers += [(paper(first, end), True) for end in TYPED_ABSTRACT_ENDS]
+    papers += [(paper(first, end), False) for end in NO_TYPED_ABSTRACT_ENDS]
     papers += [(paper(first, f"{line}\n\nThe dunes held.\n\n{ends[at % len(ends)]}"), False)
                for at, line in enumerate(BOLD_LINES)]  # fmt: skip
     papers.append((paper(first, ""), False))

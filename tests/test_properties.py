@@ -3160,10 +3160,10 @@ def test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart(
     drawn: list[tuple[str, bool]],
 ) -> None:
     """Basile, 2026-11-29, "All three" (tex-stat-me-1): a LaTeX line that is only a bold or a
-    centred "Abstract" opens the Abstract, to the next heading, to an Introduction typed the
-    same way or to a file input; not where nothing ends it within the words an Abstract holds,
-    nor where another line in bold or centred stands between, nor under a heading, nor beside
-    the reader's own Abstract (rounds 1 and 2 of #875)."""
+    centred "Abstract" opens the Abstract, to the Introduction's title, where that is the next
+    one; not where another heading, a file input or nothing comes next, nor past the words an
+    Abstract holds, nor where anything set as a title is stands between, nor under a heading,
+    nor beside the reader's own Abstract (Basile, 2026-11-30, "Strict rule")."""
     for text, abstract in drawn:
         source = latex_structure.Source("main.tex", text, latex_mask.read(text))
         regions = language_gate._latex_regions(source, supplementary=False)
@@ -3271,7 +3271,28 @@ def _only_a_heading_ends_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_bold_line_may_stand_in_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(abstract_places, "_BOLD_LINE", re.compile(r"(?!)"))
+    patch.setattr(abstract_places, "_SET_APART", re.compile(r"(?!)"))
+
+
+def _only_a_line_s_first_command_sets_it_apart(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_SET_APART", re.compile(
+        r"^(?:[ \t{]|\\[A-Za-z]+\*?(?:\{[^{}\n]*\})?)*?"
+        + abstract_places._SET_APART.pattern, re.IGNORECASE | re.MULTILINE))  # fmt: skip
+
+
+def _any_heading_ends_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_titles_the_introduction", lambda title: True)
+
+
+def _a_file_input_may_stand_in_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
+    real = abstract_places.typed
+
+    def typed(source):
+        bare = latex_structure.Source(
+            "main.tex", source.text, dataclasses.replace(source.reading, inputs=()))
+        return real(bare)
+
+    patch.setattr(abstract_places, "typed", typed)
 
 
 def _keywords_are_labelled_in_any_case(patch: pytest.MonkeyPatch) -> None:
@@ -32561,6 +32582,18 @@ BROKEN = {
     ),
     "a bold line may stand in a typed Abstract": (
         _a_bold_line_may_stand_in_a_typed_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "only a line's first command sets its words apart": (
+        _only_a_line_s_first_command_sets_it_apart,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "any heading ends a typed Abstract": (
+        _any_heading_ends_a_typed_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "a file input may stand in a typed Abstract": (
+        _a_file_input_may_stand_in_a_typed_abstract,
         test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
     ),
     "keywords are labelled in any case": (

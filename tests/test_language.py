@@ -318,21 +318,30 @@ def test_a_latex_abstract_titled_by_a_line_of_its_own_is_read_apart(tmp_path: Pa
 @pytest.mark.parametrize("title", [
     "\\textbf{Background}", "{\\bf Main}", "\\textbf{1.\\ Background}", "\\textbf{Main} % main",
     "\\begin{center}\n\\textbf{1. The field}\n\\end{center}", "\\bigskip\\noindent\\textbf{Main}",
+    "\\vskip 12pt\\noindent{\\bf Main}", "\\\\[4pt]\\textbf{Main}", "1. {\\bf Main}",
+    "\\fontsize{12}{14}\\selectfont\\textbf{Main}", "\\textsc{Main}", "\\underline{Main}",
+    "\\textbf{Keywords: dunes, sand}", "{\\bf Keywords:} dunes", "\\input{main-text}", "",
 ])  # fmt: skip
 def test_a_latex_paper_whose_titles_are_typed_in_bold_is_read_as_it_was(
     tmp_path: Path, title: str
 ) -> None:
     """Round 1 of #875: only a typed "Introduction" ended the Abstract, and a paper whose
     sections are typed in bold had its main text read as its Abstract, up to the first real
-    heading. Round 2: where any bold line ended it, so did a sentence's first words. Where
-    another bold line stands before its end, the paper is read as it was."""
+    heading. Round 2: where any bold line ended it, so did a sentence's first words. Round 3:
+    a title past a length or an optional argument, and no title at all after the keywords.
+    Where the next title is not the Introduction's, the paper is read as it was."""
     sentence = "\\textbf{The quiet dunes of the north held as the\nother dunes rose.}"
     wrapped = (f"\\textbf{{Abstract}}\n\nThe quiet ember field (QEF) was read.\n{sentence} The QEF "
                "fell.\n\n\\section{Introduction}\n\nIt held.\n")  # fmt: skip
     assert _latex_findings(tmp_path, wrapped) == []
     body = (f"\\textbf{{Abstract}}\n\nIt held.\n\n{title}\n\nThe quiet ember field (QEF) was "
             "read.\n\n\\section*{Methods}\n\nThe QEF fell.\n")  # fmt: skip
+    (tmp_path / "main-text.tex").write_text("The dunes held.\n", encoding="utf-8")
     assert _latex_findings(tmp_path, body) == []
+    if title and "Keywords" not in title:
+        # Nor before the Introduction's heading, where a title of its own stands between.
+        assert _latex_findings(tmp_path, body.replace("section*{Methods}", "section{Introduction}")
+                               ) == []  # fmt: skip
     # With nothing but a heading far below to end it, it is read as it was.
     long = (f"\\textbf{{Abstract}}\n\n{'It held. ' * 400}The quiet ember field (QEF) was read.\n\n"
             "\\section*{Methods}\n\nThe QEF fell.\n")  # fmt: skip
@@ -398,12 +407,16 @@ def test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says(
     tmp_path: Path,
 ) -> None:
     """Known gaps: a PDF with neither keywords nor an Introduction's heading, a LaTeX title
-    with nothing to end it, and a bold line in Markdown open no Abstract."""
+    whose next title is not the Introduction's, or with a bold line before that, and a bold
+    line in Markdown open no Abstract."""
     defined = "The reporting odds ratio (ROR) was read, and the ROR rose."
     pdf = f"{defined}\n\n# Results\n\n{defined}\n"
     assert [code for code, _said in _pdf_findings(pdf)] == ["abbreviation-redefined"]
-    assert _latex_findings(tmp_path, f"\\textbf{{Abstract}}\n\n{defined}\n\n{defined}\n") == [
-        ("redefined", "ROR")]  # fmt: skip
+    for after in ("", "\\section{Background}", "\\textbf{Background}",
+                  "\\textbf{The dunes held.}\n\n\\section{Introduction}", "\\input{main-text}"):
+        (tmp_path / "main-text.tex").write_text("The dunes held.\n", encoding="utf-8")
+        body = f"\\textbf{{Abstract}}\n\n{defined}\n\n{after}\n\n{defined}\n"
+        assert _latex_findings(tmp_path, body) == [("redefined", "ROR")], after
     from manuscript_guard.gates.language import _judge, _Known
 
     read = _file(0, Path("main.md"), f"**Abstract**\n\n{defined}\n\n# Methods\n\n{defined}\n",

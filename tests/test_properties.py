@@ -2575,7 +2575,7 @@ def _any_braces_make_a_span(patch: pytest.MonkeyPatch) -> None:
 
 from generated import link_definitions  # noqa: E402
 
-from manuscript_guard.text import inline as inline_module  # noqa: E402
+from manuscript_guard.text import link_definitions as definitions_module  # noqa: E402
 
 
 @holds(60, link_definitions())
@@ -2584,9 +2584,12 @@ def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
 ) -> None:
     """Basile, 2026-11-28, "Hide them": pandoc prints nothing of a link's definition, so G14
     reads no short form in one, in its label or its title, on its line or the next, at the
-    margin, in a quotation or in a list item, whatever its target. It reads what pandoc
-    prints: a footnote, a line shaped like a definition that is a paragraph's, and a
-    definition pandoc refuses for the words after its title or a bracket for its target."""
+    margin, in a quotation or in a list item of any marker, whatever its target, and its
+    title read as pandoc reads one, over line breaks, with quotation marks or brackets of
+    its own inside. It reads what pandoc prints: a footnote, a line shaped like a
+    definition that is a paragraph's, a citation's bracket before a colon, and a definition
+    pandoc refuses for the words or the braces after its title or a bracket for its target
+    (round 1 of the review)."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     for at, short, kept in planted:
@@ -2618,7 +2621,7 @@ def _with_lines(found: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], 
 _a_footnote_s_definition_is_hidden = _with_lines(
     lambda line: re.match(r"[ ]{0,3}\[\^[^\]\n]+\]:", line) is not None)
 _a_line_in_a_paragraph_shaped_like_a_definition_is_hidden = _with_lines(
-    lambda line: inline_module._defined(line) is not None)
+    lambda line: definitions_module._defined(line) is not None)
 
 
 def _a_definition_s_title_is_read(patch: pytest.MonkeyPatch) -> None:
@@ -2637,32 +2640,57 @@ def _a_definition_s_title_is_read(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_definition_in_a_quotation_is_read(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(inline_module, "_marks_end", lambda text, start=0: start)
+    patch.setattr(definitions_module, "_marks_end", lambda text, start=0: start)
 
 
 def _a_definition_in_a_list_item_is_read(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(inline_module, "_ITEM_MARK", re.compile(r"(?!)"))
+    patch.setattr(definitions_module, "_ITEM_MARK", re.compile(r"(?!)"))
+
+
+def _on_its_line(text: str, at: int) -> int:
+    """Past spaces at `at`, and no line break."""
+    while at < len(text) and text[at] in " \t":
+        at += 1
+    return at
 
 
 def _a_title_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
     """No line under a definition's target is read for its title."""
-    real = inline_module._lines_taken
-    patch.setattr(inline_module, "_lines_taken",
-                  lambda rest, after: real(rest, [] if rest.strip() else after[:1]))  # fmt: skip
+    patch.setattr(definitions_module, "_title_start", _on_its_line)
 
 
 def _a_target_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
     """A definition with nothing after its label takes no target from the next line."""
-    real = inline_module._lines_taken
-    patch.setattr(inline_module, "_lines_taken",
-                  lambda rest, after: real(rest, after if rest.strip() else []))  # fmt: skip
+    patch.setattr(definitions_module, "_target_start", _on_its_line)
 
 
 def _a_definition_pandoc_prints_as_text_is_hidden(patch: pytest.MonkeyPatch) -> None:
-    """Words after a definition's title, which make it text to pandoc, refuse nothing."""
-    real = inline_module._titled
-    patch.setattr(inline_module, "_titled",
-                  lambda rest: False if (titled := real(rest)) is None else titled)  # fmt: skip
+    """Words after a definition's title, which make it text to pandoc, refuse nothing: the
+    definition runs to the end of the line they stand on."""
+    patch.setattr(definitions_module, "_line_end",
+                  lambda text, at: len(text) if (end := text.find("\n", at)) == -1 else end)
+
+
+# Round 1 of the review.
+def _a_citation_s_bracket_is_a_definition_s_label(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_cited", lambda label: False)
+
+
+def _a_title_holds_no_quotation_marks_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    """A quotation mark before a letter inside a title is a letter of it, and opens none."""
+    patch.setattr(definitions_module, "_NESTED_QUOTES", False)
+
+
+def _any_braces_are_attributes(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "attributes_end", lambda text, start, end: (
+        text.find("}", start, end) + 1 or None) if text.startswith("{", start) else None)
+
+
+def _a_definition_is_read_after_a_numbered_item_s_marker_in_brackets(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """`(1) [ZQA]: ...` read as a paragraph's line, as an item marked `(1)` is none."""
+    patch.setattr(definitions_module, "_ITEM_MARK", definitions_module._item_mark(False))
 
 
 from generated import apart_forms  # noqa: E402
@@ -32170,6 +32198,23 @@ BROKEN = {
     ),
     "a definition pandoc prints as text is hidden": (
         _a_definition_pandoc_prints_as_text_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    # Round 1 of the review.
+    "a citation's bracket is a definition's label": (
+        _a_citation_s_bracket_is_a_definition_s_label,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a title holds no quotation marks of its own": (
+        _a_title_holds_no_quotation_marks_of_its_own,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "any braces are attributes": (
+        _any_braces_are_attributes,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition is read after a numbered item's marker in brackets": (
+        _a_definition_is_read_after_a_numbered_item_s_marker_in_brackets,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "only known as and referred to as name a short form": (

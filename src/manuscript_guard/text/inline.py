@@ -13,6 +13,8 @@ import bisect
 import re
 from collections.abc import Callable
 
+from manuscript_guard.text.link_definitions import definitions
+
 # Characters that open or close inline markup: code, sub- and superscripts, emphasis and
 # struck text, HTML, links and spans, attributes, escapes and table cells. Not `$`: beside
 # a number it is a currency's, and marked on the digits alone, `US$5` left one dollar sign
@@ -193,190 +195,24 @@ def equation_spans(masked: str, code: list[tuple[int, int]]) -> list[tuple[int, 
 _LINK_TEXT = re.compile(
     r"(?<!!)\[((?:[^\[\]\n@]|\[[^\[\]\n]*\])*)\](?=(\()|\[([^\[\]\n]*)\]|(\{)|)"
 )
-# A link's definition, at the margin or in a quotation, which pandoc reads only where a
-# block may start: under a blank line or another definition, not under a paragraph's line.
-# Its quotation marks follow the pattern `(?:[ ]{0,3}>(?:[ ]{0,4}>)*[ ]?)?`, but that pattern
-# is not what reads them. Two earlier ways of reading them were slow on a line of `> `:
-# - with a space of its own after each mark, a line that was no definition was read every way;
-# - as written above, the pattern kept a position for each mark. The number of steps was
-#   linear, but each mark cost more once the positions outgrew the cache, and by how much
-#   depended on the machine.
-# `_marks_end` reads the run of spaces and `>` in one piece and keeps nothing for each mark.
-_MARK_RUN = re.compile(r"[ >]*")
-_DEFINED = re.compile(r"[ ]{0,3}\[(?!\^)([^\[\]\n]+)\]:")
-_TOO_FAR = " " * 5
-
-
-def _marks_end(text: str, start: int = 0) -> int:
-    """Where the quotation marks that open the line at `start` end: `start` where there
-    are none. A mark stands at most three spaces from the margin and four from the mark
-    before it, and the last one takes one space after it."""
-    run = text[start : _MARK_RUN.match(text, start).end()]
-    apart = run.find(_TOO_FAR)
-    if apart != -1:
-        run = run[:apart]
-    last = run.rfind(">")
-    if last == -1 or len(run) - len(run.lstrip(" ")) > 3:
-        return start
-    end = start + last + 1
-    return end + 1 if text.startswith(" ", end) else end
-
-
-#: A list item's marker before a definition, `- [ROR]: ...` or `1. [ROR]: ...`: a bullet,
-#: or a number with a stop or a bracket, and one to four spaces, as pandoc reads one; five
-#: spaces make the item's text a listing. An item marked by a letter or a roman numeral is
-#: not read (DESIGN.md, Known gaps).
-_ITEM_MARK = re.compile(r"[ ]{0,3}(?:[-*+]|\d{1,9}[.)])[ ]{1,4}(?=\S)")
-#: A definition's title as pandoc's `referenceTitle` reads one on a line: in double or single
-#: quotation marks, which close before no letter or digit and open before no space, or in
-#: round brackets, one pair deep inside. A title across a line break is not read (DESIGN.md,
-#: Known gaps).
-_TITLE = re.compile(
-    r"""[ \t]*(?:"(?!\s)(?:[^"\\\n]|\\.|"(?=[^\W_]))*"(?![^\W_])"""
-    r"""|'(?!\s)(?:[^'\\\n]|\\.|'(?=[^\W_]))*'(?![^\W_])"""
-    r"|\((?:[^()\\\n]|\\.|\([^()\n]*\))*\))"
-)
-#: A definition's attributes, after its target or its title.
-_TARGET_ATTRIBUTES = re.compile(r"[ \t]*\{[^{}\n]*\}")
-#: A piece of a target that is no address in angle brackets: what stands between spaces.
-_TARGET_PIECE = re.compile(r"[ \t]*(\S+)")
-#: What ends a target's pieces where it starts one, besides a title: attributes, or a
-#: label's bracket. A quotation mark that opens no title is a piece of the target.
-_TARGET_ENDS = re.compile(r"\{[^{}\n]*\}|\[[^\[\]\n]*\]")
-
-
-def _opener_end(line: str) -> tuple[int, int, bool]:
-    """Where the quotation marks and list items' markers that open `line` end, in any order,
-    `> - [ROR]` or `- > [ROR]`; how many quotation marks there are; and whether a marker
-    is among them."""
-    at, marks, item = 0, 0, False
-    while True:
-        end = _marks_end(line, at)
-        marks += line.count(">", at, end)
-        found = _ITEM_MARK.match(line, end)
-        if found is None:
-            return end, marks, item
-        at, item = found.end(), True
-
-
-def _defined(line: str) -> re.Match[str] | None:
-    """The link definition `line` opens, its label in group 1, or None. The label's
-    bracket follows the marks: after fewer of them there is another mark, and no bracket."""
-    return _DEFINED.match(line, _opener_end(line)[0])
-
-
 def _label(text: str) -> str:
     """A reference's label as pandoc matches it: runs of white space as one, and lower
     case, not folded case: pandoc keeps `ß` apart from `ss`."""
     return " ".join(text.split()).lower()
 
 
-def _titled(rest: str) -> bool | None:
-    """Read `rest`, what follows a definition's label on its line, or its next line where
-    nothing does, as pandoc's `referenceKey` reads a target: an address in angle brackets
-    or pieces up to a title, then a title and attributes, each there or not. Whether a title
-    was read; None where something follows them, and pandoc prints the line as text.
-
-    A title in quotation marks that does not close is read to the line's end, so one that
-    failed is not looked for again: a later piece's mark stands after a space, where the
-    reading that failed passed it as a mark inside the title, and no closing mark after it
-    is to be found either. A mark before a space fails at once and proves nothing. The
-    other titles and `_TARGET_ENDS` stop at the next opening bracket or brace."""
-    at = len(rest) - len(rest.lstrip(" \t"))
-    close = rest.find(">", at) if rest.startswith("<", at) else -1
-    if close != -1:
-        at = close + 1
-    else:
-        unclosed: set[str] = set()
-        while (piece := _TARGET_PIECE.match(rest, at)) is not None:
-            start = piece.start(1)
-            mark = rest[start]
-            title = None if mark in unclosed else _TITLE.match(rest, start)
-            if title is None and mark in "\"'" and not rest[start + 1 : start + 2].isspace():
-                unclosed.add(mark)
-            if title is not None or _TARGET_ENDS.match(rest, start):
-                break
-            at = piece.end()
-    title = _TITLE.match(rest, at)
-    at = title.end() if title is not None else at
-    attributes = _TARGET_ATTRIBUTES.match(rest, at)
-    at = attributes.end() if attributes is not None else at
-    return None if rest[at:].strip() else title is not None
-
-
-def _lines_taken(rest: str, after: list[str]) -> int | None:
-    """How many lines after its own a link definition takes, as pandoc reads one: `rest` is
-    what follows its label, `after` the lines below it, each without the quotation marks of
-    the definition's own. Its target on the next line where none follows the label, and
-    its title on the line after its target where none follows that. None where pandoc
-    prints it as text: a bracket opens its target, or words follow its title."""
-    taken = 0
-    if not rest.strip() and after and after[0].strip():
-        rest, after, taken = after[0], after[1:], 1
-    if rest.lstrip(" \t").startswith("["):
-        return None
-    titled = _titled(rest)
-    if titled is None:
-        return None
-    title = _TITLE.match(after[0]) if not titled and after else None
-    if title is None:
-        return taken
-    attributes = _TARGET_ATTRIBUTES.match(after[0], title.end())
-    end = attributes.end() if attributes is not None else title.end()
-    return None if after[0][end:].strip() else taken + 1
-
-
-def _below(lines: list[str], index: int, marks: int) -> list[str]:
-    """The two lines under `lines[index]`, each without its quotation marks where the line
-    at `index` has `marks` of its own; a line with marks under one with none is a quotation
-    of its own, and is kept whole."""
-    return [line[_marks_end(line) :] if marks else line for line in lines[index + 1 : index + 3]]
-
-
-def _definitions(text: str) -> list[tuple[int, int, str]]:
-    """Each link definition in `text` as pandoc reads one, where a block may start and
-    outside listings and comments: where it starts and ends, from its label's line to the
-    line of its target or its title, and its label. A block may start under a blank line or
-    another definition, and a list item's marker under a line of another item as well."""
-    from manuscript_guard.text.sections import scannable
-
-    lines = scannable(text).split("\n")
-    offsets = [0]
-    for line in lines:
-        offsets.append(offsets[-1] + len(line) + 1)
-    found: list[tuple[int, int, str]] = []
-    starts, listed = True, False
-    index = 0
-    while index < len(lines):
-        line = lines[index]
-        end, marks, item = _opener_end(line)
-        defined = _DEFINED.match(line, end)
-        taken = None
-        if defined is not None and (starts or (item and listed)):
-            taken = _lines_taken(line[defined.end() :], _below(lines, index, marks))
-        if taken is not None:
-            last = index + taken
-            found.append((offsets[index], offsets[last] + len(lines[last]), defined.group(1)))
-            starts, listed, index = True, listed or item, last + 1
-            continue
-        blank = not line[end:].strip()
-        listed = (item and (starts or listed)) or (listed and not blank)
-        starts = blank
-        index += 1
-    return found
-
-
 def definition_spans(text: str) -> list[tuple[int, int]]:
     """Where `text` defines a link, as pandoc reads a definition, which it prints nothing
     of. A mark in one, around a number in its label or its target, `[tbl]: #tbl-2`, broke
     the definition, and every paragraph using it lost its marks."""
-    return [(start, end) for start, end, _label_text in _definitions(text)]
+    return [(start, end) for start, end, _label_text, _bracket in definitions(text)]
 
 
-def _labels(text: str) -> set[str]:
-    """The labels `text` defines, as pandoc reads them: each link definition's, and each
-    printed heading's title, which pandoc takes for a label as well; a line shaped like a
-    heading that pandoc prints as text (`Unprinted`) is none."""
+def _labels(text: str, defined: list[tuple[int, int, str, int]] | None = None) -> set[str]:
+    """The labels `text` defines, as pandoc reads them: each link definition's, `defined`
+    where they are read already, and each printed heading's title, which pandoc takes for a
+    label as well; a line shaped like a heading that pandoc prints as text (`Unprinted`) is
+    none."""
     from manuscript_guard.text.blocks import Unprinted
     from manuscript_guard.text.sections import heading_index
 
@@ -385,7 +221,8 @@ def _labels(text: str) -> set[str]:
         for found in heading_index(text)
         if type(found.title) is not Unprinted
     }
-    return labels | {_label(label) for _start, _end, label in _definitions(text)}
+    defined = definitions(text) if defined is None else defined
+    return labels | {_label(label) for _start, _end, label, _bracket in defined}
 
 
 def link_labels(text: str) -> frozenset[str]:
@@ -451,24 +288,17 @@ def link_text_spans(text: str, in_spans: bool = False) -> list[tuple[int, int]]:
     pandoc writes a link Word highlights with the words round it: the span is read as one
     bracket, and the link in it was not found (G14, Basile, 2026-11-28, "Span defines
     nothing")."""
-    labels = _labels(text)
+    defined = definitions(text)
+    labels = _labels(text, defined)
+    # A definition's own bracket, `[t]` of `[t]: #x`, as the definitions are read
+    # (`text.link_definitions`), in a quotation or a list item too, is no link's text.
+    brackets = {bracket for _start, _end, _label_text, bracket in defined}
     spans: list[tuple[int, int]] = []
     label_at = -1
-    line = read_to = 0
-    marks_of = marks_end = -1
     for found in _LINK_TEXT.finditer(text):
-        # A bracket that is the label of the one before it, `[t]` in `[Table 2][t]`, or a
-        # definition's own, `[t]: #x`, is no link's text. The line's start is read on from
-        # the last bracket's, not back from each, and its quotation marks once per line:
-        # on one long line either was quadratic. The marks are spaces and `>` only, read
-        # greedily one way, so they end at the bracket exactly when they are all before it.
-        line = text.rfind("\n", read_to, found.start()) + 1 or line
-        read_to = found.start()
-        defines = False
-        if text.startswith(":", found.end()):
-            if marks_of != line:
-                marks_of, marks_end = line, _marks_end(text, line)
-            defines = marks_end == found.start()
+        # A bracket that is the label of the one before it, `[t]` in `[Table 2][t]`, is no
+        # link's text either.
+        defines = found.start() in brackets
         if found.start() != label_at and not defines and _is_link(found, labels):
             spans.append(found.span())
         elif in_spans and found.group(4) and found.group(3) is None and not found.group(2):

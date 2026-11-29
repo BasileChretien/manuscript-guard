@@ -26395,15 +26395,12 @@ Open, recorded as each change landed:
     without their markup. An audit meets none: pandoc writes a Word link inline, to its
     address (round 1 of the review).
     Pinned by `tests/test_language.py::test_a_collapsed_reference_in_a_span_is_not_found`.
-  - A link's definition is hidden as pandoc reads one (see "Closed since"), with these
-    limits. A title that runs across a line break, `"Quiet` over `Query Index (QQI)"`, is
-    hidden on its first line only, so QQI is read from the second; after an address in
-    angle brackets, the definition is read whole, as text. A title that holds quotation
-    marks of its own, `"Quiet "Query" Index"`, is read as words after a title, and its
-    line as text. A definition in a list item marked by a letter or a roman
-    numeral, `a. [QQR]: ...`, or in a later paragraph of an item, indented under a blank
-    line, is read as text. Pandoc prints none of them.
-    Pinned by `tests/test_language.py::test_a_definition_s_title_across_a_line_break_or_in_a_lettered_item_is_read`.
+  - A link's definition is hidden as pandoc reads one (see "Closed since"), with two
+    limits. A citation's key in quotation marks, `['@a']: https://...`, is read as a
+    citation, and the line as text, where pandoc reads the marks as a quotation that takes
+    the key in, and the definition stands. A definition in a later paragraph of a list
+    item, indented under a blank line, is read as text, where pandoc hides it.
+    Pinned by `tests/test_language.py::test_g14_reads_two_shapes_of_a_definition_otherwise_than_pandoc` and `tests/test_language.py::test_pandoc_prints_otherwise_what_g14_reads_of_a_definition`.
   - The unit symbols exempt are the nine shipped. `MW`, `MJ`, `MV`, `MDa`, `TWh`, `IU` and
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.
@@ -32192,17 +32189,30 @@ Closed since, and why each mattered (an open gap goes above this line):
   use again was not reported as unused; a title, `"Quiet Query Index (QQI)"`, defined QQI.
   Pandoc prints nothing of a definition, and G14 reads nothing of one now (Basile,
   2026-11-28, "Hide them"), nor do the readings that borrow its view, the novelty of a
-  claim and the models named; the code names set one aside already. The definitions are read as pandoc 3.9 reads
-  them (`text.inline._definitions`): in a quotation or a list item as well as at the
-  margin; a title on the label's line or the next; a target on the next line where none
-  follows the label; and none where pandoc prints the line as text, under a paragraph's
-  line, with words after the title or a bracket for the target. A footnote's definition is
-  printed, and read as before. The link reader's labels and the marks `annotate` refuses
-  in a definition come from the same reading, so a definition on a list item's own line,
-  `- [t]: #x`, which stood under "Some numbers are listed in the annotated copy's appendix
-  and not marked in its text" (the fix-only round of #76), is found: a paragraph using it
-  keeps its marks, and its link's text takes none.
-  Held by `tests/test_corruption.py::test_a_definition_used_only_in_a_link_s_definition_is_caught`.
+  claim and the models named; the code names set one aside already. The definitions are
+  read as pandoc 3.9 reads them (`text.link_definitions`): in a quotation, or in a list
+  item of any marker pandoc reads, a bullet, a number, `#`, a letter, a roman numeral or
+  an example's `@`, with a stop or brackets, as well as at the margin; a label that is no
+  citation's bracket, `[@key]`, `[see @key]` or `[@a; @b]`, which pandoc prints; a target
+  on the label's line or the next; a title in quotation marks or round brackets, on the
+  target's line or the next, read as `referenceTitle` reads one, over line breaks, with
+  quotation marks of its own before a letter inside it, `"The "best" table"`, and round
+  brackets to any depth; attributes where pandoc reads a block, on the line or the next;
+  and none where pandoc prints the line as text, under a paragraph's line, with words or
+  braces that are no attributes after the title, `"T" {1,2}`, or a bracket for the
+  target. A footnote's definition is printed, and read as before. The link reader's labels
+  and the marks `annotate` refuses in a definition come from the same reading, and the
+  link reader takes a definition's bracket for no link's text where the reading finds one,
+  so a definition on a list item's own line, `- [t]: #x`, which stood under "Some numbers
+  are listed in the annotated copy's appendix and not marked in its text" (the fix-only
+  round of #76), is found: a paragraph using it keeps its marks, and a number in it is a
+  definition's. Round 1 of the review closed three points this entry first left open: a
+  title across a line break, one holding quotation marks of its own, and an item marked by
+  a letter or a roman numeral; it found too that a citation's bracket had been taken for a
+  label, which hid a definition the text gave after it. The titles, the addresses in angle
+  brackets and the brackets a target stops at are read once for each paragraph, from its
+  end back, so a line of many pieces, `"a "a "a`, is read in linear time.
+  Held by `tests/test_corruption.py::test_a_definition_used_only_in_a_link_s_definition_is_caught`, `tests/test_corruption.py::test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines` and `tests/test_robustness.py::test_a_link_s_definition_is_read_in_linear_time_whatever_it_opens`.
 
 - **A span's text was read as a definition (the real-paper corpus, 2026-11-28).** It stood
   under "G14 reads a definition by its shape": a span's text in square brackets defined,

@@ -86,6 +86,41 @@ def strip_attributes(text: str) -> str:
     return text if found is None else found[0]
 
 
+def _spaced(text: str, at: int, end: int) -> int:
+    """Past pandoc's `spnl` at `at`, before `end`: spaces and tabs, and one line break with
+    those after it, unless the line after it is blank."""
+    while at < end and text[at] in " \t":
+        at += 1
+    if at < end and text[at] == "\n":
+        after = at + 1
+        while after < end and text[after] in " \t":
+            after += 1
+        if after < end and text[after] != "\n":
+            return after
+    return at
+
+
+def attributes_end(text: str, start: int, end: int) -> int | None:
+    """Where the attribute block that opens at `start` ends, as pandoc's `attributes` reads
+    one before `end`: a brace, items each as `strip_attributes` reads one, with spaces and
+    a line break round them, and the closing brace; None where pandoc reads none there, as
+    in `{1,2}` or `{not attrs}`, which it prints."""
+    if not text.startswith("{", start):
+        return None
+    position = _spaced(text, start + 1, end)
+    while position < end:
+        if text[position] == "}":
+            return position + 1
+        item = _ATTRIBUTE_ITEM.match(text, position, end)
+        if item is None:
+            return None
+        letter = item.group("lead") or item.group("key")
+        if letter and not letter.isalpha():
+            return None
+        position = _spaced(text, item.end(), end)
+    return None
+
+
 def heading_identifier(text: str) -> str | None:
     """The identifier the attribute block a heading ends with gives it: `sampling` of
     `## Study sample {#sampling}` and of `## Study sample {.unnumbered #sampling}`. The block

@@ -498,7 +498,7 @@ def test_quotation_marks_are_read_as_their_pattern_reads_them() -> None:
     import random
     import re
 
-    from manuscript_guard.text.inline import _defined, _marks_end
+    from manuscript_guard.text.link_definitions import _defined, _marks_end
 
     marks = r"(?:[ ]{0,3}>(?:[ ]{0,4}>)*[ ]?)?"
     stated = re.compile(marks)
@@ -1275,3 +1275,28 @@ def test_a_link_s_definition_is_read_in_linear_time(assert_linear, mark: str) ->
 
     assert_linear(lambda count: "[q]: x" + f" {mark}a" * count + "\n", definition_spans,
                   50, f"a definition's target of pieces opening with {mark}")
+
+
+#: Definitions of `count` pieces that each open what the reader reads to its close, none
+#: closing: quotation marks inside a title, `"a "b "c`, each one before a letter opening a
+#: title of its own; round brackets one inside another, open and closed; square brackets,
+#: which end a target; and titles over line breaks, a mark opening on each line.
+_DEFINITIONS_OPENING = {
+    "quotation marks inside a title": lambda count: '[q]: x "' + ' "a' * count + "\n",
+    "round brackets left open": lambda count: "[q]: x" + " (a" * count + "\n",
+    "round brackets closed": lambda count: "[q]: x " + "(a" * count + ")" * count + "\n",
+    "square brackets": lambda count: "[q]: x" + " [a" * count + "\n",
+    "titles over line breaks": lambda count: "[q]: x" + '\n"a' * count + "\n",
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_DEFINITIONS_OPENING))
+def test_a_link_s_definition_is_read_in_linear_time_whatever_it_opens(
+    assert_linear, shape: str
+) -> None:
+    """Round 1 of the review: a title is read as pandoc's `referenceTitle` reads one, a
+    quotation mark before a letter opening a title inside it and round brackets to any
+    depth, over line breaks, and each is read once for the paragraph, from its end back."""
+    from manuscript_guard.text.inline import definition_spans
+
+    assert_linear(_DEFINITIONS_OPENING[shape], definition_spans, 50, shape)

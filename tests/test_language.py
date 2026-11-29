@@ -1795,6 +1795,62 @@ DEFINITION_LINES = [
     # quotation under one is a quotation: the definition is not, and they are.
     ("[QQR]: https://x.example\nThe quiet index (QQI) held.", ["QQI"]),
     ('[QQR]: https://x.example\n> "Quiet Query Index (QQI)"', ["QQI"]),
+    # Round 1 of the review. A label pandoc reads as a citation, `[@key]`, `[@a; @b]` or
+    # `[see @key]`, makes no definition, and the line is printed; a `@` after a word's
+    # letter or a stop, or a part of a citation with no key, makes no citation, and the
+    # definition stands.
+    ("[@qq2020]: The quiet index (QQI) held.", ["QQI"]),
+    ("[@qq2020; @rr2021]: The QQI held.", ["QQI"]),
+    ("[see @qq2020]: The QQI.", ["QQI"]),
+    ('[@qq2020]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
+    ('[-@qq2020]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
+    ('[a@b.example]: https://x.example "Quiet Query Index (QQI)"', []),
+    ('[x.@a]: https://x.example "Quiet Query Index (QQI)"', []),
+    ('[see; @qq]: https://x.example "Quiet Query Index (QQI)"', []),
+    ('[@qq; text]: https://x.example "Quiet Query Index (QQI)"', []),
+    ('[@{qq 2020}]: https://x.example "Quiet Query Index (QQI)"', []),
+    # A title as pandoc's `referenceTitle` reads one: quotation marks of its own inside it,
+    # round brackets to any depth, across a line break, and on the line after a blank one
+    # where nothing follows the label; a round bracket that does not close, or a quotation
+    # mark, is a piece of the target. Words after a title that closes make the line text.
+    ('[QQR]: https://x.example "The "best" table (QQI)"', []),
+    ("[QQR]: https://x.example (a (b (c (QQI))))", []),
+    ("[QQR]: https://x.example (a (b (c QQI))", []),
+    ('[QQR]: https://x.example "a "b "c QQI', []),
+    ('[QQR]: https://x.example "Quiet\nQuery Index (QQI)"', []),
+    ('[QQR]: <https://x.example> "Quiet\nQuery Index (QQI)"', []),
+    ('[QQR]:\n\n"Quiet Query Index (QQI)"', []),
+    ('[QQR]: https://x.example "a "b" c" QQW', ["QQR", "QQW"]),
+    ('[QQR]: https://x.example "a\\" b" QQW', ["QQR", "QQW"]),
+    # Attributes only where pandoc reads a block: braces that are none are a piece of the
+    # target before a title, and words after one; a block may stand on the next line.
+    ('[QQR]: https://x.example "T" {1,2}', ["QQR"]),
+    ('[QQR]: https://x.example {not attrs} "Quiet Query Index (QQI)"', []),
+    ('[QQR]: https://x.example {#qqr} "Quiet Query Index (QQI)"', ["QQI", "QQR"]),
+    ('[QQR]: https://x.example "Quiet Query Index (QQI)"\n  {#qqr}', []),
+    # Every list marker pandoc's Markdown reads: a bullet with a tab after it; a number, a
+    # `#`, a letter, a roman numeral or an example's `@`, with a stop, a bracket after it
+    # or brackets round it; a capital letter with a stop before two spaces. A capital
+    # letter with a stop before one space, or a word of roman letters that is no numeral,
+    # is no marker, and the line is a paragraph's.
+    ("-\t[QQR]: https://x.example", []),
+    ("1) [QQR]: https://x.example", []),
+    ("(1) [QQR]: https://x.example", []),
+    ("#. [QQR]: https://x.example", []),
+    ("#) [QQR]: https://x.example", []),
+    ("(#) [QQR]: https://x.example", []),
+    ("a. [QQR]: https://x.example", []),
+    ("A) [QQR]: https://x.example", []),
+    ("(a) [QQR]: https://x.example", []),
+    ("A.  [QQR]: https://x.example", []),
+    ("iv. [QQR]: https://x.example", []),
+    ("IV. [QQR]: https://x.example", []),
+    ("(iv) [QQR]: https://x.example", []),
+    ("(@) [QQR]: https://x.example", []),
+    ("(@qq) [QQR]: https://x.example", []),
+    ("@. [QQR]: https://x.example", []),
+    ("A. [QQR]: https://x.example", ["QQR"]),
+    ("dim. [QQR]: https://x.example", ["QQR"]),
 ]  # fmt: skip
 
 
@@ -1809,37 +1865,61 @@ def test_g14_reads_nothing_of_a_link_s_definition(text: str, read: list[str]) ->
     assert _capitals(_hidden(f"Para.\n\n{text}\n").replace("\0", " ")) == read
 
 
-@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
-def test_pandoc_prints_the_capitals_g14_reads_of_a_definition() -> None:
-    """Each row of `DEFINITION_LINES` is what pandoc prints: its capitals in pandoc's plain
-    text, an address taken out."""
+def _pandoc_capitals(text: str) -> list[str]:
+    """The capitals of the words pandoc prints of `text`, read as the build reads it, its
+    citations on: each `Str` of its native output, so that a list's number, which pandoc
+    keeps apart, and an address are not among them."""
     import subprocess
 
+    native = subprocess.run(
+        [shutil.which("pandoc"), "-f", "markdown", "-t", "native"],
+        input=f"Para.\n\n{text}\n", capture_output=True, text=True, encoding="utf-8",
+        check=True,
+    ).stdout
+    return _capitals(" ".join(re.findall(r'Str "((?:[^"\\]|\\.)*)"', native)))
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_pandoc_prints_the_capitals_g14_reads_of_a_definition() -> None:
+    """Each row of `DEFINITION_LINES` is what pandoc prints: the capitals of its words."""
     for text, read in DEFINITION_LINES:
-        printed = subprocess.run(
-            [shutil.which("pandoc"), "-f", "markdown", "-t", "plain", "--wrap=none"],
-            input=f"Para.\n\n{text}\n", capture_output=True, text=True, encoding="utf-8",
-            check=True,
-        ).stdout
-        assert _capitals(printed) == read, (text, printed)
+        assert _pandoc_capitals(text) == read, text
 
 
-def test_a_definition_s_title_across_a_line_break_or_in_a_lettered_item_is_read() -> None:
-    """A known gap (DESIGN.md, Known gaps): a definition's title that runs across a line
-    break, `"Quiet` over `Query Index (QQI)"`, is read from the line break on, and after an
-    address in angle brackets whole; one holding quotation marks of its own is read with
-    its line as text; and a definition in a list item marked by a letter or a roman
-    numeral, `a. [QQR]: ...`, or in a later paragraph of an item, indented, is read whole.
-    Pandoc prints none of them."""
-    for text, read in (
-        ('[QQR]: https://x.example "Quiet\nQuery Index (QQI)"', ["QQI"]),
-        ('[QQR]: <https://x.example> "Quiet\nQuery Index (QQI)"', ["QQI", "QQR"]),
-        ('[QQR]: https://x.example "Quiet "Query" Index (QQI)"', ["QQI", "QQR"]),
-        ("a. [QQR]: https://x.example", ["QQR"]),
-        ("iv. [QQR]: https://x.example", ["QQR"]),
-        ("- One item.\n\n    [QQR]: https://x.example", ["QQR"]),
-    ):
+#: What G14 reads otherwise than pandoc in a definition (DESIGN.md, Known gaps), with the
+#: capitals G14 reads in each, which are not the ones pandoc prints
+#: (`test_pandoc_prints_otherwise_what_g14_reads_of_a_definition`).
+DEFINITIONS_READ_OTHERWISE = [
+    # A citation's key in quotation marks: pandoc reads the marks round it as a quotation,
+    # which takes the key in, so the bracket is no citation's, and the definition stands,
+    # where G14 reads a citation and the line as text.
+    ("['@a']: https://x.example \"Quiet Query Index (QQI)\"", ["QQI"]),
+    # A definition in a later paragraph of a list item, indented under a blank line, which
+    # pandoc hides and G14 reads.
+    ("- One item.\n\n    [QQR]: https://x.example", ["QQR"]),
+]  # fmt: skip
+
+
+def test_g14_reads_two_shapes_of_a_definition_otherwise_than_pandoc() -> None:
+    """A known gap (DESIGN.md, Known gaps): the rows of `DEFINITIONS_READ_OTHERWISE`."""
+    for text, read in DEFINITIONS_READ_OTHERWISE:
         assert _capitals(_hidden(f"Para.\n\n{text}\n").replace("\0", " ")) == read, text
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_pandoc_prints_otherwise_what_g14_reads_of_a_definition() -> None:
+    """Pandoc prints other capitals than G14 reads in each row of
+    `DEFINITIONS_READ_OTHERWISE`: the gap is one."""
+    for text, read in DEFINITIONS_READ_OTHERWISE:
+        assert _pandoc_capitals(text) != read, text
+
+
+def test_a_citation_s_bracket_before_a_colon_is_text_and_defines(project: Path) -> None:
+    """Round 1 of the review: pandoc reads `[@qq2020]:` as a citation, not a link's
+    definition, and prints the line, so the definition in it stands and its short form is
+    defined for the text after it."""
+    text = "[@qq2020]: the quiet query index (QQI)\n\nThe QQI was read."
+    assert reported(project, text) == []
 
 
 def test_no_edit_writes_out_a_link_s_text(project: Path) -> None:

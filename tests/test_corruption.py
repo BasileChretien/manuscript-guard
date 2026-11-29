@@ -39750,6 +39750,10 @@ def test_a_definition_made_a_span_is_no_definition(project: Path, span: str) -> 
     "> [ROR]: https://example.org/ror",
     "- [ROR]: https://example.org/ror",
     '[ror]: https://example.org/ror\n    "Reporting odds ratio (ROR)"',
+    # Round 1 of the review: an item marked by a number in brackets, and a title holding
+    # quotation marks of its own across a line break.
+    "(1) [ROR]: https://example.org/ror",
+    '[ror]: https://example.org/ror "The "reporting\nodds ratio" (ROR)"',
 ])  # fmt: skip
 def test_a_definition_used_only_in_a_link_s_definition_is_caught(
     project: Path, definition: str
@@ -39763,6 +39767,52 @@ def test_a_definition_used_only_in_a_link_s_definition_is_caught(
     cut = mended.replace(ABBREVIATED, SPELT_OUT) + f"\n{definition}\n"
     main_md(project).write_text(cut, encoding="utf-8")
     assert language_findings(project) == [("abbreviation-unused", line_of(cut, "(ROR)"))]
+
+
+def test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines(
+    project: Path,
+) -> None:
+    """Round 1 of the review: a revision opens the Introduction with a citation and a
+    colon, `[@fictionalClassSignal2019]: the reporting odds ratio (ROR)`, and drops the
+    definition the Introduction gave. Pandoc reads a citation there, not a link's
+    definition, and prints the line, so ROR is defined by it, and nothing is said."""
+    mended = with_ror_defined(project)
+    cited = mended.replace(DEFINED_USE, ", with a ratio of {{lit.background.class_ror}}").replace(
+        "# Introduction\n\n",
+        "# Introduction\n\n[@fictionalClassSignal2019]: the reporting odds ratio (ROR)\n\n", 1)
+    assert cited.count("(ROR)") == 1
+    main_md(project).write_text(cited, encoding="utf-8")
+    assert language_findings(project) == []
+
+
+@pytest.mark.skipif(
+    __import__("shutil").which("pandoc") is None, reason="pandoc is not installed"
+)
+@pytest.mark.parametrize(("text", "said"), [
+    # A title holding quotation marks of its own defines its label, so the link's text
+    # takes no mark (#76).
+    ('As in [Table 2][t] for 40 sites.\n\n[t]: #x "The "best" table"',
+     [("2", "IN_LINK"), ("40", "")]),
+    # A definition in a list item is no link's text, and its number is a definition's.
+    ("See [Table 2] for 40 sites.\n\n- [Table 2]: #x",
+     [("2", "IN_LINK"), ("40", ""), ("2", "IN_DEFINITION")]),
+])  # fmt: skip
+def test_the_annotator_reads_a_link_s_definition_as_pandoc_does(
+    text: str, said: list[tuple[str, str]]
+) -> None:
+    """Round 1 of the review: the annotator, the link reader and G14 share one reading of
+    a link's definition, pandoc's; each number's mark, or the reason it has none."""
+    import shutil
+
+    from manuscript_guard import annotate as module
+    from manuscript_guard.classify import Classifier
+
+    reasons = {getattr(module, name): name for name in dir(module) if name.startswith("IN_")}
+    reasons[module.READ_OTHERWISE] = "READ_OTHERWISE"
+    _annotated, marks = module.annotate(f"# Results\n\n{text}\n", {},
+                                        Classifier.load([], []), counter=[0],
+                                        pandoc=shutil.which("pandoc"))  # fmt: skip
+    assert [(mark.shown, reasons.get(mark.unmarked, mark.unmarked)) for mark in marks] == said
 
 
 def test_an_estimate_after_words_that_begin_with_its_letters_is_still_undefined(

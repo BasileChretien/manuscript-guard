@@ -88,9 +88,13 @@ expected:
       line or the next, at the margin, in a quotation or a list item, so `[QDL]: https://...
       "Quiet Dune Level (QDV)"` defines no QDV and uses no QDL, where the base read both; a
       footnote, a line shaped like a definition under a paragraph's line, and a definition
-      pandoc refuses for words after its title are read as before. The inputs now hold a piece
-      of each shape (tests/generated.py, `LINK_DEFINITIONS`). The entry it replaces, for "Span
-      defines nothing", is spent
+      pandoc refuses for words after its title are read as before. As pandoc reads a
+      definition (round 1 of the review): after any list marker it reads, `(1)` or `iv.`,
+      with a title over line breaks or holding quotation marks or brackets of its own, and
+      attributes only where pandoc reads a block, so `[ZQI]: https://... "T" {1,2}` is text;
+      and a citation's bracket, `[@qq2020]: the quiet citation level (ZQC)`, is no label, so
+      the line is read. The inputs now hold a piece of each shape (tests/generated.py,
+      `LINK_DEFINITIONS`). The entry it replaces, for "Span defines nothing", is spent
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Hide

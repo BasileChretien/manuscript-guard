@@ -1294,8 +1294,9 @@ def spanned_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]
 #: footnote, a line shaped like a definition under a paragraph's line, in a quotation or a
 #: list item, a definition with words after its title, or a line under it that opens with
 #: a title and goes on, a bracket where a target would be, and a line under a definition
-#: that holds no title, which is a paragraph of its own. And a title across a line break,
-#: after an address not in angle brackets, whose second line is read (DESIGN.md, Known gaps).
+#: that holds no title, which is a paragraph of its own. And from round 1 of the review, a
+#: title across a line break and the shapes after it, each list marker pandoc reads among
+#: them (DESIGN.md, "Closed since").
 LINK_DEFINITIONS = (
     ('[QDL]: {t} "Quiet Dune Level (QDV)"', (("[QDL", "QDL", False), ("(QDV", "QDV", False))),
     ("[QSL]: {t} 'Quiet Sand Level (QSV)'", (("[QSL", "QSL", False), ("(QSV", "QSV", False))),
@@ -1320,8 +1321,27 @@ LINK_DEFINITIONS = (
     ("[QEL]:\n[QEV]: {t}", (("[QEL", "QEL", True), ("[QEV", "QEV", True))),
     ("[QHL]: {t}\nThe quiet heath level (QHV) held.",
      (("[QHL", "QHL", False), ("(QHV", "QHV", True))),
-    ('[QGL]: https://example.org/g "Quiet Glen\nLevel (QGV)"',
-     (("[QGL", "QGL", False), ("(QGV", "QGV", True))),
+    ('[QGL]: {t} "Quiet Glen\nLevel (QGV)"', (("[QGL", "QGL", False), ("(QGV", "QGV", False))),
+    # Round 1 of the review: a citation's bracket, which is no label, and one whose `@`
+    # follows a word's letter, which is; quotation marks inside a title; round brackets
+    # three deep; braces that are no attributes, after a title and before one, there a piece
+    # of an address not in angle brackets, after which pandoc prints them.
+    ("[@qq2020]: the quiet citation level (ZQC)", (("(ZQC", "ZQC", True),)),
+    ('[a@b.example]: {t} "Quiet Mail Level (ZQE)"', (("(ZQE", "ZQE", False),)),
+    ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
+    ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
+    ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),
+    ('[ZQJ]: https://example.org/j {not attrs} "Quiet Attr Level (ZQK)"',
+     (("[ZQJ", "ZQJ", False), ("(ZQK", "ZQK", False))),
+    # Each kind of list marker pandoc's Markdown reads, and a capital letter with a stop
+    # before one space, which is none.
+    *((f"{marker}{'' if marker.endswith(chr(9)) else ' '}[{short}]: {{t}}",
+       ((f"[{short}", short, False),))
+      for marker, short in (("(1)", "ZQA"), ("1)", "ZQF"), ("#.", "ZQG"), ("#)", "ZQH"),
+                            ("(#)", "ZQL"), ("a.", "ZQM"), ("A)", "ZQP"), ("(a)", "ZQQ"),
+                            ("A. ", "ZQR"), ("iv.", "ZQS"), ("IV.", "ZQT"), ("(iv)", "ZQU"),
+                            ("(@)", "ZQV"), ("(@qq)", "ZQW"), ("@.", "ZQX"), ("-\t", "ZQY"))),
+    ("A. [ZQZ]: {t}", (("[ZQZ", "ZQZ", True),)),
 )  # fmt: skip
 #: A definition's target, of each form pandoc reads with a title after it: an address, one
 #: in angle brackets, one with no scheme, a DOI, a section and a file.

@@ -1828,7 +1828,17 @@ DEFINITION_LINES = [
     ("[@qq2020]: the words\n> more words\n>\n[QQR]: https://x.example", ["QQR"]),
     ("> The words.\n>>\n> [QQR]: https://x.example", ["QQR"]),
     ("> > The words.\n> >\n> > [QQR]: https://x.example", []),
+    # A comment a quotation ends in is torn, and what stands under it is text (rounds 7 and 8).
     ("> The words.\n<!-- a\n\nb -->\n>\n> [QQR]: https://x.example", ["QQR"]),
+    ("> The words.\n>\n<!-- a\n\nb -->\n> [QQR]: https://x.example", ["QQR"]),
+    ("> > The words.\n> >\n> <!-- a\n>\n> b -->\n> > [QQR]: https://x.example", ["QQR"]),
+    ("> The words.\n> <!-- a\n> b -->\n>\n> [QQR]: https://x.example", []),
+    ("> The words.\n> <!-- a\n>\n> b -->\n>\n> [QQR]: https://x.example", []),
+    ("> The words.\n>\n[x]: #x\n<!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
+    ("  <!-- a note -->\n- [QQR]: https://x.example", ["QQR"]),
+    ("- [x]: #x\n<!-- a\n- item\nb -->\n[QQR]: https://x.example", ["QQR"]),
+    # An item of another depth opens no list there, and what stands under it is its text.
+    ("- [x]: #x\n> - [y]: #x\n> The words.\n- One item.\n> - [QQR]: https://x.example", ["QQR"]),
     ("> The words.\n>\n> [QQR]: https://x.example", []),
     # A comment in a paragraph, over a blank line or not, opens no block, and one where a
     # block may start leaves it to start (round 4 of the review).
@@ -1952,6 +1962,12 @@ DEFINITIONS_READ_OTHERWISE = [
     ("> words\na lazy line\n>\n> [QQR]: https://x.example", ["QQR"]),
     ("- One item.\n>\n- [QQR]: https://x.example", ["QQR"]),
     ("- [QQS]: https://x.example\n[@qq2020]: words\n- [QQR]: https://x.example", ["QQR"]),
+    # Under a comment less deep than its quotation, indented, over several lines in a list,
+    # or a blank line of its quotation's ends and the rest of which is quoted (round 8).
+    ("> The words.\n<!-- a note -->\n>\n> [QQR]: https://x.example", ["QQR"]),
+    ("- One item.\n\n  <!-- a note -->\n  [QQR]: https://x.example", ["QQR"]),
+    ("- [QQS]: https://x.example\n<!-- a\nb -->\n- [QQR]: https://x.example", ["QQR"]),
+    ("> The words.\n> <!-- a\n\n> b -->\n>\n> [QQR]: https://x.example", ["QQR"]),
 ]  # fmt: skip
 
 #: Lines shaped like a definition that G14 hides and pandoc prints (DESIGN.md, Known gaps):

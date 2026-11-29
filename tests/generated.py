@@ -1341,6 +1341,16 @@ LINK_DEFINITIONS = (
     ("- the quiet item\n> - [ZRG]: {t}", (("[ZRG", "ZRG", True),)),
     # A quotation typed straight under its lead-in is the paragraph's text (round 6).
     ("The quiet words.\n> the quiet quotation\n>\n> [ZRH]: {t}", (("[ZRH", "ZRH", True),)),
+    # A comment in a quotation that keeps to it, over several lines, and one that does not,
+    # which a blank line ends it in; after a definition too, under which a quotation may go
+    # on; an indented one; and an item of another depth than the list (round 8).
+    ("> The quiet words.\n> <!-- a\n> b -->\n>\n> [ZRJ]: {t}", (("[ZRJ", "ZRJ", False),)),
+    ("> The quiet words.\n>\n<!-- a\n\nb -->\n> [ZRI]: {t}", (("[ZRI", "ZRI", True),)),
+    ("> The quiet words.\n>\n[x]: #x\n<!-- a\n\nb -->\n[ZRN]: {t}",
+     (("[ZRN", "ZRN", True),)),
+    ("  <!-- a note -->\n- [ZRM]: {t}", (("[ZRM", "ZRM", True),)),
+    ("- [x]: #x\n> - [y]: #x\n> The quiet words.\n- the quiet item\n> - [ZRK]: {t}",
+     (("[ZRK", "ZRK", True),)),
     ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
     ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
     ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),
@@ -3101,8 +3111,8 @@ def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, An
 
 
 #: A contributions statement and the initials it names in brackets in the paper, which
-#: every input of the `abbreviations` reading ends with, under a heading of its own so that
-#: no section before it hides it: drawn as one block among the pool's, it was in none of
+#: every input of the `abbreviations` reading ends with, under a last heading so that no
+#: section before it hides it: drawn as one block among the pool's, it was in none of
 #: 120 inputs once #623 added blocks, and a rule that stopped reading the initials went
 #: unnoticed (round 3 of #623).
 INITIALS_NAMED = next(

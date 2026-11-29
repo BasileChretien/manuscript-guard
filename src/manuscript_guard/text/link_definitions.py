@@ -297,6 +297,44 @@ def _under_torn(text: str, comments: list[tuple[int, int]], offsets: list[int]) 
     }
 
 
+def _depths(
+    text: str, comments: list[tuple[int, int]], offsets: list[int]
+) -> dict[int, tuple[int | None, bool]]:
+    """How deep in quotation marks each comment of `text` stands, by the line it opens on,
+    None where it is indented or its lines are not all as deep, and whether it runs over
+    several lines. A quotation or a list may end inside a comment that does not keep to
+    its depth, and pandoc prints the rest of it (round 8 of the review): no block opens
+    under such a one for G14, up to a blank line, nor under a long one in a list."""
+    found: dict[int, tuple[int | None, bool]] = {}
+    for start, end in comments:
+        first = bisect.bisect_right(offsets, start) - 1
+        last = bisect.bisect_right(offsets, end - 1)
+        long = last - first > 1
+        if first in found and not long:
+            continue
+        ends = [(offsets[index], _marks_end(text, offsets[index]))
+                for index in range(first, last)]  # fmt: skip
+        deep = {text.count(">", *marks) for marks in ends}
+        indented = first not in found and text[ends[0][1] : start].isspace()
+        depth = None if indented or len(deep) > 1 else deep.pop()
+        found[first] = (depth if found.get(first, (depth,))[0] == depth else None, long)
+    return found
+
+
+def _kept(depth: int | None, within: int, quoted: int, starts: bool) -> bool:
+    """Whether a comment `depth` quotation marks deep keeps to the quotation it stands in:
+    as deep as any a line above may still go on in, and no deeper inside a paragraph."""
+    return depth is not None and within <= depth and (starts or depth <= quoted)
+
+
+def _listed(listed: int | None, marks: int, item: bool, opens: bool, empty: bool) -> int | None:
+    """How many quotation marks deep the list is after a line, or None: one an item opens,
+    none under an empty line or an item that opens none there, whose paragraph goes on."""
+    if item and opens:
+        return marks
+    return None if empty or item else listed
+
+
 def _as_typed(scanned: str, text: str, comments: list[tuple[int, int]]) -> str:
     """`scanned` with the `comments` of `text` put back: pandoc reads what follows a label as
     it is typed, so a comment after a title leaves no definition (round 4 of the review)."""
@@ -332,20 +370,23 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
         offsets.append(offsets[-1] + len(line) + 1)
     commented = _commented(comments, offsets)
     under_torn = _under_torn(text, comments, offsets)
+    depths = _depths(text, comments, offsets)
     readers: dict[bool, _Reader] = {}
     found: list[tuple[int, int, str, int]] = []
     # Whether a block starts on this line, surely and as the labels take it; how many
-    # quotation marks deep the list is whose item's line this follows, or None; and how many
-    # deep the quotation is that the line above stands in.
+    # quotation marks deep the list is whose item's line this follows, or None; how many
+    # deep the quotation is that the line above stands in; and how deep one may still go on
+    # under a line with fewer marks, up to a blank line.
     starts, loose = True, True
     listed: int | None = None
-    quoted = 0
+    quoted = within = 0
     index = 0
     while index < len(lines):
         line = lines[index]
         if index in under_torn:
             starts, listed, quoted = False, None, 0
         opened, marks, item = _opener_end(line)
+        within = max(within, marks)
         defined = _DEFINED.match(line, opened)
         mailed = defined is not None and "@" in defined[1]
         opens = starts or (item and listed == marks)
@@ -375,12 +416,16 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
         blank = empty and (starts or marks <= quoted)
         loose = empty or (defined is not None and not item)
         index += 1
-        if blank and index - 1 in commented:
-            quoted = min(quoted, marks)
-            continue
-        listed = marks if item and opens else None if empty else listed
-        quoted = marks if starts else min(quoted, marks)
-        starts = blank
+        if not (blank and index - 1 in commented):
+            listed = _listed(listed, marks, item, opens, empty)
+            quoted = marks if starts else min(quoted, marks)
+            starts = blank
+            if not line.strip():
+                within = 0
+        if index - 1 in depths:
+            depth, long = depths[index - 1]
+            if not _kept(depth, within, quoted, starts) or (long and listed is not None):
+                starts, listed, quoted = False, None, 0
     return found
 
 

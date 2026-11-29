@@ -10,7 +10,7 @@ The page is built from each release, so it runs the same version as `pip install
 manuscript-guard`, with the same checks, and says which at its top, with a link to what the
 release changed. CI holds its reports to the command line's, word for word (below). While
 it loads, a bar gives the share of what it fetches that has come, as a percentage (the build
-writes the total to `manifest.json`), and the page says which of its four steps
+writes the total to `manifest.json`), and the page says which of its five steps
 it is on; a step still under way after 90 seconds is said to be slow, with what to do, and
 the page keeps waiting. The paper can be chosen or dropped on its box, and the page says the
 name of the one taken; "Or try it with an example paper" checks a short invented paper that
@@ -24,7 +24,7 @@ attractive at all"), and what to know about it is under *Questions* at its foot.
 
 ## What it checks
 
-A `.docx` or Markdown paper, or a LaTeX project as a `.zip` or a `.tar.gz`, with the
+A `.docx`, Markdown or PDF paper, or a LaTeX project as a `.zip` or a `.tar.gz`, with the
 analysis outputs to compare its numbers with if the reader has them (`.json`, `.csv`, `.tsv`,
 `.txt`, `.yaml`). That is everything [`audit`](commands.md#checking--audit) reads in a paper
 of that kind:
@@ -33,7 +33,9 @@ of that kind:
 - the arithmetic, the Abstract against the Results, and the small cells a total gives away;
 - the words, by G6 and G14, through pandoc's WebAssembly build of the version CI tests with;
 - the reference list (G7), and with the box ticked, whether a cited work was retracted or is
-  in no registry.
+  in no registry;
+- the tables and figures (G2), counted by their legends, each cited and numbered in the order
+  of its first citation ([audit.md](audit.md)).
 
 The page shows the report as the PDF `audit --pdf` writes, from the same audit, inside the
 page, in the browser's own viewer: its summary in colour, every section and every place of
@@ -97,6 +99,24 @@ then has its Journal section, the Document section of what a .docx holds besides
 and, for a blind review, each place an author is named. Nothing of the form is kept between
 visits.
 
+Once the journal's rules are typed, *Copy a link with these rules* makes a link to the page
+that carries them, compressed after `#rules=` (Basile, 2026-11-26): an editorial office
+types its journal's rules once and sends the link to its editors, and each opens the page
+with the rules in the form. The link carries the journal's rules alone, never the authors'
+names and nothing of the paper. A browser sends no part of an address after `#` to the
+server it asks for the page, so the rules reach whoever opens the link, and not the page's
+host. Opened, the page holds the link's rules to the form's boxes and, in the checker, to
+the profile's schema, as it holds a profile the reader chooses, and only then fills the
+form, keeping the date the rules were read on until a box of them is changed; a link it did
+not make, or one cut short, fills nothing and says why above the form. A link pasted into
+the page already open is read the same way. On a page a journal's host built, the rules a
+link carries take the place of the journal chosen, and the page says so. The button makes
+a link only of rules a page opened at it takes (the profile's schema, the form's boxes and a
+link's length, packed and unpacked), and says why where it does not, so that no link is sent that every
+editor would find refused. Where the browser does not let
+the page copy, the link is shown to copy by hand. The page reads its address and never writes
+it, and keeps nothing: the link is the reader's to keep and to send.
+
 A LaTeX project comes as the archive Overleaf downloads (`.zip`) or arXiv gives a paper's
 source in (`.tar.gz` or `.tgz`, and arXiv's one gzipped `.tex`). The page unpacks it in the
 browser into a folder named after it, "project" for `project.zip`, and gives the audit that
@@ -115,8 +135,40 @@ is blind; a link may choose one, `?journal=<slug>`. It wears the host's name, lo
 and contact line, says "Run by manuscript-guard" and the release, and keeps the rest of this
 page as it is: its code is byte for byte this page's.
 
-It does not read PDFs, which need `pdftotext`, a program a browser cannot start. Nor does it
-read figures or reproducibility packages: the command line reads those.
+A PDF is read as the command line reads one ([refereeing.md](refereeing.md)), by the same
+code, with poppler's `pdftotext` and `pdfinfo` 26.11.0 built for WebAssembly: its pages and
+lines are its places, the line numbers it prints are read, its lines are rebuilt into
+paragraphs for G6 and G14, and in a blind review its Author field is read. That build is the
+npm package `@ai-ecoverse/wasm-poppler` 26.11.0-1, whatever `pdftotext` the reader has; the
+command line uses the one installed, poppler's of another release or Xpdf's, so its report on
+the same PDF can differ from the page's, and each report names the `pdftotext` that read it
+(DESIGN.md, Known gaps). The page does not read figures or reproducibility packages: the
+command line reads those.
+
+## Comparing a revision
+
+"Compare a revision", the page's second choice at the top of its form, is
+[`compare`](commands.md) for a referee or an editor reading a revision (the author,
+2026-11-28: a second choice on the same page, every option of compare's, its report as
+text). It takes the version read first and the revised one, each a `.docx`, Markdown or a
+PDF, and where the reader has them the authors' response letter (`--response`) and the
+reader's own comments on the first version (`--comments`), each a `.docx`, Markdown or text.
+It sets the two versions side by side and audits each, as [refereeing.md](refereeing.md)
+says: the sections, the tables cell by cell, the figures' captions, the numbers, citations
+and bindings, the sentences that claim more, less or the opposite, the revision's findings
+each marked new or standing, the letter's quotations looked for in both versions, and each
+comment matched by what it quotes or names. Nothing in it says whether a comment was
+answered.
+
+Its report is the text the command line prints, shown in the page, with "Download the report
+as text": `compare` writes no PDF. "Also write the start of my report" is `--report-draft`,
+the findings and their places as Markdown with no opinion in it, and "Download the start of
+your report" saves it. Each version is read from a folder of its own, `v1/` and `v2/`, so that
+two versions a journal's system gives one name are both read, and the report names them so:
+`v1/paper.docx`. A LaTeX version is the command line's: the page compares no project.
+"Or try it with an example revision" compares the example paper with an earlier version of
+it, and a letter to reviewers who do not exist, written for the page (`web/example-before.md`,
+`web/example-letter.md`).
 
 ## How to see that nothing is uploaded
 
@@ -180,10 +232,14 @@ run on a `.docx`.
 ## How it is built and checked
 
 The page's files are in [`web/`](../web/). Pyodide runs the manuscript-guard wheel in a Web
-Worker; pandoc.wasm, from the pandoc release CI pins, stands in for pandoc. The package has two
-places for this and no more: `from_word.runner`, which runs pandoc another way where it is
-set, and `lookup.http.default_transport`, which sends one XMLHttpRequest under Pyodide. Both
-are in `manuscript_guard.web`, with their tests in `tests/test_web.py`.
+Worker; pandoc.wasm, from the pandoc release CI pins, stands in for pandoc, and poppler's
+WebAssembly build for `pdftotext` and `pdfinfo`. The package has three places for this and no
+more: `from_word.runner`, which runs pandoc another way where it is set;
+`lookup.http.default_transport`, which sends one XMLHttpRequest under Pyodide; and
+`web.install_programs`, which puts `pdftotext` and `pdfinfo` on Pyodide's PATH and has its
+`subprocess.run` run them in WebAssembly (`web/poppler.mjs`), so that the code reading a PDF
+is the command line's, given the same program the same way. All three are in
+`manuscript_guard.web`, with their tests in `tests/test_web.py`.
 
 ```bash
 cd web && npm ci && cd ..
@@ -202,17 +258,31 @@ wheel and nothing downloaded, to look at.
 `web/build.py` puts every file the page loads into `_site/audit/`, from one origin, so that the
 policy names no other host: Pyodide from npm (held by `package-lock.json`), the packages
 `audit` imports (each held to the SHA-256 Pyodide's lock file gives), pandoc.wasm (held to
-`web/pins.json`), the shim that runs it, bundled, the wheel, and every licence. pandoc is
-GPL-2.0-or-later, and the page links to its source at the version served.
+`web/pins.json`), the shim that runs it, bundled, poppler's programs (from npm, held by
+`package-lock.json` to the package's SHA-512), the wheel, and every licence. pandoc is
+GPL-2.0-or-later, and the page links to its source at the version served. poppler is
+GPL-2.0-only or GPL-3.0-only: the page serves the package's licence and the notices of the
+libraries it is built with, and links to poppler 26.11.0's source and to the recipe that
+built the package, at the commit npm's provenance names (ATTRIBUTION.md).
 
 `web/test/check.py` runs the command line's `audit` on the worked example (the `.docx`
 against its results, the `.docx` alone, `main.md` alone, with a referee's options, in
 American English with the copy with tracked changes asked for, held to a journal's rules
-from its form with a double-blind review, and the LaTeX project of `tests/data/latex` as a
-`.zip` and as a `.tar.gz`, which the command line is given as the folder they hold), then the
-same command as the page runs it in Node, each archive unpacked there first by
+from its form with a double-blind review, the LaTeX project of `tests/data/latex` as a
+`.zip` and as a `.tar.gz`, which the command line is given as the folder they hold, and a PDF
+of the `.docx`'s text, set by `tests/proof_pdf.py` in two columns with its lines numbered and
+an author in its Info dictionary, against its results and held to that journal's rules),
+then the same command as the page runs it in Node, each archive unpacked there first by
 `web.unpack_paper` as the page unpacks it (`parity.mjs --unpack`), and requires the same
-report and the same `--json`; in each browser, the page's copy with
+report and the same `--json`. So it does for three comparisons: the example revision with
+its letter, a reader's comments and the start of the report, whose text must be the same
+too (`parity.mjs --read`); a PDF beside the `.docx`; and two different files of one name,
+the letter a `.docx`, with the start of the report, each version in the folder the page
+writes it in. There the command line reads the PDF with the page's own
+`pdftotext` and `pdfinfo`, the build the site serves run in Node (`web/test/program.mjs`),
+put first on its PATH as shell scripts, so that the two are compared given the same program;
+on Windows, which starts no shell script, the command line uses the `pdftotext` on PATH. In
+each browser, the page's copy with
 tracked changes must track as many corrections as `--tracked` does, and the files the page
 makes of the journal's form must be the ones the command line was given. Then it opens the site in
 Chrome and in Firefox, served with no policy header as GitHub Pages serves it. The landing

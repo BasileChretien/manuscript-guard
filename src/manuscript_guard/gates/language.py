@@ -79,12 +79,28 @@ from manuscript_guard.keys import NONE, Keyed
 from manuscript_guard.keys import placed as placed_in
 from manuscript_guard.paths import SHIPPED_RECIPES
 from manuscript_guard.policy import DRAFTING
+from manuscript_guard.text.attributes import span_markup, strip_attributes
 from manuscript_guard.text.blocks import Heading, find_headings
-from manuscript_guard.text.inline import code_spans, equation_spans
-from manuscript_guard.text.masking import NUL, front_matter_end, kept_breaks, mask
+from manuscript_guard.text.inline import (
+    code_spans,
+    equation_spans,
+    escaped_at,
+    hidden_definitions,
+    holds_a_reference,
+    link_labels,
+    link_text_spans,
+)
+from manuscript_guard.text.masking import (
+    NUL,
+    front_matter_end,
+    front_matter_title,
+    kept_breaks,
+    mask,
+)
 from manuscript_guard.text.placeholders import VALUE_NAMESPACES
 from manuscript_guard.text.reference_lists import unmarked_reference_lists
 from manuscript_guard.text.section_names import (
+    names_highlights,
     names_statement,
     section_name_alone,
 )
@@ -129,11 +145,21 @@ _JOINS = re.compile(r"[-.]")
 # three paragraphs later.
 _PAREN = re.compile(r"\(([^()]{1,300})\)")
 # The form a journal uses inside a parenthesis: "(hazard ratio [HR], 0.75)". A citation is
-# not read as one, since `mask` has taken its key and left no word in the bracket, nor a
-# link to a file, whose `](target)` is masked with its bracket. A link to a URL is: `mask`
-# takes the URL first and leaves the `]`, so "reporting odds ratio [ROR](https://...)"
-# defines ROR, which is what it says.
+# not read as one, since `mask` has taken its key and left no word in the bracket. Nor is a
+# link's text, whichever shape the link takes, `[ROR](https://...)`, `[ROR][ref]`, `[ROR][]`
+# or `[ROR]` where the file defines the label: pandoc prints no brackets round it, so "A
+# link defines nothing" (Basile, 2026-11-28; docx-meta-2 of the real-paper corpus), and its
+# brackets are taken out before this is looked for (`_unlinked`). Its text is still a use.
+# Nor is a span's text, `[HR]{.mark}`, whose brackets pandoc does not print either: "Span
+# defines nothing" (Basile, 2026-11-28; 6 definitions of the real-paper corpus), and its
+# markup is taken out too (`_unspanned`).
 _SQUARE = re.compile(r"\[([^\[\]]{1,300})\]")
+#: A link's markup before its target, which pandoc does not print: no long form holds it
+#: (Basile, 2026-11-28). A reference's, `][label]`, only where the file defines the label
+#: (`holds_a_reference`): `[1][2]` with no label 2 is printed as typed (round 1 of the review).
+_LINK_MARKUP = re.compile(r"\]\(")
+#: The label a reference link gives after its text, the `[ref]` of `[ROR][ref]`, or none.
+_LABEL_AFTER = re.compile(r"\[[^\[\]\n]*\]")
 # A count written as pandoc writes a subscript: the 2 of `CO~2~`.
 _SUBSCRIPT = re.compile(r"~(\d{1,2})~")
 _BLANK_LINE = re.compile(r"\n[ \t\r]*\n")
@@ -472,6 +498,9 @@ def _shipped() -> tuple[frozenset[str], frozenset[str]]:
 class _Known:
     exact: frozenset[str]
     lowered: frozenset[str]
+    #: What the author lists as known, under `language: known_abbreviations` or in `--known`:
+    #: the answer to G14's question on a short form with a digit (`_holds_a_digit`).
+    own: frozenset[str] = frozenset()
 
     def __contains__(self, form: object) -> bool:
         if not isinstance(form, str):
@@ -500,7 +529,8 @@ def _asked(known: _Known, statistics: bool, named: frozenset[str]) -> _Known:
     be defined (`statistics`), and less those it names: what a journal asks to be defined
     is reported where it is not, whoever exempted it."""
     exact = known.exact if statistics else known.exact | _statistical()
-    return _Known(exact - named, known.lowered - {name.lower() for name in named})
+    return _Known(exact - named, known.lowered - {name.lower() for name in named},
+                  known.own - named)  # fmt: skip
 
 
 def _known(project: Project) -> _Known:
@@ -512,6 +542,7 @@ def _known(project: Project) -> _Known:
         | set(project.known_abbreviations)
         | _listed(project.paper.get("reporting_guideline")),
         lowered | {term.lower() for term in _listed(project.paper.get("terms"))},
+        frozenset(project.known_abbreviations),
     )
     return _asked(listed, *abbreviations_asked(project))
 
@@ -611,7 +642,10 @@ def _long_form(short: str, before: str, wider: str = "") -> str | None:
     A letter is not taken from inside a bracket the long form would open: where the nearest
     is, the bracket is passed over and its letters looked for before it, so the `S` of
     "Depression Scale (French version) (HADS)" is the one of "Scale". A long form that
-    closes a bracket it does not open is none (`_unmatched`).
+    closes a bracket it does not open is none (`_unmatched`), and so is one that holds a
+    link's `](`, which pandoc does not print: "Data4lifesciences](" before the next link's
+    text (Basile, 2026-11-28; docx-meta-2 of the real-paper corpus). A reference's `][label]`
+    is refused where the file defines the label (`_definitions`).
     """
     searched = before
     while True:
@@ -626,6 +660,8 @@ def _long_form(short: str, before: str, wider: str = "") -> str | None:
     found = read.strip(_EDGES).strip()
     text = wider if wider.endswith(before) else before
     if len(found) <= len(short) or _unmatched(text, len(text) - len(before) + matched[-1], short):
+        return None
+    if _LINK_MARKUP.search(found):
         return None
     # A short form does not define itself, nor through its plural: in "expressed as ORs
     # (OR, 95% CI)" the letters of OR are all in "ORs".
@@ -781,7 +817,8 @@ def _hide(text: str, spans: Iterable[tuple[int, int]]) -> str:
 def _hidden(text: str) -> str:
     """`text` with everything that is not a sentence or a heading replaced by NUL, offsets
     and line breaks kept: what `mask` takes (listings, comments, bindings, citation keys,
-    link targets), the front matter, inline code and equations, and image captions.
+    link targets), the front matter, inline code and equations, image captions, and link
+    definitions.
 
     The one reading of a file both halves of the gate start from. The abbreviations are
     read in it with the headings hidden as well and every NUL made a space, which is the
@@ -796,13 +833,114 @@ def _views(text: str) -> tuple[str, str]:
     read in the second (`gates/code_names.py`). Masked once for both."""
     masked = mask(text)
     code = code_spans(masked)
-    unread = [(0, front_matter_end(text)), *(found.span() for found in _IMAGE.finditer(text))]
-    spans = [*code, *equation_spans(masked, code), *unread, *_rrids(masked)]
+    # A link's definition prints nothing, its label and its title no more than its target
+    # (Basile, 2026-11-28, "Hide them").
+    unread = [(0, front_matter_end(text)), *(found.span() for found in _IMAGE.finditer(text)),
+              *hidden_definitions(text)]
+    spans = [*code, *equation_spans(masked, code), *unread, *_rrids(masked),
+             *_indented_code(text)]
     kept = "".join(
         "\n" if char == NUL and text[index] == "\n" else char
         for index, char in enumerate(masked)
     )
     return _hide(kept, spans), _set_aside(_only(masked, code), unread)
+
+
+#: What indents a line of an indented code block, as pandoc's Markdown reads one.
+_CODE_INDENT = re.compile(r"(?: {4}|\t)")
+#: A roman numeral as pandoc's `romanNumeral` (Text.Pandoc.Parsing) reads one, in small
+#: letters: thousands, then hundreds, tens and units each in their order, not empty, so "mix"
+#: is one and "civil", "dim", "lil", "ic" and "xm" are none (round 3 of #841).
+_PANDOC_ROMAN = r"(?=[ivxlcdm])m*(?:cm)?d?(?:cd)?c*(?:xc)?l?(?:xl)?x*(?:ix)?v?(?:iv)?i*"
+#: The same in capitals, two letters at the least, a single capital being a letter's marker.
+_PANDOC_ROMAN_CAPITALS = r"(?=[IVXLCDM]{2})" + _PANDOC_ROMAN[len("(?=[ivxlcdm])"):].upper()
+#: A list item's first line, under which an indented paragraph is the item's and no code, its
+#: marker as pandoc's fancy_lists reads one (round 2 of #841): a bullet; a number, a letter or
+#: a roman numeral of one case, with a stop or a bracket after it or brackets round it, "a.",
+#: "iv.", "MIX.", "A)", "(1)"; and a capital letter with a stop only before two spaces or a
+#: tab, so "C. elegans" and "I. The cells" open no item, and "Mix." none. A word of roman
+#: letters is a numeral's only where pandoc reads one (`_PANDOC_ROMAN`), so "dim." opens none.
+_ITEM_LINE = re.compile(
+    rf"[ \t]*(?:[-*+]|(?:\d{{1,9}}|[a-z]|{_PANDOC_ROMAN}|{_PANDOC_ROMAN_CAPITALS})[.)]|[A-Z]\)"
+    rf"|[A-Z]\.(?= {{2}}|\t)"
+    rf"|\((?:\d{{1,9}}|[a-z]|[A-Z]|{_PANDOC_ROMAN}|{_PANDOC_ROMAN.upper()})\))[ \t]+"
+)
+#: A footnote's definition, under which an indented paragraph is the note's.
+_FOOTNOTE_LINE = re.compile(r"[ ]{0,3}\[\^[^\]\s]+\]:")
+#: Where a footnote's paragraphs after its first start, as pandoc reads them: four spaces in.
+_FOOTNOTE_COLUMN = 4
+
+
+def _keeps_the_item(line: str) -> bool:
+    """Whether an indented paragraph of a list item or a footnote, opening on `line`, keeps
+    the item open for the paragraphs after it, as pandoc writes an item of three paragraphs
+    or more, `-   x` over `····y` and `····z`: always."""
+    return bool(line)
+
+
+def _column(typed: str) -> int:
+    """How far in `typed` ends, a tab taken to the next stop of four, as pandoc counts."""
+    return len(typed.expandtabs(4))
+
+
+def _content_column(line: str) -> int | None:
+    """Where an item's or a footnote's text starts on its first `line`, which a later
+    paragraph is to be indented to at the least to be its: "-   x" is 4 in, "xii. x" 5, as
+    pandoc reads them (round 2 of #841); None where the line opens neither."""
+    item = _ITEM_LINE.match(line)
+    if item is not None:
+        return _column(line[: item.end()])
+    return _FOOTNOTE_COLUMN if _FOOTNOTE_LINE.match(line) else None
+
+
+def _indent(line: str) -> int:
+    """How far in `line`'s text starts (`_column`)."""
+    return _column(line[: len(line) - len(line.lstrip(" \t"))])
+
+
+def _indented_code(text: str) -> list[tuple[int, int]]:
+    """Where each indented code block runs, as pandoc's Markdown reads one (`CodeBlock`): lines
+    indented four spaces or a tab after a blank line, to the last such line before one that is
+    neither indented nor blank. Not inside a list item, from its first line to the first
+    paragraph after a blank line that is not indented, whatever its paragraphs; nor inside a
+    footnote so read; nor a table's line, a multiline table's row whose first cell is empty
+    among them (`text.tables.table_lines`); nor a block quote's. R pasted into a Word paper's
+    appendix, "SE<-as.vector(...)", is code, and no word of it is a sentence's (Basile,
+    2026-11-27; docx-psych-2; round 1 of #841)."""
+    lines = text.split("\n")
+    offsets, at = [], 0
+    for line in lines:
+        offsets.append(at)
+        at += len(line) + 1
+    tabled = table_lines(kept_breaks(text, mask(text)))
+    spans: list[tuple[int, int]] = []
+    # Where the open item's or footnote's text starts, which its paragraphs are indented to;
+    # None where none is open.
+    index, inside = 0, None
+    while index < len(lines):
+        line = lines[index]
+        blank_above = index == 0 or not lines[index - 1].strip()
+        if not line.strip() or not blank_above:
+            index += 1
+            continue
+        if _CODE_INDENT.match(line):
+            if inside is not None and _indent(line) >= inside:
+                inside = inside if _keeps_the_item(line) else None
+            elif index not in tabled and not line.lstrip().startswith(("|", "+", ">")):
+                # Code under an item ends the item, as pandoc ends the list there.
+                inside, stop = None, index
+                while stop < len(lines) and (not lines[stop].strip()
+                                             or _CODE_INDENT.match(lines[stop])):  # fmt: skip
+                    stop += 1
+                while stop > index and not lines[stop - 1].strip():
+                    stop -= 1
+                spans.append((offsets[index], offsets[stop - 1] + len(lines[stop - 1])))
+                index = stop
+                continue
+        else:
+            inside = _content_column(line)
+        index += 1
+    return spans
 
 
 def _rrids(text: str) -> list[tuple[int, int]]:
@@ -902,6 +1040,75 @@ def _set_apart(
         if at == len(regions) or regions[at].start > end:
             out.append(replace(current, start=end))
     return out + regions[at:]
+
+
+#: The fewest words a paragraph standing before the Abstract has to repeat the title.
+_TITLE_WORDS = 4
+#: What stands around a paragraph's words as typed and is no word of them: emphasis, an
+#: escape, and the marks of the comment `init --from` sets a title page aside in.
+_NOT_WORDS = re.compile(r"<!--|-->|[*_\\]")
+
+
+def _plain_paragraph(paragraph: str) -> str:
+    """A paragraph's words as a reader sees them, in one case, for one to be compared with
+    another: "**The Title: a study.**" is "the title: a study"."""
+    return " ".join(_NOT_WORDS.sub(" ", paragraph).split()).strip(" .:").casefold()
+
+
+#: A line that gives a title as an ATX heading: `# Title`, `# Title {.unnumbered}`.
+_TITLE_LINE = re.compile(r"[ \t]*#{1,6}[ \t]+(?P<title>\S.*?)[ \t#]*\Z")
+
+
+def _titles_before(typed: str) -> set[str]:
+    """What may be the paper's title in `typed`, the text before its Abstract, as plain words:
+    each paragraph of four words or more; each line that gives one as a heading, `# Title`,
+    read without its attributes as pandoc reads it, `{.unnumbered}`; and the front matter's
+    title as YAML reads it (`front_matter_title`), a block's, `title: >-` over its text, among
+    them (rounds 1 and 2 of #841)."""
+    found = {_plain_paragraph(each) for each in _BLANK_LINE.split(typed)}
+    for line in typed.split("\n"):
+        titled = _TITLE_LINE.fullmatch(line)
+        if titled is not None:
+            found.add(_plain_paragraph(strip_attributes(titled["title"]).rstrip(" \t#")))
+    header = front_matter_title(typed)
+    if header is not None:
+        found.add(_plain_paragraph(header[1]))
+    return {each for each in found if len(each.split()) >= _TITLE_WORDS}
+
+
+def _ends_the_abstract(paragraph: str, titles: set[str], read: bool) -> bool:
+    """Whether a paragraph of the Abstract, once some of its text is `read`, is the title
+    again in bold: wholly in bold and one of `titles`. The title in bold as the Abstract's
+    first paragraph opens it, and ends nothing (round 1 of #841)."""
+    return read and bool(_BOLD.fullmatch(paragraph)) and _plain_paragraph(paragraph) in titles
+
+
+def _title_again(prose: str, text: str, regions: list[_Region]) -> list[_Region]:
+    """`regions` with each Abstract's ended where a paragraph wholly in bold in it repeats a
+    paragraph of four words or more standing before the Abstract, the paper's title, as an
+    APA manuscript opens its Introduction with the title again and no heading; the main text
+    opens there (decision D6, the author, 2026-11-27; docx-educ-B1, docx-educ-C3). The title is
+    read as typed, inside the comment `init --from` sets a title page aside in or not."""
+    out = list(regions)
+    for index, region in enumerate(regions):
+        if region.scope != ABSTRACT:
+            continue
+        end = regions[index + 1].start if index + 1 < len(regions) else len(prose)
+        before = _titles_before(text[: region.start])
+        start, read = region.start, False
+        for gap in (*_BLANK_LINE.finditer(prose, region.start, end), None):
+            stop = end if gap is None else gap.start()
+            paragraph = prose[start:stop]
+            # The blanked heading leaves an empty paragraph, which is no text of the Abstract.
+            if paragraph.strip():
+                if _ends_the_abstract(paragraph, before, read):
+                    out.insert(out.index(region) + 1,
+                               _Region(start, BODY, region.quiet, region.statement))  # fmt: skip
+                    break
+                read = True
+            if gap is not None:
+                start = gap.end()
+    return out
 
 
 def _run_in_statements(hidden: str, headings: list[Heading]) -> list[tuple[int, int]]:
@@ -1139,7 +1346,10 @@ def _region(
     if references or any(section.is_references for section in chain):
         return _Region(start, None, True, True)
     quiet = any(_QUIET.search(section.title) for section in chain)
-    statement = quiet or any(names_statement(section.title) for section in chain)
+    # A paper's highlights owe no definition, as a keywords section does: a journal prints
+    # them beside the Abstract and not in the text (decision D4, the author, 2026-11-27).
+    statement = quiet or any(names_statement(section.title) or names_highlights(section.title)
+                             for section in chain)  # fmt: skip
     if supplementary:
         return _Region(start, SUPPLEMENT, quiet, statement)
     abstract = abstract or any(section.names_abstract(abstract_title) for section in chain)
@@ -1508,7 +1718,7 @@ def _long_after(
     # The search starts a short form's length back, so it can start inside a word.
     if head > 0 and (prose[head - 1].isalnum() or prose[head - 1] == "-"):
         return None
-    long = _spelt_after(short, _before_citations(prose, bracket).split())
+    long = _spelt_after(short, _before_citations(prose, bracket).split(), one_word=True)
     if long is None:
         return None
     return head, _stem(short, long), long
@@ -1526,12 +1736,13 @@ def _before_citations(prose: str, bracket: re.Match[str]) -> str:
     return inside[:cut]
 
 
-def _spelt_after(short: str, words: list[str]) -> str | None:
+def _spelt_after(short: str, words: list[str], one_word: bool = False) -> str | None:
     """The long form `short` abbreviates where `words` stand after it and are its long form
     whole, give or take an article: "ROR (see the ratio results)" matches its letters from
     "ratio" on and defines nothing. Two words at least, and within Schwartz and Hearst's
-    bound."""
-    if not 2 <= len(words) <= _window(short):
+    bound; or, where `one_word`, in the bracket after the short form, one word that is a long
+    form of its own (`_one_word`), "HCQ (hydroxychloroquine)"."""
+    if not (one_word and _one_word(short, words)) and not 2 <= len(words) <= _window(short):
         return None
     joined = " ".join(words)
     long = _long_form(_singular(short), joined)
@@ -1543,7 +1754,31 @@ def _spelt_after(short: str, words: list[str]) -> str | None:
     return long
 
 
-def _definitions(prose: str, typed: str | None = None) -> list[tuple[int, str, str]]:
+#: How many letters longer than its short form a long form of one word is at the least.
+_ONE_WORD_LONGER = 3
+
+
+def _one_word(short: str, words: list[str]) -> bool:
+    """Whether `words`, in the bracket after `short`, are one word that may be its long form
+    alone (decision D8, the author, 2026-11-27; docx-med-A3's "HCQ (Hydroxychloroquine,)"): a
+    word of letters only, opening with the short form's first letter and at least
+    `_ONE_WORD_LONGER` letters longer than it; whether it holds the letters is the letter
+    rule's to say. After a sign two words are still the least, so "XY: Kenya" defines
+    nothing."""
+    if len(words) != 1:
+        return False
+    word = words[0].strip(_EDGES)
+    return (word.isalpha() and len(word) >= len(short) + _ONE_WORD_LONGER
+            and word[:1].casefold() == short[:1].casefold())  # fmt: skip
+
+
+def _definitions(
+    prose: str,
+    typed: str | None = None,
+    links: Iterable[tuple[int, int]] = (),
+    labels: frozenset[str] = frozenset(),
+    spanned: Iterable[tuple[int, int, int]] = (),
+) -> list[tuple[int, str, str]]:
     """Every definition in `prose`: where its short form stands, the form it defines, and
     the long form. Both orders in round brackets, "reporting odds ratio (ROR)" and "ROR
     (reporting odds ratio)", and the short form in square ones, "hazard ratio [HR]"; in
@@ -1556,7 +1791,17 @@ def _definitions(prose: str, typed: str | None = None) -> list[tuple[int, str, s
     form of a bracket that lists them, "(CAP, CAP-T)"; "X = long form" and "X: long form"
     (`_paired`); "known as X" and its kin (`_named_as`); and a LaTeX citation's optional
     argument opening with the short form, `\\citep[SDSS DR15;][]{key}`, after its long form
-    (`_cited_as`), read in `typed`."""
+    (`_cited_as`), read in `typed`.
+
+    `links` are where each link's text stands in `prose`, its brackets with it, as pandoc
+    reads a link (`text.inline.link_text_spans`): all of it is read without their markup
+    (`_unlinked`), so a link defines nothing (Basile, 2026-11-28). `labels` are the labels
+    the file defines (`text.inline.link_labels`): no long form holds a reference by one,
+    `][label]`, a reference link the link reader missed (round 1 of the review). `spanned`
+    are where each span's markup stands in `prose` (`text.attributes.span_markup`), which
+    is read without it too (`_unspanned`), so a span defines nothing either (Basile,
+    2026-11-28, "Span defines nothing")."""
+    prose = _unspanned(_unlinked(prose, links), spanned)
     found: list[tuple[int, str, str]] = []
     listed: list[tuple[int, str, str]] = []
     # Where a bracket opens that defines its short forms after their long form, "(CAP-PD)"
@@ -1565,10 +1810,12 @@ def _definitions(prose: str, typed: str | None = None) -> list[tuple[int, str, s
     for bracket in _PAREN.finditer(prose):
         if _BLANK_LINE.search(bracket.group(1)):
             continue
-        inside = _short_inside(prose, bracket)
+        inside = _short_inside(prose, bracket) or _before_a_pointer(prose, bracket)
         definition = inside or _long_inside(prose, bracket) or _short_closing(bracket)
         if definition is not None:
             found.append(definition)
+        found += [each for each in _bracket_pairs(prose, bracket)
+                  if each[0] not in {at for at, _short, _long in found}]  # fmt: skip
         items = _listed_inside(prose, bracket)
         listed += items
         if inside is not None or items:
@@ -1593,6 +1840,149 @@ def _definitions(prose: str, typed: str | None = None) -> list[tuple[int, str, s
         if each[0] not in taken:
             taken.add(each[0])
             found.append(each)
+    return [each for each in found if not holds_a_reference(each[2], labels)]
+
+
+def _unlinked(prose: str, links: Iterable[tuple[int, int]]) -> str:
+    """`prose` with each link's markup a space and its text kept, offsets kept: the brackets
+    round the text of each link of `links` (`_definitions`), the `(` its target opens, which
+    the mask leaves before an address it takes, and a reference's label in its brackets
+    after the text, `[ref]` of `[ROR][ref]`. pandoc prints none of them, so "A link defines
+    nothing" (Basile, 2026-11-28): its text is no short form in square brackets, and a long
+    form is read as printed, "[European Open Science Cloud](https://...) (EOSC)".
+
+    Not a link the link reader found that is the label of a reference whose text it missed,
+    one across a line break, `[small\\ndeep][ref]` (`_closes_a_bracket`): pandoc does not
+    print the label, and left as typed it refuses the long form that holds it
+    (`text.inline.holds_a_reference`; round 2 of the review)."""
+    chars = list(prose)
+    for start, end in links:
+        if _closes_a_bracket(prose, start - 1):
+            continue
+        chars[start] = chars[end - 1] = " "
+        label = _LABEL_AFTER.match(prose, end)
+        if prose.startswith("(", end):
+            chars[end] = " "
+        elif label is not None:
+            chars[end : label.end()] = " " * (label.end() - end)
+    return "".join(chars)
+
+
+def _unspanned(prose: str, spanned: Iterable[tuple[int, int, int]]) -> str:
+    """`prose` with each span's markup a space and its text kept, offsets kept: the brackets
+    round its text and its attribute block, each span of `spanned` its opening bracket, its
+    closing one and where its block ends (`text.attributes.span_markup`). pandoc prints none
+    of them, so a span defines nothing (Basile, 2026-11-28, "Span defines nothing"): its
+    text is no short form in square brackets, "hazard ratio [HR]{.mark}", and what stands
+    round it or inside it is read as printed, "hazard ratio ([HR]{.mark})" and "[Hazard
+    Quiet Tool (HQT)]{.mark}" as before."""
+    chars = list(prose)
+    for start, close, end in spanned:
+        chars[start] = " "
+        chars[close:end] = " " * (end - close)
+    return "".join(chars)
+
+
+#: How far back a bracket is looked for that a `]` closes: as far as a long form is read.
+_BRACKET_BACK = 400
+
+
+def _closes_a_bracket(prose: str, at: int) -> bool:
+    """Whether `prose[at]` is a `]` no backslash escapes that closes a `[` in its paragraph,
+    no backslash escaping that either and brackets between them paired: the text of a
+    reference link, after which a bracket is its label, as pandoc reads `[small\\ndeep][ref]`.
+    After `\\[a]`, `a]` or `[a\\]` the `]` closes nothing, and `[ref]` is a shortcut link."""
+    if at < 0 or prose[at] != "]" or escaped_at(prose, at):
+        return False
+    depth, low = 1, max(0, at - _BRACKET_BACK)
+    for index in range(at - 1, low - 1, -1):
+        char = prose[index]
+        if char == "\n" and _BLANK_LINE.match(prose, index):
+            return False
+        if char not in "[]" or escaped_at(prose, index):
+            continue
+        depth += 1 if char == "]" else -1
+        if depth == 0:
+            return True
+    return False
+
+
+#: What a bracket points to after its semicolon, a display: "Figure 1, Panel B", "see Table
+#: 2", "Supplementary Fig. S3", "Box 1" (docx-psych-C4).
+_POINTER_AFTER = re.compile(
+    r"\s*(?:see\s+)?(?:(?:supplementa(?:ry|l)|online)\s+)?"
+    r"(?:fig(?:ure)?s?\.?|tables?|box(?:es)?|panels?)\s*[A-Z]?\d",
+    re.IGNORECASE,
+)
+
+
+def _before_a_pointer(prose: str, bracket: re.Match[str]) -> tuple[int, str, str] | None:
+    """A definition with its short form and one word in the bracket before a semicolon, after
+    which the bracket points to a display: "a low rank position (LR hierarchy; Figure 1,
+    Panel B)" (decision D10, the author, 2026-11-27). The bracket's word is the long form's
+    head, so the long form loses its last words while the rest still spells the short form
+    (`_trimmed`), "low rank". The word holds a letter (`_a_word_before`): "(OR 3; Table 2)"
+    gives a value. None otherwise: "(LR hierarchy; the low arm)"."""
+    opening = _BEFORE_A_CITATION.match(bracket.group(1))
+    if (opening is None or not _POINTER_AFTER.match(bracket.group(1), opening.end())
+            or not _a_word_before(bracket.group(1), opening)):  # fmt: skip
+        return None
+    short = opening.group("short")
+    if not _may_be_defined(short):
+        return None
+    long = _read_back(short, _paragraph_before(prose, bracket.start()))
+    if long is None:
+        return None
+    long = _trimmed(short, long)
+    return bracket.start(1) + opening.start("short"), _stem(short, long), long
+
+
+def _a_word_before(inside: str, opening: re.Match[str]) -> bool:
+    """Whether what stands between a bracket's short form and its semicolon, `opening` of
+    `inside`, holds a letter: "LR hierarchy" does, "OR 3" and "SD 12" give a value (round 1
+    of #838)."""
+    return re.search(r"[^\W\d_]", inside[opening.end("short") : opening.end()]) is not None
+
+
+def _trimmed(short: str, long: str) -> str:
+    """`long` less its last words while the words before them still spell `short` whole (the
+    letter rule, `_long_form`), two words kept at the least: "low rank position" for LR is
+    "low rank", and so is "low rank role", though "role" holds an R (round 1 of #838)."""
+    words = long.split()
+    while len(words) > 2 and _long_form(short, " ".join(words[:-1])) == " ".join(words[:-1]):
+        words = words[:-1]
+    return " ".join(words)
+
+
+#: An item of a bracket of pairs: its long form, a comma or none, and its short form in
+#: capitals, "strongly agree, SA", "agree A" (docx-educ-A3).
+_PAIR_ITEM = re.compile(rf"(?P<long>[^;]*?[^\W\d_][^;]*?),?\s+(?P<short>{_PARTS})\s*")
+#: The fewest items a bracket of pairs has: two are a definition and an aside as often.
+_FEWEST_PAIRS = 3
+
+
+def _bracket_pairs(prose: str, bracket: re.Match[str]) -> list[tuple[int, str, str]]:
+    """Each definition of a bracket of pairs a semicolon divides, each item a long form then
+    its short form in capitals: each item is read as "long form (SHORT)" would be, its long
+    form the item's words before the short form (Basile, 2026-11-27; docx-educ-A3, of which
+    only the last item was read). So "(strongly agree, SA; neutral answer, NA; strongly
+    disagree, SDA)" defines all three, and "(strongly agree, SA; agree A; neutral, N;
+    disagree, D)" defines SA alone, a single capital being no short form. Three items at
+    least, each of that shape, or none is read: "(OR, 1.2; HR, 0.8; RR, 1.1)" gives
+    statistics."""
+    parts = bracket.group(1).split(";")
+    if len(parts) < _FEWEST_PAIRS:
+        return []
+    found, at = [], bracket.start(1)
+    for part in parts:
+        item = _PAIR_ITEM.fullmatch(part)
+        if item is None or not item.group("short").isupper():
+            return []
+        short = item.group("short")
+        long = _read_back(short, item.group("long")) if _may_be_defined(short) else None
+        if long is not None:
+            found.append((at + item.start("short"), _stem(short, long), long))
+        at += len(part) + 1
     return found
 
 
@@ -1659,9 +2049,45 @@ def _paired(
                 start += len(short) + 1
         for start, short, spelt in readings:
             long = _spelt_after(short, spelt) if _may_be_defined(short) else None
+            if long is None and len(shorts) == 1 and _may_be_defined(short):
+                long = _paired_past_commas(prose, lines, pair, short, after_long)
             if long is not None:
                 found.append((pair.start("shorts") + start, _stem(short, long), long))
     return found
+
+
+#: A colon pair's long form read past its commas: to a semicolon, a stop, a sign, a bracket,
+#: a table cell's bar or its line's end.
+_PAIR_PAST_COMMAS = re.compile(r"[^;.=:|()\[\]\r\n\x00]{1,300}")
+
+
+def _paired_past_commas(
+    prose: str, lines: str, pair: re.Match[str], short: str, after_long: frozenset[int]
+) -> str | None:
+    """The long form of a pair whose long form holds a comma, "DASS: Depression, Anxiety and
+    Stress Scale;" (docx-sport-A3): where the long form cut at the first comma spells nothing,
+    the words to the next semicolon, stop or line's end are read as it, by the same rules: its
+    words whole, ended on its line, and no bracket's long form; and never into the next pair's
+    short form (`_before_the_next_pair`). None otherwise, so "AIM: to test, in mice, the dose"
+    and "CM: Cameroon, AZ: Azerbaijan" (pdf-med-A1) define nothing."""
+    wider = _PAIR_PAST_COMMAS.match(prose, pair.start("long"))
+    if wider is None or _bracket_wins(prose, wider.end(), after_long):
+        return None
+    ends = lines.find("\n", wider.end())
+    if (_RUNS_ON.match(prose, wider.end()) and not _NEW_BLOCK.match(lines, ends + 1)
+            and not lines[:ends].rstrip().endswith("\\\\")):  # fmt: skip
+        return None
+    long = _before_the_next_pair(prose, wider)
+    return _spelt_after(short, long.split()) if "," in long else None
+
+
+def _before_the_next_pair(prose: str, wider: re.Match[str]) -> str:
+    """The words of `wider` before the next pair of a list a comma divides, where a sign ends
+    them: "Cameroon, AZ" before ": Azerbaijan" is "Cameroon", and "follow-up, IBQ" before "=
+    infant ..." is "follow-up" (pdf-med-A1, pdf-nutr-C1)."""
+    if prose[wider.end() : wider.end() + 1] in ("=", ":"):
+        return wider.group(0)[: wider.group(0).rfind(",")]
+    return wider.group(0)
 
 
 def _bracket_wins(prose: str, end: int, after_long: frozenset[int]) -> bool:
@@ -1962,7 +2388,8 @@ def _file(
                        lists=unmarked_reference_lists(text), statements=statements,
                        keywords=keywords)  # fmt: skip
     undue = _united([*_run_in_named(hidden, headings), *keywords.items(),
-                     *_keywords_lines(hidden), *_lines_at(text, running)])  # fmt: skip
+                     *_keywords_lines(hidden), *_lines_at(text, running),
+                     *_bold_headings(prose)])  # fmt: skip
     titled = [(heading.start, _heading_span(text, heading)[1], heading.level, heading.title)
               for heading in headings]  # fmt: skip
     # A glossary under a heading that names it, and one a paragraph of its own opens, as a
@@ -1978,6 +2405,8 @@ def _file(
     if displays is not None:
         given = _lines_spanned(text, displays)
         displayed = lambda paired: given  # noqa: E731 - the same shape as above
+    regions = _title_again(prose, text, regions)
+    links = tuple(link_text_spans(text, in_spans=True))
     return _assembled(
         order, path, text, hidden, prose, regions,
         captions=captions,
@@ -1988,7 +2417,38 @@ def _file(
         initials=_initials(prose, _contributions(hidden, titled, statements)),
         title_page=title_page, front=_front(hidden, headings, abstract_title), undue=undue,
         titles=_titles(hidden, spans, named), headings=tuple(sorted(spans)), from_pdf=from_pdf,
+        links=links, labels=link_labels(text), spanned=_spanned(text, hidden, links),
     )  # fmt: skip
+
+
+def _spanned(
+    text: str, hidden: str, links: Iterable[tuple[int, int]]
+) -> tuple[tuple[int, int, int], ...]:
+    """Where each span's markup stands in `text`, as `text.attributes.span_markup` finds
+    it, a span round a link's text among them (`links`): only a span whose brackets the
+    mask leaves in `hidden`, not one in code or a comment."""
+    return tuple(each for each in span_markup(text, links)
+                 if hidden[each[0]] == "[" and hidden[each[1]] == "]")  # fmt: skip
+
+
+#: The longest paragraph in bold read as a heading typed in Word, in characters.
+_BOLD_HEADING_MOST = 150
+
+
+def _bold_headings(prose: str) -> list[tuple[int, int]]:
+    """Where each paragraph wholly in bold of `_BOLD_HEADING_MOST` characters or fewer runs,
+    "**CAP-S**", "**Types of podcasts**": a heading typed in Word, which pandoc makes a
+    heading only of a paragraph in a heading's style (decision D5, the author, 2026-11-27;
+    docx-educ-B1). A use there owes no definition and is still a use (`_undue`)."""
+    spans, start = [], 0
+    for gap in (*_BLANK_LINE.finditer(prose), None):
+        end = len(prose) if gap is None else gap.start()
+        paragraph = prose[start:end].strip()
+        if paragraph and len(paragraph) <= _BOLD_HEADING_MOST and _BOLD.fullmatch(paragraph):
+            spans.append((start, end))
+        if gap is not None:
+            start = gap.end()
+    return spans
 
 
 def _noted(text: str, paired: list[int]) -> Callable[[int, int], bool]:
@@ -2032,10 +2492,23 @@ def _under_a_section(headings: Sequence[Heading], chain: Iterable[Section] = ())
     return frozenset(found)
 
 
-def _in_titles(titles: Iterable[tuple[int, str]]) -> list[tuple[int, str, str]]:
-    """The definitions in each heading of `titles` (`_titles`), at their places in the file."""
+def _in_titles(
+    titles: Iterable[tuple[int, str]],
+    links: Iterable[tuple[int, int]] = (),
+    labels: frozenset[str] = frozenset(),
+    spanned: Iterable[tuple[int, int, int]] = (),
+) -> list[tuple[int, str, str]]:
+    """The definitions in each heading of `titles` (`_titles`), at their places in the file,
+    each read without the markup of the `links` in it, where in the file each link's text
+    stands, nor of the spans of `spanned`, where each span's markup stands, and with the
+    `labels` the file defines (`_definitions`)."""
+    links, spanned = list(links), list(spanned)
     return [(start + at, short, long) for start, title in titles
-            for at, short, long in _definitions(title)]  # fmt: skip
+            for at, short, long in _definitions(title, links=[
+                (low - start, high - start) for low, high in links
+                if start <= low and high <= start + len(title)], labels=labels, spanned=[
+                (low - start, close - start, high - start) for low, close, high in spanned
+                if start <= low and high <= start + len(title)])]  # fmt: skip
 
 
 def _markdown_tables(text: str) -> tuple[tuple[int, int], ...]:
@@ -2141,13 +2614,21 @@ def _assembled(
     regions: list[_Region],
     *,
     titles: tuple[tuple[int, str], ...] = (),
+    links: tuple[tuple[int, int], ...] = (),
+    labels: frozenset[str] = frozenset(),
+    spanned: tuple[tuple[int, int, int], ...] = (),
     **more,
 ) -> _File:
     """A file read: its regions, its definitions, and the texts each reading reads in. A
     glossary's entries are definitions, after those of its sentences, and one of them stands
     where a sentence's would. `titles` are the headings' texts (`_titles`): a definition in
     a heading counts as one in the text does (decision 29, the author, 2026-11-16), "Force
-    and electromyography (EMG)", though no use in a heading is read."""
+    and electromyography (EMG)", though no use in a heading is read. `links` are where each
+    link's text stands, which defines nothing, and `labels` the labels the file defines
+    (`_definitions`); a note's pairs are read without the links' markup too, so that a pair
+    round a link's text, "[ROR](https://...): reporting odds ratio", makes the note one as
+    it defines (round 1 of the review). `spanned` are where each span's markup stands, read
+    as a link's is (Basile, 2026-11-28, "Span defines nothing")."""
     ends = [*(region.start for region in regions[1:]), len(text)]
     spans = list(zip(regions, ends, strict=True))
     references = [(region.start, end) for region, end in spans if region.scope is None]
@@ -2159,9 +2640,9 @@ def _assembled(
               for span in glossaries for entry in glossary.entries(prose, raw, span)
               if _may_be_defined(entry.short)]  # fmt: skip
     entries = {at for at, _short, _long in listed}
-    headed = _in_titles(titles)
-    sentences = [*_definitions(prose, raw), *headed]
-    paired = _paired(prose, raw)
+    headed = _in_titles(titles, links=links, labels=labels, spanned=spanned)
+    sentences = [*_definitions(prose, raw, links, labels, spanned), *headed]
+    paired = _paired(_unspanned(_unlinked(prose, links), spanned), raw)
     # A designation and a name underscores join define nothing, whatever stands beside them.
     apart = _no_short_forms(raw)
     definitions = [each for each in (*(each for each in sentences if each[0] not in entries),
@@ -2539,7 +3020,8 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                 continue
             at = bisect_right(starts, word.start()) - 1
             shouted = at >= 0 and word.start() < capitals[at][1]
-            undue = _undue(file, word.start(), region, front)
+            undue = _undue(file, word.start(), region, front) or _authors_a_citation(
+                file.prose, word.end())
             for within, short, is_defined in _forms(token, defined, known):
                 offset = word.start() + within
                 if (file.order, offset) in defining or _apart(file, word.start(), offset):
@@ -2559,6 +3041,114 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                     _Use(file.order, offset, region.quiet, file.display_of(offset), undue)
                 )
     return scopes
+
+
+#: A citation's year after its author, a comma between them or none: "NIH 2016a", "APA, 2020".
+_YEAR_AFTER = re.compile(r"[ \t]*,?[ \t]*(?P<year>(?:1[89]|20)\d\d[a-z]?)(?![\w])")
+#: How far a citation's bracket is looked for on either side of its author, in characters.
+_CITATION_REACH = 300
+
+
+def _authors_a_citation(prose: str, end: int) -> bool:
+    """Whether the word ending at `end` is the author of a citation typed as text, its year
+    after it: "(EOSC-HLEG, 2016)", which the typed-citation reading reads (`typed_citation`),
+    and "(Kaye et al. 2009, NIH 2016a, NIH 2016b)", author-year citations a comma divides,
+    which it does not: a bracket on one line whose author's part ends at its year
+    (`_ends_its_part`) and whose every other part is an author and a year (`_citation_parts`,
+    `_cited_part`) (Basile, 2026-11-27; docx-pharm-epi-A1; rounds 1 and 2 of #838).
+    Such a use owes no definition, as a keywords line's does, and is a use (`_undue`)."""
+    from manuscript_guard.gates.typed_citations import typed_citation
+
+    year = _YEAR_AFTER.match(prose, end)
+    if year is None:
+        return False
+    if typed_citation(prose, year.start("year"), year.end("year")) is not None:
+        return True
+    opened = prose.rfind("(", max(0, end - _CITATION_REACH), end)
+    closed = prose.find(")", end, end + _CITATION_REACH)
+    if opened < 0 or closed < 0 or ")" in prose[opened:end] or "\n" in prose[opened:closed]:
+        return False
+    if not _ends_its_part(prose, year.end("year")):
+        return False
+    # A list of citations: every other part of the bracket an author and a year, so "(IQR
+    # 1850, 2010)" and "(ICD-10 2019, DSM-5 2013)" are none (round 1 of #838).
+    parts = _citation_parts(prose[opened + 1 : closed])
+    own = year.start("year") - opened - 1
+    return len(parts) >= 2 and all(_cited_part(part) for start, part in parts
+                                   if not start <= own <= start + len(part))  # fmt: skip
+
+
+#: A part of a bracket that is the year of the author's part before it, a comma between:
+#: "Kaye et al., 2009" (round 2 of #838).
+_YEAR_PART = re.compile(r"\s*(?:1[89]|20)\d\d[a-z]?\s*")
+#: A part that is a further letter of the year before it: "Kaye 2009a,b" (round 2 of #838).
+_LETTER_PART = re.compile(r"\s*[a-z]\s*")
+#: A year with its letter at the end of a part: "2009a".
+_LETTERED_YEAR_END = re.compile(r"(?:1[89]|20)\d\d[a-z]\s*$")
+
+
+def _citation_parts(inside: str) -> list[tuple[int, str]]:
+    """The parts of a bracket a comma or a semicolon divides, each with where it starts in
+    `inside`, a citation's own pieces kept together: a part ending in "et al." with the year
+    after it, "Kaye et al., 2009", and a letter after a year with its letter, "Kaye 2009a,b"
+    (round 2 of #838). A year alone after a citation's year, "(NIH 2016, 2017; Kaye 2009)",
+    stays a part of its own: it cannot be told from "(IQR 1850, 2010)"."""
+    parts: list[tuple[int, str]] = []
+    start = 0
+    for piece in re.split(r"([,;])", inside):
+        if piece in (",", ";"):
+            start += 1
+            continue
+        if parts and _continues(parts[-1][1], piece):
+            parts[-1] = (parts[-1][0], f"{parts[-1][1]},{piece}")
+        else:
+            parts.append((start, piece))
+        start += len(piece)
+    return parts
+
+
+def _continues(before: str, piece: str) -> bool:
+    """Whether `piece` goes on the citation of the part `before` it (`_citation_parts`)."""
+    if _YEAR_PART.fullmatch(piece):
+        return before.rstrip().endswith("et al.")
+    return bool(_LETTER_PART.fullmatch(piece)) and _LETTERED_YEAR_END.search(before) is not None
+
+
+#: A part of a list of citations typed as text: an author, its words of letters, "et al." and
+#: "&" among them, then a year: "Kaye et al. 2009", "NIH 2016a".
+_CITED_PART = re.compile(
+    r"\s*[^\W\d_](?:[^\W\d_]|['’.&-])*(?:\s+(?:[^\W\d_](?:[^\W\d_]|['’.&-])*|&))*,?\s+"
+    r"(?:1[89]|20)\d\d[a-z]?(?:\s*,\s*[a-z])*\s*"
+)
+
+
+#: A span's brackets and attributes around a part, "[Holdren 2012]{.mark}" as pandoc writes
+#: a citation Word highlighted, and emphasis: what is left is read (docx-pharm-epi-A1).
+_PART_MARKUP = re.compile(r"\]\{[^{}\n]*\}|[\[\]*]")
+
+
+def _cited_part(part: str) -> bool:
+    """Whether a part of a bracket is an author-year citation typed as text (`_CITED_PART`),
+    once a span's or emphasis's markup around it is set aside (`_PART_MARKUP`)."""
+    return _CITED_PART.fullmatch(_PART_MARKUP.sub("", part)) is not None
+
+
+def _ends_its_part(prose: str, at: int) -> bool:
+    """Whether the year ending at `at` ends its part of the bracket: a comma, a semicolon or
+    the close follows it, once the markup closing the part is passed (`_past_markup`)."""
+    at = _past_markup(prose, at)
+    return prose[at : at + 1] in (",", ";", ")")
+
+
+#: The markup `_PART_MARKUP` sets aside, any run of it, and the spaces G14's text leaves where
+#: a span's attributes were.
+_MARKUP_RUN = re.compile(rf"(?:{_PART_MARKUP.pattern}|[ \t])*")
+
+
+def _past_markup(prose: str, at: int) -> int:
+    """Where the markup that closes a citation's part after its year ends: "[NIH 2016a]{.mark}"
+    and "*NIH 2016a*" are the author's own part, highlighted or in italics (round 2 of #838)."""
+    return _MARKUP_RUN.match(prose, at).end()
 
 
 def _apart(file: _File, word: int, offset: int) -> bool:
@@ -2753,6 +3343,22 @@ def _given_again(
 _DISPLAYS_DEFINE_FOR_THE_TEXT = True
 
 
+def _may_stand_undefined(short: str, known: _Known) -> bool:
+    """Whether `short` is a form of the statistical list that the journal does not ask
+    defined (`_asked`), which owes no definition wherever the paper defines it."""
+    return short in _statistical() and short in known
+
+
+def _quiet_later(short: str, known: _Known, covering: list[_Definition]) -> bool:
+    """Whether a use of `short` before `covering`, the definitions a use outside a display is
+    held to, is no use before its definition: where `short` may stand undefined
+    (`_may_stand_undefined`) and only a table's or a figure's own text defines it, as SD in
+    docx-psych-C4's table note; the running text's definition, RMSE in tex-cs-lg-1's, is owed
+    at first use (Basile, 2026-11-27, "Narrow it to displays")."""
+    return _may_stand_undefined(short, known) and all(
+        mark.display is not None for mark in covering)
+
+
 def _covering(definitions: Iterable[_Definition]) -> list[_Definition]:
     """The definitions of one form, in order, that a use outside a display defining it is
     held to: the text's, and where the text gives none, the displays'
@@ -2931,7 +3537,13 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
             # 2026-11-21, "Table stands alone"). The others are held to the text's.
             owed = [use for use in _loose(uses, definitions) if not use.undue]
             covering = _covering(definitions)
-            before = bool(covering) and bool(owed) and owed[0].key < covering[0].key
+            # A form the statistical list lets stand undefined, where the journal does not
+            # ask it defined, is not used before a later definition that only a table's or a
+            # figure's own text gives (decision D2, the author, 2026-11-27, "Narrow it to
+            # displays": the statistical list only, and the running text's later definition
+            # is owed at first use, as the shipped list's and G2's names are).
+            before = (bool(covering) and bool(owed) and owed[0].key < covering[0].key
+                      and not _quiet_later(short, known, covering))  # fmt: skip
 
             if before and all(listed(mark) for mark in covering):
                 # Defined only in the list of abbreviations, after this use: the text owes
@@ -2999,17 +3611,23 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         )
                     )
             elif not uses and not first.quiet and not _leaned_on(scopes, scope.name, short):
+                asked = _holds_a_digit(short)
+                # The author's answer that it is a name, which ends the question (`_A_SYMBOL`).
+                if asked and short in known.own:
+                    continue
                 findings.append(
                     finding(
                         "abbreviation-unused",
                         first,
                         short,
                         f"{short} is defined and not used again in the {scope.name} as G14 "
-                        "reads it",
+                        "reads it" + (_A_SYMBOL if asked else ""),
+                        _A_SYMBOL_ANSWERED if asked else
                         f"write '{first.long}' out and drop the short form, unless a table "
                         "or a figure uses it: those are not read here"
                         + ("; the title page uses it, and is not read for abbreviations"
                            if short in title_paged.get(scope.name, ()) else ""),
+                        asked=asked,
                     )  # fmt: skip
                 )
 
@@ -3053,6 +3671,15 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
     )
 
 
+#: What is asked of a short form with a digit in it, defined and not used again
+#: (`_holds_a_digit`).
+_A_SYMBOL = (". Is it a name given once, as a gene's symbol is, to list among the abbreviations "
+             "your readers know, or a short form to drop?")  # fmt: skip
+#: How it is answered: a list the project keeps, `--known` in an audit, or the text changed.
+_A_SYMBOL_ANSWERED = (
+    "a name stays: list it in quotes under `language: known_abbreviations:` in paper.yaml, or "
+    "give it to an audit's --known, to be asked no more; an abbreviation is written out where "
+    "it is defined and its short form dropped, unless a table or a figure uses it")
 #: The code of G14's question on the short forms used and never defined.
 UNDEFINED = "abbreviation-undefined"
 #: What the question says of a form used and not defined in a part read apart from the main
@@ -3185,14 +3812,15 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     with a capital where it opens a sentence (the author, 2026-11-11). Only where the
     bracket holds the one form and nothing more; not an entry of a list of abbreviations,
     which the list is to drop; not a definition among the acknowledgements, where a funder
-    is named in full with its acronym; and not the main text's where the supplementary
-    material uses the form, which the main text's definition serves (round 1 of #645)."""
+    is named in full with its acronym; not the main text's where the supplementary
+    material uses the form, which the main text's definition serves (round 1 of #645); and
+    not a form with a digit in it, which is asked about (`_holds_a_digit`)."""
     edits = []
     scopes = _collect(files, known)
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if scope.used.get(short) or definitions[0].quiet:
+            if scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short):
                 continue
             if _leaned_on(scopes, name, short):
                 continue
@@ -3221,8 +3849,12 @@ def _after_an_article(text: str, at: int) -> bool:
 def _runs_on(text: str, end: int) -> bool:
     """Does a square bracket closing just before `end` run on into a link's address, a
     reference or a span's attributes, "[ROR](https://...)", "[HR]{.smallcaps}" (round 1 of
-    #645)? A round bracket is no link's: "(ROR)[@smith2020]" is a definition and a citation
-    (round 2 of #645)."""
+    #645)? A link's text and a span's define nothing since Basile's decisions of 2026-11-28,
+    "A link defines nothing" and "Span defines nothing", so no edit meets either; this keeps
+    a bracket pandoc prints whose edit would run the long form into what follows it, braces
+    that are no attributes, "[HR]{see below}", or a label nothing defines, "[HR][none]". A
+    round bracket is no link's: "(ROR)[@smith2020]" is a definition and a citation (round 2
+    of #645)."""
     return text[end - 1 : end] == "]" and text[end : end + 1] in ("(", "[", "{")
 
 
@@ -3230,6 +3862,15 @@ def _takes_a_capital(long: str) -> bool:
     """Does the long form take the capital of a sentence it opens: not where its first word
     keeps a case of its own, "mRNA vaccine" (round 2 of #645)."""
     return long.split()[0].islower()
+
+
+def _holds_a_digit(short: str) -> bool:
+    """Whether `short` is one a paper may give once for what it names, the symbol of a gene
+    or a protein beside its name, "cannabinoid receptor 1 (CNR1)", and never use: one with a
+    digit in it, defined and not used again, is asked about and not warned of (Basile,
+    2026-11-29, "Report as a question"; of those judged in the corpus, 15 were no fault and
+    6 were, 2D, HIV-1 and RQ1 among them, and nothing in the form tells them apart)."""
+    return any(character.isdigit() for character in short)
 
 
 def _kept(file: _File, mark: _Definition) -> bool:

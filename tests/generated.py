@@ -200,6 +200,99 @@ _NUM_WORDS = {
 }
 
 
+#: The ways a paper written outside manuscript-guard sets a legend, by the kind each is for:
+#: G2's caption, set off by a stop, a colon or bold; BMC's and Springer's, by a space and a
+#: capital; and a figure's, as a picture pandoc writes from Word, and as "Fig.".
+LEGEND_FORMS = {
+    "table": ("**{word} {n}.** {title}", "{word} {n}. {title}", "{word} {n}: {title}",
+              "{word} {n} {Title}"),
+    "figure": ("**{word} {n}.** {title}", "{word} {n}. {title}", "{word} {n}: {title}",
+               "{word} {n} {Title}", "![{word} {n}. {title}](media/image{n}.png)",
+               "Fig. {n}. {title}"),
+}  # fmt: skip
+
+
+@st.composite
+def legend_displays(draw: st.DrawFn, unread: bool = False) -> tuple[str, set[tuple[str, int]]]:
+    """A paper written outside manuscript-guard, as `audit` reads its text, whose tables and
+    figures are told by their legends alone (`auditing.displays`). Each kind has every form of
+    legend it may take, in a drawn order, each a paragraph of its own somewhere in the text,
+    and each kind's displays are cited in a sentence each, one in every example out of order:
+    two of its first citations swapped. The last of each kind is cited nowhere, and a pointer
+    past the last legend is planted, so that every example holds one of each finding of each
+    kind. Citations again, after the first, come anywhere, three of each kind opening their
+    paragraphs as a legend does.
+
+    With `unread`, the file also holds one table and one picture more than its legends
+    number, after its text, as where a legend stands in a layout table or inside a picture
+    (the fix-only round on f0bd603 of #837): a pointer past the legends cannot be told from a
+    pointer to one of them, so it is no finding.
+
+    Returns the text and the findings it must give, by code and line."""
+
+    def words() -> str:
+        return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+
+    paragraphs: list[tuple[str, str]] = []  # what each paragraph is, and its text
+    planted: set[tuple[str, int]] = set()
+    counts: dict[str, int] = {}
+    expected: list[tuple[str, str, int]] = []  # code, the paragraph's id it is in
+    for kind, word in (("table", "Table"), ("figure", "Figure")):
+        forms = list(draw(st.permutations(LEGEND_FORMS[kind])))
+        count = len(forms) + draw(st.integers(0, 1))
+        counts[kind] = count
+        forms += [draw(st.sampled_from(LEGEND_FORMS[kind])) for _ in range(count - len(forms))]
+        # The first citations, of every display but the last: in order, but for two swapped.
+        cited = list(range(1, count))
+        first, second = sorted(draw(st.lists(st.integers(0, count - 2), min_size=2,
+                                              max_size=2, unique=True)))  # fmt: skip
+        cited[first], cited[second] = cited[second], cited[first]
+        for number in cited:
+            pointer = word if kind == "table" else draw(st.sampled_from(("Figure", "Fig.")))
+            paragraphs.append((f"cite {kind} {number}",
+                               f"{words().capitalize()} {pointer} {number} {words()}."))
+        expected.append(("cited-out-of-order", f"cite {kind} {cited[first]}"))
+        expected.append(("display-not-cited", f"legend {kind} {count}"))
+        paragraphs.append((f"past {kind}", f"{words().capitalize()} {word} {count + 1} "
+                                           f"{words()}."))
+        expected.append(("pointer-to-nothing", f"past {kind}"))
+        again = draw(st.lists(st.integers(1, count - 1), max_size=3))
+        paragraphs += [(f"again {kind} {at}", f"{words().capitalize()} {word} {number} "
+                                              f"{words()}.")
+                       for at, number in enumerate(again)]  # fmt: skip
+        # A citation that opens its paragraph, in each form one takes, is no legend: a
+        # sentence, a Word cross-reference's link and a range (round 1 of #837), a range
+        # from a panel and one of two links (round 2).
+        cites, low = draw(st.integers(1, count - 1)), draw(st.integers(1, count - 2))
+        dash = draw(st.sampled_from(("\N{EN DASH}", "-")))
+        paragraphs += [
+            (f"opens {kind}", f"{word} {cites} shows {words()}."),
+            (f"link {kind}", f"[{word} {cites}](#_Ref{cites}) shows {words()}."),
+            (f"range {kind}", f"{word}s {low}{dash}{low + 1} show {words()}."),
+            (f"panels {kind}", f"{word}s {low}A{dash}C show {words()}."),
+            (f"links {kind}", f"[{word} {low}](#_Ref{low}){dash}[{word} {low + 1}]"
+                              f"(#_Ref{low + 1}) show {words()}."),
+        ]
+        for number, form in enumerate(forms, 1):
+            title = words()
+            legend = form.format(word=word, n=number, title=title, Title=title.capitalize())
+            # A legend comes anywhere after the first citation of its kind's first display.
+            paragraphs.insert(draw(st.integers(1, len(paragraphs))),
+                              (f"legend {kind} {number}", legend))
+    # The first citations keep their order: a legend or a citation again may come between
+    # them, never one of them before another.
+    order = [name for name, _text in paragraphs]
+    for code, name in expected:
+        if not (unread and code == "pointer-to-nothing"):
+            planted.add((code, 2 * order.index(name) + 1))
+    text = "\n\n".join(text for _name, text in paragraphs) + "\n"
+    if unread:
+        held = (["| a |\n|---|\n| 1 |"] * (counts["table"] + 1)
+                + ["![](media/unread.png)"] * (counts["figure"] + 1))
+        text += "\n" + "\n\n".join(draw(st.permutations(held))) + "\n"
+    return text, planted
+
+
 @st.composite
 def numbered_displays(
     draw: st.DrawFn,
@@ -740,6 +833,24 @@ DEFINING = (
     ("a gait balance scale, called GBS, in all", "called GBS", "GBS"),
     ("the Deep Field Survey (hereafter DFS)", "hereafter DFS", "DFS"),
     ("# Methods\n\n## Grip strength and electromyography (EMG)", "(EMG", "EMG"),
+    # The Word papers of the real-paper corpus (Basile, 2026-11-27): a bracket of pairs a
+    # semicolon divides, each long form then its short form, a comma between or none; a
+    # colon pair whose long form holds a comma; a short form and its word before a
+    # semicolon after which the bracket points to a display, of each kind; and one word in
+    # the bracket after the short form (decision D8), with a comma Word left after it.
+    ("answers were coded (strongly agree, SA; neutral answer, NA; strongly disagree, SDA)",
+     "SA;", "SA"),
+    ("answers were coded (fully agree FA; partly agree PA; fully disagree FD)", "PA;", "PA"),
+    ("DASS: Depression, Anxiety and Stress Scale; HSQ: Health Status Questionnaire", "DASS:",
+     "DASS"),
+    ("each held a low rank position (LR hierarchy; Figure 1, Panel B)", "(LR", "LR"),
+    # A pointer in small letters, which before decision D10 defined nothing.
+    ("the Small Sample Survey (SSS DR3; see table 3)", "(SSS", "SSS"),
+    ("each held a top rank place (TR group; see Table 2)", "(TR", "TR"),
+    ("each held a mid tier role (MT band; Supplementary Fig. 3)", "(MT", "MT"),
+    ("each held a new rank spot (NR band; Box 1)", "(NR", "NR"),
+    ("the HCQ (hydroxychloroquine) dose", "HCQ (", "HCQ"),
+    ("the MTX (Methotrexate,) dose", "MTX (", "MTX"),
 )  # fmt: skip
 
 #: A dash definition at the very end of the text, which every example of `bracketed` ends
@@ -864,12 +975,34 @@ NOT_DEFINING = (
     ("*Note.* MDI = Major Depression\nInventory.", "MDI =", "MDI"),
     ("RESULT: Rates Eased Slowly Until Late Testing.", "RESULT:", "RESULT"),
     ("**RESULTS:** Rates Eased Slowly Until Late Testing Soon.", "RESULTS:", "RESULTS"),
-    ("the Small Sample Survey (SSS DR3; see table 3)", "(SSS", "SSS"),
+    ("the Small Sample Survey (SSS DR3; see above)", "(SSS", "SSS"),
     ("the odds ratio OR = 1.52 in all", "OR =", "OR"),
     ("XA/YNA = effect allele", "/YNA", "YNA"),
     ("the main survey, known as XQZ", "as XQZ", "XQZ"),
     ("a scale called WTB in all", "called WTB", "WTB"),
     ("## Grip strength (EGX)", "(EGX", "EGX"),
+    # The same shapes not met (Basile, 2026-11-27): a bracket of statistics a semicolon
+    # divides, and one with an item that is no pair; a colon before a sentence with commas
+    # in it; a short form and its word before a semicolon that points to no display; and one
+    # word that does not open with the short form's first letter, is not three letters
+    # longer than it, or does not hold its letters.
+    ("the estimates were close (XOR, 1.2; XHR, 0.8; XRR, 1.1)", "XRR,", "XRR"),
+    ("answers were coded (strongly agree, SB; mostly so; strongly disagree, SDB)", "SB;",
+     "SB"),
+    ("AIM: to test, in mice, the dose", "AIM:", "AIM"),
+    ("countries: XC: Cameroon, XZ: Azerbaijan, XF: Afghanistan", "XC:", "XC"),
+    ("FPX = forced preference looking, FUX = follow-up, IBX = infant behavior", "FUX =",
+     "FUX"),
+    ("each held a rank (QR arm; the low one)", "(QR", "QR"),
+    ("each held a low rank tier (LRT band; 12)", "(LRT", "LRT"),
+    ("the XY (Kenya) site", "XY (", "XY"),
+    ("the HRS (hours) total", "HRS (", "HRS"),
+    ("the QRD (quarterly) total", "QRD (", "QRD"),
+    # Round 1 of #838: a bracket of two pairs, which reads its last pair alone; and a number
+    # before a pointer, which is no word.
+    ("answers were coded (fully agree, FG; fully disagree, FDG)", "FG;", "FG"),
+    ("the odds rose (OR 3; Table 2)", "(OR", "OR"),
+    ("the spread of the data (SD 12; Table 1)", "(SD", "SD"),
 )  # fmt: skip
 
 #: What has capitals together and is no abbreviation: a time of day, `11:00AM` read as
@@ -972,6 +1105,326 @@ def bracketed(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, bool]]]:
     for start, (written, needle, short, defines) in zip(starts, planted, strict=True):
         found.append((start + written.rindex(needle) + needle.index(short), short, defines))
     return text, found
+
+
+#: Links after a long form and around a definition (Basile, 2026-11-28, "A link defines
+#: nothing"; docx-meta-2 of the real-paper corpus), each with what finds its short form, the
+#: short form, and the long form it is defined with, or None. A link's text after words that
+#: hold its letters, of each shape pandoc reads as a link: to an address `{t}`, a reference by
+#: the label `{l}`, a collapsed one, a shortcut whose label the file defines, one whose label
+#: is a heading's title, to a file, and an image; one after another link, and one after the
+#: words a list of links follows, as docx-meta-2 had them. A definition beside a link, read
+#: as pandoc prints it: a round bracket after a link and after a reference by the label
+#: `{m}`, a long form a link's text is a word of, a square bracket after such a long form,
+#: and one after a link and a comma. A link to an address whose text runs across a line
+#: break, which the link reader does not find (DESIGN.md, Known gaps): the `](` the mask
+#: leaves stays, and no long form holds it; nor a collapsed reference's, whose text the file
+#: defines as a label, nor a full one's, whose label the link reader reads as a shortcut
+#: link of its own (round 2 of the review). A bracket that is no link, its label defined
+#: nowhere, defines as before, and so do brackets in a long form that are no link's,
+#: `[1][2]`. And from round 1
+#: of the review: an image to an address, whose text defines nothing, and a link in a
+#: heading, which `linked_definitions` puts under the Methods, where a heading defines.
+LINKED = (
+    ("the quiet lake index [QLI]({t}) was read", "[QLI", "QLI", None),
+    ("the remote wave survey [RWS][{l}] held", "[RWS", "RWS", None),
+    ("the narrow band ratio [NBR][] held", "[NBR", "NBR", None),
+    ("the thin film model [TFM] held", "[TFM", "TFM", None),
+    ("## WCS\n\nthe wide crest scan [WCS] held", "[WCS", "WCS", None),
+    ("the grey cone ratio [GCR](notes.md) held", "[GCR", "GCR", None),
+    ("the bright star map ![BSM](x.png) held", "[BSM", "BSM", None),
+    ("with [Qata4lifesciences]({t}), [QLS]({t}) and more", "[QLS", "QLS", None),
+    ("data infrastructures like [DIL]({t}) and [Health-QX]({t})", "[DIL", "DIL", None),
+    ("the [Grey Owl Survey]({t}) (GOS) held", "(GOS", "GOS", "Grey Owl Survey"),
+    ("the [Pale Moth Index][{m}] (PMI) held", "(PMI", "PMI", "Pale Moth Index"),
+    ("the [silver]({t}) birch count (SBC) held", "(SBC", "SBC", "silver birch count"),
+    ("the [Dark Fern]({t}) Census [DFC] held", "[DFC", "DFC", "Dark Fern Census"),
+    ("of [Cata4lifestudies]({t}), [CLS] held", "[CLS", "CLS", "Cata4lifestudies"),
+    ("of [Mata4\nlifestudies](https://example.org/m), [MLS] held", "[MLS", "MLS", None),
+    ("the hazard quiet ratio [HQR] held", "[HQR", "HQR", "hazard quiet ratio"),
+    ("the hazard quiet zone [HQZ][nolabel] held", "[HQZ", "HQZ", "hazard quiet zone"),
+    ("the quiet lake [1][2] survey (QLS) held", "(QLS", "QLS", "quiet lake [1][2] survey"),
+    ("the dark [tall\nreed][] marsh count (DMC) held", "(DMC", "DMC", None),
+    ("the dark [low\nmoor][{m}] heath count (DHC) held", "(DHC", "DHC", None),
+    ("the bright moon map ![BMM](https://example.org/m.png) held", "[BMM", "BMM", None),
+    ("## Reporting quiet ratio [RQR]({t})", "[RQR", "RQR", None),
+)  # fmt: skip
+#: A link's target: an address of each form the mask takes, a section and a file.
+LINKED_TARGETS = ("https://example.org/a", "<https://example.org/b>",
+                  'https://example.org/c "A title"', "www.example.org/d", "doi:10.1000/e5",
+                  "#methods", "notes.md")  # fmt: skip
+#: The labels a reference link gives, each with the ways its definition may write it, which
+#: pandoc matches: in another case, and with its spaces run together or not. No word of a
+#: label of two words is in capitals: until a link's definition was hidden (Basile,
+#: 2026-11-28, "Hide them"), "[TALL reed]: ... title" was read as a pair.
+LINKED_LABELS = {"l": ("Ref One", ("ref one", "Ref  One", "ref One")),
+                 "m": ("pm", ("pm", "PM")),
+                 "NBR": ("NBR", ("nbr", "NBR", "Nbr")),
+                 "TFM": ("TFM", ("tfm", "TFM", "Tfm")),
+                 "DMC": ("tall\nreed", ("Tall  Reed", "tall reed", "Tall reed"))}  # fmt: skip
+#: Each piece of `LINKED` as a block the readings draw (`ABBREVIATION_BLOCKS`): to an address,
+#: and with the definition of each label it uses under it, in another case.
+def _linked_block(template: str) -> str:
+    """A piece of `LINKED` to the first of `LINKED_TARGETS`, with the definition of each label
+    it uses under it, spelt the first of the ways `LINKED_LABELS` gives."""
+    piece = (template.replace("{t}", LINKED_TARGETS[0]).replace("{l}", LINKED_LABELS["l"][0])
+             .replace("{m}", LINKED_LABELS["m"][0]))  # fmt: skip
+    defined = [f"[{spelt[0]}]: {LINKED_TARGETS[0]}" for label, spelt in LINKED_LABELS.values()
+               if f"[{label}]" in piece]  # fmt: skip
+    return "\n\n".join([piece, *defined])
+
+
+LINKED_BLOCKS = tuple(_linked_block(template) for template, *_rest in LINKED)
+
+
+@st.composite
+def linked_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]]]:
+    """A Methods section with every piece of `LINKED`, in an order drawn, each target drawn from
+    `LINKED_TARGETS`, and the definitions of the labels of `LINKED_LABELS` after them, in an
+    order drawn and each written in a way drawn; and the definitions G14 owes it, where each
+    short form stands, the short form and its long form, in order."""
+    planted = draw(st.permutations(LINKED))
+    pieces = []
+    for template, *_rest in planted:
+        piece = template
+        while "{t}" in piece:
+            piece = piece.replace("{t}", draw(st.sampled_from(LINKED_TARGETS)), 1)
+        for name in ("l", "m"):
+            piece = piece.replace("{" + name + "}", LINKED_LABELS[name][0])
+        pieces.append(piece)
+    text, starts = _paragraphs(draw, pieces)
+    # Under the Methods, so that a heading may define (decision 29).
+    text, starts = "# Methods\n\n" + text, [start + len("# Methods\n\n") for start in starts]
+    defined = [f"[{draw(st.sampled_from(spelt))}]: {draw(st.sampled_from(LINKED_TARGETS[:5]))}"
+               for _label, spelt in LINKED_LABELS.values()]  # fmt: skip
+    text += "\n".join(draw(st.permutations(defined))) + "\n"
+    found = [(start + piece.rindex(needle) + needle.index(short), short, long)
+             for start, piece, (_template, needle, short, long) in zip(starts, pieces, planted,
+                                                                       strict=True)
+             if long is not None]  # fmt: skip
+    return text, sorted(found)
+
+
+#: Spans after a long form, round a definition and holding one (Basile, 2026-11-28, "Span
+#: defines nothing"; 6 definitions of the real-paper corpus), each with what finds its short
+#: form, the short form, and the long form it is defined with, or None. A span's text after
+#: words that hold its letters, one of each kind of attributes pandoc writes, `{.mark}` for
+#: Word's highlighting, `{.underline}`, `{.smallcaps}`, an identifier with a class and a key,
+#: and a key alone, which the mask does not hide; nested spans; a journal's name underlined
+#: after a title that holds its letters, as a reference list has it. A definition beside a
+#: span or in one, read as pandoc prints it, `{a}` an attributes block drawn from
+#: `SPAN_ATTRIBUTES`: a span in round brackets, a definition in a span either way round, in
+#: a table's cell as Word highlights one too, a long form a span's text is a word of, before
+#: a round bracket and a square one, and a colon after a span. A span holding a link to `{t}`
+#: alone or with words, as pandoc writes a link Word highlights with the words round it, and
+#: a link holding a span, as it writes a highlighted link; a span in a heading, which
+#: `spanned_definitions` puts under the Methods, where a heading defines, and a definition
+#: round one there. And braces that are no attributes, after which pandoc prints the
+#: bracket, which defines.
+SPANNED = (
+    ("the quiet pond index [QPI]{.mark} held", "[QPI", "QPI", None),
+    ("the rough wave count [RWC]{.underline} held", "[RWC", "RWC", None),
+    ("the narrow crest ratio [NCR]{.smallcaps} held", "[NCR", "NCR", None),
+    ('the thin reed model [TRM]{#trm .term key="value"} held', "[TRM", "TRM", None),
+    ('the pale reed index [PRI]{lang="en"} held', "[PRI", "PRI", None),
+    ("the grey cliff level [[GCL]{a}]{.underline} held", "[GCL", "GCL", None),
+    ("Quiet Data Access: A Survey. [QDA Letters]{.underline}, v. 11, p. 56726--56740.", "[QDA",
+     "QDA", None),
+    ("the wide shore scan ([WSS]{a}) held", "[WSS", "WSS", "wide shore scan"),
+    ("[the Grey Heron Survey (GHS)]{a} held", "(GHS", "GHS", "Grey Heron Survey"),
+    ("[PSI (pale sedge index)]{a} held", "[PSI", "PSI", "pale sedge index"),
+    ("| Board |\n|---|\n| - [Central Quiet Board (CQB)]{.mark} |", "(CQB", "CQB",
+     "Central Quiet Board"),
+    ("| Board |\n|---|\n| - [CRB (central reed board)]{.mark} |", "[CRB", "CRB",
+     "central reed board"),
+    ('the [silver]{lang="en"} sedge count (SSC) held', "(SSC", "SSC", "silver sedge count"),
+    ("the [Dark Moss]{a} Survey [DMS] held", "[DMS", "DMS", "Dark Moss Survey"),
+    ("[QRT]{a}: quiet river transect.", "[QRT", "QRT", "quiet river transect"),
+    ("the bright fern map [[BFM]({t})]{a} held", "[BFM", "BFM", None),
+    ("the bright reed map [and the [BRM]({t}) one]{a} held", "[BRM", "BRM", None),
+    ("the hazard reed zone [[HRZ]{a}]({t}) held", "[HRZ", "HRZ", None),
+    ("## Reporting quiet span [RQS]{a}", "[RQS", "RQS", None),
+    ("## Reporting quiet total ([RQT]{a})", "[RQT", "RQT", "Reporting quiet total"),
+    ("the hazard reed ratio [HRR]{see below} held", "[HRR", "HRR", "hazard reed ratio"),
+)  # fmt: skip
+#: The attributes a span is written with, of each kind `SPANNED` holds one of.
+SPAN_ATTRIBUTES = ("{.mark}", "{.underline}", "{.smallcaps}", '{#qx .term key="value"}',
+                   '{lang="en"}')  # fmt: skip
+
+
+def _spanned_block(template: str) -> str:
+    """A piece of `SPANNED` with the first of `SPAN_ATTRIBUTES` and of `LINKED_TARGETS`."""
+    return template.replace("{a}", SPAN_ATTRIBUTES[0]).replace("{t}", LINKED_TARGETS[0])
+
+
+#: Each piece of `SPANNED` as a block the readings draw (`ABBREVIATION_BLOCKS`).
+SPANNED_BLOCKS = tuple(_spanned_block(template) for template, *_rest in SPANNED)
+
+
+@st.composite
+def spanned_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]]]:
+    """A Methods section with every piece of `SPANNED`, in an order drawn, each `{a}` drawn
+    from `SPAN_ATTRIBUTES` and each `{t}` from `LINKED_TARGETS`; and the definitions G14 owes
+    it, where each short form stands, the short form and its long form, in order."""
+    planted = draw(st.permutations(SPANNED))
+    pieces = []
+    for template, *_rest in planted:
+        piece = template
+        for mark, pool in (("{a}", SPAN_ATTRIBUTES), ("{t}", LINKED_TARGETS)):
+            while mark in piece:
+                piece = piece.replace(mark, draw(st.sampled_from(pool)), 1)
+        pieces.append(piece)
+    text, starts = _paragraphs(draw, pieces)
+    # Under the Methods, so that a heading may define (decision 29).
+    text, starts = "# Methods\n\n" + text, [start + len("# Methods\n\n") for start in starts]
+    found = [(start + piece.rindex(needle) + needle.index(short), short, long)
+             for start, piece, (_template, needle, short, long) in zip(starts, pieces, planted,
+                                                                       strict=True)
+             if long is not None]  # fmt: skip
+    return text, sorted(found)
+
+
+#: Link definitions and lines shaped like them (Basile, 2026-11-28, "Hide them"), each with
+#: the short forms in it: what finds each, the short form, and whether G14 reads it, as
+#: pandoc prints it or not. Pandoc prints nothing of a definition, `{t}` its target: its
+#: label, a title in double or single quotation marks or round brackets on its line, one on
+#: the next line, indented or at the margin, one after an address in angle brackets, a
+#: target and its title on the line after the label; in a quotation, its title on the
+#: quotation's line or on a lazy one; in a list item, bulleted or numbered. It prints a
+#: footnote, a line shaped like a definition under a paragraph's line, in a quotation or a
+#: list item, a definition with words after its title, or a line under it that opens with
+#: a title and goes on, a bracket where a target would be, and a line under a definition
+#: that holds no title, which is a paragraph of its own. And from round 1 of the review, a
+#: title across a line break and the shapes after it, each list marker pandoc reads among
+#: them (DESIGN.md, "Closed since").
+LINK_DEFINITIONS = (
+    ('[QDL]: {t} "Quiet Dune Level (QDV)"', (("[QDL", "QDL", False), ("(QDV", "QDV", False))),
+    ("[QSL]: {t} 'Quiet Sand Level (QSV)'", (("[QSL", "QSL", False), ("(QSV", "QSV", False))),
+    ("[QPL]: {t} (Quiet Pine Level (QPV))", (("[QPL", "QPL", False), ("(QPV", "QPV", False))),
+    ('[QFL]: {t}\n    "Quiet Fen Level (QFV)"', (("[QFL", "QFL", False), ("(QFV", "QFV", False))),
+    ('[QML]: {t}\n"Quiet Marsh Level (QMV)"', (("[QML", "QML", False), ("(QMV", "QMV", False))),
+    ('[QAL]: <https://example.org/q> "Quiet Ash Level (QAV)"',
+     (("[QAL", "QAL", False), ("(QAV", "QAV", False))),
+    ('[QUL]:\n  {t} "Quiet Upland Level (QUV)"', (("[QUL", "QUL", False), ("(QUV", "QUV", False))),
+    ('> [QBL]: {t} "Quiet Bay Level (QBV)"', (("[QBL", "QBL", False), ("(QBV", "QBV", False))),
+    ('> [QLL]: {t}\n"Quiet Loch Level (QLV)"', (("[QLL", "QLL", False), ("(QLV", "QLV", False))),
+    ('- [QIL]: {t} "Quiet Isle Level (QIV)"', (("[QIL", "QIL", False), ("(QIV", "QIV", False))),
+    ("1. [QNL]: {t}", (("[QNL", "QNL", False),)),
+    ("The note was read.[^qn]\n\n[^qn]: The quiet note level (QOV) held.",
+     (("(QOV", "QOV", True),)),
+    ('The quiet reed was read.\n[QRL]: {t} "Quiet Rush Level (QRV)"',
+     (("[QRL", "QRL", True), ("(QRV", "QRV", True))),
+    ("> The quiet bay was read.\n> [QKL]: {t}", (("[QKL", "QKL", True),)),
+    ("- The quiet item was read.\n  [QCL]: {t}", (("[QCL", "QCL", True),)),
+    ('[QWL]: {t} "Quiet Wold Level" and QWV held', (("[QWL", "QWL", True), ("QWV", "QWV", True))),
+    ("[QTL]: {t}\n(the QTV) is read.", (("[QTL", "QTL", True), ("QTV", "QTV", True))),
+    ("[QEL]:\n[QEV]: {t}", (("[QEL", "QEL", True), ("[QEV", "QEV", True))),
+    ("[QHL]: {t}\nThe quiet heath level (QHV) held.",
+     (("[QHL", "QHL", False), ("(QHV", "QHV", True))),
+    ('[QGL]: {t} "Quiet Glen\nLevel (QGV)"', (("[QGL", "QGL", False), ("(QGV", "QGV", False))),
+    # A label that holds a `@` is read as text, a citation's bracket, which pandoc prints,
+    # and an e-mail address, which it reads as a definition (round 3 of the review); so is a
+    # line shaped like a definition later in a citation's paragraph, straight under it or
+    # in a line shaped like a list's. Round 1: quotation marks inside a title; round
+    # brackets three deep; braces that are no attributes, after a title and before one,
+    # there a piece of an address not in angle brackets, after which pandoc prints them.
+    ("[@qq2020]: the quiet citation level (ZQC)", (("(ZQC", "ZQC", True),)),
+    ('[a@b.example]: {t} "Quiet Mail Level (ZQE)"', (("(ZQE", "ZQE", True),)),
+    ("[@qq2021]: the quiet words\n[ZRC]: {t}", (("[ZRC", "ZRC", True),)),
+    ("[@qq2022]: the quiet words\n1. the quiet text\n2. [ZRD]: {t}",
+     (("[ZRD", "ZRD", True),)),
+    # A comment between a paragraph's lines opens no block, and one after a title leaves no
+    # definition (round 4).
+    ("The quiet words.\n<!-- a note -->\n[ZRE]: {t}", (("[ZRE", "ZRE", True),)),
+    ('[ZRF]: {t} "The quiet words" <!-- a note -->', (("[ZRF", "ZRF", True),)),
+    # A quotation's mark in a list item's paragraph is its text (round 5).
+    ("- the quiet item\n> - [ZRG]: {t}", (("[ZRG", "ZRG", True),)),
+    # A quotation typed straight under its lead-in is the paragraph's text (round 6).
+    ("The quiet words.\n> the quiet quotation\n>\n> [ZRH]: {t}", (("[ZRH", "ZRH", True),)),
+    # A comment on one line in a quotation, which goes on under it; comments over several
+    # lines that a quotation or a list ends in, under a paragraph's line, under a definition
+    # on a lazy line and under one in an item's later paragraph; an indented comment, which
+    # opens a paragraph; and an item of another depth than the list's (rounds 8 and 9).
+    ("> The quiet words.\n> <!-- a note -->\n>\n> [ZRJ]: {t}", (("[ZRJ", "ZRJ", False),)),
+    ("- the quiet item\n\n  [x]: #x\n<!-- a\n\nb -->\n[ZRP]: {t}",
+     (("[ZRP", "ZRP", True),)),
+    ("> The quiet words.\n>\n<!-- a\n\nb -->\n> [ZRI]: {t}", (("[ZRI", "ZRI", True),)),
+    ("> The quiet words.\n>\n[x]: #x\n<!-- a\n\nb -->\n[ZRN]: {t}",
+     (("[ZRN", "ZRN", True),)),
+    ("  <!-- a note -->\n- [ZRM]: {t}", (("[ZRM", "ZRM", True),)),
+    ("- [x]: #x\n> - [y]: #x\n> The quiet words.\n- the quiet item\n> - [ZRK]: {t}",
+     (("[ZRK", "ZRK", True),)),
+    ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
+    ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
+    ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),
+    ('[ZQJ]: https://example.org/j {not attrs} "Quiet Attr Level (ZQK)"',
+     (("[ZQJ", "ZQJ", False), ("(ZQK", "ZQK", False))),
+    # Each kind of list marker pandoc's Markdown reads, and a capital letter with a stop
+    # before one space, which is none.
+    *((f"{marker}{'' if marker.endswith(chr(9)) else ' '}[{short}]: {{t}}",
+       ((f"[{short}", short, False),))
+      for marker, short in (("(1)", "ZQA"), ("1)", "ZQF"), ("#.", "ZQG"), ("#)", "ZQH"),
+                            ("(#)", "ZQL"), ("a.", "ZQM"), ("A)", "ZQP"), ("(a)", "ZQQ"),
+                            ("A. ", "ZQR"), ("iv.", "ZQS"), ("IV.", "ZQT"), ("(iv)", "ZQU"),
+                            ("(@)", "ZQV"), ("(@qq)", "ZQW"), ("@.", "ZQX"), ("-\t", "ZQY"))),
+    ("A. [ZQZ]: {t}", (("[ZQZ", "ZQZ", True),)),
+)  # fmt: skip
+#: A definition's target, of each form pandoc reads with a title after it: an address, one
+#: in angle brackets, one with no scheme, a DOI, a section and a file.
+LINK_DEFINITION_TARGETS = ("https://example.org/a", "<https://example.org/b>",
+                           "www.example.org/d", "doi:10.1000/e5", "#methods",
+                           "notes.md")  # fmt: skip
+#: Each piece of `LINK_DEFINITIONS` as a block the readings draw (`ABBREVIATION_BLOCKS`), to
+#: the first of `LINK_DEFINITION_TARGETS`.
+LINK_DEFINITION_BLOCKS = tuple(template.replace("{t}", LINK_DEFINITION_TARGETS[0])
+                               for template, _forms in LINK_DEFINITIONS)  # fmt: skip
+
+
+@st.composite
+def link_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, bool]]]:
+    """A Methods section with every piece of `LINK_DEFINITIONS`, in an order drawn, each
+    `{t}` drawn from `LINK_DEFINITION_TARGETS`; and each short form in them, where it stands
+    and whether G14 reads it there, in order."""
+    planted = draw(st.permutations(LINK_DEFINITIONS))
+    pieces = [template.replace("{t}", draw(st.sampled_from(LINK_DEFINITION_TARGETS)))
+              for template, _forms in planted]  # fmt: skip
+    text, starts = _paragraphs(draw, pieces)
+    # Under the Methods, as the other generators of G14 put their pieces.
+    text, starts = "# Methods\n\n" + text, [start + len("# Methods\n\n") for start in starts]
+    found = [(start + piece.index(needle) + needle.index(short), short, read)
+             for start, piece, (_template, forms) in zip(starts, pieces, planted, strict=True)
+             for needle, short, read in forms]  # fmt: skip
+    return text, sorted(found)
+
+
+#: Definitions of short forms used nowhere else, each with its short form and whether a
+#: digit is in it, at its start, inside, at its end or after a hyphen, in either order and in
+#: square brackets (Basile, 2026-11-29, "Report as a question"), and one in an appositive
+#: whose long form alone holds a digit.
+UNUSED_FORMS = (
+    ("the quiet dune receptor 1 (QDR1) held", "QDR1", True),
+    ("the quiet 3 marsh level (Q3ML) held", "Q3ML", True),
+    ("the 2 quiet fen level (2QFL) held", "2QFL", True),
+    ("the quiet heath 6 level (QH-6) held", "QH-6", True),
+    ("the QBP4 (quiet bay protein 4) held", "QBP4", True),
+    ("the quiet isle protein 7 [QIP7] held", "QIP7", True),
+    ("the quiet loch level (QLL) held", "QLL", False),
+    ("the quiet upland level 5 (QUL) held", "QUL", False),
+    ("the QWL (quiet wold level) held", "QWL", False),
+    ("the quiet pine level [QPL] held", "QPL", False),
+)  # fmt: skip
+
+
+@st.composite
+def unused_forms(draw: st.DrawFn) -> tuple[str, dict[str, bool]]:
+    """A Methods section with every definition of `UNUSED_FORMS` in an order drawn, a short
+    form with a digit that is used again, and for each short form used nowhere else whether a
+    digit is in it."""
+    pieces = [template for template, *_rest in draw(st.permutations(UNUSED_FORMS))]
+    pieces.insert(draw(st.integers(0, len(pieces))),
+                  "the quiet reed receptor 8 (QRR8) held, and QRR8 fell")  # fmt: skip
+    text, _starts = _paragraphs(draw, pieces)
+    return "# Methods\n\n" + text, {short: digit for _t, short, digit in UNUSED_FORMS}
 
 
 #: How a paper's title typed as a heading stands over its opening (round 1 of #698): a
@@ -1360,7 +1813,7 @@ TITLE_PAGE_LISTS = (
 #: The headings an abstract opens under, and a line that is only its name, in bold or not,
 #: and its name run in before its text.
 ABSTRACT_OPENINGS = ("# Abstract", "## ABSTRACT", "**Abstract**", "Abstract", "# Summary",
-                     "**Abstract:** ")  # fmt: skip
+                     "**Abstract:** ", "### **Abstract**")  # fmt: skip
 #: The first section of a paper with no abstract: a heading, numbered or not, and a line in
 #: bold, none of them an Abstract.
 SECTION_OPENINGS = ("# Introduction", "# Background", "## 1. Introduction", "# Main text",
@@ -1404,7 +1857,7 @@ def title_pages(draw: st.DrawFn) -> dict[str, tuple[str, list[tuple[str, str]]]]
     where the text uses it. In `abstract`, the text defines UFR, which only the title page
     uses again, and it is unused; the list of abbreviations at its end has UNICAEN, which
     only the title page uses, and it is used. In the papers with no title page, every
-    capital is read."""
+    capital is read, but a title typed as a heading or wholly in bold owes no definition."""
     end = draw(st.sampled_from(("\n", "\n", "\r\n")))
     title = draw(st.sampled_from(TITLE_PAGE_TITLES))
 
@@ -1489,9 +1942,10 @@ def title_pages(draw: st.DrawFn) -> dict[str, tuple[str, list[tuple[str, str]]]]
     methods = ("# Methods", body("the UR and the CHU paid for the survey"))
     for at, mention in enumerate(OPENING_MENTIONS):
         # With no title page, the title is read, and its PACES is undefined; a heading's
-        # words are not read for abbreviations anyway.
+        # words owe no definition anyway, and nor do a short paragraph's wholly in bold, a
+        # heading as Word papers type one (Basile, 2026-11-27, D5).
         heading = draw(st.sampled_from(TITLE_PAGE_TITLES))
-        shorts = ("CHU",) if heading.startswith("#") else ("CHU", "PACES")
+        shorts = ("CHU",) if heading.startswith(("#", "**")) else ("CHU", "PACES")
         found[f"mentions-{at}"] = (
             paper(heading, mention, *methods),
             [("abbreviation-undefined", short) for short in shorts],
@@ -1531,10 +1985,21 @@ UNDUE_RUNNING = "Journal of {}"
 UNDUE_ABSTRACTS = ("heading", "bold", "run in", "next file", "bold, next file", "none")
 #: The short forms the places hold, drawn in an order, none a word or a known form.
 UNDUE_FORMS = ("QXA", "QXB", "QXC", "QXD", "QXE", "QXF", "QXG", "QXH", "QXJ", "QXK", "QXL",
-               "QXM", "QXN", "QXP")  # fmt: skip
-#: The kinds of place, in the order the paper has them.
+               "QXM", "QXN", "QXP", "QXQ", "QXR", "QXS", "QXT")  # fmt: skip
+#: What looks like those places and owes a definition (round 1 of #838): a paragraph in bold
+#: of more than 150 characters, a word in bold inside a sentence, a year after the form in a
+#: sentence, a bracket of years that is no list of citations, and one whose own part goes on
+#: past its year; `{}` is the short form each holds, used nowhere else.
+UNDUE_OWED = ("**The {} results of each of the classes of the second year of the study were read "
+              "again by a second reader who did not know which class each of them came from**",
+              "The **{}** rose in the first class.", "The {} 2016 guidelines were kept.",
+              "Ranges held ({} 1850, 2010).", "Rules held (Kaye 2009, {} 2016 and 2017).")
+UNDUE_OWED_FORMS = ("QYA", "QYB", "QYC", "QYD", "QYE")
+#: The kinds of place, in the order the paper has them; and a heading typed in Word as a
+#: paragraph in bold (decision D5) and a citation's author, in a list of author-year
+#: citations a comma divides (Basile, 2026-11-27).
 UNDUE_KINDS = ("title page", "statement heading", "statement run in", "statement plain",
-               "keywords line", "running line")  # fmt: skip
+               "keywords line", "running line", "bold heading", "citation author")  # fmt: skip
 
 
 @st.composite
@@ -1559,7 +2024,14 @@ def undue_places(
              lines[0].format(both["title page"]), *lines[1:]]  # fmt: skip
     keywords = draw(st.sampled_from(UNDUE_KEYWORDS_LINES)).format(both["keywords line"])
     body = ["# Introduction", f"The {_DEFINED_LONG} ({defined}) was read. The {defined} rose.",
-            "# Methods", f"Keyword-based retrieval used the {keyword} index.", "# Results",
+            "# Methods", f"**The {both['bold heading']} study**",
+            f"Keyword-based retrieval used the {keyword} index.",
+            f"Rules held (Kaye et al. 2009, Stuart et al., 2018, Research Councils. 2011, "
+            f"Lowe 2010a,b, [{only['citation author']} 2016a]{{.mark}}, "
+            f"*{also['citation author']} 2016b*, [Holdren 2012]{{.mark}}).",
+            *(owed.format(short) for owed, short in zip(UNDUE_OWED, UNDUE_OWED_FORMS,
+                                                       strict=True)),  # fmt: skip
+            "# Results",
             "The " + ", the ".join(also[kind] for kind in UNDUE_KINDS) + " fell.",
             "# Discussion", "It held."]  # fmt: skip
     # The running line between three of the body's paragraphs, drawn.
@@ -1587,7 +2059,7 @@ def undue_places(
         else:
             files = [_undue_file([*title, *opening, keywords, *body, *end], running)]
         where = "the abstract" if way in ("heading", "next file") else "the main text"
-        times = dict.fromkeys([*also.values(), keyword], "once")
+        times = dict.fromkeys([*also.values(), keyword, *UNDUE_OWED_FORMS], "once")
         times[alone] = "once"
         if way == "none":
             # No title page: its short forms are the text's, and its use of the one the
@@ -1690,15 +2162,216 @@ STATISTICS_EXEMPT = ("ANOVA", "RMSD", "RMSE", "SD")
 STATISTICS_NOT = ("CI", "HR", "IQR", "OR", "SE", "SEM")
 
 
+#: The long form of each, which a paper may give after using it (decision D2).
+STATISTICS_SPELT = {"ANOVA": "analysis of variance", "RMSD": "root mean square deviation",
+                    "RMSE": "root mean square error", "SD": "standard deviation",
+                    "CI": "confidence interval", "HR": "hazard ratio",
+                    "IQR": "interquartile range", "OR": "odds ratio", "SE": "standard error",
+                    "SEM": "standard error of the mean"}  # fmt: skip
+
+
 @st.composite
-def statistics_used(draw: st.DrawFn) -> tuple[str, list[str]]:
-    """A manuscript using every abbreviation of `STATISTICS_EXEMPT` and `STATISTICS_NOT`,
-    none defined, in an order drawn; and the names a journal is drawn to ask defined, one
-    of each list at least."""
+def statistics_used(draw: st.DrawFn) -> tuple[str, list[str], tuple[str, str, str]]:
+    """A manuscript using every abbreviation of `STATISTICS_EXEMPT` and `STATISTICS_NOT`, in
+    an order drawn, then defining, after they were used, one exempt form in a table's note,
+    another in the running text, and one of `STATISTICS_NOT` in the running text (decision
+    D2, narrowed to displays, Basile, 2026-11-27); the names a journal is drawn to ask
+    defined, one of each list at least; and the three defined later, in that order."""
     planted = draw(st.permutations([*STATISTICS_EXEMPT, *STATISTICS_NOT]))
     text, _starts = _paragraphs(draw, (f"the {short} was given" for short in planted))
     named = [draw(st.sampled_from(STATISTICS_EXEMPT)), draw(st.sampled_from(STATISTICS_NOT))]
-    return "# Results\n\n" + text, sorted(set(named))
+    noted, spelt_exempt = draw(st.permutations(STATISTICS_EXEMPT))[:2]
+    later = (noted, spelt_exempt, draw(st.sampled_from(STATISTICS_NOT)))
+    spelt = " and ".join(f"the {STATISTICS_SPELT[short]} ({short})" for short in later[1:])
+    table = (f"| Group | n |\n|---|---|\n| one | 3 |\n\n*Note.* The {STATISTICS_SPELT[noted]} "
+             f"({noted}) of each group.\n")  # fmt: skip
+    return (f"# Results\n\n{text}# Discussion\n\nIn short, {spelt} were read.\n\n{table}",
+            sorted(set(named)), later)  # fmt: skip
+
+
+#: A display each pointer kind names after a bracket's semicolon, and the long forms of
+#: three words whose first two give the short form's letters (decision D10, docx-psych-C4),
+#: the last holding a letter of the short form in one, "gap" for WA, and not needed for it
+#: (round 2 of #838).
+POINTER_KINDS = ("Figure 1, Panel B", "see Table 2", "Fig. 3", "Box 1", "Supplementary Table S2",
+                 "Panel 2")  # fmt: skip
+POINTER_FORMS = (("low rank position", "LR"), ("top tier place", "TT"), ("mean grade score", "MG"),
+                 ("new band level", "NB"), ("pale zone area", "PZ"),
+                 ("wide arc gap", "WA"))  # fmt: skip
+
+
+@st.composite
+def pointer_restated(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """A manuscript whose Methods define each form of `POINTER_FORMS` by a bracket of its
+    short form and a word before a semicolon, each pointing to a display of a kind of
+    `POINTER_KINDS`, in an order drawn, and whose Results define each again by its first two
+    words, the first capitalised or not; and each form's warning, that it is defined again."""
+    kinds = draw(st.permutations(POINTER_KINDS))
+    capital = draw(st.booleans())
+    methods = " ".join(f"Each held a {long} ({short} group; {kind})."
+                       for (long, short), kind in zip(POINTER_FORMS, kinds, strict=True))
+    again = []
+    for long, short in POINTER_FORMS:
+        head = " ".join(long.split()[:2])
+        again.append(f"The {head.capitalize() if capital else head} ({short}) group held, "
+                     f"and the {short} rose.")
+    text = f"# Methods\n\n{methods}\n\n# Results\n\n" + " ".join(again) + "\n"
+    return text, sorted(f"{short} is defined again" for _long, short in POINTER_FORMS)
+
+
+#: An Abstract's heading set in bold as a whole, as a Word heading also set in bold reads
+#: once converted (docx-educ-2; Basile, 2026-11-27): in asterisks or underscores, numbered,
+#: with a colon, in bold italics, at any level.
+BOLD_ABSTRACTS = ("# **Abstract**", "## __Abstract__", "### **1. Abstract**", "# ***Abstract:***",
+                  "## **ABSTRACT**")  # fmt: skip
+
+
+@st.composite
+def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
+    """A paper for each heading of `BOLD_ABSTRACTS`, its Abstract using a short form that only
+    the Methods define, and the Abstract's words drawn; and how many words its Abstract has."""
+    papers = []
+    for heading in BOLD_ABSTRACTS:
+        words = draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=12))
+        abstract = " ".join(words).capitalize() + " and the QAB rose."
+        # A section of the Methods whose title opens on the word, in bold, which is no
+        # Abstract (round 1 of #841).
+        text = (f"{heading}\n\n{abstract}\n\n# Methods\n\nThe quiet abstract base (QAB) was "
+                "read, and the QAB fell. The quiet abstract task (QAT) was set.\n\n### "
+                "**Abstract reasoning tasks**\n\nThe QAT rose.\n")  # fmt: skip
+        papers.append((text, len(abstract.split())))
+    return papers
+
+
+#: An APA manuscript's title, written as its Introduction repeats it in bold with no heading:
+#: in its case or in capitals, with a stop or a colon, in asterisks or underscores (decision
+#: D6, the author, 2026-11-27); and bold paragraphs in the Abstract that are not the title,
+#: a sub-heading and the title with words added.
+APA_TITLES = ("Exam success and the podcasts of a large course",
+              "Reading aloud and the vocabulary of second graders")  # fmt: skip
+APA_AGAIN = ("**{}**", "**{}.**", "__{}:__", "**{upper}**")
+APA_NOT_AGAIN = ("**Purpose**", "**{} in two years**")
+
+
+#: How the title stands before the Abstract: a paragraph, a heading, front matter; and a
+#: heading with its attributes, and front matter whose title is a YAML block (round 2 of
+#: #841).
+APA_TITLED = ("{}", "# {}", '---\ntitle: "{}"\n---', "# {} {{.unnumbered}}",
+              "---\ntitle: >-\n  {}\n---")  # fmt: skip
+
+
+@st.composite
+def apa_layouts(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]:
+    """An APA manuscript for each title of `APA_TITLES`, each way of `APA_TITLED` it stands
+    before the Abstract and each way of `APA_AGAIN` it is repeated (round 1 of #841): its
+    Abstract under a heading, opening on the title in bold, with a bold paragraph of each
+    kind of `APA_NOT_AGAIN` in it, in an order drawn, and a short form it uses and defines;
+    then the title again, the Introduction defining another short form, and the Methods using
+    both. And G14's findings, the Abstract's own definition being no definition for the main
+    text."""
+    papers = []
+    expected = [("abbreviation-undefined",
+                 "QRS is used once in the main text as G14 reads it, and not defined there; "
+                 "the abstract defines it, and is read apart from the paper")]
+    for title in APA_TITLES:
+        for titled in APA_TITLED:
+            for way in APA_AGAIN:
+                again = way.format(title, upper=title.upper())
+                lookalikes = [kind.format(title)
+                              for kind in draw(st.permutations(APA_NOT_AGAIN))]  # fmt: skip
+                abstract = [f"**{title}**", *lookalikes,
+                            "The quiet reading scale (QRS) was read, and the QRS rose.",
+                            "We read 40 classes."]  # fmt: skip
+                text = "\n\n".join([titled.format(title), "# Abstract", *abstract, again,
+                                     "The content acquisition podcasts (CAP) were played.",
+                                     "# Methods", "The CAP ran, and the QRS fell."]) + "\n"
+                papers.append((text, expected))
+    return papers
+
+
+#: The titles of a paper's highlights (decision D4), and one that names a section of its own.
+HIGHLIGHTS_TITLES = ("# Highlights", "## Research highlights", "# KEY POINTS",
+                     "## Key messages")  # fmt: skip
+HIGHLIGHTS_FORMS = (("agri-environment scheme", "AES"), ("basic payment scheme", "BPS"),
+                    ("single farm payment", "SFP"), ("young farmer grant", "YFG"))  # fmt: skip
+HIGHLIGHTS_OWN = "# Highlights of the trial"
+
+
+@st.composite
+def highlights_sections(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """A paper whose Abstract is followed by a section of each title of `HIGHLIGHTS_TITLES`,
+    in an order drawn, each using a short form of `HIGHLIGHTS_FORMS` that the Introduction
+    defines later; and a section `HIGHLIGHTS_OWN` doing the same with one more: the short
+    forms used before their definition, only that one."""
+    titles = draw(st.permutations(HIGHLIGHTS_TITLES))
+    sections = [f"{title}\n\nThe {short} paid farmers." for title, (_long, short)
+                in zip(titles, HIGHLIGHTS_FORMS, strict=True)]  # fmt: skip
+    sections.insert(draw(st.integers(0, len(sections))),
+                    f"{HIGHLIGHTS_OWN}\n\nThe LFA paid farmers.")
+    defined = " ".join(f"The {long} ({short}) paid, and the {short} held."
+                       for long, short in (*HIGHLIGHTS_FORMS, ("less favoured area", "LFA")))
+    text = "# Abstract\n\nWe read 40 farms.\n\n" + "\n\n".join(sections) + (
+        f"\n\n# Introduction\n\n{defined}\n")
+    return text, ["LFA"]
+
+
+#: An indented code block in each way pandoc reads one, each holding a short form used and,
+#: after it, a pair that would define it (docx-psych-2's R, decision of 2026-11-27); and an
+#: indented paragraph that is no code: a list item's, and a line a paragraph wraps onto.
+#: Round 2 of #841, as pandoc 3.9 reads each: under a paragraph opening on a capital and a
+#: stop before one space, "C. elegans", or on a word of mixed case, "Mix.", which open no
+#: item; and under an item whose text starts five in, "xii. ", which four spaces do not reach.
+CODE_BLOCKS = ("    {s}<-as.vector(fit)\n    #{s}: Posterior Standard Deviation",
+               "\t{s} <- sd(x)\n\t# {s}: standard error",
+               "    {s} <- 1\n\n    # {s}: standard error of it",
+               "        {s}.mean <- mean(x)\n    # {s}: standard error",
+               "C. elegans strains were used.\n\n    {s} <- 1\n    # {s}: standard error",
+               "Mix. The cells were kept.\n\n    {s} <- 2\n    # {s}: standard error",
+               "xii. The cells were kept.\n\n    {s} <- 3\n    # {s}: standard error",
+               # Round 3 of #841: words of roman letters that are no numeral to pandoc,
+               # over code indented as far as such an item's text would start.
+               "civil. The cells grew.\n\n       {s} <- 4\n       # {s}: standard error",
+               "dim. The cells grew.\n\n     {s} <- 5\n     # {s}: standard error",
+               "ic. The cells grew.\n\n    {s} <- 6\n    # {s}: standard error")  # fmt: skip
+CODE_FORMS = ("SE", "SD", "SEM", "SER", "SXA", "SXB", "SXC", "SXD", "SXE", "SXF")
+NOT_CODE = (("- The {s} rose.\n\n    The quality standard error (QSE) was kept.", "QSE"),
+            ("The {s} rose, and\n    the quick standard deviation (QSD) was kept.", "QSD"),
+            # Round 1 of #841: an item's third paragraph; a lettered, a roman, a bracketed
+            # letter's and a bracketed number's item, as pandoc writes Word's lists; a
+            # footnote's second paragraph; and a multiline table's row whose first cell is
+            # empty.
+            ("-   The {s} rose.\n\n    It held.\n\n    The quick sample factor (QSF) was kept.",
+             "QSF"),
+            ("a.  The {s} rose.\n\n    The quick sample level (QSL) was kept.", "QSL"),
+            ("iv. The {s} rose.\n\n    The quick sample value (QSV) was kept.", "QSV"),
+            ("B)  The {s} rose.\n\n    The quick sample band (QSB) was kept.", "QSB"),
+            ("(2) The {s} rose.\n\n    The quick sample mark (QSM) was kept.", "QSM"),
+            # Round 2 of #841: a capital and a stop before two spaces, and a roman numeral in
+            # small letters whose item's text starts five in, its paragraph indented as far.
+            ("Q.  The {s} rose.\n\n    The quick sample quota (QSQ) was kept.", "QSQ"),
+            ("mix. The {s} rose.\n\n     The quick sample yield (QSY) was kept.", "QSY"),
+            ("It held.[^9]\n\n[^9]: The {s} rose.\n\n    The quick sample note (QSN) was "
+             "kept.", "QSN"),
+            ("The {s} rose.\n\n-------------------------------------\n  Group       Note\n"
+             "----------- -------------------------\n  one         It held.\n\n"
+             "              The quick sample table (QST) was kept.\n"
+             "-------------------------------------", "QST"))
+
+
+@st.composite
+def indented_code(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """A Methods section with every block of `CODE_BLOCKS`, in an order drawn, each with a
+    short form of `CODE_FORMS`, and every indented paragraph of `NOT_CODE` with its own,
+    between paragraphs of words: G14 reads no word of the code, so nothing is said of it,
+    and the others are read, each short form used before the definition under it."""
+    forms = draw(st.permutations(CODE_FORMS))
+    # Each block after a paragraph of its own, as pandoc reads a block under a list item as
+    # the item's paragraph (round 1 of #841).
+    pieces = ["It was coded.\n\n" + block.format(s=short)
+              for block, short in zip(CODE_BLOCKS, forms, strict=True)]
+    pieces += [piece.format(s=short) for piece, short in NOT_CODE]
+    text, _starts = _paragraphs(draw, draw(st.permutations(pieces)))
+    return "# Methods\n\n" + text, sorted(short for _piece, short in NOT_CODE)
 
 
 #: Short forms the audit's list of journals' style guides holds
@@ -1793,6 +2466,36 @@ def defined_elsewhere(draw: st.DrawFn) -> dict[str, Any]:
         "found": sorted([("abbreviation-redefined", "ROR"), ("abbreviation-undefined", "UMC"),
                          ("abbreviation-unused", GLOSSARY_UNUSED[1])]),
     }  # fmt: skip
+
+
+#: The lines of a list of abbreviations typed in Word, its tab between the short form and its
+#: long form printed as a space (docx-meta-2; Basile, 2026-11-27): with a link's address in
+#: brackets after it, its short form in bold, a link's text after it; and lines that are no
+#: entry, words that do not spell the short form and a sentence.
+SPACED_ENTRIES = ("DTL Dutch Techcentre for Life Science (www.dtls.nl)",
+                  "**RDA** Research Data Alliance",
+                  "NPOS National Platform for Open Science [website]",
+                  "LERU League of European Research Universities",
+                  # One word, as the short form's bracket reads it (round 1 of #838).
+                  "HCQ Hydroxychloroquine")  # fmt: skip
+SPACED_USED = ("DTL", "RDA", "NPOS", "LERU", "HCQ")
+SPACED_NOT = (("HANDS Handbook Handbook for the staff", "HANDS"),
+              ("EOSC was set up in 2016.", "EOSC"))  # fmt: skip
+
+
+@st.composite
+def spaced_glossaries(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
+    """A list of abbreviations under a heading drawn among those that name one, with every
+    line of `SPACED_ENTRIES` and `SPACED_NOT` in an order drawn, each a paragraph, then a
+    Methods section using each short form; and G14's findings: the short forms of the lines
+    that are no entry, never defined."""
+    heading = draw(st.sampled_from(("Abbreviations", "List of abbreviations", "Glossary",
+                                    "Acronyms", "LIST OF ACRONYMS")))  # fmt: skip
+    lines = draw(st.permutations([*SPACED_ENTRIES, *(line for line, _short in SPACED_NOT)]))
+    shorts = draw(st.permutations([*SPACED_USED, *(short for _line, short in SPACED_NOT)]))
+    uses = " ".join(f"The {short} met." for short in shorts)
+    text = f"# {heading}\n\n" + "\n\n".join(lines) + f"\n\n# Methods\n\n{uses}\n"
+    return text, sorted(("abbreviation-undefined", short) for _line, short in SPACED_NOT)
 
 
 #: What stands between two paragraphs: a blank line, one of spaces, of a tab or of a carriage
@@ -2441,8 +3144,8 @@ def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, An
 
 
 #: A contributions statement and the initials it names in brackets in the paper, which
-#: every input of the `abbreviations` reading ends with, under a heading of its own so that
-#: no section before it hides it: drawn as one block among the pool's, it was in none of
+#: every input of the `abbreviations` reading ends with, under a last heading so that no
+#: section before it hides it: drawn as one block among the pool's, it was in none of
 #: 120 inputs once #623 added blocks, and a rule that stopped reading the initials went
 #: unnoticed (round 3 of #623).
 INITIALS_NAMED = next(
@@ -2455,6 +3158,12 @@ INITIALS_NAMED = next(
 #: 2026-11-12 added blocks, and a rule that stopped reading it went unnoticed.
 GLOSSARY_OPENED = "\n\n".join((GLOSSARY_OPENERS[0], GLOSSARY_LETTERS[0], *GLOSSARY_FORMS[:3],
                                GLOSSARY_LOWER, GLOSSARY_LETTERS[1], GLOSSARY_LATER[0]))  # fmt: skip
+
+#: A short form whose parts a stop joins, which every input of the `abbreviations` reading
+#: holds under its last heading: drawn as one block among the pool's, it was in none of 120
+#: inputs once the link definitions of 2026-11-28 added blocks, and a rule that stopped
+#: joining the parts went unnoticed.
+STOP_JOINED = next(block for block, short in STILL_ABBREVIATIONS if short == "L.AS")
 
 #: The same pieces, as blocks a manuscript of the pool is drawn with.
 ABBREVIATION_BLOCKS = tuple(
@@ -2469,6 +3178,9 @@ ABBREVIATION_BLOCKS = tuple(
         *DISPLAY_PIECES,
         DISPLAYS_TEXT,
         DISPLAYS_AFTER,
+        *LINKED_BLOCKS,
+        *SPANNED_BLOCKS,
+        *LINK_DEFINITION_BLOCKS,
     )
 )
 
@@ -2516,7 +3228,7 @@ def masked_blocks(
 
 #: The targets a link is written with, by kind: `{w}` a word of its address, `{n}` a number in
 #: its address or title, which pandoc does not print. Whether the target is an address, whose
-#: `](` the mask leaves (it is how "reporting odds ratio [ROR](https://...)" defines ROR).
+#: `](` the mask leaves (it is how a reference census reads `[11](https://...)` as a link).
 LINK_TARGETS = {
     "an address": ("(https://example.org/{w}/{n})", True),
     "an address with brackets": ("(https://example.org/wiki/{w}_({n}))", True),
@@ -3568,6 +4280,89 @@ def latex_cited(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
     return text, planted
 
 
+#: A text argument inside display maths, its `{}` the inline maths it holds, and the displays
+#: it may stand in: amsmath sets `\\tag`'s argument, `\\text`'s and `\\intertext`'s as text,
+#: mathtools `\\shortintertext`'s and LaTeX `\\mbox`'s, so inline maths there balances as it
+#: does in text (Basile, 2026-11-27: `\\tag{\\(1\\)}` was refused as unbalanced, and nothing
+#: past it read). Each display holds its rows on either side of the argument.
+LATEX_TEXT_IN_DISPLAYS = (
+    ("\\tag{{{}}}", ("\\[", "equation", "align", "gather", "multline", "equation*")),
+    ("\\tag*{{{}}}", ("\\[", "equation", "align*", "gather*")),
+    ("\\text{{if {}}}", ("\\[", "$$", "equation", "align", "gather*", "multline*")),
+    ("\\mbox{{if {}}}", ("\\[", "$$", "equation*", "align*", "gather")),
+    ("\\intertext{{where {}}}", ("align", "align*", "gather")),
+    ("\\shortintertext{{where {}}}", ("align", "align*", "gather*")),
+)  # fmt: skip
+#: Inline maths as LaTeX writes it, each `{}` its formula.
+LATEX_INLINE_MATHS = ("\\({}\\)", "${}$")
+_DISPLAY_OPENS = {"\\[": ("\\[", "\\]"), "$$": ("$$", "$$")}
+
+
+@st.composite
+def latex_text_in_displays(draw: st.DrawFn) -> dict[str, Any]:
+    """A LaTeX document with a display holding each text argument of `LATEX_TEXT_IN_DISPLAYS`
+    with each delimiter of `LATEX_INLINE_MATHS` in it, in an order drawn, each in a display
+    drawn among those it may stand in, a citation after each and words between; and what the
+    reader owes it: the keys cited, in order, where each display runs, and where each inline
+    formula in a text argument runs. Every argument with every delimiter is in every
+    document, so that a rule broken for one is seen in each.
+
+    And, under `refused`, the same document with a display whose own maths holds inline
+    maths put in at a place drawn, once for each delimiter of `LATEX_INLINE_MATHS`: LaTeX
+    stops there, so the reader refuses it as unbalanced (`offset`, at the `\\)` that closes
+    no maths or the `$` that opens maths in maths), and reads only the keys cited before it
+    (`keys`)."""
+    kinds = [(argument, displays, inline) for argument, displays in LATEX_TEXT_IN_DISPLAYS
+             for inline in LATEX_INLINE_MATHS]  # fmt: skip
+    order = draw(st.permutations(range(len(kinds))))
+    filler = _spaced(FILLER)
+    text = "\\documentclass{article}\n\\usepackage{mathtools}\n\\begin{document}\n"
+    keys, displays, inlines, cuts = [], [], [], [len(text)]
+    for index in order:
+        argument, kinds_of_display, inline = kinds[index]
+        text += "".join(draw(st.lists(st.sampled_from(filler), min_size=1, max_size=6)))
+        display = draw(st.sampled_from(kinds_of_display))
+        opens, closes = _DISPLAY_OPENS.get(display,
+                                           (f"\\begin{{{display}}}", f"\\end{{{display}}}"))
+        formula = inline.format(f"x_{{{draw(st.integers(1, 9))}}} > {draw(st.integers(0, 99))}")
+        before, after = argument.split("{}")
+        start = len(text)
+        text += f"{opens} V_{{n}} = 1 \\\\ {before.replace('{{', '{').replace('}}', '}')}"
+        inlines.append((len(text), len(text) + len(formula)))
+        text += formula + after.replace("{{", "{").replace("}}", "}") + f" W = 2 {closes}"
+        displays.append((start, len(text)))
+        key = f"k{4101 + len(keys)}"
+        keys.append(key)
+        text += f"\nand so \\cite{{{key}}}.\n"
+        cuts.append(len(text))
+    text += "The last line is read.\n\\end{document}\n"
+    refused = [_refused_in_display(draw, text, keys, cuts, inline)
+               for inline in LATEX_INLINE_MATHS]  # fmt: skip
+    return {"text": text, "keys": keys, "displays": displays, "inlines": inlines,
+            "refused": refused}  # fmt: skip
+
+
+#: The displays inline maths in a display's own maths is drawn in.
+_OWN_MATHS_DISPLAYS = ("\\[", "$$", "equation", "equation*", "align", "align*", "gather",
+                       "multline*")  # fmt: skip
+
+
+def _refused_in_display(
+    draw: st.DrawFn, text: str, keys: list[str], cuts: list[int], inline: str
+) -> dict[str, Any]:
+    """`text` with a display whose own maths holds `inline` put in at one of `cuts`, drawn:
+    where the reader stops, at the `\\)` that closes no maths or the `$` that opens maths in
+    maths, and the keys cited before it."""
+    place = draw(st.integers(0, len(cuts) - 1))
+    display = draw(st.sampled_from(_OWN_MATHS_DISPLAYS))
+    opens, closes = _DISPLAY_OPENS.get(display, (f"\\begin{{{display}}}", f"\\end{{{display}}}"))
+    formula = inline.format(f"y_{{{draw(st.integers(1, 9))}}}")
+    piece = f"so {opens} V = {formula} + 1 {closes}\nand \\cite{{k4199}}.\n"
+    stops = piece.index(formula) + (formula.index("\\)") if formula.startswith("\\(") else 0)
+    cut = cuts[place]
+    return {"text": text[:cut] + piece + text[cut:], "offset": cut + stops, "keys": keys[:place]}
+
+
 @st.composite
 def latex_declared(draw: st.DrawFn) -> tuple[str, dict[str, object]]:
     """A LaTeX preamble that states its class with options drawn, a bibliography style and
@@ -3794,6 +4589,206 @@ MARKDOWN_CLAIM_PLACES = (
 #: A guideline's name for each place, none the start of another.
 _GUIDELINES_CLAIMED = ("STROBE", "CONSORT", "SPIRIT", "PRISMA", "TRIPOD", "ARRIVE", "SQUIRE",
                        "COREQ", "STARD", "MOOSE", "CHEERS", "SRQR", "ENTREQ")  # fmt: skip
+
+
+#: Every guideline G5 reads a claim of (`CLAIMABLE`), written out here rather than taken
+#: from it, so that a name dropped from the rule fails the property that draws these.
+CLAIMED_NAMES = ("STROBE", "RECORD-PE", "RECORD", "CONSORT", "SPIRIT", "PRISMA", "TRIPOD",
+                 "ARRIVE", "READUS-PV", "READUS", "MOOSE", "SQUIRE", "STARD", "COREQ", "SRQR",
+                 "CHEERS", "ENTREQ", "CARE", "PROCESS")  # fmt: skip
+#: The names of `CLAIMED_NAMES` that are also a macro's, a scale's, a cohort's or a trial's,
+#: read as a guideline only beside a year or a word that makes it one (round 2 of #851).
+QUALIFIED_NAMES = ("CARE", "PROCESS")
+#: The names a qualified one is joined to, "the CARE and STROBE guidelines".
+_JOINED_TO = tuple(name for name in CLAIMED_NAMES if name not in QUALIFIED_NAMES)
+#: Sentences that claim to have followed the `{}`, each with a word of `_CLAIMING`.
+_CLAIM_FRAMES = ("The report follows the {}.", "It was reported according to the {}.",
+                 "We adhered to the {}.", "The paper was prepared to the {}.",
+                 "It conforms to the {}.")  # fmt: skip
+#: Sentences that claim to have followed a name alone, "We followed CARE": a guideline's
+#: for every name but those of `QUALIFIED_NAMES`.
+_BARE_CLAIMS = ("The report follows {}.", "We followed {}.",
+                "It was reported according to {}.")  # fmt: skip
+#: The ways of `NAMED_AS_GUIDELINE` read only after "the", "the CARE and the STROBE
+#: guidelines", and the white space a source may write after "the": two spaces, a line
+#: break and an indent, a tab, a no-break space (round 3 of #858).
+_AFTER_THE_ONLY = ("joined after the",)
+_SPACES = ("  ", "\n  ", "\t", chr(0xA0))
+#: The words that make CARE or PROCESS the guideline's name, and those of a case report or
+#: a series that may stand before them; "criteria" is none, being as often a trial's
+#: (round 1 of #858).
+_GUIDELINE_WORDS = ("guideline", "guidelines", "guidance", "statement", "statements",
+                    "checklist", "checklists")  # fmt: skip
+_BETWEEN_WORDS = ("case report", "case series", "reporting", "surgical case series",
+                  "clinical case reporting", "case-report")  # fmt: skip
+#: What may follow a name before the word: a parenthesis, or a citation (round 1 of #858).
+_PARENTHESES = ("(CAse REport)", "(Preferred Reporting Of CasE Series in Surgery)", "(2023)")
+_CITATIONS = ("[@gagnier2013]", "[12]", "[@agha2020; @mathew2023]")
+#: The hyphens a paper types other than the hyphen itself: U+2010, Word's non-breaking
+#: U+2011 and an en dash (round 1 of #858).
+_DASHES = (chr(0x2010), chr(0x2011), chr(0x2013))
+
+
+def _guideline_word(draw: st.DrawFn, cases: tuple = (str.lower,)) -> str:
+    return draw(st.sampled_from(cases))(draw(st.sampled_from(_GUIDELINE_WORDS)))
+
+
+def _a_year(draw: st.DrawFn) -> str:
+    return str(draw(st.integers(1990, 2029)))
+
+
+def _others(draw: st.DrawFn, written: str, least: int = 1, most: int = 1) -> list[str]:
+    """Names to join `written` to, none of them it."""
+    names = [name for name in _JOINED_TO if name != written.upper()]
+    return draw(st.lists(st.sampled_from(names), min_size=least, max_size=most, unique=True))
+
+
+def _joined_names(draw: st.DrawFn, written: str) -> tuple[str, list[str]]:
+    """The name joined to one other, "CARE and STROBE", "CARE/STROBE", and the other."""
+    others = _others(draw, written)
+    join = draw(st.sampled_from((" and ", " or ", " & ", "/")))
+    return f"{written}{join}{others[0]} {_guideline_word(draw)}", others
+
+
+def _chained_names(draw: st.DrawFn, written: str) -> tuple[str, list[str]]:
+    """The name chained to two or three others, "CARE and STROBE and PRISMA",
+    "CARE/STROBE/PRISMA" (round 2 of #858), and the others."""
+    others = _others(draw, written, 2, 3)
+    text = written + "".join(draw(st.sampled_from((" and ", " or ", " & ", "/"))) + other
+                             for other in others)  # fmt: skip
+    return f"{text} {_guideline_word(draw)}", others
+
+
+def _listed_names(draw: st.DrawFn, written: str) -> tuple[str, list[str]]:
+    """The name first of a list of three or four, "CARE, STROBE, and PRISMA", and the
+    others."""
+    others = _others(draw, written, 2, 3)
+    last = draw(st.sampled_from((" and ", ", and ", " or ", ", or ")))
+    listed = ", ".join(others[:-1])
+    return f"{written}, {listed}{last}{others[-1]} {_guideline_word(draw)}", others
+
+
+def _joined_after_the(draw: st.DrawFn, written: str) -> tuple[str, list[str]]:
+    others = _others(draw, written)
+    return f"{written} and the {others[0]} {_guideline_word(draw)}", others
+
+
+def _joined_with_parentheses(draw: st.DrawFn, written: str) -> tuple[str, list[str]]:
+    """Each name with a parenthesis or a citation after it, "CARE (2013) and STROBE [12]"."""
+    others = _others(draw, written)
+    first = draw(st.sampled_from(_PARENTHESES + _CITATIONS))
+    second = draw(st.sampled_from(_PARENTHESES + _CITATIONS))
+    return f"{written} {first} and {others[0]} {second} {_guideline_word(draw)}", others
+
+
+def _emphasised(draw: st.DrawFn, written: str) -> tuple[str, list[str]]:
+    stars = draw(st.sampled_from(("*", "**")))
+    return f"{stars}{written}{stars} {_guideline_word(draw)}", []
+
+
+#: Each way of writing a name as the guideline's (rounds 2 and 3 of #851, round 1 of #858):
+#: the phrase, and the other names read in it.
+NAMED_AS_GUIDELINE = {
+    "word": lambda draw, written: (f"{written} {_guideline_word(draw)}", []),
+    "word in capitals": lambda draw, written: (
+        f"{written} {_guideline_word(draw, (str.title, str.upper))}", []),
+    "word after a hyphen": lambda draw, written: (f"{written}-{_guideline_word(draw)}", []),
+    "word after another hyphen": lambda draw, written: (
+        f"{written}{draw(st.sampled_from(_DASHES))}{_guideline_word(draw)}", []),
+    "year": lambda draw, written: (f"{written} {_a_year(draw)}", []),
+    "year after a hyphen": lambda draw, written: (f"{written}-{_a_year(draw)}", []),
+    "year after another hyphen": lambda draw, written: (
+        f"{written}{draw(st.sampled_from(_DASHES))}{_a_year(draw)}", []),
+    "words between": lambda draw, written: (
+        f"{written} {draw(st.sampled_from(_BETWEEN_WORDS))} {_guideline_word(draw)}", []),
+    "words between in capitals": lambda draw, written: (
+        f"{written} {draw(st.sampled_from(_BETWEEN_WORDS)).title()} {_guideline_word(draw)}",
+        []),
+    "emphasis": _emphasised,
+    "joined names": _joined_names,
+    "a chain": _chained_names,
+    "a list": _listed_names,
+    "joined after the": _joined_after_the,
+    "joined with parentheses": _joined_with_parentheses,
+    "parenthesis": lambda draw, written: (
+        f"{written} {draw(st.sampled_from(_PARENTHESES))} {_guideline_word(draw)}", []),
+    "citation": lambda draw, written: (
+        f"{written} {draw(st.sampled_from(_CITATIONS))} {_guideline_word(draw)}", []),
+}  # fmt: skip
+#: Each way a qualified name names a macro, a scale, a cohort or a trial in a sentence with
+#: a word of claiming, read as no guideline's, with the names that are read: a year in a
+#: parenthesis alone cites Hayes's macro, and "reporting" alone is a verb (round 3 of
+#: #851); a clause after a comma is no list, and a trial's criteria and a cohort's year are
+#: not the guideline's (round 1 of #858); nor is a clause after the macro cited, or after
+#: "and the" where no "the" stands before the macro (round 2 of #858).
+NAMED_OTHERWISE = {
+    "macro": (("Mediation was tested following Hayes, with the {} macro.",), []),
+    "scale": (("Patient-reported empathy was measured on the {} Measure.",), []),
+    "cohort": (("Participants of the {} cohort were followed for ten years.",), []),
+    "trial": (("As reported in the {} trial, events fell.",), []),
+    "year in a parenthesis": (("Mediation was tested following Hayes, with {} ({}) for SPSS.",
+                               "As reported in the {} ({}) trial, events fell."), []),
+    "reporting as a verb": (
+        ("Mediation was run in {} reporting 5000 bootstrap samples, following Hayes.",), []),
+    "a clause after a comma": (
+        ("Mediation used Hayes's {}, and STROBE guidelines were followed.",
+         "Mediation used Hayes's {}, and the STROBE statement was followed."), ["STROBE"]),
+    "criteria": (("Patients were enrolled according to the {} criteria.",), []),
+    "a study's year": (("The {} {} cohort was followed for five years.",
+                        "As reported in the {} {} trial, events fell."), []),
+    "a clause after the macro cited": (
+        ("Mediation was run with {} (Hayes, {}) and STROBE guidelines were followed.",
+         "Mediation was run with {} [14] and STROBE guidelines were followed."), ["STROBE"]),
+    "a clause after and the": (
+        ("Analyses used {} and the STROBE checklist was followed.",), ["STROBE"]),
+}  # fmt: skip
+
+
+@st.composite
+def named_claims(draw: st.DrawFn) -> tuple[str, list[tuple[str, list[str]]]]:
+    """A Markdown paper with claims of every name of `CLAIMED_NAMES`, in its capitals and in
+    lower case, each in a paragraph of its own, in an order drawn; and each paragraph, with
+    the names G5 reads a claim of in it.
+
+    Each name is claimed alone, "We followed STROBE", and in one way of
+    `NAMED_AS_GUIDELINE` drawn, "the STROBE-checklist"; each of `QUALIFIED_NAMES` in its
+    capitals in every way of it, each way once with "the" before the name and once without,
+    but for "joined after the", which is read only after "the" (round 3 of #858); once more
+    with "the" spaced as a source may space it, `_SPACES`; and named in every way of
+    `NAMED_OTHERWISE`. A name in capitals is read, but none in lower case, where it is a
+    word, "the care given" or "the process" (round 1 of #851); one of `QUALIFIED_NAMES` only
+    as the guideline's, neither alone nor where it names another thing (rounds 2 and 3, and
+    round 1 of #858)."""
+    paragraphs: list[tuple[str, list[str]]] = []
+
+    def claim(phrase: str, names: list[str], frames: tuple = _CLAIM_FRAMES) -> None:
+        paragraphs.append((draw(st.sampled_from(frames)).format(phrase), sorted(names)))
+
+    for name in CLAIMED_NAMES:
+        for written in (name, name.lower()):
+            capitals = written == name
+            claim(written, [name] if capitals and name not in QUALIFIED_NAMES else [],
+                  _BARE_CLAIMS)
+            every = capitals and name in QUALIFIED_NAMES
+            ways = (list(NAMED_AS_GUIDELINE) if every
+                    else [draw(st.sampled_from(sorted(NAMED_AS_GUIDELINE)))])  # fmt: skip
+            for way in ways:
+                framings = [_CLAIM_FRAMES] + ([] if way in _AFTER_THE_ONLY else [_BARE_CLAIMS])
+                if not every:
+                    framings = [draw(st.sampled_from(framings))]
+                for frames in framings:
+                    phrase, others = NAMED_AS_GUIDELINE[way](draw, written)
+                    claim(phrase, ([name] if capitals else []) + others, frames)
+            if every:
+                phrase, others = NAMED_AS_GUIDELINE["joined after the"](draw, written)
+                spaced = f"The report follows the{draw(st.sampled_from(_SPACES))}{{}}."
+                claim(phrase, [name] + others, (spaced,))
+    for name in QUALIFIED_NAMES:
+        for frames, read in NAMED_OTHERWISE.values():
+            sentence = draw(st.sampled_from(frames))
+            paragraphs.append((sentence.format(name, _a_year(draw)), list(read)))
+    order = draw(st.permutations(paragraphs))
+    return "\n\n".join(text for text, _ in order) + "\n", list(order)
 
 
 @st.composite
@@ -6459,9 +7454,12 @@ CHECKLIST_QUOTES = {
     "binding as printed": "found",
     "in a table's caption": "found",
     "in a figure's legend": "found",
+    "in the title": "found",
     "under another heading": "elsewhere",
     "the parent's own text": "elsewhere",
     "another display's caption": "elsewhere",
+    "the title's words under a heading": "elsewhere",
+    "a heading's words in the title": "elsewhere",
     "in a comment": "nowhere",
     "word changed": "nowhere",
     "inside a word": "nowhere",
@@ -6473,6 +7471,12 @@ CHECKLIST_QUOTES = {
 #: Where a paragraph of `checklist_quotes` holds a word marked up and one set otherwise, and
 #: where the subsection's holds its two bindings.
 _QUOTED_MARKED, _QUOTED_SET, _QUOTED_BOUND = 1, 3, (6, 8)
+#: How an answer says it is addressed in the paper's title, which is `paper.yaml`'s.
+_TITLE_WHERE = ("Title", "title", "The title", "the Title", "Title.", " TITLE ")
+#: How G5 names the title, where a quote stands in it.
+_TITLE_SHOWN = "the title in paper.yaml"
+#: Where the title holds a word with a dash after it, and the dashes it may be.
+_TITLE_DASHED, _DASHED_AS = 5, ("{}\N{EN DASH}x", "{}\N{EM DASH}y")
 
 
 @st.composite
@@ -6484,7 +7488,9 @@ def checklist_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, A
     their own (`alpha1`, `bravo2`, ...), each paragraph with a word in emphasis or code and
     one set by the typographer, drawn white space between words, two value bindings in A1's
     paragraph, a comment and a figure's legend typed under B, and two emitted tables'
-    captions; and one answer for each way of `CHECKLIST_QUOTES`, in an order drawn each
+    captions; the paper's title, `paper.yaml`'s, of words of its own with drawn white space,
+    a word in emphasis or code, one set by the typographer and one with a dash after it;
+    and one answer for each way of `CHECKLIST_QUOTES`, in an order drawn each
     time, each with what G5 finds of it: None for no quote, else whether it stands under what
     its `where` names and the parts it stands under instead.
 
@@ -6520,6 +7526,12 @@ def checklist_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, A
         shown[para_a1[at]] = values[ref]
     comment, legend = [word() for _ in range(6)], [word() for _ in range(6)]
     captions = [[word() for _ in range(6)], [word() for _ in range(6)]]
+    # The title holds one of each kind a paragraph does, a word marked up and one set by the
+    # typographer, and a dash; paper.yaml's title holds no binding, which the build leaves
+    # as typed.
+    in_title = paragraph()[:10]
+    in_title[0] = in_title[0].capitalize()
+    in_title[_TITLE_DASHED] = draw(st.sampled_from(_DASHED_AS)).format(in_title[_TITLE_DASHED])
     files = {
         # First by path, and printed after `main.md`, as the main text's other files are.
         "01_more.md": f"{joined(para_next)}\n\n## {d}\n\n{joined(para_d)}\n",
@@ -6554,10 +7566,17 @@ def checklist_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, A
         "binding as printed": (a1, " ".join(printed(para_a1[5:10])), found),
         "in a table's caption": ("Table 1", " ".join(run(captions[0], 4, 6)), found),
         "in a figure's legend": ("Figure 1", " ".join(run(legend, 4, 6)), found),
+        # As typed from the page: its markup, typography and dash each folded.
+        "in the title": (draw(st.sampled_from(_TITLE_WHERE)),
+                         " ".join(_as_typed(w) for w in in_title[:6]), found),
         "under another heading": (b, " ".join(para_a[5:10]), under_a),
         "the parent's own text": (a1, " ".join(para_a[5:10]), under_a),
         "another display's caption": ("Table 2", " ".join(run(captions[0], 4, 6)),
                                       [False, ["the caption of Table 1"]]),
+        "the title's words under a heading": (a, " ".join(run(in_title)),
+                                              [False, [_TITLE_SHOWN]]),
+        "a heading's words in the title": (draw(st.sampled_from(_TITLE_WHERE)),
+                                           " ".join(para_a[5:10]), under_a),
         "in a comment": (b, " ".join(run(comment, 4, 6)), [False, []]),
         "word changed": (a, " ".join([*para_a[4:6], word(), *para_a[7:9]]), [False, []]),
         # Its first letter left off: the rest stands inside the word, and is no word anywhere.
@@ -6574,9 +7593,99 @@ def checklist_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, A
         "values": values,
         "captions": [["table", False, n, " ".join(words) + "."]
                      for n, words in enumerate(captions, 1)],
+        "title": joined(in_title),
         "items": [{"where": ways[kind][0], "quote": ways[kind][1]} for kind in order],
     }  # fmt: skip
     return given, [(kind, ways[kind][2]) for kind in order]
+
+
+#: Each way a LaTeX manuscript's main text sets its title (`latex.printed.printed_titles`,
+#: round 2 of #813): one `\title`, in the entry file or in a file its preamble inputs, beside
+#: one TeX does not read, in a comment or in `\iffalse`, after a definition of `\title`,
+#: which sets no title (round 3), with its notes or a CAS option, and two that TeX reads,
+#: which G5 does not choose between.
+LATEX_TITLES = (
+    "in the entry file", "in a file it inputs", "beside a commented one", "beside one in iffalse",
+    "after a definition of it", "with its notes", "with an option", "two of them",
+)  # fmt: skip
+#: How a preamble defines `\title` rather than setting one (round 3 of #813), `{}` its body.
+_TITLE_DEFINERS = (
+    "\\renewcommand\\title[1]{}", "\\renewcommand*\\title[1]{}", "\\providecommand\\title{}",
+    "\\newcommand\\title{}", "\\def\\title{}",
+)  # fmt: skip
+
+
+@st.composite
+def latex_titles(draw: st.DrawFn) -> list[tuple[str, dict[str, str], list[list[Any]]]]:
+    """A small main text for each way of `LATEX_TITLES`, in an order drawn each time, each its
+    files by path and the titles TeX reads in it, each `[text, file, line]`, its text as the
+    body prints it. Every title holds a word in `\\emph`, which prints as the word, and a
+    `--`, which prints as an en dash, between words of their own (`alpha1`, `bravo2`, ...),
+    with drawn white space; a note holds a group of braces. Every way in each example."""
+    counted = iter(range(1, 100_000))
+    BS = "\\"
+
+    def word() -> str:
+        n = next(counted)
+        return f"{TAGS[n % len(TAGS)]}{n}"
+
+    def gap(one_line: bool) -> str:
+        return draw(st.sampled_from((" ", "  ") if one_line else (" ", "  ", "\n", " \n  ")))
+
+    def title(one_line: bool = False) -> tuple[str, str]:
+        """A title as LaTeX writes it, on one line where it is to be a comment's, and as it
+        prints."""
+        one, two, three, four = word(), word(), word(), word()
+        written = (f"{one}{gap(one_line)}{BS}emph{{{two}}}{gap(one_line)}{three}"
+                   f"{gap(one_line)}--{gap(one_line)}{four}")  # fmt: skip
+        return written, f"{one} {two} {three} \N{EN DASH} {four}"
+
+    def note() -> str:
+        return f"{word()} {{{word()} {{{word()}}}}} {word()}"
+
+    head, body = f"{BS}documentclass{{article}}\n", (
+        f"{BS}begin{{document}}\n{BS}maketitle\n{word()} {word()}.\n{BS}end{{document}}\n")
+    cases: dict[str, tuple[dict[str, str], list[list[Any]]]] = {}
+    written, printed = title()
+    cases["in the entry file"] = ({"main.tex": f"{head}{BS}title{{{written}}}\n{body}"},
+                                  [[printed, "main.tex", 2]])  # fmt: skip
+    written, printed = title()
+    cases["in a file it inputs"] = (
+        {"main.tex": f"{head}{BS}input{{front}}\n{body}", "front.tex": f"{BS}title{{{written}}}\n"},
+        [[printed, "front.tex", 1]])  # fmt: skip
+    written, printed = title()
+    other, _ = title(one_line=True)
+    cases["beside a commented one"] = (
+        {"main.tex": f"{head}% {BS}title{{{other}}}\n{BS}title{{{written}}}\n{body}"},
+        [[printed, "main.tex", 3]])  # fmt: skip
+    written, printed = title()
+    other, _ = title()
+    hidden = f"{BS}iffalse\n{BS}title{{{other}}}\n{BS}fi\n"
+    cases["beside one in iffalse"] = (
+        {"main.tex": f"{head}{hidden}{BS}title{{{written}}}\n{body}"},
+        [[printed, "main.tex", 2 + hidden.count(chr(10))]])  # fmt: skip
+    written, printed = title()
+    other, _ = title(one_line=True)
+    defined = draw(st.sampled_from(_TITLE_DEFINERS)).replace("{}", f"{{{other}}}")
+    cases["after a definition of it"] = (
+        {"main.tex": f"{head}{defined}\n{BS}title{{{written}}}\n{body}"},
+        [[printed, "main.tex", 3]])  # fmt: skip
+    written, printed = title()
+    notes = f"{BS}thanks{{{note()}}}{BS}footnote{{{note()}}}"
+    cases["with its notes"] = ({"main.tex": f"{head}{BS}title{{{written}{notes}}}\n{body}"},
+                               [[printed, "main.tex", 2]])  # fmt: skip
+    written, printed = title()
+    cases["with an option"] = (
+        {"main.tex": f"{head}{BS}title[mode = title]{{{written}}}\n{body}"},
+        [[printed, "main.tex", 2]])  # fmt: skip
+    written, printed = title()
+    second, printed_second = title()
+    cases["two of them"] = (
+        {"main.tex": f"{head}{BS}title{{{written}}}\n{BS}input{{front}}\n{body}",
+         "front.tex": f"{BS}title{{{second}}}\n"},
+        [[printed, "main.tex", 2], [printed_second, "front.tex", 1]])  # fmt: skip
+    order = draw(st.permutations(LATEX_TITLES))
+    return [(kind, *cases[kind]) for kind in order]
 
 
 # ------------------------------------------------------------ passages of cited works
@@ -7596,11 +8705,15 @@ _NAMING = ("{{#{0}}}", "{{.unnumbered #{0}}}", "{{#{1}}}")
 #: pattern, and a near miss or two, which name another section or none ("Standard deviation
 #: of the dose" is a statistic, "Case-control design" no case definition). A design added to
 #: the table adds its sections here (`tests/test_differential.py` holds that every one has
-#: some), or a pattern of it narrowed would be read the same on both sides.
+#: some), or a pattern of it narrowed would be read the same on both sides. Where a
+#: section has a heading its words find only through its hyphen, it comes first, the one
+#: Hypothesis draws most, so that a heading's Unicode hyphen not read as a hyphen is
+#: noticed under any seed (round 1 of #857).
 PLAN_HEADINGS = {
     "question": ("Research question", "Objectives", "Aims"),
     "design": ("Study design", "Questionnaire design"),
-    "population": ("Participants", "Population and data source", "Data sources"),
+    "population": ("Participants", "Population and data source", "Data sources",
+                   "Patient information", "Patient consent"),
     "exposure": ("Intervention", "Predictor", "Exposures", "Index test"),
     "outcome": ("Endpoint", "Primary outcomes", "Outcome measures", "Target condition"),
     "analysis": ("Statistical methods", "Statistical analysis", "Analyses"),
@@ -7612,7 +8725,7 @@ PLAN_HEADINGS = {
     "missing data": ("Missing values", "Handling missingness"),
     "sensitivity analyses": ("Subgroups", "Sensitivity analysis"),
     "interim analyses": ("Stopping rules", "Data monitoring", "Monitoring"),
-    "time zero and follow-up": ("Index date", "Follow up", "At-risk window", "Censoring"),
+    "time zero and follow-up": ("At-risk window", "Index date", "Follow up", "Censoring"),
     "confounding": ("Confounders", "Adjustment set"),
     "reference standard": ("Gold standard", "Reference test", "Index test",
                            "Reference standard for the target condition"),
@@ -7623,14 +8736,14 @@ PLAN_HEADINGS = {
     "sampling": ("Recruitment", "Study sample", "Survey weighting", "Sample size",
                  "Response rate"),
     "measurement": ("Questionnaire", "Measures", "Exposure assessment", "Outcome measures"),
-    "bias": ("Selection bias", "Non-response", "Biases"),
+    "bias": ("Non-response", "Selection bias", "Biases"),
     "cases": ("Case ascertainment", "Case", "Case-control design"),
     "controls": ("Control selection", "Controls", "Case-control design"),
     "matching": ("Matched sets",),
     "observation period": ("Observation window",),
     "risk windows": ("Exposure windows", "Control periods", "Focal window"),
     "washout": ("Wash-out", "Pre-exposure period", "Induction and lag"),
-    "time-varying adjustment": ("Age and season", "Calendar time", "Time-varying covariates"),
+    "time-varying adjustment": ("Time-varying covariates", "Age and season", "Calendar time"),
     "assumptions": ("Event-dependent exposure", "Assumption checks"),
     "deduplication": ("Duplicates", "Preprocessing", "Data cleaning"),
     "case definition": ("Case selection", "Drugs and events", "Event selection"),
@@ -7646,30 +8759,75 @@ PLAN_HEADINGS = {
     "model development": ("Tuning", "Internal validation"),
     "performance": ("Calibration", "Discrimination", "External validation"),
     "fairness": ("Equity",),
+    "de-identification": ("Anonymisation", "Confidentiality", "Identification of the patient"),
+    "timeline": ("Time line", "Chronology of events", "Follow-up time"),
+    "diagnostic assessment": ("Diagnosis", "Differential diagnosis", "Work-up"),
+    "patient perspective": ("The patient's perspective", "Patient’s view",
+                            "Clinical perspective"),
+    "informed consent": ("Consent for publication", "Patient consent", "Ethics approval"),
+    "case selection": ("Case-finding", "Consecutive patients", "Recruitment",
+                       "Case identification", "Case‑finding", "Patient selection"),
+    "follow-up": ("Loss to follow-up", "Follow up", "Follow‑up", "Length of observation"),
+    # Only headings main's words and the closed list read alike, so that these plans can
+    # differ from main's nowhere through the comparison (round 1 of #863): its new forms and
+    # near misses are drawn by the reading "case series comparison" (`COMPARISON_HEADINGS`).
+    "comparison": ("Comparison with published series", "Historical controls",
+                   "External controls", "Statistical comparisons"),
+    "consent and ethics": ("Ethical approval", "Informed consent", "Ethics committee",
+                           "Data protection"),
+    "sampling and saturation": ("Sampling strategy", "Recruitment", "Data saturation",
+                                "Participant selection", "Participants"),
+    # Three found only through their hyphen, "Focus-group", first, the heading Hypothesis
+    # draws most: so a plan heading's Unicode hyphen not read as one is noticed in
+    # qualitative plans too (round 1 of #857).
+    "data collection": ("Focus-group discussions", "Semi-structured interviews", "Focus groups",
+                        "Topic guide", "Field notes", "Interviewer characteristics"),
+    "analytic approach": ("Thematic analysis", "Data analysis", "Coding",
+                          "Analysts’ perspectives"),
+    "reflexivity": ("Researcher-participant relationship", "Research team and reflexivity",
+                    "Positionality", "Researcher characteristics", "Study team"),
+    "trustworthiness": ("Member-checking", "Rigour", "Member checking", "Credibility",
+                        "Validity"),
 }  # fmt: skip
 #: What a section that says nothing holds, as G12 reads it (`_EMPTY` in `gates/design.py`).
 _SAYS_NOTHING = ("", "TBD", "n/a", "---", "...", "See below")
 #: Headings of no section, between the plan's own.
-_PLAN_OTHER = ("Background", "Timeline", "Ethics", "References")
+#: Not "Timeline", which heads a case report's timeline, nor "Ethics", a case series's
+#: consent and ethics.
+_PLAN_OTHER = ("Background", "Glossary", "Funding", "References")
 #: How a plan is laid out: its title, then the level of its sections' headings.
 _PLAN_LAYOUTS = (("# Analysis plan\n\n", 2), ("", 2), ("", 1))
 
 
 @st.composite
-def sectioned_plans(draw: st.DrawFn) -> tuple[dict[str, str], list[tuple[str, str]]]:
+def sectioned_plans(
+    draw: st.DrawFn, setting_aside: bool = False
+) -> tuple[dict[str, str], list[tuple[str, str]]]:
     """A plan and the `paper.yaml` naming its design, as the reading "plan sections asked" takes
     them, and each section of the design with how it stands in the plan.
 
-    The design is drawn from the table, `other` or none. Every section of every plan and of
-    the design is given a kind of `PLAN_KINDS` by its place in a drawn order, so each kind
-    stands in every example; then the sections are written in another drawn order, with a
-    heading of no section among them. A section is said in a sentence, in a list, or under a
-    subsection; one with nothing to say holds one of `_SAYS_NOTHING`, or empty subsections."""
+    The design is drawn from the table, `other` or none; with `setting_aside`, from the
+    designs that set aside a section of the seven (`not_asked`), which is drawn all the same.
+    Every section the design asks for is given a kind of `PLAN_KINDS` by its place in a
+    drawn order, so each kind stands among them in every example; a section the design sets
+    aside is given one drawn on its own, outside that order (round 1 of #840). Then the
+    sections are written in another drawn order, with a heading of no section among them.
+    A section is said in a sentence, in a list, or under a subsection; one with nothing to
+    say holds one of `_SAYS_NOTHING`, or empty subsections."""
     from manuscript_guard.gates.design import REQUIRED, UNNAMED, study_types
 
-    design = draw(st.sampled_from((None, "other", *sorted(study_types()))))
-    ids = [name for name, _pattern, _says in REQUIRED] + [
-        section["id"] for section in study_types().get(design or "", {}).get("sections", ())]
+    designs = (sorted(name for name, entry in study_types().items() if entry.get("not_asked"))
+               if setting_aside else (None, "other", *sorted(study_types())))  # fmt: skip
+    every = [name for name, _pattern, _says in REQUIRED]
+    own = {name: [section["id"] for section in entry["sections"]]
+           for name, entry in study_types().items()}  # fmt: skip
+    # The order of every section of every design is drawn first, and the design after it:
+    # drawn first, the design was what Hypothesis varied least, and under some seeds three of
+    # the twelve were never drawn in 120 plans, the case report among them.
+    drawn_order = draw(st.permutations(
+        every + sorted({name for ids in own.values() for name in ids} - set(every))))
+    design = draw(st.sampled_from(designs))
+    ids = every + own.get(design or "", [])
     title, level = draw(st.sampled_from(_PLAN_LAYOUTS))
     mark, under = "#" * level, "#" * (level + 1)
     sentence = st.lists(st.sampled_from(FILLER), min_size=2, max_size=8).map(
@@ -7684,8 +8842,15 @@ def sectioned_plans(draw: st.DrawFn) -> tuple[dict[str, str], list[tuple[str, st
         return draw(st.sampled_from((*PLAN_HEADINGS[name], f"3. {named}", named.upper(),
                                      f"{named}:")))  # fmt: skip
 
-    order = draw(st.permutations(range(len(ids))))
+    # A section the design sets aside (`not_asked`) takes a kind of its own, outside the
+    # order, so that each kind stands among the sections the plan is asked for (round 1 of
+    # #840: "missing" could fall on a case report's analysis and deviations alone).
+    aside = sorted(study_types().get(design or "", {}).get("not_asked", ()))
+    order = [ids.index(name) for name in drawn_order if name in ids and name not in aside]
     kinds = {ids[index]: PLAN_KINDS[place % len(PLAN_KINDS)] for place, index in enumerate(order)}
+    for name in aside:
+        kinds[name] = draw(st.sampled_from(
+            [kind for kind in PLAN_KINDS if kind != "named exactly" or name not in UNNAMED]))
     # A section no heading may name (the Deviations, `UNNAMED`) trades its kind with another's,
     # so the plan still names one exactly and holds every kind.
     for unnamed in UNNAMED & set(kinds):
@@ -7708,6 +8873,14 @@ def sectioned_plans(draw: st.DrawFn) -> tuple[dict[str, str], list[tuple[str, st
                 exact, exact.upper())
         else:
             heading = draw(st.sampled_from((name.capitalize(), reworded(name))))
+        if kind != "named exactly" and "-" in heading:
+            # A heading pasted from Word may hold its non-breaking hyphen (U+2011), or the
+            # Unicode hyphen (U+2010), where the words have a hyphen, in a plan of any design
+            # (round 2 of #849, round 1 of #853). The Unicode hyphens come first, the choice
+            # Hypothesis draws most: last, under some seeds no heading the words find only
+            # through its hyphen was drawn with one in 120 plans (round 1 of #857).
+            heading = draw(st.sampled_from((heading.replace("-", chr(0x2010)),
+                                            heading.replace("-", chr(0x2011)), heading)))
         parts.append(f"{mark} {heading}\n\n{draw(nothing if kind == 'empty' else said)}\n")
     parts += [f"{mark} {other}\n\n{draw(sentence)}\n"
               for other in draw(st.lists(st.sampled_from(_PLAN_OTHER), max_size=2, unique=True))]
@@ -7717,6 +8890,78 @@ def sectioned_plans(draw: st.DrawFn) -> tuple[dict[str, str], list[tuple[str, st
     stage = draw(st.sampled_from(("design", "analysis", "drafting", "submission")))
     given = {"paper": paper, "plan": title + "\n".join(written), "stage": stage}
     return given, [(name, kinds[name]) for name in ids]
+
+
+#: The headings of a case series' comparison, by kind, and whether the kind is its
+#: comparison: most are ones the review rounds of #849, #853 and #863 found a rule took or
+#: refused wrongly, the one a broken rule mistakes first, the one Hypothesis draws most;
+#: four are the Europe PMC survey's ("Comparison of case findings with existing literature",
+#: "Comparison with previous literature", "with prior work" and "with similar research").
+COMPARISON_HEADINGS = {
+    # First the three headings a listed object that need not end the heading takes (the
+    # last is one more).
+    "a comparison within the series": (False, (
+        "Comparison with previous study visits", "Comparison with the previous study visit",
+        "Comparison with prior study time points", "Comparison with baseline values",
+        "Comparison to pre-operative scores", "Comparison with previous visits by group",
+        "Comparison with the whole series", "Comparison with earlier visits",
+        "Comparison with those at baseline", "Comparison with existing baseline values",
+        "Comparison with other research sites")),
+    "the heading whole": (True, ("Historical group", "Comparison", "Historical data",
+                                 "External group", "Comparator")),
+    "the literature": (True, ("Comparison versus the literature",
+                              "Comparisons with the literature",
+                              "Comparison of case findings with existing literature",
+                              "Comparison with previous literature",
+                              "Comparison with published series in the literature")),
+    "controls": (True, ("Comparison with sex- and age-matched controls",
+                        "Comparison versus controls", "Comparison with a control group",
+                        "Comparison with healthy volunteer controls")),
+    "other series or studies": (True, ("Comparison with other single-centre series",
+                                       "Comparison of results with published series",
+                                       "Comparison with previous study",
+                                       "Comparison with previous large series",
+                                       "Comparison with a historical cohort",
+                                       "Comparison with previously published series",
+                                       "Comparison of our results with those of previous studies",
+                                       "Comparison with existing studies",
+                                       "Comparison with earlier reports",
+                                       "Comparison with prior work",
+                                       "Comparison with similar research")),
+    "words found anywhere": (True, ("Comparison and benchmarking", "Historical controls",
+                                    "External controls", "Comparison group")),
+    "an analysis's comparisons": (False, (
+        "Comparisons", "Multiple comparisons with control of the false discovery rate",
+        "Statistical comparisons", "Comparison of outcomes between groups",
+        "Comparisons adjusted to control for confounding")),
+    "a data source": (False, ("Historical data sources", "Sources of historical data",
+                              "External data sources", "Historical data: sources",
+                              "Historical data collection", "External data")),
+}  # fmt: skip
+
+
+@st.composite
+def comparison_plans(draw: st.DrawFn) -> list[tuple[dict[str, str], str, bool]]:
+    """Case-series plans, one for each kind of `COMPARISON_HEADINGS`, each with whether its
+    one heading is the comparison: as the reading "plan sections asked" takes them, with the
+    heading numbered or not, in capitals or not, with Word's hyphens or not, closed by a
+    colon or a parenthesis or not, and a section of its own or a subsection of the analysis.
+    """
+    paper = 'schema: manuscript-guard/paper/1\ntitle: "A study"\nstudy_type: case-series\n'
+    plans = []
+    for found, headings in COMPARISON_HEADINGS.values():
+        heading = draw(st.sampled_from(headings))
+        heading = draw(st.sampled_from(("", "3. ", "B) ", "2.1 "))) + heading
+        heading = draw(st.sampled_from((heading, heading.upper())))
+        heading = heading.replace("-", draw(st.sampled_from((chr(0x2010), chr(0x2011), "-"))))
+        heading += draw(st.sampled_from(("", ":", " (PROCESS 8b)")))
+        under = draw(st.booleans())
+        mark = "###" if under else "##"
+        analysis = "## Analysis\n\nCounts and medians.\n\n" if under else ""
+        plan = f"# Analysis plan\n\n{analysis}{mark} {heading}\n\nWhat it is set against.\n"
+        stage = draw(st.sampled_from(("design", "analysis", "drafting", "submission")))
+        plans.append(({"paper": paper, "plan": plan, "stage": stage}, heading, found))
+    return plans
 
 
 #: How a fenced `yaml` block opens and closes, each a way pandoc reads one (items 5 and 11).
@@ -7891,6 +9136,107 @@ def registration_texts(
         text = _among(draw, [*order[:at], written, *order[at:]])
         given.append((written, kept, found, text))
     return plain, given
+
+
+#: Words a title is drawn from, each one `gates.searched.search_words` keeps: long enough and
+#: not common. The second set shares none with the first, for another work's title.
+_TITLED = ("weekly", "outcome", "counts", "regional", "cohort", "adults", "statin",
+           "therapy", "fracture", "incidence", "hospital", "registry", "mortality", "kidney")
+_UNTITLED = ("mitochondrial", "dynamics", "yeast", "membrane", "protein", "folding",
+             "plasmid", "spectrum", "lattice", "quantum", "thermal", "polymer")  # fmt: skip
+
+
+#: What an entry's reader took for a title on 100 PMC papers (2026-11-27), the citation's
+#: tail read wrong: a link, a DOI, a year in brackets with a volume and pages.
+_TAILS = ("Plant 8 (6) (2015) 871-884, https://doi.org/10.5555/given.1",
+          "Available from: https://doi.org/10.5555/GIVEN.1",
+          "Weekly Cohort Counts (2006) 84:673-6",
+          "Registry Data Outcome doi 10.5555/given.1")  # fmt: skip
+#: Journals abbreviated with full stops, whose name the entry's reader takes for the title
+#: of an entry that puts its title between commas ("Sci. China Life Sci.", 2026-11-27).
+_DOTTED_JOURNALS = ("Sci. China Life Sci.", "Proc. Natl Acad Sci.", "Eur. Heart Rhythm Rev.",
+                    "Clin. Data Sci Med.")  # fmt: skip
+#: How an entry says its title is a translation (`auditing.references._TRANSLATED`), and
+#: languages it names.
+_TRANSLATION_MARKERS = ("[Article in {}]", "(in {})", "(in {} with English abstract)",
+                        "[article in {}]", "[Article in English, {}]",
+                        "(in {} and English)")  # fmt: skip
+_LANGUAGES = ("Spanish", "Portuguese", "Japanese", "Chinese", "French", "German", "Turkish")
+
+
+@st.composite
+def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
+    """Entries giving a DOI, records it may hold, and whether `audit --lookup` says the DOI is
+    another work's (`auditing.references._title_differs`, item 7b), one of each kind. For an
+    entry giving a title of six to nine searched words: the same title; the title cased,
+    accented and punctuated otherwise, a word short; the title split into a title of one or
+    two words, too few to be looked for in the entry, and a subtitle; half its words, in
+    another order; the title a word short, its words joined by a registry's tags with no space
+    between ("Recombinant<i>Mycobacterium"); under half of its words among another work's;
+    and another work's title. An entry whose "title" is a citation's tail read wrong
+    (`_TAILS`), held to another work's title, which is never compared. An entry that puts its
+    title between commas before a journal abbreviated with full stops, whose name is read as
+    its title, held to its own title, which it holds word for word. And an entry that says
+    its title is a translation, held to another work's title. An entry whose title holds its
+    record's title and as many words again of another work's. An entry whose title is two
+    words and a volume and pages, held to another work's. An entry whose Crossref record is
+    another work's and whose OpenAlex record is its own. And one whose two records each hold
+    under half its words and both together half or more. An entry whose title is its
+    record's whole title, a colon and a subtitle the record does not hold, as long as the
+    title and more; one whose title is another work's main title, a colon and its own words;
+    one that says it is in English, held to another work's title; and one whose record keeps
+    a short title and its subtitle apart, given whole before a second colon. Each is (entry,
+    Crossref's title,
+    its subtitle, OpenAlex's title or "", whether it is said). Every example holds one of
+    each, so a rule broken for one kind is seen whatever the seed."""
+    words = draw(st.permutations(_TITLED))[:draw(st.integers(6, 9))]
+    title = " ".join(words).capitalize()
+    entry = f"1. Smith A, Lee B. {title}. J Test. 2020;12(3):45-56. doi:10.5555/given.1"
+    n = len(words)
+    split = draw(st.integers(1, 2))
+    other = draw(st.permutations(_UNTITLED))
+    folded = " ".join(w.upper() if i % 2 else w.replace("e", "é", 1) for i, w in enumerate(words))
+    # A word short, so that it is no exact match and its words are what decides.
+    tagged = "".join(w if i % 2 == 0 else f"<i>{w}</i>" for i, w in enumerate(words[:-1]))
+    tail = draw(st.sampled_from(_TAILS))
+    journal = draw(st.sampled_from(_DOTTED_JOURNALS))
+    commas = (f"[1] A. Smith, B. Lee, {title}, {journal} 56 (2013) 960-967, "
+              "https://doi.org/10.5555/given.1.")  # fmt: skip
+    marker = draw(st.sampled_from(_TRANSLATION_MARKERS)).format(draw(st.sampled_from(_LANGUAGES)))
+    translated = (f"1. Smith A, Lee B. {title} {marker}. J Test. 2020;12(3):45-56. "
+                  "doi:10.5555/given.1")  # fmt: skip
+    extended = " ".join([*words[:3], *other[:4]]).capitalize()
+    short = f"{words[0].capitalize()} {words[1]} 184:1845-56"
+    subtitled = f"{' '.join(words[:3]).capitalize()}: {' '.join([*words[3:], *other[:3]])}"
+    # A record of a short title and a subtitle kept apart, "COVID-19" and "lessons learned",
+    # given whole before a second colon and five words of another work's: 4 of 9 shared.
+    apart = (f"{' '.join(words[:2]).capitalize()}: {' '.join(words[2:4])}: "
+             f"{' '.join(other[:5])}")  # fmt: skip
+    # Another work's main title before the colon: held to the record like any other.
+    colon = f"{' '.join(other[:3]).capitalize()}: {' '.join(words[3:])}"
+    # Two records, each under half and both together half or more: ceil(n / 4) words each.
+    part = (n + 3) // 4
+    return [
+        (entry, title, "", "", False),
+        (entry, folded.rsplit(" ", 1)[0] + ", " + "a study", "", "", False),
+        (entry, " ".join(words[:split]), " ".join(words[split:]), "", False),
+        (entry, " ".join(reversed(words[: (n + 1) // 2])), "", "", False),
+        (entry, tagged, "", "", False),
+        (entry, " ".join([*words[: (n - 1) // 2], *other[: n - (n - 1) // 2]]), "", "", True),
+        (entry, " ".join(other[:n]), "", "", True),
+        (f"1. Smith A, Lee B. {tail}. doi:10.5555/given.1", " ".join(other[:n]), "", "", False),
+        (commas, title.upper(), "", "", False),
+        (translated, " ".join(other[:n]), "", "", False),
+        (entry.replace(title, extended), " ".join(words[:3]), "", "", True),
+        (entry.replace(title, short), " ".join(other[:n]), "", "", False),
+        (entry, " ".join(other[:n]), "", title, False),
+        (entry, " ".join([*words[:part], *other[:3]]), "",
+         " ".join([*words[part:2 * part], *other[3:6]]), True),
+        (entry.replace(title, subtitled), " ".join(words[:3]), "", "", False),
+        (entry.replace(title, colon), " ".join(words[:3]), "", "", True),
+        (entry.replace(f"{title}.", f"{title} (in English)."), " ".join(other[:n]), "", "", True),
+        (entry.replace(title, apart), " ".join(words[:2]), " ".join(words[2:4]), "", False),
+    ]
 
 
 #: Each way of writing a registration number that `NAMED_IN_TEXT` finds, with the number as
@@ -8469,6 +9815,75 @@ def hidden_pages(draw: st.DrawFn) -> dict[str, Any]:
     return {"elements": elements, "planted": {
         "hidden": list(hidden), "comment": list(comment), "printed": [printed[0], pieces],
         "at": at}}  # fmt: skip
+
+
+# ------------------------------------------------------------------- saved journal pages
+
+#: How a saved page sets a paragraph: the blocks a browser lays out on a line of their own,
+#: hidden ones among them, and text ended by `<br>` or `</br>`.
+SAVED_BLOCKS = (
+    "<p>{}</p>", "<div>{}</div>", "<ul><li>{}</li></ul>", "<h2>{}</h2>", "<pre>{}</pre>",
+    "<table><tr><td>{}</td></tr></table>", "<dl><dd>{}</dd></dl>", "<center>{}</center>",
+    "<blockquote>{}</blockquote>", "<section><p>{}</p></section>", "<span>{}</span><br>",
+    "{}</br>", '<div hidden>{}</div>', '<div style="display:none">{}</div>',
+)  # fmt: skip
+#: The inline elements a saved page wraps words in: they join what is around them.
+SAVED_INLINE = (
+    "<a href='x'>{}</a>", "<b>{}</b>", "<em>{}</em>", "<span class='c'>{}</span>",
+    "<strong>{}</strong>", "<i>{}</i>", "<abbr title='t'>{}</abbr>", "<sup>{}</sup>",
+)  # fmt: skip
+#: What a browser does not show as the page: each holds words that must not be stored.
+SAVED_UNSHOWN = (
+    "<script>var t = '<p>{}</p>';</script>", "<style>/* {} */</style>", "<!-- {} -->",
+    "<noscript>{}</noscript>", "<template><p>{}</p></template>", "<title>{}</title>",
+)  # fmt: skip
+
+
+@st.composite
+def saved_pages(draw: st.DrawFn) -> dict[str, Any]:
+    """A journal's page as a browser saves it, for `readings.saved_journal_page`: paragraphs
+    of words of their own (`alpha3`), each set in a block of `SAVED_BLOCKS`, some of its words
+    in elements of `SAVED_INLINE`, and in every page one word split by an inline element
+    (`<b>al</b>pha3`), a navigation bar of two links set side by side, and two elements of
+    `SAVED_UNSHOWN`, each where it is drawn. `lines` is what the page shows, one line to a
+    paragraph; `unshown` the words it must not."""
+    made = [0]
+
+    def word() -> str:
+        made[0] += 1
+        return f"{TAGS[made[0] % len(TAGS)]}{made[0]}"
+
+    paragraphs = [[word() for _ in range(draw(st.integers(1, 5)))]
+                  for _ in range(draw(st.integers(1, 4)))]  # fmt: skip
+    split_in = draw(st.integers(0, len(paragraphs) - 1))
+    split_at = draw(st.integers(0, len(paragraphs[split_in]) - 1))
+    pieces = []
+    for n, words in enumerate(paragraphs):
+        marked = []
+        for m, one in enumerate(words):
+            if (n, m) == (split_in, split_at):
+                cut = draw(st.integers(1, len(one) - 1))
+                one = draw(st.sampled_from(SAVED_INLINE)).format(one[:cut]) + one[cut:]
+            elif draw(st.booleans()):
+                one = draw(st.sampled_from(SAVED_INLINE)).format(one)
+            marked.append(one)
+        pieces.append([draw(st.sampled_from(SAVED_BLOCKS)).format(" ".join(marked)),
+                       " ".join(words)])
+    links = [word(), word()]
+    at = draw(st.integers(0, len(pieces)))
+    pieces.insert(at, ["<nav>" + "".join(f"<a href='/{n}'>{one}</a>"
+                                          for n, one in enumerate(links)) + "</nav>",
+                       " ".join(links)])  # fmt: skip
+    unshown = []
+    for _ in range(2):
+        hidden = word()
+        unshown.append(hidden)
+        pieces.insert(draw(st.integers(0, len(pieces))),
+                      [draw(st.sampled_from(SAVED_UNSHOWN)).format(hidden), None])
+    body = "".join(html for html, _line in pieces)
+    return {"html": f"<!DOCTYPE html><html><body>{body}</body></html>",
+            "lines": [line for _html, line in pieces if line is not None],
+            "unshown": unshown}  # fmt: skip
 
 
 # ---------------------------------------------------------------------------- spellings
@@ -9100,6 +10515,254 @@ def declaration_papers(
         ("ethics-approval-missing", {"ethics": "Approved (" + approval.replace("1", "4") + ")."}),
     ]  # fmt: skip
     return authors, paper({}), [(code, paper(changed)) for code, changed in near]
+
+
+# ----------------------------------------------------- the statements every paper makes
+
+#: The headings and labels each standard statement is written under (`gates/statements.py`).
+DECLARED_TITLES = {
+    "data": ("Data availability", "Data availability statement", "Data sharing",
+             "Availability of data and materials", "Code and data availability",
+             "Data, Materials, and Software Availability", "Data accessibility",
+             "Data and software availability", "Data and code availability statement"),
+    "ethics": ("Ethics", "Ethics statement", "Ethical approval",
+               "Ethics approval and consent to participate",
+               "Compliance with ethical standards"),
+    "funding": ("Funding", "Sources of funding", "Financial support", "Study funding"),
+    "interests": ("Competing interests", "Conflicts of interest", "Declaration of interests",
+                  "Declaration of competing interest"),
+    "contributions": ("Author contributions", "Contributors", "CRediT author statement",
+                      "Authors' contributions"),
+    "ai_use": ("Use of AI", "Use of generative AI", "AI use statement",
+               "Declaration of generative AI use", "Statement on the use of AI"),
+}  # fmt: skip
+#: A short sentence of each kind, which wholly in emphasis and alone G4 reads as a label of
+#: that kind, with nothing after it (Basile, 2026-11-27: strict, round 4 of #819).
+DECLARED_SHORT = {
+    "data": "Data sharing is not allowed.",
+    "ethics": "Ethical approval was waived.",
+    "funding": "No funding was received.",
+    "interests": "No competing interests.",
+    "contributions": "Author contributions are below.",
+    "ai_use": "No generative AI was used.",
+}
+#: What each says, in words that name no other kind.
+DECLARED_BODIES = {
+    "data": "The extract is held by the agency and can be requested from it.",
+    # Opening as a label of its own kind does: after a label, it is that label's statement
+    # still (round 2 of #819).
+    "ethics": "Ethics committee: the committee of the hospital approved the protocol "
+    "(CPP 2021-12).",
+    "funding": "The work was paid for by the department of the first author.",
+    "interests": "None declared.",
+    # A CRediT role that names funding, which states none (round 1 of #819).
+    "contributions": "AE: Conceptualization, Funding acquisition. BS: Supervision.",
+    "ai_use": "A language model corrected the English of two paragraphs.",
+}
+#: The same, as a sentence of a Declarations section, holding the words of its heading.
+DECLARED_WORDS = {
+    "data": "Data sharing is not allowed by the agreement with the agency.",
+    "funding": "No funding was received for this work.",
+    # Seven words or more, so that in emphasis it is a sentence and no label alone.
+    "interests": "The authors declare that they have no competing interests.",
+    "contributions": "The contributions of the authors were Conceptualization and Funding "
+    "acquisition for AE, and Supervision for BS.",
+    "ai_use": "No generative AI was used in writing the paper.",
+}
+#: An ethics statement where no heading or label opens it: in the Methods, and a denial.
+ETHICS_IN_METHODS = "The ethics committee of the hospital approved the protocol."
+ETHICS_DENIED = "No ethical approval was required for these records."
+#: What a heading with nothing printed under it holds, in three kinds every generated paper
+#: holds one of each of: a comment, with `{}` the words it hides; Markdown's comment idiom;
+#: and a placeholder G6 has no rule for. One G6 fails ("[Placeholder]") is something
+#: printed.
+DECLARED_COMMENTS = ("<!-- TO CONFIRM WITH THE AUTHORS: {} -->", "<!-- {} -->", "<!--\n{}\n-->")
+DECLARED_IDIOM = "[//]: # (ask the authors for the words of it)"
+DECLARED_PLACEHOLDERS = ("TO CONFIRM WITH THE AUTHORS.", "To be completed.", "Pending.")
+DECLARED_NOTHING = (*DECLARED_COMMENTS, DECLARED_IDIOM, *DECLARED_PLACEHOLDERS)
+#: How a label alone that ends in a stop is written, its title for `{}` (round 3 of #819).
+STOPPED_LABELS = ("**{}.**", "*{}.*", "**{}**.", "_{}._")
+#: A label of each kind that the generated papers add after a label left over a comment.
+USUAL_TITLES = {"data": "Data availability", "ai_use": "Use of AI"}
+#: The titles the bibliography is printed under: the reference list's own, anywhere, and one
+#: whose last word is the list's, as the last heading of a generated paper (round 2 of #819).
+DECLARED_REFERENCES = ("References", "Bibliography")
+DECLARED_LAST_REFERENCES = ("Supplementary references", "Additional references",
+                            "S4. References cited", "Supplementary bibliography")  # fmt: skip
+#: The forms an ethics statement takes in a generated paper.
+ETHICS_FORMS = ("numbered heading", "plain alone", "methods", "denial")
+#: The Data availability statement's headings that `data_statement.HEADING` does not read.
+DATA_TITLES_NEW = ("Code and data availability", "Data, Materials, and Software Availability",
+                   "Data accessibility", "Data and software availability")  # fmt: skip
+#: What a Declarations section says before its statements, stating none of them.
+DECLARED_OPENING = "The statements below are the authors' own."
+#: The headings every generated paper holds with nothing printed under them.
+DECLARED_PLANTED = ("Limitations", "Notes on the data", "Supplementary figures",
+                    "Key references")
+
+
+@st.composite
+def statement_papers(
+    draw: st.DrawFn,
+) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str]]:
+    """A paper that makes every standard statement, each in a form of its own, and the
+    papers made from it: for each kind, the paper without its statement, a label of it left
+    over a comment or a placeholder in its Declarations section, and again over a comment
+    first of the labels, a Data availability or an AI-use label after it, and again as a
+    label alone that ends in a stop ("**Funding.**") over a comment, and again as a short
+    sentence wholly in emphasis, which G4 reads as a label alone, and the funding
+    statement taken out with the contributions, which name a CRediT role with funding in it,
+    written as a sentence of the Declarations section; for each kind under a heading, the
+    paper with nothing printed under that heading; and the papers that state the same in
+    other forms: the ethics statement in each of its four, and the Data availability
+    statement under each heading G4's own data checks do not read.
+
+    In every example the five kinds other than ethics take, between them, each of five
+    forms: a heading, a label that opens its paragraph, a plain label, a label alone in its
+    paragraph and a sentence of a Declarations section; ethics is under a numbered heading,
+    after a plain label alone, a sentence of the Methods or a denial in the Introduction.
+    Every example also holds a Methods heading whose words are all in its subsection; a
+    heading over a comment ("Limitations"), one over an empty subsection alone ("Appendix"
+    over "Notes on the data", Markdown's comment idiom under it), one over a placeholder G6
+    passes ("Supplementary figures") and one over a placeholder G6 fails ("Supplementary
+    tables", which is not empty); the reference list's own heading, and one whose last word
+    is the list's, as the last heading ("Supplementary references") and before it ("Key
+    references", which is empty), with nothing under them; and "Availability of code", which
+    is no data statement, in an order drawn (rounds 1 and 2 of #819). The ethics statement
+    opens like a label of its own kind ("Ethics committee:"), and the papers made from this
+    one write it after a label too, and a Declarations section's sentences of seven words or
+    more each wholly in emphasis, which are sentences still. Titles outside any list a reading
+    might keep are among those drawn ("Study funding", "Compliance with ethical standards").
+    Each is in every example, not one among several drawn, so that a rule broken
+    for any of them fails under every seed. A heading emptied leaves a label of its kind
+    over a comment beside it, and a Declarations section's paragraphs stand two blank lines
+    apart (round 5)."""
+    case = {"as": str, "upper": str.upper, "lower": str.lower}
+
+    def titled(kind: str) -> str:
+        return case[draw(st.sampled_from(sorted(case)))](
+            draw(st.sampled_from(DECLARED_TITLES[kind])))
+
+    others = ["data", "funding", "interests", "contributions", "ai_use"]
+    forms = dict(zip(others, draw(st.permutations(
+        ["heading", "label", "plain label", "alone", "declarations"])), strict=True))
+    forms["ethics"] = draw(st.sampled_from(ETHICS_FORMS))
+    titles = {kind: titled(kind) for kind in forms}
+    number = draw(st.sampled_from(("6. ", "6.1 ", "VI. ")))
+    filler = st.lists(st.sampled_from(FILLER), min_size=3, max_size=10)
+    words = {name: " ".join(draw(filler)).capitalize() + "."
+             for name in ("introduction", "design", "limitations")}  # fmt: skip
+    comment = draw(st.sampled_from(DECLARED_COMMENTS))
+    placeholder = draw(st.sampled_from(DECLARED_PLACEHOLDERS))
+    # What a heading emptied in a paper made from this one holds.
+    nothing = draw(st.sampled_from(DECLARED_NOTHING))
+    # What a label left over its kind's removal holds: a comment or a placeholder.
+    over = draw(st.sampled_from((*DECLARED_COMMENTS, *DECLARED_PLACEHOLDERS)))
+    # Over a comment first of the labels, where the label after it is a Data availability or
+    # an AI-use one, which G4's reading of the declarations does not end a label at.
+    hidden = draw(st.sampled_from(DECLARED_COMMENTS))
+    # And once more as a label alone that ends in a stop, over a comment.
+    stopped = draw(st.sampled_from(STOPPED_LABELS))
+    last = f"# {draw(st.sampled_from(DECLARED_LAST_REFERENCES))}\n"
+    own_list = f"# {draw(st.sampled_from(DECLARED_REFERENCES))}\n" + draw(
+        st.sampled_from(("", "\n::: {#refs}\n:::\n")))
+
+    def paper(left_out: str | None = None, emptied: str | None = None,
+              left_in: str = "declarations", shaped: dict[str, str] | None = None,
+              retitled: dict[str, str] | None = None,
+              emphasised: bool = False) -> str:  # fmt: skip
+        shapes = {**forms, **(shaped or {})}
+        named = {**titles, **(retitled or {})}
+
+        def body(kind: str) -> str:
+            return nothing.format(DECLARED_BODIES[kind]) if kind == emptied else (
+                DECLARED_BODIES[kind])  # fmt: skip
+
+        def written(kind: str) -> bool:
+            return kind != left_out
+
+        introduction = words["introduction"]
+        if shapes["ethics"] == "denial" and written("ethics"):
+            introduction += " " + ETHICS_DENIED
+        design = words["design"]
+        if shapes["ethics"] == "methods" and written("ethics"):
+            design += " " + ETHICS_IN_METHODS
+        blocks = {
+            "methods": f"# Methods\n\n## Design\n\n{design}\n",
+            "limitations": f"# Limitations\n\n{comment.format(words['limitations'])}\n",
+            "appendix": f"# Appendix\n\n## Notes on the data\n\n{DECLARED_IDIOM}\n",
+            "figures": f"# Supplementary figures\n\n{placeholder}\n",
+            # A placeholder G6 fails: something printed, the gap G6's alone.
+            "tables": "# Supplementary tables\n\n[Placeholder]\n",
+            # Not the document's last heading: the bibliography is not printed under it.
+            "key": "# Key references\n",
+            "own": own_list,
+            # A heading that names code and no data, which is no data statement.
+            "code": "# Availability of code\n\nThe code is in the repository.\n",
+        }
+        labels = []
+        for kind, form in shapes.items():
+            if not written(kind):
+                continue
+            if form == "heading":
+                blocks[kind] = f"# {named[kind]}\n\n{body(kind)}\n"
+            elif form == "numbered heading":
+                blocks[kind] = f"# {number}{named[kind]}\n\n{body(kind)}\n"
+            elif form == "label":
+                labels.append(f"**{named[kind]}:** {body(kind)}")
+            elif form == "plain label":
+                labels.append(f"{named[kind]}: {body(kind)}")
+            elif form == "alone":
+                labels.append(f"**{named[kind]}**\n\n{body(kind)}")
+            elif form == "plain alone":
+                labels.append(f"{named[kind]}:\n\n{body(kind)}")
+        declared = [DECLARED_WORDS[kind] for kind, form in shapes.items()
+                    if form == "declarations" and written(kind)]  # fmt: skip
+        # The kind taken out leaves its label over a comment or a placeholder, as Springer's
+        # layout does before the statement is written: a label states nothing.
+        left = ([f"**{named[left_out]}:** {over.format(DECLARED_BODIES[left_out])}"]
+                if left_out else [])  # fmt: skip
+        if left_out and left_in == "sentence":
+            left = [f"*{DECLARED_SHORT[left_out]}*"]
+        if left_out and left_in == "stopped":
+            left = [stopped.format(named[left_out]), hidden.format(DECLARED_BODIES[left_out])]
+        if left_out and left_in == "further":
+            after = "ai_use" if left_out == "data" else "data"
+            labels = [f"**{named[left_out]}:** {hidden.format(DECLARED_BODIES[left_out])}",
+                      f"**{USUAL_TITLES[after]}:** {DECLARED_BODIES[after]}", *labels]
+            left = []
+        blocks["further"] = "# Further statements\n\n" + "\n\n".join(labels) + "\n"
+        # A sentence of a Declarations section wholly in emphasis is a sentence still.
+        said = ([DECLARED_OPENING, *(f"*{sentence}*" for sentence in declared)] if emphasised
+                else [" ".join([DECLARED_OPENING, *declared])])  # fmt: skip
+        # A heading emptied leaves a label of its kind over a comment too, and the heading
+        # is the gap that is said; the paragraphs stand two blank lines apart, after which
+        # G4's own reading finds no label (round 5 of #819).
+        if emptied:
+            left = [*left, f"**{named[emptied]}:** {hidden.format(DECLARED_BODIES[emptied])}"]
+        blocks["declarations"] = ("# Declarations\n\n"
+                                  + "\n\n\n".join([*said, *left]) + "\n")  # fmt: skip
+        middle = "\n".join(blocks[name] for name in order if name in blocks)
+        return f"# Introduction\n\n{introduction}\n\n{middle}\n{last}"
+
+    headed = [kind for kind, form in forms.items() if form in ("heading", "numbered heading")]
+    # Every kind has a place in the order whatever its form, since the papers made from this
+    # one give some of them other forms.
+    order = draw(st.permutations(["methods", "limitations", "appendix", "figures", "tables",
+                                  "key", "own", "code", "further", "declarations",
+                                  *forms]))  # fmt: skip
+    shown = {kind: (number if forms[kind] == "numbered heading" else "") + titles[kind]
+             for kind in headed}  # fmt: skip
+    removed = [(kind, paper(left_out=kind, left_in=place)) for kind in forms
+               for place in ("declarations", "further", "stopped", "sentence")]
+    removed.append(("funding", paper(left_out="funding",
+                                     shaped={"contributions": "declarations"})))
+    restated = [paper(shaped={"ethics": form}) for form in (*ETHICS_FORMS, "label")]
+    restated.append(paper(shaped={"funding": "declarations"}, emphasised=True))
+    restated += [paper(shaped={"data": "heading"}, retitled={"data": title})
+                 for title in DATA_TITLES_NEW]  # fmt: skip
+    return (paper(), removed, [(kind, shown[kind], paper(emptied=kind)) for kind in headed],
+            restated)
 
 
 # --------------------------------------------------- the head over a fetched PDF's title
@@ -9761,7 +11424,10 @@ WRITTEN_OUT = (("ROR", "reporting odds ratio"), ("PRR", "proportional reporting 
                ("SDR", "signal detection ratio"), ("EBGM", "empirical Bayes geometric mean"),
                ("OR", "odds ratio"), ("CFR", "case fatality rate"),
                ("IQR", "interquartile range"), ("SAE", "serious adverse event"),
-               ("AOR", "adjusted odds ratio"), ("CCI", "Charlson comorbidity index"))  # fmt: skip
+               ("AOR", "adjusted odds ratio"), ("CCI", "Charlson comorbidity index"),
+               ("LVEF", "left ventricular ejection fraction"),
+               ("PPV", "positive predictive value"), ("NPV", "negative predictive value"),
+               ("MDD", "minimal detectable difference"), ("LOS", "length of stay"))  # fmt: skip
 
 #: Abbreviations only the list of abbreviations gives, and the forms an entry of the list is
 #: written in, each read as a definition. Only the two with a bracket look like the text's,
@@ -9789,11 +11455,16 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
     square ones, before its long form inside a sentence and opening one, where the long form
     takes the capital unless its first word keeps its own case, one defined twice, one just
     before a citation, one also listed among the abbreviations, whose entry stays, and one
-    defined in the text and again by a funder, whose sentence stays. Left as they are: one
-    used again, one whose bracket holds more, a funder's, one after "an" in each shape,
-    which no edit puts right, a link's, and the entries of the list of abbreviations, one in
-    each form an entry is written in, which the list is to drop (rounds 1 and 2 of #645)."""
-    a, b, c, d, e, f, g, h, i, j, k, m, n = draw(st.permutations(WRITTEN_OUT))
+    defined in the text and again by a funder, whose sentence stays, and one in a span, which
+    is written out inside it. Left as they are: one used again, one whose bracket holds more,
+    a funder's, one after "an" in each shape, which no edit puts right, a span's and a
+    link's, which define nothing (Basile, 2026-11-28, "A link defines nothing" and "Span
+    defines nothing"), a link to an address or a shortcut reference whose label the file
+    defines, which an edit broke, a square bracket pandoc prints that runs on into braces
+    that are no attributes or into a label nothing defines, and the entries of the list of
+    abbreviations, one in each form an entry is written in, which the list is to drop
+    (rounds 1 and 2 of #645)."""
+    a, b, c, d, e, f, g, h, i, j, k, m, n, o, q, r, s, u = draw(st.permutations(WRITTEN_OUT))
     opening = d[1][:1].upper() + d[1][1:]
     kept, cited = draw(st.sampled_from(KEEPS_ITS_CASE)), draw(st.sampled_from(CITED_AFTER))
     pairs = [
@@ -9809,6 +11480,11 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
         (f"the {f[1]} ({f[0]}) read, and {f[0]} was 2",) * 2,
         (f"the {g[1]} ({g[0]}; a measure) read",) * 2,
         (f"the {j[1]} [{j[0]}](https://example.org/{j[0]}) read",) * 2,
+        (f"the {o[1]} [{o[0]}]{{.smallcaps}} read",) * 2,
+        (f"the {r[1]} [{r[0]}]{{see below}} read",) * 2,
+        (f"the {s[1]} [{s[0]}][nolabel] read",) * 2,
+        (f"[the {u[1]} ({u[0]})]{{.mark}} read", f"[the {u[1]}]{{.mark}} read"),
+        (f"the {q[1]} [{q[0]}] read",) * 2,
         (f"the {m[1]} ({m[0]}) read", f"the {m[1]} read"),
         (f"the {n[1]} ({n[0]}) read", f"the {n[1]} read"),
     ]  # fmt: skip
@@ -9817,8 +11493,9 @@ def abbreviations_written_out(draw: st.DrawFn) -> tuple[str, str]:
               for form, pair in zip(draw(st.permutations(ENTRY_FORMS)), (k, *LISTED_ONLY),
                                     strict=True)]  # fmt: skip
     listed.append(draw(st.sampled_from(ENTRY_FORMS)).format(*m))
-    after = ("# Abbreviations\n\n" + "".join(f"{entry}\n\n" for entry in
-                                              draw(st.permutations(listed)))
+    # The shortcut's label, in small letters, which are no use of the short form.
+    after = (f"[{q[0].lower()}]: https://example.org/{q[0].lower()}\n\n# Abbreviations\n\n"
+             + "".join(f"{entry}\n\n" for entry in draw(st.permutations(listed)))
              + f"# Acknowledgements\n\nFunded by the {h[1]} ({h[0]}) and the {n[1]} ({n[0]}).\n")
     return typed + after, edited + after
 
@@ -14625,6 +16302,240 @@ def interpretation_papers(draw: st.DrawFn) -> tuple[str, str, dict[str, bool | N
     )
 
 
+#: Each place a paper binds a result, and whether G8 reads it as the Discussion's
+#: (`discussion-not-reported`). Every kind is in every example.
+DISCUSSION_KINDS = {
+    "discussion": True, "limitations under the discussion": True,
+    "a subsection of the discussion": True, "a second paragraph of the discussion": True,
+    "results": False, "a heading under the results": False, "methods": False,
+    "abstract": False, "introduction": False, "conclusions under the discussion": False,
+    "a limitations section of its own": False,
+}  # fmt: skip
+#: How a heading may name the Discussion (`section_names.names_discussion`).
+DISCUSSION_TITLES = ("Discussion", "5. Discussion", "General discussion", "DISCUSSION",
+                     "**Discussion**")  # fmt: skip
+
+
+@st.composite
+def discussion_papers(draw: st.DrawFn) -> tuple[str, dict[str, str]]:
+    """A paper with an Abstract, an Introduction, Methods, Results, a Discussion with a
+    subsection, a Limitations and a Conclusions of its own, and a Limitations section after it,
+    that binds a result of its own (`{{results.t07}}`) in each place of `DISCUSSION_KINDS`, in
+    an order drawn each time, run on in its paragraph or on lines of its own. And, for each key
+    G8 reads as the Discussion's, the title of the heading that names the Discussion."""
+    tags = iter(f"t{at:02d}" for at in range(100))
+    title = draw(st.sampled_from(DISCUSSION_TITLES))
+    parts: dict[str, list[str]] = {name: [] for name in (
+        "abstract", "introduction", "methods", "results", "secondary", "discussion", "second",
+        "subsection", "limitations", "conclusions", "own limitations")}  # fmt: skip
+    expected: dict[str, str] = {}
+    where = {"results": "results", "a heading under the results": "secondary",
+             "methods": "methods", "abstract": "abstract", "introduction": "introduction",
+             "discussion": "discussion", "a second paragraph of the discussion": "second",
+             "a subsection of the discussion": "subsection",
+             "limitations under the discussion": "limitations",
+             "conclusions under the discussion": "conclusions",
+             "a limitations section of its own": "own limitations"}  # fmt: skip
+    for kind in draw(st.permutations(tuple(DISCUSSION_KINDS))):
+        tag = next(tags)
+        words = [draw(st.sampled_from(_PLAIN)) for _ in range(draw(st.integers(0, 3)))]
+        parts[where[kind]].append(" ".join(["Of", *words, f"{{{{results.{tag}}}}}",
+                                            "were", "given."]))  # fmt: skip
+        if DISCUSSION_KINDS[kind]:
+            expected[tag] = title
+
+    def run(sentences: list[str]) -> str:
+        order = draw(st.permutations(sentences))
+        return "".join(one + draw(st.sampled_from((" ", "\n"))) for one in order).rstrip()
+
+    abstract = run(parts["abstract"])
+    if draw(st.booleans()):
+        abstract = f"## Background\n\nReports were given.\n\n## Results\n\n{abstract}"
+    limits = draw(st.sampled_from(("Limitations", "Strengths and limitations")))
+    return (
+        f"# Abstract\n\n{abstract}\n\n# Introduction\n\n{run(parts['introduction'])}\n\n"
+        f"# Methods\n\n{run(parts['methods'])}\n\n# Results\n\n{run(parts['results'])}\n\n"
+        f"## Secondary outcomes\n\n{run(parts['secondary'])}\n\n# {title}\n\n"
+        f"{run(parts['discussion'])}\n\n{run(parts['second'])}\n\n## Principal findings\n\n"
+        f"{run(parts['subsection'])}\n\n## {limits}\n\n{run(parts['limitations'])}\n\n"
+        f"## Conclusions\n\n{run(parts['conclusions'])}\n\n"
+        f"# Limitations\n\n{run(parts['own limitations'])}\n",
+        expected,
+    )
+
+
+#: Each way a name of a method may be written in the Results, and the method G9 reads it as
+#: (`gates/analyses_named.py`), or None for none. Every kind is in every example, each on a
+#: line of its own after its tag.
+ANALYSIS_FORMS = {
+    "as listed": "fisher-exact", "possessive dropped": "fisher-exact",
+    "curly possessive": "holm", "in capitals": "kruskal-wallis", "in lower case": "kaplan-meier",
+    "hyphen as a space": "mann-whitney", "hyphen as an en dash": "mann-whitney",
+    "hyphen as two": "kolmogorov-smirnov", "across a line": "logistic", "plural": "t-test",
+    "a name in capitals": "anova", "a name in capitals in lower case": None,
+    "a look-alike": None, "in a binding": None, "in a citation": None, "in code": None,
+    "in a comment": None, "in maths": "chi-squared", "a word of another field": None,
+    "a name too loose for the results": None,
+}  # fmt: skip
+#: What each form writes. `{tag}` stands before it on its line.
+ANALYSIS_WRITTEN = {
+    "as listed": ("Fisher's exact test",), "possessive dropped": ("Fisher exact test",),
+    "curly possessive": ("Holm\N{RIGHT SINGLE QUOTATION MARK}s correction",),
+    "in capitals": ("KRUSKAL-WALLIS",), "in lower case": ("kaplan-meier",),
+    "hyphen as a space": ("Mann Whitney",), "hyphen as an en dash": ("Mann\N{EN DASH}Whitney",),
+    "hyphen as two": ("Kolmogorov--Smirnov",), "across a line": ("logistic\nregression",),
+    "plural": ("t tests", "t-tests"), "a name in capitals": ("ANOVA",),
+    "a name in capitals in lower case": ("anova", "gee"),
+    "a look-alike": ("Holmes", "Waldorf", "Coxswain", "Spearmint", "Fisherman"),
+    "in a binding": ("{{results.bootstrap.ci}}",), "in a citation": ("[@holm1979]",),
+    "in code": ("`jackknife()`",), "in a comment": ("<!-- a Wilson interval -->",),
+    "in maths": ("a $\\chi^2$ test", "a $\\chi^{2}$ test"),
+    "a word of another field": ("kappa light chains", "NF-kappa B", "reporting propensity"),
+    "a name too loose for the results": ("a Wilcoxon test",),
+}  # fmt: skip
+#: Each place a name of a method may stand, and the part G9 reads it as: the Methods, the
+#: Results, or None for neither. The name is Fisher's exact test, Holm's or the bootstrap,
+#: drawn each time, but in the last place, which names both of Wilcoxon's tests in the Methods.
+ANALYSIS_PLACES = {
+    "methods": "methods", "results": "results", "a heading under the results": "results",
+    "a subsection of the methods": "methods", "abstract": None, "introduction": None,
+    "discussion": None, "the supplement's methods": "methods",
+    "the supplement's results": "results", "the supplement's tables": None,
+    "a name loose enough for the methods only": "methods",
+    "a full name the loose one opens": "methods", "another full name it opens": "methods",
+}  # fmt: skip
+#: What the Methods write in those two places, and the methods each names.
+ANALYSIS_LOOSE = {
+    "a name loose enough for the methods only": (
+        "the Wilcoxon test", ("mann-whitney", "wilcoxon-signed-rank")),
+    "a full name the loose one opens": ("the Wilcoxon rank-sum test", ("mann-whitney",)),
+    "another full name it opens": ("the Wilcoxon signed-rank test", ("wilcoxon-signed-rank",)),
+}  # fmt: skip
+#: The plain names a place is planted with, and their methods.
+ANALYSIS_PLAIN = (("Fisher's exact test", "fisher-exact"), ("Holm's correction", "holm"),
+                  ("a bootstrap", "bootstrap"))  # fmt: skip
+
+
+@st.composite
+def analysis_papers(draw: st.DrawFn) -> tuple[str, str, dict[str, set[tuple[str, str]]]]:
+    """A paper with an Abstract, an Introduction, Methods (with a subsection),
+    Results (with a heading under them) and a Discussion, and a file of its supplement with
+    Methods, Results and tables of its own; each line of the Results holding a name of a method
+    written in each way of `ANALYSIS_FORMS`, and a plain name in each place of
+    `ANALYSIS_PLACES`, each line opening with a tag of its own ("t07"). And what G9 reads of
+    each tag: each method it names and the part, for those it reads."""
+    tags = iter(f"t{at:02d}" for at in range(100))
+    parts: dict[str, list[str]] = {name: [] for name in (
+        "abstract", "introduction", "methods", "pilot", "results", "secondary", "discussion",
+        "s methods", "s results", "s tables")}  # fmt: skip
+    expected: dict[str, set[tuple[str, str]]] = {}
+    for kind in draw(st.permutations(tuple(ANALYSIS_FORMS))):
+        tag = next(tags)
+        written = draw(st.sampled_from(ANALYSIS_WRITTEN[kind]))
+        parts["results"].append(f"{tag} compared by {written} here.")
+        if ANALYSIS_FORMS[kind] is not None:
+            expected[tag] = {(ANALYSIS_FORMS[kind], "results")}
+    where = {"methods": "methods", "results": "results",
+             "a heading under the results": "secondary",
+             "a subsection of the methods": "pilot", "abstract": "abstract",
+             "introduction": "introduction", "discussion": "discussion",
+             "the supplement's methods": "s methods", "the supplement's results": "s results",
+             "the supplement's tables": "s tables",
+             "a name loose enough for the methods only": draw(st.sampled_from(
+                 ("methods", "pilot", "s methods"))),
+             "a full name the loose one opens": draw(st.sampled_from(
+                 ("methods", "pilot", "s methods"))),
+             "another full name it opens": draw(st.sampled_from(
+                 ("methods", "pilot", "s methods")))}  # fmt: skip
+    for kind in draw(st.permutations(tuple(ANALYSIS_PLACES))):
+        tag = next(tags)
+        if kind in ANALYSIS_LOOSE:
+            name, named = ANALYSIS_LOOSE[kind]
+        else:
+            name, method = draw(st.sampled_from(ANALYSIS_PLAIN))
+            named = (method,)
+        parts[where[kind]].append(f"{tag} compared by {name} here.")
+        if ANALYSIS_PLACES[kind] is not None:
+            expected[tag] = {(method, ANALYSIS_PLACES[kind]) for method in named}
+
+    def run(lines: list[str]) -> str:
+        return "\n".join(draw(st.permutations(lines))) if lines else "The data were given."
+
+    abstract = run(parts["abstract"])
+    if draw(st.booleans()):
+        abstract = f"## Methods\n\nReports were given.\n\n## Results\n\n{abstract}"
+    return (
+        f"# Abstract\n\n{abstract}\n\n# Introduction\n\n{run(parts['introduction'])}\n\n"
+        f"# Methods\n\n{run(parts['methods'])}\n\n## Statistical analysis\n\n"
+        f"{run(parts['pilot'])}\n\n# Results\n\n{run(parts['results'])}\n\n"
+        f"## Secondary outcomes\n\n{run(parts['secondary'])}\n\n"
+        f"# Discussion\n\n{run(parts['discussion'])}\n",
+        f"# Supplementary methods\n\n{run(parts['s methods'])}\n\n"
+        f"# Supplementary results\n\n{run(parts['s results'])}\n\n"
+        f"# eTable 1. Counts\n\n{run(parts['s tables'])}\n",
+        expected,
+    )
+
+
+#: Each kind of paragraph a Markdown file holds, and whether G3 warns that it points at a line
+#: or a curve it never names (`caption-line-unnamed`). Every kind is in every example.
+CAPTION_KINDS = {
+    "a legend, pointed": True, "a legend, pointed in capitals": True,
+    "a legend, the curves pointed at": True, "a legend opened with a ref": True,
+    "an image's caption, pointed": True, "a table's caption, pointed": True,
+    "a legend, the line of something": False, "a legend, the line at a value": False,
+    "a legend, the line in brackets": False, "a legend, a style between": False,
+    "a legend, a line named before": False, "a legend, a line with no place": False,
+    "prose, pointed": False, "prose opened with a pointer": False,
+    "a legend, the line and its equation": False, "a legend, the area under the curve": False,
+}  # fmt: skip
+#: The words that say where something stands against a mark.
+CAPTION_PLACES = ("below", "above", "under", "to the left of", "right of", "beyond", "across")
+
+
+@st.composite
+def caption_papers(draw: st.DrawFn) -> tuple[str, set[str]]:
+    """A Markdown file holding a paragraph of each kind of `CAPTION_KINDS`, in an order drawn
+    each time, each tagged with a word of its own ("t07") on the line that points, a legend
+    opened with "Figure 2." or "**Table 3.**" as drawn. And the tags G3 warns of."""
+    tags = iter(f"t{at:02d}" for at in range(100))
+    paragraphs: list[str] = []
+    warned: set[str] = set()
+    for kind in draw(st.permutations(tuple(CAPTION_KINDS))):
+        tag = next(tags)
+        place = draw(st.sampled_from(CAPTION_PLACES))
+        opens = draw(st.sampled_from(("Figure 2.", "**Table 3.**", "Fig. 4:", "eFigure 1.")))
+        mark = draw(st.sampled_from(("line", "lines")))
+        said = {
+            "a legend, pointed": f"{opens} Points {tag} {place} the {mark} are kept.",
+            "a legend, pointed in capitals": f"{opens} POINTS {tag} {place.upper()} THE LINE.",
+            "a legend, the curves pointed at": f"{opens} Counts {tag} {place} the curves.",
+            "a legend opened with a ref": f"{{{{ref.figure.f{tag}}}}}. Points {tag} {place} "
+            f"the {mark} are kept.",
+            "an image's caption, pointed": f"![Points {tag} {place} the {mark}.](f{tag}.png)",
+            "a table's caption, pointed": f"| a | b |\n|---|---|\n| x | y |\n\nTable: Rows "
+            f"{tag} {place} the {mark} are totals.",
+            "a legend, the line of something": f"{opens} Points {tag} {place} the {mark} of "
+            "equal shares.",
+            "a legend, the line at a value": f"{opens} Points {tag} {place} the {mark} at 1.",
+            "a legend, the line in brackets": f"{opens} Points {tag} {place} the {mark} (y = x).",
+            "a legend, a style between": f"{opens} Points {tag} {place} the dashed {mark}.",
+            "a legend, a line named before": f"{opens} The dashed line marks equal shares; "
+            f"points {tag} {place} the {mark} are kept.",
+            "a legend, a line with no place": f"{opens} The {mark} {tag} is the fitted trend.",
+            "prose, pointed": f"The points {tag} {place} the {mark} were kept.",
+            "prose opened with a pointer": f"Figure 2 shows points {tag} {place} the {mark}.",
+            "a legend, the line and its equation": f"{opens} Points {tag} {place} the {mark}"
+            + draw(st.sampled_from((" y = x.", " $y = 2x$.", "~(y = x)."))),
+            "a legend, the area under the curve": f"{opens} Models {tag} by the "
+            + draw(st.sampled_from(("area under the curve.", "areas under the curves."))),
+        }[kind]
+        paragraphs.append(said)
+        if CAPTION_KINDS[kind]:
+            warned.add(tag)
+    return "\n\n".join(paragraphs) + "\n", warned
+
+
 #: Each way a post may say the paper is out, or seem to, and whether `said_published`
 #: reads it as this paper said out (round 2 of #470). Every kind is in every example.
 PUBLISHED_KINDS = {
@@ -15375,6 +17286,11 @@ REFERENCE_LINES = (
     # As Word's conversion writes a title in a block quote, numbered and in capitals, one
     # with a bookmark on it, a link, and one a hard line break opens (the real-paper corpus).
     "> **11. REFERENCES**:", "[**References**](#_Ref89712232)", "**\\\nReferences**",
+    # A title in a block quote under a line of `>` alone, as pandoc writes the blank line
+    # between two quoted paragraphs, and "Literature" alone (Basile, 2026-11-27); and a title
+    # under a line of a carriage return alone, as a file written on Windows has it (round 1
+    # of #841).
+    ">\n> **11. REFERENCES**:", "**Literature**", "\r\n**Bibliography**",
 )  # fmt: skip
 #: Lines that only look like one: a sentence, the word in small letters, the word with a full
 #: stop, brackets that are no span (escaped, or before braces that hold no attributes);
@@ -15387,6 +17303,10 @@ NOT_REFERENCE_LINES = (
     "\\[References\\]{.underline}", "[References]{see below}",
     "[**References**](#_Ref1) were read by two pharmacists.",
     "> References were read by two pharmacists.",
+    "**Literature review**", "**Literature** was scarce.",
+    # "Literature" titling a section of prose, in bold and as a heading (Basile, 2026-11-28,
+    # "Only over entry-shaped lines").
+    "**2. Literature**", "## 2. Literature",
 )  # fmt: skip
 IN_A_PARAGRAPH = "in a paragraph"
 IN_A_LIST = "in a list"
@@ -15495,8 +17415,45 @@ def reference_lists(draw: st.DrawFn) -> tuple[str, str]:
         listed.append(piece)
         # A word no rule takes for a list's, so that a lookalike taken for one there hides
         # what is read here.
-        passed.append(piece.replace("References", "Remarks").replace("references", "remarks"))
+        passed.append(piece.replace("References", "Remarks").replace("references", "remarks")
+                      .replace("Literature", "Remarks"))
     return "".join(listed) + "\n", "".join(passed) + "\n"
+
+
+#: "Literature" titling a section, as a heading and in bold, and what stands under it: entries
+#: of each shape the rule knows, an entry straight under an ATX heading, a quoted list under a
+#: line of the quote's marks alone, and prose (Basile, 2026-11-28, "Only over entry-shaped
+#: lines"; round 2 of #841). Each kind, `{n}` its number and `{said}` a sentence, and whether
+#: a reference list opens at its first line.
+LITERATURE_KINDS = {
+    "a heading over prose": ("## {n}. Literature\n\n{said}", False),
+    "a heading over an author-year entry": (
+        "## {n}. Literature\n\nAlmeida, F., & Smith, G. (2019). Word embeddings. arXiv.", True),
+    "a heading over a numbered entry": (
+        "## {n}. Literature\n\n1. Doe HA, Roe MB. Trials of drugs. BMJ. 2020;1:2.", True),
+    "a heading with an entry straight under it": (
+        "## Literature\n[1] Doe HA, Roe MB. Trials of drugs.", True),
+    "a bold line over prose": ("**{n}. Literature**\n\n{said}", False),
+    "a quoted bold line over a quoted entry": (
+        "> **Literature**\n>\n> 1. Doe HA, Roe MB. Trials of drugs. BMJ. 2020;1:2.", True),
+}
+
+
+@st.composite
+def literature_sections(draw: st.DrawFn) -> tuple[str, list[int]]:
+    """A manuscript holding each of `LITERATURE_KINDS` in an order drawn, each closed by a
+    section's heading, and the 0-based lines where a reference list opens: those of the kinds
+    over an entry, and none over prose."""
+    filler = st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)
+    pieces, opened = ["# Introduction", " ".join(draw(filler)).capitalize() + "."], []
+    for number, kind in enumerate(draw(st.permutations(list(LITERATURE_KINDS))), start=1):
+        shape, listed = LITERATURE_KINDS[kind]
+        said = " ".join(draw(filler)).capitalize() + "."
+        if listed:
+            opened.append(sum(piece.count("\n") + 2 for piece in pieces))
+        pieces += [shape.replace("{n}", str(number)).replace("{said}", said),
+                   f"# Section {number}", said]  # fmt: skip
+    return "\n\n".join(pieces) + "\n", opened
 
 
 # ------------------------------------------------- the audit's entries, intervals and markers
@@ -16429,6 +18386,75 @@ def typed_citations(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, str | No
             text += filled.get(part, part)
         text += draw(st.sampled_from((". ", ".\n", "; ")))
     return text, found
+
+
+# ------------------------------------------- a bibliography that prints every entry, G7
+
+#: Each way a LaTeX file asks, or seems to ask, for every entry (`gates/printed_entries.py`):
+#: the file's text with `{keys}` for a `\nocite`'s keys, `{s}` for spaces, and whether it
+#: asks. `{keys}` holds `*` among one single key or more, parted by commas and spaces.
+NOCITE_TEX = (
+    ("\\nocite{s}{*}", True),
+    ("\\nocite{s}{{keys}}", True),
+    ("\\AtBeginDocument{\\nocite{s}{{keys}}}", True),
+    ("\\newcommand{\\every}{\\nocite{{keys}}}", True),
+    ("50\\%{s}\\nocite{{keys}}", True),
+    ("%{s}\\nocite{{keys}}", False),
+    ("a line\\\\%{s}\\nocite{{keys}}", False),
+    ("\\nocite{s}{{one}}", False),
+    ("\\nocitemeta{{keys}}", False),
+    ("\\cite{{one}} and \\nocite{s}{{one}}", False),
+)
+#: Each way a Markdown file's front matter asks, or seems to ask, pandoc for every entry:
+#: the file's text with `{q}` for a quotation mark and `{one}` for single keys.
+NOCITE_MARKDOWN = (
+    ("---\nnocite: {q}@*{q}\n---\n", True),
+    ("---\nnocite: |\n  {one}, @*\n---\n", True),
+    ("---\nnocite: [{q}{one}{q}, {q}@*{q}]\n---\n", True),
+    ("---\nbase: &every\n  nocite: {q}[@*]{q}\n<<: *every\n---\n", True),
+    ("---\nnocite: {q}{one}{q}\n---\n", False),
+    ("---\nnocite: {q}me@*{q}\n---\n", False),
+    ("---\nnote: {q}@*{q}\n---\n", False),
+    ("---\ntitle: A study\n---\n\nnocite: '@*'\n", False),
+    ("---\n\nnocite: '@*'\n---\n", False),
+    # A YAML metadata block of the body, which the build passes to pandoc as it stands
+    # (round 1 of #835); not one where no blank line comes before it, nor one in a fence.
+    ("---\ntitle: A study\n---\n\nText.\n\n---\nnocite: {q}@*{q}\n---\n", True),
+    ("Text.\n\n---\nnocite: [{q}{one}{q}, {q}@*{q}]\n...\n", True),
+    ("---\ntitle: A study\n---\n\nText.\n---\nnocite: {q}@*{q}\n---\n", False),
+    ("Text.\n\n```\n\n---\nnocite: {q}@*{q}\n---\n```\n", False),
+)
+
+
+@st.composite
+def nocite_files(draw: st.DrawFn) -> tuple[list[tuple[str, bool]], list[tuple[str, bool]]]:
+    """A LaTeX file for each way of `NOCITE_TEX` and a Markdown file for each of
+    `NOCITE_MARKDOWN`, each with whether it asks for every entry, filler before and after
+    it: one of every kind in each example, so that a rule broken for one fails under any
+    seed."""
+    words = st.lists(st.sampled_from(FILLER), max_size=4).map(" ".join)
+    named = st.sampled_from(("smith2019", "lee2020", "ab12"))
+    keys = st.lists(named, max_size=2, unique=True)
+    some = st.lists(named, min_size=1, max_size=2, unique=True)
+
+    def around(text: str) -> str:
+        return f"{draw(words)}\n{text}\n{draw(words)}\n"
+
+    tex = []
+    for shape, asks in NOCITE_TEX:
+        listed = draw(some)
+        listed.insert(draw(st.integers(0, len(listed))), "*")
+        parted = draw(st.sampled_from((",", ", ", " ,")))
+        filled = (shape.replace("{keys}", parted.join(listed))
+                  .replace("{one}", ",".join(draw(keys)) or "smith2019")
+                  .replace("{s}", draw(st.sampled_from(("", " ")))))  # fmt: skip
+        tex.append((around(filled), asks))
+    markdown = []
+    for shape, asks in NOCITE_MARKDOWN:
+        one = ", ".join(f"@{key}" for key in draw(keys)) or "@smith2019"
+        filled = shape.replace("{q}", draw(st.sampled_from(("'", '"')))).replace("{one}", one)
+        markdown.append((filled + f"\n{draw(words)}\n", asks))
+    return tex, markdown
 
 
 # --------------------------------------------- an entry cited only as typed text, G7
@@ -20183,6 +22209,196 @@ def rewrapped(text: str, every: int = 3) -> str:
     return "\n".join(wrapped(line) for line in text.split("\n"))
 
 
+# ------------------------------------------------------- what a figure script names by number
+
+#: R's colour names with digits that a figure script names a colour by: grey and gray from
+#: 0 to 100, and a colour of `grDevices::colors()` followed by 1 to 4, in any case.
+_R_GREYS = ("grey", "gray", "Grey", "GRAY")
+_R_NUMBERED = ("red", "steelblue", "darkslategray", "lightgoldenrod", "antiquewhite", "Tomato")
+#: The same words in a label that only looks like a colour's name: not in capitals, which the
+#: prose rules read as a code's name ("GRAY604", as "CYP2C19") and pass in any figure.
+_LABEL_GREYS = ("grey", "gray", "Grey")
+#: The names a generated script gives its variables: letters only, so that a name holds no
+#: number of its own, none the plotting vocabulary knows (`parts` was layout, by `^par`), and
+#: each line its own.
+_SCRIPT_NAMES = ("edges", "fits", "counts", "rows", "cells", "levels", "breaks_at", "pieces",
+                 "shown", "kept", "drawn", "made", "held", "found", "taken", "given", "seen",
+                 "read", "left", "used", "named", "built")  # fmt: skip
+
+
+def _script_line(draw: st.DrawFn, kind: str, r: bool, names: list[str]) -> tuple[str, list[str]]:
+    """One line of a generated figure script of the `kind` drawn, and the numbers G3 reports
+    in it, in order. `names` hands out a name no other line of the script has."""
+    name = names.pop()
+    n = str(draw(st.integers(1, 9)))
+    if kind == "colour":
+        if r:
+            word, shade = draw(st.one_of(
+                st.tuples(st.sampled_from(_R_GREYS), st.integers(0, 100)),
+                st.tuples(st.sampled_from(_R_NUMBERED), st.integers(1, 4))))  # fmt: skip
+            return f'p <- p + geom_line(colour = "{word}{shade}")', []
+        return f'ax.plot(x, y, color="C{draw(st.integers(0, 19))}")', []
+    if kind == "not a colour":
+        if r:
+            drawn = draw(st.one_of(
+                st.tuples(st.sampled_from(_LABEL_GREYS), st.integers(101, 999)),
+                st.tuples(st.sampled_from(_R_NUMBERED), st.integers(5, 9)),
+                st.tuples(st.just("C"), st.integers(0, 9)),
+                st.tuples(st.sampled_from(_LABEL_GREYS), st.integers(0, 100).map(
+                    lambda shade: f"{shade} reports"))).map(lambda pair: f"{pair[0]}{pair[1]}"))
+            return f'p <- p + labs(title = "{drawn}")', re.findall(r"\d+", drawn)
+        grey = f"{draw(st.sampled_from(_LABEL_GREYS))}{draw(st.integers(0, 100))}"
+        return f'ax.set_title("{grey}")', re.findall(r"\d+", grey)
+    if kind == "subscript":
+        forms = (["{x}[{n}]", "{x}[[{n}]]", "{x}[-{n}]", "{x}[{n}L]", "sort({x})[{n}]"] if r
+                 else ["{x}[{n}]", "{x}[-{n}]", "{x}[0][{n}]", "sorted({x})[{n}]"])  # fmt: skip
+        index = draw(st.sampled_from(forms)).format(x=name, n=n)
+        return (f"{name}_one <- {index}" if r else f"{name}_one = {index}"), []
+    if kind == "not a subscript":
+        if r:
+            form = draw(st.sampled_from(["{x}[length({x}) - {n}]", "{x}[{n}, {n}]"]))
+            line = f"{name}_one <- {form.format(x=name, n=n)}"
+            return line, [n, n] if ", " in form else [n]
+        form = draw(st.sampled_from(["{x} = [{n}]", "{x} = [[{n}]]", "{x} = [{n}, {n}]"]))
+        return form.format(x=name, n=n), [n, n] if ", " in form else [n]
+    zero = draw(st.sampled_from(["0", "0L"])) if r else "0"
+    if kind == "status":
+        if r:
+            form = draw(st.sampled_from([
+                '{x} <- system2("python", "x.py"); if ({x} != {z}) stop()',
+                '{x} <- system("make"); stopifnot({x} == {z})',
+                '{x} <- processx::run("python", "x.py")$status; if ({z} != {x}) stop()',
+                '{x} <- processx::run("python", "x.py"); if ({x}$status != {z}) stop()',
+                '{x} <- run("python", "x.py"); if ({z} != {x}$status) stop()',
+                # The runs of sys and callr (round 2 of #817).
+                '{x} <- sys::exec_internal("x"); if ({x}$status != {z}) stop()',
+                'if (callr::rcmd("build", ".")$status != {z}) stop()',
+                'if (system2("python", "x.py") != {z}) stop()']))  # fmt: skip
+            return form.format(x=name, z=zero), []
+        form = draw(st.sampled_from([
+            "{x} = subprocess.call(['x'])\nif {x} != 0:\n    raise SystemExit",
+            "{x} = subprocess.run(['x'])\nif {x}.returncode != 0:\n    raise SystemExit",
+            "{x} = subprocess.run(['x']).returncode\nassert 0 == {x}",
+            "if os.system('x') != 0:\n    raise SystemExit"]))  # fmt: skip
+        return form.format(x=name), []
+    if kind == "status in a body":
+        # Round 1 of #817: in R, assigned inside braces, a function's body, `local()` or
+        # `tryCatch()`. Round 2: in Python, assigned straight after a block's colon.
+        if r:
+            form = draw(st.sampled_from([
+                '{x}_check <- function() {{ {x} <- system2("x"); if ({x} != {z}) stop() }}',
+                'local({{ {x} <- system2("x"); if ({x} != {z}) stop() }})',
+                'tryCatch({{ {x} <- processx::run("x"); if ({x}$status != {z}) stop() }}, '
+                "error = stop)"]))  # fmt: skip
+            return form.format(x=name, z=zero), []
+        opener = draw(st.sampled_from(["try:", "if {x}_wanted:", "for {x}_one in {x}_all:",
+                                       "with open('x') as {x}_file:", "class {x}_kept:",
+                                       "def {x}_check():"]))  # fmt: skip
+        form = (opener + "\n    {x} = subprocess.call(['x'])\n    if {x} != 0:\n"
+                "        raise SystemExit")  # fmt: skip
+        if opener == "try:":
+            form += "\nexcept OSError:\n    raise"
+        return form.format(x=name), []
+    if kind == "a column or a keyword's list":
+        # Round 1 of #817: a column called status is no run's, and a list after a keyword is
+        # no subscript.
+        if r:
+            form = draw(st.sampled_from(["p <- ggplot({x}[{x}$status == {z}, ], aes(time))",
+                                         "{x}_one <- subset({x}, {x}$status != {z})"]))
+            return form.format(x=name, z=zero), [zero]
+        form = draw(st.sampled_from(["if {x} in [{n}]:\n    raise SystemExit",
+                                     "def {x}_of():\n    return [{n}]"]))  # fmt: skip
+        return form.format(x=name, n=n), [n]
+    if kind == "a field or type's subscript":
+        # Round 3 of #817: in R, a field named by a keyword of Python's, after `$` or `@`; in
+        # Python, `type`, a soft keyword, subscripted. An index in either.
+        if r:
+            field = draw(st.sampled_from(["class", "from", "return", "is", "def", "with"]))
+            sign = draw(st.sampled_from(["$", "@"]))
+            return f"{name}_one <- {name}{sign}{field}[{n}]", []
+        return f"{name}_one = type[{n}]", []
+    # Not a status: another name compared with zero, a status compared with another number,
+    # and a status assigned as a call's argument, which is the call's and not the script's.
+    if r:
+        form, said = draw(st.sampled_from([
+            ("if ({x} != {z}) stop()", [zero]),
+            ('{x} <- system2("python", "x.py"); if ({x} == {n}) stop()', [n]),
+            ('f({x} = system2("x")); if ({x} != {z}) stop()', [zero])]))  # fmt: skip
+        return form.format(x=name, z=zero, n=n), said
+    form, said = draw(st.sampled_from([
+        ("if {x} == 0:\n    raise SystemExit", ["0"]),
+        ("{x} = subprocess.call(['x'])\nif {x} == {n}:\n    raise SystemExit", [n]),
+        ("f({x}=subprocess.call(['x']))\nif {x} != 0:\n    raise SystemExit", ["0"])]))  # fmt: skip
+    return form.format(x=name, n=n), said
+
+
+#: The kinds of line a generated figure script holds: three that name a colour, an index or
+#: an exit status by a number, and beside each what only looks like it; and a status and a
+#: lookalike written as round 1 of #817 found them, each a kind of its own, so that every
+#: example holds one.
+FIGURE_SCRIPT_KINDS = ("colour", "not a colour", "subscript", "not a subscript", "status",
+                       "not a status", "status in a body",
+                       "a column or a keyword's list", "a field or type's subscript")  # fmt: skip
+
+
+@st.composite
+def figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[str]]]:
+    """A figure script in R and one in Python, each with a line of every kind of
+    `FIGURE_SCRIPT_KINDS`, more where drawn, in an order drawn, each given as its suffix, its
+    text and the numbers G3 reports in it, in the order of its lines. Both languages in every
+    example, so that no seed draws only one of them."""
+    scripts = []
+    for r in (True, False):
+        kinds = list(FIGURE_SCRIPT_KINDS) + draw(
+            st.lists(st.sampled_from(FIGURE_SCRIPT_KINDS), max_size=4))
+        names = list(draw(st.permutations(_SCRIPT_NAMES)))
+        lines = [_script_line(draw, kind, r, names) for kind in draw(st.permutations(kinds))]
+        text = "\n".join(line for line, _said in lines) + "\n"
+        scripts.append((".R" if r else ".py", text, [n for _line, said in lines for n in said]))
+    return scripts
+
+
+#: An SVG's parts as G3 reads it: what holds text it draws (`<text>`, alone and in a group),
+#: and what holds text it never draws: a stylesheet (svglite writes one first), a script,
+#: metadata (matplotlib's), and the values of attributes.
+SVG_PARTS = ("text", "grouped text", "style", "script", "title", "attributes")
+
+
+@st.composite
+def svg_figures(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """An SVG with a part of every kind of `SVG_PARTS`, more where drawn, in an order drawn,
+    and the text it draws, in document order: what G3 reads of a figure as what it shows."""
+    parts = list(SVG_PARTS) + draw(st.lists(st.sampled_from(SVG_PARTS), max_size=4))
+    body, drawn = [], []
+    for part in draw(st.permutations(parts)):
+        number = f"{draw(st.integers(0, 99))}.{draw(st.integers(0, 99)):02d}"
+        word = draw(st.sampled_from(FILLER))
+        said = draw(st.sampled_from([number, f"{word} {number}", word]))
+        if part == "text":
+            body.append(f"<text x='{number}' y='1.50' style='font-size: {number}px;'>{said}</text>")
+            drawn.append(said)
+        elif part == "grouped text":
+            body.append(f"<g transform='translate({number}, 2)'><text>{said}</text></g>")
+            drawn.append(said)
+        elif part == "style":
+            css = (f"line, path {{ stroke: #000000; stroke-miterlimit: {number}; }}\n"
+                   f"text {{ font-size: {number}px; }}")  # fmt: skip
+            body.append(draw(st.sampled_from([
+                f"<style type='text/css'><![CDATA[\n{css}\n]]></style>",
+                f"<defs><style type='text/css'>{css}</style></defs>"])))  # fmt: skip
+        elif part == "script":
+            body.append(f"<script type='text/javascript'>var width = {number};</script>")
+        elif part == "title":
+            body.append(f"<title>{said}</title>")
+        else:
+            body.append(f"<rect x='{number}' width='{number}' height='100%' "
+                        f"style='stroke-width: {number}; fill: #FFFFFF;'/>")  # fmt: skip
+    svg = ("<?xml version='1.0' encoding='UTF-8' ?>\n"
+           "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720.00 360.00'>\n"
+           + "\n".join(body) + "\n</svg>\n")  # fmt: skip
+    return svg, drawn
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
@@ -20207,6 +22423,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "finding quotes": finding_quotes().map(lambda drawn: drawn[0]),
     "finding places": finding_places().flatmap(lambda drawn: st.sampled_from(drawn[0])),
     "checklist quotes": checklist_quotes().map(lambda drawn: drawn[0]),
+    "guideline claims": st.one_of(named_claims().map(lambda drawn: drawn[0]),
+                                  markdown_claims().map(lambda drawn: drawn[0])),
+    "latex titles": latex_titles().flatmap(
+        lambda cases: st.sampled_from([files for _kind, files, _titles in cases])),
     "plan citations": credited_plans().map(lambda drawn: drawn[0]),
     "citations": texts((), ADDRESS_BLOCKS),
     "mask": st.one_of(
@@ -20215,7 +22435,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         linked_lines().map(lambda drawn: drawn[0]),
     ),
     "latex mask": st.one_of(latex_texts(), latex_straight_quotes().map(lambda drawn: drawn[0])),
-    "latex refusals": latex_texts(),
+    # Inline maths in a text argument of display maths, `\\tag{\\(1\\)}`, balances as in text
+    # (2026-11-27).
+    "latex refusals": st.one_of(
+        latex_texts(), latex_text_in_displays().map(lambda drawn: drawn["text"])),
     "latex skipped": st.one_of(
         latex_texts(),
         latex_skipped_blocks().flatmap(lambda cases: st.sampled_from([c[0] for c in cases])),
@@ -20229,7 +22452,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             lambda cases: st.sampled_from([{**case[0], **case[1]} for case in cases])),
     ),
     "latex bindings": latex_texts(),
-    "latex citations": latex_texts(),
+    "latex citations": st.one_of(
+        latex_texts(), latex_text_in_displays().map(lambda drawn: drawn["text"])),
     "latex printed": latex_texts(),
     "latex words": latex_texts(),
     "latex writing": latex_texts(),
@@ -20258,6 +22482,18 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     ),
     "interpretation sentences": interpretation_papers().map(
         lambda drawn: {"text": drawn[0], "supplement": drawn[1]}
+    ),
+    "discussion results": st.one_of(
+        discussion_papers().map(lambda drawn: {"text": drawn[0]}),
+        summaries().map(lambda text: {"text": text}),
+    ),
+    "analyses named": st.one_of(
+        analysis_papers().map(lambda drawn: {"text": drawn[0], "supplement": drawn[1]}),
+        texts().map(lambda text: {"text": text}),
+    ),
+    "caption lines": st.one_of(
+        caption_papers().map(lambda drawn: {"text": drawn[0]}),
+        texts().map(lambda text: {"text": text}),
     ),
     "boxes": box_papers().map(lambda drawn: drawn[0]),
     "communicate anchors": st.one_of(
@@ -20289,6 +22525,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pointers": numbered_displays().map(lambda drawn: {"files": drawn[0]}),
     "typed citations": st.one_of(typed_citations().map(lambda drawn: drawn[0]), texts()),
     "typed references": st.one_of(typed_reference_papers().map(lambda drawn: drawn[0]), texts()),
+    "every entry printed": nocite_files().flatmap(
+        lambda drawn: st.sampled_from(
+            [{"text": text, "latex": True} for text, _asks in drawn[0]]
+            + [{"text": text, "latex": False} for text, _asks in drawn[1]])),
     "cited as typed": st.one_of(
         typed_only_papers().map(lambda drawn: {"bib": drawn[0], "text": drawn[1]}),
         texts().map(lambda text: {"bib": "", "text": text}),
@@ -20300,6 +22540,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "planned results": planned_plans().map(lambda drawn: drawn[0]),
     "plan declarations": declared_plans().map(lambda drawn: drawn["plan"]),
     "plan sections asked": sectioned_plans().map(lambda drawn: drawn[0]),
+    # Among the plans of every design, one in fifty or so drew a case series' comparison
+    # under another heading, and a hundred of them missed the closed list's change to it.
+    "case series comparison": comparison_plans().flatmap(
+        lambda drawn: st.sampled_from([plan for plan, _heading, _found in drawn])),
     "registration named": st.fixed_dictionaries(
         {
             "text": texts(tuple(written for written, _kept, _found in REGISTERED) + NOT_REGISTERED),
@@ -20312,6 +22556,14 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "audit registration numbers": st.one_of(
         registration_papers().map(lambda drawn: drawn[0]),
         texts(tuple(written for written, _kept, _found in REGISTERED) + NOT_REGISTERED),
+    ),
+    "doi title differs": st.tuples(doi_title_records(), st.integers(0, 17)).map(
+        lambda drawn: dict(zip(("entry", "title", "subtitle", "openalex"),
+                               drawn[0][drawn[1]][:4], strict=True))
+    ),
+    "audit displays": st.one_of(
+        legend_displays().map(lambda drawn: drawn[0]),
+        legend_displays(unread=True).map(lambda drawn: drawn[0]),
     ),
     "retrospective said": texts(RETROSPECTIVE_SAID + RETROSPECTIVE_NOT),
     "rrids typed": st.one_of(
@@ -20402,6 +22654,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             + [{"authors": drawn[0], "main": text} for _code, text in drawn[2]])),
         st.tuples(declaration_papers(), texts(), texts()).map(lambda drawn: {
             "authors": drawn[0][0], "main": drawn[1], "supplement": drawn[2]}),
+    ),  # fmt: skip
+    "statements": st.one_of(
+        statement_papers().flatmap(lambda drawn: st.sampled_from(
+            [drawn[0], *(text for _kind, text in drawn[1]),
+             *(text for _kind, _title, text in drawn[2]), *drawn[3]])),
+        texts(),
     ),  # fmt: skip
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED),
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
@@ -20502,7 +22760,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                 texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
             ).map(
                 lambda drawn: f"{drawn[0]}{drawn[1]}\n\n{GLOSSARY_OPENED}\n\n# Methods\n\n"
-                f"{INITIALS_NAMED}\n"
+                f"{STOP_JOINED}.\n\n{INITIALS_NAMED}\n"
             ),
             "known": st.lists(st.sampled_from(("ROR", "CI", "II")), max_size=2),
         }
@@ -20533,6 +22791,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "blind names": texts(NAMED),
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
+    "saved journal page": saved_pages(),
     "quotation": st.tuples(
         quotations(),
         st.sampled_from(("as it stands", "typed", "typed", "misquoted")),
@@ -20569,4 +22828,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         for kind, design in (("markdown", "trial"), ("latex", "trial"),
                              ("markdown", drawn[0]["other"]))])),  # fmt: skip
     "software in the methods": software_methods().map(lambda drawn: drawn[0]),
+    "figure script numbers": figure_scripts().flatmap(lambda drawn: st.sampled_from(
+        [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
+    "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
 }

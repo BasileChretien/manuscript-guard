@@ -46,6 +46,7 @@ from manuscript_guard.contracts import (
     load_project,
     read_text,
 )
+from manuscript_guard.emit import digests_once
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.gates import (
     check_ai_use,
@@ -86,7 +87,9 @@ from manuscript_guard.gates import (
     source_files,
     sync_bib,
 )
+from manuscript_guard.gates.analyses_named import check_analyses_named
 from manuscript_guard.gates.baseline import check_baseline
+from manuscript_guard.gates.caption_marks import check_caption_marks
 from manuscript_guard.gates.controls import check_controls
 from manuscript_guard.gates.currency import check_currency
 from manuscript_guard.gates.custodian import (
@@ -116,6 +119,7 @@ from manuscript_guard.gates.rrids import check_rrids
 from manuscript_guard.gates.shortlist import check_shortlist
 from manuscript_guard.gates.software import check_software
 from manuscript_guard.gates.software_methods import check_software_cited
+from manuscript_guard.gates.statements import check_statements
 from manuscript_guard.gates.summaries import check_summaries
 from manuscript_guard.gates.synthetic import check_synthetic_inputs
 from manuscript_guard.gates.vault import check_vault_results
@@ -188,121 +192,134 @@ def _gate_run(
     A manuscript file that cannot be read, one saved in a code page for instance, stops each
     gate that reads the manuscript, and only those. It is one finding for each such file,
     which names the gates that did not run; the others report as usual.
+
+    Each file whose digest a gate takes is read once in the run, however many records name
+    it (`digests_once`).
     """
-    project, contract_report = load_project(start)
-    namespace, results, literature, load_report = load_namespace(project)
+    with digests_once():
+        project, contract_report = load_project(start)
+        namespace, results, literature, load_report = load_namespace(project)
 
-    chosen = resolve_stage(project, stage, submission)
-    at_submission = chosen == SUBMISSION
+        chosen = resolve_stage(project, stage, submission)
+        at_submission = chosen == SUBMISSION
 
-    unreadable = _unreadable_sources(project)
-    stopped: list[str] = []
-    gate_reports: list[Report] = []
-    latex = manuscript_format(project.path("manuscript")) == LATEX
-    unread: list[str] = []
-    for name, gate in (
-        ("G11", lambda: check_review(project, submission=at_submission)),
-        ("G1", lambda: check_freshness(project, results)),
-        ("G2", lambda: check_numbers(project, namespace, results, literature)),
-        ("G2", lambda: check_bound_units(project, results)),
-        ("G2", lambda: check_bound_comparisons(project, results)),
-        ("G3", lambda: check_figures(project, results)),
-        ("G3", lambda: check_figure_alt(project, namespace, chosen)),
-        ("G3", lambda: check_figure_colours(project)),
-        ("G3", lambda: check_placed(project)),
-        ("G10", lambda: check_figure_reviews(project, content_digest)),
-        ("G7", lambda: check_citations(project, literature)),
-        ("G7", lambda: check_literature_chain(project, literature)),
-        ("G7", lambda: check_prose_quotations(project)),
-        ("G7", lambda: check_passages(project, chosen)),
-        ("G7", lambda: check_currency(project, chosen, literature)),
-        ("G7", lambda: check_weak_sources(project)),
-        ("G7", lambda: check_recycling(project, chosen)),
-        # The RRIDs the manuscript types, held to what `lookup --resources` recorded.
-        ("G7", lambda: check_rrids(project)),
-        ("G4", lambda: check_journal(project)),
-        ("G4", lambda: check_boxes(project, namespace, chosen)),
-        # The pack's main document in a format the journal takes, as the last pack's manifest
-        # records it, or as `submit` will pack it.
-        ("G4", lambda: check_main_document(project, chosen)),
-        ("G4", lambda: check_shortlist(project)),
-        ("G4", lambda: check_package_doi(project, submission=at_submission)),
-        # It reads paper.yaml and the receipts, and none of the manuscript.
-        ("G4", lambda: check_deposit_doi(project, submission=at_submission)),
-        ("G4", lambda: check_statement_sources(project)),
-        # Its own, since the note for a paper whose journal asks for no statement runs with
-        # no journal chosen.
-        ("G4", lambda: check_ai_use(project, chosen)),
-        # Its own too: the declarations are held to authors.yaml whether or not a journal is
-        # chosen, and a journal that asks for them has G4's required statements as well.
-        ("G4", lambda: check_disclosures(project, chosen)),
-        ("G8r", lambda: check_reporting(project, namespace, results, chosen)),
-        ("G6", lambda: check_writing(project, results, submission=at_submission)),
-        ("G9", lambda: check_methods(project, namespace, results)),
-        ("G12", lambda: check_design(project, results, chosen).merge(
-            check_design_rounds(project, submission=at_submission))),
-        # A check of its own, since it reads the manuscript: one that cannot be read stops
-        # it and not the plan's.
-        ("G12", lambda: check_registration(project, results, chosen)),
-        # Its own too: it reads the manuscript, for the controls the paper reports (item 5).
-        ("G12", lambda: check_controls(project, results, chosen)),
-        ("G12", lambda: check_held_out(project, results, chosen)),
-        ("G12", lambda: check_data_sources(project, chosen)),
-        ("G12", lambda: check_declared_datasets(project, results)),
-        ("G12", lambda: check_software(project, results, chosen)),
-        # Its own, since it reads the manuscript: one that cannot be read stops it and not
-        # the check of the plan against the scripts.
-        ("G12", lambda: check_software_cited(project, results)),
-        ("G7", lambda: check_method_passages(project)),
-        ("G12", lambda: check_methods_review(project)),
-        ("G8", lambda: check_consistency(results)),
-        ("G2", lambda: check_small_cells(project, results)),
-        ("G2", lambda: check_recoverable(project, results)),
-        ("G1", lambda: check_restricted_inputs(project, results)),
-        ("G1", lambda: check_synthetic_inputs(project, results, submission=at_submission)),
-        ("G1", lambda: check_held_out_reads(project, results, chosen)),
-        ("G1", lambda: check_vault_results(project, results, chosen)),
-        ("G1", lambda: check_datasets(project, results)),
-        ("G1", lambda: check_values(project, namespace, results)),
-        ("G8", lambda: check_reported(project, results)),
-        ("G8", lambda: check_interpretation(project)),
-        # A trial's baseline table with P values, emitted or typed (CONSORT).
-        ("G8", lambda: check_baseline(project, results)),
-        ("G8", lambda: check_relations(results)),
-        ("G8", lambda: check_recomputed(project, namespace, results)),
-        ("G8", lambda: check_related(project, namespace, results, submission=at_submission)),
-        ("G13", lambda: check_revision(project, submission=at_submission)),
-        ("G14", lambda: check_language(project, chosen, results)),
-        ("G15", lambda: check_models(project, results)),
-        ("G15", lambda: check_summaries(project, results)),
-        ("G16", lambda: check_data_quality(project, results, chosen, submission=at_submission)),
-        ("G16", lambda: check_quality_reported(
-            project, results, chosen, submission=at_submission)),
-        ("BUILD", lambda: check_shapes(project).merge(check_tex(project, namespace, results))),
-        ("BUILD", lambda: check_latex(project)),
-    ):
-        if latex and _MARKDOWN_BUILD & set(gate.__code__.co_names):
-            # The Markdown build's own checks: a LaTeX manuscript's build is checked by
-            # `check_latex` and its compile (step 13).
-            continue
-        if latex and _NOT_READ_IN_LATEX & set(gate.__code__.co_names):
-            # A check that reads only Markdown would read nothing here and pass: it is not
-            # run, and its gate says so once.
-            if name not in unread:
-                unread.append(name)
-            continue
-        report = _guarded(name, gate, unreadable)
-        if report is None:
-            # A gate run as several checks stopped once, and is named once.
-            if name not in stopped:
-                stopped.append(name)
-        else:
-            gate_reports.append(report)
+        unreadable = _unreadable_sources(project)
+        stopped: list[str] = []
+        gate_reports: list[Report] = []
+        latex = manuscript_format(project.path("manuscript")) == LATEX
+        unread: list[str] = []
+        for name, gate in (
+            ("G11", lambda: check_review(project, submission=at_submission)),
+            ("G1", lambda: check_freshness(project, results)),
+            ("G2", lambda: check_numbers(project, namespace, results, literature)),
+            ("G2", lambda: check_bound_units(project, results)),
+            ("G2", lambda: check_bound_comparisons(project, results)),
+            ("G3", lambda: check_figures(project, results)),
+            ("G3", lambda: check_figure_alt(project, namespace, chosen)),
+            ("G3", lambda: check_figure_colours(project)),
+            ("G3", lambda: check_placed(project)),
+            # A caption that points at a line it never names, in the manuscript or emitted.
+            ("G3", lambda: check_caption_marks(project, results)),
+            ("G10", lambda: check_figure_reviews(project, content_digest)),
+            ("G7", lambda: check_citations(project, literature)),
+            ("G7", lambda: check_literature_chain(project, literature)),
+            ("G7", lambda: check_prose_quotations(project)),
+            ("G7", lambda: check_passages(project, chosen)),
+            ("G7", lambda: check_currency(project, chosen, literature)),
+            ("G7", lambda: check_weak_sources(project)),
+            ("G7", lambda: check_recycling(project, chosen)),
+            # The RRIDs the manuscript types, held to what `lookup --resources` recorded.
+            ("G7", lambda: check_rrids(project)),
+            ("G4", lambda: check_journal(project)),
+            ("G4", lambda: check_boxes(project, namespace, chosen)),
+            # The pack's main document in a format the journal takes, as the last pack's manifest
+            # records it, or as `submit` will pack it.
+            ("G4", lambda: check_main_document(project, chosen)),
+            ("G4", lambda: check_shortlist(project)),
+            ("G4", lambda: check_package_doi(project, submission=at_submission)),
+            # It reads paper.yaml and the receipts, and none of the manuscript.
+            ("G4", lambda: check_deposit_doi(project, submission=at_submission)),
+            ("G4", lambda: check_statement_sources(project)),
+            # Its own, since the note for a paper whose journal asks for no statement runs with
+            # no journal chosen.
+            ("G4", lambda: check_ai_use(project, chosen)),
+            # Its own too: the declarations are held to authors.yaml whether or not a journal is
+            # chosen, and a journal that asks for them has G4's required statements as well.
+            ("G4", lambda: check_disclosures(project, chosen)),
+            # The statements every paper makes where no profile lists the journal's, and no
+            # heading with nothing under it.
+            ("G4", lambda: check_statements(project, chosen)),
+            ("G8r", lambda: check_reporting(project, namespace, results, chosen)),
+            ("G6", lambda: check_writing(project, results, submission=at_submission)),
+            ("G9", lambda: check_methods(project, namespace, results)),
+            # Its own, since it reads the manuscript: an analysis the Results name and the
+            # Methods never do.
+            ("G9", lambda: check_analyses_named(project)),
+            ("G12", lambda: check_design(project, results, chosen).merge(
+                check_design_rounds(project, submission=at_submission))),
+            # A check of its own, since it reads the manuscript: one that cannot be read stops
+            # it and not the plan's.
+            ("G12", lambda: check_registration(project, results, chosen)),
+            # Its own too: it reads the manuscript, for the controls the paper reports (item 5).
+            ("G12", lambda: check_controls(project, results, chosen)),
+            ("G12", lambda: check_held_out(project, results, chosen)),
+            ("G12", lambda: check_data_sources(project, chosen)),
+            ("G12", lambda: check_declared_datasets(project, results)),
+            ("G12", lambda: check_software(project, results, chosen)),
+            # Its own, since it reads the manuscript: one that cannot be read stops it and not
+            # the check of the plan against the scripts.
+            ("G12", lambda: check_software_cited(project, results)),
+            ("G7", lambda: check_method_passages(project)),
+            ("G12", lambda: check_methods_review(project)),
+            ("G8", lambda: check_consistency(results)),
+            ("G2", lambda: check_small_cells(project, results)),
+            ("G2", lambda: check_recoverable(project, results)),
+            ("G1", lambda: check_restricted_inputs(project, results)),
+            ("G1", lambda: check_synthetic_inputs(project, results, submission=at_submission)),
+            ("G1", lambda: check_held_out_reads(project, results, chosen)),
+            ("G1", lambda: check_vault_results(project, results, chosen)),
+            ("G1", lambda: check_datasets(project, results)),
+            ("G1", lambda: check_values(project, namespace, results)),
+            ("G8", lambda: check_reported(project, results)),
+            ("G8", lambda: check_interpretation(project)),
+            # A trial's baseline table with P values, emitted or typed (CONSORT).
+            ("G8", lambda: check_baseline(project, results)),
+            ("G8", lambda: check_relations(results)),
+            ("G8", lambda: check_recomputed(project, namespace, results)),
+            ("G8", lambda: check_related(project, namespace, results, submission=at_submission)),
+            ("G13", lambda: check_revision(project, submission=at_submission)),
+            ("G14", lambda: check_language(project, chosen, results)),
+            ("G15", lambda: check_models(project, results)),
+            ("G15", lambda: check_summaries(project, results)),
+            ("G16", lambda: check_data_quality(project, results, chosen, submission=at_submission)),
+            ("G16", lambda: check_quality_reported(
+                project, results, chosen, submission=at_submission)),
+            ("BUILD", lambda: check_shapes(project).merge(check_tex(project, namespace, results))),
+            ("BUILD", lambda: check_latex(project)),
+        ):
+            if latex and _MARKDOWN_BUILD & set(gate.__code__.co_names):
+                # The Markdown build's own checks: a LaTeX manuscript's build is checked by
+                # `check_latex` and its compile (step 13).
+                continue
+            if latex and _NOT_READ_IN_LATEX & set(gate.__code__.co_names):
+                # A check that reads only Markdown would read nothing here and pass: it is not
+                # run, and its gate says so once.
+                if name not in unread:
+                    unread.append(name)
+                continue
+            report = _guarded(name, gate, unreadable)
+            if report is None:
+                # A gate run as several checks stopped once, and is named once.
+                if name not in stopped:
+                    stopped.append(name)
+            else:
+                gate_reports.append(report)
 
-    reports = [contract_report, load_report, _unreadable_report(project, unreadable, stopped)]
-    reports += [check_format(project), Report(tuple(not_read_in_latex(name) for name in unread))]
-    report, deferred = apply_stage(merge_all(reports + gate_reports), chosen)
-    return report, project, chosen, deferred, namespace
+        reports = [contract_report, load_report, _unreadable_report(project, unreadable, stopped)]
+        reports += [check_format(project),
+                    Report(tuple(not_read_in_latex(name) for name in unread))]
+        report, deferred = apply_stage(merge_all(reports + gate_reports), chosen)
+        return report, project, chosen, deferred, namespace
 
 
 #: The checks that read the manuscript only as Markdown, by the name each entry of
@@ -870,6 +887,25 @@ def cmd_bind(args: argparse.Namespace) -> int:
 
 
 
+def _built_heading_note(sent: Path, returned: Path) -> str:
+    """What `import` says of the heading the build puts over the reference list, where it came
+    back with other words: it is the build's (`docxtext.BUILT_HEADING`), in no file of the
+    manuscript, so `blocks` reads it in neither document and nothing of it is applied. A
+    document without it, built before it or with it deleted, says nothing."""
+    from manuscript_guard.docxtext import DocumentUnreadable, built_heading_text, spaced
+
+    try:
+        wrote, back = built_heading_text(sent), built_heading_text(returned)
+    except DocumentUnreadable:
+        return ""
+    if wrote is None or back is None or spaced(wrote).strip() == spaced(back).strip():
+        return ""
+    return (f'The heading over the reference list came back as "{spaced(back).strip()}", and '
+            f'the build wrote "{spaced(wrote).strip()}". The build writes it, from no file of '
+            f'the manuscript, so nothing of it is applied: it is "References", or the journal '
+            f"profile's `references.heading`.")  # fmt: skip
+
+
 def _unexamined(document: Path, identified: int, listed: bool = False) -> str:
     """How much of the returned document this command could not look at.
 
@@ -1378,6 +1414,7 @@ def cmd_import(args: argparse.Namespace) -> int:
             )
             return 2
         sent = read_blocks(reference)
+        heading_note = _built_heading_note(reference, edited)
         # The marked build is this command's own, not a document anyone sent, and a failure
         # to read it once stopped the import of every paragraph over a file the author had
         # never seen. Without it no token has a position: a reworded paragraph holding a
@@ -1510,7 +1547,7 @@ def cmd_import(args: argparse.Namespace) -> int:
     unaccounted = [n for n in numbered.sent if n not in vouched and n not in present]
     values = sorted(unsure - present)
     said = _not_compared(edited, strangers, unaccounted, values)
-    unexamined = "\n  ".join(part for part in (unexamined, *said) if part)
+    unexamined = "\n  ".join(part for part in (unexamined, *said, heading_note) if part)
     unaccounted += values
 
     # Each comment, anchored where the import vouches for the paragraph it was made on, with
@@ -3032,6 +3069,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     """Two versions of a manuscript side by side, for an editor or a referee reading a
     revision (`comparing`). Exit 0 once the comparison ran, whatever it found; 2 where a
     file could not be read, or the report's file is there already."""
+    from manuscript_guard.auditing.progress import step
     from manuscript_guard.comparing import NOTICE
     from manuscript_guard.comparing.report import as_json, compare, render
     from manuscript_guard.comparing.versions import Unreadable
@@ -3049,6 +3087,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         found = compare(args.old, args.new, args.response, args.comments)
     except Unreadable as exc:
         return _audit_refused(args, f"manuscript-guard compare: {exc}")
+    step("written")
     said = as_json(found) if args.json else render(found, Path.cwd())
     if args.report_draft is not None:
         from manuscript_guard.auditing.draft import for_compare
@@ -3056,7 +3095,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         from manuscript_guard.comparing.report import _pdfs
 
         text = for_compare(found, _flags_given(args, _COMPARE_FLAGS),
-                           _shown(Path.cwd(), _pdfs(found)))  # fmt: skip
+                           _shown(Path.cwd(), _pdfs(found), resolve=True))  # fmt: skip
         if not _write_draft(args, text, "compare"):
             return 2
     if args.out is None:
@@ -3078,12 +3117,21 @@ def cmd_compare(args: argparse.Namespace) -> int:
 def _reread(project, new: Path, page: str | None = None) -> int:
     """`journal --reread`: the stored page against the page read again, and the rules whose
     quotes it no longer holds. Writes nothing: adopting the page is the author's."""
-    from manuscript_guard.gates.journal_quotes import DIFF_LINES, reread
+    from manuscript_guard.gates.journal_quotes import DIFF_LINES, page_text, reread
+    from manuscript_guard.literature.sources import UnreadableSource
 
     try:
-        text = new.read_text(encoding="utf-8")
+        # A page saved from a browser, as a web page or printed to PDF, is read as `--store`
+        # stores it, so that the two compare as one text, and refused as it refuses it.
+        if not new.exists():
+            print(f"manuscript-guard: {new} does not exist", file=sys.stderr)
+            return 2
+        text = page_text(new)
     except (OSError, UnicodeDecodeError) as exc:
         print(f"manuscript-guard: {new} cannot be read as UTF-8 text: {exc}", file=sys.stderr)
+        return 2
+    except UnreadableSource as exc:
+        print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     try:
         found = reread(project, text, page)
@@ -3116,11 +3164,79 @@ def _reread(project, new: Path, page: str | None = None) -> int:
     inside = stored.is_relative_to(project.root)
     where = stored.relative_to(project.root).as_posix() if inside else str(stored)
     print(
-        f"Read the difference for rules the page added, too. To adopt the page, save it over "
-        f"{where}, then record page_sha256: {found.digest}{dated} in the "
+        f"Read the difference for rules the page added, too. To adopt the page, store it over "
+        f"{where} with `"
+        + _journal_command(project, "--store", new, "--replace",
+                           *(("--page", where) if found.blocks else ()))
+        + f"`, then record page_sha256: {found.digest}{dated} in the "
         + (f"profile's {', '.join(found.blocks)}." if found.blocks else "profile.")
     )
     return 1 if gone else 0
+
+
+def _journal_command(project, *words: object) -> str:
+    """A `journal` command to paste: the project's folder where it is not the one the command
+    is run from, and every path in double quotes, a name with a space in it among them."""
+    shown = ["manuscript-guard", "journal"]
+    try:
+        here = Path.cwd().resolve() == project.root.resolve()
+    except OSError:
+        here = False
+    if not here:
+        shown.append(f'"{project.root}"')
+    shown += [word if str(word).startswith("--") else f'"{word}"' for word in map(str, words)]
+    return " ".join(shown)
+
+
+def _store(project, args: argparse.Namespace) -> int:
+    """`journal --store`: the text of a page the author saved, where the profile reads its
+    page, and the digest to record of it. The journal is `--template`'s where it is given,
+    the profile just started, and otherwise paper.yaml's target journal."""
+    from manuscript_guard.gates.journal_quotes import AnotherPageStored, PageRefused, store_page
+    from manuscript_guard.literature.sources import UnreadableSource
+
+    slug = args.template or project.target_journal
+    if not slug:
+        print("manuscript-guard: --store needs the journal whose page it is: give --template "
+              "<slug> to start its profile with the page, or set target_journal in paper.yaml",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    if not args.store.exists():
+        print(f"manuscript-guard: {args.store} does not exist", file=sys.stderr)
+        return 2
+    try:
+        stored = store_page(project, args.store, slug, args.page, replace=args.replace)
+    except AnotherPageStored as exc:
+        page = ("--page", args.page) if args.page else ()
+        print(f"manuscript-guard: {exc}:\n"
+              f"  {_journal_command(project, '--reread', args.store, *page)}\n"
+              f"  {_journal_command(project, '--store', args.store, '--replace', *page)}",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    except (PageRefused, LookupError, UnreadableSource) as exc:
+        print(f"manuscript-guard: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"manuscript-guard: {args.store} cannot be read as a web page, a PDF or UTF-8 "
+              f"text: {exc}. Save the page as a web page (HTML only) or print it to PDF",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    inside = stored.path.is_relative_to(project.root)
+    where = stored.path.relative_to(project.root).as_posix() if inside else str(stored.path)
+    whose = f"profile's {', '.join(stored.blocks)}" if stored.blocks else "profile"
+    if not stored.written:
+        print(f"{where} already holds this page, unchanged; its page_sha256 is "
+              f"{stored.digest}")  # fmt: skip
+        return 0
+    print(f"stored {where}: the text of {args.store.name}, {stored.lines} lines")
+    print(
+        "\nRead it before filling the profile from it: it is the page every rule's quote is "
+        f"held to. Then record in the {whose}:\n"
+        f"  page_sha256: {stored.digest}\n"
+        f"  retrieved_on: {date.today().isoformat()}\n"
+        "  source_url: the address of the page you saved"
+    )
+    return 0
 
 
 def cmd_journal(args: argparse.Namespace) -> int:
@@ -3133,18 +3249,32 @@ def cmd_journal(args: argparse.Namespace) -> int:
         print(contract_report.render(project.root))
         return 2
 
-    if args.page and not args.reread:
-        print("manuscript-guard: --page names the page --reread reads again; give it with "
-              "--reread <file>", file=sys.stderr)  # fmt: skip
+    if args.page and not (args.reread or args.store):
+        print("manuscript-guard: --page names the page --reread reads again or --store "
+              "stores; give it with --reread <file> or --store <file>",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    if args.replace and not args.store:
+        print("manuscript-guard: --replace goes with --store <file>", file=sys.stderr)
+        return 2
+    if args.reread and args.store:
+        print("manuscript-guard: --reread reads a page against the stored one and --store "
+              "stores it; give one at a time", file=sys.stderr)  # fmt: skip
         return 2
     if args.reread:
         return _reread(project, args.reread, args.page)
+    if args.store and not args.template:
+        return _store(project, args)
 
     if args.template:
         source = SHIPPED_JOURNALS / "TEMPLATE.yaml"
         target = project.root / "profiles" / "journals" / f"{args.template}.yaml"
         if target.exists():
             print(f"{target} already exists; not overwriting", file=sys.stderr)
+            return 2
+        # The page first: refused, it leaves no profile behind, and the same command can be
+        # run again once the page is saved right.
+        if args.store and _store(project, args):
             return 2
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
@@ -3473,6 +3603,29 @@ def cmd_next(args: argparse.Namespace) -> int:
     else:
         print(guide.render(state, actions, every=args.all))
     return 0
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    """`setup questions`: what is still open, writing nothing, exit 0. `setup apply`: the
+    project written from the answers, exit 0; 1 where a question is open or an answer cannot
+    be written, with the files as they were; 2 where the folder cannot be set up at all."""
+    from manuscript_guard import setup as setting_up
+    from manuscript_guard.setup.folder import SetupRefused
+
+    try:
+        if args.verb == "questions":
+            folder = setting_up.read_folder(args.path)
+            asked = setting_up.ask(folder, setting_up.load_answers(folder.root))
+            print(setting_up.asked_json(asked) if args.json else setting_up.asked_text(asked))
+            return 0
+        applied = setting_up.apply_answers(args.path, dry_run=args.dry_run)
+    except SetupRefused as exc:
+        print(f"manuscript-guard setup: {exc}", file=sys.stderr)
+        return 2
+    root = str(Path(args.path).resolve())
+    print(setting_up.applied_json(applied, root) if args.json
+          else setting_up.applied_text(applied))  # fmt: skip
+    return 0 if applied.ok else 1
 
 
 def cmd_stages(args: argparse.Namespace) -> int:
@@ -4436,7 +4589,7 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
             pandoc=pandoc(),
             numbers=numbers,
         )
-        marked.append(Assembled(path=item.path, text=text))
+        marked.append(Assembled(path=item.path, text=text, nocite=item.nocite))
         marks.extend(found)
 
     build_dir = project.path("build")
@@ -4712,7 +4865,7 @@ def _latex_from_markdown(project, args: argparse.Namespace):
     # Citeproc formats offline, with the journal's style kept by `style` or the one given.
     style = _journal_style(project, argparse.Namespace(csl=args.csl, offline=True))
     try:
-        return build_from_markdown(project, assembled, engine=_latex_engine(project), csl=style)
+        packed = build_from_markdown(project, assembled, engine=_latex_engine(project), csl=style)
     except LatexMissing as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
@@ -4722,6 +4875,9 @@ def _latex_from_markdown(project, args: argparse.Namespace):
     except OSError as exc:
         print(f"manuscript-guard: the LaTeX is not built: {exc}", file=sys.stderr)
         return 2
+    # What writing it found and built it anyway: a journal template that prints no `\nocite`.
+    _print_assembly_warnings(packed.report, project)
+    return packed
 
 
 def _build_markdown_latex(project, report, args: argparse.Namespace) -> int:
@@ -4958,6 +5114,8 @@ def _said_offline_citations(project, result, supplement: Path | None) -> None:
     if supplement is not None:
         source = project.path("build") / f"{supplement.stem}.md"
         with contextlib.suppress(OSError):
+            # The text after the header: `outside_code` blanks the build's header with the
+            # rest of the metadata, so its `nocite` is no citation (round 1 of #852).
             text = outside_code(source.read_text(encoding="utf-8"))
             keys |= {use.citekey for use in find_citations(text, source)}
     if not keys:
@@ -6316,6 +6474,11 @@ def _checker_build(project, items, args) -> int:
         )
     if standing.already:
         print(f"{standing.already} more on the page are marked as checked before this round.")
+    # Said where the pages are made, which is where a copy can still be stored before they go.
+    from manuscript_guard.checking.produce import unstored_lines
+
+    for line in unstored_lines(items):
+        print(line)
     print(f"Each page is recorded in {REGISTER}, with the digest of its token.")
     print(
         "Send each person their one file. It opens by double-clicking, needs nothing installed "
@@ -6881,18 +7044,91 @@ _GIT_LINES = {
     ".gitignore": "it does not leave out what the build writes (`build/`) or the stored copies "
                   "of cited works, paywalled papers among them, which a public repository "
                   "would publish (`literature/sources/*`)",
-    ".gitattributes": "it does not check text out with LF line endings everywhere, and "
-                      "manuscript-guard's digests, taken over the bytes, then differ between "
-                      "machines and read as edits nobody made",
+}  # fmt: skip
+#: Why each line of `.gitattributes` belongs there: one reason a line, said for those missing.
+_ATTRIBUTE_LINES = {
+    "* text=auto eol=lf": "it does not check text out with LF line endings everywhere, and "
+                          "manuscript-guard's digests, taken over the bytes, then differ "
+                          "between machines and read as edits nobody made",
+    "*.svg binary": "it does not keep SVG figures byte for byte: svglite on Windows writes "
+                    "them with CRLF, and normalised to LF a figure is no longer the file its "
+                    "render record and its review hold, so both read as changed in another "
+                    "checkout",
 }  # fmt: skip
 
 
-def _say_git_lines(wanted: dict[str, list[str]]) -> None:
+def _say_git_lines(wanted: dict[str, list[str]], root: Path) -> None:
     """What `init` says of an existing .gitignore or .gitattributes that lacks a line the
-    project needs: it never writes over them, so it prints the lines, as for AGENTS.md."""
+    project needs: it never writes over them, so it prints the lines, as for AGENTS.md.
+    Git reads a later line of `.gitattributes` over an earlier one, attribute by attribute,
+    so it says where they go: the eol line above the lines for patterns of their own, which
+    a `*` line after them would undo (round 1 of #815), and, where a `*` line of the file's
+    sets `text` or `eol` already, that line changed rather than another added, which it would
+    override (round 2). What it says is `scaffold.attributes_advice`, the advice
+    `scaffold.rewrite_attributes` applies, each line named by its number and quoted as the
+    file writes it (rounds 3 and 4). Each reason is true of the file as it is: one that keeps
+    its SVGs as bytes is told that only the change it is asked for would undo that (round 4)."""
+    from manuscript_guard.scaffold import EOL_LINE, SVG_BINARY, attributes_advice, read_lines
+
     for name, lines in wanted.items():
-        print(f"\n{name} was already there and was left as it was, and {_GIT_LINES[name]}. "
-              "Add these lines to it:\n\n" + "\n".join(lines))
+        advice = None
+        if name == ".gitattributes":
+            attributes = read_lines(Path(root) / name) or []
+            advice = attributes_advice(attributes)
+        why = _GIT_LINES.get(name) or ", and ".join(
+            _SVG_KEPT_UNTIL_CHANGED if line == SVG_BINARY and advice and advice.svg_kept
+            else _ATTRIBUTE_LINES.get(line) or _BINARY_UNDONE.format(line=line)
+            for line in lines)  # fmt: skip
+        where = "Add these lines to it"
+        if advice is not None:
+            if advice.svg_undone and SVG_BINARY in lines:
+                why += ("; its own `*.svg` line stands above, and a `*` line below it that "
+                        "sets `text` undoes it")
+            if advice.change is not None:
+                print(f"\n{name} was already there and was left as it was, and {why}. "
+                      + _changed_attributes(advice, attributes, EOL_LINE))
+                continue
+            if advice.own and advice.add_on_top:
+                where = (f"Add `{EOL_LINE}` at the top of the file, above its lines for "
+                         "patterns of their own, which a `*` line below them undoes"
+                         + (", and the others at its end" if len(lines) > 1 else ""))
+        print(f"\n{name} was already there and was left as it was, and {why}. "
+              f"{where}:\n\n" + "\n".join(lines))
+
+
+#: Why a line keeping a pattern's files as bytes is asked again: a `*` line below undoes it.
+_BINARY_UNDONE = ("a `*` line below its `{line}` sets `text` and undoes it, so git "
+                  "normalises the files it keeps as bytes")  # fmt: skip
+#: Why `*.svg binary` is asked of a file that keeps its SVGs as bytes now, through a `*` line
+#: the change asked of it rewrites (round 4 of #815).
+_SVG_KEPT_UNTIL_CHANGED = ("its SVG figures are kept as bytes now only by a `*` line that the "
+                           "change below rewrites: `*.svg binary` keeps them byte for byte "
+                           "once the line above is changed")  # fmt: skip
+
+
+def _changed_attributes(advice, attributes: list[str], eol_line: str) -> str:
+    """What `init` asks of a `.gitattributes` whose `*` lines set `text` or `eol` otherwise:
+    the first changed to the eol line with its other attributes, moved to the top where a
+    line for a pattern of its own stands above it, `text` and `eol` taken off the others,
+    which would override it, and the lines still wanted on the file that leaves added at its
+    end (rounds 2 to 4 of #815). Each line is named by its number and quoted as the file
+    writes it, so two lines alike are not mistaken for each other."""
+    first = attributes[advice.change]
+    changed_to = advice.changed_to or eol_line
+    said = []
+    if first != changed_to or advice.move_to_top:
+        change = f"Change its line {advice.change + 1} (`{first}`) to `{changed_to}`"
+        if advice.move_to_top:
+            change += (", and move it to the top of the file, above its lines for patterns of "
+                       "their own, which a `*` line below them undoes")
+        said.append(change)
+    if advice.take_off:
+        named = ", ".join(f"line {at + 1} (`{attributes[at]}`)" for at in advice.take_off)
+        said.append(f"{'take' if said else 'Take'} `text` and `eol` off {named}, which "
+                    f"would override it")  # fmt: skip
+    rest = list(advice.add_at_end)
+    tail = " Add these lines at its end:\n\n" + "\n".join(rest) if rest else ""
+    return "; ".join(said) + "." + tail
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -6947,7 +7183,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             "left as it was. An agent tool reads its rules from that file. Add these to it:\n\n"
             + rules
         )
-    _say_git_lines(git_lines_to_add(args.path))
+    _say_git_lines(git_lines_to_add(args.path), Path(args.path))
     if under_way:
         made = [path for path in missing if path.exists()]
         for path in made:
@@ -6968,7 +7204,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 #: command is in one group, but `hook`: an agent tool calls it and an author never does.
 COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Setup & Guide",
-     ("init", "next", "set", "stages", "journal", "style", "install-skills",
+     ("init", "setup", "next", "set", "stages", "journal", "style", "install-skills",
       "report-issue")),  # fmt: skip
     (
         "Checking & Audit",
@@ -7611,7 +7847,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     journal = sub.add_parser(
         "journal",
-        help="list journal profiles, or start one from the annotated template",
+        help="list journal profiles, start one from the annotated template, or store or "
+        "read again the journal's page",
         description="No journal profile ships with the toolkit, deliberately: author "
         "guidelines change without announcement, so a rule compiled in would eventually be "
         "wrong and would be wrong silently. Every profile is read from the journal's own "
@@ -7631,11 +7868,26 @@ def build_parser() -> argparse.ArgumentParser:
         "and which rules quote words it no longer has; writes nothing",
     )
     journal.add_argument(
+        "--store",
+        metavar="FILE",
+        type=Path,
+        help="the journal's page as you saved it from your browser, a web page (.html, HTML "
+        "only) or printed to PDF, or its text: store its text where the profile reads its "
+        "page, and print the page_sha256 to record; for a page behind a bot check. The "
+        "journal is --template's, given with it, or else paper.yaml's target_journal",
+    )
+    journal.add_argument(
+        "--replace",
+        action="store_true",
+        help="with --store: replace another page stored there, once --reread has shown you "
+        "the difference",
+    )
+    journal.add_argument(
         "--page",
         metavar="FILE",
-        help="with --reread: the page of its own a block of the profile names (its page_file, "
-        "as the profile writes it) that FILE is read again in place of; without it, the "
-        "instructions page",
+        help="with --reread or --store: the page of its own a block of the profile names (its "
+        "page_file, as the profile writes it) that FILE is read again in place of, or stored "
+        "as; without it, the instructions page",
     )
     journal.set_defaults(func=cmd_journal)
 
@@ -7678,6 +7930,30 @@ def build_parser() -> argparse.ArgumentParser:
     next_.add_argument("--stage", choices=STAGES,
                        help="decide as at this stage; overrides `stage` in paper.yaml")
     next_.set_defaults(func=cmd_next)
+
+    setup = sub.add_parser(
+        "setup",
+        help="start a project in conversation: list the decisions still open (questions), "
+        "then write the project from the answers (apply), filling only what is blank",
+        description="The decisions a project needs at its start (how the manuscript is "
+        "written, the title, the English, the design, the reporting guideline, the journal, "
+        "the authors, the analysis language, where the data are, the registration, the "
+        "repository) are answered in design/setup.yaml, each at the place its question "
+        "names. `questions` says which are still open, each with its options and why it "
+        "matters, and writes nothing. `apply`, once none is open, runs init where there is "
+        "no project and writes each setting into paper.yaml, authors.yaml, the journal's "
+        "profile and .gitignore, each only where it is blank: it replaces no value, which is "
+        "set's to change. It then says what this machine lacks for the analysis language, "
+        "and what comes next (docs/setup.md).",
+    )
+    setup.add_argument("verb", choices=["questions", "apply"])
+    setup.add_argument("path", nargs="?", type=Path, default=Path.cwd())
+    setup.add_argument("--json", action="store_true",
+                       help="as JSON (schemas manuscript-guard/setup-questions/1 and "
+                       "manuscript-guard/setup-applied/1)")  # fmt: skip
+    setup.add_argument("--dry-run", action="store_true",
+                       help="apply: say what would be written, and write nothing")
+    setup.set_defaults(func=cmd_setup)
 
     stages = sub.add_parser("stages", help="what each stage means and what binds at it")
     stages.set_defaults(func=cmd_stages)

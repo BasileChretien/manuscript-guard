@@ -28,10 +28,18 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from manuscript_guard.build.document import BuildError, MisreadError
+from manuscript_guard.build.document import (
+    GATE,
+    BuildError,
+    MisreadError,
+    document_nocite,
+    document_text,
+)
+from manuscript_guard.findings import WARN, Finding, Report
 
 #: The longest pandoc is given to write one document.
 PANDOC_SECONDS = 300
@@ -94,6 +102,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         SUPPLEMENT,
         LatexPack,
         _alone,
+        _cut,
         _Names,
     )
 
@@ -104,46 +113,118 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
     names = _Names([f"{name}.{suffix}" for name in (MAIN, SUPPLEMENT)
                     for suffix in ("tex", "pdf", "bbl", "aux", "log")]
                    + ["references.bib"])  # fmt: skip
-    written, keys = [], set()
+    written, keys, report, unprinted = [], set(), Report(), {}
     for supplementary in (False, True):
-        body_markdown = _markdown(project, assembled, supplementary=supplementary)
-        if body_markdown is None:
+        ordered = _ordered(project, assembled, supplementary=supplementary)
+        if ordered is None:
             continue
+        body_markdown = document_text(ordered)
         name = SUPPLEMENT if supplementary else MAIN
         # The header too, which prints nothing without the template: citeproc writes the
-        # reference list in the document's language, as the standalone document has it.
-        header = _header(project, supplementary)
+        # reference list in the document's language, as the standalone document has it, and
+        # the works the files' `nocite` names in it. One string under natbib and biblatex,
+        # whose `\nocite` pandoc writes from no list (`nocite_lines`).
+        nocite = document_nocite(ordered)
+        header = _header(project, supplementary, nocite, one_string=cited.kind != "citeproc")
         body = _pandoc(project, header + body_markdown, _citing(project, cited))
         reading = _checked(body, body_markdown, cited, name)
         keys |= {found.key for found in reading.cited}
         whole = _pandoc(project, header + body_markdown,
                         ["--standalone", *_template(project), *_citing(project, cited)])
+        # Under natbib and biblatex pandoc's default template writes the `\nocite`, outside
+        # the body: the `.bib` keeps the entries it names, `*` every one. A journal's own
+        # template may write none, and nothing prints them.
+        nocited = _nocited(whole)
+        keys |= nocited
+        if cited.kind != "citeproc" and nocite and not nocited and _journal_template(project):
+            unprinted[name] = (_nocite_ids(project, header + body_markdown, cited)
+                               - {found.key for found in reading.cited})  # fmt: skip
         written_out = _pictures(project, whole, body, reading, folder, names)
         (folder / f"{name}.tex").write_text(written_out, encoding="utf-8", newline="")
         written.append(name)
+    entries = cut = ""
     if cited.kind != "citeproc" and keys:
-        from manuscript_guard.build.latex_pack import _cut
-
         bib = project.path("literature") / "references.bib"
         if not bib.is_file():
             raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
                              "open")  # fmt: skip
-        (folder / "references.bib").write_text(
-            _cut(bib.read_text(encoding="utf-8", errors="replace"), None if "*" in keys else keys),
-            encoding="utf-8", newline="\n")  # fmt: skip
+        entries = bib.read_text(encoding="utf-8", errors="replace")
+        cut = _cut(entries, None if "*" in keys else keys)
+        (folder / "references.bib").write_text(cut, encoding="utf-8", newline="\n")
+    for name, missing in unprinted.items():
+        # One `.bib` for both documents: it leaves out a key whose entry it would hold were
+        # the key one of `keys`, and does not.
+        left = {key for key in missing
+                if _cut(entries, None if "*" in keys | {key} else keys | {key}) != cut}  # fmt: skip
+        report = report.with_findings(
+            *_nocite_not_in_template(project, f"{name}.tex", missing, left))
     alone = _alone(project, folder, written, engine, headings=False)
     # Every file but the documents' PDFs: a figure may be a PDF (round 2 of step 11).
     made = {f"{name}.pdf" for name in written}
     files = tuple(sorted(path for path in folder.iterdir() if path.name not in made))
     undefined = tuple(dict.fromkeys(left for compiled in alone for left in compiled.undefined))
     return LatexPack(folder, files, tuple(compiled.pdf for compiled in alone), undefined,
-                     tuple(alone))  # fmt: skip
+                     tuple(alone), report)  # fmt: skip
+
+
+def _nocite_ids(project, markdown: str, cited: Citations) -> set[str]:
+    """The keys pandoc reads in the document's `nocite`, as it gives them to the template
+    under `nocite-ids`: `*` for every entry. The header's, unless a YAML block of the body
+    sets it again."""
+    with tempfile.TemporaryDirectory() as folder:
+        template = Path(folder) / "nocite.latex"
+        template.write_text("$for(nocite-ids)$$it$ $endfor$", encoding="utf-8")
+        said = _pandoc(project, markdown, [f"--template={template}", *_citing(project, cited)])
+    return set(said.split())
+
+
+def _nocite_not_in_template(project, name: str, missing: set[str],
+                            left: set[str]) -> tuple[Finding, ...]:  # fmt: skip
+    """A warning where the journal's own template wrote no `\\nocite` and the document's
+    files declare a `nocite` that asks for a work its text does not cite (`missing`): every
+    entry, `*`, or a key pandoc reads in the `nocite` and in no citation of the body it
+    writes. Pandoc's default template writes it from `nocite-ids`; one without that block
+    prints none of them, nor keeps in the `.bib` those in `left`. A key the text cites
+    prints from its citation, and one the joined string hides is in no `nocite-ids` (Known
+    gaps), so neither is said."""
+    if not missing:
+        return ()
+    what = ("every entry of references.bib" if "*" in missing
+            else ", ".join(f"@{key}" for key in sorted(missing)))  # fmt: skip
+    out = "some of them" if "*" in left else ", ".join(f"@{key}" for key in sorted(left))
+    return (Finding(
+        gate=GATE,
+        code="nocite-not-in-template",
+        severity=WARN,
+        message=f"the journal's LaTeX template prints no `\\nocite`, so {name} does not print "
+        f"what its files' `nocite` asks for and its text does not cite ({what})"
+        + (f", and the `.bib` leaves out {out}" if left else ""),
+        path=_journal_template(project),
+        hint="add pandoc's `$if(nocite-ids)$\\nocite{$for(nocite-ids)$$it$$sep$, $endfor$}"
+        "$endif$` to the template, before the bibliography; or cite each work in the text",
+    ),)
 
 
 def _markdown(project, assembled, *, supplementary: bool) -> str | None:
     """The document's Markdown, assembled as the Word build's is; None for a supplement the
     manuscript does not have."""
-    from manuscript_guard.build.document import document_files, document_text
+    ordered = _ordered(project, assembled, supplementary=supplementary)
+    return None if ordered is None else document_text(ordered)
+
+
+def _nocited(whole: str) -> set[str]:
+    """The keys of each `\\nocite` in the document pandoc wrote, its template's included, as
+    the LaTeX reader reads them: `*` for every entry."""
+    from manuscript_guard.text.latex.mask import read
+
+    return {found.key for found in read(whole).cited
+            if whole.startswith("\\nocite", found.start)}  # fmt: skip
+
+
+def _ordered(project, assembled, *, supplementary: bool) -> list | None:
+    """The document's files, in the order the Word build sets them out; None for a
+    supplement the manuscript does not have, or a document of no files."""
+    from manuscript_guard.build.document import document_files
     from manuscript_guard.gates.numbers import is_supplementary, source_files
 
     folder = project.path("manuscript")
@@ -152,9 +233,7 @@ def _markdown(project, assembled, *, supplementary: bool) -> str | None:
                                  for path in source_files(folder)):  # fmt: skip
         return None
     ordered = document_files(project, assembled, supplementary=supplementary)
-    if not ordered:
-        return None
-    return document_text(ordered)
+    return ordered or None
 
 
 def _pandoc(project, markdown: str, arguments: list[str]) -> str:
@@ -205,18 +284,26 @@ def _template(project) -> list[str]:
     arguments = ["--variable=header-includes:\\providecommand{\\xmpquote}[1]{#1}",
                  f"--variable=documentclass:{stated.get('class') or 'article'}"]  # fmt: skip
     arguments += [f"--variable=classoption:{option}" for option in stated.get("class_options", [])]
-    slug = project.target_journal
-    template = project.root / "profiles" / "journals" / "latex" / str(slug) / "template.latex"
-    if slug and template.is_file():
+    template = _journal_template(project)
+    if template is not None:
         arguments.append(f"--template={template.resolve()}")
     return arguments
 
 
-def _header(project, supplementary: bool) -> str:
+def _journal_template(project) -> Path | None:
+    """The journal's own pandoc template, `profiles/journals/latex/<slug>/template.latex`;
+    None where the project keeps none, and pandoc's default is used."""
+    slug = project.target_journal
+    template = project.root / "profiles" / "journals" / "latex" / str(slug) / "template.latex"
+    return template if slug and template.is_file() else None
+
+
+def _header(project, supplementary: bool, nocite: tuple[str, ...] = (), *,
+            one_string: bool = False) -> str:  # fmt: skip
     """The title, the keywords and, where the journal's review is not blind, the authors, for
-    the template to print."""
+    the template to print, and the `nocite` of the document's files (`nocite_lines`)."""
     from manuscript_guard.build.blinding import BLIND
-    from manuscript_guard.build.document import _yaml_text, document_language
+    from manuscript_guard.build.document import _yaml_text, document_language, nocite_lines
     from manuscript_guard.gates.journal import blinding
 
     paper = project.paper
@@ -234,7 +321,8 @@ def _header(project, supplementary: bool) -> str:
     if keywords:
         written = ", ".join(_yaml_text(project, "keywords", keyword) for keyword in keywords)
         lines.append(f"keywords: [{written}]")
-    lines += [f"lang: {document_language(project)}", "---", ""]
+    lines += [f"lang: {document_language(project)}",
+              *nocite_lines(nocite, one_string=one_string), "---", ""]  # fmt: skip
     return "\n".join(lines)
 
 

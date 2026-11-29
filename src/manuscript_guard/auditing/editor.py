@@ -15,7 +15,8 @@ table, `KINDS` (Basile, 2026-11-25):
 The self-citation counts stand in the summary line at the top, in no part, so that they are
 never read as a problem. Each kind of the first three parts says how often its findings were
 right on the corpus of published papers (`docs/corpus.md`) where ten or more were judged, and
-that it was not yet measured where not (the author's answer of 2026-11-25). A kind is said in
+that it was not yet measured where not (the author's answer of 2026-11-25); a record of
+fewer, from another measure, is shown as too few to rate (2026-11-27). A kind is said in
 the editor's words, with no gate and no option; the full report is the same audit without
 `--editor`. Three codes are parted by what the finding holds rather than by the code alone:
 `over-header-n` by its severity, G6's `model-artefact` by its rule, and `document-holds` by
@@ -49,7 +50,8 @@ SCOPE = ("This check reads the paper's numbers, its words and its reference list
 #: A record is the findings judged true of those judged, among those the report gives as a
 #: warning or a failure, or, for a kind the audit gives as a note, among its notes.
 RUN = "main-cc1af1f14"
-#: How many judged findings a record needs before it is shown.
+#: How many judged findings a record needs before it is shown as a rate; one of fewer is
+#: shown as too few to rate it (Basile, 2026-11-27).
 SHOWN_FROM = 10
 #: How many notes of one kind of what the check read are listed without `--details`.
 READ_LISTED = 5
@@ -108,6 +110,12 @@ def _hides(item, report) -> bool:
     """A Word file that holds text a reader does not see, or text addressed to a model."""
     facts = _facts(item, report)
     return facts is not None and any(getattr(facts, name) for name in _HIDES)
+
+
+def _asked(item, _report) -> bool:
+    """A question to the author, G14's on a short form with a digit defined and not used
+    again."""
+    return bool(item.question)
 
 
 def _tracks(item, report) -> bool:
@@ -194,6 +202,14 @@ KINDS: tuple[Kind, ...] = (
     Kind("identifier-unknown", ASK,
          "A DOI or PubMed ID that no registry knows: a typo, or a reference that does not "
          "exist.", _codes("G7", "doi-unregistered", "pmid-unknown", "not-found-as-printed")),
+    # Item 7b (Basile, 2026-11-26): the commonest fabricated citation, a real DOI with an
+    # invented title. Right in 1 of the 6 two readers judged on 100 PMC papers (2026-11-27),
+    # the others mostly a title given in translation: asked of the authors (Basile,
+    # 2026-11-27, "Ask the authors").
+    Kind("doi-title-differs", ASK,
+         "A reference whose DOI leads to a work with another title: a wrong DOI, a work that "
+         "does not exist as cited, or, most often on published papers, a title given in "
+         "translation.", _codes("G7", "reference-title-differs"), record=(1, 6)),
     Kind("not-found-by-title", ASK,
          "An article with no DOI that Crossref could not find by its title and first author.",
          _codes("G7", "not-found-by-title")),
@@ -239,6 +255,10 @@ KINDS: tuple[Kind, ...] = (
     Kind("baseline-p", ASK,
          "A table of baseline characteristics with a column of P values, which CONSORT "
          "advises against.", _codes("audit", "baseline-p-values")),
+    Kind("display-order", ASK,
+         "A table or a figure cited nowhere in the text, numbered out of the order of its "
+         "first citation, or pointed at though the paper has no legend for it (ICMJE).",
+         _codes("G2", "cited-out-of-order", "display-not-cited", "pointer-to-nothing")),
     Kind("package-incomplete", ASK,
          "A file the package's manifest does not list, checks the package says were skipped, "
          "or a result the package cannot tie to its digest.",
@@ -248,6 +268,10 @@ KINDS: tuple[Kind, ...] = (
          _codes("G14", "abbreviation-redefined"), (410, 492)),
     Kind("abbreviation-unused", COPYEDIT, "An abbreviation defined and not used again.",
          _codes("G14", "abbreviation-unused"), (236, 278)),
+    # G14's question, not in the record above, which judged warnings (round 1 of #877).
+    Kind("abbreviation-name", COPYEDIT, "A short form with a digit in it, defined and not used "
+         "again: a name given once, or an abbreviation to drop.",
+         _codes("G14", "abbreviation-unused"), holds=_asked),
     Kind("abbreviation-early", COPYEDIT, "An abbreviation used before its definition.",
          _codes("G14", "abbreviation-used-before-defined"), (115, 174)),
     Kind("abbreviation-undefined", COPYEDIT,
@@ -329,6 +353,12 @@ KINDS: tuple[Kind, ...] = (
                 "authors-not-looked-for")),
     Kind("design-unread", READ, "Where the causal words or the baseline tables were not read.",
          _codes("audit", "causal-words-not-read", "baseline-tables-not-read")),
+    Kind("displays-unread", READ,
+         "Where the tables or the figures could not be counted from their legends, and were "
+         "not held to their order.", _codes("G2", "displays-not-counted")),
+    Kind("displays-past-unchecked", READ,
+         "Where a pointer past the legends was not checked, the paper holding more tables or "
+         "pictures than its legends number.", _codes("G2", "pointers-unchecked")),
     Kind("cited", READ, "The table of cited sentences, and what it could not hold.",
          _codes("audit", "cited-written", "cited-not-listed", "would-ask")),
     Kind("self-citation-read", READ, "What the self-citation counts were read from.",
@@ -370,6 +400,8 @@ def record_said(kind: Kind) -> str:
     if kind.record is None:
         return "Not yet measured on published papers."
     true, judged = kind.record
+    if judged < SHOWN_FROM:
+        return f"Right in {true} of {judged} judged on published papers: too few to rate it."
     return f"Right in {true} of {judged} judged on published papers."
 
 

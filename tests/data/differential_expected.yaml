@@ -24,14 +24,27 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
-  - reading: plan sections asked
+  - reading: guideline claims
     why: >-
-      a diagnostic accuracy study is a design of `data/study_types.yaml`: a plan whose
-      paper.yaml names it is asked for its sampling, reference standard, thresholds,
-      blinding, indeterminate results, missing data and sample size, each from its STARD
-      2015 item, where main read `study_type: diagnostic-accuracy` as no design of its table
-      and refused it; and every plan's exposure and outcome are found under STARD's words,
-      "Index test" and "Target condition", which the drawn plans now hold
+      G5 reads a claim to have followed PROCESS or CARE, as it reads one of every guideline
+      it names (`CLAIMABLE`): a case series and a case report have recipes, PROCESS-2023
+      and CARE-2013, and a paper that says it followed one and declares none is told so
+      (round 1 of #851). Each is read in capitals beside a year or a word that makes it
+      the guideline's, in any case and after a hyphen, words of a case report, other names
+      or a parenthesis, "PROCESS-2023", "the CARE Guidelines", "the CARE and STROBE
+      statements" (rounds 2 and 3). The reading is new, and the base's rule reads neither
+      name; the paragraphs drawn are new too, claiming every name alone and in a way drawn
+  - reading: case series comparison
+    why: >-
+      a case series' comparison is found under a closed list of headings, the exact forms
+      of headings the review rounds of #849 and #853 collected, of the section's own words
+      and of case-series papers at Europe PMC (Basile, 2026-11-28 and 2026-11-29):
+      "Comparison with" holds only where a listed object ends
+      the heading, so "Comparison with baseline values", "Comparison with previous study
+      visits", "Comparisons" whole and "Historical data sources", which main took, are no
+      comparison, and "Comparison versus the literature", "Comparison and benchmarking"
+      and "Historical group", which main refused, are. The reading is new: what "plan
+      sections asked" says, of a case series' plan of one heading of `COMPARISON_HEADINGS`
   - reading: pdf headings
     why: >-
       a run-in "Keywords:" after the words under a PDF's Abstract heading ends the Abstract,
@@ -73,34 +86,26 @@ expected:
       in the real-paper corpus); the entry it replaces, decision 31's, is spent
   - reading: abbreviations
     why: >-
-      a long form that closes a bracket it does not open defines nothing, unless the
-      bracket's first item is a part its short form opens with, "warning score (WSE) at 1
-      hour (WSE1)" (the real-paper corpus, row 4 of window C; Basile, 2026-11-24, "Keep
-      WSE1, drop WSE2"), or a hyphen follows the bracket and none of its items is the short
-      form, "(TdT)-mediated ... (TUNEL)": "20.6 mg (DM1) to 21.5 mg (DM2)" and the
-      elliptical "at entry (SCE1) and after 2 hours (SCE2)" define nothing, so the base's
-      unused definition of SCE2 is now a use of a form never defined. The inputs now hold
-      those pieces, a list's bracket closed inside a long form, and the bracket shapes kept
-      (tests/generated.py, `DEFINING` and `NOT_DEFINING`). The entry it replaces, for "Table
-      stands alone", is spent
+      a short form with a digit in it, defined and not used again, "a score at 15 minutes
+      (SCE1)", is a question to the author and no warning (Basile, 2026-11-29, "Report as a
+      question"; 15 of those judged in the real-paper corpus were no fault, symbols of genes
+      and proteins beside their names, and 6 were): the base warns of it. Every other
+      finding on it, and on a form without a digit, is as it was. The entry it replaces, for
+      "Hide them", is spent
   - reading: abbreviations of a PDF's text
     why: >-
-      in a file the audit staged from a PDF, a long form holding a word broken at a line's
-      end, "inter-\nquartile range", is compared with each way of joining its first four
-      breaks as well as read (the real-paper corpus, row 7 of window C), so a definition
-      given again across such a break gives the same meaning, "defined again", where the
-      base said another; and a hyphen proper and a non-breaking hyphen are read as a hyphen
-      (round 1 of #784). The inputs now hold `line_broken()` (tests/generated.py)
+      the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Report
+      as a question"): the message and the hint of a short form with a digit, "a score (SCE)
+      at 15 minutes (SCE1)", ask; the entry it replaces, for "Hide them", is spent
   - reading: abbreviation edits
     why: >-
-      the same: a short form whose long form closes a bracket it does not open, and is not
-      the long form's own, is no definition, so no edit writes "SCE1) and after 2 hours"
-      out in place of SCE2 (the entry for `abbreviations`)
+      the same (the entry for `abbreviations`, "Hide them"): a title in a link's definition
+      defines nothing, so no edit writes it out; the entry it replaces, for "A link defines
+      nothing", is spent
   - reading: audit abbreviations
     why: >-
-      the audit gives G14's findings, so the same: a long form that closes a bracket it does
-      not open, and does not hold the part its short form opens with, defines nothing (the
-      entry for `abbreviations`). The entry it replaces, for "Table stands alone", is spent
+      the audit gives G14's findings, so the same (the entry for `abbreviations`, "Report as a
+      question"); the entry it replaces, for "Hide them", is spent
   - reading: abstract against results
     why: >-
       a number of the Abstract not found where the paper reports that the Introduction, its
@@ -128,11 +133,11 @@ expected:
       were (Basile, 2026-11-14, decision 16: 1,405 such notes on 22 real preprints)
   - reading: latex refusals
     why: >-
-      a `\makeatletter` in the body is skipped to its `\makeatother`, and a conditional in
-      the body to its matching `\fi`, and the file read on past it, where the base stopped
-      reading at it; a block skipped is no refusal of the reader's but the tree's, so it is
-      not listed here, and one with no end in the file is refused as before (Basile,
-      2026-11-13, three real papers whose reading stopped at one)
+      inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or
+      mathtools' `\shortintertext{where $x > 0$}`, is a formula of its own there, as it is
+      in `\text` and `\intertext`, where the base refused the file as unbalanced at it and
+      read nothing past it (Basile, 2026-11-27); the inputs now hold such displays, each
+      text argument with each delimiter in every example
   - reading: latex bindings
     why: >-
       past a `\makeatletter` or a conditional skipped in the body the file is read on, so a
@@ -230,11 +235,17 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      every finding of `check --json` carries a `key`, `gate|code|subject|digest`, and a
-      finding whose code names no subject yet `"key_from": "context"`; each form G14's
-      question lists carries the key its warning has (Basile, 2026-11-19). Nothing else of
-      the report changes: no message, line, severity, count or exit code. The entry it
-      replaces, decision 30's, is spent
+      G4 says each heading with nothing under it but a comment (`section-empty`), and, where
+      no journal's profile lists the statements the journal asks for, each statement every
+      paper makes that the main text lacks: data availability, ethics, funding, competing
+      interests, author contributions, and AI use where a model was at work
+      (`declaration-missing`; Basile, 2026-11-26). Each is a note at the design stage, a
+      warning while drafting and a failure from internal review, so the report gains those
+      findings and its counts with them, and at submission its exit code is 1 where one
+      fails; where it asks for the funding, competing interests or AI-use statement, the note
+      `funding-not-stated`, `interests-not-stated` or `ai-use-not-stated` is not raised (one
+      gap, one finding: round 1 of #819); nothing else of it changes. The entry it replaces,
+      the keys' of 2026-11-19, is spent
   - reading: data dates
     why: >-
       the finding says the date was emitted as a string rather than typed, and its hint adds
@@ -274,13 +285,14 @@ expected:
       one word; the inputs now hold Japanese, Chinese and Thai pieces (G7, quote-too-short)
   - reading: hidden
     why: >-
-      G14 read the mask with each line feed put back and each carriage return NUL; the
-      mask keeps both now in the front matter and a listing, so a file with CRLF line ends
-      keeps its carriage returns there too, which every reading of it takes for a space
+      a link's definition prints nothing, and G14's view hides it whole (Basile, 2026-11-28,
+      "Hide them"), as pandoc reads one: the inputs' `[label]: https://example.org ` is
+      blanked from its label on, where the base blanked its target alone. The entry it
+      replaces is spent
   - reading: own words
     why: >-
-      read from the `hidden` text, which keeps a carriage return in the front matter and a
-      listing of a file with CRLF line ends where it was NUL
+      the same view (the entry for `hidden`, "Hide them"): a link's definition is blanked
+      whole; the entry it replaces, for an indented code block, is spent
   - reading: spelling
     why: >-
       a paper that declares no English, whose more words are one word repeated against three
@@ -357,12 +369,10 @@ expected:
       and be honest", after 3 of 20 LaTeX preprints of the corpus run)
   - reading: latex citations
     why: >-
-      a known command the preamble defines again, `\renewcommand{\emph}`, and a preamble's
-      `\expandafter` that only redefines, `\expandafter\def\expandafter\normalsize`, were
-      refused and the rest of the file read as typed; each is read now, and a use of the
-      command refused where it prints; past any refusal the rest of the file is blanked, not
-      read as typed; the inputs now hold such a preamble (Basile, 2026-11-11, "Read more,
-      and be honest", after 3 of 20 LaTeX preprints of the corpus run)
+      a citation after a display whose `\tag` or `\shortintertext` holds inline maths,
+      `\tag{\(1\)}`, is read, where the base refused the file as unbalanced at the display
+      and read no citation past it (Basile, 2026-11-27); the inputs now hold such displays,
+      a citation after each
   - reading: latex places
     why: >-
       optidef's problems, `mini!`, `maxi` and the rest, are maths (decision 13), so the lines
@@ -403,20 +413,18 @@ expected:
       (the bug found building #691)
   - reading: notation
     why: >-
-      `notation-space-missing` and `notation-unit` read nothing anywhere in a run of
-      characters with no blank in it that holds a word joined by underscores (Basile,
-      2026-11-22, "Skip the whole token"): the inputs now hold "UNEMP\_DURA\_6-12mth",
-      "RATE\_x-to+0.5" and "DOSE\_6-5mg", whose number, signed number and unit stand after
-      the name's hyphen, and which the base reports as a space left out or a unit closed up;
-      the entry it replaces, for a number inside a piece raised or lowered or inside the name
-      itself, is spent
+      the same view (the entry for `hidden`, "Hide them"): G14's notation reads nothing of a
+      link's definition, so `[label]: https://example.org 30min `, which pandoc reads as one
+      whose target is the two pieces, counts no unit closed up where the base counted one. The
+      entry it replaces is spent
   - reading: notation of a PDF's text
     why: >-
-      the same, in a file the audit staged from a PDF
+      the same, in a file the audit staged from a PDF (the entry for `notation`, "Hide
+      them"); the entry it replaces, for an indented code block, is spent
   - reading: notation edits
     why: >-
-      the same: no space is put after the hyphen in "UNEMP\_DURA\_6-12mth" nor in
-      "DOSE\_6-5mg", where the base put one; the entry it replaces is spent
+      the same: no interval in an indented code block is rewritten (the entry for
+      `notation`); the entry it replaces is spent
   - reading: word reference lists
     why: >-
       a new reading: a .docx's entry in a heading style, numbered in brackets after the entry
@@ -424,3 +432,28 @@ expected:
       where the base ends the list there and reads the entries after it as text (window C of
       the real-paper corpus); a section's title after the list, "5. Discussion" after "4.",
       ends it on both
+  - reading: vocabulary
+    why: >-
+      the same view (the entry for `hidden`, "Hide them"): G14's vocabulary counts no term in
+      a link's definition, `[label]: https://example.org *WHO* `, which pandoc reads as one
+      whose target is the two pieces. The entry it replaces is spent
+  - reading: checklist quotes
+    why: >-
+      an answer whose `where` is "Title" or "the title" is held to the paper's title,
+      paper.yaml's, which the reading now hands `read` (READUS-PV 1a and 1b on the
+      bisphosphonates paper), where the base names no part for it; a quote of the title's
+      words under a heading stands in "the title in paper.yaml"
+  - reading: figure script numbers
+    why: >-
+      a new reading of G3's script check, on inputs that hold the three kinds it now passes
+      (the bisphosphonates paper, 2026-11-26): a string that is, whole, one of R's colour names
+      with digits in an R script ("grey50", "steelblue4") or matplotlib's "C0" in a Python
+      one, a number that is a whole subscript (`edges[1]`, `fits[[2]]`, `edges[-1]`), and a
+      zero compared with an exit status (`if (status != 0) stop()`), each of which the base
+      reports as a number the figure draws or one bound to nothing; what only looks like each
+      is reported on both
+  - reading: figure svg text
+    why: >-
+      a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the
+      figure draws, where the base read svglite's `stroke-miterlimit: 10.00` as two numbers
+      of the figure; its `<text>`, its metadata and its attributes are read as before

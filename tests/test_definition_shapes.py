@@ -66,6 +66,18 @@ DEFINING = (
     ("hereafter", "We used the Deep Field Survey (hereafter DFS) throughout.", "DFS"),
     # docx-sport-A3: a definition in a heading.
     ("a heading", "## Grip strength and electromyography (EMG)", "EMG"),
+    # docx-educ-A3: a bracket of pairs a semicolon divides, each long form then its short
+    # form, of which only the last was read (Basile, 2026-11-27).
+    ("a bracket of pairs", "Answers were coded (strongly agree, SA; neutral answer, NA; "
+     "strongly disagree, SDA).", "SA"),
+    # docx-sport-A3: a colon pair whose long form holds a comma.
+    ("a colon pair with a comma", "Note. DASS: Depression, Anxiety and Stress Scale; HQ: "
+     "Health Questionnaire.", "DASS"),
+    # docx-psych-C4: a pointer to a display after the semicolon.
+    ("a pointer after it", "Each held a low rank position (LR hierarchy; Figure 1, Panel B).",
+     "LR"),
+    # docx-med-A3: one word in the bracket after the short form (decision D8).
+    ("one word after it", "Patients took HCQ (hydroxychloroquine) daily.", "HCQ"),
 )  # fmt: skip
 
 #: The same shapes with words that do not hold the short form's letters, or a long form
@@ -84,6 +96,20 @@ NOT_DEFINING = (
     ("known as", "We read the main survey, known as XQZ.", "XQZ"),
     ("called", "We used a scale called WTB in all.", "WTB"),
     ("a heading", "## Grip strength (EGX)", "EGX"),
+    # A bracket of a statistic's values a semicolon divides, each the short form and a value.
+    ("a bracket of pairs", "The estimates were close (XRR, 1.2; XRR, 0.8; XRR, 1.1).", "XRR"),
+    # A colon pair before the next pair of a list a comma divides, its long form one word.
+    ("a colon pair with a comma", "Countries: XC: Cameroon, Ghana: Accra.",
+     "XC"),
+    # A short form and its word before a semicolon after which no display is pointed to.
+    ("a pointer after it", "Each held a rank (QR arm; the low one).", "QR"),
+    # One word in the bracket that does not open with the short form's first letter, is not
+    # three letters longer than it, or does not hold its letters.
+    ("one word after it", "The XY (Kenya) site joined.", "XY"),
+    ("one word after it", "The HRS (hours) were logged.", "HRS"),
+    ("one word after it", "The QRD (quarterly) totals were logged.", "QRD"),
+    # A number, no word, before the pointer (round 1 of #838).
+    ("a pointer after it", "The quick odds rose (QOR 3; Table 2).", "QOR"),
 )  # fmt: skip
 
 #: A LaTeX citation's optional argument: the prenote, and the postnote where the prenote is
@@ -173,6 +199,64 @@ def test_pandoc_s_citation_prefix_is_read_as_a_square_bracket() -> None:
         read = _file(0, Path("main.md"), f"the Sloan Digital Sky Survey [{prefix}; @york2000]\n",
                      [], False)  # fmt: skip
         assert [short for _at, short, _long in read.definitions] == ["SDSS"], prefix
+
+
+def test_a_bracket_of_pairs_defines_each_pair_and_one_item_of_another_shape_voids_it() -> None:
+    """docx-educ-A3: "(strongly agree, SA; agree A; neutral, N; disagree, D; strongly
+    disagree, SD)" defines SA and SD, each long form the item's words before its short form,
+    the comma there or not; a bracket of two items is no such list, and nor is one with an
+    item that is no long form and short form in capitals."""
+    def defined(text: str) -> list[tuple[str, str]]:
+        read = _file(0, Path("main.md"), f"{text}\n", [], False)
+        return sorted((short, long) for _at, short, long in read.definitions)
+
+    assert defined("Answers (strongly agree, SA; agree A; neutral, N; disagree, D; strongly "
+                   "disagree, SD) were kept.") == [("SA", "strongly agree"),
+                                                   ("SD", "strongly disagree")]  # fmt: skip
+    assert defined("Answers (strongly agree, SA; strongly disagree, SD) were kept.") == [
+        ("SD", "strongly disagree")]
+    assert defined("Answers (strongly agree, SA; most of them; strongly disagree, SD) were "
+                   "kept.") == [("SD", "strongly disagree")]  # fmt: skip
+
+
+def test_a_pointer_s_long_form_drops_its_last_words_while_the_rest_spells_it() -> None:
+    """docx-psych-C4 (decision D10): in "a low rank position (LR hierarchy; Figure 1, Panel
+    B)" the long form loses its last words while the words before them still spell LR, two
+    kept at the least, so it is "low rank", and the paper's later "Low rank (LR) hierarchy"
+    gives LR again, not another meaning. A last word that holds a letter of LR goes too:
+    "low rank role (LR group; Figure 1)" gives "low rank" (round 1 of #838)."""
+    roled = _file(0, Path("main.md"), "Each held a low rank role (LR group; Figure 1).\n", [],
+                  False)  # fmt: skip
+    assert [(short, long) for _at, short, long in roled.definitions] == [("LR", "low rank")]
+    text = ("# Methods\n\nEach held a low rank position (LR hierarchy; Figure 1, Panel B).\n\n"
+            "# Results\n\nThe Low rank (LR) hierarchy held, and LR fell.\n")  # fmt: skip
+    read = _file(0, Path("main.md"), text, [], False)
+    assert [(short, long) for _at, short, long in read.definitions] == [
+        ("LR", "low rank"), ("LR", "Low rank")]
+    from manuscript_guard.gates.language import _judge, _Known
+
+    report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+    assert [f.message.split(";")[0] for f in report.findings] == ["LR is defined again"]
+    # A limit written down in DESIGN.md's Known gaps: an appendix is no display pointed to.
+    read = _file(0, Path("main.md"), "Each held a low rank position (LR hierarchy; Appendix "
+                 "2).\n", [], False)  # fmt: skip
+    assert read.definitions == []
+
+
+def test_a_one_word_long_form_defines_only_in_the_bracket_after_the_short_form() -> None:
+    """Decision D8: "HCQ (Hydroxychloroquine,)" defines HCQ, the comma Word left aside;
+    after a sign the long form is still two words at least, so "XY: Kenya" and "HCQ =
+    hydroxychloroquine" define nothing."""
+    # A limit written down in DESIGN.md's Known gaps: "hours" is three letters longer than HR
+    # and holds its letters.
+    for text, short in (("the HCQ (Hydroxychloroquine,) dose", "HCQ"),
+                        ("the MTX (methotrexate) dose", "MTX"),
+                        ("the HR (hours) total", "HR")):  # fmt: skip
+        read = _file(0, Path("main.md"), f"{text}\n", [], False)
+        assert [found for _at, found, _long in read.definitions] == [short], text
+    for text in ("Countries: XY: Kenya.", "Note. HCQ = hydroxychloroquine."):
+        read = _file(0, Path("main.md"), f"{text}\n", [], False)
+        assert read.definitions == [], text
 
 
 def _judged(project: Path, text: str) -> list[tuple[str, str]]:
@@ -523,7 +607,22 @@ def test_the_audit_reads_each_shape_in_latex(tmp_path: Path, capsys) -> None:
     assert _audited(paper, capsys) == undefined
 
 
-NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+def test_the_audit_reads_nothing_of_a_link_s_definition(tmp_path: Path, capsys) -> None:
+    """Basile, 2026-11-28, "Hide them": a Markdown paper uses QQI and defines it only in the
+    title of a link's definition, on its line or the next, in a quotation or a list item,
+    which pandoc does not print. QQI is undefined, where the title defined it after its use
+    before."""
+    paper = tmp_path / "paper.md"
+    for definition in ('[QQI]: https://x.example "Quiet Query Index (QQI)"',
+                       '[qqi]: https://x.example\n    "Quiet Query Index (QQI)"',
+                       '> [qqi]: https://x.example "Quiet Query Index (QQI)"',
+                       '- [qqi]: https://x.example "Quiet Query Index (QQI)"'):  # fmt: skip
+        paper.write_text(f"# Introduction\n\nThe QQI was read.\n\n{definition}\n",
+                         encoding="utf-8")
+        assert _audited(paper, capsys) == {"QQI"}, definition
+
+
+NS ='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 STYLES = ('<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
           '</w:style><w:style w:type="paragraph" w:styleId="Heading2">'
           '<w:name w:val="heading 2"/></w:style>')  # fmt: skip
@@ -571,3 +670,169 @@ def test_the_audit_reads_each_shape_but_a_heading_in_a_pdf(tmp_path: Path, capsy
     paper.write_bytes(typeset(lines, columns=1, per_column=40, head="Journal of Things",
                               foot="Page", first_page=1))  # fmt: skip
     assert _audited(paper, capsys) == undefined
+
+
+# ------------------------------------------------------------ a link defines nothing
+
+#: How Word links a word to an address: a relationship to the address, outside the package.
+_LINK_RELATION = ('<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/'
+                  'officeDocument/2006/relationships/hyperlink" Target="{url}" '
+                  'TargetMode="External"/>')  # fmt: skip
+
+
+def _linked_docx(path: Path, paragraphs: list[tuple[str, list[str | tuple[str, str]]]]) -> Path:
+    """A .docx of `paragraphs`, each its style and its pieces: plain text, or a link's text
+    and its address, which Word writes as a hyperlink to an outside relationship."""
+    body, relations = "", []
+    for style, pieces in paragraphs:
+        styled = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+        runs = ""
+        for piece in pieces:
+            text = piece if isinstance(piece, str) else piece[0]
+            run = f'<w:r><w:t xml:space="preserve">{text.replace("&", "&amp;")}</w:t></w:r>'
+            if isinstance(piece, str):
+                runs += run
+                continue
+            ident = f"rId{100 + len(relations)}"
+            relations.append(_LINK_RELATION.format(id=ident, url=piece[1]))
+            runs += f'<w:hyperlink r:id="{ident}">{run}</w:hyperlink>'
+        body += f"<w:p>{styled}{runs}</w:p>"
+    parts = word_package(body)
+    parts["word/_rels/document.xml.rels"] = parts["word/_rels/document.xml.rels"].replace(
+        "</Relationships>", "".join(relations) + "</Relationships>")
+    parts["word/styles.xml"] = f"<w:styles {NS}>{STYLES}</w:styles>"
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, part in parts.items():
+            archive.writestr(name, part)
+    return path
+
+
+def test_the_audit_reads_no_definition_in_a_word_link_s_text(tmp_path: Path, capsys) -> None:
+    """docx-meta-2 of the real-paper corpus, made fictional (Basile, 2026-11-28, "A link
+    defines nothing"): two short forms its glossary defines stand later as the text of Word
+    hyperlinks after words that hold their letters, one after another link. pandoc writes
+    each as `[EDIC](http://...)`, whose text was read as a second meaning of each, "emerging
+    national ... infrastructures like" and "Data4lifestudies](". Neither is said now."""
+    from manuscript_guard.cli import main
+
+    if shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not installed")
+    paper = _linked_docx(tmp_path / "paper.docx", [
+        ("Heading1", ["Abbreviations"]),
+        ("", ["the European Data Infrastructure Commons (EDIC) and the Dutch Life Sciences hub "
+              "(DLS) were named."]),
+        ("Heading1", ["Introduction"]),
+        ("", ["Stewards need skills to be able to interact with emerging national and "
+              "international data infrastructures like ",
+              ("EDIC", "http://www.edic-portal.example"), " and ",
+              ("Health-QX", "https://www.health-qx.example"), "."]),
+        ("", ["Alignment with SARF, ", ("LQRDM", "https://www.lqrdm.example/en"), ", ZanMw, ",
+              ("Data4lifestudies", "https://data4lifestudies.example/"), ", ",
+              ("DLS", "https://www.dls.example/fair-data/"), ", ",
+              ("Health-QX", "https://www.health-qx.example"), " was sought. The EDIC and the "
+              "DLS met."]),
+    ])  # fmt: skip
+    assert main(["audit", str(paper), "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    said = [f["message"] for f in report["findings"] if f["code"] == "abbreviation-redefined"]
+    assert said == [], said
+
+
+# ------------------------------------------------------------ a span defines nothing
+
+
+def _highlighted_docx(path: Path, paragraphs: list[tuple[str, list[tuple[str, str, str]]]]) -> Path:
+    """A .docx of `paragraphs`, each its style and its runs: each run's text, its run
+    properties (`<w:highlight w:val="yellow"/>`, `<w:u w:val="single"/>`, or none), and the
+    address it links to, or none, which Word writes as a hyperlink to an outside relationship.
+    A line break in a run's text is a manual one, Shift+Enter, which Word writes `<w:br/>`."""
+    body, relations = "", []
+    for style, runs in paragraphs:
+        styled = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+        written = ""
+        for text, properties, url in runs:
+            looks = f"<w:rPr>{properties}</w:rPr>" if properties else ""
+            broken = text.replace("\n", '</w:t><w:br/><w:t xml:space="preserve">')
+            run = f'<w:r>{looks}<w:t xml:space="preserve">{broken}</w:t></w:r>'
+            if url:
+                ident = f"rId{100 + len(relations)}"
+                relations.append(_LINK_RELATION.format(id=ident, url=url))
+                run = f'<w:hyperlink r:id="{ident}">{run}</w:hyperlink>'
+            written += run
+        body += f"<w:p>{styled}{written}</w:p>"
+    parts = word_package(body)
+    parts["word/_rels/document.xml.rels"] = parts["word/_rels/document.xml.rels"].replace(
+        "</Relationships>", "".join(relations) + "</Relationships>")
+    parts["word/styles.xml"] = f"<w:styles {NS}>{STYLES}</w:styles>"
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, part in parts.items():
+            archive.writestr(name, part)
+    return path
+
+
+def test_the_audit_reads_no_definition_in_a_word_span_s_text(tmp_path: Path, capsys) -> None:
+    """Basile, 2026-11-28, "Span defines nothing", in a fictional Word paper: two short forms
+    its glossary defines stand later highlighted after words that hold their letters, one
+    alone, which pandoc writes `[CQB]{.mark}`, and one a link highlighted with the words
+    round it, `[the [HQR](https://...) one]{.mark}`; and a journal's name is underlined in
+    the reference list, `[Quiet Data Access]{.underline}`. The first two were read as second
+    meanings of each, "committee queried both" and "Hazards quieted rapidly, as the"; neither
+    is said now, and the glossary's definitions are each a definition still."""
+    from manuscript_guard.cli import main
+
+    if shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not installed")
+    mark, underline = '<w:highlight w:val="yellow"/>', '<w:u w:val="single"/>'
+    paper = _highlighted_docx(tmp_path / "paper.docx", [
+        ("Heading1", [("Abbreviations", "", "")]),
+        ("", [("the Central Quiet Board (CQB) and the hazard quiet ratio (HQR) were named.",
+               "", "")]),
+        ("Heading1", [("Introduction", "", "")]),
+        ("", [("The committee queried both ", "", ""), ("CQB", mark, ""), (".", "", "")]),
+        ("", [("Hazards quieted rapidly, as ", "", ""), ("the ", mark, ""),
+              ("HQR", mark, "https://www.hqr.example"), (" one", mark, ""),
+              (" showed. The CQB and the HQR met.", "", "")]),
+        ("Heading1", [("References", "", "")]),
+        ("", [("1. Quiet D. Based on open data: a survey. ", "", ""),
+              ("Quiet Data Access", underline, ""), (", v. 11, p. 56726-56740.", "", "")]),
+    ])  # fmt: skip
+    assert main(["audit", str(paper), "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    said = [f["message"] for f in report["findings"] if f["code"].startswith("abbreviation-")]
+    assert said == [], said
+
+
+def test_a_manual_line_break_in_a_highlighted_run_leaves_a_span_unfound(
+    tmp_path: Path, capsys
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A span whose text runs across a line break"): a
+    manual line break, Shift+Enter, inside a highlighted run is a hard break inside the span,
+    which `convert` writes as `[HQR, as\\` over `highlighted]{.mark}`. The span reader reads
+    one line, so the span is not found, its brackets are read as typed, and HQR is defined as
+    "hazard quiet ratio", where pandoc prints no bracket; the audit then says nothing of HQR,
+    which is used undefined. With a space for the break, the span is found, no definition is
+    read and HQR is reported as used undefined. Pinned as read today."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.from_word import convert
+
+    if shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not installed")
+    mark = '<w:highlight w:val="yellow"/>'
+    for run, written, codes in (
+        ("HQR, as\nhighlighted", "[HQR, as\\\nhighlighted]{.mark}", []),
+        ("HQR, as highlighted", "[HQR, as highlighted]{.mark}", ["abbreviation-undefined"]),
+    ):
+        paper = _highlighted_docx(tmp_path / "paper.docx", [
+            ("Heading1", [("Introduction", "", "")]),
+            ("", [("The hazard quiet ratio ", "", ""), (run, mark, ""), (" was read.", "", "")]),
+            ("", [("Later the HQR rose.", "", "")]),
+        ])  # fmt: skip
+        text = convert(paper).text
+        assert written in text, text
+        read = _file(0, Path("main.md"), text, [], False)
+        assert [(short, long) for _at, short, long in read.definitions] == (
+            [("HQR", "hazard quiet ratio")] if "\n" in run else []), run
+        assert main(["audit", str(paper), "--json"]) == 0
+        report = json.loads(capsys.readouterr().out)
+        said = [f["code"] for f in report["findings"] if "HQR" in f["message"]]
+        assert said == codes, (run, said)

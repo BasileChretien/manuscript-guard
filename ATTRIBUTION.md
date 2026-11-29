@@ -8,10 +8,11 @@ profile locally. Neither the documents nor the transcribed item text is committe
 repository or included in the distributed package.
 
 That is a deliberate structure, not an oversight. Reporting guidelines are published under
-a patchwork of terms — one of those below is explicitly non-commercial, several state no
-reuse licence at all — and a repository that shipped their text would have to satisfy the
-strictest of them. Fetching on request avoids the question entirely: you obtain the document
-exactly as you would by clicking the link.
+a patchwork of terms — three of those below, READUS-PV, CARE 2013 and PROCESS 2023, are
+explicitly non-commercial, several state no reuse licence at all, and SRQR 2014's reserves
+all rights — and a repository that shipped their text would have to satisfy the strictest of
+them. Fetching on request avoids the question
+entirely: you obtain the document exactly as you would by clicking the link.
 
 The guidelines below are the work of their respective groups. Nothing here claims any right
 in them, and citing the guideline you followed remains your responsibility as an author.
@@ -43,6 +44,10 @@ someone looks for it.
 | STARD 2015 | **CC BY 4.0**, via the statement paper's licence in its Europe PMC full text; Crossref records only the publisher's text-and-data-mining terms. The Word checklist the EQUATOR Network serves states no terms of its own. Read 2026-10-16 | PMC4623764 (*BMJ* 2015, doi:10.1136/bmj.h5527) |
 | CHEERS 2022 | **CC BY 4.0**, via the licence of The BMJ's copy of the statement in its Europe PMC full text and in Crossref, with the same contradictory copyright line as TRIPOD+AI's. The statement was published in several journals at once, and one copy is CC BY-NC. Read 2026-10-16 | PMC8749494 (*BMJ* 2022, doi:10.1136/bmj-2021-067975) |
 | TRIPOD+AI | **CC BY 4.0**, via the statement paper's licence in its Europe PMC full text and in Crossref. The XML's copyright line also carries the publisher's no-commercial-reuse wording, which the licence it states contradicts. Read 2026-10-16 | PMC11019967 (*BMJ* 2024, doi:10.1136/bmj-2023-078378) |
+| CARE 2013 | **CC BY-NC-ND 3.0** — non-commercial and no derivatives, via the statement paper's licence in its Europe PMC full text, which names the licence in words and gives no address. Crossref records only the publisher's text-and-data-mining terms. The CARE site's checklist page shows a CC BY-NC badge, and its copyright page reserves all rights. Cannot be redistributed from an MIT repository. Read 2026-11-27 | PMC3833570 (*Global Advances in Health and Medicine* 2013, doi:10.7453/gahmj.2013.008) |
+| PROCESS 2023 | **CC BY-NC-ND 4.0** — non-commercial and no derivatives, via the statement paper's licence in its Europe PMC full text and in Crossref, both of which give Creative Commons' address for it. Cannot be redistributed from an MIT repository. Read 2026-11-28 | PMC10720832 (*International Journal of Surgery* 2023, doi:10.1097/JS9.0000000000000940) |
+| SRQR 2014 | **All rights reserved** by the Association of American Medical Colleges. Every page of the supplement the recipe reads says *"Copyright © by the Association of American Medical Colleges. Unauthorized reproduction is prohibited."* Neither the article nor the supplement states a licence, Crossref records none, and the article is not in PMC (PMID 24979285). Download it and use it; never share the profile made from it. Cannot be redistributed from an MIT repository. Read 2026-11-28 | links.lww.com/ACADMED/A218, the supplement of *Academic Medicine* 2014;89(9):1245-1251 (doi:10.1097/ACM.0000000000000388) |
+| COREQ | **Not stated** for the checklist PDF the recipe reads, which EQUATOR's page for COREQ links to on Wiley's site and which says it was developed from the statement paper (Tong A, Sainsbury P, Craig J. *Int J Qual Health Care* 2007;19(6):349-357). It carries no copyright line either, and EQUATOR's page states no licence for it. Crossref records none for the paper, which is not in PMC (PMID 17872937) and which Europe PMC does not list as open access; its own page, at Oxford University Press, stood behind a bot check and was not read. Download it and use it; do not share the profile made from it. Cannot be redistributed from an MIT repository. Read 2026-11-29 | equator-network.org/reporting-guidelines/coreq/ (doi:10.1093/intqhc/mzm042) |
 | CONSORT 2025 | **Download and copying explicitly permitted**, with a condition and a restriction, quoted in full below | consort-spirit.org/terms-of-use |
 | SPIRIT 2025 | As CONSORT — same site, same terms page | consort-spirit.org/terms-of-use |
 | READUS-PV | **CC BY-NC** — non-commercial. Cannot be redistributed from an MIT repository | Europe PMC |
@@ -73,7 +78,8 @@ than buried in a file nobody opens.
 
 ## Download links
 
-All twenty-one recipes carry a direct `download_url`. The first thirteen were verified the
+All twenty-five recipes carry a `download_url`. SRQR 2014's is the publisher's link the article
+prints, which sends the request on to the file. The first thirteen were verified the
 only way worth doing: fetched into an empty directory and checked against the sha256 the
 recipe records, then transcribed. Thirteen fetched, thirteen checksums matched, thirteen
 profiles built; SANRA, the fourteenth, was added later and verified the same way against
@@ -90,6 +96,31 @@ changed, and `fetch` refuses an answer that is not a JATS article.
 The MDAR recipe and the two SAGER 2022 recipes, added on 2026-11-12, were written against
 copies downloaded from their `download_url`s that day, whose sha256 they record, and were
 transcribed from those copies; `fetch` has not been run against them.
+
+The CARE 2013 recipe, added on 2026-11-27, reads Table 1 of its statement paper from
+Europe PMC's full text, as the TRIPOD+AI and CHEERS recipes do. It was written against a
+copy of that full text downloaded that day and transcribed from it; `fetch` has not been
+run against it.
+
+The PROCESS 2023 recipe, added on 2026-11-28, reads Table 3 of its statement paper from
+Europe PMC's full text in the same way, and was written against a copy downloaded that
+day and transcribed from it; `fetch` has not been run against it either.
+
+The SRQR 2014 recipe, added on 2026-11-28, reads Supplemental Digital Appendix 2 of its
+paper's supplement, a PDF, with the paragraphs reader. It was written against a copy
+downloaded that day from the link the article prints, whose sha256 it records, and then
+`fetch` was run against it: the link sends the request on to the file at cdn-links.lww.com,
+the checksum matched, and `transcribe` read the twenty-one items from that copy. Poppler
+24.04 and Xpdf 4.00 read the same items, and each item was found whole, ending where its
+explanation begins, in pypdf's text of the same pages.
+
+The COREQ recipe, added on 2026-11-29, reads the checklist PDF EQUATOR's page links to, on
+Wiley's site, with the rows reader. `fetch` saved the copy it was written against that day,
+whose sha256 it records, and `transcribe` read the thirty-two items from it under poppler
+24.04. Each was found again in the file's own order by the reader, and once by hand, whole
+and in order, in pypdf's text of the same pages. Wiley's site answered `fetch`, which says
+what it is, and refused Python's own default client (403). The form repeats the statement
+paper's items as Wiley set them, and was not compared with the paper's own table.
 
 Two of those links took a second attempt, and both failures are the kind that would
 otherwise pass unnoticed:
@@ -435,6 +466,22 @@ in. Both are under the SIL Open Font License 1.1, whose texts are beside them in
 
 The render also uses HyperFrames (Apache-2.0) and GSAP (its own no-charge licence), installed by
 `npm ci` and not kept in the repository.
+
+## poppler, which the audit page reads a PDF with
+
+Not in the package or the repository: the audit page (`web/`, docs/audit-page.md) serves
+poppler's `pdftotext` and `pdfinfo` built for WebAssembly, from the npm package
+`@ai-ecoverse/wasm-poppler` 26.11.0-1, which `web/package-lock.json` holds to its SHA-512 and
+`npm ci` installs. It is poppler 26.11.0, by the Poppler developers, from Xpdf by Glyph &
+Cog, under **GPL-2.0-only OR GPL-3.0-only**, with the libraries it is built with (zlib,
+libjpeg-turbo, libpng, Little CMS, FreeType and OpenJPEG) and Emscripten's runtime, each under
+its own licence, as the package's notices give them. The page serves the package's licence
+and those notices in its `licences/` folder, as `poppler-GPL-2.0.txt` and
+`poppler-third-party-notices.txt`, and names the source in its `manifest.json`: poppler's
+release, <https://poppler.freedesktop.org/poppler-26.11.0.tar.xz>, and the recipe that built
+the package, with its patches, at the commit npm's provenance names,
+<https://github.com/ai-ecoverse/homescoop/tree/4b33930a018e0f768b5453dfdf052fa96b91072a/packages/poppler>
+(`web/pins.json`). The package's fonts are not served: reading a PDF's text needs none.
 
 # Ideas from other projects
 

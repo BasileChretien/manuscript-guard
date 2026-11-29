@@ -61,7 +61,7 @@ from differential import (
     same_source,
     summarised,
 )
-from generated import GLOSSARY_OPENED, INPUTS, generated, times
+from generated import GLOSSARY_OPENED, INPUTS, STOP_JOINED, generated, times
 from hypothesis import given
 from readings import READINGS, Unavailable, why_not
 
@@ -80,11 +80,13 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "word abstract": 40,
                                             "written shares": 40,
                                             "plan sections asked": 100,
+                                            "case series comparison": 100,
                                             # A PDF typeset and read by pdftotext, twice.
                                             "pdf paragraphs": 20}
 #: And how many when the two sides are this same source under two hash seeds.
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
-                                          "plan sections asked": 20, "pdf paragraphs": 4}
+                                          "plan sections asked": 20,
+                                          "case series comparison": 20, "pdf paragraphs": 4}
 
 
 # ------------------------------------------------------------------------- the two sides
@@ -216,9 +218,53 @@ CHANGED = {
     # reading them there changed nothing.
     "a plan's population heading read by its first word": (
         "data/study_types.yaml",
-        "    heading: '(?i)\\bpopulation|participants|data source\\b'\n",
+        "    heading: '(?i)\\bpopulation|participants|data source\\b"
+        "|^\\W*(?:(?:\\d+(?:\\.\\d+)*|[A-Za-z]|[IVXivx]+)[.)]\\s*|\\d+(?:\\.\\d+)*\\s+)?"
+        "(?:the\\s+)?patients?(?:\\s+information)?"
+        "(?:\\(s\\))?(?:\\s*\\([^()]*\\))?\\W*$'\n",
         "    heading: '(?i)\\bpopulation'\n",
         "plan sections asked",
+    ),
+    # A case report's plan is not asked for its analysis or its deviations; the drawn plans
+    # of the design hold both, of every kind.
+    "a design's set-aside sections are asked": (
+        "gates/design.py",
+        '    return frozenset(study_types().get(study_type or "", {}).get("not_asked", ()))\n',
+        "    return frozenset()\n",
+        "plan sections asked",
+    ),
+    # A heading's Unicode hyphen is the hyphen its words have (round 2 of #849); the drawn
+    # plans write U+2011 or U+2010 in about two in three headings that have a hyphen, in
+    # every design, and each is held apart (round 1 of #853).
+    "a plan heading's U+2010 is not read as a hyphen": (
+        "gates/design.py",
+        '_HYPHENS = str.maketrans({chr(0x2010): "-", chr(0x2011): "-"})\n',
+        '_HYPHENS = str.maketrans({chr(0x2011): "-"})\n',
+        "plan sections asked",
+    ),
+    "a plan heading's Unicode hyphen is not read as a hyphen": (
+        "gates/design.py",
+        '_HYPHENS = str.maketrans({chr(0x2010): "-", chr(0x2011): "-"})\n',
+        "_HYPHENS = str.maketrans({})\n",
+        "plan sections asked",
+    ),
+    # A case series' comparison is a closed list (Basile, 2026-11-28): each input of its reading
+    # is a case series' plan of one heading of `COMPARISON_HEADINGS`, which these two copies,
+    # main's open "comparison with" put back and the object no longer ending the heading,
+    # read otherwise ("Comparison with baseline values", "Comparison with previous study
+    # visits").
+    "a case series' comparison is any comparison with something": (
+        "data/study_types.yaml",
+        "        heading: '(?i)\\bcomparators?\\b|\\bcomparison (?:groups?|cohorts?|series)\\b|",
+        "        heading: '(?i)\\bcomparators?\\b|\\bcomparisons? (?:with|to|against)\\b"
+        "|\\bcomparison (?:groups?|cohorts?|series)\\b|",
+        "case series comparison",
+    ),
+    "a case series' comparison need not end with its object": (
+        "data/study_types.yaml",
+        "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)(?:\\s*\\([^()]*\\))?\\W*$'\n",
+        "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)'\n",
+        "case series comparison",
     ),
     # A heading that names its section exactly, `{#sample-size}`, is its section's whatever
     # its words; the drawn plans hold one in every example.
@@ -434,6 +480,20 @@ def test_every_abbreviations_input_holds_a_glossary_a_sentence_opens() -> None:
 
     held()
     assert asked and all(GLOSSARY_OPENED in text for text in asked)
+
+
+def test_every_abbreviations_input_holds_a_short_form_a_stop_joins() -> None:
+    """The same for the change "a stop no longer joins a word's parts", once the link
+    definitions of 2026-11-28 added blocks to the pool."""
+    asked: list[str] = []
+
+    @generated(30)
+    @given(INPUTS["abbreviations"])
+    def held(given: Any) -> None:
+        asked.append(given["text"])
+
+    held()
+    assert asked and all(f"{STOP_JOINED}.\n" in text for text in asked)
 
 
 def test_every_plan_sections_asked_input_holds_each_kind_of_section() -> None:

@@ -83,6 +83,11 @@ NARRATIVE_LUA = Path(__file__).with_name("narrative.lua")
 # Also ours, run on every docx build: the paragraph after a figure is styled as its caption,
 # so a reader can see where the caption ends. See the file's header and `build/styles.py`.
 FIGURE_CAPTION_LUA = Path(__file__).with_name("figure_caption.lua")
+# Ours, run on every docx build that cites: a heading over the reference list, unless the
+# author wrote one. Before citeproc offline, and zotero_word.lua live. See the file's header.
+REFERENCES_HEADING_LUA = Path(__file__).with_name("references_heading.lua")
+#: The heading over the reference list where the journal's profile names none.
+REFERENCES_HEADING = "References"
 ZOTERO_STYLES = "http://www.zotero.org/styles/"
 
 
@@ -472,6 +477,73 @@ def _zotero_style(project) -> str | None:
     return None
 
 
+def references_heading(project) -> str:
+    """The heading over the reference list: the target journal's, where its profile names one
+    under `references.heading`, and "References" otherwise."""
+    from manuscript_guard.contracts._schema import read_structured
+    from manuscript_guard.gates.journal import profile_path
+
+    slug = project.target_journal
+    path = profile_path(project, slug) if slug else None
+    if path is not None:
+        # A profile that does not read is G4's to report; the build titles the list as any.
+        with contextlib.suppress(Exception):
+            document = read_structured(path)
+            heading = ((document or {}).get("references") or {}).get("heading")
+            if isinstance(heading, str) and one_line(heading).strip():
+                return one_line(heading).strip()
+    return REFERENCES_HEADING
+
+
+def _references_filter(
+    project, csl: Path | None = None, *, citeproc: bool = False
+) -> list[str]:
+    """The arguments that run `references_heading.lua`, with the heading in the metadata as
+    JSON in hexadecimal, as narrative.lua takes its names; none where the style an offline
+    build formats with, `csl`, prints no reference list (`prints_a_list`). `citeproc` says
+    the build is one citeproc formats, which honours `suppress-bibliography`."""
+    if csl is not None and not prints_a_list(csl):
+        return []
+    title = json.dumps(references_heading(project), ensure_ascii=False).encode("utf-8").hex()
+    arguments = [
+        f"--lua-filter={REFERENCES_HEADING_LUA.resolve()}",
+        f"--metadata=mg-references-heading:{title}",
+    ]
+    if citeproc:
+        arguments.append("--metadata=mg-references-citeproc:true")
+    return arguments
+
+
+def _local(tag: object) -> str:
+    """An element's name without its namespace."""
+    return str(tag).rsplit("}", 1)[-1]
+
+
+def prints_a_list(style: Path, *, parent: bool = True) -> bool:
+    """Whether a CSL style prints a reference list: an independent style has a
+    `<bibliography>`; a dependent one says by its parent's, which `style` keeps beside it as
+    `<parent>.csl`. A note style may have none, and then citeproc fills the `refs` div with
+    nothing. A style that does not read, or whose parent is not there, is taken to print one,
+    as the build did before it asked."""
+    from manuscript_guard.safexml import UnsafeDocument, parse_xml
+
+    try:
+        root = parse_xml(style.read_bytes(), what=style.name)
+    except (OSError, UnsafeDocument, ValueError):
+        return True
+    # By local names, as citeproc reads a style: one written with no `xmlns` is the same.
+    if any(_local(child.tag) == "bibliography" for child in root):
+        return True
+    link = next((node for node in root.iter() if _local(node.tag) == "link"
+                 and node.get("rel") == "independent-parent"), None)  # fmt: skip
+    if link is None:
+        return False
+    named = style.with_name(str(link.get("href", "")).rstrip("/").rsplit("/", 1)[-1] + ".csl")
+    if not parent or not named.is_file() or named == style:
+        return True
+    return prints_a_list(named, parent=False)
+
+
 def _zotero_version() -> str | None:
     """The running Zotero's version, as Better BibTeX reports it; None if it does not answer."""
     from manuscript_guard.zotero import ZoteroUnavailable, rpc
@@ -544,10 +616,104 @@ def _yaml_text(project, key: str, value: object, *, sent: bool = False) -> str:
     return json.dumps(text, ensure_ascii=False)
 
 
+def document_nocite(ordered) -> tuple[str, ...]:
+    """The strings the front matter of a document's files holds under `nocite`, in the files'
+    order, each once, as `assemble` read them for G7's reader (`front_matter_said`); blank
+    ones left out."""
+    said = (value.strip() for item in ordered for value in getattr(item, "nocite", ()))
+    return tuple(dict.fromkeys(value for value in said if value))
+
+
+def nocite_lines(nocite: tuple[str, ...], *, one_string: bool = False) -> list[str]:
+    """The header's `nocite` line for the strings a document's files declare, none where
+    they declare none.
+
+    Each file's front matter is stripped (`assemble.strip_front_matter`), and the header
+    pandoc reads is the build's, so a `nocite` there printed nothing while G7 took it for
+    printing. Each string is written between JSON's quotation marks, which YAML reads back
+    as the same text. As a list, the strings are read one by one, as pandoc reads them in
+    the files' own headers, and citeproc prints from it. Measured on pandoc 3.9, the LaTeX
+    writer writes no `\\nocite` for a list, so under natbib and biblatex (`one_string`) they
+    are written as one, parted by spaces. Joined, pandoc reads the citations of one string
+    as it reads them alone unless the string opens what the next closes: `[@a` and `@b]`
+    are still read as citations of both, while in `` `x `` and `` @b` `` the code span hides
+    `@b` (DESIGN.md, Known gaps)."""
+    if not nocite:
+        return []
+    written = " ".join(nocite) if one_string else list(nocite)
+    return [f"nocite: {json.dumps(written, ensure_ascii=False)}"]
+
+
+def _unread_keys():
+    """The keys pandoc 3.9 reads that `zotero.find_citations` does not, measured with
+    `-f markdown -t native`: one that opens with a digit or `_`, `@2019who` or `@_x`, its
+    punctuation inside it only, and a braced one, `@{zeta.2001}`, a brace inside it at one
+    depth. A braced key that holds a space, `@{a b}`, pandoc reads as text. The `@` is not
+    glued to a word, as `find_citations` reads it."""
+    from manuscript_guard.zotero.citations import _NOT_GLUED
+
+    return re.compile(
+        rf"(?=-?@){_NOT_GLUED}-?@(?:\{{(?P<braced>(?:[^\s{{}}]|\{{[^\s{{}}]*\}})+)\}}"
+        r"|(?P<key>[0-9_](?:\w|[:.#$%&\-+?<>~/](?=\w))*))"
+    )
+
+
+def nocite_asks(nocite, path: Path | None = None) -> tuple[bool, frozenset[str]]:
+    """Whether the strings a `nocite` holds ask for every entry, as G7 reads `@*`
+    (`printed_entries.asks_every`), and the keys they name, as the build reads a citation
+    (`zotero.find_citations`, outside code). A null, `~` or an address names none. A key
+    pandoc reads and that reader does not (`_unread_keys`) is a key too: the text's
+    citations are read by that reader, so such a key counts as one nothing cites, and the
+    live build warns of it and the offline one heads the list it prints in."""
+    from manuscript_guard.gates.printed_entries import asks_every
+    from manuscript_guard.zotero import find_citations
+
+    where = path or Path("nocite")
+    every = any(asks_every(said) for said in nocite)
+    read = [outside_code(said) for said in nocite]
+    keys = {use.citekey for text in read for use in find_citations(text, where)}
+    keys |= {found["braced"] or found["key"] for text in read
+             for found in _unread_keys().finditer(text)}  # fmt: skip
+    return every, frozenset(keys)
+
+
+def nocite_not_live(ordered, cited) -> Report:
+    """A warning for each file of a live build's document whose front matter declares a
+    `nocite` that asks for a work nothing in the text cites: every entry, or a key the
+    document's citations (`cited`) do not name. Better BibTeX's `zotero.lua` does not read
+    `nocite`, and the bibliography field Zotero fills lists only the works cited, so those
+    works are left out. A `nocite` of keys the text cites leaves nothing out."""
+    findings = []
+    for item in ordered:
+        every, keys = nocite_asks(document_nocite([item]), item.path)
+        uncited = sorted(keys - set(cited))
+        if not (every or uncited):
+            continue
+        what = ("every entry of references.bib" if every
+                else ", ".join(f"@{key}" for key in uncited) + ", which nothing cites")  # fmt: skip
+        findings.append(Finding(
+            gate=GATE,
+            code="nocite-not-live",
+            severity=WARN,
+            message=f"this file's front matter declares `nocite`, which asks for {what}, and a "
+            "live build leaves out the works nothing cites: Better BibTeX's filter does not "
+            "read `nocite`, and the bibliography field Zotero fills lists only the works cited",
+            path=item.path,
+            hint="`manuscript-guard build --offline` prints them; or cite each one in the text",
+        ))
+    return Report().with_findings(*findings)
+
+
 def _front_matter(
-    project, *, supplementary: bool = False, live: bool = False, sent: bool = False
+    project,
+    *,
+    supplementary: bool = False,
+    live: bool = False,
+    sent: bool = False,
+    nocite: tuple[str, ...] = (),
 ) -> str:
-    """A YAML header carrying the title and the Zotero settings the filter reads.
+    """A YAML header carrying the title and the Zotero settings the filter reads, and the
+    `nocite` of the document's files (`nocite_lines`).
 
     What the author wrote is read by pandoc as Markdown, as the text is: `*E. coli*` is in
     italics, and TeX outside `$` would be left out, which is why it is refused (`_yaml_text`).
@@ -588,6 +754,7 @@ def _front_matter(
         "  scannable-cite: false",
         "  author-in-text: true",
     ]
+    lines += nocite_lines(nocite)
     if live:
         lines += _word_lines(project)
     lines += ["---", ""]
@@ -674,8 +841,16 @@ def build_document(
 
     ordered = document_files(project, assembled, supplementary=supplementary)
     body = document_text(ordered, prologue, epilogue)
+    # Printed by citeproc only. Better BibTeX's filter does not read `nocite`, so a live
+    # build warns instead, below; the plain build `import` compares a live document with
+    # stands in for that build, and leaves the works out as it does.
+    nocite = document_nocite(ordered)
     header = _front_matter(
-        project, supplementary=supplementary, live=mode == LIVE, sent=sent
+        project,
+        supplementary=supplementary,
+        live=mode == LIVE,
+        sent=sent,
+        nocite=nocite if mode == OFFLINE else (),
     )
     source.write_text(header + body, encoding="utf-8", newline="\n")
     from manuscript_guard.zotero import find_citations
@@ -733,11 +908,14 @@ def build_document(
             f"--lua-filter={FIGURE_CAPTION_LUA.resolve()}",
         ]
         report = does_nothing(inert, read, built, output).merge(unknown)
-
         if mode == LIVE:
+            report = report.merge(nocite_not_live(ordered, keys))
             command += [f"--lua-filter={ensure_zotero_lua(build_dir / '.cache').resolve()}"]
-            # A document with no citations gets no bibliography field (a supplement of tables).
+            # A document with no citations gets no bibliography field (a supplement of tables),
+            # and no heading over one. The heading goes first: the field takes the place of the
+            # `refs` div it is put before.
             if cites:
+                command += _references_filter(project)
                 command += [f"--lua-filter={ZOTERO_WORD_LUA.resolve()}"]
         elif mode == PLAIN:
             # No citeproc and no Zotero: a citation prints as the source writes it, a
@@ -750,7 +928,9 @@ def build_document(
                     f"--lua-filter={NARRATIVE_LUA.resolve()}",
                     f"--metadata=mg-narrative:{names}",
                 ]
+            # As the live build has them, which this one stands in for.
             if cites:
+                command += _references_filter(project)
                 command += [f"--lua-filter={ZOTERO_WORD_LUA.resolve()}"]
         else:
             bib = project.path("literature") / "references.bib"
@@ -758,6 +938,14 @@ def build_document(
                 raise BuildError(
                     f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero open"
                 )
+            # Before citeproc, which runs where it stands among the filters: the list is given
+            # its place, under the author's heading of it where there is one, and its heading.
+            # A document that cites nothing prints one where its files' `nocite` names a work.
+            # Only there: the filter runs before citeproc, and heads the `refs` div whether
+            # citeproc fills it or not, so a `nocite: null` was headed over an empty list.
+            every, named = nocite_asks(nocite)
+            if cites or every or named:
+                command += _references_filter(project, csl, citeproc=True)
             command += ["--citeproc", f"--bibliography={relative_to_root(project, bib)}"]
             if csl is not None:
                 command += [f"--csl={relative_to_root(project, csl.resolve())}"]

@@ -9,6 +9,7 @@ block, and the audit, which reads a heading line the same way.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 # The spaces pandoc's `isSpace` takes, which is Haskell's: space, tab, the line breaks, form
 # feed, vertical tab, the no-break space and the other space separators (category Zs). Not
@@ -83,6 +84,41 @@ def strip_attributes(text: str) -> str:
     """
     found = _block(text)
     return text if found is None else found[0]
+
+
+def _spaced(text: str, at: int, end: int) -> int:
+    """Past pandoc's `spnl` at `at`, before `end`: spaces and tabs, and one line break with
+    those after it, unless the line after it is blank."""
+    while at < end and text[at] in " \t":
+        at += 1
+    if at < end and text[at] == "\n":
+        after = at + 1
+        while after < end and text[after] in " \t":
+            after += 1
+        if after < end and text[after] != "\n":
+            return after
+    return at
+
+
+def attributes_end(text: str, start: int, end: int) -> int | None:
+    """Where the attribute block that opens at `start` ends, as pandoc's `attributes` reads
+    one before `end`: a brace, items each as `strip_attributes` reads one, with spaces and
+    a line break round them, and the closing brace; None where pandoc reads none there, as
+    in `{1,2}` or `{not attrs}`, which it prints."""
+    if not text.startswith("{", start):
+        return None
+    position = _spaced(text, start + 1, end)
+    while position < end:
+        if text[position] == "}":
+            return position + 1
+        item = _ATTRIBUTE_ITEM.match(text, position, end)
+        if item is None:
+            return None
+        letter = item.group("lead") or item.group("key")
+        if letter and not letter.isalpha():
+            return None
+        position = _spaced(text, item.end(), end)
+    return None
 
 
 def heading_identifier(text: str) -> str | None:
@@ -161,8 +197,45 @@ def without_spans(text: str) -> str:
 
 def _words_of(span: re.Match[str]) -> str:
     """A span's words where its block is an attribute block, else the span as it stands."""
-    block = span.group("block")
-    return span.group("words") if strip_attributes(f"x{block}") == "x" else span.group(0)
+    return span.group("words") if _is_a_span(span) else span.group(0)
 
 
-__all__ = ["strip_attributes", "without_spans"]
+def _is_a_span(span: re.Match[str]) -> bool:
+    """Whether the block after the bracket `span` found is an attribute block pandoc reads."""
+    return strip_attributes(f"x{span.group('block')}") == "x"
+
+
+#: What stands in for a span's or a link's markup once it is read, so that the span round
+#: it is found on the next pass: no bracket, brace or line break.
+_READ = "\x00"
+
+
+def span_markup(text: str, links: Iterable[tuple[int, int]] = ()) -> list[tuple[int, int, int]]:
+    """Where each pandoc span in `text` stands, as `without_spans` reads one: its opening
+    bracket, its closing one, and the end of its attribute block, none of which pandoc
+    prints (Basile, 2026-11-28, "Span defines nothing", for G14). Nested spans each, the
+    innermost first and `_NESTED` deep; and a span round a link, `[[HR](https://...)]{.mark}`,
+    where the brackets round each link's text in `links`, where it stands with them, are read
+    as none."""
+    if "]{" not in text:
+        return []
+    chars = list(text)
+    for start, end in links:
+        chars[start] = chars[end - 1] = _READ
+    working = "".join(chars)
+    found: list[tuple[int, int, int]] = []
+    for _depth in range(_NESTED):
+        spans = [span for span in _SPAN.finditer(working) if _is_a_span(span)]
+        if not spans:
+            break
+        chars = list(working)
+        for span in spans:
+            block = span.start("block")
+            found.append((span.start(), block - 1, span.end()))
+            chars[span.start()] = _READ
+            chars[block - 1 : span.end()] = _READ * (span.end() - block + 1)
+        working = "".join(chars)
+    return sorted(found)
+
+
+__all__ = ["span_markup", "strip_attributes", "without_spans"]

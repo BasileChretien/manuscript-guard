@@ -209,6 +209,26 @@ def _latex_documents() -> Reading:
     return documents
 
 
+@reading("latex titles")
+def _latex_titles() -> Reading:
+    # `printed_titles` came with a checklist's `where: Title` (round 2 of #813), so that a
+    # base without it has no such reading.
+    from manuscript_guard.text.latex.printed import printed_titles
+
+    def titles(files: dict[str, str]) -> list[list[Any]]:
+        """Each `\\title` of the main text TeX reads, as `[text, file, line]`, its text as the
+        body prints it: the folder written out as the files give it."""
+        with tempfile.TemporaryDirectory() as folder:
+            manuscript = Path(folder) / "manuscript"
+            for name, text in files.items():
+                path = manuscript / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(text.encode("utf-8"))
+            return [[one.text, one.path, one.line] for one in printed_titles(manuscript)]
+
+    return titles
+
+
 @reading("latex escaped")
 def _latex_escaped() -> Reading:
     from manuscript_guard.build.latex_values import NotPrintable, escaped
@@ -306,6 +326,25 @@ def _latex_pointers() -> Reading:
     from manuscript_guard.text.latex.mask import read
 
     return lambda text: [list(span) for span in read(text).pointers]
+
+
+@reading("audit displays")
+def _audit_displays() -> Reading:
+    """What `audit` says of a paper's tables and figures told by their legends, as G2 holds
+    a project's to the order ICMJE asks for (wave B, 2026-11-27)."""
+    from manuscript_guard.auditing.displays import of_files  # noqa: F401 - absent at base
+
+    def said(given: str | dict[str, str]) -> dict[str, Any]:
+        """`given` is `main.md`'s text, or the files' texts by name."""
+        files = given if isinstance(given, dict) else {"main.md": given}
+        read = of_files(files, Path("m"))
+        return {"findings": [[f.code, f.line, f.message] for f in read.findings],
+                "notes": [f.message for f in read.notes], "counted": read.counted,
+                "supplement": {kind: list(numbers) for kind, numbers in read.supplement.items()},
+                "to_supplement": [[kind, number, finding.line]
+                                  for kind, number, finding in read.to_supplement]}  # fmt: skip
+
+    return said
 
 
 @reading("latex displays cited")
@@ -556,6 +595,73 @@ def _interpretation_sentences() -> Reading:
     return argued
 
 
+@reading("discussion results")
+def _discussion_results() -> Reading:
+    """The results keys a file binds in its Discussion, each with the title of the heading
+    that names the Discussion and its line, as G8 reads them (`discussion-not-reported`), and
+    whether the file has a Results section, without which they are not read."""
+    from manuscript_guard.gates.reported import DISCUSSION_CODE, Walk
+
+    def discussed(given: dict[str, Any]) -> dict[str, Any]:
+        assert DISCUSSION_CODE
+        walk = Walk(None)
+        walk.read(given["text"])
+        return {"discussed": [[one.key, one.heading, one.line] for one in walk.discussed],
+                "has results": walk.has_results}  # fmt: skip
+
+    return discussed
+
+
+@reading("analyses named")
+def _analyses_named() -> Reading:
+    """Each method of `data/statistical_methods.yaml` a file names in its Methods or its
+    Results, with its line and the part, and a file of its supplement's, as G9 reads them;
+    and the methods the Results name and the Methods never do (`analysis-not-in-methods`)."""
+    from manuscript_guard.gates.analyses_named import (
+        Named,
+        named_in,
+        paper_parts,
+        supplement_kinds,
+        unnamed_in_methods,
+    )
+    from manuscript_guard.gates.reported import Walk
+
+    def named(given: dict[str, Any]) -> dict[str, Any]:
+        found = {}
+        every = []
+        for part, text in (("paper", given["text"]), ("supplement", given.get("supplement", ""))):
+            starts, kinds = (paper_parts(text, Walk(None)) if part == "paper"
+                             else supplement_kinds(text))  # fmt: skip
+            read = named_in(text, starts, kinds)
+            found[part] = [[method, line, kind] for method, line, _at, _words, kind in read]
+            every += [Named(method, MAIN, line, at, words, kind)
+                      for method, line, at, words, kind in read]  # fmt: skip
+        found["unexplained"] = [one.method for one, _times in unnamed_in_methods(every)]
+        return found
+
+    return named
+
+
+@reading("caption lines")
+def _caption_lines() -> Reading:
+    """The line each caption of a Markdown file starts on, as G3 finds its captions, and for
+    each caption that points at a line or a curve it never names, the line of the place and
+    the words that point (`caption-line-unnamed`)."""
+    from manuscript_guard.gates.caption_marks import markdown_captions, unnamed
+
+    def pointed(given: dict[str, Any]) -> dict[str, Any]:
+        captions = markdown_captions(given["text"], MAIN, "the caption")
+        warned = []
+        for caption in captions:
+            found = unnamed(caption.read)
+            if found is not None:
+                line = caption.line + caption.typed.count("\n", 0, found.start())
+                warned.append([line, " ".join(caption.typed[found.start():found.end()].split())])
+        return {"captions": [caption.line for caption in captions], "warned": warned}
+
+    return pointed
+
+
 class _Shown:
     """A value as a reading of the boxes needs it: its display alone."""
 
@@ -799,6 +905,19 @@ def _cited_as_typed() -> Reading:
     return cited
 
 
+@reading("every entry printed")
+def _every_entry_printed() -> Reading:
+    from manuscript_guard.gates.printed_entries import every_entry_printed
+
+    def printed(given: dict[str, Any]) -> bool:
+        """Whether a manuscript file asks for every entry of the bibliography, read as its
+        format is: what keeps G7's warnings for each entry nothing cites, where they are
+        otherwise one note."""
+        return every_entry_printed([given["text"]], latex=given["latex"])
+
+    return printed
+
+
 @reading("typed references")
 def _typed_references() -> Reading:
     from manuscript_guard.typed_references import read
@@ -925,6 +1044,19 @@ def _disclosures() -> Reading:
         contributions statements against an authors.yaml, at submission."""
         return _told(judge(given["authors"], given["main"], given.get("supplement", ""),
                            submission=True, path=MAIN))  # fmt: skip
+
+    return read
+
+
+@reading("statements")
+def _statements() -> Reading:
+    from manuscript_guard.gates.statements import empty_headings, stated
+
+    def read(text: str) -> dict[str, Any]:
+        """Which statements every paper makes a main text holds, and which of its headings
+        have nothing under them (`gates/statements.py`)."""
+        return {"stated": stated(text),
+                "empty": [[heading.title, heading.line] for heading in empty_headings(text)]}
 
     return read
 
@@ -1386,6 +1518,16 @@ def _plan_sections_asked() -> Reading:
     return sections
 
 
+@reading("case series comparison")
+def _case_series_comparison() -> Reading:
+    """What G12 says of a case series' plan of one heading of its comparison, one of
+    `COMPARISON_HEADINGS` (most from the review rounds of #849, #853 and #863), as
+    "plan sections asked" says it. A reading of its own, so that a change to the comparison's
+    words is seen on every input, and the plans of every design that reading draws are
+    left as they were."""
+    return _plan_sections_asked()
+
+
 @reading("registration named")
 def _registration_named() -> Reading:
     from manuscript_guard.gates.registration import named_in
@@ -1397,6 +1539,24 @@ def _registration_named() -> Reading:
         registry, kept = identify(given["id"])
         entry = Declared(given["id"], kept, registry, None, (), False, 0)
         return named_in(blank_comments(given["text"]), entry)
+
+    return read
+
+
+@reading("doi title differs")
+def _doi_title_differs() -> Reading:
+    from manuscript_guard.auditing.references import NUMBERED, Entry, _title_differs
+
+    def read(given: dict[str, str]) -> list[str]:
+        """What `audit --lookup` says of a numbered entry whose DOI's record Crossref holds
+        with the title and subtitle given (`auditing.references._title_differs`): the
+        message, or nothing where the record holds enough of the entry's title."""
+        entry = Entry("entry 1", 1, 1, dois=("10.5555/given.1",), text=given["entry"])
+        answers = {"crossref": {"status": "found", "title": given["title"],
+                                "subtitle": given["subtitle"] or None}}  # fmt: skip
+        if given.get("openalex"):
+            answers["openalex"] = {"status": "found", "title": given["openalex"]}
+        return [problem.message for problem in _title_differs(entry, answers, None, NUMBERED)]
 
     return read
 
@@ -2655,10 +2815,10 @@ def _checklist_quotes() -> Reading:
     """What G5 finds of each answer of a reporting checklist that quotes the manuscript
     (`checklist_quotes.read`, `Manuscript.judged`): `given` holds the Markdown files by name,
     each value binding's display, the emitted tables' captions as `[kind, supplementary,
-    number, text]`, and the items, each a `where` and maybe a `quote`. The files are joined
-    into the main text and the supplement as the build prints them (`documents`). The answer
-    is, item by item, None for no quote, else whether it stands under what `where` names and
-    the parts it stands under instead."""
+    number, text]`, the paper's title, `paper.yaml`'s, and the items, each a `where` and maybe
+    a `quote`. The files are joined into the main text and the supplement as the build prints
+    them (`documents`). The answer is, item by item, None for no quote, else whether it
+    stands under what `where` names and the parts it stands under instead."""
     from manuscript_guard.contracts.values import Value
     from manuscript_guard.gates.checklist_quotes import Caption, documents, read, typed_legends
 
@@ -2667,7 +2827,7 @@ def _checklist_quotes() -> Reading:
         namespace = {ref: Value(key=ref, value=None, display=shown, origin="results")
                      for ref, shown in given["values"].items()}  # fmt: skip
         captions = [Caption(*caption) for caption in given["captions"]] + typed_legends(texts)
-        manuscript = read(texts, namespace, captions)
+        manuscript = read(texts, namespace, captions, given["title"])
         placed = (manuscript.judged(item["quote"], item["where"]) for item in given["items"])
         return [None if one is None else [one.under, list(one.elsewhere)] for one in placed]
 
@@ -2698,6 +2858,20 @@ def _passages() -> Reading:
         ]
 
     return passages
+
+
+@reading("guideline claims")
+def _guideline_claims() -> Reading:
+    """The guidelines a Markdown file says it followed, each by the name G5 reads it under,
+    the file masked as `check` masks it (`gates/reporting.py`, `_claims`): what G5 holds to
+    `reporting_guideline:`."""
+    from manuscript_guard.gates.reporting import _claims
+    from manuscript_guard.text.masking import mask
+
+    def claims(text: str) -> list[str]:
+        return sorted(_claims([(MAIN, mask(text))]))
+
+    return claims
 
 
 @reading("passage claims")
@@ -3041,6 +3215,21 @@ def _hidden_page() -> Reading:
     def found(described: dict[str, Any]) -> list[list[Any]]:
         return [[item.kind, item.text, item.printed, item.model]
                 for item in read_page(hidden_page(described), "page.html")]  # fmt: skip
+
+    return found
+
+
+@reading("saved journal page")
+def _saved_journal_page() -> Reading:
+    """The lines `journal --store` keeps of a page a browser saved (`page_text`), from a
+    generated page's `html`."""
+    from manuscript_guard.gates.journal_quotes import page_text
+
+    def found(described: dict[str, Any]) -> list[str]:
+        with tempfile.TemporaryDirectory() as folder:
+            saved = Path(folder) / "page.html"
+            saved.write_bytes(described["html"].encode("utf-8"))
+            return page_text(saved).splitlines()
 
     return found
 
@@ -3567,6 +3756,43 @@ def _snapshot(root: Path) -> dict[str, bytes]:
 
 def _changed(before: dict[str, bytes], after: dict[str, bytes]) -> set[str]:
     return {name for name in {*before, *after} if before.get(name) != after.get(name)}
+
+
+# ------------------------------------------------------------------------- figures (G3)
+
+
+@reading("figure script numbers")
+def _figure_script_numbers() -> Reading:
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.gates.figure_source import check_figure_source
+
+    def read(given: dict[str, str]) -> dict[str, Any]:
+        """What G3 says of a figure script's source, given as its suffix (`.R`, `.py`) and its
+        text: each finding with its line and what it says, the file named by its name alone,
+        and the counts."""
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / f"figure{given['suffix']}"
+            script.write_bytes(given["text"].encode("utf-8"))
+            told = _told(check_figure_source(script, Classifier.load()))
+        for finding in told["findings"]:
+            finding["path"] = finding["path"] and Path(finding["path"]).name
+        return told
+
+    return read
+
+
+@reading("figure svg text")
+def _figure_svg_text() -> Reading:
+    from manuscript_guard.gates.figures import _extract_text
+
+    def read(svg: str) -> str | None:
+        """The text of an SVG figure as G3 reads it for the numbers it draws."""
+        with tempfile.TemporaryDirectory() as folder:
+            figure = Path(folder) / "figure.svg"
+            figure.write_bytes(svg.encode("utf-8"))
+            return _extract_text(figure)
+
+    return read
 
 
 # -------------------------------------------------------------------------- the round trip

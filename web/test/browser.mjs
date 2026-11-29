@@ -17,11 +17,13 @@
 // files it names; "expect" names a file holding what the command line printed, "form" the
 // page's boxes to set, by id, for the options the command line was given, "tracked", where
 // the copy with tracked changes is asked for, how many corrections it must track, and
-// "made", where the journal's form is filled, the files the page must make of it.
+// "made", where the journal's form is filled, the files the page must make of it, by the day
+// the page dates them (made.mjs).
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import puppeteer from "puppeteer-core";
+import { caseHeld, dayOf } from "./made.mjs";
 
 const hosted = process.argv.includes("--hosted");
 const [site, casesDir, browserName, given] = process.argv.slice(2).filter((arg) => arg !== "--hosted");
@@ -140,7 +142,9 @@ try {
     await put("against", against);
     for (const box of document.getElementById("form").querySelectorAll("input, select, textarea")) {
       if (box.type === "file") continue;
-      if (box.type === "checkbox") box.checked = Boolean(form[box.id]);
+      // "Check a paper", the page's first choice (compare.js): its value is the choice's own.
+      if (box.type === "radio") box.checked = box.value === "check";
+      else if (box.type === "checkbox") box.checked = Boolean(form[box.id]);
       else box.value = form[box.id] ?? "";
       box.dispatchEvent(new Event("change", { bubbles: true }));
     }
@@ -149,10 +153,86 @@ try {
     while (!window.mgLast) await new Promise((wait) => setTimeout(wait, 100));
     return window.mgLast;
   }, paper, against, form);
+  // The day in the page, in this computer's own time, as it dates the journal's form.
+  const today = async () => dayOf(await page.evaluate(() => {
+    const now = new Date();
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+  }));
+
+  // A comparison, as "Compare a revision" runs it (compare.js): its choice made, the two
+  // versions, the letter and the comments chosen by their paths in the cases folder, each
+  // under its own name, the start of the report asked for or not, and the run; what the page
+  // then shows, and the start of the report as text, read in the page (a Uint8Array does not
+  // come back out of Firefox whole).
+  const compareChosen = (chosen) => page.evaluate(async ({ before, after, letter, comments, draft }) => {
+    const $ = (id) => document.getElementById(id);
+    const put = async (id, names) => {
+      const files = new DataTransfer();
+      for (const name of names) {
+        const blob = await (await fetch("/__cases__/" + encodeURIComponent(name))).blob();
+        files.items.add(new File([blob], name.split("/").pop()));
+      }
+      $(id).files = files.files;
+      $(id).dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    $("modecompare").checked = true;
+    $("modecompare").dispatchEvent(new Event("change", { bubbles: true }));
+    await put("before", [before]);
+    await put("after", [after]);
+    await put("letter", letter ? [letter] : []);
+    await put("comments", comments ? [comments] : []);
+    $("draft").checked = Boolean(draft);
+    window.mgLast = null;
+    $("run").click();
+    while (!window.mgLast) await new Promise((wait) => setTimeout(wait, 100));
+    const last = window.mgLast;
+    return { error: last.error, code: last.code, out: last.out, err: last.err, sent: last.sent || [],
+      draft: last.draft ? new TextDecoder().decode(last.draft.data) : null,
+      ran: $("runtext").textContent, moving: !$("running").hidden,
+      report: $("report").textContent, shown: !$("astext").hidden, button: !$("savedraft").hidden,
+      paperBox: !$("checkparts").hidden };
+  }, chosen);
+  const unix = (said) => (typeof said === "string" ? said.replace(/\r\n/g, "\n") : said);
+  async function comparisonHeld(one) {
+    const result = await compareChosen(one.compare);
+    if (result.error) {
+      fail(`${one.name}: the comparison could not run: ${result.error}`);
+      return;
+    }
+    // What the command line printed, its notes, its exit code and the start of the report.
+    const said = JSON.parse(readFileSync(join(casesDir, one.expect), "utf-8"));
+    const wrong = ["out", "err", "code", "draft"].filter((part) => unix(said[part]) !== result[part]);
+    if (wrong.length) {
+      fail(`${one.name}: the page's ${wrong.join(", ")} not the command line's`);
+      console.error(`--- command line\n${said.out}${said.err}\n--- page\n${result.out}${result.err}`);
+    }
+    if (!result.shown || result.report !== result.out || result.paperBox) {
+      fail(`${one.name}: the report shown is not the text the comparison printed, or the `
+        + "paper's box is still shown");
+    }
+    if (!result.ran.startsWith("Compared ") || result.moving) {
+      fail(`${one.name}: after the run the page says "${result.ran}"${result.moving ? ", its steps still shown" : ""}`);
+    }
+    if (result.button !== Boolean(one.compare.draft)) {
+      fail(`${one.name}: the start of the report's button is ${result.button ? "" : "not "}shown`);
+    }
+    const elsewhere = result.sent.filter((entry) => !entry.url.startsWith(origin));
+    if (elsewhere.length) fail(`${one.name}: the comparison sent ${elsewhere.map((e) => e.url).join(", ")}`);
+    console.log(`${one.name}: ${wrong.length ? "DIFFERENT" : "same report, notes, exit code and start of the report"}, `
+      + `${result.sent.length} requests`);
+  }
 
   const cases = JSON.parse(readFileSync(join(casesDir, hosted ? "hosted-cases.json" : "cases.json"), "utf-8"));
   for (const one of status.startsWith("Ready") ? cases : []) {
-    const result = await choose(one.paper, one.against || [], one.form || {});
+    if (one.compare) {
+      await comparisonHeld(one);
+      continue;
+    }
+    // The case, and the files the page made of the journal's form in it held to those the
+    // command line was given, dated the day the case began or ended on; none where the form
+    // is empty.
+    const { result, unlike } = await caseHeld(today,
+      () => choose(one.paper, one.against || [], one.form || {}), one.made);
     if (result.error) {
       fail(`${one.name}: the audit could not run: ${result.error}`);
       continue;
@@ -215,12 +295,8 @@ try {
     } else if (result.tracked) {
       fail(`${one.name}: a copy with tracked changes was made though none was asked for`);
     }
-    // The journal's profile and the authors' names the form made, as the command line was
-    // given them; none where the form is empty.
-    const made = JSON.stringify(result.made || {});
-    if (made !== JSON.stringify(one.made || {})) {
-      fail(`${one.name}: the page made ${made} of the journal's form, not ${JSON.stringify(one.made || {})}`);
-    }
+    // The journal's profile and the authors' names the form made (caseHeld, above).
+    if (unlike) fail(`${one.name}: ${unlike}`);
     console.log(`${one.name}: ${wrong.length ? "DIFFERENT" : "same report, notes and exit code"}, ` +
       `${(result.ms / 1000).toFixed(1)} s, ${result.sent.length} requests`);
   }
@@ -297,6 +373,7 @@ try {
   }
   if (Object.keys(probe.tried).length < 8) fail("Test the rules tried fewer than eight requests");
 
+  if (status.startsWith("Ready")) await rulesLinkHeld(page);
   if (hosted && status.startsWith("Ready")) await hostHeld(page, manifest);
 } finally {
   await browser.close();
@@ -304,6 +381,96 @@ try {
 }
 console.log(failures.length ? `${failures.length} failure(s) in ${browserName}` : `${browserName}: all held`);
 process.exit(failures.length ? 1 : 0);
+
+// A link with the journal's rules (web/rules.js): the form filled and its link made, shown to
+// copy where the browser does not let the page copy it; a page opened at the link holds the
+// same rules in its form and says where they came from, its address not written to; and a
+// link that is not one the page made fills nothing and says so.
+async function rulesLinkHeld(page) {
+  const ready = "window.mgRulesRead || /could not start/.test(document.getElementById('status').textContent)";
+  await page.goto(origin + PAGE_AT);
+  await page.waitForFunction("window.mgReady || /could not start/.test(document.getElementById('status').textContent)");
+  const typed = { jname: "Journal of Links", jurl: "https://example.org/authors", jabstract: "250",
+    jtables: "4", jsections: "Introduction\nMéthodes", jblinding: "open" };
+  const { link, unmade, long } = await page.evaluate(async (typed) => {
+    const note = document.getElementById("rulesnote");
+    document.getElementById("journalbox").open = true;
+    const said = async () => {
+      note.textContent = "";
+      document.getElementById("copyrules").click();
+      while (!note.textContent) await new Promise((wait) => setTimeout(wait, 50));
+      return { note: note.textContent, shown: !document.getElementById("ruleslink").hidden };
+    };
+    for (const [id, value] of Object.entries({ ...typed, jabstract: "4.5" })) {
+      const box = document.getElementById(id);
+      box.value = value;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    document.getElementById("jst-funding").checked = true;
+    // A limit the checker refuses makes no link, and the checker names its box, before the
+    // form's shape is asked (rounds 1 and 3 of #847).
+    const unmade = await said();
+    // Rules that pack short and unpack to more than a page opened at the link takes.
+    document.getElementById("jabstract").value = typed.jabstract;
+    document.getElementById("jsections").value = Array(100).fill("a".repeat(2000)).join("\n");
+    const long = await said();
+    document.getElementById("jsections").value = typed.jsections;
+    note.textContent = "";
+    document.getElementById("copyrules").click();
+    while (document.getElementById("ruleslink").hidden) await new Promise((wait) => setTimeout(wait, 50));
+    return { link: document.getElementById("ruleslink").value, unmade, long };
+  }, typed);
+  if (unmade.shown || !unmade.note.startsWith("No link was made: the limit on the words in the abstract")) {
+    fail(`a link of rules the checker refuses: ${JSON.stringify(unmade)}`);
+  }
+  if (long.shown || long.note !== "No link was made: the rules are too long for a link.") {
+    fail(`a link of rules that unpack to too much: ${JSON.stringify(long)}`);
+  }
+  if (!link.startsWith(`${origin}${PAGE_AT}#rules=`)) fail(`the link with the rules is "${link.slice(0, 80)}"`);
+  const opened = await browser.newPage();
+  opened.setDefaultTimeout(600000);
+  await opened.goto(link);
+  await opened.waitForFunction(ready);
+  const filled = await opened.evaluate((ids) => ({
+    values: Object.fromEntries(ids.map((id) => [id, document.getElementById(id).value])),
+    funding: document.getElementById("jst-funding").checked,
+    ethics: document.getElementById("jst-ethics").checked,
+    note: document.getElementById("rulesnote").textContent,
+    address: location.href,
+  }), Object.keys(typed));
+  if (JSON.stringify(filled.values) !== JSON.stringify(typed) || !filled.funding || filled.ethics) {
+    fail(`a link's rules filled the form with ${JSON.stringify(filled)}`);
+  }
+  if (!filled.note.startsWith("These rules came with the link")) fail(`a link's rules said "${filled.note}"`);
+  if (filled.address !== link) fail("the page opened at a link with rules wrote to its address");
+  await opened.close();
+  // A link of base64 that is no deflate: refused, and the form left empty.
+  const typedOver = await browser.newPage();
+  typedOver.setDefaultTimeout(600000);
+  await typedOver.goto(`${origin}${PAGE_AT}#rules=eyJuYW1lIjoiYSJ9`);
+  await typedOver.waitForFunction(ready);
+  // Said above the form, where it is seen with the form closed (round 1 of #847).
+  const refused = await typedOver.evaluate(() => ({
+    name: document.getElementById("jname").value,
+    note: document.getElementById("journalnote").textContent,
+    seen: document.getElementById("journalnote").getClientRects().length > 0,
+  }));
+  if (refused.name || !refused.seen
+    || refused.note !== "The link's rules were not put in the form: it is not a link this page made.") {
+    fail(`a link the page did not make: ${JSON.stringify(refused)}`);
+  }
+  // A link pasted into the page already open is read, though the browser does not load it
+  // anew (round 1 of #847).
+  await typedOver.evaluate((hash) => {
+    window.mgRulesRead = false;
+    location.hash = hash;
+  }, new URL(link).hash);
+  await typedOver.waitForFunction(ready);
+  const pasted = await typedOver.evaluate(() => document.getElementById("jname").value);
+  if (pasted !== typed.jname) fail(`a link pasted into an open page filled the name with "${pasted}"`);
+  await typedOver.close();
+  console.log(`a link with the rules: ${link.length} characters, the form filled from it; one typed over: "${refused.note}"`);
+}
 
 // What a hosted page must show of its host, and keep of the page; each journal's rules shown
 // as it serves them; and the journal a link names chosen, or said not offered, the address
@@ -329,13 +496,16 @@ async function hostHeld(page, manifest) {
       options: [...document.getElementById("journal").options].map((option) => option.value),
       picker: visible(document.getElementById("journalpick")),
       // What the page keeps on a host's site: that nothing is uploaded and how to see it,
-      // the release, and the licences with pandoc's source.
+      // the release, and the licences with pandoc's and poppler's sources.
       private: visible(document.querySelector(".private"))
         && /never uploaded/.test(document.querySelector(".private").textContent),
       probe: Boolean(document.getElementById("probe")),
       sums: Boolean(document.querySelector('a[href="files.sha256"]')),
-      gpl: visible(document.querySelector('footer a[href="licences/pandoc-GPL-2.0.txt"]')),
+      gpl: visible(document.querySelector('footer a[href="licences/pandoc-GPL-2.0.txt"]'))
+        && visible(document.querySelector('footer a[href="licences/poppler-GPL-2.0.txt"]')),
       pandoc: document.getElementById("src-pandoc").getAttribute("href"),
+      poppler: [document.getElementById("src-poppler").getAttribute("href"),
+        document.getElementById("build-poppler").getAttribute("href")],
     };
   });
   if (!shown.title.includes(host.name) || !shown.kicker.startsWith(host.name)) {
@@ -354,7 +524,8 @@ async function hostHeld(page, manifest) {
       || JSON.stringify(shown.options) !== JSON.stringify(["", ...offered, "other"])) {
     fail(`the hosted page offers ${shown.picker ? shown.options.join(", ") : "no list"}, not ${offered.join(", ") || "none"}`);
   }
-  if (!shown.private || !shown.probe || !shown.sums || !shown.gpl || shown.pandoc !== manifest.sources.pandoc) {
+  if (!shown.private || !shown.probe || !shown.sums || !shown.gpl || shown.pandoc !== manifest.sources.pandoc
+      || shown.poppler.join(" ") !== `${manifest.sources.poppler} ${manifest.sources["poppler-build"]}`) {
     fail(`the hosted page lost what it must keep: ${JSON.stringify(shown)}`);
   }
   console.log(`host: "${shown.kicker}", accent ${shown.teal}, contact "${shown.contact}", ` +

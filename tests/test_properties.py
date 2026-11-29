@@ -109,6 +109,7 @@ from generated import (
     commented_numbered_citations,
     commented_prose_share_papers,
     communication_texts,
+    comparison_plans,
     count_cells,
     counted_tables,
     credited_plans,
@@ -154,10 +155,12 @@ from generated import (
     latex_skipped_blocks,
     latex_straight_quotes,
     latex_table_rows,
+    latex_text_in_displays,
     latex_texts,
     latex_trees,
     latex_words,
     latex_writing,
+    legend_displays,
     lines,
     linked_lines,
     margin_tables,
@@ -168,6 +171,7 @@ from generated import (
     mean_tables,
     method_claims,
     methods_titled,
+    named_claims,
     named_numbers,
     numbered_displays,
     oracle_tables,
@@ -190,6 +194,7 @@ from generated import (
     response_letters,
     results_named_papers,
     revisions,
+    saved_pages,
     sectioned_plans,
     set_hazards,
     share_tables,
@@ -226,8 +231,10 @@ from manuscript_guard.classify import CONVENTION, STRUCTURAL, TERM, UNCLASSIFIED
 from manuscript_guard.contracts.project import outside_maths
 from manuscript_guard.contracts.values import RESULTS, Value, number_in
 from manuscript_guard.deposit import counts as deposit_counts
+from manuscript_guard.gates import analyses_named as analyses_gate
 from manuscript_guard.gates import bound_comparisons as bound_comparisons_gate
 from manuscript_guard.gates import bound_units as bound_units_gate
+from manuscript_guard.gates import caption_marks as caption_marks_gate
 from manuscript_guard.gates import data_statement
 from manuscript_guard.gates import interpretation as interpretation_gate
 from manuscript_guard.gates import journal_quotes as journal_quotes_gate
@@ -691,8 +698,9 @@ def test_the_mask_hides_a_link_s_target_and_nothing_after_it(
     line is read, its stop too: the address was taken to the next space, the link's `)` and
     stop with it, and its target then ran on to the next `)` on the line, so a count after a
     link was read by no gate (round 3 of #587). The `](` of a link to an address is left,
-    which is how "reporting odds ratio [ROR](https://...)" defines ROR and a reference
-    census reads `[11](https://...)` as no citation."""
+    which is how a reference census reads `[11](https://...)` as no citation. (G14 once read
+    "reporting odds ratio [ROR](https://...)" through it as defining ROR; a link defines
+    nothing now, Basile, 2026-11-28.)"""
     text, after, hidden, brackets = drawn
     masked = mask(text)
     for start, end in after:
@@ -1981,6 +1989,101 @@ def _a_multi_citation_reads_its_first_group_only(patch: pytest.MonkeyPatch) -> N
         patch.setitem(latex_mask.COMMANDS, name, ("(b)", "(b)", "[p]", "[p]", "{b}"))
 
 
+@holds(100, latex_text_in_displays())
+def test_inline_maths_in_a_text_argument_of_display_maths_balances_as_in_text(
+    drawn: dict[str, Any],
+) -> None:
+    """Inline maths in a text argument of display maths, `\\tag{\\(1\\)}` or
+    `\\text{if $x$}`, is a formula of its own inside the display, and the file is read to
+    its end: nothing is refused, every key cited after a display is cited, and the last line
+    is read (Basile, 2026-11-27)."""
+    text = drawn["text"]
+    reading = latex_mask.read(text)
+    assert reading.refusals == (), (reading.refusals, text)
+    assert [cited.key for cited in reading.cited] == drawn["keys"], text
+    maths = set(reading.maths)
+    for start, end in drawn["displays"]:
+        assert (start, end, True) in maths, (text[start:end], text)
+    for start, end in drawn["inlines"]:
+        assert (start, end, False) in maths, (text[start:end], text)
+    assert "The last line is read." in reading.masked, text
+
+
+@holds(100, latex_text_in_displays())
+def test_inline_maths_in_display_maths_itself_is_refused_where_latex_stops(
+    drawn: dict[str, Any],
+) -> None:
+    """Inline maths in a display's own maths, `\\[ V = \\(y\\) \\]` or `\\[ V = $y$ \\]`, is
+    still refused as unbalanced, once, at the `\\)` that closes no maths or the `$` that
+    opens maths in maths (LaTeX stops on the `\\(`, on the same line), whichever delimiter and
+    display, wherever it stands among displays whose text arguments hold inline maths; and
+    only what stands before it is read (Basile, 2026-11-27; round 1 of #836)."""
+    for refused in drawn["refused"]:
+        text = refused["text"]
+        reading = latex_mask.read(text)
+        assert [(r.code, r.offset) for r in reading.refusals] == [
+            ("tex-unbalanced", refused["offset"])
+        ], (reading.refusals, text)
+        assert [cited.key for cited in reading.cited] == refused["keys"], text
+
+
+def _inline_maths_in_display_maths_is_never_refused(patch: pytest.MonkeyPatch) -> None:
+    dollar, symbol = latex_mask._Reader._dollar, latex_mask._Reader._symbol
+
+    def closes(self, sign: str) -> bool:
+        top = self.stack[-1] if self.stack else None
+        return top is not None and top.kind == "maths" and top.closer == sign
+
+    def in_maths(self) -> bool:
+        return self._role() == latex_mask.MATHS_READ
+
+    def broken_dollar(self, at: int) -> None:
+        sign = "$$" if self.text.startswith("$$", at) else "$"
+        if in_maths(self) and not closes(self, sign) and not closes(self, "$"):
+            self._blank(at, at + 1)
+            self.pos = at + 1
+            return
+        dollar(self, at)
+
+    def broken_symbol(self, name: str, at: int) -> None:
+        if name in ")]" and in_maths(self) and not closes(self, "\\" + name):
+            self._blank(at, at + 2)
+            self.pos = at + 2
+            return
+        symbol(self, name, at)
+
+    patch.setattr(latex_mask._Reader, "_dollar", broken_dollar)
+    patch.setattr(latex_mask._Reader, "_symbol", broken_symbol)
+
+
+def _a_tag_is_read_as_maths(patch: pytest.MonkeyPatch) -> None:
+    for name in ("tag", "shortintertext"):
+        patch.delitem(latex_mask.COMMANDS, name)
+
+
+def _inline_maths_in_a_display_is_maths_inside_maths(patch: pytest.MonkeyPatch) -> None:
+    dollar, symbol = latex_mask._Reader._dollar, latex_mask._Reader._symbol
+
+    def inside(self) -> bool:
+        maths = any(frame.role == latex_mask.MATHS_READ for frame in self.stack)
+        return maths and self._role() == latex_mask.PROSE
+
+    def broken_dollar(self, at: int) -> None:
+        if inside(self):
+            self._refuse("tex-unbalanced", at, "maths is opened inside maths")
+            return
+        dollar(self, at)
+
+    def broken_symbol(self, name: str, at: int) -> None:
+        if name in "([" and inside(self):
+            self._refuse("tex-unbalanced", at, "maths is opened inside maths")
+            return
+        symbol(self, name, at)
+
+    patch.setattr(latex_mask._Reader, "_dollar", broken_dollar)
+    patch.setattr(latex_mask._Reader, "_symbol", broken_symbol)
+
+
 @holds(100, latex_printed())
 def test_latex_s_printed_view_holds_what_it_prints_as_markdown_writes_it(
     drawn: tuple[str, list[tuple[str, str]]],
@@ -2263,6 +2366,458 @@ def test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_
             assert at not in defined, (short, text)
 
 
+from generated import linked_definitions  # noqa: E402
+
+
+@holds(60, linked_definitions())
+def test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed(
+    drawn: tuple[str, list[tuple[int, str, str]]],
+) -> None:
+    """Basile, 2026-11-28, "A link defines nothing": pandoc prints no brackets round a link's
+    text, so the text of a link after words that hold its letters is no definition, whichever
+    shape the link takes, to an address, a section or a file, a reference, a collapsed one or
+    a shortcut whose label the file defines in any case or a heading's title is, after another
+    link or not, in the text or in a heading under the Methods; nor is an image's, to a file
+    or an address. A definition beside a link is read as pandoc prints it, with no link's
+    markup in its long form, a reference's only by a label the file defines, and a bracket
+    whose label nothing defines defines as before, and so do brackets in a long form that
+    are no link's (round 1 of the review)."""
+    text, expected = drawn
+    read = _file(0, Path("main.md"), text, [], False)
+    assert sorted(read.definitions) == expected, (read.definitions, text)
+
+
+def _a_link_s_text_defines(patch: pytest.MonkeyPatch) -> None:
+    """The rule before Basile's decision of 2026-11-28: no link is read apart, a link's text
+    is a short form in square brackets after its long form, and no long form is refused for
+    holding a link's markup."""
+    patch.setattr(language_gate, "link_text_spans", lambda text, in_spans=False: [])
+    patch.setattr(language_gate, "_LINK_MARKUP", re.compile(r"(?!)"))
+    patch.setattr(language_gate, "holds_a_reference", lambda words, labels: False)
+
+
+def _only_an_inline_link_is_a_link(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate.link_text_spans
+    patch.setattr(language_gate, "link_text_spans", lambda text, in_spans=False: [
+        span for span in real(text, in_spans) if text.startswith("(", span[1])])  # fmt: skip
+
+
+def _a_shortcut_reference_is_never_a_link(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate.link_text_spans
+    patch.setattr(language_gate, "link_text_spans", lambda text, in_spans=False: [
+        span for span in real(text, in_spans)
+        if text[span[1] : span[1] + 1] in ("(", "[")])  # fmt: skip
+
+
+def _a_long_form_may_hold_a_link_s_markup(patch: pytest.MonkeyPatch) -> None:
+    """A link's text still no short form, its opening bracket taken out, but the rest of its
+    markup left in what a long form is read from, and no long form refused for holding it."""
+
+    def opened_only(prose: str, links: Any) -> str:
+        chars = list(prose)
+        for start, _end in links:
+            chars[start] = " "
+        return "".join(chars)
+
+    patch.setattr(language_gate, "_unlinked", opened_only)
+    patch.setattr(language_gate, "_LINK_MARKUP", re.compile(r"(?!)"))
+    patch.setattr(language_gate, "holds_a_reference", lambda words, labels: False)
+
+
+def _a_long_form_may_hold_markup_the_link_reader_missed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_LINK_MARKUP", re.compile(r"(?!)"))
+
+
+def _a_long_form_may_hold_a_reference_the_link_reader_missed(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    patch.setattr(language_gate, "holds_a_reference", lambda words, labels: False)
+
+
+def _a_long_form_holding_brackets_after_brackets_is_refused(patch: pytest.MonkeyPatch) -> None:
+    """The refusal of round 0: `][` whatever the label, so `[1][2]` in a long form was one."""
+    patch.setattr(language_gate, "holds_a_reference", lambda words, labels: "][" in words)
+
+
+def _an_image_s_text_is_read(patch: pytest.MonkeyPatch) -> None:
+    """An image not hidden, so that the `[text](` the mask leaves of one to an address is read
+    as a short form in square brackets."""
+    patch.setattr(language_gate, "_IMAGE", re.compile(r"(?!)"))
+
+
+def _a_missed_reference_s_label_is_taken_out(patch: pytest.MonkeyPatch) -> None:
+    """Round 2 of the review: `[pm]` after the text of a reference the link reader misses,
+    `[low` on one line and `moor][pm]` on the next, taken out as the shortcut link the reader
+    reads it as, so that the long form keeps "pm", which pandoc never prints."""
+    patch.setattr(language_gate, "_closes_a_bracket", lambda prose, at: False)
+
+
+def _a_link_in_a_heading_defines(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate._in_titles
+    patch.setattr(language_gate, "_in_titles",
+                  lambda titles, links=(), labels=frozenset(), spanned=():
+                  real(titles, (), labels, spanned))  # fmt: skip
+
+
+from generated import unused_forms  # noqa: E402
+
+
+@holds(60, unused_forms())
+def test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of(
+    drawn: tuple[str, dict[str, bool]],
+) -> None:
+    """Basile, 2026-11-29, "Report as a question": a short form with a digit in it, defined
+    and not used again, is most often a name given once, the symbol of a gene or a protein
+    beside it, and is a question to the author, with no edit; one with none is warned of, and
+    an edit writes it out. A short form used again is neither, its digit or not."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    read = _file(0, Path("main.md"), text, [], False)
+    report = language_gate._judge([read], nothing, Path("."))
+    unused = [f for f in report.findings if f.code == "abbreviation-unused"]
+    assert {f.message.split()[0]: f.question for f in unused} == expected, (unused, text)
+    assert all(f.severity == ("info" if f.question else "warn") for f in unused)
+    assert len(unused) == len(expected)
+    edits = language_gate.abbreviation_edits([read], nothing)
+    edited = {short for short in expected for edit in edits
+              if short in text[slice(*edit.within)]}  # fmt: skip
+    assert edited == {short for short, digit in expected.items() if not digit}, (edits, text)
+
+
+def _no_short_form_holds_a_digit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_holds_a_digit", lambda short: False)
+
+
+def _every_short_form_holds_a_digit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_holds_a_digit", lambda short: True)
+
+
+def _a_digit_ends_a_short_form(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_holds_a_digit", lambda short: short[-1].isdigit())
+
+
+from generated import spanned_definitions  # noqa: E402
+
+from manuscript_guard.text import attributes as attributes_module  # noqa: E402
+
+
+@holds(60, spanned_definitions())
+def test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed(
+    drawn: tuple[str, list[tuple[int, str, str]]],
+) -> None:
+    """Basile, 2026-11-28, "Span defines nothing": pandoc prints no brackets round a span's
+    text, so the text of a span after words that hold its letters is no definition, whatever
+    its attributes, nested in another or not, in the text or in a heading under the Methods,
+    round a link or in one. What stands round a span or inside it is read as printed: round
+    brackets round it define, a definition in it defines, in a table's cell too, a long form
+    a span's text is a part of is read without its markup, and a colon after it pairs. Braces
+    that are no attributes make no span, and the bracket before them defines as before."""
+    text, expected = drawn
+    read = _file(0, Path("main.md"), text, [], False)
+    assert sorted(read.definitions) == expected, (read.definitions, text)
+
+
+def _a_span_s_text_defines(patch: pytest.MonkeyPatch) -> None:
+    """The rule before Basile's decision of 2026-11-28: no span is read apart, nor a link in
+    one, and a span's text is a short form in square brackets after its long form."""
+    real = language_gate.link_text_spans
+    patch.setattr(language_gate, "span_markup", lambda text, links=(): [])
+    patch.setattr(language_gate, "link_text_spans", lambda text, in_spans=False: real(text))
+
+
+def _no_span_whose(block: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    """A stand-in under which a span whose attribute block `block` holds is not read apart."""
+
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        real = language_gate.span_markup
+        patch.setattr(language_gate, "span_markup", lambda text, links=(): [
+            each for each in real(text, links) if not block(text[each[1] + 1 : each[2]])])
+
+    return broken
+
+
+_a_highlighted_span_is_no_span = _no_span_whose(lambda block: block == "{.mark}")
+_an_underlined_span_is_no_span = _no_span_whose(lambda block: block == "{.underline}")
+_a_span_in_small_capitals_is_no_span = _no_span_whose(lambda block: block == "{.smallcaps}")
+_a_span_with_an_identifier_is_no_span = _no_span_whose(lambda block: block.startswith("{#"))
+_a_span_with_a_key_alone_is_no_span = _no_span_whose(
+    lambda block: "=" in block and not block.startswith(("{#", "{.")))
+
+
+def _a_span_in_round_brackets_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    """Round brackets straight round a span taken out with its markup, as though pandoc did
+    not print them."""
+    real = language_gate._unspanned
+
+    def unspanned(prose: str, spanned: Any) -> str:
+        chars = list(real(prose, spanned))
+        for start, _close, end in spanned:
+            if prose[start - 1 : start] == "(" and prose[end : end + 1] == ")":
+                chars[start - 1] = chars[end] = " "
+        return "".join(chars)
+
+    patch.setattr(language_gate, "_unspanned", unspanned)
+
+
+def _a_definition_in_a_span_is_none(patch: pytest.MonkeyPatch) -> None:
+    """A span's text taken out whole where it holds a bracket, as though it hid a definition."""
+    real = language_gate._unspanned
+
+    def unspanned(prose: str, spanned: Any) -> str:
+        chars = list(real(prose, spanned))
+        for start, close, _end in spanned:
+            if "(" in prose[start:close]:
+                chars[start:close] = " " * (close - start)
+        return "".join(chars)
+
+    patch.setattr(language_gate, "_unspanned", unspanned)
+
+
+def _a_span_s_attributes_are_left(patch: pytest.MonkeyPatch) -> None:
+    """A span's brackets taken out but not its attribute block, which the mask does not hide
+    where it holds a key alone, `{lang="en"}`."""
+
+    def brackets_only(prose: str, spanned: Any) -> str:
+        chars = list(prose)
+        for start, close, _end in spanned:
+            chars[start] = chars[close] = " "
+        return "".join(chars)
+
+    patch.setattr(language_gate, "_unspanned", brackets_only)
+
+
+def _only_the_innermost_span_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(attributes_module, "_NESTED", 1)
+
+
+def _a_link_in_a_span_is_not_found(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate.link_text_spans
+    patch.setattr(language_gate, "link_text_spans", lambda text, in_spans=False: real(text))
+
+
+def _a_span_round_a_link_is_not_found(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate.span_markup
+    patch.setattr(language_gate, "span_markup", lambda text, links=(): real(text))
+
+
+def _a_span_in_a_heading_defines(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate._in_titles
+    patch.setattr(language_gate, "_in_titles",
+                  lambda titles, links=(), labels=frozenset(), spanned=():
+                  real(titles, links, labels))  # fmt: skip
+
+
+def _any_braces_make_a_span(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(attributes_module, "_is_a_span", lambda span: True)
+
+
+from generated import link_definitions  # noqa: E402
+
+from manuscript_guard.text import link_definitions as definitions_module  # noqa: E402
+
+
+@holds(60, link_definitions())
+def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
+    drawn: tuple[str, list[tuple[int, str, bool]]],
+) -> None:
+    """Basile, 2026-11-28, "Hide them": pandoc prints nothing of a link's definition, so G14
+    reads no short form in one, in its label or its title, on its line or the next, at the
+    margin, in a quotation or in a list item of any marker, whatever its target, and its
+    title read as pandoc reads one, over line breaks, with quotation marks or brackets of
+    its own inside. It reads what pandoc prints: a footnote, a line shaped like a
+    definition that is a paragraph's, a citation's bracket before a colon, as every label
+    that holds a `@` (round 3), and the rest of its paragraph, a line under a comment in a
+    paragraph and one with a comment after its title (round 4), a quotation's item in a list
+    item's paragraph (round 5), one in a quotation that opens in a paragraph (round 6), and
+    a definition pandoc refuses for the words or the braces
+    after its title or a bracket for its target (round 1)."""
+    text, planted = drawn
+    read = _file(0, Path("main.md"), text, [], False)
+    for at, short, kept in planted:
+        assert (read.prose[at : at + len(short)] == short) is kept, (short, kept, text)
+
+
+def _a_link_s_definition_is_read(patch: pytest.MonkeyPatch) -> None:
+    """The rule before Basile's decision of 2026-11-28: a definition is read as text."""
+    patch.setattr(language_gate, "hidden_definitions", lambda text: [])
+
+
+def _with_lines(found: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    """A stand-in under which every line `found` holds is hidden as a definition is."""
+
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        real = language_gate.hidden_definitions
+
+        def spans(text: str) -> list[tuple[int, int]]:
+            starts = [0, *(at + 1 for at, char in enumerate(text) if char == "\n")]
+            lines = [(start, start + len(line)) for start, line
+                     in zip(starts, text.split("\n"), strict=True) if found(line)]  # fmt: skip
+            return sorted({*real(text), *lines})
+
+        patch.setattr(language_gate, "hidden_definitions", spans)
+
+    return broken
+
+
+_a_footnote_s_definition_is_hidden = _with_lines(
+    lambda line: re.match(r"[ ]{0,3}\[\^[^\]\n]+\]:", line) is not None)
+_a_line_in_a_paragraph_shaped_like_a_definition_is_hidden = _with_lines(
+    lambda line: definitions_module._defined(line) is not None)
+
+
+def _a_definition_s_title_is_read(patch: pytest.MonkeyPatch) -> None:
+    """A definition hidden up to its title, on its line or the next, which is read."""
+    real = language_gate.hidden_definitions
+
+    def spans(text: str) -> list[tuple[int, int]]:
+        cut = []
+        for start, end in real(text):
+            colon = text.index("]:", start) + 2
+            title = re.search(r"[\"'(]", text[colon:end])
+            cut.append((start, end if title is None else colon + title.start()))
+        return cut
+
+    patch.setattr(language_gate, "hidden_definitions", spans)
+
+
+def _a_definition_in_a_quotation_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_marks_end", lambda text, start=0: start)
+
+
+def _a_definition_in_a_list_item_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_ITEM_MARK", re.compile(r"(?!)"))
+
+
+def _on_its_line(text: str, at: int) -> int:
+    """Past spaces at `at`, and no line break."""
+    while at < len(text) and text[at] in " \t":
+        at += 1
+    return at
+
+
+def _a_title_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
+    """No line under a definition's target is read for its title."""
+    patch.setattr(definitions_module, "_title_start", _on_its_line)
+
+
+def _a_target_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
+    """A definition with nothing after its label takes no target from the next line."""
+    patch.setattr(definitions_module, "_target_start", _on_its_line)
+
+
+def _a_definition_pandoc_prints_as_text_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """Words after a definition's title, which make it text to pandoc, refuse nothing: the
+    definition runs to the end of the line they stand on."""
+    patch.setattr(definitions_module, "_line_end",
+                  lambda text, at: len(text) if (end := text.find("\n", at)) == -1 else end)
+
+
+# Round 1 of the review.
+def _a_label_holding_an_at_sign_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """Every definition hidden, whatever its label, and a citation's line with them."""
+    patch.setattr(language_gate, "hidden_definitions", lambda text: [
+        (start, end) for start, end, _label, _bracket
+        in definitions_module.definitions(text, printing=True)])  # fmt: skip
+
+
+def _under_a_citation_s_line(kept: Callable[[bool], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    """A stand-in under which a citation's line is a definition's, and hidden no more, so
+    that a definition in its paragraph opens a block: straight under it or further down, the
+    ones `kept`."""
+
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        def spans(text: str) -> list[tuple[int, int]]:
+            hidden = [(start, end) for start, end, label, _bracket
+                      in definitions_module.definitions(text, printing=True)
+                      if "@" not in label]  # fmt: skip
+            below = {end + 1 for _start, end, label, _bracket
+                     in definitions_module.definitions(text, printing=True)
+                     if "@" in label}  # fmt: skip
+            read = definitions_module.definitions(text.replace("[@", "[x"), printing=True)
+            more = [(start, end) for start, end, _label, bracket in read
+                    if text[bracket + 1] != "@" and kept(start in below)]  # fmt: skip
+            return sorted({*hidden, *more})
+
+        patch.setattr(language_gate, "hidden_definitions", spans)
+
+    return broken
+
+
+_a_definition_straight_under_a_citation_s_line_is_hidden = _under_a_citation_s_line(
+    lambda straight: straight)
+_a_definition_further_down_a_citation_s_paragraph_is_hidden = _under_a_citation_s_line(
+    lambda straight: not straight)
+
+
+def _a_quotation_s_item_in_a_list_item_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """An item's marker stands in the list above it, however deep in a quotation."""
+    real = definitions_module._opener_end
+
+    def opener_end(line: str) -> tuple[int, int, bool]:
+        end, marks, item = real(line)
+        return end, 0 if item else marks, item
+
+    patch.setattr(definitions_module, "_opener_end", opener_end)
+
+
+def _a_quotation_opens_in_a_paragraph(patch: pytest.MonkeyPatch) -> None:
+    """A quotation's mark alone on its line is a blank line, in a paragraph too."""
+    real = definitions_module._opener_end
+
+    def opener_end(line: str) -> tuple[int, int, bool]:
+        end, marks, item = real(line)
+        return end, marks if line[end:].strip() else 0, item
+
+    patch.setattr(definitions_module, "_opener_end", opener_end)
+
+
+def _a_comment_opens_a_block(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_commented", lambda comments, offsets: set())
+
+
+def _a_comment_over_several_lines_leaves_a_block_open(patch: pytest.MonkeyPatch) -> None:
+    shut = definitions_module._shut
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: shut(
+        text, [c for c in comments if "\n" not in text[c[0]:c[1]]], offsets))
+
+
+def _an_indented_comment_leaves_a_block_open(patch: pytest.MonkeyPatch) -> None:
+    shut = definitions_module._shut
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: shut(
+        text, [c for c in comments if "\n" in text[c[0]:c[1]]], offsets))
+
+
+def _a_comment_on_one_line_ends_the_quotation_it_stands_in(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: (
+        definitions_module._commented(comments, offsets)))
+
+
+def _an_item_of_another_depth_leaves_a_list_open(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_listed", lambda listed, marks, item, opens, empty: (
+        marks if item and opens else None if empty else listed))
+
+
+def _a_comment_after_a_title_is_space(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_as_typed", lambda scanned, text, comments: scanned)
+
+
+def _a_title_holds_no_quotation_marks_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    """A quotation mark before a letter inside a title is a letter of it, and opens none."""
+    patch.setattr(definitions_module, "_NESTED_QUOTES", False)
+
+
+def _any_braces_are_attributes(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "attributes_end", lambda text, start, end: (
+        text.find("}", start, end) + 1 or None) if text.startswith("{", start) else None)
+
+
+def _a_definition_is_read_after_a_numbered_item_s_marker_in_brackets(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """`(1) [ZQA]: ...` read as a paragraph's line, as an item marked `(1)` is none."""
+    patch.setattr(definitions_module, "_ITEM_MARK", definitions_module._item_mark(False))
+
+
 from generated import apart_forms  # noqa: E402
 
 
@@ -2509,6 +3064,163 @@ def test_no_definition_is_asked_where_none_is_due(
         report = _g14_warned(read, nothing, Path("."))
         found = sorted((f.code, f.message) for f in report.findings)
         assert found == expected, files
+
+
+def _a_bold_heading_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_bold_headings", lambda prose: [])
+
+
+def _a_citation_s_author_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_authors_a_citation", lambda prose, end: False)
+
+
+def _a_bold_title_names_no_abstract(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import section_names
+
+    patch.setattr(section_names, "_unemphasised", lambda title: title)
+
+
+from generated import apa_layouts, bold_abstracts, highlights_sections, indented_code  # noqa: E402
+
+
+@holds(30, bold_abstracts())
+def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]) -> None:
+    """A heading set in bold as a whole names the Abstract, at any level, numbered, with a
+    colon, in asterisks or underscores (docx-educ-2; Basile, 2026-11-27): G14 reads it apart,
+    so a short form only the Methods define is undefined there, and G4 counts its words."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    for text, words in drawn:
+        report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+        assert [f.message for f in report.findings] == [
+            "QAB is used once in the abstract as G14 reads it, and not defined there"], text
+        assert sections_module.measure(text).abstract_words == words, text
+
+
+@holds(10, apa_layouts())
+def test_an_apa_abstract_ends_at_the_title_repeated_in_bold(
+    drawn: list[tuple[str, list[tuple[str, str]]]],
+) -> None:
+    """An APA manuscript repeats its title in bold to open its Introduction, with no heading:
+    in its case or in capitals, with a stop or a colon, in asterisks or underscores, it ends
+    the Abstract, so the Introduction's definitions are the main text's, and the Abstract's
+    are not; a bold sub-heading in the Abstract, and the title with words added, end nothing
+    (decision D6, the author, 2026-11-27). The title is typed as a paragraph, a heading or in
+    front matter, and the title in bold as the Abstract's first paragraph ends nothing (round
+    1 of #841)."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    for text, expected in drawn:
+        report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+        assert sorted((f.code, f.message) for f in report.findings) == expected, text
+
+
+def _the_title_again_ends_the_abstract_at_its_first_paragraph(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    kept = language_gate._ends_the_abstract
+    patch.setattr(language_gate, "_ends_the_abstract",
+                  lambda paragraph, titles, read: kept(paragraph, titles, True))
+
+
+def _a_heading_s_title_is_read_with_its_attributes(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "strip_attributes", lambda text: text)
+
+
+def _a_front_matter_s_title_is_not_read_as_yaml_reads_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "front_matter_title", lambda text: None)
+
+
+def _a_title_is_read_from_paragraphs_alone(patch: pytest.MonkeyPatch) -> None:
+    def paragraphs(typed: str) -> set[str]:
+        found = {language_gate._plain_paragraph(each)
+                 for each in language_gate._BLANK_LINE.split(typed)}  # fmt: skip
+        return {each for each in found if len(each.split()) >= language_gate._TITLE_WORDS}
+
+    patch.setattr(language_gate, "_titles_before", paragraphs)
+
+
+def _an_abstract_runs_to_the_next_heading(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_title_again", lambda prose, text, regions: regions)
+
+
+def _the_title_again_is_any_bold_paragraph(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_plain_paragraph", lambda paragraph: "")
+    patch.setattr(language_gate, "_TITLE_WORDS", 0)
+
+
+@holds(30, highlights_sections())
+def test_a_paper_s_highlights_owe_no_definition(drawn: tuple[str, list[str]]) -> None:
+    """A section titled "Highlights", "Research highlights", "Key points" or "Key messages",
+    in any case and at any level, owes no definition, and a use there is still one; a
+    section of the paper's own that opens with the word, "Highlights of the trial", owes
+    one (decision D4, the author, 2026-11-27)."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    assert sorted(f.message.split()[0] for f in report.findings
+                  if f.code == "abbreviation-used-before-defined") == expected, text
+    assert all(f.code == "abbreviation-used-before-defined" for f in report.findings), text
+
+
+def _highlights_are_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "names_highlights", lambda title: False)
+
+
+@holds(30, indented_code())
+def test_an_indented_code_block_is_no_prose(drawn: tuple[str, list[str]]) -> None:
+    """An indented code block, as pandoc reads one, four spaces or a tab after a blank line,
+    blank lines inside it, a deeper indent, is read for no short form: R pasted into a Word
+    paper, "SE<-as.vector(fit)" over "#SE: ...", says nothing; a list item's indented
+    paragraph and a line a paragraph wraps onto are read (Basile, 2026-11-27)."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    assert sorted((f.code, f.message.split()[0]) for f in report.findings) == [
+        ("abbreviation-used-before-defined", short) for short in expected], text
+
+
+def _indented_code_is_prose(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_indented_code", lambda text: [])
+
+
+def _an_indented_item_paragraph_is_code(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_ITEM_LINE", re.compile("(?!)"))
+
+
+def _an_item_s_third_paragraph_is_code(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_keeps_the_item", lambda line: False)
+
+
+def _only_a_bullet_or_a_number_opens_an_item(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_ITEM_LINE", re.compile(r"[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]"))
+
+
+def _any_capital_with_a_stop_opens_an_item(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_ITEM_LINE", re.compile(
+        r"[ \t]*(?:[-*+]|\(?(?:\d{1,9}|[A-Za-z]|[ivxlcdmIVXLCDM]{1,6})[.)])[ \t]"))
+
+
+def _any_word_of_roman_letters_opens_an_item(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_ITEM_LINE", re.compile(
+        r"[ \t]*(?:[-*+]|(?:\d{1,9}|[a-z]|[ivxlcdm]+|[IVXLCDM]{2,})[.)]|[A-Z]\)|[A-Z]\.(?= {2}|\t)"
+        r"|\((?:\d{1,9}|[a-z]|[A-Z]|[ivxlcdm]+|[IVXLCDM]+)\))[ \t]+"))
+
+
+def _any_indent_reaches_an_item_s_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_indent", lambda line: 10**6)
+
+
+def _a_footnote_s_paragraph_is_code(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_FOOTNOTE_LINE", re.compile("(?!)"))
+
+
+def _a_table_s_indented_row_is_code(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "table_lines", lambda lines: set())
+
+
+def _a_bold_title_names_the_abstract_by_its_first_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import section_names
+
+    patch.setattr(section_names, "_ABSTRACT_WHOLE", section_names._ABSTRACT)
 
 
 def _the_title_page_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
@@ -3058,8 +3770,9 @@ def _a_sign_s_long_form_need_not_be_the_words_whole(patch: pytest.MonkeyPatch) -
     Small Developmental Coordination Questionnaire" defines DCQ."""
     real = language_gate._spelt_after
 
-    def found(short: str, words: list[str]) -> str | None:
-        return real(short, words) or language_gate._read_back(short, " ".join(words))
+    def found(short: str, words: list[str], one_word: bool = False) -> str | None:
+        return (real(short, words, one_word=one_word)
+                or language_gate._read_back(short, " ".join(words)))
 
     patch.setattr(language_gate, "_spelt_after", found)
 
@@ -3068,9 +3781,9 @@ def _a_sign_s_long_form_is_one_word_or_more(patch: pytest.MonkeyPatch) -> None:
     """"CM: Cameroon", a country's code, read as a definition."""
     real = language_gate._spelt_after
 
-    def found(short: str, words: list[str]) -> str | None:
-        return real(short, words) or (words[0] if len(words) == 1
-                                       and language_gate._long_form(short, words[0]) else None)
+    def found(short: str, words: list[str], one_word: bool = False) -> str | None:
+        return real(short, words, one_word=one_word) or (
+            words[0] if len(words) == 1 and language_gate._long_form(short, words[0]) else None)
 
     patch.setattr(language_gate, "_spelt_after", found)
 
@@ -3198,7 +3911,8 @@ def _only_known_as_names_a_short_form(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_heading_defines_nothing(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "_in_titles", lambda titles: [])
+    patch.setattr(language_gate, "_in_titles",
+                  lambda titles, links=(), labels=frozenset(), spanned=(): [])  # fmt: skip
 
 
 def _dashed_with(patch: pytest.MonkeyPatch, old: str, new: str, count: int = 1) -> None:
@@ -3449,23 +4163,166 @@ from generated import (  # noqa: E402
 
 @holds(60, statistics_used())
 def test_a_statistical_abbreviation_stands_undefined_unless_the_journal_asks(
-    drawn: tuple[str, list[str]],
+    drawn: tuple[str, list[str], tuple[str, str, str]],
 ) -> None:
     """The statistical abbreviations G14's list holds are not reported as undefined, and
     the others are; a journal that asks for the statistical ones defined has all of them
-    reported, and one that names some has those reported, from either list."""
-    text, named = drawn
+    reported, and one that names some has those reported, from either list. The paper
+    defines three after using them: a statistical one in a table's note, where the journal
+    does not ask it defined, was not used before its definition; another statistical one
+    in the running text was, and so was the other list's (decision D2, narrowed to displays,
+    the author, 2026-11-27)."""
+    text, named, (noted, spelt, other) = drawn
     nothing = language_gate._Known(frozenset(), frozenset())
     read = [_file(0, Path("main.md"), text, [], False)]
 
-    def undefined(statistics: bool, asked: frozenset[str]) -> list[str]:
+    def said(statistics: bool, asked: frozenset[str]) -> list[tuple[str, str]]:
         known = language_gate._asked(nothing, statistics, asked)
         report = _g14_warned(read, known, Path("."))
-        return sorted(f.message.split()[0] for f in report.findings)
+        return sorted((f.code, f.message.split()[0]) for f in report.findings)
 
-    assert undefined(False, frozenset()) == sorted(STATISTICS_NOT), text
-    assert undefined(True, frozenset()) == sorted(STATISTICS_EXEMPT + STATISTICS_NOT), text
-    assert undefined(False, frozenset(named)) == sorted({*STATISTICS_NOT, *named}), text
+    def expected(reported: set[str]) -> list[tuple[str, str]]:
+        early = {spelt, other} | ({noted} & reported)
+        return sorted([*(("abbreviation-undefined", short)
+                         for short in reported - {noted, spelt, other}),
+                       *(("abbreviation-used-before-defined", short) for short in early)])
+
+    assert said(False, frozenset()) == expected(set(STATISTICS_NOT)), text
+    assert said(True, frozenset()) == expected({*STATISTICS_EXEMPT, *STATISTICS_NOT}), text
+    assert said(False, frozenset(named)) == expected({*STATISTICS_NOT, *named}), text
+
+
+def _a_statistical_abbreviation_owes_a_later_definition(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_may_stand_undefined", lambda short, known: False)
+
+
+def _a_statistical_abbreviation_owes_no_later_definition_anywhere(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """D2 as first decided, before "Narrow it to displays": the running text's later
+    definition as quiet as a table's."""
+    patch.setattr(language_gate, "_quiet_later",
+                  lambda short, known, covering: language_gate._may_stand_undefined(short, known))
+
+
+from generated import pointer_restated  # noqa: E402
+
+
+@holds(60, pointer_restated())
+def test_a_pointer_s_bracket_defines_less_the_last_words_it_does_not_need(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """A bracket of a short form and its word before a semicolon, after which it points to a
+    display of each kind, defines the short form, its long form the words before it less
+    their last words while the rest still spells it, two kept at the least (`_trimmed`): "a
+    low rank position (LR group; Figure 1, Panel B)" and the paper's later "Low rank (LR)"
+    give one meaning, LR defined again (decision D10, the author, 2026-11-27), and so do "a
+    wide arc gap (WA group; Panel 2)" and "Wide arc (WA)", though "gap" holds an A."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    assert sorted(f.message.split(";")[0] for f in report.findings) == expected, text
+
+
+def _a_pointer_s_long_form_runs_to_its_last_word_holding_a_letter(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    def to_the_last_letter(short: str, long: str) -> str:
+        words, letters = long.split(), set(short.lower())
+        while len(words) > 2 and not set(words[-1].lower()) & letters:
+            words = words[:-1]
+        return " ".join(words)
+
+    patch.setattr(language_gate, "_trimmed", to_the_last_letter)
+
+
+def _a_pointer_after_a_semicolon_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_before_a_pointer", lambda prose, bracket: None)
+
+
+def _a_pointer_s_long_form_runs_to_its_bracket(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_trimmed", lambda short, long: long)
+
+
+def _a_bracket_of_pairs_reads_its_last_item_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_bracket_pairs", lambda prose, bracket: [])
+
+
+def _a_colon_pair_s_long_form_ends_at_its_first_comma(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_paired_past_commas",
+                  lambda prose, lines, pair, short, after_long: None)  # fmt: skip
+
+
+def _a_colon_pair_runs_into_the_next_pair(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_before_the_next_pair", lambda prose, wider: wider.group(0))
+
+
+def _a_bold_paragraph_of_any_length_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_BOLD_HEADING_MOST", 10**6)
+
+
+def _a_citation_s_own_part_may_go_on_past_its_year(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_ends_its_part", lambda prose, at: True)
+
+
+def _any_bracket_of_years_is_a_list_of_citations(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_cited_part", lambda part: True)
+
+
+def _a_year_after_et_al_s_comma_is_a_part_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_YEAR_PART", re.compile(r"(?!)"))
+
+
+def _a_year_s_further_letter_is_a_part_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_LETTER_PART", re.compile(r"(?!)"))
+
+
+def _markup_after_a_citation_s_year_ends_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_past_markup", lambda prose, at: at)
+
+
+def _a_highlighted_citation_ends_a_list_of_citations(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_PART_MARKUP", re.compile(r"(?!)"))
+
+
+def _a_year_after_a_word_makes_it_a_citation_s_author(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_authors_a_citation",
+                  lambda prose, end: language_gate._YEAR_AFTER.match(prose, end) is not None)
+
+
+def _a_bracket_of_two_pairs_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_FEWEST_PAIRS", 2)
+
+
+def _a_number_before_a_pointer_is_its_word(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_a_word_before", lambda inside, opening: True)
+
+
+def _a_long_form_of_one_word_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_one_word", lambda short, words: False)
+
+
+from generated import spaced_glossaries  # noqa: E402
+
+
+@holds(30, spaced_glossaries())
+def test_a_word_list_s_spaced_line_defines_where_its_words_spell_it(
+    drawn: tuple[str, list[tuple[str, str]]],
+) -> None:
+    """A line of a list of abbreviations whose tab Word printed as a space is an entry where
+    the words after its short form, up to a bracket, spell it whole: with a link's address or
+    text after it, its short form in bold; one whose words do not, and a sentence under the
+    heading, are no entry, and their short forms are never defined (Basile, 2026-11-27)."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    assert sorted((f.code, f.message.split()[0]) for f in report.findings) == expected, text
+
+
+def _a_glossary_line_with_a_space_for_its_tab_is_no_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import glossary
+
+    patch.setattr(glossary, "_spelt_entry", lambda line, begin: None)
 
 
 def _the_statistical_list_is_empty(patch: pytest.MonkeyPatch) -> None:
@@ -3873,6 +4730,68 @@ def test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset(drawn: dict[str, 
     expected, spans = _as_markdown(drawn["blocks"])
     assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
     assert not [f for f in writing if f.code == "vague-attribution"], writing
+
+
+def _a_legend_without(patch: pytest.MonkeyPatch, old: str, new: str) -> None:
+    from manuscript_guard.auditing import displays
+
+    assert old in displays._LEGEND.pattern
+    patch.setattr(displays, "_LEGEND", re.compile(displays._LEGEND.pattern.replace(old, new)))
+
+
+def _a_bmc_legend_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    _a_legend_without(patch, r"|[^\S\n]+(?=[A-Z])", "")
+
+
+def _a_picture_s_legend_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    _a_legend_without(patch, r"(?:!?\[)?", "")
+
+
+def _a_fig_legend_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    _a_legend_without(patch, r"|figs?\.?)", ")")
+
+
+def _a_sentence_opening_with_a_pointer_is_a_legend(patch: pytest.MonkeyPatch) -> None:
+    _a_legend_without(patch, r"(?=[A-Z])", "")
+
+
+def _a_link_opening_a_sentence_is_a_legend(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #837: a link's end, whatever follows it, read as a legend's.
+    _a_legend_without(patch, r"(?:\([^)\n]*\))?(?:\{[^}\n]*\})?)?", r".*)?")
+
+
+def _a_range_s_dash_sets_off_a_legend(patch: pytest.MonkeyPatch) -> None:
+    _a_legend_without(patch, r"(?![^\S\n]*[\d\[])", "")
+
+
+def _a_range_of_links_is_a_legend(patch: pytest.MonkeyPatch) -> None:
+    # Round 2 of #837: only a number after the dash read as a range's.
+    _a_legend_without(patch, r"(?![^\S\n]*[\d\[])", r"(?![^\S\n]*\d)")
+
+
+def _a_file_s_displays_are_not_held_against_its_legends(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_held", lambda text: {"table": 0, "figure": 0})
+
+
+def _a_kind_holding_more_is_left_uncounted(patch: pytest.MonkeyPatch) -> None:
+    # Round 2 of #837's guard: a kind its file holds more of than its legends number is not
+    # held to anything.
+    from manuscript_guard.auditing import displays
+
+    counted = displays._counted
+
+    def broken(kind, legends, cited, path, held=0):
+        found, notes, checked = counted(kind, legends, cited, path, held)
+        return ([], notes, False) if checked and held > len(legends) else (found, notes, checked)
+
+    patch.setattr(displays, "_counted", broken)
+
+
+def _a_range_from_a_panel_is_a_legend(patch: pytest.MonkeyPatch) -> None:
+    _a_legend_without(patch, r"(?:[A-Za-z](?![\N{EN DASH}\N{EM DASH}-][A-Za-z](?![A-Za-z])))?",
+                      "[A-Za-z]?")
 
 
 def _poppler_s_flow_order(patch: pytest.MonkeyPatch) -> None:
@@ -4586,6 +5505,193 @@ def _a_claim_runs_over_a_list_s_items(patch: pytest.MonkeyPatch) -> None:
 
     patch.setattr(reporting_gate, "_SENTENCE",
                   re.compile(r"(?:[^.!?\n]|\n(?![ \t]*(?:\n|$|[#|])))+(?:[.!?]|\n|$)"))
+
+
+def _process_and_care_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    names = [name for name in reporting_gate.CLAIMABLE if name not in ("CARE", "PROCESS")]
+    patch.setattr(reporting_gate, "_NAMED",
+                  re.compile(r"\b(" + "|".join(sorted(names, key=len, reverse=True)) + r")\b"))
+
+
+def _care_and_process_are_read_bare(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    names = sorted(reporting_gate.CLAIMABLE, key=len, reverse=True)
+    patch.setattr(reporting_gate, "_NAMED", re.compile(r"\b(" + "|".join(names) + r")\b"))
+
+
+def _a_name_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    patch.setattr(reporting_gate, "_NAMED",
+                  re.compile(reporting_gate._NAMED.pattern, re.IGNORECASE))
+
+
+def _care_and_process_read_with(patch: pytest.MonkeyPatch, old: str, new: str,
+                                *more: tuple[str, str]) -> None:
+    """CARE and PROCESS read where `_AS_GUIDELINE` or `_AFTER_THE`, with `old` in either
+    written as `new`, and each pair of `more` the same way, follows them."""
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    patterns = [reporting_gate._AS_GUIDELINE, reporting_gate._AFTER_THE]
+    for was, now in ((old, new), *more):
+        assert any(was in pattern for pattern in patterns) and now != was, (was, now)
+        patterns = [pattern.replace(was, now) for pattern in patterns]
+    patch.setattr(reporting_gate, "_NAMED", reporting_gate._named(*patterns))
+
+
+def _names_join_one_to_one(patch: pytest.MonkeyPatch) -> None:
+    _care_and_process_read_with(patch, r")+|(?:\**\s*,\s*", r")|(?:\**\s*,\s*")
+
+
+def _a_parenthesis_on_the_first_name_lets_any_join(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    cited = r"[A-Z0-9+-]+" + reporting_gate._PARENTHESIS + ")"
+    _care_and_process_read_with(patch, cited, cited[:-1] + "?)")
+
+
+def _care_and_process_are_read_only_after_the(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    after_the = reporting_gate._AFTER_THE
+    patch.setattr(reporting_gate, "_NAMED", reporting_gate._named("(?!)", after_the))
+
+
+def _white_space_is_read_as_written(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    patch.setattr(reporting_gate, "_one_space", lambda said: said)
+
+
+def _the_before_a_name_joined_is_read_after_any(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    after_the = reporting_gate._AFTER_THE
+    patch.setattr(reporting_gate, "_NAMED", reporting_gate._named(after_the, after_the))
+
+
+def _a_guideline_word_is_read_in_lower_case_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    word = reporting_gate._GUIDELINE_WORD
+    _care_and_process_read_with(patch, word, word.replace("(?i:", "(?:"))
+
+
+def _a_word_between_is_read_in_lower_case_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    between = reporting_gate._BETWEEN
+    _care_and_process_read_with(patch, between, between.replace("(?i:", "(?:"))
+
+
+def _a_hyphen_does_not_join_the_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    _care_and_process_read_with(patch, rf"[\s{reporting_gate._DASHES}]", r"\s")
+
+
+def _only_the_hyphen_itself_joins_the_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    _care_and_process_read_with(patch, reporting_gate._DASHES, "-")
+
+
+def _a_comma_joins_a_clause_to_the_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    _care_and_process_read_with(patch, reporting_gate._JOIN, r"(?:,?\s*(?:and|or)\b|&|/)")
+
+
+def _the_is_not_read_before_a_name_joined(patch: pytest.MonkeyPatch) -> None:
+    _care_and_process_read_with(patch, r"(?:the\s+)?", "")
+
+
+def _a_parenthesis_after_a_name_joined_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    after = r"[A-Z0-9+-]+" + reporting_gate._PARENTHESIS
+    _care_and_process_read_with(patch, after + "?", r"[A-Z0-9+-]+",
+                                (after + ")", r"[A-Z0-9+-]+)"))  # fmt: skip
+
+
+def _a_citation_after_the_name_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    _care_and_process_read_with(patch, r"|\[[^\[\]]*\]", "")
+
+
+def _criteria_make_the_guideline(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    word = reporting_gate._GUIDELINE_WORD
+    _care_and_process_read_with(patch, word, word.replace("checklists?)", "checklists?|criteria)"))
+
+
+def _a_study_s_year_makes_the_guideline(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    _care_and_process_read_with(patch, reporting_gate._NOT_A_STUDY, "")
+
+
+def _no_word_stands_between_the_name_and_the_guideline_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    _care_and_process_read_with(patch, reporting_gate._BETWEEN, "(?!)")
+
+
+def _an_emphasised_name_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    _care_and_process_read_with(patch, r"\**", "")
+
+
+def _a_name_joined_to_others_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    alone = rf"(?={reporting_gate._PARENTHESIS}?{reporting_gate._ENDING})"
+    patch.setattr(reporting_gate, "_NAMED", reporting_gate._named(alone, alone))
+
+
+def _a_parenthesis_after_the_name_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    _care_and_process_read_with(patch, reporting_gate._PARENTHESIS, "(?:(?!))")
+
+
+def _a_year_in_a_parenthesis_makes_the_guideline(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    year = reporting_gate._YEAR
+    dashes = rf"[\s{reporting_gate._DASHES}]"
+    _care_and_process_read_with(patch, year, year.replace(dashes, dashes + r"\(?"))
+
+
+def _reporting_alone_makes_the_guideline(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    word = reporting_gate._GUIDELINE_WORD
+    _care_and_process_read_with(patch, word,
+                                word.replace("checklists?)", "checklists?|reporting)"))  # fmt: skip
+
+
+@holds(60, named_claims())
+def test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none(
+    drawn: tuple[str, list[tuple[str, list[str]]]],
+) -> None:
+    """Every guideline G5 reads a claim of is read where its name stands in the capitals it
+    is published in, and none where the name is a word in lower case, "the care given",
+    "the process" (round 1 of #851, which added CARE and PROCESS), and CARE and PROCESS
+    only as a guideline's, in every way a paper writes one, not alone nor as a macro's or a
+    trial's (rounds 2 and 3). Each paragraph is read alone as well as in the paper: a name
+    claimed in lower case is the name of the paragraph that claims it in capitals, and only
+    a paragraph read alone tells the two apart."""
+    from manuscript_guard.gates import reporting as reporting_gate
+
+    text, paragraphs = drawn
+    named = reporting_gate._claims([(Path("main.md"), mask(text))])
+    assert sorted(named) == sorted({name for _, names in paragraphs for name in names}), text
+    for paragraph, names in paragraphs:
+        assert sorted(reporting_gate._claims([(Path("main.md"), mask(paragraph))])) == names, (
+            paragraph)
 
 
 @holds(60, markdown_claims())
@@ -5469,6 +6575,202 @@ def _the_other_authors_say_none_for_all(patch: pytest.MonkeyPatch) -> None:
     data["collective_none"] = [pattern.replace(subject, "authors?")
                                for pattern in data["collective_none"]]  # fmt: skip
     patch.setattr(disclosures, "_data", lambda: data)
+
+
+# ------------------------------------------------- the statements every paper makes
+
+from generated import DECLARED_PLANTED, statement_papers  # noqa: E402
+
+
+@holds(100, statement_papers())
+def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said(
+    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str]],
+) -> None:
+    """G4 finds each statement every paper makes under a heading, numbered or not, after a
+    label of any of four shapes, as a sentence of a Declarations section, and an ethics
+    statement in each of its forms, the Methods and a denial among them, and a Data
+    availability statement under each heading journals ask for; a heading with only a
+    comment, Markdown's comment idiom or a placeholder under it is empty, one whose words are
+    all in its subsection is not, nor one the bibliography is printed under, and one over an
+    empty subsection alone is no gap of its own. Each statement taken out is the one
+    missing, its label left over a comment or a placeholder heading nothing, the label after
+    it a Data availability or an AI-use one, a CRediT role stating no funding; and each
+    emptied under its heading is said by that heading alone (`gates/statements.py`)."""
+    from manuscript_guard.gates.statements import empty_headings, missing, stated
+
+    planted = list(DECLARED_PLANTED)
+    paper, removed, emptied, restated = drawn
+    for text in (paper, *restated):
+        shown = sorted(heading.title for heading in empty_headings(text))
+        assert shown == sorted(planted), (shown, text)
+        assert missing(stated(text)) == [], (stated(text), text)
+    for kind, changed in removed:
+        assert missing(stated(changed)) == [kind], (kind, stated(changed), changed)
+    for kind, title, changed in emptied:
+        said = stated(changed)
+        assert said.get(kind) == "empty" and missing(said) == [], (kind, said, changed)
+        shown = sorted(heading.title for heading in empty_headings(changed))
+        assert shown == sorted([title, *planted]), (title, shown, changed)
+
+
+def _a_comment_is_printed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+    from manuscript_guard.text.masking import blank, front_matter_end, metadata_blocks
+
+    patch.setattr(statements, "_shown", lambda text: blank(
+        text, [(0, front_matter_end(text)), *metadata_blocks(text)]))
+
+
+def _a_heading_s_subsections_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_printed",
+                  lambda headings, bodies: [bool(body.strip()) for body in bodies])
+
+
+def _the_reference_list_s_heading_can_be_empty(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_bibliography", lambda title, last: False)
+
+
+def _only_the_reference_list_s_own_heading_holds_the_bibliography(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_bibliography", lambda title, last: statements.Section(
+        title=title, level=1, body="", line=0).is_references)
+
+
+def _a_heading_over_empty_subsections_is_a_gap_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_gaps", lambda headings, printed: [
+        index for index, (heading, shown) in enumerate(zip(headings, printed, strict=True))
+        if not shown and heading.title.strip()])
+
+
+def _a_placeholder_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_placeholder", lambda text: False)
+
+
+def _a_link_s_reference_definition_prints(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_unprinted", lambda text: text)
+
+
+def _a_label_s_words_are_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_said_words", lambda text: text)
+
+
+def _a_credit_role_states_funding(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_without_roles", lambda folded: folded)
+
+
+def _only_g4_s_data_headings_are_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+    from manuscript_guard.gates.data_statement import HEADING
+
+    patch.setattr(statements, "_DATA_HEADING", re.compile(HEADING))
+
+
+def _a_label_runs_on_past_a_data_or_ai_use_label(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_cut", lambda rest, data_heading: rest)
+
+
+def _any_heading_ending_in_references_holds_the_bibliography(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.gates import statements
+
+    held = statements._bibliography
+    patch.setattr(statements, "_bibliography", lambda title, last: held(title, True))
+
+
+def _a_label_with_nothing_after_it_outranks_an_empty_heading(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_RANK", {statements.STATED: 0, statements.LABELLED: 1,
+                                        statements.EMPHASISED: 1, statements.HEADED_EMPTY: 2})
+
+
+def _a_label_after_two_blank_lines_is_none(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_one_blank_line", lambda text: text)
+
+
+def _a_label_alone_with_a_stop_is_no_label(patch: pytest.MonkeyPatch) -> None:
+    """A paragraph wholly in emphasis that ends in a stop read as a sentence, where G4's own
+    reading of the declarations takes it for a label alone (Basile, 2026-11-27: strict)."""
+    from manuscript_guard.gates import disclosures
+
+    label = disclosures._label
+
+    def unless_stopped(paragraph: str) -> tuple[str, str] | None:
+        text = paragraph.strip()
+        emphasised = text[:1] in "*_" and text.rstrip(".").endswith(("*", "_"))
+        stopped = text.rstrip("*_").endswith(".") or text.endswith(".")
+        return None if emphasised and stopped else label(paragraph)
+
+    patch.setattr(disclosures, "_label", unless_stopped)
+
+
+def _a_label_s_own_paragraph_is_cut(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_held",
+                  lambda own, rest, data_heading: statements._cut(rest, data_heading))
+
+
+def _a_placeholder_g6_fails_is_nothing_printed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_g6_fails", lambda text: False)
+
+
+def _availability_of_code_is_a_data_statement(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    title = statements._DATA_TITLE + "|availability of (?:the )?code"
+    patch.setattr(statements, "_DATA_HEADING", re.compile(rf"^[\W\d]*(?:{title})\b", re.I))
+
+
+def _a_label_opens_no_statement(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import disclosures
+
+    patch.setattr(disclosures, "_labelled", lambda printed: iter(()))
+
+
+def _the_methods_are_not_read_for_ethics(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import section_names
+
+    patch.setattr(section_names, "methods_sections", lambda sections, abstract=None: [])
+
+
+def _a_denial_is_no_ethics_statement(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import disclosures
+
+    data = {**disclosures._data(), "no_approval": []}
+    patch.setattr(disclosures, "_data", lambda: data)
+
+
+def _a_declarations_section_s_words_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import statements
+
+    patch.setattr(statements, "_words_of", lambda kind, text: False)
 
 
 # ------------------------------------------------- the head over a fetched PDF's title
@@ -6425,10 +7727,93 @@ def test_a_plan_section_named_on_its_heading_is_found_whatever_its_words(
         assert f"the plan says nothing about {name}" not in missing, given["plan"]
 
 
+@holds(30, sectioned_plans(setting_aside=True))
+def test_a_section_its_design_sets_aside_is_never_asked_whatever_the_plan_holds(
+    drawn: tuple[dict[str, str], list[tuple[str, str]]],
+) -> None:
+    """A case report has no analysis to plan and no plan to depart from (Basile,
+    2026-11-27): a section of the seven that the design sets aside (`not_asked` in
+    `data/study_types.yaml`) is never said to be missing or empty, whether the plan holds
+    it, words it otherwise, leaves it empty or leaves it out, and G12 expects the other
+    sections alone."""
+    from manuscript_guard.gates.design import study_types
+
+    given, kinds = drawn
+    design = re.search(r"(?m)^study_type: (\S+)$", given["paper"]).group(1)
+    aside = set(study_types()[design]["not_asked"])
+    said = READINGS["plan sections asked"]()(given)
+    told = {f["message"] for f in said["findings"]
+            if f["code"] in ("plan-section-missing", "plan-section-empty")}  # fmt: skip
+    for name in aside:
+        assert f"the plan says nothing about {name}" not in told, given["plan"]
+        assert f"the plan's {name} section is a heading with nothing under it" not in told
+    assert said["counts"]["design_expected"] == len(kinds) - len(aside), said["counts"]
+
+
+def _a_design_s_set_aside_sections_are_asked(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import design
+
+    patch.setattr(design, "not_asked", lambda study_type: frozenset())
+
+
 def _a_section_s_name_on_its_heading_is_not_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import design
 
     patch.setattr(design, "section_identifier", lambda name: "\0")
+
+
+@holds(20, comparison_plans())
+def test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other(
+    drawn: list[tuple[dict[str, str], str, bool]],
+) -> None:
+    """A case series' comparison was any "comparison with" something, so a comparison
+    within the series, an analysis's "### Comparisons" and a historical data source were
+    taken for it, and "Comparison versus the literature" was not (#849, #853). It is a
+    closed list (DESIGN.md, Known gaps, "A design's sections are found by the words of
+    their headings"; Basile, 2026-11-28): each example holds a plan of every kind of
+    heading the review rounds collected, and the comparison is found under the kinds that
+    are one and under no other, numbered, in capitals, with Word's hyphens or a section of
+    the analysis."""
+    read = READINGS["plan sections asked"]()
+    for plan, heading, found in drawn:
+        missing = {f["message"] for f in read(plan)["findings"]
+                   if f["code"] == "plan-section-missing"}  # fmt: skip
+        assert ("the plan says nothing about comparison" not in missing) is found, (
+            heading, plan["plan"])
+
+
+#: The case series' comparison as main had it before the closed list.
+_ANY_COMPARISON_WITH = (
+    r"(?i)\bcomparators?\b|\bcomparisons? (?:with|to|against)\b|\bcomparison (?:groups?|"
+    r"cohorts?|series)\b|\b(?:external|historical) (?:comparisons?|comparators?|controls?|"
+    r"cohorts?|series|data)\b|\bbenchmarks?\b|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)"
+    r"[.)]\s*|\d+(?:\.\d+)*\s+)?(?:the\s+)?comparisons?(?:\s*\([^()]*\))?\W*$"
+)
+#: How the closed list's last branch, "Comparison with" an object, ends the heading.
+_ENDS_THE_HEADING = r"(?:\s*\([^()]*\))?\W*$"
+
+
+def _the_comparison_heading_is(patch: pytest.MonkeyPatch, change: Callable[[str], str]) -> None:
+    import copy
+
+    from manuscript_guard.gates import design
+
+    table = copy.deepcopy(design.study_types())
+    (section,) = [s for s in table["case-series"]["sections"] if s["id"] == "comparison"]
+    section["heading"] = change(section["heading"])
+    patch.setattr(design, "study_types", lambda: table)
+
+
+def _a_comparison_with_anything_is_the_series_comparison(patch: pytest.MonkeyPatch) -> None:
+    _the_comparison_heading_is(patch, lambda heading: _ANY_COMPARISON_WITH)
+
+
+def _a_comparison_s_object_need_not_end_the_heading(patch: pytest.MonkeyPatch) -> None:
+    def unended(heading: str) -> str:
+        assert heading.endswith(_ENDS_THE_HEADING), heading
+        return heading.removesuffix(_ENDS_THE_HEADING)
+
+    _the_comparison_heading_is(patch, unended)
 
 
 # ------------------------------------------------------------- the results a plan promises
@@ -9216,7 +10601,9 @@ def test_g14_writes_out_an_abbreviation_defined_and_not_used_again(
     put in its place, with the capital of a sentence it opens unless its first word keeps its
     own case; before a citation too. Not one used again, one whose bracket holds more, a
     funder's among the acknowledgements, one after "an" across whatever stands between, a
-    link's, or an entry of the list of abbreviations (rounds 1 and 2 of #645). Edited, the
+    span's or a link's, which define nothing (Basile, 2026-11-28), a square bracket that runs
+    on into braces or a label pandoc prints, or an entry of the list of abbreviations
+    (rounds 1 and 2 of #645); one inside a span is written out inside it. Edited, the
     manuscript is edited no further."""
     from manuscript_guard.gates import language as language_gate
 
@@ -9238,7 +10625,7 @@ def _an_article_before_a_short_form_is_left_wrong(patch: pytest.MonkeyPatch) -> 
     patch.setattr(language, "_after_an_article", lambda text, at: False)
 
 
-def _a_link_s_brackets_are_a_definition_s(patch: pytest.MonkeyPatch) -> None:
+def _a_bracket_running_on_is_a_definition_s(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import language
 
     patch.setattr(language, "_runs_on", lambda text, end: False)
@@ -11016,6 +12403,89 @@ def test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted(
         text, supplement)
 
 
+# ------------------------------------------------------------- a result the Discussion gives
+
+from generated import discussion_papers  # noqa: E402
+
+
+@holds(40, discussion_papers())
+def test_a_result_bound_in_the_discussion_is_read_as_the_discussion_s(
+    drawn: tuple[str, dict[str, str]],
+) -> None:
+    """G8 reads each results key the Discussion binds, its subsections and its Limitations
+    with it, at the key's line and under the title of the heading that names the Discussion,
+    however that heading is written: `discussion-not-reported` holds them to the Results. It
+    reads none the Abstract, the Introduction, the Methods, the Results, a conclusion under
+    the Discussion or a Limitations section of its own binds."""
+    text, expected = drawn
+    read = READINGS["discussion results"]()({"text": text})
+    lines = text.splitlines()
+    found: dict[str, str] = {}
+    for key, heading, line in read["discussed"]:
+        assert f"{{{{results.{key}}}}}" in lines[line - 1], (key, line, text)
+        found[key] = heading
+    assert found == expected, text
+    assert read["has results"], text
+
+
+# ------------------------------------------------- an analysis the Results name, and the Methods
+
+from generated import analysis_papers  # noqa: E402
+
+
+@holds(40, analysis_papers())
+def test_a_method_is_read_where_the_methods_and_the_results_name_it(
+    drawn: tuple[str, str, dict[str, set[tuple[str, str]]]],
+) -> None:
+    """G9 reads a method of its list where the Methods or the Results name it, the main
+    text's and the supplement's, a subsection of either with them, under each of its names:
+    in any case but a name in capitals, its words joined by a space, a hyphen, an en dash,
+    two hyphens or a line break, with or without "'s", a curly apostrophe as a straight one,
+    a plural, and the chi-squared test as maths. A name too loose for the Results, "the
+    Wilcoxon test", names each method it may be in the Methods and none in the Results. It
+    reads none a look-alike or a word of another field holds, a name in capitals written
+    small, or a binding, a citation, code or a comment, and none the Abstract, the
+    Introduction, the Discussion or another part of the supplement names. The methods the
+    Results name and the Methods never do are those `analysis-not-in-methods` warns of."""
+    text, supplement, expected = drawn
+    read = READINGS["analyses named"]()({"text": text, "supplement": supplement})
+    found: dict[str, set[tuple[str, str]]] = {}
+    for part, source in (("paper", text), ("supplement", supplement)):
+        lines = source.splitlines()
+        for method, line, kind in read[part]:
+            (tag,) = re.findall(r"\bt\d\d\b", lines[line - 1])
+            found.setdefault(tag, set()).add((method, kind))
+    assert found == expected, (text, supplement)
+    named = [one for ones in expected.values() for one in ones]
+    results = {method for method, part in named if part == "results"}
+    methods = {method for method, part in named if part == "methods"}
+    assert set(read["unexplained"]) == results - methods, (text, supplement)
+
+
+# ----------------------------------------------------- a caption that points at a line, G3
+
+from generated import caption_papers  # noqa: E402
+
+
+@holds(40, caption_papers())
+def test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names(
+    drawn: tuple[str, set[str]],
+) -> None:
+    """G3 warns of a caption, a legend opened with its display typed or bound, a table's and
+    an image's, that points at a line or a curve by where something stands against it, in any
+    case, and names no line any other way: not where a word after the mark says which it is,
+    a style stands before it, or the caption names a line before; and never of a paragraph
+    of the text, one that opens with a pointer among them."""
+    text, expected = drawn
+    read = READINGS["caption lines"]()({"text": text})
+    lines = text.splitlines()
+    found = set()
+    for line, _words in read["warned"]:
+        (tag,) = re.findall(r"\bt\d\d\b", lines[line - 1])
+        found.add(tag)
+    assert found == expected, text
+
+
 # --------------------------------------------------------------------------------- boxes
 
 from generated import box_papers  # noqa: E402
@@ -11763,11 +13233,13 @@ def test_a_checklist_answer_s_quote_stands_under_what_its_where_names_and_nowher
     """G5 (Basile, 2026-11-12): an answer's quote stands under the heading its `where` names,
     subsections included, in the main text or the supplement, the section carried on into
     the next file the build prints (round 1 of #651), or in the caption of the table
-    or figure it names, an emitted caption or a typed legend; found as a finding's quote is,
+    or figure it names, an emitted caption or a typed legend, or in paper.yaml's title where
+    `where` says "Title" (2026-11-26); found as a finding's quote is,
     folded as G7 folds a quote, markup out, whole words, pieces in order where words are left
     out, its bindings as written or each value's display, not half of each. A quote under
-    another heading, under the parent's own text where `where` names a subsection, or in
-    another display's caption is said to stand there; a quote in a comment, with a word
+    another heading, under the parent's own text where `where` names a subsection, in
+    another display's caption or in the title is said to stand there, and so is a heading's
+    quote where `where` names the title; a quote in a comment, with a word
     changed, inside a word or with its pieces out of order stands nowhere; three words, or
     none, are no quote."""
     given, ways = drawn
@@ -11775,6 +13247,24 @@ def test_a_checklist_answer_s_quote_stands_under_what_its_where_names_and_nowher
     assert {kind for kind, _expected in ways} == set(CHECKLIST_QUOTES)
     for (kind, expected), got, item in zip(ways, found, given["items"], strict=True):
         assert got == expected, (kind, item, got)
+
+
+from generated import LATEX_TITLES, latex_titles  # noqa: E402
+
+
+@holds(20, latex_titles())
+def test_a_latex_title_is_each_one_tex_reads_where_it_stands(
+    drawn: list[tuple[str, dict[str, str], list[list[Any]]]],
+) -> None:
+    """G5, round 2 of #813: the titles a LaTeX manuscript's main text sets that TeX reads, in
+    the entry file or in a file its preamble inputs, past a CAS option, each as the body
+    prints it, its `\\emph` its word and its `--` an en dash, its notes left out, braces and
+    all; not one in a comment or in `\\iffalse`; and both of two, each at its file and line,
+    for G5 not to choose between."""
+    read = READINGS["latex titles"]()
+    assert {kind for kind, _files, _titles in drawn} == set(LATEX_TITLES)
+    for kind, files, titles in drawn:
+        assert read(files) == titles, (kind, files)
 
 
 from generated import finding_places  # noqa: E402
@@ -11993,6 +13483,38 @@ def test_a_ref_prints_the_number_its_display_has_or_is_said(
     findings = said["report"]["findings"]
     found = {(f["code"], f["path"].split("manuscript/")[-1], f["line"]) for f in findings}
     assert found == planted, (files, findings)
+
+
+@holds(100, legend_displays())
+def test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order(
+    drawn: tuple[str, set[tuple[str, int]]],
+) -> None:
+    """A paper written outside manuscript-guard, its tables and figures told by their legends
+    in every form a paper sets one, is held as G2 holds a project (`auditing.displays`): the
+    first citation out of order, the display cited nowhere and the pointer past the last
+    legend are said, at their lines, for each kind, and nothing else. Each kind is counted, and
+    no note says otherwise."""
+    text, planted = drawn
+    said = READINGS["audit displays"]()(text)
+    assert {(code, line) for code, line, _message in said["findings"]} == planted, (text, said)
+    assert said["notes"] == [] and said["counted"] == 2, (text, said)
+
+
+@holds(100, legend_displays(unread=True))
+def test_a_paper_holding_displays_its_legends_do_not_number_is_held_to_the_rest(
+    drawn: tuple[str, set[tuple[str, int]]],
+) -> None:
+    """A paper whose file holds a table and a picture its legends do not number may hold a
+    legend the check does not read, and a pointer past its legends may be to one of them: it
+    is said not checked, in one note for each kind, and the kind is held to the rest, the
+    order of its first citations and each one cited, as before (the fix-only round on
+    f0bd603 of #837)."""
+    text, planted = drawn
+    said = READINGS["audit displays"]()(text)
+    assert {(code, line) for code, line, _message in said["findings"]} == planted, (text, said)
+    assert [("past its table legends" in note, "past its figure legends" in note)
+            for note in said["notes"]] == [(True, False), (False, True)], (text, said)
+    assert said["counted"] == 2, (text, said)
 
 
 # --------------------------------------------------------------------------------- bindings
@@ -13209,7 +14731,7 @@ def _a_models_not_a_claim_stands(patch: pytest.MonkeyPatch) -> None:
 # ------------------------------------------ a reference list under a line that is no heading
 
 # Imported here, not at the top, to keep clear of the import block other branches edit.
-from generated import RECYCLED, addressed, reference_lists  # noqa: E402
+from generated import RECYCLED, addressed, literature_sections, reference_lists  # noqa: E402
 
 from manuscript_guard.text import reference_lists as reference_lists_module  # noqa: E402
 from manuscript_guard.text import sections as sections_module  # noqa: E402
@@ -13273,6 +14795,62 @@ def _a_line_is_read_with_its_spans(patch: pytest.MonkeyPatch) -> None:
 
 def _a_line_is_read_with_its_quote_s_marks(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(reference_lists_module, "_QUOTED", re.compile("(?!)"))
+
+
+def _a_quote_s_line_of_marks_is_no_blank_line(patch: pytest.MonkeyPatch) -> None:
+    def kept(lines: list[str], number: int, under: set[int]) -> bool:
+        return not number or not lines[number - 1].strip() or number - 1 in under
+
+    patch.setattr(reference_lists_module, "_opens_a_paragraph", kept)
+
+
+def _literature_over_prose_titles_a_list(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(reference_lists_module, "literature_over_prose", lambda *args, **kwargs: False)
+
+
+@holds(60, literature_sections())
+def test_literature_opens_a_reference_list_only_over_an_entry_in_every_reader(
+    drawn: tuple[str, list[int]],
+) -> None:
+    """"Literature" titling a section, under a heading or in bold, opens a reference list only
+    where the paragraph pandoc reads after it is shaped like an entry, for the lists G2 and
+    `init --from` read under a heading or a line (`reference_lists`) and for the audit's cut
+    (`audit.bibliography_spans`) alike: over prose it opens none (Basile, 2026-11-28, "Only
+    over entry-shaped lines"; round 2 of #841)."""
+    text, opened = drawn
+    listed = reference_lists_module.reference_lists(text)
+    starts = {text[:start].count("\n") for start, _end in listed}
+    assert sorted(starts) == opened, text
+    assert sorted(start for start, _end in audit_module.bibliography_spans(text)) == opened, text
+
+
+def _an_atx_heading_s_entry_is_read_past(patch: pytest.MonkeyPatch) -> None:
+    real = reference_lists_module.literature_over_prose
+
+    def walked(line: str, lines: list[str], number: int, **kwargs: bool) -> bool:
+        if kwargs.get("marked") and line.lstrip().startswith("#"):
+            kwargs = {**kwargs, "marked": False}
+        return real(line, lines, number, **kwargs)
+
+    patch.setattr(reference_lists_module, "literature_over_prose", walked)
+
+
+def _a_quote_s_line_of_marks_is_text_to_literature(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(reference_lists_module, "_blank", lambda line: not line.strip())
+
+
+def _a_carriage_return_is_no_blank_line(patch: pytest.MonkeyPatch) -> None:
+    def kept(lines: list[str], number: int, under: set[int]) -> bool:
+        return not number or not lines[number - 1].strip(" \t>") or number - 1 in under
+
+    patch.setattr(reference_lists_module, "_opens_a_paragraph", kept)
+
+
+def _literature_alone_titles_no_list(patch: pytest.MonkeyPatch) -> None:
+    pattern = reference_lists_module._BIBLIOGRAPHY
+    assert "|literature|" in pattern.pattern, "the alternative moved"
+    patch.setattr(reference_lists_module, "_BIBLIOGRAPHY", re.compile(
+        pattern.pattern.replace("|literature|", "|", 1), pattern.flags))
 
 
 def _a_line_is_read_with_its_link(patch: pytest.MonkeyPatch) -> None:
@@ -14648,6 +16226,78 @@ def _the_last_author_named_is_the_first(patch: pytest.MonkeyPatch) -> None:
 
 def _a_month_is_a_name(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(typed_module, "_MONTHS", frozenset())
+
+
+# ------------------------------------------- a bibliography that prints every entry, G7
+
+from generated import nocite_files  # noqa: E402
+
+from manuscript_guard.gates import printed_entries as printed_module  # noqa: E402
+
+
+@holds(40, nocite_files())
+def test_a_nocite_of_every_entry_is_told_from_one_of_single_keys(
+    drawn: tuple[list[tuple[str, bool]], list[tuple[str, bool]]],
+) -> None:
+    """The author's decision of 2026-11-27: the entries nothing cites are one note where the
+    bibliography prints only the works cited, and a warning each where it prints them all.
+    A LaTeX file asks for every entry by a `\\nocite` whose keys hold `*`, wherever it stands
+    but in a comment, and a Markdown file by a `nocite` holding `@*` in its front matter or
+    in a metadata block of its body.
+    Single keys, another command, an address, another key of the header or the body ask
+    for none, and a set of files asks where one of them does."""
+    tex, markdown = drawn
+    read = READINGS["every entry printed"]()
+    for files, latex in ((tex, True), (markdown, False)):
+        said = [read({"text": text, "latex": latex}) for text, _asks in files]
+        assert said == [asks for _text, asks in files], [
+            (text, asks) for (text, asks), one in zip(files, said, strict=True) if one != asks]
+        assert printed_module.every_entry_printed(
+            [text for text, asks in files if not asks], latex=latex) is False
+        assert printed_module.every_entry_printed([text for text, _ in files], latex=latex)
+
+
+def _a_tex_comment_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(printed_module, "_COMMENT", re.compile(r"(?!)()"))
+
+
+def _an_escaped_percent_opens_a_comment_before_nocite(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(printed_module, "_COMMENT", re.compile(r"()%[^\n]*"))
+
+
+def _only_a_lone_star_asks_for_every_entry(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(printed_module, "_NOCITE", re.compile(r"\\nocite\s*\{(\*)\}"))
+
+
+def _any_command_ending_in_nocite_asks(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(printed_module, "_NOCITE", re.compile(r"\\nocite\w*\s*\{([^{}]*)\}"))
+
+
+def _any_citation_in_nocite_asks_for_every_entry(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(printed_module, "_EVERY", re.compile(r"@"))
+
+
+def _nocite_is_read_anywhere_in_the_file(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(printed_module, "every_entry_markdown",
+                  lambda text: re.search(r"nocite:.*@\*", text, re.DOTALL) is not None)
+
+
+def _a_body_metadata_block_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import masking
+
+    patch.setattr(masking, "metadata_blocks", lambda text: [])
+
+
+def _a_merged_nocite_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import masking
+
+    said = masking.front_matter_said
+
+    def own(text: str, name: str) -> tuple[str, ...]:
+        found = masking.FRONTMATTER.match(text)
+        return said(text, name) if found and f"\n{name}:" in "\n" + found.group("yaml") else ()
+
+    patch.setattr(masking, "front_matter_said", own)
 
 
 # ------------------------------------------- an entry cited only as typed text, G7
@@ -23454,6 +25104,139 @@ def _a_citation_typed_against_a_stop_cites_the_next_sentence(patch: pytest.Monke
     patch.setattr(interpretation_gate, "_trailing", lambda text, against: [])
 
 
+def _only_the_innermost_heading_names_the_discussion(patch: pytest.MonkeyPatch) -> None:
+    # A Limitations or a subsection under the Discussion would be read as nobody's.
+    patch.setattr(reported_gate.Walk, "_discussion", lambda self: (
+        self.chain[-1].title if self.chain and self._argues() and not self._in_results()
+        and reported_gate.names_discussion(self.chain[-1].title) else None))  # fmt: skip
+
+
+def _a_result_of_the_discussion_is_given_its_innermost_heading(patch: pytest.MonkeyPatch) -> None:
+    real = reported_gate.Walk._discussion
+    patch.setattr(reported_gate.Walk, "_discussion",
+                  lambda self: None if real(self) is None else self.chain[-1].title)
+
+
+def _a_section_that_names_no_part_is_the_discussion_s(patch: pytest.MonkeyPatch) -> None:
+    real = reported_gate.Walk._discussion
+    patch.setattr(reported_gate.Walk, "_discussion", lambda self: real(self) or (
+        self.chain[0].title if self.chain and self._place() is None else None))  # fmt: skip
+
+
+def _a_conclusion_under_the_discussion_is_the_discussion_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(reported_gate, "names_conclusion", lambda title: False)
+
+
+def _rebuilt(patch: pytest.MonkeyPatch, **names: Any) -> None:
+    """Patch `gates/analyses_named.py` and have its methods read again, past their cache."""
+    for name, value in names.items():
+        patch.setattr(analyses_gate, name, value)
+    patch.setattr(analyses_gate, "methods", analyses_gate.methods.__wrapped__)
+
+
+def _a_method_s_words_are_joined_by_a_space_or_a_hyphen_only(patch: pytest.MonkeyPatch) -> None:
+    _rebuilt(patch, _JOIN=r"[ \-]+")
+
+
+def _a_method_is_read_in_the_case_it_is_listed_in(patch: pytest.MonkeyPatch) -> None:
+    _rebuilt(patch, _CAPITALS=re.compile(r".+"))
+
+
+def _a_method_named_in_capitals_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    _rebuilt(patch, _CAPITALS=re.compile(r"(?!)"))
+
+
+def _a_method_s_apostrophe_s_is_required(patch: pytest.MonkeyPatch) -> None:
+    _rebuilt(patch, _word=re.escape)
+
+
+def _a_method_is_read_in_a_binding_or_code(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(analyses_gate.claims, "readable", lambda text: text)
+
+
+def _the_discussion_is_read_as_the_results(patch: pytest.MonkeyPatch) -> None:
+    real = reported_gate.Walk.parts
+
+    def parts(self, sections):
+        starts, kinds = real(self, sections)
+        return starts, [kind or "results" for kind in kinds]
+
+    patch.setattr(reported_gate.Walk, "parts", parts)
+
+
+def _the_supplement_s_methods_name_no_method(patch: pytest.MonkeyPatch) -> None:
+    real = analyses_gate.supplement_kinds
+
+    def kinds(text: str):
+        starts, parts = real(text)
+        return starts, [None if part == "methods" else part for part in parts]
+
+    patch.setattr(analyses_gate, "supplement_kinds", kinds)
+
+
+def _a_method_the_methods_name_is_unexplained_still(patch: pytest.MonkeyPatch) -> None:
+    real = analyses_gate.unnamed_in_methods
+    patch.setattr(analyses_gate, "unnamed_in_methods",
+                  lambda found: real([one for one in found if one.part != "methods"]))
+
+
+def _nothing_after_a_mark_says_which_it_is(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(caption_marks_gate, "_POINTED", re.compile(
+        rf"(?<!\w){caption_marks_gate._PLACE}\s+(?:the|these|those|this|that)\s+"
+        rf"(?P<mark>{caption_marks_gate._MARK})(?!\w)", re.IGNORECASE))  # fmt: skip
+
+
+def _a_line_the_caption_names_before_is_unnamed_still(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(caption_marks_gate, "unnamed",
+                  lambda read: next(caption_marks_gate._POINTED.finditer(read), None))
+
+
+def _a_place_is_read_in_its_case(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(caption_marks_gate, "_POINTED", re.compile(caption_marks_gate._POINTED.pattern))
+
+
+def _a_legend_opened_with_a_ref_is_no_caption(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(caption_marks_gate, "_as_printed", lambda found: " " * len(found[0]))
+
+
+def _an_image_s_caption_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(caption_marks_gate, "_IMAGE", re.compile(r"(?!)(?P<caption>)"))
+
+
+def _a_line_s_equation_says_nothing_of_it(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #826: "above the line y = x" was warned of.
+    patch.setattr(caption_marks_gate, "_POINTED",
+                  caption_marks_gate.pointed(caption_marks_gate._SAYS_WHICH))
+
+
+def _the_area_under_the_curve_points_at_a_curve(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #826: "area under the curve" was warned of.
+    patch.setattr(caption_marks_gate, "_AREA", re.compile(r"(?!)"))
+
+
+def _a_name_too_loose_for_the_results_names_a_method_there(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(analyses_gate, "_LOOSE_PARTS", (analyses_gate.METHODS, analyses_gate.RESULTS))
+
+
+def _a_name_too_loose_for_the_results_names_nothing_in_the_methods(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    # The corpus: "the Wilcoxon test" in the Methods, "Wilcoxon signed-rank" in the Results.
+    patch.setattr(analyses_gate, "_LOOSE_PARTS", ())
+
+
+def _a_loose_name_counts_where_a_full_name_starts(patch: pytest.MonkeyPatch) -> None:
+    # Round 2 of #826: "Wilcoxon signed-rank" in the Methods named Mann-Whitney's test too.
+    real = analyses_gate._loose
+    patch.setattr(analyses_gate, "_loose", lambda read, taken: real(read, set()))
+
+
+def _a_method_written_as_maths_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #826: a Methods' "$¦chi^2$ test" named nothing.
+    real = analyses_gate.pattern
+    _rebuilt(patch, pattern=lambda names: real([one for one in names if "\\" not in one]))
+
+
 def _a_chain_keeps_a_cells_crlf(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.checking import recap
 
@@ -23844,6 +25627,54 @@ def _any_table_s_caption_is_the_one_where_names(patch: pytest.MonkeyPatch) -> No
     named = checklist_quotes.display_named
     patch.setattr(checklist_quotes, "display_named", lambda where: None if named(where) is None
                   else (named(where)[0], False, 1))  # fmt: skip
+
+
+def _title_names_no_part_for_a_checklist_quote(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import checklist_quotes
+
+    patch.setattr(checklist_quotes, "names_title", lambda where: False)
+
+
+def _the_paper_s_title_is_not_read_for_a_checklist_quote(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import checklist_quotes
+
+    read = checklist_quotes.read
+    patch.setattr(checklist_quotes, "read", lambda texts, namespace, captions=(), title=None:
+                  read(texts, namespace, captions))  # fmt: skip
+
+
+def _the_paper_s_title_is_folded_as_raw_lowered_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import checklist_quotes
+
+    part = checklist_quotes._title_part
+
+    def raw(title: str, namespace, named: str = checklist_quotes.TITLE_SHOWN):
+        lowered = title.lower()
+        return dataclasses.replace(part(title, namespace, named), own=(lowered, lowered),
+                                   enclosed=(lowered, lowered))  # fmt: skip
+
+    patch.setattr(checklist_quotes, "_title_part", raw)
+
+
+def _only_the_first_latex_title_is_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text.latex import printed
+
+    titles = printed.printed_titles
+    patch.setattr(printed, "printed_titles", lambda folder: titles(folder)[:1])
+
+
+def _a_latex_title_tex_does_not_read_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text.latex import printed
+
+    passed = printed._passed_over
+    patch.setattr(printed, "_passed_over", lambda reading: (lambda at: True,
+                                                            passed(reading)[1]))  # fmt: skip
+
+
+def _a_definition_of_latex_title_is_a_title(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text.latex import printed
+
+    patch.setattr(printed, "_DEFINED", re.compile(r"(?!)"))
 
 
 # ------------------------------------------------- broken rules of a finding's quote
@@ -26420,6 +28251,398 @@ def _an_entry_for_any_format_does_not_hold_from_a_pdf(patch: pytest.MonkeyPatch)
     patch.setattr(table, "measured", guarded)
 
 
+from generated import doi_title_records  # noqa: E402
+
+
+@holds(40, doi_title_records())
+def test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title(
+    drawn: list[tuple[str, str, str, str, bool]],
+) -> None:
+    """Item 7b (Basile, 2026-11-26): a DOI's record is another work's where its title, with
+    its subtitle, folded, holds under half the searched words of the title the entry gives,
+    each record counted alone, Crossref's and OpenAlex's; never where a record's title is
+    the entry's; never for a title of under three words with a letter in them;
+    never where it is that title in other case, accents or punctuation, split into a title
+    and a subtitle, half its words in another order, or its words joined by a registry's
+    tags; never for an entry whose "title" is a citation's tail read wrong, a link or a
+    volume and pages; never for one that holds the record's title word for word, where a
+    journal's name was read as its title, though for one whose title holds the record's and
+    more; never for the record's whole title with a subtitle it lacks; and never for one that
+    says its title is a translation
+    (`auditing.references._title_differs`)."""
+    read = READINGS["doi title differs"]()
+    for entry, title, subtitle, openalex, differs in drawn:
+        said = read({"entry": entry, "title": title, "subtitle": subtitle, "openalex": openalex})
+        assert bool(said) == differs, (entry, title, subtitle, openalex, said)
+
+
+def _a_title_is_said_to_differ_at_half_its_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "TITLE_SHARE", 1.01)
+
+
+def _a_record_s_subtitle_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    compared = references._title_differs
+
+    def untitled(entry, answers, path, style):  # noqa: ANN001, ANN202
+        bare = {name: {**answer, "subtitle": None} if isinstance(answer, dict) else answer
+                for name, answer in answers.items()}  # fmt: skip
+        return compared(entry, bare, path, style)
+
+    patch.setattr(references, "_title_differs", untitled)
+
+
+def _a_citation_s_tail_is_compared_as_a_title(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_NO_TITLE", re.compile(r"(?!)"))
+
+
+def _a_registry_s_tags_are_taken_out_with_no_space(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_TAG", re.compile(r"(?!)"))
+
+
+def _a_title_s_words_are_not_folded(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import searched
+
+    patch.setattr(searched, "search_words", lambda title: title.split())
+
+
+def _a_record_s_title_is_not_looked_for_in_the_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_gives_record_title", lambda text, title, records: False)
+
+
+def _a_record_s_title_is_looked_for_inside_the_title_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    kept = references._gives_record_title
+    patch.setattr(references, "_gives_record_title",
+                  lambda text, title, records: kept(text, "", records))  # fmt: skip
+
+
+def _a_subtitle_the_record_lacks_is_compared(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_with_subtitle", lambda title, records: False)
+
+
+def _any_title_with_a_colon_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_with_subtitle", lambda title, records: ":" in title)
+
+
+def _a_title_in_english_is_taken_for_a_translation(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard.auditing import references
+
+    either = references._OR_ENGLISH
+    patch.setattr(references, "_TRANSLATED", re.compile(
+        rf"(?i)[\[(](?:article |text )?in {either}(?:{references._JOINED}{either})*[\])]"))
+
+
+def _a_record_s_subtitle_is_not_tried_before_a_colon(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    kept = references._with_subtitle
+    patch.setattr(references, "_with_subtitle", lambda title, records: kept(
+        title, [record for record in records if ": " not in record]))
+
+
+def _a_title_of_one_word_is_compared(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "TITLE_WORDS", 1)
+
+
+def _a_title_s_numbers_count_as_its_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+    from manuscript_guard.gates.searched import search_words
+
+    patch.setattr(references, "_worded", search_words)
+
+
+def _only_crossref_s_record_is_held_to_the_title(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    compared = references._title_differs
+
+    def crossref_only(entry, answers, path, style):  # noqa: ANN001, ANN202
+        return compared(entry, {"crossref": answers.get("crossref")}, path, style)
+
+    patch.setattr(references, "_title_differs", crossref_only)
+
+
+def _both_records_are_counted_together(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    compared = references._title_differs
+
+    def together(entry, answers, path, style):  # noqa: ANN001, ANN202
+        found = [answer for answer in answers.values() if isinstance(answer, dict)
+                 and answer.get("title")]  # fmt: skip
+        merged = {"status": "found",
+                  "title": " ".join(str(one["title"]) for one in found),
+                  "subtitle": " ".join(str(one.get("subtitle") or "") for one in found)}
+        return compared(entry, {"crossref": merged}, path, style)
+
+    patch.setattr(references, "_title_differs", together)
+
+
+def _a_translation_s_marker_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_TRANSLATED", re.compile(r"(?!)"))
+
+
+# ------------------------------------------------------- what a figure script names by number
+
+from generated import _SCRIPT_NAMES, figure_scripts, svg_figures  # noqa: E402
+
+
+def test_a_generated_script_s_names_are_nobody_s_in_the_plotting_vocabulary() -> None:
+    """A name the plotting vocabulary knows makes its line's numbers layout, whatever else the
+    line holds: `parts` was one, by the pattern `^par`, and a list `parts = [1]` was passed."""
+    from manuscript_guard.gates.figure_source import load_vocabulary
+
+    vocabulary = load_vocabulary()
+    for name in _SCRIPT_NAMES:
+        for names in ((name,), (f"{name}_one",)):
+            assert vocabulary.presentation(names) is None, names
+            assert vocabulary.data_constructor(names) is None, names
+            assert not vocabulary.machinery(names) and not vocabulary.tick_label(names), names
+
+
+@holds(40, figure_scripts())
+def test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else(
+    drawn: list[tuple[str, str, list[str]]],
+) -> None:
+    """A figure script in R and one in Python, with a line of each kind: a colour named with
+    digits (`"grey50"`, `"steelblue4"`, `"C0"`), a number that is a whole subscript
+    (`edges[1]`) and a zero compared with an exit status (`if (status != 0) stop()`), none of
+    them a number the figure draws or data typed into it (the bisphosphonates paper,
+    2026-11-26), a status assigned in braces or straight after a block's colon (`try:`) and an
+    index of a field named by a keyword (`d$class[1]`) or of `type` among them; and beside
+    each what only looks like it, which G3 reports as before: a name R has no
+    colour by, R's names in Python, a subscript with arithmetic in it or two numbers, a list
+    of one number, after a keyword too (`in [3]`, `return [3]`), a zero compared
+    with another name, a status compared with another number, a status assigned as a call's
+    argument, and a column called status (round 1 of #817). G3 reports the second kind's
+    numbers, in the order of the lines, and no other."""
+    read = READINGS["figure script numbers"]()
+    for suffix, text, said in drawn:
+        found = read({"suffix": suffix, "text": text})["findings"]
+        reported = [f["message"].split("'")[1] for f in found
+                    if f["code"].startswith("figure-source-")]  # fmt: skip
+        assert reported == said, (suffix, text, found)
+
+
+@holds(40, svg_figures())
+def test_g3_reads_the_text_an_svg_draws_and_nothing_else(drawn: tuple[str, list[str]]) -> None:
+    """An SVG with a part of each kind: a `<text>`, one in a group, a stylesheet (svglite's
+    `stroke: #000000; stroke-miterlimit: 10.00`, the bisphosphonates paper, 2026-11-26), a
+    script, a title and an element whose attributes hold numbers. G3 reads the text the
+    figure draws, in document order, and nothing of the others."""
+    svg, said = drawn
+    assert READINGS["figure svg text"]()(svg).split("\n") == said, svg
+
+
+def _any_word_with_digits_is_a_colour(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "colour", lambda self, string, language: bool(
+        string and re.fullmatch(r"[A-Za-z]+[0-9]+", string)))  # fmt: skip
+
+
+def _r_s_colours_are_python_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    kept = PlotVocabulary.colour
+    patch.setattr(PlotVocabulary, "colour", lambda self, string, language: kept(
+        self, string, "r") or kept(self, string, language))  # fmt: skip
+
+
+def _a_number_after_a_bracket_is_an_index(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_whole_subscript", lambda tokens, index: code._text(
+        tokens, index - 1) == "[")  # fmt: skip
+
+
+def _any_zero_compared_is_a_status(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_compared_with_a_status", lambda tokens, index, statuses: tokens[
+        index].text in code._ZERO and "=" in (code._text(tokens, index - 1),
+                                              code._text(tokens, index + 2)))  # fmt: skip
+
+
+def _statuses_assigned(code: Any, tokens: list[Any], *, where: Callable[[list[str]], bool],
+                       name: Callable[[list[Any], int], str | None]) -> Any:  # fmt: skip
+    """`_exit_statuses` with the brackets it reads in, and the name each assignment assigns
+    to, decided by `where` and `name`: what a broken rule of its puts in their place."""
+    names: set[str] = set()
+    runs: set[str] = set()
+    brackets: list[str] = []
+    for at in range(len(tokens) - 1):
+        text = code._text(tokens, at)
+        if text in ("(", "[", "{"):
+            brackets.append(text)
+        elif text in (")", "]", "}"):
+            if brackets:
+                brackets.pop()
+        elif code._assigns(tokens, at) and where(brackets) and name(tokens, at) is not None:
+            held = code._Statuses(frozenset(names), frozenset(runs))
+            if code._starts_a_status(tokens, at + 1, held):
+                names.add(name(tokens, at))
+            elif code._starts_a_run(tokens, at + 1):
+                runs.add(name(tokens, at))
+    return code._Statuses(frozenset(names), frozenset(runs))
+
+
+def _a_status_in_a_call_is_the_script_s(patch: pytest.MonkeyPatch) -> None:
+    """The bracket rule of `_exit_statuses` taken out: a name assigned a status anywhere."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_exit_statuses", lambda tokens: _statuses_assigned(
+        code, tokens, where=lambda brackets: True, name=code._assigned))  # fmt: skip
+
+
+def _a_status_is_assigned_at_the_top_level_only(patch: pytest.MonkeyPatch) -> None:
+    """A status assigned in braces, a function's body, not read (round 1 of #817)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_exit_statuses", lambda tokens: _statuses_assigned(
+        code, tokens, where=lambda brackets: not brackets, name=code._assigned))  # fmt: skip
+
+
+def _the_word_before_a_colon_is_assigned(patch: pytest.MonkeyPatch) -> None:
+    """Round 1's reading of an annotated assignment, which round 2 of #817 took out: the
+    name before a colon taken for the one assigned, so `try:` then `rc = ...` records `try`."""
+    from manuscript_guard.text import code
+
+    def annotated(tokens: list[Any], index: int) -> str | None:
+        if index < 1 or code._identifier(tokens[index - 1]) is None:
+            return None
+        if code._text(tokens, index - 2) == ":" and index > 2 and code._identifier(
+                tokens[index - 3]):  # fmt: skip
+            return tokens[index - 3].text
+        return tokens[index - 1].text
+
+    patch.setattr(code, "_assigned", annotated)
+
+
+def _any_dollar_status_is_a_status(patch: pytest.MonkeyPatch) -> None:
+    """Every `$status` taken for an exit status, a data frame's column too (round 1 of
+    #817)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_status_field", lambda tokens, index, statuses: (
+        code._text(tokens, index) or "").endswith(".returncode") or (
+        code._text(tokens, index) == "status" and code._text(tokens, index - 1) == "$"))
+
+
+def _type_is_a_keyword(patch: pytest.MonkeyPatch) -> None:
+    """`type` put back among the keywords, as round 1 of #817 had it: `type[1]` read."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_KEYWORDS", code._KEYWORDS | {"type"})
+
+
+def _a_field_named_by_a_keyword_is_a_keyword(patch: pytest.MonkeyPatch) -> None:
+    """The `$` and `@` test of `_whole_subscript` taken out: `d$class[1]` read (round 3 of
+    #817)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_FIELD", ())
+
+
+def _keywords_open_subscripts(patch: pytest.MonkeyPatch) -> None:
+    """The keyword test of `_whole_subscript` taken out: `x in [3]` and `return [3]` read as
+    indices (round 1 of #817)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_KEYWORDS", frozenset())
+
+
+def _a_stylesheet_is_drawn(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_NOT_DRAWN", set())
+
+
+def _a_stylesheet_ends_the_figure(patch: pytest.MonkeyPatch) -> None:
+    """What follows a stylesheet taken for part of it: the walk stops at the first one."""
+    from manuscript_guard.gates import figures
+
+    def walk(root: Any, *, drawn_only: bool = True) -> Any:
+        for node in root:
+            if node.tag in figures._NOT_DRAWN:
+                return
+            if node.tag in figures._METADATA_TAGS:
+                continue
+            yield node
+            yield from walk(node, drawn_only=drawn_only)
+
+    patch.setattr(figures, "_svg_content_nodes", walk)
+
+
+def _attributes_are_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    kept = figures._svg_content_nodes
+
+    def walk(root: Any, *, drawn_only: bool = True) -> Any:
+        for node in kept(root, drawn_only=drawn_only):
+            if node.attrib and not (node.text or "").strip():
+                node.text = " ".join(node.attrib.values())
+            yield node
+
+    patch.setattr(figures, "_svg_content_nodes", walk)
+
+
+@holds(40, saved_pages())
+def test_a_saved_page_keeps_the_words_of_each_paragraph_and_nothing_unshown(
+    described: dict[str, Any],
+) -> None:
+    """A journal's page as a browser saved it is stored as the page shows it: each paragraph's
+    words on a line of their own, in order, a word an inline element splits whole, the links
+    of a navigation bar apart, and none of the words of what a browser does not show."""
+    lines = READINGS["saved journal page"]()(described)
+    assert lines == described["lines"], described
+    assert not {word for line in lines for word in line.split()} & set(described["unshown"])
+
+
+def _a_tag_in_a_saved_page_is_a_space(patch: pytest.MonkeyPatch) -> None:
+    shown = journal_quotes_gate._Shown
+    started, ended = shown.handle_starttag, shown.handle_endtag
+
+    def start(self, tag, attrs):
+        started(self, tag, attrs)
+        self.parts.append(" ")
+
+    def end(self, tag):
+        ended(self, tag)
+        self.parts.append(" ")
+
+    patch.setattr(shown, "handle_starttag", start)
+    patch.setattr(shown, "handle_endtag", end)
+
+
 from generated import registration_papers  # noqa: E402
 
 
@@ -26477,6 +28700,142 @@ def _a_registration_number_s_line_counted_in_the_masked_text(patch: pytest.Monke
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
+    "a DOI's title is said to differ at half its words or more": (
+        _a_title_is_said_to_differ_at_half_its_words,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI record's subtitle is not read with its title": (
+        _a_record_s_subtitle_is_not_read,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a citation's tail read as an entry's title is compared": (
+        _a_citation_s_tail_is_compared_as_a_title,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI record's tags are taken out with no space": (
+        _a_registry_s_tags_are_taken_out_with_no_space,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI's title is compared in words not folded": (
+        _a_title_s_words_are_not_folded,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI record's title is not looked for in the entry": (
+        _a_record_s_title_is_not_looked_for_in_the_entry,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a translated title is compared with its record's": (
+        _a_translation_s_marker_is_not_read,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI record's title is looked for inside the title read": (
+        _a_record_s_title_is_looked_for_inside_the_title_read,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI's title with a subtitle its record lacks is held to it": (
+        _a_subtitle_the_record_lacks_is_compared,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI's title with a colon is passed over whatever its main part": (
+        _any_title_with_a_colon_is_passed_over,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI's title said to be in English is taken for a translation": (
+        _a_title_in_english_is_taken_for_a_translation,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI record's subtitle is not tried before a colon": (
+        _a_record_s_subtitle_is_not_tried_before_a_colon,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI's title of one word is held to its record": (
+        _a_title_of_one_word_is_compared,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI's title's numbers count as its words": (
+        _a_title_s_numbers_count_as_its_words,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "only Crossref's record of a DOI is held to its title": (
+        _only_crossref_s_record_is_held_to_the_title,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a DOI's two records are counted together": (
+        _both_records_are_counted_together,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
+    "a TeX comment is read for a \\nocite of every entry": (
+        _a_tex_comment_is_read,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "an escaped percent opens a TeX comment": (
+        _an_escaped_percent_opens_a_comment_before_nocite,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "only a lone star in \\nocite asks for every entry": (
+        _only_a_lone_star_asks_for_every_entry,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "any command whose name begins with nocite asks for every entry": (
+        _any_command_ending_in_nocite_asks,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "a nocite of single keys asks pandoc for every entry": (
+        _any_citation_in_nocite_asks_for_every_entry,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "a nocite is read anywhere in a Markdown file": (
+        _nocite_is_read_anywhere_in_the_file,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "a nocite merged into the front matter is not read": (
+        _a_merged_nocite_is_not_read,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "a nocite in a metadata block of the body is not read": (
+        _a_body_metadata_block_is_not_read,
+        test_a_nocite_of_every_entry_is_told_from_one_of_single_keys,
+    ),
+    "an audited paper's legend set as BMC sets it is read as a citation": (
+        _a_bmc_legend_is_a_citation,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's picture's legend is read as a citation": (
+        _a_picture_s_legend_is_a_citation,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's legend opened by Fig. is read as a citation": (
+        _a_fig_legend_is_a_citation,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's sentence opening with a pointer is read as a legend": (
+        _a_sentence_opening_with_a_pointer_is_a_legend,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's cross-reference link opening a sentence is read as a legend": (
+        _a_link_opening_a_sentence_is_a_legend,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's range opening a sentence is read as a legend": (
+        _a_range_s_dash_sets_off_a_legend,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's range of two links opening a sentence is read as a legend": (
+        _a_range_of_links_is_a_legend,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's range from a panel opening a sentence is read as a legend": (
+        _a_range_from_a_panel_is_a_legend,
+        test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order,
+    ),
+    "an audited paper's tables and pictures are not held against its legends": (
+        _a_file_s_displays_are_not_held_against_its_legends,
+        test_a_paper_holding_displays_its_legends_do_not_number_is_held_to_the_rest,
+    ),
+    "an audited paper's kind its file holds more of than its legends is left uncounted": (
+        _a_kind_holding_more_is_left_uncounted,
+        test_a_paper_holding_displays_its_legends_do_not_number_is_held_to_the_rest,
+    ),
     "registration numbers are read in the reference list too": (
         _registration_numbers_read_in_the_reference_list,
         test_the_audit_takes_the_registration_numbers_the_text_names_and_no_other,
@@ -27213,6 +29572,30 @@ BROKEN = {
         _any_table_s_caption_is_the_one_where_names,
         test_a_checklist_answer_s_quote_stands_under_what_its_where_names_and_nowhere_else,
     ),
+    "a checklist answer's `where: Title` names no part": (
+        _title_names_no_part_for_a_checklist_quote,
+        test_a_checklist_answer_s_quote_stands_under_what_its_where_names_and_nowhere_else,
+    ),
+    "the paper's title is not read for a checklist answer's quote": (
+        _the_paper_s_title_is_not_read_for_a_checklist_quote,
+        test_a_checklist_answer_s_quote_stands_under_what_its_where_names_and_nowhere_else,
+    ),
+    "the paper's title is folded as raw lowered text for a checklist answer's quote": (
+        _the_paper_s_title_is_folded_as_raw_lowered_text,
+        test_a_checklist_answer_s_quote_stands_under_what_its_where_names_and_nowhere_else,
+    ),
+    "only the first of a LaTeX manuscript's titles is kept": (
+        _only_the_first_latex_title_is_kept,
+        test_a_latex_title_is_each_one_tex_reads_where_it_stands,
+    ),
+    "a LaTeX title in a comment or in iffalse is read": (
+        _a_latex_title_tex_does_not_read_is_read,
+        test_a_latex_title_is_each_one_tex_reads_where_it_stands,
+    ),
+    "a definition of LaTeX's title is read as a title": (
+        _a_definition_of_latex_title_is_a_title,
+        test_a_latex_title_is_each_one_tex_reads_where_it_stands,
+    ),
     "a finding's quote is found as characters, not as words": (
         _a_quote_is_found_as_characters,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
@@ -27804,6 +30187,98 @@ BROKEN = {
     "a citation typed against a stop cites the next sentence": (
         _a_citation_typed_against_a_stop_cites_the_next_sentence,
         test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted,
+    ),
+    "only the innermost heading names the Discussion": (
+        _only_the_innermost_heading_names_the_discussion,
+        test_a_result_bound_in_the_discussion_is_read_as_the_discussion_s,
+    ),
+    "a result of the Discussion is given its innermost heading": (
+        _a_result_of_the_discussion_is_given_its_innermost_heading,
+        test_a_result_bound_in_the_discussion_is_read_as_the_discussion_s,
+    ),
+    "a section that names no part is the Discussion's": (
+        _a_section_that_names_no_part_is_the_discussion_s,
+        test_a_result_bound_in_the_discussion_is_read_as_the_discussion_s,
+    ),
+    "a conclusion under the Discussion is the Discussion's": (
+        _a_conclusion_under_the_discussion_is_the_discussion_s,
+        test_a_result_bound_in_the_discussion_is_read_as_the_discussion_s,
+    ),
+    "a method's words are joined by a space or a hyphen only": (
+        _a_method_s_words_are_joined_by_a_space_or_a_hyphen_only,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a method is read in the case it is listed in": (
+        _a_method_is_read_in_the_case_it_is_listed_in,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a method named in capitals is read in any case": (
+        _a_method_named_in_capitals_is_read_in_any_case,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a method's apostrophe s is required": (
+        _a_method_s_apostrophe_s_is_required,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a method is read in a binding or code": (
+        _a_method_is_read_in_a_binding_or_code,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "the Discussion is read as the Results": (
+        _the_discussion_is_read_as_the_results,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "the supplement's Methods name no method": (
+        _the_supplement_s_methods_name_no_method,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a method the Methods name is unexplained still": (
+        _a_method_the_methods_name_is_unexplained_still,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "nothing after a mark says which it is": (
+        _nothing_after_a_mark_says_which_it_is,
+        test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names,
+    ),
+    "a line the caption names before is unnamed still": (
+        _a_line_the_caption_names_before_is_unnamed_still,
+        test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names,
+    ),
+    "a place is read in its case": (
+        _a_place_is_read_in_its_case,
+        test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names,
+    ),
+    "a legend opened with a ref is no caption": (
+        _a_legend_opened_with_a_ref_is_no_caption,
+        test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names,
+    ),
+    "an image's caption is not read": (
+        _an_image_s_caption_is_not_read,
+        test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names,
+    ),
+    "a line's equation says nothing of it": (
+        _a_line_s_equation_says_nothing_of_it,
+        test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names,
+    ),
+    "the area under the curve points at a curve": (
+        _the_area_under_the_curve_points_at_a_curve,
+        test_a_caption_is_warned_of_where_it_points_at_a_line_it_never_names,
+    ),
+    "a name too loose for the Results names a method there": (
+        _a_name_too_loose_for_the_results_names_a_method_there,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a name too loose for the Results names nothing in the Methods": (
+        _a_name_too_loose_for_the_results_names_nothing_in_the_methods,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a loose name counts where a full name starts": (
+        _a_loose_name_counts_where_a_full_name_starts,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
+    ),
+    "a method written as maths is not read": (
+        _a_method_written_as_maths_is_not_read,
+        test_a_method_is_read_where_the_methods_and_the_results_name_it,
     ),
     "a ladder word a bare summary leaves out is more": (
         _a_ladder_word_a_bare_summary_leaves_out_is_more,
@@ -28706,6 +31181,18 @@ BROKEN = {
         _a_line_break_before_a_bindings_brace_makes_it_malformed,
         test_a_latex_binding_is_read_where_it_prints_as_one_and_nowhere_else,
     ),
+    "in LaTeX, a tag is read as maths": (
+        _a_tag_is_read_as_maths,
+        test_inline_maths_in_a_text_argument_of_display_maths_balances_as_in_text,
+    ),
+    "in LaTeX, inline maths in a text argument of a display is maths inside maths": (
+        _inline_maths_in_a_display_is_maths_inside_maths,
+        test_inline_maths_in_a_text_argument_of_display_maths_balances_as_in_text,
+    ),
+    "in LaTeX, inline maths in a display's own maths is never refused": (
+        _inline_maths_in_display_maths_is_never_refused,
+        test_inline_maths_in_display_maths_itself_is_refused_where_latex_stops,
+    ),
     "in LaTeX, a citation's keys are not split at its commas": (
         _a_citations_keys_are_not_split,
         test_a_latex_citation_is_read_where_it_prints_and_nowhere_else,
@@ -28797,6 +31284,18 @@ BROKEN = {
     "a section's name on its heading is not read": (
         _a_section_s_name_on_its_heading_is_not_read,
         test_a_plan_section_named_on_its_heading_is_found_whatever_its_words,
+    ),
+    "a design's set-aside sections are asked": (
+        _a_design_s_set_aside_sections_are_asked,
+        test_a_section_its_design_sets_aside_is_never_asked_whatever_the_plan_holds,
+    ),
+    "a comparison with anything is the case series' comparison": (
+        _a_comparison_with_anything_is_the_series_comparison,
+        test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other,
+    ),
+    "a comparison's object need not end the heading": (
+        _a_comparison_s_object_need_not_end_the_heading,
+        test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other,
     ),
     "the mask keeps a comment's line breaks": (
         _the_mask_keeps_a_comment_s_line_breaks,
@@ -29069,6 +31568,102 @@ BROKEN = {
     "in LaTeX, G8r reads a claim from one item into the next": (
         _a_claim_runs_over_a_latex_list_s_items,
         test_a_latex_claim_to_have_followed_a_guideline_is_read_where_it_prints,
+    ),
+    "G5 does not read a claim of PROCESS or CARE": (
+        _process_and_care_are_not_read,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads CARE or PROCESS bare, a macro's or a trial's name as a claim": (
+        _care_and_process_are_read_bare,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads a guideline's name in lower case as a claim": (
+        _a_name_is_read_in_any_case,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads 'the CARE guidelines' but not 'the CARE Guidelines'": (
+        _a_guideline_word_is_read_in_lower_case_only,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read CARE-2013 or CARE-guidelines": (
+        _a_hyphen_does_not_join_the_name,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read the CARE case report guidelines": (
+        _no_word_stands_between_the_name_and_the_guideline_s,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read the **CARE** guidelines": (
+        _an_emphasised_name_is_not_read,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read CARE in the CARE and STROBE guidelines": (
+        _a_name_joined_to_others_is_not_read,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read the CARE (CAse REport) guidelines": (
+        _a_parenthesis_after_the_name_is_not_read,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads Hayes's PROCESS (2022) as the guideline": (
+        _a_year_in_a_parenthesis_makes_the_guideline,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads PROCESS reporting 5000 samples as the guideline": (
+        _reporting_alone_makes_the_guideline,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read the CARE Case Report guidelines": (
+        _a_word_between_is_read_in_lower_case_only,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read CARE-2013 typed with Word's hyphen or an en dash": (
+        _only_the_hyphen_itself_joins_the_name,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads Hayes's PROCESS, and STROBE guidelines as a claim of PROCESS": (
+        _a_comma_joins_a_clause_to_the_name,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read CARE in the CARE and the STROBE guidelines": (
+        _the_is_not_read_before_a_name_joined,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read CARE in the CARE (2013) and STROBE (2007) statements": (
+        _a_parenthesis_after_a_name_joined_is_not_read,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read the CARE [@gagnier2013] guidelines": (
+        _a_citation_after_the_name_is_not_read,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads a trial's CARE criteria as the guideline": (
+        _criteria_make_the_guideline,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads the CARE 2019 cohort as the guideline": (
+        _a_study_s_year_makes_the_guideline,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not read CARE in the CARE and STROBE and PRISMA guidelines": (
+        _names_join_one_to_one,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads Hayes's PROCESS (2022) and STROBE guidelines as a claim of PROCESS": (
+        _a_parenthesis_on_the_first_name_lets_any_join,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads PROCESS and the STROBE checklist was followed as a claim of PROCESS": (
+        _the_before_a_name_joined_is_read_after_any,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 reads CARE or PROCESS only after the": (
+        _care_and_process_are_read_only_after_the,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
+    ),
+    "G5 does not see the before CARE spaced twice": (
+        _white_space_is_read_as_written,
+        test_a_guideline_is_claimed_by_its_name_in_capitals_and_a_word_in_lower_case_is_none,
     ),
     "G8r reads a claim from one item of a list into the next": (
         _a_claim_runs_over_a_list_s_items,
@@ -29646,6 +32241,222 @@ BROKEN = {
         _known_as_defines_whatever_its_words,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
+    # Basile, 2026-11-28, "A link defines nothing".
+    "a link's text defines": (
+        _a_link_s_text_defines,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "only an inline link is a link": (
+        _only_an_inline_link_is_a_link,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a shortcut reference is never a link": (
+        _a_shortcut_reference_is_never_a_link,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a long form may hold a link's markup": (
+        _a_long_form_may_hold_a_link_s_markup,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a long form may hold markup the link reader missed": (
+        _a_long_form_may_hold_markup_the_link_reader_missed,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    # Round 1 of the review.
+    "a long form may hold a reference the link reader missed": (
+        _a_long_form_may_hold_a_reference_the_link_reader_missed,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a long form holding brackets after brackets is refused": (
+        _a_long_form_holding_brackets_after_brackets_is_refused,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "an image's text is read": (
+        _an_image_s_text_is_read,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a link in a heading defines": (
+        _a_link_in_a_heading_defines,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a missed reference's label is taken out": (
+        _a_missed_reference_s_label_is_taken_out,
+        test_a_link_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a link's text defines, in the property of edits": (
+        _a_link_s_text_defines,
+        test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Round 3 of #860's review: the shortcut piece `[{q[0]}]` over its label's definition
+    # on its own, every other link still found.
+    "a shortcut reference is never a link, in the property of edits": (
+        _a_shortcut_reference_is_never_a_link,
+        test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "Report as a question".
+    "no short form holds a digit": (
+        _no_short_form_holds_a_digit,
+        test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of,
+    ),
+    "every short form holds a digit": (
+        _every_short_form_holds_a_digit,
+        test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of,
+    ),
+    "only a digit that ends a short form counts": (
+        _a_digit_ends_a_short_form,
+        test_a_short_form_with_a_digit_not_used_again_is_asked_about_and_any_other_warned_of,
+    ),
+    # Basile, 2026-11-28, "Span defines nothing".
+    "a span's text defines": (
+        _a_span_s_text_defines,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a highlighted span is no span": (
+        _a_highlighted_span_is_no_span,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "an underlined span is no span": (
+        _an_underlined_span_is_no_span,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a span in small capitals is no span": (
+        _a_span_in_small_capitals_is_no_span,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a span with an identifier is no span": (
+        _a_span_with_an_identifier_is_no_span,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a span with a key alone is no span": (
+        _a_span_with_a_key_alone_is_no_span,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a span in round brackets defines nothing": (
+        _a_span_in_round_brackets_defines_nothing,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a definition in a span is none": (
+        _a_definition_in_a_span_is_none,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a span's attributes are left in a long form": (
+        _a_span_s_attributes_are_left,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "only the innermost of nested spans is read": (
+        _only_the_innermost_span_is_read,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a link in a span is not found": (
+        _a_link_in_a_span_is_not_found,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a span round a link is not found": (
+        _a_span_round_a_link_is_not_found,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "a span in a heading defines": (
+        _a_span_in_a_heading_defines,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    "any braces after a bracket make a span": (
+        _any_braces_make_a_span,
+        test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    # Basile, 2026-11-28, "Hide them".
+    "a link's definition is read": (
+        _a_link_s_definition_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a footnote's definition is hidden": (
+        _a_footnote_s_definition_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition's title is read": (
+        _a_definition_s_title_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition in a quotation is read": (
+        _a_definition_in_a_quotation_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition in a list item is read": (
+        _a_definition_in_a_list_item_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a line in a paragraph shaped like a definition is hidden": (
+        _a_line_in_a_paragraph_shaped_like_a_definition_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a title on the next line is read": (
+        _a_title_on_the_next_line_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a target on the next line is read": (
+        _a_target_on_the_next_line_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition pandoc prints as text is hidden": (
+        _a_definition_pandoc_prints_as_text_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    # Round 1 of the review.
+    "a label holding an at-sign is hidden": (
+        _a_label_holding_an_at_sign_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition straight under a citation's line is hidden": (
+        _a_definition_straight_under_a_citation_s_line_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition further down a citation's paragraph is hidden": (
+        _a_definition_further_down_a_citation_s_paragraph_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a quotation opens in a paragraph": (
+        _a_quotation_opens_in_a_paragraph,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a quotation's item in a list item's paragraph is hidden": (
+        _a_quotation_s_item_in_a_list_item_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment after a definition's title is space": (
+        _a_comment_after_a_title_is_space,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment over several lines leaves a block open": (
+        _a_comment_over_several_lines_leaves_a_block_open,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "an indented comment leaves a block open": (
+        _an_indented_comment_leaves_a_block_open,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment on one line ends the quotation it stands in": (
+        _a_comment_on_one_line_ends_the_quotation_it_stands_in,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "an item of another depth leaves a list open": (
+        _an_item_of_another_depth_leaves_a_list_open,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment in a paragraph opens a block": (
+        _a_comment_opens_a_block,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a title holds no quotation marks of its own": (
+        _a_title_holds_no_quotation_marks_of_its_own,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "any braces are attributes": (
+        _any_braces_are_attributes,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition is read after a numbered item's marker in brackets": (
+        _a_definition_is_read_after_a_numbered_item_s_marker_in_brackets,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
     "only known as and referred to as name a short form": (
         _only_known_as_names_a_short_form,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
@@ -29857,6 +32668,202 @@ BROKEN = {
     "no title page is found": (
         _no_title_page_is_found,
         test_the_title_page_is_not_read_for_abbreviations,
+    ),
+    "a heading typed in bold is read as text": (
+        _a_bold_heading_is_read_as_text,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a citation's author is read as text": (
+        _a_citation_s_author_is_read_as_text,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a statistical abbreviation owes a later definition": (
+        _a_statistical_abbreviation_owes_a_later_definition,
+        test_a_statistical_abbreviation_stands_undefined_unless_the_journal_asks,
+    ),
+    "a statistical abbreviation owes no later definition anywhere": (
+        _a_statistical_abbreviation_owes_no_later_definition_anywhere,
+        test_a_statistical_abbreviation_stands_undefined_unless_the_journal_asks,
+    ),
+    "a pointer after a bracket's semicolon defines nothing": (
+        _a_pointer_after_a_semicolon_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a pointer after a bracket's semicolon defines nothing, restated": (
+        _a_pointer_after_a_semicolon_defines_nothing,
+        test_a_pointer_s_bracket_defines_less_the_last_words_it_does_not_need,
+    ),
+    "a pointer's long form runs to its last word holding a letter": (
+        _a_pointer_s_long_form_runs_to_its_last_word_holding_a_letter,
+        test_a_pointer_s_bracket_defines_less_the_last_words_it_does_not_need,
+    ),
+    "a pointer's long form runs to its bracket": (
+        _a_pointer_s_long_form_runs_to_its_bracket,
+        test_a_pointer_s_bracket_defines_less_the_last_words_it_does_not_need,
+    ),
+    "a bracket of pairs reads its last item alone": (
+        _a_bracket_of_pairs_reads_its_last_item_alone,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a colon pair's long form ends at its first comma": (
+        _a_colon_pair_s_long_form_ends_at_its_first_comma,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a colon pair runs into the next pair": (
+        _a_colon_pair_runs_into_the_next_pair,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a bold paragraph of any length is a heading": (
+        _a_bold_paragraph_of_any_length_is_a_heading,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a citation's own part may go on past its year": (
+        _a_citation_s_own_part_may_go_on_past_its_year,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "any bracket of years is a list of citations": (
+        _any_bracket_of_years_is_a_list_of_citations,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a highlighted citation ends a list of citations": (
+        _a_highlighted_citation_ends_a_list_of_citations,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a year after et al.'s comma is a part of its own": (
+        _a_year_after_et_al_s_comma_is_a_part_of_its_own,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a year's further letter is a part of its own": (
+        _a_year_s_further_letter_is_a_part_of_its_own,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "markup after a citation's year ends nothing": (
+        _markup_after_a_citation_s_year_ends_nothing,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a year after a word makes it a citation's author": (
+        _a_year_after_a_word_makes_it_a_citation_s_author,
+        test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a bracket of two pairs is read": (
+        _a_bracket_of_two_pairs_is_read,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a number before a pointer is its word": (
+        _a_number_before_a_pointer_is_its_word,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a one-word glossary line is no entry": (
+        _a_long_form_of_one_word_defines_nothing,
+        test_a_word_list_s_spaced_line_defines_where_its_words_spell_it,
+    ),
+    "a long form of one word defines nothing": (
+        _a_long_form_of_one_word_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a glossary line with a space for its tab is no entry": (
+        _a_glossary_line_with_a_space_for_its_tab_is_no_entry,
+        test_a_word_list_s_spaced_line_defines_where_its_words_spell_it,
+    ),
+    "a quote's line of marks is no blank line": (
+        _a_quote_s_line_of_marks_is_no_blank_line,
+        test_a_reference_list_under_a_bold_line_is_passed_over_to_where_it_ends,
+    ),
+    "literature alone titles no list": (
+        _literature_alone_titles_no_list,
+        test_a_reference_list_under_a_bold_line_is_passed_over_to_where_it_ends,
+    ),
+    "a bold title names no abstract": (
+        _a_bold_title_names_no_abstract,
+        test_an_abstract_titled_in_bold_is_the_abstract,
+    ),
+    "an abstract runs to the next heading": (
+        _an_abstract_runs_to_the_next_heading,
+        test_an_apa_abstract_ends_at_the_title_repeated_in_bold,
+    ),
+    "the title again is any bold paragraph": (
+        _the_title_again_is_any_bold_paragraph,
+        test_an_apa_abstract_ends_at_the_title_repeated_in_bold,
+    ),
+    "highlights are text": (
+        _highlights_are_text,
+        test_a_paper_s_highlights_owe_no_definition,
+    ),
+    "an item's third paragraph is code": (
+        _an_item_s_third_paragraph_is_code,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "any capital with a stop opens an item": (
+        _any_capital_with_a_stop_opens_an_item,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "any word of roman letters opens an item": (
+        _any_word_of_roman_letters_opens_an_item,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "any indent reaches an item's text": (
+        _any_indent_reaches_an_item_s_text,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "only a bullet or a number opens an item": (
+        _only_a_bullet_or_a_number_opens_an_item,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "a footnote's second paragraph is code": (
+        _a_footnote_s_paragraph_is_code,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "a table's indented row is code": (
+        _a_table_s_indented_row_is_code,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "a bold title names the Abstract by its first word": (
+        _a_bold_title_names_the_abstract_by_its_first_word,
+        test_an_abstract_titled_in_bold_is_the_abstract,
+    ),
+    "the title again ends the Abstract at its first paragraph": (
+        _the_title_again_ends_the_abstract_at_its_first_paragraph,
+        test_an_apa_abstract_ends_at_the_title_repeated_in_bold,
+    ),
+    "a heading's title is read with its attributes": (
+        _a_heading_s_title_is_read_with_its_attributes,
+        test_an_apa_abstract_ends_at_the_title_repeated_in_bold,
+    ),
+    "a front matter's title is not read as YAML reads it": (
+        _a_front_matter_s_title_is_not_read_as_yaml_reads_it,
+        test_an_apa_abstract_ends_at_the_title_repeated_in_bold,
+    ),
+    "a title is read from paragraphs alone": (
+        _a_title_is_read_from_paragraphs_alone,
+        test_an_apa_abstract_ends_at_the_title_repeated_in_bold,
+    ),
+    "literature over prose titles a list, in every reader": (
+        _literature_over_prose_titles_a_list,
+        test_literature_opens_a_reference_list_only_over_an_entry_in_every_reader,
+    ),
+    "an ATX heading's entry is read past": (
+        _an_atx_heading_s_entry_is_read_past,
+        test_literature_opens_a_reference_list_only_over_an_entry_in_every_reader,
+    ),
+    "a quote's line of marks is text to literature": (
+        _a_quote_s_line_of_marks_is_text_to_literature,
+        test_literature_opens_a_reference_list_only_over_an_entry_in_every_reader,
+    ),
+    "literature over prose titles a list": (
+        _literature_over_prose_titles_a_list,
+        test_a_reference_list_under_a_bold_line_is_passed_over_to_where_it_ends,
+    ),
+    "a carriage return is no blank line": (
+        _a_carriage_return_is_no_blank_line,
+        test_a_reference_list_under_a_bold_line_is_passed_over_to_where_it_ends,
+    ),
+    "an indented code block is prose": (
+        _indented_code_is_prose,
+        test_an_indented_code_block_is_no_prose,
+    ),
+    "an indented paragraph of a list item is code": (
+        _an_indented_item_paragraph_is_code,
+        test_an_indented_code_block_is_no_prose,
     ),
     "the title page is read as text": (
         _the_title_page_is_read_as_text,
@@ -31458,8 +34465,11 @@ BROKEN = {
         _an_article_before_a_short_form_is_left_wrong,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
     ),
-    "a link's brackets are written out as a definition's": (
-        _a_link_s_brackets_are_a_definition_s,
+    # A span defines nothing since Basile's decision of 2026-11-28, so no edit meets one: a
+    # bracket pandoc prints, braces after it that are no attributes or a label after it that
+    # nothing defines, keeps the guard a span's brackets once gave a reason for.
+    "a bracket running on into braces or a label is written out as a definition's": (
+        _a_bracket_running_on_is_a_definition_s,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
     ),
     "the list of abbreviations is written out like the text": (
@@ -34051,6 +37061,154 @@ BROKEN = {
     "an ordinal counts across the paper": (
         _an_ordinal_counts_across_the_paper,
         test_the_ordinal_of_a_key_counts_in_its_sentence_only,
+    ),
+    "any word with digits names a colour": (
+        _any_word_with_digits_is_a_colour,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "R's colour names are Python's": (
+        _r_s_colours_are_python_s,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "a number after a bracket is an index": (
+        _a_number_after_a_bracket_is_an_index,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "any zero compared is an exit status": (
+        _any_zero_compared_is_a_status,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "a status assigned in a call is the script's": (
+        _a_status_in_a_call_is_the_script_s,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "a status is assigned at the top level only": (
+        _a_status_is_assigned_at_the_top_level_only,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "the word before a colon is the name assigned": (
+        _the_word_before_a_colon_is_assigned,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "any $status is an exit status": (
+        _any_dollar_status_is_a_status,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "a keyword before a bracket opens a subscript": (
+        _keywords_open_subscripts,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "type is a keyword": (
+        _type_is_a_keyword,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "a field named by a keyword is a keyword": (
+        _a_field_named_by_a_keyword_is_a_keyword,
+        test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
+    ),
+    "an SVG's stylesheet is drawn text": (
+        _a_stylesheet_is_drawn,
+        test_g3_reads_the_text_an_svg_draws_and_nothing_else,
+    ),
+    "an SVG's stylesheet ends what is read of it": (
+        _a_stylesheet_ends_the_figure,
+        test_g3_reads_the_text_an_svg_draws_and_nothing_else,
+    ),
+    "an SVG's attributes are read as its text": (
+        _attributes_are_read,
+        test_g3_reads_the_text_an_svg_draws_and_nothing_else,
+    ),
+    "a comment under a heading is printed": (
+        _a_comment_is_printed,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a heading's subsections are not read": (
+        _a_heading_s_subsections_are_not_read,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "the reference list's heading can be empty": (
+        _the_reference_list_s_heading_can_be_empty,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a label opens no statement": (
+        _a_label_opens_no_statement,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "the Methods are not read for an ethics statement": (
+        _the_methods_are_not_read_for_ethics,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a denial of approval is no ethics statement": (
+        _a_denial_is_no_ethics_statement,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a Declarations section's words are not read": (
+        _a_declarations_section_s_words_are_not_read,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "only the reference list's own heading holds the bibliography": (
+        _only_the_reference_list_s_own_heading_holds_the_bibliography,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a heading over empty subsections is a gap of its own": (
+        _a_heading_over_empty_subsections_is_a_gap_of_its_own,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a placeholder is a statement": (
+        _a_placeholder_is_a_statement,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a link's reference definition prints": (
+        _a_link_s_reference_definition_prints,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a label's words are a sentence": (
+        _a_label_s_words_are_a_sentence,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a CRediT role states funding": (
+        _a_credit_role_states_funding,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "only G4's own data headings are read": (
+        _only_g4_s_data_headings_are_read,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a label runs on past a Data availability or an AI-use label": (
+        _a_label_runs_on_past_a_data_or_ai_use_label,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "any heading ending in references holds the bibliography": (
+        _any_heading_ending_in_references_holds_the_bibliography,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a label as G4 reads it, alone and ending in a stop, is no label": (
+        _a_label_alone_with_a_stop_is_no_label,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a label with nothing after it outranks an empty heading": (
+        _a_label_with_nothing_after_it_outranks_an_empty_heading,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a label after two blank lines is none": (
+        _a_label_after_two_blank_lines_is_none,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a label's own paragraph is cut": (
+        _a_label_s_own_paragraph_is_cut,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a placeholder G6 fails is nothing printed": (
+        _a_placeholder_g6_fails_is_nothing_printed,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "Availability of code is a data statement": (
+        _availability_of_code_is_a_data_statement,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a tag in a saved page is a space": (
+        _a_tag_in_a_saved_page_is_a_space,
+        test_a_saved_page_keeps_the_words_of_each_paragraph_and_nothing_unshown,
     ),
 }
 

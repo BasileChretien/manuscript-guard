@@ -457,3 +457,150 @@ def test_mdpi_s_abbreviations_before_the_references(tmp_path: Path) -> None:
     assert checked(tmp_path, {"main.md": text}) == [(
         "abbreviation-used-before-defined", "QXL is used here and not spelt out; only the list "
         "of abbreviations defines it, at manuscript/main.md:13")]
+
+
+# ------------------------------------------------ a Word paper's bold headings (2026-11-27)
+
+
+def test_a_short_paragraph_wholly_in_bold_owes_no_definition_and_is_a_use(tmp_path: Path) -> None:
+    """Decision D5 (docx-educ-B1): a heading typed in Word as a paragraph in bold, "**QPS**"
+    over the sentence that defines it, owes no definition, as a heading made with a style
+    does, and is still a use, so a form used again only there is not unused. A paragraph in
+    bold longer than 150 characters, and a word in bold inside a sentence, are text."""
+    long = ("**The QPS results of each of the classes of the second year of the study were read "
+            "again by a second reader who did not know which class each of them came from**")
+    assert len(long) > 150
+    text = ("# Methods\n\n**QPS**\n\nThe quiet play scale (QPS) was read. The QPS rose.\n\n"
+            "The quiet zone time (QZT) was set.\n\n**QZT**\n\n# Results\n\nIt held.\n")
+    assert checked(tmp_path, {"main.md": text}) == []
+    # A limit written down in DESIGN.md's Known gaps: a short sentence in bold is a heading.
+    text = ("# Methods\n\n**The QPS rose.**\n\nThe quiet play scale (QPS) was read. The QPS "
+            "rose.\n")  # fmt: skip
+    assert checked(tmp_path, {"main.md": text}) == []
+    for early in (long, "The **QPS** rose in the first class."):
+        text = (f"# Methods\n\n{early}\n\nThe quiet play scale (QPS) was read. The QPS "
+                "rose.\n")
+        assert [code for code, _message in checked(tmp_path, {"main.md": text})] == [
+            "abbreviation-used-before-defined"], early
+
+
+# ------------------------------------------- a citation's author typed as text (2026-11-27)
+
+
+def test_a_citation_s_author_owes_no_definition_and_is_a_use(tmp_path: Path) -> None:
+    """docx-pharm-epi-A1: "(Kaye et al. 2009, NIH 2016a, NIH 2016b)", author-year citations a
+    comma divides, and "(QXW, 2016)" name their authors, which owe no definition there: NIH
+    defined later says nothing of them. A form defined and then cited only as an author,
+    "(APA, 2020)", is used. "the NIH 2016 guidelines" in a sentence still owes one."""
+    text = ("# Introduction\n\nRules were set (Kaye et al. 2009, NIH 2016a, NIH 2016b), and "
+            "kept (QXW, 2016).\n\n# Methods\n\nThe National Institutes of Health (NIH) paid. "
+            "The NIH rose. The American Psychological Association (APA) set the style (APA, "
+            "2020).\n")
+    assert checked(tmp_path, {"main.md": text}) == []
+    text = ("# Introduction\n\nThe NIH 2016 guidelines were kept.\n\n# Methods\n\nThe National "
+            "Institutes of Health (NIH) paid. The NIH rose.\n")
+    assert [code for code, _message in checked(tmp_path, {"main.md": text})] == [
+        "abbreviation-used-before-defined"]
+    # Round 1 of #838: a bracket of years that is no list of citations owes a definition.
+    for bracket in ("(NIH 1850, 2010)", "(NIH-10 2019, DSM-5 2013)",
+                    "(Kaye 2009, NIH 2016 and 2017)"):
+        text = (f"# Introduction\n\nRanges held {bracket}.\n\n# Methods\n\nThe National "
+                "Institutes of Health (NIH) paid. The NIH rose.\n")
+        assert "abbreviation-used-before-defined" in [
+            code for code, _message in checked(tmp_path, {"main.md": text})], bracket
+    text = ("# Introduction\n\nRules were set (AERA, 2014; APA, 2020).\n\n# Methods\n\nThe "
+            "American Educational Research Association (AERA) set them. The AERA held.\n")
+    assert checked(tmp_path, {"main.md": text}) == []
+    # docx-pharm-epi-A1 as typed: an author ending in a full stop, and a citation Word
+    # highlighted, which pandoc writes as a span, are parts of the list all the same.
+    text = ("# Introduction\n\nRules were set (Kaye et al. 2009, Research Councils UK. 2011, "
+            "NIH 2016a, NIH 2016b, [Holdren 2012]{.mark}).\n\n# Methods\n\nThe National "
+            "Institutes of Health (NIH) paid. The NIH rose.\n")
+    assert checked(tmp_path, {"main.md": text}) == []
+    # Round 2 of #838: "et al." with the year after its comma, a year's further letter, and
+    # the author's own part highlighted or in italics, are a list of citations all the same.
+    for bracket in ("(Kaye et al., 2009, NIH 2016a)", "(Kaye 2009a,b, NIH 2016)",
+                    "(Kaye 2009, [NIH 2016a]{.mark})", "(Kaye 2009, *NIH 2016a*)"):
+        text = (f"# Introduction\n\nRules were set {bracket}.\n\n# Methods\n\nThe National "
+                "Institutes of Health (NIH) paid. The NIH rose.\n")
+        assert checked(tmp_path, {"main.md": text}) == [], bracket
+
+
+# ---------------------------------------- where a Word paper's Abstract ends (2026-11-27)
+
+APA_TITLE = "Exam success and the podcasts of a large course"
+
+
+@pytest.mark.parametrize(
+    "again", [f"**{APA_TITLE}**", f"**{APA_TITLE.upper()}.**", f"__{APA_TITLE}:__"],
+)
+def test_an_apa_abstract_ends_at_the_title_repeated_in_bold(tmp_path: Path, again: str) -> None:
+    """Decision D6 (docx-educ-B1, docx-educ-C3): an APA manuscript repeats its title in bold
+    to open its Introduction, with no heading, so the Abstract ends there and the main text
+    opens: the Introduction's definition covers the Methods' use. A use in the Abstract still
+    owes the Abstract's own definition."""
+    text = (f"{APA_TITLE}\n\n# Abstract\n\nWe read 40 records of the CAP.\n\n{again}\n\nThe "
+            "content acquisition podcasts (CAP) were played.\n\n# Methods\n\nThe CAP ran.\n")
+    assert checked(tmp_path, {"main.md": text}) == [(
+        "abbreviation-undefined",
+        "CAP is used once in the abstract as G14 reads it, and not defined there")]
+
+
+def test_the_title_in_bold_opening_the_abstract_ends_nothing(tmp_path: Path) -> None:
+    """Round 1 of #841: the title in bold as the Abstract's first paragraph opens it, and the
+    Abstract runs on to the title again after its text."""
+    text = (f"{APA_TITLE}\n\n# Abstract\n\n**{APA_TITLE}**\n\nWe read 40 records of the "
+            f"CAP.\n\n**{APA_TITLE}**\n\nThe content acquisition podcasts (CAP) were played."
+            "\n\n# Methods\n\nThe CAP ran.\n")
+    assert checked(tmp_path, {"main.md": text}) == [(
+        "abbreviation-undefined",
+        "CAP is used once in the abstract as G14 reads it, and not defined there")]
+
+
+@pytest.mark.parametrize("given", [
+    f"# {APA_TITLE}", f'---\ntitle: "{APA_TITLE}"\n---',
+    # Round 2 of #841: a heading's attributes, which pandoc does not print, and a title in
+    # a YAML block, its text on the lines under its key.
+    f"# {APA_TITLE} {{.unnumbered}}", f"---\ntitle: >-\n  {APA_TITLE}\n---",
+])  # fmt: skip
+def test_a_title_given_as_a_heading_or_in_front_matter_is_the_title_again(
+    tmp_path: Path, given: str
+) -> None:
+    """Round 1 of #841: a title typed as a heading, or held in front matter, is matched by
+    the bold paragraph that repeats it as well as a title in a paragraph; read as pandoc
+    reads each, without a heading's attributes and as YAML reads the header (round 2)."""
+    text = (f"{given}\n\n# Abstract\n\nWe read 40 records of the CAP.\n\n**{APA_TITLE}**\n\n"
+            "The content acquisition podcasts (CAP) were played.\n\n# Methods\n\nThe CAP "
+            "ran.\n")
+    assert checked(tmp_path, {"main.md": text}) == [(
+        "abbreviation-undefined",
+        "CAP is used once in the abstract as G14 reads it, and not defined there")]
+
+
+def test_a_bold_paragraph_that_only_shares_the_title_s_words_ends_no_abstract(
+    tmp_path: Path,
+) -> None:
+    """A sub-heading in bold, or one that holds the title's words with more, is the
+    Abstract's: the Introduction's definition is the Abstract's then, as before."""
+    for bold in ("**Exam success**", f"**{APA_TITLE} in two years**"):
+        text = (f"{APA_TITLE}\n\n# Abstract\n\nWe read 40 records.\n\n{bold}\n\nThe content "
+                "acquisition podcasts (CAP) were played.\n\n# Methods\n\nThe CAP ran.\n")
+        assert [code for code, _message in checked(tmp_path, {"main.md": text})] == [
+            "abbreviation-undefined", "abbreviation-unused"], bold
+
+
+@pytest.mark.parametrize(
+    "heading", ["# Highlights", "## Research highlights", "# KEY POINTS", "# Key messages"],
+)
+def test_a_paper_s_highlights_owe_no_definition(tmp_path: Path, heading: str) -> None:
+    """Decision D4 (docx-ecol-B1): the Highlights, which a journal prints beside the Abstract
+    and not in the text, owe no definition, and a use there is still one; "Highlights of the
+    trial" is a section of the paper's own."""
+    text = (f"# Abstract\n\nThe agri-environment scheme (AES) paid, and the AES held.\n\n"
+            f"{heading}\n\nThe AES "
+            "paid farmers.\n\n# Introduction\n\nThe agri-environment scheme (AES) paid. The AES "
+            "held.\n")
+    assert checked(tmp_path, {"main.md": text}) == []
+    text = text.replace(heading, "# Highlights of the trial")
+    assert [code for code, _message in checked(tmp_path, {"main.md": text})] == [
+        "abbreviation-used-before-defined"]

@@ -219,6 +219,40 @@ standards:
       - Target condition
       - Analysis
 
+  murad-2018:
+    name: Tool for evaluating the methodological quality of case reports and case series
+    citation: Murad MH et al. BMJ Evid Based Med 2018;23:60-63
+    doi: 10.1136/bmjebm-2017-110853
+    url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC6234235/fullTextXML
+    read_on: 2026-11-27
+    applies_to: [case-report, case-series]
+    domains:
+      - Selection
+      - Ascertainment
+      - Causality
+      - Reporting
+
+  # The checklist PDF says it is licensed CC BY-NC-SA 4.0 and asks to be cited as CASP UK
+  # with the year and its address; it has no DOI. Its domains are the topics of its ten
+  # questions, in its own words.
+  casp-qualitative:
+    name: CASP Checklist for Qualitative Research
+    citation: Critical Appraisal Skills Programme (2024). CASP Checklist for Qualitative Research
+    url: https://casp-uk.net/casp-tools-checklists/qualitative-studies-checklist/
+    read_on: 2026-11-28
+    applies_to: [qualitative]
+    domains:
+      - Statement of the aims
+      - Qualitative methodology
+      - Research design
+      - Recruitment strategy
+      - Data collection
+      - Relationship between researcher and participants
+      - Ethical issues
+      - Data analysis
+      - Statement of findings
+      - Value of the research
+
   robis:
     name: ROBIS (risk of bias in systematic reviews)
     citation: Whiting P et al. J Clin Epidemiol 2016;69:225-234

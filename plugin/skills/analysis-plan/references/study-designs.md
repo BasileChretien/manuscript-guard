@@ -96,6 +96,92 @@ angiography", names the section exactly: `## 10a. Index test {#exposure}`.
 - **Sample size.** How many, with how many having the condition, and how it was worked
   out. (STARD 2015, 18)
 
+## case-report
+
+The paper follows CARE (2013). A case report describes one patient's care after it was
+given, so its plan is not asked for an analysis or for deviations (`not_asked` in
+`study_types.yaml`): what it settles before the writing is what the report will say of
+the patient, and what it must not. The patient is the population, read under a heading
+that is "Patient information", "The patient" or "Patient" whole; the treatment is the
+exposure ("Therapeutic intervention"), and the follow-up and its outcomes the outcome.
+Under any other heading, "Case presentation" or "Patient history", name the population
+exactly: `## Case presentation {#population}`.
+
+- **De-identification.** Which details of the patient the report gives, and which it
+  leaves out or blurs so that no one can recognise them. (CARE, 5)
+- **Timeline.** The important dates and events of the case, in order, as a table or a
+  figure. (CARE, 7)
+- **Diagnostic assessment.** How the diagnosis was reached: the tests, the difficulties,
+  the other diagnoses considered and, where it applies, the prognosis. (CARE, 8)
+- **Patient perspective.** Whether the patient gives their own account of what they went
+  through and of their care. (CARE, 12)
+- **Informed consent.** That the patient, or whoever may decide for them, agreed to the
+  publication, and how that is recorded. (CARE, 13)
+
+## case-series
+
+A descriptive case series, several patients who share a condition, an exposure or a
+treatment described together with no comparison group of their own. It is not the
+self-controlled case series, which is `self-controlled`. No general guideline is written
+for case series: the paper follows PROCESS (2023), written for surgical case series, or
+Kempen (2011), for uncontrolled case series in any field, and G5 accepts either. The plan
+is asked for all seven sections, the analysis being the counts and summaries the series
+will give. The sections cite PROCESS 2023. The comparison is found under a closed list of
+headings: "Comparison" whole, a comparator, historical or external controls, a benchmark,
+or "Comparison with" an object that ends the heading, such as the literature, controls,
+previous, similar or published series, studies or reports, prior work or research, a
+historical group or the standard of care. A comparison the analysis makes ("Multiple
+comparisons", "Comparisons"), one within the series ("Comparison with baseline values")
+and a data source ("Historical data sources") are not it. Name a section these words
+miss exactly:
+`## Comparison with the general population {#comparison}`.
+
+- **Case selection.** How the cases are found and chosen: from which records or referrals,
+  over which period, and whether the series holds every case seen or only some. (PROCESS
+  2023, 6c to 6f)
+- **Follow-up.** How long and how often each patient is followed, by what means, and how
+  those lost to follow-up are counted and explained. (PROCESS 2023, 6l and 7c)
+- **Comparison.** What the results are set against, published studies, the current
+  standard of care or a historical group, and why it is comparable. (PROCESS 2023, 8b)
+- **Consent and ethics.** Whether an ethics committee approves the study or waives its
+  approval, and how the patients' consent is obtained, or why it is not. (PROCESS 2023, 6b
+  and 11)
+
+## qualitative
+
+A qualitative study, which explores people's experiences, views or practices through what
+they say or do, in interviews, focus groups, observation or documents, and analyses words
+rather than numbers. The paper follows SRQR (2014), written for any qualitative study, or
+COREQ (2007), for interviews and focus groups, and G5 accepts either. Neither states an
+open licence, so the sections cite their items. The plan is not asked for the exposure,
+the outcome or the analysis: a qualitative study compares nothing, measures no main
+outcome and fits no model, and its analysis is asked for as the analytic approach. It is
+still asked for the deviations, since a topic guide and a sample change as the study goes.
+The headings that find each section are those real qualitative protocols use; a heading
+they miss, "Procedure" for the data collection or "Validity" for the trustworthiness, names
+its section exactly: `## Procedure {#data-collection}`.
+
+- **Sampling and saturation.** Whom the study asks to take part and why, how they are
+  approached, how many are expected, and how the team will decide that no more are needed.
+  (SRQR, 8; COREQ, 10 to 13 and 22)
+- **Data collection.** How the data are collected, by interviews, focus groups,
+  observation or documents: by whom, where and for how long, with which topic guide, how
+  it is recorded, and how the guide may change as the study goes. (SRQR, 10 and 11; COREQ,
+  14, 15 and 17 to 21)
+- **Analytic approach.** How the recordings are transcribed and the data analysed: the
+  approach, such as thematic, framework or content analysis, how the data are coded and
+  themes developed, by how many people, and with what software. (SRQR, 13 and 14; COREQ, 24
+  to 27)
+- **Reflexivity.** Who the researchers are, their training, roles and relationship with
+  the participants, and how their own views and position may shape the data and the
+  analysis. (SRQR, 6; COREQ, 1 to 8)
+- **Trustworthiness.** What is done to make the findings credible, such as a second
+  coder, an audit trail, triangulation of sources or checking the findings with the
+  participants. (SRQR, 15; COREQ, 23 and 28)
+- **Consent and ethics.** Whether an ethics committee approves the study or waives its
+  approval, how each participant's consent is obtained, and how what they say is kept
+  confidential. (SRQR, 9)
+
 ## self-controlled
 
 No reporting guideline is written for self-controlled designs; the paper follows STROBE.

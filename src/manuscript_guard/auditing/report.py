@@ -76,6 +76,7 @@ LANGUAGE = "Language (G14)"
 REFERENCES = "References (G7)"
 JOURNAL = "Journal (G4)"
 DOCUMENT = "Document"
+DISPLAYS = "Tables and figures (G2)"
 CAUSAL = "Causal words"
 CITED = "Cited sentences"
 SELF_CITATION = "Self-citation"
@@ -294,11 +295,12 @@ def items(report) -> list[Item]:
                                                      if looked.came == "kept" else ""),
                                 INFO, False, where, entry.line), entry.label))  # fmt: skip
         found += [
-            about(Item(REFERENCES, "G7", p.code, p.message, WARN, False, p.path, p.line),
-                  p.subject)
+            about(Item(REFERENCES, "G7", p.code, p.message, p.severity, False, p.path, p.line,
+                       hint=p.hint), p.subject)
             for p in looked.problems
         ]  # fmt: skip
     found += _title_items(report)
+    found += display_items(report)
     if getattr(report, "registration", None) is not None:
         from manuscript_guard.auditing.registration import findings as registration
 
@@ -324,6 +326,51 @@ def _arithmetic_questions(report) -> list[Item]:
     return [of_number(question(ARITHMETIC, d.code, d.message, d.source, d.line, d.context,
                                d.refereed), d)
             for d in getattr(report, "arithmetic_asked", [])]  # fmt: skip
+
+
+def display_items(report) -> list[Item]:
+    """What G2 says of each paper's tables and figures (`auditing.displays`), and of the
+    pointers to the supplement, held to the legends of every paper given: each at its place."""
+    from manuscript_guard.auditing.displays import supplement_findings
+
+    runs = [run for run in report.gates if getattr(run, "displays", None) is not None]
+    found = [_from_finding(DISPLAYS, finding, run.places) for run in runs
+             for finding in (*run.displays.findings, *run.displays.notes)]  # fmt: skip
+    places = {Path(run.paper).resolve(): run.places for run in runs}
+    more, notes = supplement_findings([run.displays for run in runs])
+    return found + [_from_finding(DISPLAYS, finding,
+                                  places.get(Path(finding.path).resolve()) if finding.path
+                                  else None) for finding in (*more, *notes)]  # fmt: skip
+
+
+def displays_counted(report) -> int:
+    """How many kinds of the papers' main texts G2 counted from their legends."""
+    return sum(run.displays.counted for run in report.gates
+               if getattr(run, "displays", None) is not None)  # fmt: skip
+
+
+def _displays(report, show) -> list[str]:
+    """The section on the tables and figures: each finding at its place, then the notes."""
+    said = display_items(report)
+    lines: list[str] = []
+    for item in (one for one in said if one.severity != INFO):
+        where = (show.within(item.path, item.placer).located(item.path, item.line)
+                 if item.path is not None else "-")  # fmt: skip
+        lines += [f"  [{item.severity.upper():4}] {item.gate} {where}",
+                  f"         {item.message}"]  # fmt: skip
+        if item.context:
+            lines.append(f"         > {item.context}")
+        if item.hint:
+            lines.append(f"         hint: {item.hint}")
+    if not lines and displays_counted(report):
+        # A pointer past the legends is said only where none was left unchecked (the fix-only
+        # round on f0bd603 of #837).
+        unchecked = any(item.severity == INFO for item in said)
+        lines.append("  Each table and figure counted from its legends is cited, in the order of "
+                     "its number" + ("." if unchecked else
+                                     ", and nothing points at one the legends do not number."))
+    return lines + [f"  {show(item.path)}: {item.message}" if item.path is not None
+                    else f"  {item.message}" for item in said if item.severity == INFO]
 
 
 def _title_items(report) -> list[Item]:
@@ -616,10 +663,11 @@ def words_of(run) -> list[Finding]:
 
 def asked_of_words(report) -> list[str]:
     """What G14 asks the author of each paper, the short forms used and never defined
-    (`auditing.undefined`), said with the report's other questions (`_notes`): at the place
-    of the first form, which its message quotes, as the findings on the words say a place
-    (`_placing`) after the paper's name, "paper.md, line 3: 2 short forms ...", or by its
-    path in the paper's folder in another file of it, "sections/methods.tex:3: ..."."""
+    (`auditing.undefined`) and each short form it asks of by itself, said with the report's
+    other questions (`_notes`): at the place of the first form, which its message quotes, as
+    the findings on the words say a place (`_placing`) after the paper's name, "paper.md, line
+    3: 2 short forms ...", or by its path in the paper's folder in another file of it,
+    "sections/methods.tex:3: ..."."""
     asked = []
     for run in report.gates:
         show = _Show(None, report.placers).within(run.paper, run.places)
@@ -801,16 +849,23 @@ class _Show:
     slashes on every system as `--json` names it (`findings.placed_at`); a line as "line
     12", a line of a PDF's text as its page and its line (`auditing.pdf`), and a line of a
     .docx's as its section and its paragraph (`auditing.paragraphs`): `placers`, by the
-    paper's path (`AuditReport.placers`)."""
+    paper's path (`AuditReport.placers`). `resolve`, a file given by a path relative to the
+    folder it is run in is named from `root` too, as `compare` names one: two versions of
+    one name in folders of their own (round 1 of #854); the audit names such a file by its
+    name alone."""
 
-    def __init__(self, root: Path | None, placers: dict | None = None) -> None:
+    def __init__(self, root: Path | None, placers: dict | None = None, *,
+                 resolve: bool = False) -> None:  # fmt: skip
         self.root = root
         self.placers = placers or {}
+        self.resolve = resolve
 
     def __call__(self, path: Path) -> str:
         if self.root is None:
             return path.name
         try:
+            if self.resolve:
+                return posix_path(path.resolve().relative_to(self.root.resolve()))
             return posix_path(path.relative_to(self.root))
         except ValueError:
             return path.name
@@ -821,7 +876,8 @@ class _Show:
     def within(self, paper: Path, places) -> _Show:
         """The same, with the lines of `paper` placed by `places`, a converted .docx's text
         that G6, G14 and G4 read, where it is not None."""
-        return self if places is None else _Show(self.root, {**self.placers, paper: places})
+        return self if places is None else _Show(self.root, {**self.placers, paper: places},
+                                                 resolve=self.resolve)
 
     def at(self, path: Path | None, line: int | None) -> str:
         """"line 12", "page 3, line 12" in a PDF, "Methods, paragraph 3" in a .docx."""
@@ -836,8 +892,8 @@ class _Show:
         return f"{self(path)}, {placer.said(line)}" if line else self(path)
 
 
-def _shown(root: Path | None, placers: dict | None = None) -> _Show:
-    return _Show(root, placers)
+def _shown(root: Path | None, placers: dict | None = None, *, resolve: bool = False) -> _Show:
+    return _Show(root, placers, resolve=resolve)
 
 
 def placed(item_dict: dict, path: Path | None, line: int | None, placers: dict) -> dict:
@@ -1014,6 +1070,9 @@ def _sections(
     words = _gates(report, root, show) if details else _grouped_gates(report, show)
     if report.gates and words:
         out.append((WORDS, words))
+    shown = _displays(report, show) if report.gates else []
+    if shown and (details or display_items(report)):
+        out.append((f"{DISPLAYS} (not counted by --strict)", shown))
     if report.references and (details or _anything_in_references(report)):
         out.append((f"{REFERENCES} (not counted by --strict)", _references(report, show)))
     if getattr(report, "registration", None) is not None:
@@ -1388,10 +1447,11 @@ def _gates(report, root: Path | None, show: _Show) -> list[str]:
         if run.note:
             lines.append(f"  {run.note}")
             continue
-        # G14's question on the short forms never defined, which is said with the other
-        # questions and whose forms are listed below (decision 30).
-        asked = (f", and its question for the author (under \"{QUESTIONS.split(' (')[0]}\")"
-                 if any(finding.question for finding in run.language) else "")
+        # G14's questions, which are said with the other questions; the forms of the one on
+        # those never defined are listed below (decision 30).
+        many = sum(1 for finding in run.language if finding.question)
+        asked = (f", and its question{'s' if many > 1 else ''} for the author "
+                 f"(under \"{QUESTIONS.split(' (')[0]}\")" if many else "")
         lines.append(f"  {show(run.paper)}: {len(run.writing)} from G6, "
                      f"{counted(run.language)} from G14{asked}"
                      + ("; lines are those of the text pandoc converts it to, as `init "
@@ -1633,8 +1693,12 @@ def _looked(looked: list, paper: Path, show) -> list[str]:
     lines = [f"    looked up {len(looked)} entr{'y' if len(looked) == 1 else 'ies'}"
              + (f", {kept} from the records kept" if kept else "")]  # fmt: skip
     said = [problem for one in looked for problem in one.problems]
-    lines += [f"    {_at(p.path, p.line, paper, show)}{p.message}" for p in said]
-    if not said:
+    for p in said:
+        lines.append(f"    {_at(p.path, p.line, paper, show)}{p.message}")
+        if p.hint:
+            lines.append(f"      {p.hint}")
+    # A note of a title is no word on a work's standing (round 1 of #846).
+    if not [p for p in said if p.severity != INFO]:
         known = sum(1 for one in looked if one.known)
         lines.append(f"    no registry said a work was retracted, withdrawn or under concern: "
                      f"{len(looked)} asked, {known} known to a registry that answered")  # fmt: skip

@@ -1,5 +1,8 @@
 // The page: start the checker, hand it the files the reader chooses, show what it says.
 // Nothing here sends anything anywhere; the checker runs in worker.js, in this browser.
+import { comparing } from "./compare.js";
+import { RULES, RULES_BYTES, RULES_CHARS, packed, shaped, unpacked } from "./rules.js";
+
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $("status").textContent = text; };
 // What the browser refused under the page's policy, as it reported it.
@@ -27,7 +30,7 @@ const waiting = new Map();
 // after this long is said to be slow, with what to do; the page keeps waiting, as a slow
 // network is no failure.
 const SLOW_AFTER_MS = 90000;
-const loading = { at: 0, of: 4, what: "", received: 0, expected: 0, shown: 0 };
+const loading = { at: 0, of: 5, what: "", received: 0, expected: 0, shown: 0 };
 window.mgLoading = loading;
 let slow = null;
 let started = false;
@@ -41,7 +44,7 @@ function showBar() {
   $("progress").max = 100;
   $("progress").value = loading.shown;
   // A share, not megabytes: the bytes counted are the files' own, several times what the
-  // network carries of them compressed, which is what "about 26 MB" says.
+  // network carries of them compressed, which is what "about 28 MB" says.
   $("amount").textContent = `${loading.shown}%`;
 }
 function loadingStep({ at, of, what }) {
@@ -129,8 +132,8 @@ manifestRead.then((manifest) => {
 // never as markup. Each journal's profile is fetched before the page says Ready, so that a
 // reader who turns the network off, as the page invites, still has it.
 const journals = new Map();
-// The journal a link names, ?journal=<slug>: nothing else of the address is read, and the
-// page never writes to it.
+// The journal a link names, ?journal=<slug>: of the address, this and a link's rules after
+// "#rules=" are all that is read, and the page never writes to it.
 const wanted = new URLSearchParams(location.search).get("journal") || "";
 const hostLoaded = manifestRead.then(async (manifest) => {
   const host = manifest.host;
@@ -191,16 +194,20 @@ const booted = Promise.all([ask("boot"), hostLoaded]).then(([boot]) => {
   const m = boot.manifest;
   say(`Ready (${seconds} s). You can turn off your network now: the audit does not need it.`);
   $("versions").textContent =
-    `manuscript-guard ${m.manuscript_guard}, Pyodide ${m.pyodide}, pandoc ${boot.pandocVersion}`;
+    `manuscript-guard ${m.manuscript_guard}, Pyodide ${m.pyodide}, pandoc ${boot.pandocVersion}, `
+    + `poppler ${m.poppler}`;
   $("source").href = m.sources["manuscript-guard"];
   $("src-pandoc").href = m.sources.pandoc;
+  $("src-poppler").href = m.sources.poppler;
+  $("build-poppler").href = m.sources["poppler-build"];
   $("netlog").textContent =
     `Loaded ${boot.loaded.length} files from ${location.host}, ${megabytes(sent)} over the network ` +
     `(nothing if they were already in this browser's cache).\n` +
     listRequests("Requests to any other host while loading:", boot.loaded);
   for (const id of ["journal", "paper", "tracked", "against", "english", "known", "noabstract",
     "noresults", "results", "lookup", "design", "wholenumbers", "binary", "nonnegative",
-    "mincount", "run", "example"]) {
+    "mincount", "run", "example", "modecheck", "modecompare", "before", "after", "letter",
+    "comments", "draft"]) {
     $(id).disabled = false;
   }
   // The authors' boxes among them, wherever a journal chosen has put them.
@@ -209,6 +216,7 @@ const booted = Promise.all([ask("boot"), hostLoaded]).then(([boot]) => {
     box.disabled = false;
   }
   window.mgReady = true;
+  if (rulesInAddress() !== null) rulesOpened(rulesInAddress());
 }).catch((error) => {
   loaded();
   say(`The checker could not start: ${error.message}`);
@@ -235,7 +243,8 @@ const carriesFiles = (event) => [...(event.dataTransfer?.types || [])].includes(
 // Only a box that can take a drop takes it; a disabled one, while the checker loads, does not
 // (round 2 of #633).
 const takesItsOwn = (target) => target instanceof Element
-  && target.closest("#against:not(:disabled), #known:not(:disabled)");
+  && target.closest("#against:not(:disabled), #known:not(:disabled), #letter:not(:disabled), "
+    + "#comments:not(:disabled)");
 for (const name of ["dragenter", "dragover"]) {
   dropBox.addEventListener(name, (event) => {
     if (!carriesFiles(event)) return;
@@ -258,9 +267,9 @@ dropBox.addEventListener("drop", (event) => {
   }
   const [file] = event.dataTransfer.files;
   if (!file) return;
-  if (!/\.(docx|md|zip|tar\.gz|tgz)$/i.test(file.name)) {
-    say(`${file.name} is not a .docx, a .md, or a LaTeX project's .zip or .tar.gz: drop or `
-      + "choose the paper itself.");
+  if (!/\.(docx|md|pdf|zip|tar\.gz|tgz)$/i.test(file.name)) {
+    say(`${file.name} is not a .docx, a .md, a .pdf, or a LaTeX project's .zip or .tar.gz: `
+      + "drop or choose the paper itself.");
     return;
   }
   const chosen = new DataTransfer();
@@ -300,24 +309,32 @@ const STEPS = {
 };
 // How long one reference takes to look up, before any has been.
 const PER_LOOKUP = 1.2;
-const running = { timer: null, started: 0, order: [], at: {}, now: null, done: 0, total: 0 };
+// The steps of the run under way and what each is called: an audit's, or a comparison's
+// (compare.js `COMPARE_STEPS`), whose two audits' own steps are then passed over.
+const running = { timer: null, started: 0, order: [], table: STEPS, at: {}, now: null, done: 0,
+  total: 0 };
 window.mgRunning = running;
 
 function runStarted(name, { lookup, docx, tracked = false }) {
   const order = ["read", "numbers", "words", ...(lookup ? ["lookup"] : []), "report", "pdf",
     ...(docx ? ["copy"] : []), ...(docx && tracked ? ["tracked"] : [])];
-  Object.assign(running, { order, at: {}, now: null, done: 0, total: 0, started: performance.now() });
+  stepsShown(`Checking ${name}…`, order, STEPS);
+}
+
+function stepsShown(said, order, table) {
+  Object.assign(running, { order, table, at: {}, now: null, done: 0, total: 0,
+    started: performance.now() });
   const list = $("steps");
   list.replaceChildren();
   for (const key of order) {
-    const item = add(list, "li", STEPS[key][0]);
+    const item = add(list, "li", table[key][0]);
     item.dataset.step = key;
     add(item, "span", "", "count");
   }
   $("running").hidden = false;
   $("runbar").hidden = false;
   $("runbar").value = 0;
-  $("runtext").textContent = `Checking ${name}…`;
+  $("runtext").textContent = said;
   $("eta").textContent = "working out the time left";
   // The steps, where the reader can see them: below the button, under the fold on a laptop.
   $("running").scrollIntoView({ block: "nearest", behavior: scrolling() });
@@ -325,13 +342,13 @@ function runStarted(name, { lookup, docx, tracked = false }) {
 }
 
 function stepped({ key, done, total }) {
-  if (!STEPS[key] || !running.order.includes(key)) return;
+  if (!running.table[key] || !running.order.includes(key)) return;
   const at = performance.now();
   if (running.now !== key) {
     if (running.now) running.at[running.now].ended = at;
     running.at[key] = { started: at };
     running.now = key;
-    $("runtext").textContent = `${STEPS[key][0]}…`;
+    $("runtext").textContent = `${running.table[key][0]}…`;
   }
   if (key === "lookup") Object.assign(running, { done, total });
   for (const item of $("steps").children) {
@@ -346,7 +363,8 @@ function stepped({ key, done, total }) {
 }
 
 // How long each step is expected to take, the lookups by how many there are.
-const expected = (key) => key === "lookup" ? PER_LOOKUP * (running.total || 20) : STEPS[key][1];
+const expected = (key) => key === "lookup" ? PER_LOOKUP * (running.total || 20)
+  : running.table[key][1];
 
 function showTimeLeft() {
   // Before the first step, nothing is done yet (the paper is still being handed over).
@@ -400,6 +418,8 @@ let pdf = null;
 let pdfAddress = null;
 function showReport(result, paper) {
   $("result").hidden = false;
+  $("save").dataset.name = "audit-report.txt";
+  $("again").textContent = "Check another paper";
   $("notes").hidden = !result.err;
   $("notes").textContent = result.err;
   const note = (said) => {
@@ -479,7 +499,7 @@ function outcome(view, inPdf = true) {
 function clearReport() {
   $("result").hidden = true;
   for (const id of ["savecommented", "savetracked", "savepdf", "openpdf", "pdfbox", "pdfnote",
-    "astext"]) {
+    "astext", "savedraft"]) {
     $(id).hidden = true;
   }
   $("report").textContent = "";
@@ -494,7 +514,8 @@ function clearReport() {
 }
 
 // The journal's form, as `web.journal_files` takes it: null where nothing in it is set. The
-// date its instructions were read on is today's, in this computer's own time.
+// date its instructions were read on is today's, in this computer's own time, or the one a
+// link with its rules gave, until a box of the rules is changed.
 const lines = (id) => $(id).value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 const LIMIT_BOXES = { abstract_words: "jabstract", main_text_words: "jmain", figures: "jfigures",
   tables: "jtables", references: "jreferences", keywords: "jkeywords" };
@@ -504,7 +525,7 @@ function journalForm() {
   const form = {
     name: $("jname").value.trim(),
     url: $("jurl").value.trim(),
-    date: `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`,
+    date: linked.date || `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`,
     limits: Object.fromEntries(Object.entries(LIMIT_BOXES).map(([key, id]) => [key, $(id).value.trim()])),
     sections: lines("jsections"),
     abstract_headings: lines("jheadings"),
@@ -565,6 +586,118 @@ function journalPicked() {
   blindShown();
 }
 $("journal").addEventListener("change", journalPicked);
+
+// A link with the journal's rules (web/rules.js; Basile, 2026-11-26): the form's values
+// after "#rules=", the authors' names never among them. The page reads its own address and
+// never writes it, and keeps nothing: the link is the reader's to keep and send. Read once
+// the checker is ready, and again where a link is pasted into the page already open, which
+// the browser does not load anew (round 1 of #847).
+const rulesInAddress = () => (location.hash.startsWith(RULES) ? location.hash.slice(RULES.length) : null);
+window.addEventListener("hashchange", () => {
+  if (window.mgReady && rulesInAddress() !== null) rulesOpened(rulesInAddress());
+});
+// The date the instructions were read on, as the link gave it.
+const linked = { date: "" };
+const rulesSaid = (text) => {
+  $("rulesnote").textContent = text;
+  $("rulesnote").hidden = !text;
+};
+// What the form offers, which a link's rules are held to.
+const offeredBoxes = () => ({
+  limits: Object.keys(LIMIT_BOXES),
+  statements: [...document.querySelectorAll('input[name="jstatement"]')].map((box) => box.value),
+  blindings: [...$("jblinding").options].map((option) => option.value).filter(Boolean),
+});
+// A box of the rules changed: they are the reader's now, read today. The authors' boxes, in
+// the same part of the page, are none of them.
+$("journalbox").addEventListener("input", (event) => {
+  if (!$("blindbox").contains(event.target)) linked.date = "";
+});
+$("copyrules").addEventListener("click", async () => {
+  const form = journalForm();
+  $("ruleslink").hidden = true;
+  if (!form) {
+    rulesSaid("Type the journal's rules first: the link carries them.");
+    return;
+  }
+  // Only rules a page opened at the link takes: the form's shape, the checker's schema and
+  // a link's length, so that no link is sent that every editor finds refused (rounds 1 and 2
+  // of #847).
+  let text = "";
+  try {
+    // The checker first, which names the box a value is wrong in (round 3 of #847). What the
+    // form makes and the checker takes can then fail the form's shape only by its length: a
+    // text or a list longer than a link carries.
+    await ask("rules", form);
+    text = await packed(form);
+    if (shaped(form, offeredBoxes()) || text.length > RULES_CHARS
+      || new TextEncoder().encode(JSON.stringify(form)).length > RULES_BYTES) {
+      throw new Error("the rules are too long for a link");
+    }
+  } catch (error) {
+    rulesSaid(`No link was made: ${error.message.replace(/^the journal's form: /, "")}.`);
+    return;
+  }
+  const link = `${location.origin}${location.pathname}${RULES}${text}`;
+  $("ruleslink").value = link;
+  $("ruleslink").hidden = false;
+  try {
+    await navigator.clipboard.writeText(link);
+    rulesSaid("Copied. Whoever opens the link has these rules in this form: not the authors' "
+      + "names, nor anything of the paper.");
+  } catch {
+    $("ruleslink").select();
+    rulesSaid("This browser did not let the page copy the link: copy it from the box above.");
+  }
+});
+// The rules a link gave, once the checker is ready: held to the form's shape, then by the
+// checker to the profile's schema (`web.journal_files`), as a profile the reader chooses is,
+// and only then put in the form, in place of a journal the page offers that ?journal= chose;
+// or nothing put in it, and why said above the form, where it is seen whether the form is
+// open or not (round 1 of #847).
+// Two links read at once, pasted one after the other: only the latest says what came of it
+// (round 2 of #847).
+let reading = 0;
+async function rulesOpened(text) {
+  const mine = ++reading;
+  window.mgRulesRead = false;
+  $("journalnote").hidden = true;
+  try {
+    const form = await unpacked(text);
+    const wrong = shaped(form, offeredBoxes());
+    if (wrong) throw new Error(wrong);
+    await ask("rules", form);
+    if (mine !== reading) return;
+    const replaced = offered();
+    if (journals.size) {
+      $("journal").value = "other";
+      journalPicked();
+    }
+    $("jname").value = form.name || "";
+    $("jurl").value = form.url || "";
+    for (const [key, id] of Object.entries(LIMIT_BOXES)) $(id).value = (form.limits || {})[key] || "";
+    $("jsections").value = (form.sections || []).join("\n");
+    $("jheadings").value = (form.abstract_headings || []).join("\n");
+    for (const box of document.querySelectorAll('input[name="jstatement"]')) {
+      box.checked = (form.statements || []).includes(box.value);
+      const heading = (form.headings || {})[box.value];
+      if (heading) $(`jsh-${box.value}`).value = heading;
+    }
+    $("jblinding").value = form.blinding || "";
+    blindShown();
+    linked.date = form.date;
+    $("journalbox").open = true;
+    rulesSaid(`These rules came with the link, read from the journal's instructions on `
+      + `${form.date}${replaced ? `, in place of ${replaced.name}'s` : ""}. `
+      + "Check them against the instructions before relying on them.");
+  } catch (error) {
+    if (mine !== reading) return;
+    $("journalnote").textContent = "The link's rules were not put in the form: "
+      + `${error.message.replace(/^the journal's form: /, "")}.`;
+    $("journalnote").hidden = false;
+  }
+  window.mgRulesRead = true;  // what web/test/browser.mjs waits for
+}
 // A row of boxes for one more author.
 $("addauthor").addEventListener("click", () => {
   const number = $("authorrows").children.length + 1;
@@ -634,15 +767,39 @@ async function check(paper) {
   }
 }
 
+// An example that could not be loaded, said with no earlier steps or report left beside the
+// message, as if they were this one's (round 2 of #644).
+function notLoaded(said) {
+  clearReport();
+  $("steps").replaceChildren();
+  $("runbar").hidden = true;
+  $("eta").textContent = "";
+  $("running").hidden = false;
+  $("runtext").textContent = said;
+}
+
+// "Compare a revision", the page's second choice (compare.js).
+const compareMode = comparing({ $, ask, read, megabytes, say, stepsShown, runEnded, clearReport,
+  scrolling, listRequests, notLoaded });
+
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (compareMode.on()) {
+    await compareMode.submitted();
+    return;
+  }
   const paper = $("paper").files[0];
   if (paper) await check(paper);
 });
 
 // A short paper written for this page, with a few things to find in it, checked as a reader's
-// paper is, so that a first visit sees what a report looks like.
+// paper is, so that a first visit sees what a report looks like; with "Compare a revision"
+// chosen, the same paper beside an earlier version of it.
 $("example").addEventListener("click", async () => {
+  if (compareMode.on()) {
+    await compareMode.example();
+    return;
+  }
   // Not fetched at the start: a reader who turned the network off, as the page invites,
   // is told why nothing happens (round 1 of #644).
   let file;
@@ -651,15 +808,8 @@ $("example").addEventListener("click", async () => {
     if (!answer.ok) throw new Error(`the page answered ${answer.status}`);
     file = new File([await answer.blob()], "example-paper.md", { type: "text/markdown" });
   } catch (error) {
-    // No earlier steps or report left beside the message, as if they were this one's
-    // (round 2 of #644).
-    clearReport();
-    $("steps").replaceChildren();
-    $("runbar").hidden = true;
-    $("eta").textContent = "";
-    $("running").hidden = false;
-    $("runtext").textContent = `The example paper could not be loaded (${error.message}): `
-      + "it comes from this page's address, so it needs the network.";
+    notLoaded(`The example paper could not be loaded (${error.message}): `
+      + "it comes from this page's address, so it needs the network.");
     return;
   }
   await check(file);
@@ -668,7 +818,7 @@ $("example").addEventListener("click", async () => {
 $("again").addEventListener("click", () => {
   clearReport();
   $("form").scrollIntoView({ block: "start", behavior: scrolling() });
-  $("paper").focus();
+  $(compareMode.on() ? "before" : "paper").focus();
 });
 
 // Where the browser shows no PDF in a page: the report in a page of its own.
@@ -687,7 +837,8 @@ $("savepdf").addEventListener("click", () => {
 $("save").addEventListener("click", () => {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([$("report").textContent], { type: "text/plain" }));
-  link.download = "audit-report.txt";
+  // An audit's or a comparison's, as the one shown set it.
+  link.download = $("save").dataset.name || "audit-report.txt";
   link.click();
   URL.revokeObjectURL(link.href);
 });

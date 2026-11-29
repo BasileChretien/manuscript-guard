@@ -1328,6 +1328,10 @@ LINK_DEFINITIONS = (
     # of an address not in angle brackets, after which pandoc prints them.
     ("[@qq2020]: the quiet citation level (ZQC)", (("(ZQC", "ZQC", True),)),
     ('[a@b.example]: {t} "Quiet Mail Level (ZQE)"', (("(ZQE", "ZQE", False),)),
+    # Round 2: a `@` in inline code of the label opens no citation, and one after an escaped
+    # backslash does.
+    ('[`@zqk`]: {t} "Quiet Kite Level (ZRA)"', (("(ZRA", "ZRA", False),)),
+    ("[see \\\\@zql]: the quiet lantern level (ZRB)", (("(ZRB", "ZRB", True),)),
     ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
     ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
     ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),

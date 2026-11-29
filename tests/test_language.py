@@ -1809,6 +1809,14 @@ DEFINITION_LINES = [
     ('[see; @qq]: https://x.example "Quiet Query Index (QQI)"', []),
     ('[@qq; text]: https://x.example "Quiet Query Index (QQI)"', []),
     ('[@{qq 2020}]: https://x.example "Quiet Query Index (QQI)"', []),
+    # Round 2: a `;` a backslash escapes parts no citation, a key may follow an escaped
+    # backslash or a TeX command, and a `@` in inline code of the label opens no key; a run
+    # of backticks no run of its length closes is read from its next backtick.
+    ("[@qq2020 \\; x]: The quiet index (QQI) held.", ["QQI"]),
+    ("[see \\\\@qq2020]: The quiet index (QQI) held.", ["QQI"]),
+    ("[see \\a@qq2020]: The quiet index (QQI) held.", ["QQI"]),
+    ('[`@qq2020`]: https://x.example "Quiet Query Index (QQI)"', []),
+    ('[``@qq2020`]: https://x.example "Quiet Query Index (QQI)"', []),
     # A title as pandoc's `referenceTitle` reads one: quotation marks of its own inside it,
     # round brackets to any depth, across a line break, and on the line after a blank one
     # where nothing follows the label; a round bracket that does not close, or a quotation
@@ -1897,10 +1905,19 @@ DEFINITIONS_READ_OTHERWISE = [
     # A definition in a later paragraph of a list item, indented under a blank line, which
     # pandoc hides and G14 reads.
     ("- One item.\n\n    [QQR]: https://x.example", ["QQR"]),
+    # Emphasis marks in a citation's words, read by their number alone (round 2 of the
+    # review). A `_` inside a word and a `*` between spaces are letters to pandoc, which
+    # reads a citation and prints the line, where G14 reads an odd number of marks, no
+    # citation, and a definition it hides.
+    ("[see snake_case @qq]: the quiet query index (QQI)", []),
+    ("[2 * 3 @qq]: the quiet query index (QQI)", []),
+    # A pair of marks round the key: pandoc's emphasis takes the key in, so the bracket is
+    # no citation's and the definition stands, where G14 reads a citation and the line.
+    ("[**see @qq**]: https://x.example \"Quiet Query Index (QQI)\"", ["QQI"]),
 ]  # fmt: skip
 
 
-def test_g14_reads_two_shapes_of_a_definition_otherwise_than_pandoc() -> None:
+def test_g14_reads_some_shapes_of_a_definition_otherwise_than_pandoc() -> None:
     """A known gap (DESIGN.md, Known gaps): the rows of `DEFINITIONS_READ_OTHERWISE`."""
     for text, read in DEFINITIONS_READ_OTHERWISE:
         assert _capitals(_hidden(f"Para.\n\n{text}\n").replace("\0", " ")) == read, text

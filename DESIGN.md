@@ -26395,12 +26395,19 @@ Open, recorded as each change landed:
     without their markup. An audit meets none: pandoc writes a Word link inline, to its
     address (round 1 of the review).
     Pinned by `tests/test_language.py::test_a_collapsed_reference_in_a_span_is_not_found`.
-  - A link's definition is hidden as pandoc reads one (see "Closed since"), with two
+  - A link's definition is hidden as pandoc reads one (see "Closed since"), with three
     limits. A citation's key in quotation marks, `['@a']: https://...`, is read as a
     citation, and the line as text, where pandoc reads the marks as a quotation that takes
     the key in, and the definition stands. A definition in a later paragraph of a list
-    item, indented under a blank line, is read as text, where pandoc hides it.
-    Pinned by `tests/test_language.py::test_g14_reads_two_shapes_of_a_definition_otherwise_than_pandoc` and `tests/test_language.py::test_pandoc_prints_otherwise_what_g14_reads_of_a_definition`.
+    item, indented under a blank line, is read as text, where pandoc hides it. And the
+    emphasis marks in a citation's words are read by their number alone, not by pandoc's
+    rule of emphasis (round 2 of the review). An odd number makes the bracket no
+    citation's, so `[see snake_case @qq]: ...` and `[2 * 3 @qq]: ...` are hidden as
+    definitions, where pandoc reads the `_` inside a word and the `*` between spaces as
+    letters, a citation, and prints the line. A pair round the key, `[**see @qq**]:
+    https://...`, leaves the bracket a citation's and the line read, where pandoc's
+    emphasis takes the key in and the definition stands.
+    Pinned by `tests/test_language.py::test_g14_reads_some_shapes_of_a_definition_otherwise_than_pandoc` and `tests/test_language.py::test_pandoc_prints_otherwise_what_g14_reads_of_a_definition`.
   - The unit symbols exempt are the nine shipped. `MW`, `MJ`, `MV`, `MDa`, `TWh`, `IU` and
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.

@@ -1520,8 +1520,8 @@ def _plan_sections_asked() -> Reading:
 
 @reading("case series comparison")
 def _case_series_comparison() -> Reading:
-    """What G12 says of a case series' plan of one heading, drawn from the headings the
-    review rounds of #849 and #853 collected for its comparison (`COMPARISON_HEADINGS`), as
+    """What G12 says of a case series' plan of one heading of its comparison, one of
+    `COMPARISON_HEADINGS` (most from the review rounds of #849, #853 and #863), as
     "plan sections asked" says it. A reading of its own, so that a change to the comparison's
     words is seen on every input, and the plans of every design that reading draws are
     left as they were."""

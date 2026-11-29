@@ -128,11 +128,12 @@ Kempen (2011), for uncontrolled case series in any field, and G5 accepts either.
 is asked for all seven sections, the analysis being the counts and summaries the series
 will give. The sections cite PROCESS 2023. The comparison is found under a closed list of
 headings: "Comparison" whole, a comparator, historical or external controls, a benchmark,
-or "Comparison with" the literature, controls, other or previous series or studies, a
-historical group or the standard of care, which ends the heading. A comparison the
-analysis makes ("Multiple comparisons", "Comparisons"), one within the series
-("Comparison with baseline values") and a data source ("Historical data sources") are
-not it. Name a section these words miss exactly:
+or "Comparison with" an object that ends the heading, such as the literature, controls, a
+previous, similar or published series, study or report, prior work or research, a
+historical group or the standard of care. A comparison the analysis makes ("Multiple
+comparisons", "Comparisons"), one within the series ("Comparison with baseline values")
+and a data source ("Historical data sources") are not it. Name a section these words
+miss exactly:
 `## Comparison with the general population {#comparison}`.
 
 - **Case selection.** How the cases are found and chosen: from which records or referrals,

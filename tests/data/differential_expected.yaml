@@ -37,14 +37,14 @@ expected:
   - reading: case series comparison
     why: >-
       a case series' comparison is found under a closed list of headings, the exact forms
-      the review rounds of #849 and #853 collected and the section's own words (Basile,
-      2026-11-28, "Closed list"): "Comparison with" holds only where a listed object ends
+      of headings the review rounds of #849 and #853 collected, of the section's own words
+      and, for work and research, of case-series papers at Europe PMC (Basile, 2026-11-28
+      and 2026-11-29): "Comparison with" holds only where a listed object ends
       the heading, so "Comparison with baseline values", "Comparison with previous study
       visits", "Comparisons" whole and "Historical data sources", which main took, are no
       comparison, and "Comparison versus the literature", "Comparison and benchmarking"
       and "Historical group", which main refused, are. The reading is new: what "plan
-      sections asked" says, of a case series' plan of one heading the rounds collected
-      (`COMPARISON_HEADINGS`)
+      sections asked" says, of a case series' plan of one heading of `COMPARISON_HEADINGS`
   - reading: pdf headings
     why: >-
       a run-in "Keywords:" after the words under a PDF's Abstract heading ends the Abstract,

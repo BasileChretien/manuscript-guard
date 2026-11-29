@@ -8743,10 +8743,12 @@ def sectioned_plans(
 
 
 #: The headings of a case series' comparison, by kind, and whether the kind is its
-#: comparison: each a heading the review rounds of #849 and #853 found a rule took or
-#: refused wrongly, the one a broken rule mistakes first, the one Hypothesis draws most.
+#: comparison: most are ones the review rounds of #849, #853 and #863 found a rule took or
+#: refused wrongly, the one a broken rule mistakes first, the one Hypothesis draws most;
+#: "Comparison with prior work" and "similar research" are the Europe PMC survey's.
 COMPARISON_HEADINGS = {
-    # First the three headings a listed object that need not end the heading takes.
+    # First the three headings a listed object that need not end the heading takes (the
+    # last is one more).
     "a comparison within the series": (False, (
         "Comparison with previous study visits", "Comparison with the previous study visit",
         "Comparison with prior study time points", "Comparison with baseline values",

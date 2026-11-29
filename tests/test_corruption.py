@@ -41767,6 +41767,18 @@ def test_a_case_series_section_is_found_by_its_own_words(
         # the current standard of care, a historical group.
         ("## Comparison of case findings with existing literature", True),
         ("## Comparison with previous literature", True),
+        # Every other form of the words, so that none can be dropped unseen (round 5 of #863).
+        ("## Comparison to published series", True),
+        ("## Comparison against the literature", True),
+        ("## Comparison vs. published series", True),
+        ("## Comparison vs published series", True),
+        ("## Comparison group", True),
+        ("## Comparison cohort", True),
+        ("## Comparison series", True),
+        ("## Historical comparison", True),
+        ("## Historical comparator", True),
+        ("## External series", True),
+        ("## Benchmarks", True),
         ("## Comparison with published studies", True),
         ("## Comparison with the current standard of care", True),
         ("## Comparison with a historical group", True),
@@ -41826,6 +41838,13 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with previously recorded visits", False),
         ("## Comparison with other research sites", False),
         ("## Comparison with previous work-up", False),
+        # "work" and "research" stand only right after a lead word (round 5 of #863): a word
+        # between them made a comparison within the series of the patients' own.
+        ("## Comparison with previous blood work", False),
+        ("## Comparison with prior laboratory work", False),
+        ("## Comparison with previous ability to work", False),
+        ("## Comparison with prior days off work", False),
+        ("## Comparison of outcomes with prior blood work", False),
         # A data source (round 2 of #849, round 2 of #853), and a history.
         ("## External data sources", False),
         ("## Sources of historical data", False),
@@ -41883,8 +41902,9 @@ def test_a_case_series_comparison_is_found_by_a_closed_list_of_headings(
     analysis's "### Comparisons" and a data source ("Sources of historical data") passed,
     and "Comparison versus the literature" was refused. Three rounds of #853 widened and
     narrowed that rule, each finding headings the next took or refused wrongly. The words
-    are now a closed list, in the exact forms of every heading those rounds and #849's
-    collected (Basile, 2026-11-28, "Closed list"): "Comparison with" holds where a listed
+    are now a closed list, in the exact forms of the headings those rounds and #849's
+    collected and of some the Europe PMC survey found (Basile, 2026-11-28 and 2026-11-29,
+    "Closed list", "Add work/research, pin rest"): "Comparison with" holds where a listed
     object ends the heading, so "previous study" is found and "previous study visits"
     not."""
     _paper_has(project, study_type="case-series")

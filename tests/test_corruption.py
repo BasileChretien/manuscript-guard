@@ -41781,9 +41781,15 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with that of a historical cohort", True),
         ("## Comparison with that in published series", True),
         ("## Comparison with published series in the literature", True),
-        # Any words before the literature, four at most after an article (round 3 of #863).
+        # A few words before the literature or the controls, after an article or not, and
+        # words found wherever they stand (rounds 3 and 4 of #863).
         ("## Comparison with the results of the literature", True),
         ("## Comparison with data reported in published literature", True),
+        ("## Comparison with the data reported in published literature", True),
+        ("## Comparison with the sex- and age-matched controls", True),
+        ("## Comparison with other hospital series", True),
+        ("## Comparison with the results of a historical cohort", True),
+        ("## Comparison with historical cohort data", True),
         # The comparisons an analysis makes (round 1 of #849; rounds 2 and 3 of #853).
         ("## Statistical comparisons", False),
         ("## Correction for multiple comparisons", False),
@@ -41840,6 +41846,9 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with literature data", False),
         ("## Comparison with previously reported data", False),
         ("## Comparison with data reported in the published literature", False),
+        # A word that holds an apostrophe or a comma is none (round 4 of #863).
+        ("## Comparison with the world's literature", False),
+        ("## Comparison with published, peer-reviewed literature", False),
         ("## Comparison with the general population {#comparison}", True),
         ("### Comparison", True),
         ("### Choice of comparator", True),

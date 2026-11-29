@@ -20181,7 +20181,8 @@ Added by the adversarial review, verified and **not** fixed:
   instance "Comparison" or "Choice of comparator", a data source named by the words found
   wherever they stand, for instance "Historical controls: data sources" or "External
   cohort data sources", and a series' own earlier patients set against its later ones, for
-  instance "Comparison with the earlier cohort" or "Comparison with the previous cohort".
+  instance "Comparison with the earlier cohort" or "Comparison with the previous cohort",
+  and a patient's own earlier studies, "Comparison with previous imaging studies".
   A heading's Unicode hyphens, U+2010 and Word's non-breaking U+2011, are read as the
   hyphen every pattern names, by every reader of the plan's sections and by a related
   output's `plan_section:` (round 2 of #849, round 1 of #853).

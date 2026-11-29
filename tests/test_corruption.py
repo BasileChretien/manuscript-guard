@@ -41892,6 +41892,8 @@ def test_a_case_series_section_is_found_by_its_own_words(
         # A series' own earlier patients, set against its later ones (round 2 of #863).
         ("## Comparison with the earlier cohort", True),
         ("## Comparison with the previous cohort", True),
+        # A patient's own earlier studies (round 5 of #863), taken before this list too.
+        ("## Comparison with previous imaging studies", True),
     ],
 )  # fmt: skip
 def test_a_case_series_comparison_is_found_by_a_closed_list_of_headings(

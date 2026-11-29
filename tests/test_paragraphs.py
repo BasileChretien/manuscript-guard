@@ -168,7 +168,7 @@ def test_the_running_head_is_read_into_an_item_unless_it_is_ignored(
       "What the thing is, its step-by-step plainly, and why.")],
     ids=["suspended", "compound"],
 )  # fmt: skip
-def test_a_suspended_hyphen_at_a_line_end_loses_its_space(
+def test_a_line_that_ends_in_a_hyphen_joins_the_next_with_no_space(
     monkeypatch: pytest.MonkeyPatch, broken: str, carried: str, read_as: str
 ) -> None:
     """A Known gap (DESIGN.md), as in the rows reader: a line ending in a hyphen joins the
@@ -406,14 +406,48 @@ def test_a_paragraphs_recipe_takes_its_own_keys(tmp_path: Path) -> None:
         ({"pages": [0, 1]}, "`pages` lists the pages to read"),
         ({"start_after": ["The Imaginary Appendix"]}, "`start_after` is a line of text"),
         ({"stop_at": 5}, "`stop_at` is a line of text"),
+        # Round 3 of #862: the empty values got the default, and the counts were refused late.
+        ({"ignore": ""}, "`ignore` lists the lines to pass over"),
+        ({"ignore": 0}, "`ignore` lists the lines to pass over"),
+        ({"pages": ""}, "`pages` lists the pages to read"),
+        ({"pages": 0}, "`pages` lists the pages to read"),
+        ({"pages": []}, "`pages` lists the pages to read"),
+        ({"items": 0}, "states how many `items`"),
+        ({"items": -1}, "states how many `items`"),
     ],
     ids=["label", "ends_at", "no-sections", "sections-not-a-list", "count", "count-true",
          "ignore-one-line", "ignore-not-text", "pages-one-number", "page-zero", "start_after",
-         "stop_at"],  # fmt: skip
+         "stop_at", "ignore-empty", "ignore-zero", "pages-empty", "pages-zero", "no-pages",
+         "count-zero", "count-negative"],  # fmt: skip
 )
 def test_a_recipe_that_does_not_say_enough_is_refused(layout: dict, said: str) -> None:
     with pytest.raises(RecipeError, match=said):
         recipe(**layout)
+
+
+def test_a_key_left_out_or_null_gets_its_default() -> None:
+    read_ = recipe(pages=None, ignore=None, start_after=None, stop_at=None)
+    assert (read_.pages, read_.ignore, read_.start_after, read_.stop_at) == ((1,), (), None, None)
+
+
+@pytest.mark.parametrize("key", ["ignore", "start_after", "stop_at"])
+def test_a_line_that_is_a_number_is_refused_until_it_is_quoted(key: str, tmp_path: Path) -> None:
+    """YAML reads 043 as 35 and 1_000 as 1000, neither of them what the page prints, so the
+    number is not made text: the refusal says to quote it."""
+    from manuscript_guard.reporting.build import load_recipe
+
+    kept = [line for line in PARAGRAPHS_RECIPE.splitlines() if not line.startswith(key)]
+
+    def read_with(value: str) -> ParagraphsRecipe:
+        line = f"{key}: [{value}]" if key == "ignore" else f"{key}: {value}"
+        _recipe, meta = load_recipe(_recipe_file(tmp_path, "\n".join([*kept, line, ""])))
+        return ParagraphsRecipe.from_layout("x.pdf", meta["_layout"])
+
+    for number in ("043", "1_000"):
+        with pytest.raises(RecipeError, match=f"`{key}` .*a line that is a number goes in quotes"):
+            read_with(number)
+        taken = getattr(read_with(f"'{number}'"), key)
+        assert taken == ((number,) if key == "ignore" else number)
 
 
 def test_the_shipped_paragraphs_recipe_states_its_count_headings_and_checksum() -> None:

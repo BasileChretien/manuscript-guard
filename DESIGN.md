@@ -24556,7 +24556,7 @@ Open, recorded as each change landed:
     seven such lines of SRQR's supplement ("study-" and "specific" read as "studyspecific").
     A hyphen before a paragraph's break was not measured. No line of SRQR's items ends in a
     hyphen. Pinned by
-    `tests/test_paragraphs.py::test_a_suspended_hyphen_at_a_line_end_loses_its_space`.
+    `tests/test_paragraphs.py::test_a_line_that_ends_in_a_hyphen_joins_the_next_with_no_space`.
   - An item whose label is misprinted ("Item 2 How", with no full stop) is passed over with
     the explanations; the number of the next item, or the item count for the last, is what
     refuses the reading. Pinned by

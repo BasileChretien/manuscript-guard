@@ -1,0 +1,61 @@
+schema: manuscript-guard/recipe/1
+
+# SRQR 2014, the Standards for Reporting Qualitative Research, for qualitative research of any
+# kind, read from Supplemental Digital Appendix 2 of its statement paper. The paper's own list of
+# the items, its Table 2, is in the article, which is not open; the supplement is, at the
+# publisher's link the article gives. Appendix 2 sets out the twenty-one items as paragraphs,
+# each opening "Item" and its number, then its name, a colon and its text, and each followed by
+# an explanation and examples, under six headings in capitals. The paragraphs reader
+# (`reporting/paragraphs.py`) reads them, and passes over the explanations and examples.
+# Appendix 1, on the pages before, lists the sources the standards were drawn from. EQUATOR's
+# link for the checklist goes to a checklist a third party filled in, not to the authors' own.
+#
+# Every page of the supplement says "Copyright © by the Association of American Medical
+# Colleges. Unauthorized reproduction is prohibited." Neither the article nor the supplement
+# states a licence, and Crossref records none. Download it and use it, and never share the
+# profile made from it.
+#
+# Read with poppler 24.04 and with Xpdf 4.00: both read the same twenty-one items, and in both
+# every item is found again in the pages read without -layout.
+
+meta:
+  name: SRQR-2014
+  long_name: "Standards for Reporting Qualitative Research"
+  version: "2014"
+  applies_to: "Qualitative research"
+  source_url: "https://doi.org/10.1097/ACM.0000000000000388"
+  read_from: "Supplemental Digital Appendix 2 of the statement paper's supplement (O'Brien BC, Harris IB, Beckman TJ, Reed DA, Cook DA. Academic Medicine 2014;89(9):1245-1251, doi:10.1097/ACM.0000000000000388), at the link the article gives, links.lww.com/ACADMED/A218"
+  retrieved_on: 2026-11-28
+  retrieved_by: "downloaded by the recipe's author"
+  licence: >-
+    All rights reserved by the Association of American Medical Colleges: every page of the supplement says "Copyright © by the Association of American Medical Colleges. Unauthorized reproduction is prohibited." Neither the article nor the supplement states a licence, and Crossref records none. Download it and use it; never share the profile made from it. Cannot be redistributed from an MIT repository.
+  # The terms are the line on each page of the supplement; no page of licence terms is named.
+  licence_url: https://links.lww.com/ACADMED/A218
+  # The publisher's link, which the article prints; it sends the request on to the file at
+  # cdn-links.lww.com.
+  download_url: https://links.lww.com/ACADMED/A218
+  sha256: 692e60aaf4e8018f268b382ca9414eda727491ef5b8632298e85df7350b023da
+
+document: srqr-2014-supplement.pdf
+format: pdf-paragraphs
+# Appendix 2 runs from page 7 to page 42; its references start on page 43.
+pages: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
+        29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]
+start_after: "Supplemental Digital Appendix 2"
+# The running header, in two lines, and the footer, on every page.
+ignore:
+  - "Supplemental digital content for O’Brien BC, Harris IB, Beckman TJ, Reed DA, Cook DA. Standards for"
+  - "reporting qualitative research: A synthesis of recommendations. Acad Med."
+  - "Copyright © by the Association of American Medical Colleges. Unauthorized reproduction is prohibited."
+label: Item
+ends_at: "Explanation:"
+sections:
+  - TITLE AND ABSTRACT
+  - INTRODUCTION
+  - METHODS
+  - RESULTS / FINDINGS
+  - DISCUSSION
+  - OTHER
+items: 21
+# Unused by the paragraphs reader, but the recipe schema expects a text column.
+text_column: 0

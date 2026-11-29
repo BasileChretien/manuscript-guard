@@ -4954,6 +4954,21 @@ to a row. Nothing compares the text with another reading of the page, and the pr
 that. When the recipes were written, each item of the three profiles was found, in order, in
 poppler's `-layout` text of the same pages, cut to the text column.
 
+SRQR 2014's items are not a table. The paper's own list of them is in the article, which is
+not open; its supplement, at the publisher's link the article prints, sets out the twenty-one
+items again in Appendix 2 as paragraphs of running text, each opening "Item" and its number,
+then its name, a colon and its text, and each followed by an explanation and examples, under
+six headings in capitals. The paragraphs reader (`reporting/paragraphs.py`; Basile,
+2026-11-28, "New pdf-paragraphs format") reads `pdftotext -layout` line by line, with the
+running head and foot the recipe names taken out: a heading is a line equal to one of the
+recipe's `sections`, found in its order, and an item runs from its label to the line before
+the first that begins with the recipe's `ends_at`, "Explanation:"; what lies between is passed
+over. The numbers run from one without a gap, and the count is the recipe's. Each item is
+then looked for in the same pages read without `-layout`, and the profile claims that check
+only where every item passed it. Both builds of `pdftotext` read the same items: Xpdf's
+`-layout` sets no blank line between two lines where poppler's sets one, and blank lines are
+not read.
+
 Two smaller decisions fell out of this:
 
 - **`reporting_guideline` is no longer a closed enumeration.** Guidelines are revised,
@@ -17888,8 +17903,9 @@ already written.
 Cross-sectional studies (STROBE), case reports (CARE), case series, diagnostic accuracy studies
 (STARD 2015) and qualitative studies (SRQR, COREQ). Each section of each is read from its
 guideline's own page on the day of its pull request, as the file requires, and
-`choose-study-type` offers the design. STROBE, STARD 2015, CARE 2013 (since 2026-11-27)
-and PROCESS 2023 (since 2026-11-28) have recipes; SRQR and COREQ have none yet (below). A case series here is a descriptive series
+`choose-study-type` offers the design. STROBE, STARD 2015, CARE 2013 (since 2026-11-27),
+PROCESS 2023 and SRQR 2014 (both since 2026-11-28) have recipes; COREQ has none yet (below).
+A case series here is a descriptive series
 of patients, not the self-controlled case series, which `self-controlled` already covers
 (labelled "self-controlled design (case series or case-crossover)"); its label,
 "descriptive case series", says so. No guideline is written for case series in every
@@ -17904,7 +17920,7 @@ beside them (Basile, 2026-11-28). Neither paper states a licence, so both are ci
 item: SRQR's items were read in its supplement, whose every page says the Association of
 American Medical Colleges holds its copyright, and COREQ's in the checklist EQUATOR links
 to. Their recipes follow, each in a pull request of its own, SRQR's first (Basile,
-2026-11-28). The sections' heading words were taken from the Methods headings of 171
+2026-11-28); `SRQR-2014` reads SRQR's items from that supplement. The sections' heading words were taken from the Methods headings of 171
 open-access qualitative protocols and studies at Europe PMC, gathered before the patterns
 were written, and kept narrow, as #853's three rounds on the case series' comparison
 taught: a heading they miss names its section exactly.
@@ -17955,9 +17971,11 @@ the study (answer 5).
 
 ### Not verified
 
-- Whether SRQR's and COREQ's papers state a licence: on 2026-11-28 both stood at OUP
-  behind a bot check, and Crossref and Europe PMC record none; their items were read
-  (above). A descriptive case series answers to
+- Whether COREQ's paper states a licence: on 2026-11-28 it stood at OUP behind a bot
+  check, and Crossref and Europe PMC record none; its items were read (above). SRQR's
+  supplement, from which `SRQR-2014` reads its items, says on every page that the Association
+  of American Medical Colleges holds its copyright and prohibits its reproduction, and neither
+  it nor the article states a licence; Crossref records none. A descriptive case series answers to
   PROCESS 2023 (Int J Surg 2023, PMC10720832, CC BY-NC-ND 4.0), read at Europe PMC on
   2026-11-28, whose Table 3 gives its items and `PROCESS-2023` reads, or to Kempen 2011 (Am J Ophthalmol, PMC3052978),
   whose full text Europe PMC's service does not return, so its checklist was not read for
@@ -24293,15 +24311,17 @@ Open, recorded as each change landed:
   The design's four sections cite PROCESS 2023, whose items on preparing the patient for
   the intervention (6g), the operator (6j) and the variation between operators (6k) a
   series outside surgery answers as not applying. Accepted.
-- **A qualitative study is held to guidelines with no recipe.** G5 accepts SRQR or COREQ
-  for the design, and neither has a recipe yet, so a paper that declares either is told
-  its checklist is not retrieved. SRQR's items are in its paper's supplement, whose pages
-  reserve the copyright to the Association of American Medical Colleges, so its recipe
-  will be one to download and use, not to share. COREQ's checklist, the PDF EQUATOR links
-  to, states no licence and sets its items in two columns that pdftotext reads out of
-  line, and its paper's own table stood at OUP behind a bot check on 2026-11-28. Each
-  recipe follows in a pull request of its own, SRQR's first (Basile, 2026-11-28).
-  Accepted.
+- **A qualitative study that follows COREQ is held to a guideline with no recipe.** G5
+  accepts SRQR or COREQ for the design. `SRQR-2014` reads SRQR's items from its paper's
+  supplement, whose pages reserve the copyright to the Association of American Medical
+  Colleges: a recipe to download and use, not to share. A paper must declare it by that
+  name, as the setup question offers it: one that declares `SRQR` finds no profile of that
+  name and is told its checklist is not retrieved, the hint listing `SRQR-2014` among the
+  recipes, as for `PROCESS`. COREQ has no recipe, so a paper that declares it is told its
+  checklist is not retrieved. Its checklist, the PDF EQUATOR links to, states no licence
+  and sets its items in two columns that pdftotext reads out of line, and its paper's own
+  table stood at OUP behind a bot check on 2026-11-28. Its recipe follows in a pull request
+  of its own (Basile, 2026-11-28). Accepted.
 - **A qualitative study's design round is sent the Statistician's starter remit.** With no
   panel of the author's, the design round's two starter remits are sent to every design,
   and the Statistician's asks whether the models fit the feasibility results, beside the
@@ -24481,6 +24501,41 @@ Open, recorded as each change landed:
     read, so the profile does not say what the asterisk means. Accepted.
   - MDAR prints no item numbers, so M1 to R1 are the recipe's, by section and place; a reviewer
     who cites MDAR by title finds the title in the profile's `topic`. Accepted.
+- **A checklist read from paragraphs is checked against a second reading by the same
+  program.** `pdf-paragraphs` (`reporting/paragraphs.py`), which reads SRQR 2014, takes each
+  item from `pdftotext -layout` and looks for it in the same pages read without `-layout`.
+  That finds an item whose lines were read out of order, but a word `pdftotext` misreads in
+  both readings is found again. When the recipe was written, each of SRQR's twenty-one items
+  was also found whole, ending where its explanation begins, in pypdf's text of the same
+  pages, under poppler 24.04 and Xpdf 4.00 alike; that check was made once by hand, not by the
+  reader. What the rules leave through: Accepted.
+
+  - A running head left out of `ignore` is read into an item that runs over a page, and the
+    second reading holds it in the same place, so it is found there. SRQR's recipe ignores its
+    two lines of head and its foot. Pinned by
+    `tests/test_paragraphs.py::test_the_running_head_is_read_into_an_item_unless_it_is_ignored`.
+  - A line that ends in a hyphen joins the next with no space, as in the rows reader: right
+    for a compound broken at its hyphen, wrong for a suspended one ("sex-" and "and
+    gender-based"). Either way the item is named as not found in the second reading, and the
+    profile does not claim the check: that reading drops a hyphen that ends a line within a
+    paragraph, and the break after it, as poppler 24.04 and Xpdf 4.00 both did at each of the
+    seven such lines of SRQR's supplement ("study-" and "specific" read as "studyspecific").
+    A hyphen before a paragraph's break was not measured. No line of SRQR's items ends in a
+    hyphen. Pinned by
+    `tests/test_paragraphs.py::test_a_suspended_hyphen_at_a_line_end_loses_its_space`.
+  - An item whose label is misprinted ("Item 2 How", with no full stop) is passed over with
+    the explanations; the number of the next item, or the item count for the last, is what
+    refuses the reading. Pinned by
+    `tests/test_paragraphs.py::test_a_misprinted_label_is_passed_over_and_the_numbering_refuses_it`.
+  - An item ends at the first line that begins with `ends_at`. A line of the item's own text
+    that began with "Explanation:" would end it there, and what is left of it would be passed
+    over; the part read is found in the second reading, so a shortened item is not caught.
+    None of SRQR's items has such a line. Accepted.
+  - An item's name is what stands before the first colon and space of its paragraph. An item
+    printed without the colon after its name, whose text has one further on, is split there,
+    and the paragraph is found in the second reading, so the profile claims the check. Each
+    of SRQR's items has its colon after its name. Pinned by
+    `tests/test_paragraphs.py::test_an_item_whose_name_lost_its_colon_is_split_at_a_later_one`.
 - **Recipes are tuned to one document each.** A guideline that reformats its checklist
   breaks its recipe, loudly — the transcription fails rather than producing something
   plausible, which is the right failure, but it is still work. Accepted.

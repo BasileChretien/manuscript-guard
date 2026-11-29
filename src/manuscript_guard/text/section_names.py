@@ -257,6 +257,60 @@ def names_abstract(title: str, named: str | None = None) -> bool:
     return bool(named) and title.rstrip(" .:").casefold() == str(named).strip().casefold()
 
 
+#: The Abstract's name in other languages, whole titles in small letters: the languages
+#: `REFERENCE_TITLES_ELSEWHERE` names and others a journal prints a second Abstract in. A
+#: closed list (Basile, 2026-11-29, "All three"; pdf-pubh-1, docx-socio-2).
+ABSTRACTS_ELSEWHERE = frozenset({
+    "resumen", "resumo", "résumé", "resumé", "resum", "riassunto", "sommario", "rezumat",
+    "zusammenfassung", "kurzfassung", "samenvatting", "sammanfattning", "sammendrag",
+    "samandrag", "tiivistelmä", "útdráttur", "streszczenie", "abstrakt", "souhrn", "súhrn",
+    "összefoglalás", "összefoglaló", "sažetak", "povzetek", "özet", "öz", "abstrak",
+    "laburpena", "tóm tắt", "περίληψη", "аннотация", "анотация", "анотація", "реферат",
+    "резюме", "摘要", "抄録", "要旨", "要約", "초록", "국문초록", "요약", "چکیده", "ملخص",
+    "الملخص", "תקציר", "सारांश", "บทคัดย่อ",
+})  # fmt: skip
+#: A title of the Abstract's word with one to three words before it, "Translational Abstract",
+#: "Plain language abstract", "Lay abstract".
+_ABSTRACT_LAST = re.compile(r"(?P<before>(?:[^\W\d_][^\W\d_'’-]*\s+){1,3})abstract",
+                            re.IGNORECASE)  # fmt: skip
+#: Words no such title holds before the Abstract's: with one the title says something of an
+#: abstract, "Title and abstract", "Coding of each abstract".
+_NOT_BEFORE_ABSTRACT = frozenset({
+    "a", "an", "and", "by", "each", "every", "for", "from", "in", "no", "of", "on",
+    "or", "per", "the", "this", "title", "to", "versus", "vs", "with", "without",
+})  # fmt: skip
+#: What a second Abstract's title may hold after the name, its language: "Résumé (French)".
+_LANGUAGE_AFTER = re.compile(r" ?(?:\([^()]*\)|\[[^\[\]]*\])\Z")
+
+
+def names_other_abstract(title: str) -> bool:
+    """Whether a heading names an Abstract beside the one `names_abstract` reads, whole, in
+    emphasis or not, numbered or not: the word with one to three words before it,
+    "Translational Abstract", "Graphical abstract", none of them `_NOT_BEFORE_ABSTRACT`'s; or
+    the name in another language (`ABSTRACTS_ELSEWHERE`), "Resumen", "Résumé (French)",
+    "Resumen / Abstract". G14 alone reads these apart (Basile, 2026-11-29): the audit's
+    Abstract against Results, and what a journal's profile asks of the Abstract, are the
+    Abstract's alone."""
+    from manuscript_guard.text.attributes import without_spans
+
+    if names_abstract(title):
+        return False
+    whole = bare(_unemphasised(without_spans(title).strip())).rstrip(" .:")
+    parts = [_LANGUAGE_AFTER.sub("", " ".join(part.split()).rstrip(" .:")).casefold()
+             for part in re.split(r"[/|]", whole)]  # fmt: skip
+    if not all(parts):
+        return False
+    return all(part in ABSTRACTS_ELSEWHERE or _qualified(part)
+               or _ABSTRACT_WHOLE.fullmatch(part) is not None for part in parts)
+
+
+def _qualified(title: str) -> bool:
+    """Whether a title, in small letters, is the Abstract's word with what kind of Abstract
+    it is before it (`_ABSTRACT_LAST`)."""
+    found = _ABSTRACT_LAST.fullmatch(title)
+    return found is not None and not _NOT_BEFORE_ABSTRACT & set(found["before"].split())
+
+
 def methods_sections(
     sections: Sequence[Section], abstract_title: str | None = None
 ) -> list[Section]:
@@ -532,6 +586,7 @@ __all__ = [
     "keywords_end",
     "methods_sections",
     "names_abstract",
+    "names_other_abstract",
     "names_conclusion",
     "names_discussion",
     "names_introduction",

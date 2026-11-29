@@ -230,6 +230,144 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
                   for f in report.findings) == said  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("title", "names"),
+    [
+        ("Translational Abstract", True), ("Graphical abstract", True),
+        ("Plain language abstract", True), ("**Video Abstract**", True), ("Resumen", True),
+        ("RÉSUMÉ (French)", True), ("2. Zusammenfassung.", True), ("Resumo / Abstract", True),
+        ("[Riassunto]{.underline}", True), ("要旨", True),
+        # The paper's own, which `names_abstract` names.
+        ("Abstract", False), ("Structured abstract", False), ("Abstract / Resumen", False),
+        # Titles that hold the name and are another section's.
+        ("Title and abstract screening", False), ("Title and abstract", False),
+        ("The abstract", False), ("Coding of each abstract", False), ("Summary", False),
+        ("Graphical abstracts", False), ("Resumen de los resultados", False),
+        ("Resumen / Methods", False), ("", False), ("/", False),
+        ("One two three four abstract", False),
+    ],
+)  # fmt: skip
+def test_the_headings_of_an_abstract_beside_the_paper_s_own(title: str, names: bool) -> None:
+    from manuscript_guard.text.section_names import names_abstract, names_other_abstract
+
+    assert names_other_abstract(title) is names
+    assert not (names and names_abstract(title))
+
+
+def test_an_abstract_beside_the_paper_s_own_is_read_apart(project: Path) -> None:
+    """Basile, 2026-11-29, "All three" (docx-psych-2): a Translational Abstract defines what it
+    uses, as the Abstract does, and neither definition is the other's given again, nor is the
+    Introduction's. What it defines and never uses is unused in it, under a key of its own, and
+    the main text does not inherit from it."""
+    text = ("# Abstract\n\nThe reporting odds ratio (ROR) was high; the ROR rose.\n\n"
+            "# Translational Abstract\n\nThe reporting odds ratio (ROR) was high; the ROR rose. "
+            "The proportional reporting ratio (PRR) was read. The quiet dune level (QDL) "
+            "was read.\n\n# Introduction\n\nThe reporting odds ratio (ROR) was used. The ROR "
+            "rose. The QDL rose.\n")  # fmt: skip
+    report = written(project, text)
+    assert sorted((f.code, f.message.split()[0], f.key) for f in report.findings) == [
+        ("abbreviation-undefined", "QDL", "G14|abbreviation-undefined|QDL@main|-"),
+        ("abbreviation-unused", "PRR", "G14|abbreviation-unused|PRR@translational abstract|-"),
+        ("abbreviation-unused", "QDL", "G14|abbreviation-unused|QDL@translational abstract|-"),
+    ], found(report)
+    (undefined,) = found(report, "abbreviation-undefined")
+    assert "the abstract defines it" in undefined
+    # Given twice in it, or in the main text, is still given twice.
+    again = text.replace("the ROR rose. The prop", "the reporting odds ratio (ROR) rose. The prop")
+    assert "abbreviation-redefined" in codes(written(project, again))
+    again = text.replace("The QDL rose.", "The reporting odds ratio (ROR) fell. The QDL rose.")
+    assert "abbreviation-redefined" in codes(written(project, again))
+
+
+def test_the_same_abstract_in_two_languages_gives_no_meaning_twice(project: Path) -> None:
+    """docx-socio-2: the short form stands for the long form of each language."""
+    spanish = "La inteligencia artificial (IA) creció; la IA cayó."
+    report = written(project, f"# Resumen\n\n{spanish}\n\n## Resumo\n\nA inteligência artificial "
+                     f"(IA) cresceu; a IA caiu.\n\n# Métodos\n\n{spanish}\n")  # fmt: skip
+    assert "abbreviation-redefined" not in codes(report), found(report)
+
+
+def _latex_findings(tmp_path: Path, body: str) -> list[tuple[str, str]]:
+    """G14's findings on a LaTeX paper of this body, each by its code and its short form."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    (tmp_path / "main.tex").write_text(
+        f"\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n",
+        encoding="utf-8")  # fmt: skip
+    report = _judge(_latex_read(tmp_path, None), _Known(frozenset(), frozenset()), tmp_path)
+    return sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in unasked(list(report.findings)))  # fmt: skip
+
+
+def test_a_latex_abstract_titled_by_a_line_of_its_own_is_read_apart(tmp_path: Path) -> None:
+    """Basile, 2026-11-29, "All three" (tex-stat-me-1): the title in bold in the middle of the
+    page is no heading to LaTeX, and opens the Abstract all the same; its word is no short
+    form, in capitals too. Plain, it opens nothing."""
+    defined = "The reporting odds ratio (ROR) was read, and the ROR rose."
+    title = "\\begin{center}\n{\\large{\\bf ABSTRACT}}\n\\end{center}"
+    body = f"{title}\n{defined}\n\n\\section{{Introduction}}\n{defined}\n"
+    assert _latex_findings(tmp_path, body) == []
+    plain = body.replace("{\\large{\\bf ABSTRACT}}", "The abstract").replace("center", "quote")
+    assert _latex_findings(tmp_path, plain) == [("redefined", "ROR")]
+    # Given twice in it is still given twice, and after it too.
+    twice = body.replace("the ROR rose", "the reporting odds ratio (ROR) rose")
+    assert _latex_findings(tmp_path, twice) == [("redefined", "ROR"), ("redefined", "ROR"),
+                                                ("unused", "ROR"), ("unused", "ROR")]  # fmt: skip
+
+
+def test_a_pdf_s_abstract_with_no_heading_is_read_apart() -> None:
+    """Basile, 2026-11-29, "All three" (pdf-biol-C4, pdf-psych-1, tex-cs-lg-B2): the text before
+    the Introduction, its keywords among it, is the Abstract of a PDF where no heading names
+    one. A title page's institution stands in it, so a form the main text defines is not
+    unused there, and one nothing uses is."""
+    front = ("A. Author, Quiet Tide Press (QTP), Elm\n\nThe reporting odds ratio (ROR) was read. "
+             "The upper reference limit (URL) was read.\n\nKEYWORDS\n\nsignals, odds\n\n")
+    body = ("# Introduction\n\nThe reporting odds ratio (ROR) was used. The ROR rose. The Quiet "
+            "Tide Press (QTP) printed it; QTP held.\n")  # fmt: skip
+
+    def told(text: str) -> list[tuple[str, str]]:
+        return sorted((code, message.split()[0]) for code, message in _pdf_findings(text)
+                      if code != "abbreviation-undefined")  # fmt: skip
+
+    unused = ("abbreviation-unused", "URL")
+    assert told(front + body) == [unused]
+    # Two definitions in the Introduction are still two.
+    assert told(front + body + "\nThe reporting odds ratio (ROR) fell.\n") == [
+        ("abbreviation-redefined", "ROR"), unused]  # fmt: skip
+    # Neither the keywords nor an Introduction says where it ends: read as it was.
+    assert told(front.replace("KEYWORDS", "Terms") + body.replace("Introduction", "Results")) == [
+        ("abbreviation-redefined", "QTP"), ("abbreviation-redefined", "ROR"), unused]  # fmt: skip
+
+
+def test_a_pdf_s_line_that_names_the_abstract_in_another_language_opens_it() -> None:
+    """pdf-pubh-1, pdf-nurs-C1: a PDF's text has the headings the audit knows the names of and
+    no other, so RESUMEN is a line of it, which its keywords end; it is no short form there."""
+    text = ("RESUMEN\n\nLos cuidados de larga duración (CLD) crecen. Los CLD importan.\n\n"
+            "Palabras clave Cuidados; Costa Rica\nLos cuidados de larga duración (CLD) existen. "
+            "Los CLD crecen.\n\n# Discussion\n\nLos CLD.\n\n# Abstract\n\nIt held.\n")  # fmt: skip
+    assert [f for f in _pdf_findings(text) if "CLD" in f[1] or "RESUMEN" in f[1]] == []
+    kept = [f for f in _pdf_findings(text.replace("RESUMEN", "Crecimiento")) if "CLD" in f[1]]
+    assert [code for code, _message in kept] == ["abbreviation-redefined"]
+
+
+def test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says(
+    tmp_path: Path,
+) -> None:
+    """Known gaps: a PDF with neither keywords nor an Introduction's heading, a LaTeX title
+    with nothing to end it, and a bold line in Markdown open no Abstract."""
+    defined = "The reporting odds ratio (ROR) was read, and the ROR rose."
+    pdf = f"{defined}\n\n# Results\n\n{defined}\n"
+    assert [code for code, _said in _pdf_findings(pdf)] == ["abbreviation-redefined"]
+    assert _latex_findings(tmp_path, f"\\textbf{{Abstract}}\n\n{defined}\n\n{defined}\n") == [
+        ("redefined", "ROR")]  # fmt: skip
+    from manuscript_guard.gates.language import _judge, _Known
+
+    read = _file(0, Path("main.md"), f"**Abstract**\n\n{defined}\n\n# Methods\n\n{defined}\n",
+                 [], False)  # fmt: skip
+    report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+    assert [f.code for f in report.findings] == ["abbreviation-redefined"]
+
+
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:
     report = written(
         project,

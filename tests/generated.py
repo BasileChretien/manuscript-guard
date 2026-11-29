@@ -2100,6 +2100,175 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
     return papers
 
 
+#: Headings of an Abstract beside the paper's own (Basile, 2026-11-29, "All three"): the word
+#: with words before it, or the name in another language, in emphasis, in a span, numbered,
+#: with its language after it or beside the Abstract's name.
+ABSTRACTS_BESIDE = ("# Translational Abstract", "## Graphical abstract",
+                    "# Plain language abstract", "### **Video Abstract**", "# Resumen",
+                    "## *Résumé (French)*", "# 2. Zusammenfassung", "# Resumo / Abstract",
+                    "# [Riassunto]{.underline}", "# ÖZET:", "# 要旨")  # fmt: skip
+#: Headings of the main text that hold an Abstract's name and are none.
+NO_ABSTRACTS_BESIDE = ("# Title and abstract screening", "# Title and abstract", "# Summary",
+                       "# Coding of each abstract", "# Resumen de los resultados",
+                       "# The abstract", "# Graphical abstracts of trials",
+                       "# Resumen / Methods")  # fmt: skip
+
+
+@st.composite
+def abstracts_beside(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]:
+    """A paper for each heading of `ABSTRACTS_BESIDE` and of `NO_ABSTRACTS_BESIDE`, the section
+    under it before the Abstract, after it or at the end, as drawn, with its findings, each by
+    its code and its short form: QAB defined in the Abstract, in the section and in the
+    Methods, and QAC in the section and in the Methods with two meanings, which are findings
+    only where the section is the main text's; QAD, defined twice in the section, which is
+    always one; and QAE, which the section alone defines and the Methods alone use."""
+    papers = []
+    places = draw(st.permutations(("before", "after", "end")))
+    for at, heading in enumerate((*ABSTRACTS_BESIDE, *NO_ABSTRACTS_BESIDE)):
+        words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=6)))
+        section = (f"{heading}\n\nThe {words} held. The quiet abbey base (QAB) was read, and "
+                   "the QAB fell. The quiet arch cover (QAC) was read, and QAC fell. The quiet "
+                   "amber dune (QAD) was read; the quiet amber dune (QAD) fell, and QAD rose. "
+                   "The quiet ashen elm (QAE) was read.")  # fmt: skip
+        abstract = "# Abstract\n\nThe quiet abbey base (QAB) was read, and the QAB fell."
+        methods = ("# Methods\n\nThe quiet abbey base (QAB) was read, and the QAB fell. The "
+                   "quiet abbey cell (QAC) was read, and QAC fell. The QAE rose.")  # fmt: skip
+        place = places[at % 3]
+        order = {"before": (section, abstract, methods), "after": (abstract, section, methods),
+                 "end": (abstract, methods, section)}[place]  # fmt: skip
+        if heading in ABSTRACTS_BESIDE:
+            found = [("redefined", "QAD"), ("undefined", "QAE"), ("unused", "QAE")]
+        else:
+            found = [("redefined", "QAB"), ("redefined", "QAC"), ("redefined", "QAD")]
+            found += [("used-before-defined", "QAE")] if place == "end" else []
+        papers.append(("\n\n".join(order) + "\n", found))
+    return papers
+
+
+#: How the text before a PDF's first section is laid out where no heading names its Abstract:
+#: whether that text is read apart, and what stands after the Abstract's paragraph.
+UNNAMED_ABSTRACTS = (
+    (True, "Keywords: quiet; dunes\n\n# Introduction\n"),
+    (True, "KEYWORDS\n\nquiet, dunes\n\n# INTRODUCTION\n"),
+    (True, "Keywords Quiet dunes, Elms\n\n# 1. Introduction\n"),
+    (True, "Key words \N{EM DASH} quiet\n\n# Introduction\n"),
+    (True, "# Introduction\n"),
+    (True, "Index Terms\N{EM DASH}quiet\n\nThe main text opens here.\n\n# Results\n"),
+    (True, "# Background\n\nIt fell.\n\n# Methods\n\nIt rose.\n\n# Conclusions\n\nIt "
+           "held.\n\nKeywords: quiet\n\n# Introduction\n"),
+    (True, "# Introduction\n\n# Methods\n\n# Results\n\nKeywords: quiet\n\n# "
+           "Introduction\n"),
+    (True, "# Introduction\n\nKeywords of the search were quiet.\n"),
+    (False, "Keywords were searched, and the quiet dunes held.\n\n# Results\n"),
+    (False, "Keyword-based retrieval was quiet.\n\n# Results\n"),
+    (False, "# Methods\n\nThe dunes held.\n\nKeywords: quiet\n"),
+    (False, "# Funding\n\nNone.\n\n# Introduction\n"),
+    (False, "# Abstract\n\nThe dunes held.\n\nKeywords: quiet\n\n# Introduction\n"),
+)  # fmt: skip
+
+
+@st.composite
+def unnamed_abstracts(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]:
+    """The text of a PDF for each of `UNNAMED_ABSTRACTS`, its title page and its Abstract's
+    paragraph first, with its findings, each by its code and its short form: QAB, which the
+    Abstract and the main text each define, and QTP, which the title page and the main text
+    do, findings where that text is the main text's; QAD, defined twice in the main text; QAO,
+    which the Abstract defines and nothing uses, always unused; and QTQ, which the Abstract
+    alone defines and the main text uses."""
+    papers = []
+    for apart, after in UNNAMED_ABSTRACTS:
+        words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=6)))
+        text = ("The quiet dunes of the north\n\nA. Author, Quiet Tide Press (QTP), Elm\n\n"
+                f"The {words} held. The quiet abbey base (QAB) was read. The quiet ashen oak "
+                "(QAO) fell. The quiet tidal quay (QTQ) held, and QTQ\nrose.\n\n"
+                f"{after}\nThe quiet abbey base (QAB) was read, and the QAB fell. The Quiet Tide "
+                "Press (QTP) printed it, and QTP held. The quiet amber dune (QAD) was read; the "
+                "quiet amber dune (QAD) fell, and QAD rose. The QTQ rose.\n")  # fmt: skip
+        found = [("redefined", "QAD"), ("unused", "QAO")]
+        found += [("undefined", "QTQ")] if apart else [("redefined", "QAB"), ("redefined", "QTP")]
+        papers.append((text, sorted(found)))
+    return papers
+
+
+#: Titles of an Abstract beside the paper's own as a line of a PDF's text, and lines that hold
+#: its name and are none.
+ABSTRACT_LINES = ("RESUMEN", "Résumé", "Zusammenfassung", "Translational Abstract",
+                  "GRAPHICAL ABSTRACT", "Resumo:", "要旨")  # fmt: skip
+NO_ABSTRACT_LINES = ("resumen", "the graphical abstract", "Graphical abstract of the dunes",
+                     "RESUMEN de los datos", "Translational abstract")  # fmt: skip
+#: What ends the Abstract such a line opens, and what does not within its words.
+ABSTRACT_LINE_ENDS = ("Palabras clave Quiet; dunes", "DESCRITORES", "Schlüsselwörter: Dunes",
+                      "Mots-clés : dunes", "Keywords: quiet", "Parole chiave Dune")  # fmt: skip
+
+
+@st.composite
+def abstract_lines(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]:
+    """The text of a PDF with a line of each kind of `ABSTRACT_LINES` and of
+    `NO_ABSTRACT_LINES` at its start, ended by a line of
+    `ABSTRACT_LINE_ENDS`, by a heading, or by neither in the words an Abstract holds, with its
+    findings on QAB, which the line's paragraph and the main text define; on QAD, which the
+    main text defines twice; and on QAG, which it defines and uses, under two headings. Its
+    Abstract is at its end, in English."""
+    papers = []
+    ends = draw(st.permutations((*ABSTRACT_LINE_ENDS, "# Results", "")))
+    for at, line in enumerate((*ABSTRACT_LINES, *NO_ABSTRACT_LINES)):
+        end = ends[at % len(ends)]
+        words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=6)))
+        paragraph = f"The {words} held. The quiet abbey base (QAB) was read, and the QAB fell."
+        paragraph += "" if end else " The dunes held." * 250
+        body = ("The quiet abbey base (QAB) was read, and the QAB fell. The quiet amber dune "
+                "(QAD) was read; the quiet amber dune (QAD) fell, and QAD rose. The quiet alder "
+                "grove (QAG) held.")  # fmt: skip
+        text = (f"The quiet dunes\n\n{line}\n\n{paragraph}\n\n{end}\n\n{body}\n\n"
+                "# Discussion\n\nThe QAG held.\n\n# Abstract\n\nIt held.\n")  # fmt: skip
+        apart = line in ABSTRACT_LINES and bool(end)
+        found = [("redefined", "QAD"), *(() if apart else (("redefined", "QAB"),))]
+        papers.append((text, sorted(found)))
+    return papers
+
+
+#: A LaTeX Abstract's title typed as a line, bold or centred, and lines that are none.
+TYPED_ABSTRACTS = (
+    "\\begin{center}\n{\\large{\\bf Abstract}}\n\\end{center}",
+    "\\noindent\\textbf{Abstract}", "{\\bf ABSTRACT}", "\\centerline{Abstract}",
+    "\\begin{center}Abstract\\end{center}", "\\begin{center}\nAbstract\n\\end{center}",
+    "{\\bfseries Abstract.}\\\\", "  \\textbf{Abstract:}",
+)  # fmt: skip
+NO_TYPED_ABSTRACTS = (
+    "Abstract", "\\textit{Abstract}", "\\textbf{Abstract} The dunes held.",
+    "% \\textbf{Abstract}", "\\textbf{Abstracts}", "\\textbf{Extended abstract methods}",
+    "\\newcommand{\\mytitle}{\n\\textbf{Abstract}\n}",
+)  # fmt: skip
+#: What ends it, and what leaves nothing to.
+TYPED_ABSTRACT_ENDS = ("\\section{Introduction}", "\\section*{Background}",
+                       "\\textbf{1. Introduction}", "\\input{intro}")  # fmt: skip
+
+
+@st.composite
+def typed_abstracts(draw: st.DrawFn) -> list[tuple[str, bool]]:
+    """A LaTeX paper with each line of `TYPED_ABSTRACTS` and of `NO_TYPED_ABSTRACTS`, ended by
+    one of `TYPED_ABSTRACT_ENDS` as drawn, and whether the text between the line and its end,
+    MARKED, is the Abstract's; the main text's, AFTER, never is. And one with nothing to end
+    it, one under a heading, and one beside the reader's own Abstract, where it is none."""
+    papers = []
+    ends = draw(st.permutations(TYPED_ABSTRACT_ENDS))
+
+    def paper(line: str, end: str, before: str = "") -> str:
+        words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=6)))
+        return ("\\documentclass{article}\n\\begin{document}\n" + before
+                + f"{line}\n\nThe {words} held. MARKED rose.\n\n{end}\n\nAFTER fell.\n"
+                "\\end{document}\n")  # fmt: skip
+
+    for at, line in enumerate((*TYPED_ABSTRACTS, *NO_TYPED_ABSTRACTS)):
+        papers.append((paper(line, ends[at % len(ends)]), line in TYPED_ABSTRACTS))
+    first = TYPED_ABSTRACTS[0]
+    papers.append((paper(first, ""), False))
+    papers.append((paper(first, ends[0], "\\section{Methods}\nIt held.\n\n"), False))
+    papers.append((paper(first, ends[0], "\\begin{abstract}\nIt held.\n\\end{abstract}\n"),
+                   False))  # fmt: skip
+    return papers
+
+
 #: An APA manuscript's title, written as its Introduction repeats it in bold with no heading:
 #: in its case or in capitals, with a stop or a colon, in asterisks or underscores (decision
 #: D6, the author, 2026-11-27); and bold paragraphs in the Abstract that are not the title,

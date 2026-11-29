@@ -39647,6 +39647,53 @@ def test_a_definition_pasted_a_second_time_is_caught(project: Path) -> None:
     ]
 
 
+def test_a_slip_in_an_abstract_beside_the_paper_s_own_is_caught(project: Path) -> None:
+    """A Translational Abstract is added, and defines ROR as the Abstract and the Introduction
+    do: nothing is found (Basile, 2026-11-29, "All three"). The definition pasted a second time
+    in it is found, and so is one pasted into the Discussion, and a use it does not define."""
+    mended = with_ror_defined(project)
+    beside = ("# Translational abstract\n\nThe reporting odds ratio (ROR) was raised. The ROR is "
+              "no risk.\n\n# Introduction")  # fmt: skip
+    assert mended.count("# Introduction") == 1
+    clean = mended.replace("# Introduction", beside)
+    main_md(project).write_text(clean, encoding="utf-8")
+    assert language_findings(project) == []
+    twice = clean.replace("The ROR is no risk.", "The reporting odds ratio (ROR) is no risk.")
+    main_md(project).write_text(twice, encoding="utf-8")
+    assert ("abbreviation-redefined", line_of(twice, "The reporting odds ratio (ROR) was raised")
+            ) in language_findings(project)  # fmt: skip
+    pasted = clean.replace("The reporting odds ratio observed here",
+                           "The reporting odds ratio (ROR) observed here")  # fmt: skip
+    main_md(project).write_text(pasted, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(pasted, "ratio (ROR) observed"))
+    ]
+    undefined = clean.replace("The reporting odds ratio (ROR) was raised.", "It was raised.")
+    main_md(project).write_text(undefined, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-undefined", line_of(undefined, "The ROR is no risk"))
+    ]
+
+
+def test_a_definition_given_twice_under_a_pdf_s_unnamed_abstract_is_caught(
+    tmp_path: Path,
+) -> None:
+    """The Abstract of a PDF with no heading over it is read apart (Basile, 2026-11-29): its
+    definition is not the Introduction's given again, and the Introduction's given twice is."""
+    from manuscript_guard.gates.language import _file, _judge, _Known
+
+    def found(text: str) -> list[tuple[str, int]]:
+        read = _file(0, Path("main.md"), text, [], False, from_pdf=True)
+        report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+        return [(f.code, f.line) for f in report.findings]
+
+    clean = ("The reporting odds ratio (ROR) was read, and the ROR rose.\n\nKeywords: odds\n\n"
+             "# Introduction\n\nThe reporting odds ratio (ROR) was used. The ROR fell.\n")
+    assert found(clean) == []
+    again = clean.replace("The ROR fell.", "The reporting odds ratio (ROR) fell, and ROR held.")
+    assert found(again) == [("abbreviation-redefined", 7)]
+
+
 def test_a_definition_whose_only_use_was_cut_is_caught(project: Path) -> None:
     mended = with_ror_defined(project)
     cut = mended.replace(ABBREVIATED, SPELT_OUT)

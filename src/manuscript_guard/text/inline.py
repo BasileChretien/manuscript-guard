@@ -13,7 +13,7 @@ import bisect
 import re
 from collections.abc import Callable
 
-from manuscript_guard.text.link_definitions import definitions
+from manuscript_guard.text.link_definitions import BLANK_LINE, definitions
 
 # Characters that open or close inline markup: code, sub- and superscripts, emphasis and
 # struck text, HTML, links and spans, attributes, escapes and table cells. Not `$`: beside
@@ -208,19 +208,24 @@ def definition_spans(text: str) -> list[tuple[int, int]]:
     return [(start, end) for start, end, _label_text, _bracket in definitions(text)]
 
 
-_BLANK_LINE = re.compile(r"\n[ \t]*\n")
-
-
 def hidden_definitions(text: str) -> list[tuple[int, int]]:
     """The definitions of `text` whose label holds no `@`, which print nothing. One that
     holds a `@` may be a citation's bracket before a colon, `[@key]: ...`, which pandoc
-    prints, and is read as text, as is any after it up to the next blank line: after a
-    citation's bracket it is the citation's paragraph, which pandoc prints too (round 3 of
-    the review)."""
+    prints, and is read as text, as is any after it up to the next blank line outside a
+    comment: after a citation's bracket it is the citation's paragraph, which pandoc prints
+    too (round 3 of the review)."""
+    from manuscript_guard.text.masking import html_comments
+
+    pieces: list[str] = []
+    at = 0
+    for start, end in html_comments(text):
+        pieces += [text[at:start], "x" * (end - start)]
+        at = end
+    shown = "".join([*pieces, text[at:]])
     spans: list[tuple[int, int]] = []
     paragraph: int | None = None
     for start, end, label, _bracket in definitions(text):
-        if paragraph is not None and _BLANK_LINE.search(text, paragraph, start):
+        if paragraph is not None and BLANK_LINE.search(shown, paragraph, start):
             paragraph = None
         if "@" in label or paragraph is not None:
             paragraph = end

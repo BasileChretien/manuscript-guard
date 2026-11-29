@@ -2589,7 +2589,8 @@ def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
     title read as pandoc reads one, over line breaks, with quotation marks or brackets of
     its own inside. It reads what pandoc prints: a footnote, a line shaped like a
     definition that is a paragraph's, a citation's bracket before a colon, as every label
-    that holds a `@` (round 3), and the rest of its paragraph, and a definition pandoc
+    that holds a `@` (round 3), and the rest of its paragraph, a line under a comment in a
+    paragraph and one with a comment after its title (round 4), and a definition pandoc
     refuses for the words or the braces after its title or a bracket for its target
     (round 1)."""
     text, planted = drawn
@@ -2702,6 +2703,14 @@ def _a_definition_further_down_a_citation_s_paragraph_is_hidden(
         return kept
 
     patch.setattr(language_gate, "hidden_definitions", spans)
+
+
+def _a_comment_opens_a_block(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_commented", lambda comments, offsets: set())
+
+
+def _a_comment_after_a_title_is_space(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_as_typed", lambda scanned, text, comments: scanned)
 
 
 def _a_title_holds_no_quotation_marks_of_its_own(patch: pytest.MonkeyPatch) -> None:
@@ -32239,6 +32248,14 @@ BROKEN = {
     ),
     "a definition further down a citation's paragraph is hidden": (
         _a_definition_further_down_a_citation_s_paragraph_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment after a definition's title is space": (
+        _a_comment_after_a_title_is_space,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment in a paragraph opens a block": (
+        _a_comment_opens_a_block,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "a title holds no quotation marks of its own": (

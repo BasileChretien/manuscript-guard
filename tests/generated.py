@@ -1333,6 +1333,10 @@ LINK_DEFINITIONS = (
     ("[@qq2021]: the quiet words\n[ZRC]: {t}", (("[ZRC", "ZRC", True),)),
     ("[@qq2022]: the quiet words\n1. the quiet text\n2. [ZRD]: {t}",
      (("[ZRD", "ZRD", True),)),
+    # A comment between a paragraph's lines opens no block, and one after a title leaves no
+    # definition (round 4).
+    ("The quiet words.\n<!-- a note -->\n[ZRE]: {t}", (("[ZRE", "ZRE", True),)),
+    ('[ZRF]: {t} "The quiet words" <!-- a note -->', (("[ZRF", "ZRF", True),)),
     ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
     ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
     ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),

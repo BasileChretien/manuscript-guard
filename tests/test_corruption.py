@@ -39796,12 +39796,20 @@ def test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines(
     # A definition in a list item is no link's text, and its number is a definition's.
     ("See [Table 2] for 40 sites.\n\n- [Table 2]: #x",
      [("2", "IN_LINK"), ("40", ""), ("2", "IN_DEFINITION")]),
+    # A citation's bracket before a colon, which pandoc prints, is no definition in a list
+    # item, nor is the line under one, and the line under it at the margin is its own
+    # (round 4 of the review).
+    ("- [@smith2020]: we read 40 sites.", [("40", "")]),
+    ("[@smith2020]: the pooled estimate\n(1.5 to 2.0)", [("1.5", ""), ("2.0", "")]),
+    ("- [@smith2020]: the words\n[Table 2]: the thing\n\nSee [Table 2] for 40 sites.",
+     [("2", ""), ("2", ""), ("40", "")]),
 ])  # fmt: skip
 def test_the_annotator_reads_a_link_s_definition_as_pandoc_does(
     text: str, said: list[tuple[str, str]]
 ) -> None:
     """Round 1 of the review: the annotator, the link reader and G14 share one reading of
-    a link's definition, pandoc's; each number's mark, or the reason it has none."""
+    a link's definition, pandoc's where its label holds no `@`; each number's mark, or the
+    reason it has none."""
     import shutil
 
     from manuscript_guard import annotate as module

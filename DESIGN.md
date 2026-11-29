@@ -12666,9 +12666,9 @@ inside the span, where the link printed as text. So the annotator places each ma
   target follows it; when a second bracket follows, by that one's label, or, the second
   empty or holding a citation or a footnote's marker, by its own text, which pandoc falls
   back to; and alone, by its own text. A label is a link's definition, where pandoc reads
-  one, or a heading's title: pandoc reads `[95% CI 1.2-3.4][@smith2021]`, `[…][^2]` and
-  `[12][13]` as text, and their numbers are marked (the extra round of #76, and the
-  follow-ups). A number in a link's definition takes no mark, and a binding in a link's
+  one, or a line at the margin whose label holds a `@`, or a heading's title: pandoc reads
+  `[95% CI 1.2-3.4][@smith2021]`, `[…][^2]` and `[12][13]` as text, and their numbers are
+  marked (the extra round of #76, and the follow-ups). A number in a link's definition takes no mark, and a binding in a link's
   text is put in as its value, unmarked.
 - **Inside other markup, the mark goes around the digits.** The mark goes around the one
   run free of markup that holds a digit, inside the subscript or the span, where pandoc
@@ -26400,10 +26400,15 @@ Open, recorded as each change landed:
     makes of it: a citation's bracket before a colon, `[@key]: ...`, is printed, and which
     labels pandoc's inline reader takes for one is not modelled, so an e-mail address,
     `[a@b.example]: https://...`, is read, where pandoc hides it. A definition after
-    such a one and before the next blank line is read with it, in a citation's paragraph
-    because pandoc prints it. And a definition in a later paragraph of a list item, indented
-    under a blank line, is read, where pandoc hides it.
+    such a one and before the next blank line, which a quotation's `>` alone is not, is read
+    with it, in a citation's paragraph because pandoc prints it. And a definition in a later
+    paragraph of a list item, indented under a blank line, is read, where pandoc hides it.
     Pinned by `tests/test_language.py::test_g14_reads_a_definition_whose_label_holds_an_at_sign_as_text` and `tests/test_language.py::test_pandoc_prints_nothing_of_the_definitions_g14_reads_as_text`.
+  - A line shaped like a link's definition is hidden where pandoc takes it for something it
+    reads before one, and prints it: a heading by the underline under it, `[ROR]: https://...`
+    over `====`, a definition list's term, over `:   text`, and a pipe table's header (round 4
+    of the review).
+    Pinned by `tests/test_language.py::test_g14_hides_a_heading_a_term_and_a_table_s_header_shaped_like_a_definition` and `tests/test_language.py::test_pandoc_prints_a_heading_a_term_and_a_table_s_header_shaped_like_a_definition`.
   - The unit symbols exempt are the nine shipped. `MW`, `MJ`, `MV`, `MDa`, `TWh`, `IU` and
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.
@@ -32215,9 +32220,12 @@ Closed since, and why each mattered (an open gap goes above this line):
   citations answered it and read new shapes wrong in rounds 2 and 3, so a strict rule
   took its place: no definition whose label holds a `@` is hidden, nor one after it before
   the next blank line (`text.inline.hidden_definitions`), while the link labels and
-  annotate take every label. The titles, the addresses in angle
-  brackets and the brackets a target stops at are read once for each paragraph, from its
-  end back, so a line of many pieces, `"a "a "a`, is read in linear time.
+  annotate take such a line at the margin or in a quotation, as they did before. A comment
+  in a paragraph, over a blank line or not, opens no block, one after a title leaves no
+  definition, and no line straight under one that opens after words and runs over a blank
+  line is hidden (round 4). The titles, the addresses in angle brackets and the brackets a
+  target stops at are read once for each paragraph, from its end back, so a line of many
+  pieces, `"a "a "a`, is read in linear time.
   Held by `tests/test_corruption.py::test_a_definition_used_only_in_a_link_s_definition_is_caught`, `tests/test_corruption.py::test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines` and `tests/test_robustness.py::test_a_link_s_definition_is_read_in_linear_time_whatever_it_opens`.
 
 - **A span's text was read as a definition (the real-paper corpus, 2026-11-28).** It stood

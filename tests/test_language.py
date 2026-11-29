@@ -1814,6 +1814,23 @@ DEFINITION_LINES = [
     ("[@qq2020]: the quiet words\n- [QQS]: the\n- [QQR]: https://x.example", ["QQR", "QQS"]),
     ("[@qq2020]: the quiet words\n\n[QQR]: https://x.example", []),
     ("[@qq2020]: the quiet words\n  \n[QQR]: https://x.example", []),
+    ("- [@qq2020]: the quiet words\n- [QQR]: https://x.example", []),
+    ("- [@qq2020]: the quiet words\n[QQR]: https://x.example", ["QQR"]),
+    # A comment in a paragraph, over a blank line or not, opens no block, and one where a
+    # block may start leaves it to start (round 4 of the review).
+    ("The words.\n<!-- note -->\n[QQR]: https://x.example", ["QQR"]),
+    ("The words <!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
+    ("[@qq2020]: the words <!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
+    ("<!-- a\n\nb -->\n[QQR]: https://x.example", []),
+    ("[QQS]: https://x.example\n<!-- note -->\n[QQR]: https://x.example", []),
+    ("- One item.\n<!-- note -->\n- [QQR]: https://x.example", []),
+    # A comment after a title leaves no definition; after an address it is the address's.
+    ('[QQR]: https://x.example "Title" <!-- note -->', ["QQR"]),
+    ('[QQR]: https://x.example "Title" <!-- a\n\nb -->', ["QQR"]),
+    ('[QQR]: https://x.example <!-- a "Title" b -->', ["QQR"]),
+    ("[QQR]: https://x.example <!-- note -->", []),
+    ("- [QQR]: https://x.example <!-- a\n\nb -->\n- [QQS]: the (QQI) words", ["QQI", "QQS"]),
+    ("[QQR]: <https://x.example> <!-- note -->", ["QQR"]),
     # A title as pandoc's `referenceTitle` reads one: quotation marks of its own inside it,
     # round brackets to any depth, across a line break, and on the line after a blank one
     # where nothing follows the label; a round bracket that does not close, or a quotation
@@ -1904,14 +1921,36 @@ DEFINITIONS_READ_OTHERWISE = [
     ('[@{qq 2020}]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
     ('[,_@qq]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
     ('[\\emph{see @qq}]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
-    # A definition straight under such a one, one in the item after a citation's, and one
-    # under a blank line of a citation's quotation.
+    ('- [a@b.example]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
+    # A definition straight under such a one, and one under a blank line of a citation's
+    # quotation.
     ("[a@b.example]: https://x.example\n[QQR]: https://x.example", ["QQR"]),
-    ("- [@qq2020]: the quiet words\n- [QQR]: https://x.example", ["QQR"]),
     ("> [@qq2020]: the quiet words\n>\n> [QQR]: https://x.example", ["QQR"]),
     # A definition in a later paragraph of a list item, indented under a blank line.
     ("- One item.\n\n    [QQR]: https://x.example", ["QQR"]),
 ]  # fmt: skip
+
+#: Lines shaped like a definition that G14 hides and pandoc prints (DESIGN.md, Known gaps):
+#: a heading by its underline, a definition list's term and a pipe table's header.
+LINES_HIDDEN_AS_DEFINITIONS = [
+    "[QQR]: https://x.example\n====",
+    "[QQR]: https://x.example\n:   The words.",
+    "[QQR]: https://x.example\n\n:   The words.",
+    "[QQR]: the | words\n--- | ---\none | two",
+]
+
+
+def test_g14_hides_a_heading_a_term_and_a_table_s_header_shaped_like_a_definition() -> None:
+    """A known gap (DESIGN.md, Known gaps): the rows of `LINES_HIDDEN_AS_DEFINITIONS`."""
+    for text in LINES_HIDDEN_AS_DEFINITIONS:
+        assert _capitals(_hidden(f"Para.\n\n{text}\n").replace("\0", " ")) == [], text
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_pandoc_prints_a_heading_a_term_and_a_table_s_header_shaped_like_a_definition() -> None:
+    """The gap is one: pandoc prints each row of `LINES_HIDDEN_AS_DEFINITIONS`."""
+    for text in LINES_HIDDEN_AS_DEFINITIONS:
+        assert _pandoc_capitals(text) == ["QQR"], text
 
 
 def test_g14_reads_a_definition_whose_label_holds_an_at_sign_as_text() -> None:

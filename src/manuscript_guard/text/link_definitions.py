@@ -3,13 +3,14 @@ them (`referenceKey`, Text.Pandoc.Readers.Markdown), which prints nothing of one
 
 A definition opens a block: under a blank line, another definition, or, for one in a list
 item, a line of another item; at the margin, in a quotation, or after a list item's marker.
-A label is taken as it is typed: a citation's bracket before a colon, `[@key]:`, which
-pandoc reads before a definition, is found as one here, and `inline.hidden_definitions`
-hides none whose label holds a `@`. Its target is an address in angle brackets or pieces
-up to a title, on its line or the next; its title is in quotation marks or round brackets,
-on the target's line or the next, and may run over line breaks; attributes may follow, and
-then nothing but the line's end. Where anything else follows, pandoc prints the whole as a
-paragraph's text.
+A label is taken as it is typed, but for one that holds a `@`: a citation's bracket before
+a colon, `[@key]:`, is printed, and which labels pandoc's inline reader takes for one is not
+modelled. Such a line is found at the margin or in a quotation, and alone, as it was before
+(round 4 of the review), and `inline.hidden_definitions` hides none. A definition's target
+is an address in angle brackets or pieces up to a title, on its line or the next; its title
+is in quotation marks or round brackets, on the target's line or the next, and may run over
+line breaks; attributes may follow, and then nothing but the line's end. Where anything else
+follows, a comment too, pandoc prints the whole as a paragraph's text.
 
 The titles, the addresses in angle brackets and the brackets a target stops at are read
 once for each paragraph, from its end back (`_Paragraph`), so that a line of many pieces
@@ -37,6 +38,7 @@ _MARK_RUN = re.compile(r"[ >]*")
 #: the character after it read as one, so that `\]` closes no label.
 _DEFINED = re.compile(r"[ ]{0,3}\[(?!\^)((?:[^\[\]\n\\]|\\[^\n])+)\]:")
 _TOO_FAR = " " * 5
+BLANK_LINE = re.compile(r"\n[ \t]*\n")
 
 
 def _marks_end(text: str, start: int = 0) -> int:
@@ -269,32 +271,75 @@ def _line_end(text: str, at: int) -> int | None:
     return at if at >= len(text) or text[at] == "\n" else None
 
 
+def _commented(comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
+    """The lines one of `comments` stands on, whole or in part, `offsets` being where the
+    lines start. One with nothing else on it opens no block: pandoc reads the comment in the
+    paragraph it stands in, and the paragraph goes on under it (round 4 of the review)."""
+    return {
+        index
+        for start, end in comments
+        for index in range(bisect.bisect_right(offsets, start) - 1,
+                           bisect.bisect_right(offsets, end - 1))
+    }  # fmt: skip
+
+
+def _under_torn(text: str, comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
+    """The lines straight under one of `comments` that opens after words on its line and
+    runs over a blank line. What pandoc ends there depends on what the words are, a
+    definition's or a list item's, so no line there opens a block."""
+    return {
+        bisect.bisect_right(offsets, end - 1)
+        for start, end in comments
+        if BLANK_LINE.search(text, start, end)
+        and text[offsets[bisect.bisect_right(offsets, start) - 1] : start].strip()
+    }
+
+
+def _as_typed(scanned: str, text: str, comments: list[tuple[int, int]]) -> str:
+    """`scanned` with the `comments` of `text` put back: pandoc reads what follows a label as
+    it is typed, so a comment after a title leaves no definition (round 4 of the review)."""
+    pieces: list[str] = []
+    at = 0
+    for start, end in comments:
+        pieces += [scanned[at:start], text[start:end]]
+        at = end
+    return "".join([*pieces, scanned[at:]])
+
+
 def definitions(text: str) -> list[tuple[int, int, str, int]]:
-    """Each link definition in `text` as pandoc reads one, a citation's bracket taken for a
-    label, outside listings and comments: where it starts and ends, from its label's line
-    to the end of its last line, its label, and where its label's bracket opens."""
+    """Each link definition in `text` as pandoc reads one, or a line whose label holds a `@`,
+    outside listings and comments: where it starts and ends, from its label's line to the
+    end of its last line, its label, and where its label's bracket opens."""
+    from manuscript_guard.text.masking import html_comments
     from manuscript_guard.text.sections import scannable
 
     scanned = scannable(text)
+    comments = html_comments(text)
+    typed = _as_typed(scanned, text, comments)
     lines = scanned.split("\n")
     offsets = [0]
     for line in lines:
         offsets.append(offsets[-1] + len(line) + 1)
+    commented = _commented(comments, offsets)
+    under_torn = _under_torn(text, comments, offsets)
     readers: dict[bool, _Reader] = {}
     found: list[tuple[int, int, str, int]] = []
     starts, listed = True, False
     index = 0
     while index < len(lines):
         line = lines[index]
+        if index in under_torn:
+            starts = listed = False
         opened, marks, item = _opener_end(line)
         defined = _DEFINED.match(line, opened)
         end = None
-        if defined is not None and (starts or (item and listed)):
+        mailed = defined is not None and "@" in defined[1]
+        if defined is not None and (starts or (item and listed)) and not (item and mailed):
             if bool(marks) not in readers:
-                readers[bool(marks)] = _Reader(_unquoted(scanned) if marks else scanned)
+                readers[bool(marks)] = _Reader(_unquoted(typed) if marks else typed)
             end = readers[bool(marks)].end(offsets[index] + defined.end())
         if end is not None:
-            last = bisect.bisect_right(offsets, end) - 1
+            last = index if mailed else bisect.bisect_right(offsets, end) - 1
             # A blank line the target was looked for on is none of the definition's.
             while last > index and not lines[last].strip():
                 last -= 1
@@ -303,6 +348,9 @@ def definitions(text: str) -> list[tuple[int, int, str, int]]:
             starts, listed, index = True, listed or item, last + 1
             continue
         blank = not line[opened:].strip()
+        if blank and index in commented:
+            index += 1
+            continue
         listed = (item and (starts or listed)) or (listed and not blank)
         starts = blank
         index += 1

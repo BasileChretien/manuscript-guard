@@ -607,7 +607,22 @@ def test_the_audit_reads_each_shape_in_latex(tmp_path: Path, capsys) -> None:
     assert _audited(paper, capsys) == undefined
 
 
-NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+def test_the_audit_reads_nothing_of_a_link_s_definition(tmp_path: Path, capsys) -> None:
+    """Basile, 2026-11-28, "Hide them": a Markdown paper uses QQI and defines it only in the
+    title of a link's definition, on its line or the next, in a quotation or a list item,
+    which pandoc does not print. QQI is undefined, where the title defined it after its use
+    before."""
+    paper = tmp_path / "paper.md"
+    for definition in ('[QQI]: https://x.example "Quiet Query Index (QQI)"',
+                       '[qqi]: https://x.example\n    "Quiet Query Index (QQI)"',
+                       '> [qqi]: https://x.example "Quiet Query Index (QQI)"',
+                       '- [qqi]: https://x.example "Quiet Query Index (QQI)"'):  # fmt: skip
+        paper.write_text(f"# Introduction\n\nThe QQI was read.\n\n{definition}\n",
+                         encoding="utf-8")
+        assert _audited(paper, capsys) == {"QQI"}, definition
+
+
+NS ='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 STYLES = ('<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
           '</w:style><w:style w:type="paragraph" w:styleId="Heading2">'
           '<w:name w:val="heading 2"/></w:style>')  # fmt: skip
@@ -792,12 +807,11 @@ def test_a_manual_line_break_in_a_highlighted_run_leaves_a_span_unfound(
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A span whose text runs across a line break"): a
     manual line break, Shift+Enter, inside a highlighted run is a hard break inside the span,
-    and pandoc 3.9 writes `[HQR, as\\` over `highlighted]{.mark}` though the paper is written
-    with `--wrap=none`. The span reader reads one line, so the span is not found, its
-    brackets are read as typed, and HQR is defined as "hazard quiet ratio", where pandoc
-    prints no bracket; the audit then says nothing of HQR, which is used undefined. With a
-    space for the break, the span is found and HQR is reported as used undefined. Pinned
-    as read today."""
+    which `convert` writes as `[HQR, as\\` over `highlighted]{.mark}`. The span reader reads
+    one line, so the span is not found, its brackets are read as typed, and HQR is defined as
+    "hazard quiet ratio", where pandoc prints no bracket; the audit then says nothing of HQR,
+    which is used undefined. With a space for the break, the span is found, no definition is
+    read and HQR is reported as used undefined. Pinned as read today."""
     from manuscript_guard.cli import main
     from manuscript_guard.from_word import convert
 

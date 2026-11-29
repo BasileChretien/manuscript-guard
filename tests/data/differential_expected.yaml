@@ -91,22 +91,20 @@ expected:
       question"; 15 of those judged in the real-paper corpus were no fault, symbols of genes
       and proteins beside their names, and 6 were): the base warns of it. Every other
       finding on it, and on a form without a digit, is as it was. The entry it replaces, for
-      "Span defines nothing", is spent
+      "Hide them", is spent
   - reading: abbreviations of a PDF's text
     why: >-
-      the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Span
-      defines nothing"); the entry it replaces, for "A link defines nothing", is spent
+      the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Hide
+      them"); the entry it replaces, for "Span defines nothing", is spent
   - reading: abbreviation edits
     why: >-
-      the same (the entry for `abbreviations`): a link's text defines nothing, so no edit
-      writes one out, and a shortcut reference whose label the file defines or a heading's
-      title is, "the thin film model [TFM]" over `[tfm]: https://...`, keeps its brackets and
-      its link, which the base's edit took out; the entry it replaces, for one word after the
-      short form, is spent
+      the same (the entry for `abbreviations`, "Hide them"): a title in a link's definition
+      defines nothing, so no edit writes it out; the entry it replaces, for "A link defines
+      nothing", is spent
   - reading: audit abbreviations
     why: >-
-      the audit gives G14's findings, so the same (the entry for `abbreviations`, "Span
-      defines nothing"); the entry it replaces, for "A link defines nothing", is spent
+      the audit gives G14's findings, so the same (the entry for `abbreviations`, "Hide
+      them"); the entry it replaces, for "Span defines nothing", is spent
   - reading: abstract against results
     why: >-
       a number of the Abstract not found where the paper reports that the Introduction, its
@@ -286,14 +284,14 @@ expected:
       one word; the inputs now hold Japanese, Chinese and Thai pieces (G7, quote-too-short)
   - reading: hidden
     why: >-
-      a block indented four spaces or a tab after a blank line, not under a list item's
-      paragraph, is an indented code block as pandoc reads one, and is hidden from G14's
-      view as a fenced block is (Basile, 2026-11-27; R pasted into docx-psych-2's appendix):
-      the inputs' indented lines, " reports ", are blanked where the base kept them as
-      words. The entry it replaces is spent
+      a link's definition prints nothing, and G14's view hides it whole (Basile, 2026-11-28,
+      "Hide them"), as pandoc reads one: the inputs' `[label]: https://example.org ` is
+      blanked from its label on, where the base blanked its target alone. The entry it
+      replaces is spent
   - reading: own words
     why: >-
-      the same view (the entry for `hidden`); the entry it replaces is spent
+      the same view (the entry for `hidden`, "Hide them"): a link's definition is blanked
+      whole; the entry it replaces, for an indented code block, is spent
   - reading: spelling
     why: >-
       a paper that declares no English, whose more words are one word repeated against three
@@ -414,15 +412,14 @@ expected:
       (the bug found building #691)
   - reading: notation
     why: >-
-      a block indented four spaces or a tab after a blank line, not under a list item's
-      paragraph, is an indented code block as pandoc reads one, and is hidden from G14's
-      view as a fenced block is (Basile, 2026-11-27; R pasted into docx-psych-2's appendix),
-      so G14's notation reads nothing in one: " *P = 0.03* " counts no sign where the base
-      counted one. The entry it replaces is spent
+      the same view (the entry for `hidden`, "Hide them"): G14's notation reads nothing of a
+      link's definition, so `[label]: https://example.org 30min `, which pandoc reads as one
+      whose target is the two pieces, counts no unit closed up where the base counted one. The
+      entry it replaces is spent
   - reading: notation of a PDF's text
     why: >-
-      the same, in a file the audit staged from a PDF (the entry for `notation`); the entry
-      it replaces is spent
+      the same, in a file the audit staged from a PDF (the entry for `notation`, "Hide
+      them"); the entry it replaces, for an indented code block, is spent
   - reading: notation edits
     why: >-
       the same: no interval in an indented code block is rewritten (the entry for
@@ -436,10 +433,9 @@ expected:
       ends it on both
   - reading: vocabulary
     why: >-
-      a block indented four spaces or a tab after a blank line, not under a list item's
-      paragraph, is an indented code block as pandoc reads one, and is hidden from G14's
-      view as a fenced block is (Basile, 2026-11-27; R pasted into docx-psych-2's appendix),
-      so G14's vocabulary counts no term in one, " *CYP2D6*4* "
+      the same view (the entry for `hidden`, "Hide them"): G14's vocabulary counts no term in
+      a link's definition, `[label]: https://example.org *WHO* `, which pandoc reads as one
+      whose target is the two pieces. The entry it replaces is spent
   - reading: checklist quotes
     why: >-
       an answer whose `where` is "Title" or "the title" is held to the paper's title,

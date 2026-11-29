@@ -1155,8 +1155,8 @@ LINKED_TARGETS = ("https://example.org/a", "<https://example.org/b>",
                   "#methods", "notes.md")  # fmt: skip
 #: The labels a reference link gives, each with the ways its definition may write it, which
 #: pandoc matches: in another case, and with its spaces run together or not. No word of a
-#: label of two words is in capitals: a link's definition is read as text (DESIGN.md, Known
-#: gaps), and "[TALL reed]: ... title" was read as a pair.
+#: label of two words is in capitals: until a link's definition was hidden (Basile,
+#: 2026-11-28, "Hide them"), "[TALL reed]: ... title" was read as a pair.
 LINKED_LABELS = {"l": ("Ref One", ("ref one", "Ref  One", "ref One")),
                  "m": ("pm", ("pm", "PM")),
                  "NBR": ("NBR", ("nbr", "NBR", "Nbr")),
@@ -1281,6 +1281,119 @@ def spanned_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]
              for start, piece, (_template, needle, short, long) in zip(starts, pieces, planted,
                                                                        strict=True)
              if long is not None]  # fmt: skip
+    return text, sorted(found)
+
+
+#: Link definitions and lines shaped like them (Basile, 2026-11-28, "Hide them"), each with
+#: the short forms in it: what finds each, the short form, and whether G14 reads it, as
+#: pandoc prints it or not. Pandoc prints nothing of a definition, `{t}` its target: its
+#: label, a title in double or single quotation marks or round brackets on its line, one on
+#: the next line, indented or at the margin, one after an address in angle brackets, a
+#: target and its title on the line after the label; in a quotation, its title on the
+#: quotation's line or on a lazy one; in a list item, bulleted or numbered. It prints a
+#: footnote, a line shaped like a definition under a paragraph's line, in a quotation or a
+#: list item, a definition with words after its title, or a line under it that opens with
+#: a title and goes on, a bracket where a target would be, and a line under a definition
+#: that holds no title, which is a paragraph of its own. And from round 1 of the review, a
+#: title across a line break and the shapes after it, each list marker pandoc reads among
+#: them (DESIGN.md, "Closed since").
+LINK_DEFINITIONS = (
+    ('[QDL]: {t} "Quiet Dune Level (QDV)"', (("[QDL", "QDL", False), ("(QDV", "QDV", False))),
+    ("[QSL]: {t} 'Quiet Sand Level (QSV)'", (("[QSL", "QSL", False), ("(QSV", "QSV", False))),
+    ("[QPL]: {t} (Quiet Pine Level (QPV))", (("[QPL", "QPL", False), ("(QPV", "QPV", False))),
+    ('[QFL]: {t}\n    "Quiet Fen Level (QFV)"', (("[QFL", "QFL", False), ("(QFV", "QFV", False))),
+    ('[QML]: {t}\n"Quiet Marsh Level (QMV)"', (("[QML", "QML", False), ("(QMV", "QMV", False))),
+    ('[QAL]: <https://example.org/q> "Quiet Ash Level (QAV)"',
+     (("[QAL", "QAL", False), ("(QAV", "QAV", False))),
+    ('[QUL]:\n  {t} "Quiet Upland Level (QUV)"', (("[QUL", "QUL", False), ("(QUV", "QUV", False))),
+    ('> [QBL]: {t} "Quiet Bay Level (QBV)"', (("[QBL", "QBL", False), ("(QBV", "QBV", False))),
+    ('> [QLL]: {t}\n"Quiet Loch Level (QLV)"', (("[QLL", "QLL", False), ("(QLV", "QLV", False))),
+    ('- [QIL]: {t} "Quiet Isle Level (QIV)"', (("[QIL", "QIL", False), ("(QIV", "QIV", False))),
+    ("1. [QNL]: {t}", (("[QNL", "QNL", False),)),
+    ("The note was read.[^qn]\n\n[^qn]: The quiet note level (QOV) held.",
+     (("(QOV", "QOV", True),)),
+    ('The quiet reed was read.\n[QRL]: {t} "Quiet Rush Level (QRV)"',
+     (("[QRL", "QRL", True), ("(QRV", "QRV", True))),
+    ("> The quiet bay was read.\n> [QKL]: {t}", (("[QKL", "QKL", True),)),
+    ("- The quiet item was read.\n  [QCL]: {t}", (("[QCL", "QCL", True),)),
+    ('[QWL]: {t} "Quiet Wold Level" and QWV held', (("[QWL", "QWL", True), ("QWV", "QWV", True))),
+    ("[QTL]: {t}\n(the QTV) is read.", (("[QTL", "QTL", True), ("QTV", "QTV", True))),
+    ("[QEL]:\n[QEV]: {t}", (("[QEL", "QEL", True), ("[QEV", "QEV", True))),
+    ("[QHL]: {t}\nThe quiet heath level (QHV) held.",
+     (("[QHL", "QHL", False), ("(QHV", "QHV", True))),
+    ('[QGL]: {t} "Quiet Glen\nLevel (QGV)"', (("[QGL", "QGL", False), ("(QGV", "QGV", False))),
+    # A label that holds a `@` is read as text, a citation's bracket, which pandoc prints,
+    # and an e-mail address, which it reads as a definition (round 3 of the review); so is a
+    # line shaped like a definition later in a citation's paragraph, straight under it or
+    # in a line shaped like a list's. Round 1: quotation marks inside a title; round
+    # brackets three deep; braces that are no attributes, after a title and before one,
+    # there a piece of an address not in angle brackets, after which pandoc prints them.
+    ("[@qq2020]: the quiet citation level (ZQC)", (("(ZQC", "ZQC", True),)),
+    ('[a@b.example]: {t} "Quiet Mail Level (ZQE)"', (("(ZQE", "ZQE", True),)),
+    ("[@qq2021]: the quiet words\n[ZRC]: {t}", (("[ZRC", "ZRC", True),)),
+    ("[@qq2022]: the quiet words\n1. the quiet text\n2. [ZRD]: {t}",
+     (("[ZRD", "ZRD", True),)),
+    # A comment between a paragraph's lines opens no block, and one after a title leaves no
+    # definition (round 4).
+    ("The quiet words.\n<!-- a note -->\n[ZRE]: {t}", (("[ZRE", "ZRE", True),)),
+    ('[ZRF]: {t} "The quiet words" <!-- a note -->', (("[ZRF", "ZRF", True),)),
+    # A quotation's mark in a list item's paragraph is its text (round 5).
+    ("- the quiet item\n> - [ZRG]: {t}", (("[ZRG", "ZRG", True),)),
+    # A quotation typed straight under its lead-in is the paragraph's text (round 6).
+    ("The quiet words.\n> the quiet quotation\n>\n> [ZRH]: {t}", (("[ZRH", "ZRH", True),)),
+    # A comment on one line in a quotation, which goes on under it; comments over several
+    # lines that a quotation or a list ends in, under a paragraph's line, under a definition
+    # on a lazy line and under one in an item's later paragraph; an indented comment, which
+    # opens a paragraph; and an item of another depth than the list's (rounds 8 and 9).
+    ("> The quiet words.\n> <!-- a note -->\n>\n> [ZRJ]: {t}", (("[ZRJ", "ZRJ", False),)),
+    ("- the quiet item\n\n  [x]: #x\n<!-- a\n\nb -->\n[ZRP]: {t}",
+     (("[ZRP", "ZRP", True),)),
+    ("> The quiet words.\n>\n<!-- a\n\nb -->\n> [ZRI]: {t}", (("[ZRI", "ZRI", True),)),
+    ("> The quiet words.\n>\n[x]: #x\n<!-- a\n\nb -->\n[ZRN]: {t}",
+     (("[ZRN", "ZRN", True),)),
+    ("  <!-- a note -->\n- [ZRM]: {t}", (("[ZRM", "ZRM", True),)),
+    ("- [x]: #x\n> - [y]: #x\n> The quiet words.\n- the quiet item\n> - [ZRK]: {t}",
+     (("[ZRK", "ZRK", True),)),
+    ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
+    ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
+    ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),
+    ('[ZQJ]: https://example.org/j {not attrs} "Quiet Attr Level (ZQK)"',
+     (("[ZQJ", "ZQJ", False), ("(ZQK", "ZQK", False))),
+    # Each kind of list marker pandoc's Markdown reads, and a capital letter with a stop
+    # before one space, which is none.
+    *((f"{marker}{'' if marker.endswith(chr(9)) else ' '}[{short}]: {{t}}",
+       ((f"[{short}", short, False),))
+      for marker, short in (("(1)", "ZQA"), ("1)", "ZQF"), ("#.", "ZQG"), ("#)", "ZQH"),
+                            ("(#)", "ZQL"), ("a.", "ZQM"), ("A)", "ZQP"), ("(a)", "ZQQ"),
+                            ("A. ", "ZQR"), ("iv.", "ZQS"), ("IV.", "ZQT"), ("(iv)", "ZQU"),
+                            ("(@)", "ZQV"), ("(@qq)", "ZQW"), ("@.", "ZQX"), ("-\t", "ZQY"))),
+    ("A. [ZQZ]: {t}", (("[ZQZ", "ZQZ", True),)),
+)  # fmt: skip
+#: A definition's target, of each form pandoc reads with a title after it: an address, one
+#: in angle brackets, one with no scheme, a DOI, a section and a file.
+LINK_DEFINITION_TARGETS = ("https://example.org/a", "<https://example.org/b>",
+                           "www.example.org/d", "doi:10.1000/e5", "#methods",
+                           "notes.md")  # fmt: skip
+#: Each piece of `LINK_DEFINITIONS` as a block the readings draw (`ABBREVIATION_BLOCKS`), to
+#: the first of `LINK_DEFINITION_TARGETS`.
+LINK_DEFINITION_BLOCKS = tuple(template.replace("{t}", LINK_DEFINITION_TARGETS[0])
+                               for template, _forms in LINK_DEFINITIONS)  # fmt: skip
+
+
+@st.composite
+def link_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, bool]]]:
+    """A Methods section with every piece of `LINK_DEFINITIONS`, in an order drawn, each
+    `{t}` drawn from `LINK_DEFINITION_TARGETS`; and each short form in them, where it stands
+    and whether G14 reads it there, in order."""
+    planted = draw(st.permutations(LINK_DEFINITIONS))
+    pieces = [template.replace("{t}", draw(st.sampled_from(LINK_DEFINITION_TARGETS)))
+              for template, _forms in planted]  # fmt: skip
+    text, starts = _paragraphs(draw, pieces)
+    # Under the Methods, as the other generators of G14 put their pieces.
+    text, starts = "# Methods\n\n" + text, [start + len("# Methods\n\n") for start in starts]
+    found = [(start + piece.index(needle) + needle.index(short), short, read)
+             for start, piece, (_template, forms) in zip(starts, pieces, planted, strict=True)
+             for needle, short, read in forms]  # fmt: skip
     return text, sorted(found)
 
 
@@ -3031,8 +3144,8 @@ def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, An
 
 
 #: A contributions statement and the initials it names in brackets in the paper, which
-#: every input of the `abbreviations` reading ends with, under a heading of its own so that
-#: no section before it hides it: drawn as one block among the pool's, it was in none of
+#: every input of the `abbreviations` reading ends with, under a last heading so that no
+#: section before it hides it: drawn as one block among the pool's, it was in none of
 #: 120 inputs once #623 added blocks, and a rule that stopped reading the initials went
 #: unnoticed (round 3 of #623).
 INITIALS_NAMED = next(
@@ -3045,6 +3158,12 @@ INITIALS_NAMED = next(
 #: 2026-11-12 added blocks, and a rule that stopped reading it went unnoticed.
 GLOSSARY_OPENED = "\n\n".join((GLOSSARY_OPENERS[0], GLOSSARY_LETTERS[0], *GLOSSARY_FORMS[:3],
                                GLOSSARY_LOWER, GLOSSARY_LETTERS[1], GLOSSARY_LATER[0]))  # fmt: skip
+
+#: A short form whose parts a stop joins, which every input of the `abbreviations` reading
+#: holds under its last heading: drawn as one block among the pool's, it was in none of 120
+#: inputs once the link definitions of 2026-11-28 added blocks, and a rule that stopped
+#: joining the parts went unnoticed.
+STOP_JOINED = next(block for block, short in STILL_ABBREVIATIONS if short == "L.AS")
 
 #: The same pieces, as blocks a manuscript of the pool is drawn with.
 ABBREVIATION_BLOCKS = tuple(
@@ -3061,6 +3180,7 @@ ABBREVIATION_BLOCKS = tuple(
         DISPLAYS_AFTER,
         *LINKED_BLOCKS,
         *SPANNED_BLOCKS,
+        *LINK_DEFINITION_BLOCKS,
     )
 )
 
@@ -22640,7 +22760,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                 texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
             ).map(
                 lambda drawn: f"{drawn[0]}{drawn[1]}\n\n{GLOSSARY_OPENED}\n\n# Methods\n\n"
-                f"{INITIALS_NAMED}\n"
+                f"{STOP_JOINED}.\n\n{INITIALS_NAMED}\n"
             ),
             "known": st.lists(st.sampled_from(("ROR", "CI", "II")), max_size=2),
         }

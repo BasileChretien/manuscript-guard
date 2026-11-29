@@ -5855,10 +5855,10 @@ that opens on a short form and gives a citation's year, "(AERA, 2024)", "(AERA, 
 2010)" (`gates/organisations.py`; the author, 2026-11-29, "Organisation citations"). It is
 read as any bracket is, with two differences. Where its words hold the form's letters and do
 not name it, no letter of each opening a word and the words no proper name, "and/or data
-files whenever feasible (AERA, 2024)", and the paper defines the form otherwise with another
-meaning, it gives no second meaning and is a use; alone it defines as before, since an
-index's name may hold its letters so, "the neuropsychiatric inventory (NPI, 1994)" (round 1
-of #878). And a form that only citations define is not unused where each gives an author: an
+files whenever feasible (AERA, 2024)", and the same text defines the form otherwise with
+another meaning, it is reported as no second meaning, and is a use of the form to the finding
+on one unused; it defines the form all the same, since an index's name may hold its letters
+so, "the neuropsychiatric inventory (NPI, 1994)" (rounds 1 and 2 of #878). And a form that only citations define is not unused where each gives an author: an
 organisation's proper name, "International Standards Organization (ISO, 2019)", or a surname
 whose letters the words happen to hold, "(McLeod, 2024)". And a form of the statistical list, where the journal does not
 ask it defined, is not used before a later definition that only a table's or a figure's own

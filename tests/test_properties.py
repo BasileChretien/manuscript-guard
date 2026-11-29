@@ -3088,19 +3088,28 @@ def _any_words_name_an_author(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(organisations, "names", lambda short, long: True)
 
 
-def _an_author_s_bracket_defines_nothing(patch: pytest.MonkeyPatch) -> None:
-    kept = language_gate._authors_cited
-    patch.setattr(language_gate, "_authors_cited", lambda files: kept(files) | {
-        (file.order, at) for file in files for at, short, long in file.definitions
-        if at in file.citing and not organisations.names(short, long)})  # fmt: skip
+def _a_citation_gives_a_second_meaning(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_meant", lambda definitions: definitions)
 
 
-def _a_citation_s_bracket_is_a_use_whatever_it_means(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "_authors_cited", lambda files: frozenset(
-        (file.order, at) for file in files for at, short, long in file.definitions
-        if at in file.citing and not organisations.names(short, long)
-        and any(one == short and at != there for other in files
-                for there, one, _long in other.definitions)))  # fmt: skip
+def _a_citation_is_never_given_again(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_meant", lambda definitions:
+                  [mark for mark in definitions if not mark.unnamed] or definitions)
+
+
+def _a_citation_whose_words_do_not_name_it_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate._collect
+
+    def collected(files, known):
+        named = {short for file in files for at, short, long in file.definitions
+                 if at not in file.citing or organisations.names(short, long)}  # fmt: skip
+        less = [dataclasses.replace(file, definitions=[
+            (at, short, long) for at, short, long in file.definitions
+            if not (at in file.citing and not organisations.names(short, long)
+                    and short in named)]) for file in files]  # fmt: skip
+        return kept(less, known)
+
+    patch.setattr(language_gate, "_collect", collected)
 
 
 def _any_name_in_a_citation_owes_no_use(patch: pytest.MonkeyPatch) -> None:
@@ -32330,12 +32339,16 @@ BROKEN = {
         _any_words_name_an_author,
         test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
-    "an author's bracket defines nothing": (
-        _an_author_s_bracket_defines_nothing,
+    "a citation gives a second meaning": (
+        _a_citation_gives_a_second_meaning,
         test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
-    "a citation's bracket is a use whatever it means": (
-        _a_citation_s_bracket_is_a_use_whatever_it_means,
+    "a citation is never given again": (
+        _a_citation_is_never_given_again,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation whose words do not name it defines nothing": (
+        _a_citation_whose_words_do_not_name_it_defines_nothing,
         test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
     "any name in a citation owes no use": (

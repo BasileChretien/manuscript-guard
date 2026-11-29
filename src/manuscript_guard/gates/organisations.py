@@ -5,8 +5,8 @@ An author-year citation of an organisation stands where a definition would, a br
 opens on the short form and gives a year after it: "(AERA, 2024)" after a sentence whose words
 hold the letters of AERA and name nothing, "and/or data files whenever feasible". Such a
 bracket is read as any other is, and defines what it did, with two differences: where its
-words do not name the form and the paper defines the form otherwise, it gives no second
-meaning and is a use; and an organisation's name given in citations alone, "the International
+words do not name the form and the same text defines the form otherwise, it is reported as no
+second meaning; and an organisation's name given in citations alone, "the International
 Standards Organization (ISO, 2019)", is not unused, nor is a surname, "(McLeod, 2024)".
 """
 
@@ -30,8 +30,9 @@ _SMALL_WORDS = frozenset({
     "du", "e", "el", "en", "et", "for", "für", "in", "la", "las", "le", "les", "los", "of",
     "on", "the", "to", "und", "van", "von", "with", "y",
 })  # fmt: skip
-#: A surname two of whose letters are capitals, as a short form's may be: "McLeod", "DeLong".
-_SURNAME = re.compile(r"(?:Mc|Mac|De|Di|Du|La|Le|O|Fitz|Van|Von)[A-Z][a-z]{2,}")
+#: A surname two of whose letters are capitals, as a short form's may be: "McLeod". No other
+#: particle: "LeNet" and "MacBook" are no surnames (round 2 of #878).
+_SURNAME = re.compile(r"Mc[A-Z][a-z]{2,}")
 
 
 def cited(prose: str, offset: int, short: str) -> bool:

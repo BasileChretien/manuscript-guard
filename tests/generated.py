@@ -2234,6 +2234,7 @@ CITED_ORGANISATIONS = (
     ("We scored the quenched potency tray (QNT, 1994). The quenched potency tray (QNT) held; QNT "
      "rose.", (("redefined", "QNT"),)),
     ("The quiet dune tests (QDTs, 2019) were read. The QDTs rose.", ()),
+    ("The learned quick net (LeQNet, 1998) was read.", (("unused", "LeQNet"),)),
     ("The queen adult quest scale (QAQS, 1990) was read. The QAQS rose.", ()),
     ("We kept the quick rarer jam (QRJ).", (("unused", "QRJ"),)),
     ("We kept the Quiet Sand List (QSL; 2.1).", (("unused", "QSL"),)),
@@ -2251,7 +2252,12 @@ def cited_organisations(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
     G14's findings on it, each by its code and its short form."""
     sentences = draw(st.permutations(CITED_ORGANISATIONS))
     text, _starts = _paragraphs(draw, [sentence for sentence, _found in sentences])
-    return "# Methods\n\n" + text, sorted(each for _sentence, found in sentences for each in found)
+    # A form the Abstract words otherwise is defined by its citation in the main text (round 2
+    # of #878).
+    cited = "The quenched potion inventory (QPN, 1994) was read. The QPN rose."
+    text = ("# Abstract\n\nThe quenched potion inventory score (QPN) was read; the QPN rose.\n\n"
+            f"# Methods\n\n{cited}\n\n{text}")
+    return text, sorted(each for _sentence, found in sentences for each in found)
 
 
 #: An APA manuscript's title, written as its Introduction repeats it in bold with no heading:

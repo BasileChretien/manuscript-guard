@@ -471,6 +471,9 @@ class _Definition(_Mark):
     #: An author's in a citation's bracket, which nothing later is expected to use
     #: (`organisations.names_an_author`).
     cites: bool = False
+    #: In a citation's bracket whose words hold its letters and do not name it
+    #: (`organisations.names`), which gives no second meaning (`_meant`).
+    unnamed: bool = False
 
 
 @dataclass
@@ -2982,15 +2985,10 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
     scopes = {name: _Scope(name) for name in (ABSTRACT, BODY, SUPPLEMENT)}
     defined: set[str] = set()
     defining: set[tuple[int, int]] = set()
-    authors = _authors_cited(files)
 
     for file in files:
         for offset, short, long in file.definitions:
             region = file.region_at(offset)
-            # A citation's bracket whose words do not name its author is a use (Basile,
-            # 2026-11-29).
-            if (file.order, offset) in authors:
-                continue
             # Nothing on the title page is a definition: its institutions' names are not
             # the paper's terms (Basile, 2026-11-12).
             if region.scope is None or _on_the_title_page(file, offset):
@@ -3006,7 +3004,8 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                             offset in file.restating,
                             _rejoined(file.prose, offset, long) if file.from_pdf else (),
                             offset in file.citing
-                            and organisations.names_an_author(short, long))
+                            and organisations.names_an_author(short, long),
+                            offset in file.citing and not organisations.names(short, long))
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3030,9 +3029,8 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                 continue
             at = bisect_right(starts, word.start()) - 1
             shouted = at >= 0 and word.start() < capitals[at][1]
-            undue = (_undue(file, word.start(), region, front)
-                     or _authors_a_citation(file.prose, word.end())
-                     or (file.order, word.start()) in authors)
+            undue = _undue(file, word.start(), region, front) or _authors_a_citation(
+                file.prose, word.end())
             for within, short, is_defined in _forms(token, defined, known):
                 offset = word.start() + within
                 if (file.order, offset) in defining or _apart(file, word.start(), offset):
@@ -3052,30 +3050,6 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                     _Use(file.order, offset, region.quiet, file.display_of(offset), undue)
                 )
     return scopes
-
-
-def _authors_cited(files: list[_File]) -> frozenset[tuple[int, int]]:
-    """Each place where a citation's bracket gives a short form as an author and its words do
-    not name it, though they hold its letters, "and/or data files whenever feasible (AERA,
-    2024)", as the file's `order` and the offset: where the paper defines the form otherwise,
-    in a bracket that is no citation's or by the words that name it, and with another
-    meaning. Alone, or with the meaning given elsewhere, it defines as before (round 1 of
-    #878)."""
-    named: dict[str, list[_Definition]] = {}
-    unnamed: list[tuple[int, int, str, _Definition]] = []
-    for file in files:
-        for offset, short, long in file.definitions:
-            if file.region_at(offset).scope is None or _on_the_title_page(file, offset):
-                continue
-            mark = _Definition(file.order, offset, False, None, long, False,
-                               _rejoined(file.prose, offset, long) if file.from_pdf else ())
-            if offset in file.citing and not organisations.names(short, long):
-                unnamed.append((file.order, offset, short, mark))
-            else:
-                named.setdefault(short, []).append(mark)
-    return frozenset((order, offset) for order, offset, short, mark in unnamed
-                     if short in named and not any(_alike(mark, each)
-                                                   for each in named[short]))  # fmt: skip
 
 
 #: A citation's year after its author, a comma between them or none: "NIH 2016a", "APA, 2020".
@@ -3410,6 +3384,24 @@ def _loose(uses: Iterable[_Use], definitions: Iterable[_Definition]) -> list[_Us
     return [use for use in uses if use.display is None or use.display not in defining]
 
 
+def _meant(definitions: list[_Definition]) -> list[_Definition]:
+    """`definitions` of one form in one text less the citations that give it no second meaning:
+    a bracket with a citation's year whose words hold its letters and do not name it, "and/or
+    data files whenever feasible (AERA, 2024)", where the text defines the form otherwise and
+    with another meaning (Basile, 2026-11-29). Each still defines the form, so no use beside
+    it changes; a table's or a figure's own are compared as before (rounds 1 and 2 of #878)."""
+    text = [mark for mark in definitions if mark.display is None]
+    named = {mark.long: mark for mark in text if not mark.unnamed}
+    if not named:
+        return definitions
+    alike: dict[str, bool] = {}
+    for mark in text:
+        if mark.unnamed and mark.long not in alike:
+            alike[mark.long] = any(_alike(mark, each) for each in named.values())
+    return [mark for mark in definitions
+            if not mark.unnamed or mark.display is not None or alike[mark.long]]
+
+
 def _given_again_apart(
     short: str, definitions: list[_Definition], said
 ) -> list[tuple[_Definition, str, str, bool]]:
@@ -3612,10 +3604,11 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
 
             # Without headings nothing tells the abstract from the main text, so a
             # definition the abstract repeats would be reported as one given twice.
+            meant = _meant(definitions)
             for again, message, hint, asked in [] if headless and scope.name == BODY else (
                 _given_again_apart(
                     short,
-                    definitions,
+                    meant,
                     lambda mark, here, beside="earlier on the same line": placed(
                         mark, here, "at", beside),
                 )
@@ -3645,9 +3638,10 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             "figures are not read here",
                         )
                     )
-            # Nor is an organisation's in the citations that name it and nothing else (Basile,
-            # 2026-11-29).
+            # Nor is an organisation's in the citations that name it and nothing else, and a
+            # citation of it by the form alone is a use (Basile, 2026-11-29).
             elif (not uses and not first.quiet and not all(mark.cites for mark in definitions)
+                    and len(meant) == len(definitions)
                     and not _leaned_on(scopes, scope.name, short)):  # fmt: skip
                 findings.append(
                     finding(
@@ -3843,7 +3837,8 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
             if (scope.used.get(short) or definitions[0].quiet
-                    or all(mark.cites for mark in definitions)):  # fmt: skip
+                    or all(mark.cites for mark in definitions)
+                    or len(_meant(definitions)) < len(definitions)):  # fmt: skip
                 continue
             if _leaned_on(scopes, name, short):
                 continue

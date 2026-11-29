@@ -274,6 +274,32 @@ def test_an_author_cited_by_a_short_form(
                   for f in report.findings) == said, found(report)  # fmt: skip
 
 
+def test_a_citation_defines_its_form_whatever_another_text_calls_it(project: Path) -> None:
+    """Round 2 of #878: the Methods' definition was dropped because the Abstract words the long
+    form otherwise, and the form was undefined in the Methods; so where the supplement does,
+    or a table's note."""
+    read = "The neuropsychiatric inventory (NPI, 1994) was scored. The NPI rose."
+    other = "The neuropsychiatric inventory score (NPI) was read; the NPI rose."
+    assert found(written(project, f"# Abstract\n\n{other}\n\n# Methods\n\n{read}\n")) == []
+    assert found(written(project, f"# Methods\n\n{read}\n",
+                         supplement=f"# Methods\n\n{other}\n")) == []  # fmt: skip
+
+
+def test_the_citations_of_one_form_are_compared_in_linear_time(assert_linear) -> None:
+    """Round 2 of #878: each citation was compared with each other definition of its form."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    sentence = ("The American Educational Research Association (AERA) asks for data and/or data "
+                "files whenever feasible (AERA, 2024).\n\n")  # fmt: skip
+
+    def judged(text: str):
+        file = _file(0, Path("main.md"), text, [], False)
+        return _judge([file], _Known(frozenset(), frozenset()), Path("."))
+
+    assert_linear(lambda count: "# Methods\n\n" + sentence * count, judged, 50,
+                  "the citations of one form")  # fmt: skip
+
+
 def test_what_an_author_s_citation_leaves_is_as_design_md_says(project: Path) -> None:
     """Known gaps: an organisation's short form in a bracket of its own in each citation is a
     definition; words that do not name it are no second meaning even where they were meant as

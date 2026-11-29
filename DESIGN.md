@@ -3120,7 +3120,10 @@ does not cite (a key the text cites prints from its citation). A key is read as 
 reads a citation (`zotero.find_citations`), and so is one pandoc 3.9 reads that that reader
 does not, which opens with a digit or `_` or is braced, `@2019who`, `@_x`, `@{zeta.2001}`:
 it is taken for a key the text does not cite. A braced key that holds a space, `@{a b}`, is
-no citation to pandoc. An offline document that cites nothing gets the heading over its
+no citation to pandoc. `nocite-not-in-template` asks pandoc instead: its keys are those
+pandoc gives a template under `nocite-ids`, less those cited in the body it writes, and it
+names those the one `.bib`, cut to what both documents cite, leaves out. An offline
+document that cites nothing gets the heading over its
 reference list only where a `nocite` names a key or asks for every entry:
 `references_heading.lua` runs before citeproc and heads the list whether citeproc fills it
 or not. A live build cannot print them: Better BibTeX's `zotero.lua` does not read `nocite`,
@@ -32243,13 +32246,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     as it reads them alone unless one opens what the next closes: in `['[@a', '@b]']` both
     keys are still read, while in ``['`x', '@b`']`` the code span hides `@b`, which is then
     neither printed nor kept in the `.bib` though G7 reads it, and the build says nothing of
-    it under pandoc's default template. The Word build and citeproc take the list as it
+    it. The Word build and citeproc take the list as it
     stands. Accepted.
   - A key a `nocite` names is read as the build reads a citation in the text, with the keys
     pandoc reads and that reader does not taken for keys nothing cites. So the live build's
     warning and the offline heading pass over a citation pandoc reads in another shape, an
     unclosed `[@a` or a key braced two deep, `@{a{b{c}}}`; such a key the text does cite,
-    `[@2019who]`, is still warned of; and a key the `.bib` lacks still names a work, so a
+    `[@2019who]`, the live build still warns of; and a key the `.bib` lacks names a work, so a
     supplement that cites nothing gets a heading over a list citeproc leaves empty, beside
     pandoc's warning of the key. Accepted.
   - A LaTeX `\nocite{*}` counts wherever it stands outside a comment in a file the document

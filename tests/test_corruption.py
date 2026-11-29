@@ -41781,6 +41781,11 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with that of a historical cohort", True),
         ("## Comparison with that in published series", True),
         ("## Comparison with published series in the literature", True),
+        # Headings of case-series papers at Europe PMC that main took and the closed list
+        # refused (Basile, 2026-11-29, "Add work/research, pin rest").
+        ("## Comparison with prior work", True),
+        ("## Comparison with previous work", True),
+        ("## Comparison with similar research", True),
         # A few words before the literature or the controls, after an article or not, and
         # words found wherever they stand (rounds 3 and 4 of #863).
         ("## Comparison with the results of the literature", True),
@@ -41819,6 +41824,8 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with existing baseline values", False),
         ("## Comparison with those at baseline", False),
         ("## Comparison with previously recorded visits", False),
+        ("## Comparison with other research sites", False),
+        ("## Comparison with previous work-up", False),
         # A data source (round 2 of #849, round 2 of #853), and a history.
         ("## External data sources", False),
         ("## Sources of historical data", False),
@@ -41835,9 +41842,17 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with normative data", False),
         ("## Comparison with national registry data", False),
         ("## Comparisons", False),
-        # Two Methods headings of case-series papers at Europe PMC, which main refused too.
+        # Headings of case-series papers at Europe PMC that main took (2026-11-29): an
+        # object the list lacks, or one after other words.
         ("## Indirect comparison with the literature", False),
         ("## Prespecified propensity-score matched comparison with a contemporary cohort", False),
+        ("## Comparison to emerging psychedelic therapies", False),
+        ("## Comparison to patients without GU malignancies undergoing CRS-HIPEC", False),
+        ("## Comparison with posterior fixation techniques and conservative treatment", False),
+        ("## Clinical manifestations: Comparison with existing literature", False),
+        ("## Overview of cases in our hospital and comparison with the literature", False),
+        # And one main took that is no comparison of the series.
+        ("## Comparison with other study designs", False),
         # Two objects, the first not last (round 1 of #863), and other nouns before the
         # object or objects the list lacks (round 2; Basile, 2026-11-29, "Pin them").
         ("## Comparison with the literature and other series", False),

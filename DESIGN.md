@@ -20144,19 +20144,20 @@ Added by the adversarial review, verified and **not** fixed:
   in the exact forms of the headings the review rounds of #849, #853 and #863 collected
   and of the section's own words, published studies, the standard of care and a historical
   group (Basile, 2026-11-28, "Closed list", "Section's own words only"; 2026-11-29, "Widen
-  close forms"): three rounds of #853 had widened and narrowed a looser rule, and each
-  found headings the next took or refused wrongly. A comparator, a comparison group,
-  cohort or series, historical or external comparisons, comparators, controls, cohorts or
-  series, and a benchmark or benchmarking are found wherever they stand; "Comparison",
-  "Historical data", "Historical group" or "External group" as the whole heading, numbered
-  or not, and not "External data"; and "Comparison" or "Comparisons", with "of the
-  results" or the like after it or not, then with, to, against, versus or vs., and a
-  listed object that ends the heading, a few words or "those of" before it or not, for
-  instance "Comparison with the literature", "Comparison with published series in the
-  literature", "Comparison with sex- and age-matched controls", "Comparison with other
-  single-centre series", "Comparison of our results with those of previous studies",
-  "Comparison with that of a historical cohort", "Comparison with the data reported in
-  published literature" or "Comparison with the current standard of care"; the rows of
+  close forms", "Add work/research, pin rest"): three rounds of #853 had widened and
+  narrowed a looser rule, and each found headings the next took or refused wrongly. A
+  comparator, a comparison group, cohort or series, historical or external comparisons,
+  comparators, controls, cohorts or series, and a benchmark or benchmarking are found
+  wherever they stand; "Comparison", "Historical data", "Historical group" or "External
+  group" as the whole heading, numbered or not, and not "External data"; and "Comparison"
+  or "Comparisons", with "of the results" or the like after it or not, then with, to,
+  against, versus or vs., and a listed object that ends the heading, a few words or "those
+  of" before it or not, for instance "Comparison with the literature", "Comparison with
+  published series in the literature", "Comparison with sex- and age-matched controls",
+  "Comparison with other single-centre series", "Comparison of our results with those of
+  previous studies", "Comparison with that of a historical cohort", "Comparison with prior
+  work", "Comparison with the data reported in published literature" or "Comparison with
+  the current standard of care"; the rows of
   `test_a_case_series_comparison_is_found_by_a_closed_list_of_headings` hold each form. So
   the comparisons an analysis makes, for instance "Statistical comparisons", "Multiple
   comparisons with control of the false discovery rate" or "Comparisons" whole, a
@@ -20170,9 +20171,11 @@ Added by the adversarial review, verified and **not** fixed:
   other series", "Comparison with the results of previous studies", "Comparison with
   previously reported cases", "Comparison with literature data", "Comparison with
   previously reported data", "Comparison with data reported in the published literature",
-  "Comparison with the world's literature" or "Indirect comparison with the literature"
-  (rounds 2 to 4 of #863; Basile, 2026-11-29, "Pin them in Known gaps"). Taken for it,
-  false passes, are an analysis's subsection, for instance "Comparison" or "Choice of
+  "Comparison with the world's literature", "Indirect comparison with the literature" or,
+  as main took, "Comparison to patients without GU malignancies undergoing CRS-HIPEC" and
+  "Clinical manifestations: Comparison with existing literature" (rounds 2 to 4 of #863;
+  Basile, 2026-11-29, "Pin them in Known gaps", "Add work/research, pin rest"). Taken for
+  it, false passes, are an analysis's subsection, for instance "Comparison" or "Choice of
   comparator", a data source named by the words found wherever they stand, for instance
   "Historical controls: data sources" or "External cohort data sources", and a series' own
   earlier patients set against its later ones, for instance "Comparison with the earlier

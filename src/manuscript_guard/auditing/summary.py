@@ -49,9 +49,9 @@ KINDS = {
 
 
 def kinds_of(found: list[Finding]) -> dict[tuple[str, str], list[Finding]]:
-    """`found` by gate and code, in the order each kind is first met; a question to the author,
-    G14's on the short forms never defined, is no kind of finding, and is said apart with the
-    other questions (`report.asked_of_words`)."""
+    """`found` by gate and code, in the order each kind is first met; a question to the author
+    of G14's is no kind of finding, and is said apart with the other questions
+    (`report.asked_of_words`)."""
     kinds: dict[tuple[str, str], list[Finding]] = {}
     for finding in found:
         if not finding.question:
@@ -62,8 +62,9 @@ def kinds_of(found: list[Finding]) -> dict[tuple[str, str], list[Finding]]:
 def counted(found: list[Finding]) -> int:
     """How many things a kind's findings report: a finding each, but the one on the short
     forms used and not defined and the one on the names from the code, which count their
-    words (`auditing.undefined`, `auditing.code_names`)."""
-    return sum(getattr(finding, "counted", 1) for finding in found)
+    words (`auditing.undefined`, `auditing.code_names`), and a question to the author, which
+    is no finding to look at (round 1 of #877)."""
+    return sum(0 if finding.question else getattr(finding, "counted", 1) for finding in found)
 
 
 def shown(found: list[Finding]) -> int:
@@ -220,18 +221,24 @@ def _displays(report) -> str:
 def _words(report) -> str:
     """G6's and G14's findings counted, and each paper they did not run on said: one
     unread paper beside another's findings is not a paper checked (round 1 of #600)."""
+    from manuscript_guard.gates.language import UNDEFINED
+
     unread = [run for run in report.gates if run.note]
     found = [finding for run in report.gates for finding in (*run.writing, *run.language)]
     # The kinds of finding, not the note on forms passed over (the final check of #640).
     many = sum(1 for kind in kinds_of(found).values() if counted(kind))
     said = (f"{_n(counted(found), 'finding')} to look at, in {_n(many, 'kind')} "
             "(not counted by --strict)" if counted(found) else "")  # fmt: skip
-    # G14's question on the short forms used and never defined, which is no finding to look
-    # at and is said with the other questions (decision 30).
-    asked = sum(1 for finding in found if finding.question)
+    # G14's questions, on the short forms used and never defined and on those defined, which
+    # are no findings to look at and are said with the other questions (decision 30).
+    undefined = sum(1 for finding in found if finding.question and finding.code == UNDEFINED)
+    defined = sum(1 for finding in found if finding.question) - undefined
+    asked = " and ".join(
+        f"{_n(many, 'question')} for the author on {of}" for many, of in (
+            (undefined, "the short forms never defined"), (defined, "short forms defined"))
+        if many)  # fmt: skip
     if asked:
-        said += ("; " if said else "") + (f"{_n(asked, 'question')} for the author on the "
-                                          "short forms never defined (not counted by --strict)")
+        said += ("; " if said else "") + f"{asked} (not counted by --strict)"
     if unread:
         names = ", ".join(run.paper.name for run in unread)
         said += ("; " if said else "") + f"not run on {names}: see below"
@@ -404,7 +411,8 @@ def arithmetic_asked(report) -> int:
 
 def words_asked(report) -> int:
     """How many questions G14 asks the author of the papers' words: one for each paper whose
-    short forms are used and never defined (decision 30)."""
+    short forms are used and never defined (decision 30), and one for each short form with a
+    digit defined and not used again, or given another meaning in a display."""
     return sum(1 for run in report.gates or [] for finding in run.language if finding.question)
 
 
@@ -446,7 +454,8 @@ def standings(report) -> dict[str, str]:
         ran = [run for run in report.gates if not (run.note and not run.writing
                                                    and not run.language)]  # fmt: skip
         # As `counted`, which a name below hides here: the note on forms passed over is none.
-        found = (any(getattr(f, "counted", 1) for run in ran for f in (*run.writing, *run.language))
+        found = (any(0 if f.question else getattr(f, "counted", 1)
+                     for run in ran for f in (*run.writing, *run.language))
                  or len(ran) < len(report.gates))  # fmt: skip
         out["Writing and language"] = NOT_RUN if not ran else of(False, found)
         # G14's question open where nothing else is to say ("Show the questions").

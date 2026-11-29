@@ -74,7 +74,8 @@ text changes, and FILE must not exist yet. The page offers the same copy beside 
 is a Word tracked change by "manuscript-guard", to accept or reject in Word: a word
 respelt in the English chosen with `--english`, a sign after P or n spaced as the rest of
 the paper spaces it, an interval joined and a per cent sign set as most are, a space put
-between a number and its unit, and an abbreviation defined and not used again written out.
+between a number and its unit, and an abbreviation defined and not used again written out,
+unless a digit is in it, where it is asked about.
 Only the characters that change are deleted and inserted, in the formatting of the text
 around them. Every other finding is a comment, as `--commented` writes it, and so is a
 finding one of whose corrections is left out, unless it changes nothing the document prints:
@@ -137,7 +138,7 @@ referee, reading a paper someone else wrote: [For editors and reviewers](referee
 **Questions for the author.** Where no exact rule can decide, the audit asks. A question
 says what the audit saw, asks one question and names the answer that ends it. It is a
 finding of its own kind: at INFO, never counted by `--strict`, marked `"question": true` in
-`--json` (every other finding has `"question": false`), with a code of its own. An answer
+`--json` (every other finding has `"question": false`). An answer
 lasts the run it is given in: a run without it asks again. The text report lists the
 questions under "Questions for the author", before what each check found, and the notes on
 the answers given under "On the answers given". The PDF `--pdf` writes, and a `--commented`
@@ -150,9 +151,11 @@ findings in a referee's words: the number, where it stands, and that the author 
 naming no flag. Where a check asks questions and has nothing else to say, its line in "What
 was checked" and its tile on the page and in the PDF say how many are open, "2 QUESTIONS",
 not that nothing was found; a question still never fails a build (Basile, 2026-11-17).
-Seven questions are asked so far: four of the Abstract against Results, below; two of the
-Arithmetic, below; and G14's one on the short forms never defined (under Writing and
-Language, further down). `--json` counts the two of the Abstract asked of single numbers,
+Nine questions are asked so far: four of the Abstract against Results, below; two of the
+Arithmetic, below; and G14's three (under Writing and Language, further down): the one on
+the short forms never defined; one for each short form with a digit in it, CNR1, defined and
+not used again, which `--known` answers where it is a name; and one for each that a table or a
+figure gives another meaning. `--json` counts the two of the Abstract asked of single numbers,
 `abstract_asked_only_in` and `abstract_asked_background`, and `abstract_not_found` counts
 neither; it counts the Arithmetic's as `asked_p_adjusted` and `asked_share_weighted`, where
 any is asked, and neither is a number that does not fit:

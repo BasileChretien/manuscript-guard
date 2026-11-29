@@ -86,19 +86,18 @@ expected:
       in the real-paper corpus); the entry it replaces, decision 31's, is spent
   - reading: abbreviations
     why: >-
-      a link's definition prints nothing, and G14 reads nothing of one (Basile, 2026-11-28,
-      "Hide them"): its label is no use of a short form and its title no definition, on its
-      line or the next, at the margin, in a quotation or a list item, so `[QDL]: https://...
-      "Quiet Dune Level (QDV)"` defines no QDV and uses no QDL, where the base read both; a
-      footnote, a line shaped like a definition under a paragraph's line, and a definition
-      pandoc refuses for words after its title are read as before. As pandoc reads a
-      definition (round 1 of the review): after any list marker it reads, `(1)` or `iv.`,
-      with a title over line breaks or holding quotation marks or brackets of its own, and
-      attributes only where pandoc reads a block, so `[ZQI]: https://... "T" {1,2}` is text;
-      and a label that holds a `@`, `[@qq2020]: the quiet citation level (ZQC)`, is read as
-      before, and the rest of its paragraph. The inputs now hold a piece of each shape
-      (tests/generated.py, `LINK_DEFINITIONS`). The entry it replaces, for "Span defines
-      nothing", is spent
+      a short form with a digit in it, defined and not used again, "a score at 15 minutes
+      (SCE1)", is a question to the author and no warning (Basile, 2026-11-29, "Report as a
+      question"; 15 of those judged in the real-paper corpus were no fault, symbols of genes
+      and proteins beside their names, and 6 were): the base warns of it. Every other
+      finding on it, and on a form without a digit, is as it was. The entry it replaces, for
+      "Hide them", is spent
+  - reading: abbreviations of a PDF's text
+    why: >-
+      in a PDF's text with no heading that names the Abstract, what stands before its keywords
+      is read apart (the entry for "abstracts read apart"), so a form defined above a line of
+      keywords, "Key words: QXE, ROR", and one used in its first section are in two texts; the
+      entry it replaces, for "Report as a question", is spent
   - reading: abstracts read apart
     why: >-
       G14 reads apart an Abstract no heading names alone (Basile, 2026-11-29, "All three":
@@ -109,12 +108,6 @@ expected:
       one, what stands before the Introduction, its keywords among it, or before its
       keywords, and a line that names it in another language. The base read each in the main
       text, so a definition the Introduction gives again was given twice. The reading is new
-  - reading: abbreviations of a PDF's text
-    why: >-
-      in a PDF's text with no heading that names the Abstract, what stands before its keywords
-      is read apart (the entry for "abstracts read apart"), so a form defined above a line of
-      keywords, "Key words: QXE, ROR", and one used in its first section are in two texts; the
-      entry it replaces, for "Hide them", is spent
   - reading: abbreviation edits
     why: >-
       the same (the entry for `abbreviations`, "Hide them"): a title in a link's definition
@@ -122,8 +115,8 @@ expected:
       nothing", is spent
   - reading: audit abbreviations
     why: >-
-      the audit gives G14's findings, so the same (the entry for `abbreviations`, "Hide
-      them"); the entry it replaces, for "Span defines nothing", is spent
+      the audit gives G14's findings, so the same (the entry for `abbreviations`, "Report as a
+      question"); the entry it replaces, for "Hide them", is spent
   - reading: abstract against results
     why: >-
       a number of the Abstract not found where the paper reports that the Introduction, its

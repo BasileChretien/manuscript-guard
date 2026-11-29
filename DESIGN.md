@@ -5382,7 +5382,8 @@ answers in any field. The gate asks only the second kind:
 - `abbreviation-used-before-defined`: the short form appears above the sentence that
   defines it;
 - `abbreviation-redefined`: it is defined a second time, or as two different things;
-- `abbreviation-unused`: it is defined and nothing uses it afterwards;
+- `abbreviation-unused`: it is defined and nothing uses it afterwards, a question where a
+  digit is in the form (below);
 - `abbreviation-undefined`: short forms are used and never defined, one question to the
   author for the paper (decision 30, below).
 
@@ -5775,6 +5776,19 @@ list of abbreviations and not used in the main text", with the hint to take it o
 list unless a table, a figure, another entry or the supplement uses it; an entry the title
 page uses is used (see "The title page is not read"). A long form is quoted as typed, where `repr` had doubled the backslash of an
 escape, "d\\'Intérêt".
+
+**A short form with a digit is asked about, not warned of.** A short form with a digit in it,
+defined and not used again, is most often a name a paper gives once, the symbol of a gene or
+of a protein beside it, "cannabinoid receptor 1 (CNR1)": of those judged in the real-paper
+corpus, 15 were no fault and 6 were, "2D", "HIV-1" and "RQ1" among them, and nothing in the
+form tells them apart. So it is a question (the author, 2026-11-29, "Report as a question"),
+under the same code and key, and no correction writes it out; listing it among the paper's
+`known_abbreviations`, or in an audit's `--known`, answers that it is a name. The audit counts
+it with the questions and not with the findings, in its summary, its tiles and `--details`,
+and `--editor` lists it as a kind of its own. A digit anywhere in the form
+counts, and one in the long form alone does not. A form with none is warned of as before, a
+symbol of letters alone among them, "AADAC", and so is an entry of a list of abbreviations
+that nothing uses, its digit or not.
 
 **A glossary may have no title.** A paper typed in Word often opens its list with a sentence
 and no heading: "List of abbreviations and acronyms used in the text, tables, and figures.",

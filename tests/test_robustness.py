@@ -1155,13 +1155,8 @@ def test_a_script_that_never_exits_is_killed_with_its_children(tmp_path: Path) -
 
     script = tmp_path / "spin.py"
     script.write_text("import time\nwhile True:\n    time.sleep(0.1)\n", encoding="utf-8")
-    original = module.TIMEOUT
-    module.TIMEOUT = 2
-    try:
-        with pytest.raises(subprocess.TimeoutExpired):
-            module._run(script, tmp_path, dict(os.environ))
-    finally:
-        module.TIMEOUT = original
+    with pytest.raises(subprocess.TimeoutExpired):
+        module._run(script, tmp_path, dict(os.environ), timeout=2)
 
 
 def test_output_from_a_verified_script_is_capped(tmp_path: Path) -> None:

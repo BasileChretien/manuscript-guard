@@ -631,7 +631,8 @@ types:
         # ends the heading, so that "previous study visits" is no previous study. Its lead
         # words take "previously", "earlier" and "existing", "those of", "those in", "that
         # of" or "that in" may come before any object, and the literature may follow four
-        # words (round 1 of #863; Basile, 2026-11-28, "Widen close forms").
+        # words, not counting a "the", "a", "an" or "our" before them (round 1 of #863;
+        # Basile, 2026-11-28, "Widen close forms").
         heading: '(?i)\bcomparators?\b|\bcomparison (?:groups?|cohorts?|series)\b|\b(?:external|historical) (?:comparisons?|comparators?|controls?|cohorts?|series)\b|\bbenchmark(?:s|ing)?\b|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)[.)]\s*|\d+(?:\.\d+)*\s+)?(?:the\s+)?(?:comparison|historical\s+(?:data|groups?)|external\s+groups?)(?:\s*\([^()]*\))?\W*$|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)[.)]\s*|\d+(?:\.\d+)*\s+)?(?:the\s+)?comparisons?(?:\s+of\s+(?:the\s+|our\s+)?(?:[\w-]+\s+)?(?:results|outcomes|findings))?\s+(?:with|to|against|versus|vs\.?)\s+(?:th(?:ose|at)\s+(?:of|in)\s+)?(?:the\s+|an?\s+|our\s+)?(?:(?:[\w-]+\s+){0,4}literature|(?:[\w-]+\s+){0,3}(?:controls|control\s+(?:groups?|cohorts?))|(?:other|previous(?:ly)?|prior|earlier|existing|similar|reported|published|historical|external)\s+(?:[\w-]+\s+){0,2}(?:case\s+)?(?:series|stud(?:y|ies)|reports|cohorts?)|(?:published|historical|external|reported)\s+data|(?:historical|external)\s+groups?|(?:current\s+)?standard\s+(?:of\s+)?care)(?:\s*\([^()]*\))?\W*$'
         says: >-
           what the results are set against, published studies, the current standard of care

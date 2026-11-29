@@ -41781,6 +41781,9 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with that of a historical cohort", True),
         ("## Comparison with that in published series", True),
         ("## Comparison with published series in the literature", True),
+        # Any words before the literature, four at most after an article (round 3 of #863).
+        ("## Comparison with the results of the literature", True),
+        ("## Comparison with data reported in published literature", True),
         # The comparisons an analysis makes (round 1 of #849; rounds 2 and 3 of #853).
         ("## Statistical comparisons", False),
         ("## Correction for multiple comparisons", False),

@@ -20151,32 +20151,34 @@ Added by the adversarial review, verified and **not** fixed:
   "External group" as the whole heading, numbered or not, and not "External data"; and
   "Comparison" or "Comparisons", with "of the results" or the like after it or not, then
   with, to, against, versus or vs., "those of", "those in", "that of" or "that in" or not,
-  and an object that ends the heading: the literature after four words at most ("published
-  series in the literature"), controls or a control group or cohort after three at most
-  ("sex- and age-matched controls"), series, studies, reports or cohorts after other,
-  previous, previously, prior, earlier, existing, similar, reported, published, historical
-  or external and two words at most ("other single-centre series"), published, historical,
-  external or reported data, a historical or external group, or the standard of care
-  (round 1 of #863: Basile, 2026-11-28, "Widen close forms"). So the comparisons an
-  analysis makes, "Statistical comparisons", "Multiple comparisons with control of the
-  false discovery rate" or "Comparisons" whole, a comparison within the series,
-  "Comparison with baseline values", "Comparison with previous study visits" or
+  and an object that ends the heading, the words before it counted after any "the", "a",
+  "an" or "our": the literature after four words at most ("published series in the
+  literature", "the results of the literature"), controls or a control group or cohort
+  after three at most ("sex- and age-matched controls"), series, studies, reports or
+  cohorts after other, previous, previously, prior, earlier, existing, similar, reported,
+  published, historical or external and two words at most ("other single-centre series"),
+  published, historical, external or reported data, a historical or external group, or the
+  standard of care (round 1 of #863: Basile, 2026-11-28, "Widen close forms"). So the
+  comparisons an analysis makes, "Statistical comparisons", "Multiple comparisons with
+  control of the false discovery rate" or "Comparisons" whole, a comparison within the
+  series, "Comparison with baseline values", "Comparison with previous study visits" or
   "Comparison with earlier visits", and a data source, "External data sources", "Sources
   of historical data" or "External data", are not its comparison. An external comparison
   in other words, "Comparison with the general population", "Comparison with normative
   data", "Comparison with national registry data", "Comparisons" whole where it heads the
   series' own, one with two objects, "Comparison with the literature and other series",
-  one with another noun before the object or an object the list lacks, "Comparison with
-  the results of previous studies", "Comparison with previously reported cases",
-  "Comparison with literature data", "Comparison with previously reported data" or
-  "Comparison with data reported in the published literature", or one after other words,
-  "Indirect comparison with the literature", is refused, a false alarm the identifier
-  answers (round 2 of #863; Basile, 2026-11-28, "Pin them in Known gaps"). An analysis's
-  subsection headed "Comparison" or "Choice of comparator" is taken for it, and so is a
-  data source named by the words found wherever they stand, "Historical controls: data
-  sources" or "External cohort data sources", and a series' own earlier patients set
-  against its later ones, "Comparison with the earlier cohort" or "Comparison with the
-  previous cohort", false passes.
+  one with another noun before series, studies, reports, cohorts or data, or an object the
+  list lacks, "Comparison with the results of previous studies", "Comparison with
+  previously reported cases", "Comparison with literature data" or "Comparison with
+  previously reported data", one with five words before the literature, "Comparison with
+  data reported in the published literature", or one after other words, "Indirect
+  comparison with the literature", is refused, a false alarm the identifier answers (round
+  2 of #863; Basile, 2026-11-28, "Pin them in Known gaps"). An analysis's subsection
+  headed "Comparison" or "Choice of comparator" is taken for it, and so is a data source
+  named by the words found wherever they stand, "Historical controls: data sources" or
+  "External cohort data sources", and a series' own earlier patients set against its later
+  ones, "Comparison with the earlier cohort" or "Comparison with the previous cohort",
+  false passes.
   A heading's Unicode hyphens, U+2010 and Word's non-breaking U+2011, are read as the
   hyphen every pattern names, by every reader of the plan's sections and by a related
   output's `plan_section:` (round 2 of #849, round 1 of #853).

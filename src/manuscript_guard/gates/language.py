@@ -501,6 +501,9 @@ def _shipped() -> tuple[frozenset[str], frozenset[str]]:
 class _Known:
     exact: frozenset[str]
     lowered: frozenset[str]
+    #: What the author lists as known, under `language: known_abbreviations` or in `--known`:
+    #: the answer to G14's question on a short form with a digit (`_holds_a_digit`).
+    own: frozenset[str] = frozenset()
 
     def __contains__(self, form: object) -> bool:
         if not isinstance(form, str):
@@ -529,7 +532,8 @@ def _asked(known: _Known, statistics: bool, named: frozenset[str]) -> _Known:
     be defined (`statistics`), and less those it names: what a journal asks to be defined
     is reported where it is not, whoever exempted it."""
     exact = known.exact if statistics else known.exact | _statistical()
-    return _Known(exact - named, known.lowered - {name.lower() for name in named})
+    return _Known(exact - named, known.lowered - {name.lower() for name in named},
+                  known.own - named)  # fmt: skip
 
 
 def _known(project: Project) -> _Known:
@@ -541,6 +545,7 @@ def _known(project: Project) -> _Known:
         | set(project.known_abbreviations)
         | _listed(project.paper.get("reporting_guideline")),
         lowered | {term.lower() for term in _listed(project.paper.get("terms"))},
+        frozenset(project.known_abbreviations),
     )
     return _asked(listed, *abbreviations_asked(project))
 
@@ -3650,17 +3655,23 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
             # Nor is an institution's acronym, named once in an affiliation.
             elif (not uses and not first.quiet and not all(mark.fronts for mark in definitions)
                     and not _leaned_on(scopes, scope.name, short)):  # fmt: skip
+                asked = _holds_a_digit(short)
+                # The author's answer that it is a name, which ends the question (`_A_SYMBOL`).
+                if asked and short in known.own:
+                    continue
                 findings.append(
                     finding(
                         "abbreviation-unused",
                         first,
                         short,
                         f"{short} is defined and not used again in the {scope.name} as G14 "
-                        "reads it",
+                        "reads it" + (_A_SYMBOL if asked else ""),
+                        _A_SYMBOL_ANSWERED if asked else
                         f"write '{first.long}' out and drop the short form, unless a table "
                         "or a figure uses it: those are not read here"
                         + ("; the title page uses it, and is not read for abbreviations"
                            if short in title_paged.get(scope.name, ()) else ""),
+                        asked=asked,
                     )  # fmt: skip
                 )
 
@@ -3704,6 +3715,15 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
     )
 
 
+#: What is asked of a short form with a digit in it, defined and not used again
+#: (`_holds_a_digit`).
+_A_SYMBOL = (". Is it a name given once, as a gene's symbol is, to list among the abbreviations "
+             "your readers know, or a short form to drop?")  # fmt: skip
+#: How it is answered: a list the project keeps, `--known` in an audit, or the text changed.
+_A_SYMBOL_ANSWERED = (
+    "a name stays: list it in quotes under `language: known_abbreviations:` in paper.yaml, or "
+    "give it to an audit's --known, to be asked no more; an abbreviation is written out where "
+    "it is defined and its short form dropped, unless a table or a figure uses it")
 #: The code of G14's question on the short forms used and never defined.
 UNDEFINED = "abbreviation-undefined"
 #: What the question says of a form used and not defined in a part read apart from the main
@@ -3836,14 +3856,15 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     with a capital where it opens a sentence (the author, 2026-11-11). Only where the
     bracket holds the one form and nothing more; not an entry of a list of abbreviations,
     which the list is to drop; not a definition among the acknowledgements, where a funder
-    is named in full with its acronym; and not the main text's where the supplementary
-    material uses the form, which the main text's definition serves (round 1 of #645)."""
+    is named in full with its acronym; not the main text's where the supplementary
+    material uses the form, which the main text's definition serves (round 1 of #645); and
+    not a form with a digit in it, which is asked about (`_holds_a_digit`)."""
     edits = []
     scopes = _collect(files, known)
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if (scope.used.get(short) or definitions[0].quiet
+            if (scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short)
                     or all(mark.fronts for mark in definitions)):  # fmt: skip
                 continue
             if _leaned_on(scopes, name, short):
@@ -3886,6 +3907,15 @@ def _takes_a_capital(long: str) -> bool:
     """Does the long form take the capital of a sentence it opens: not where its first word
     keeps a case of its own, "mRNA vaccine" (round 2 of #645)."""
     return long.split()[0].islower()
+
+
+def _holds_a_digit(short: str) -> bool:
+    """Whether `short` is one a paper may give once for what it names, the symbol of a gene
+    or a protein beside its name, "cannabinoid receptor 1 (CNR1)", and never use: one with a
+    digit in it, defined and not used again, is asked about and not warned of (Basile,
+    2026-11-29, "Report as a question"; of those judged in the corpus, 15 were no fault and
+    6 were, 2D, HIV-1 and RQ1 among them, and nothing in the form tells them apart)."""
+    return any(character.isdigit() for character in short)
 
 
 def _kept(file: _File, mark: _Definition) -> bool:

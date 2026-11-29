@@ -112,6 +112,12 @@ def _hides(item, report) -> bool:
     return facts is not None and any(getattr(facts, name) for name in _HIDES)
 
 
+def _asked(item, _report) -> bool:
+    """A question to the author, G14's on a short form with a digit defined and not used
+    again."""
+    return bool(item.question)
+
+
 def _tracks(item, report) -> bool:
     """A Word file that holds tracked changes or comments."""
     facts = _facts(item, report)
@@ -262,6 +268,10 @@ KINDS: tuple[Kind, ...] = (
          _codes("G14", "abbreviation-redefined"), (410, 492)),
     Kind("abbreviation-unused", COPYEDIT, "An abbreviation defined and not used again.",
          _codes("G14", "abbreviation-unused"), (236, 278)),
+    # G14's question, not in the record above, which judged warnings (round 1 of #877).
+    Kind("abbreviation-name", COPYEDIT, "A short form with a digit in it, defined and not used "
+         "again: a name given once, or an abbreviation to drop.",
+         _codes("G14", "abbreviation-unused"), holds=_asked),
     Kind("abbreviation-early", COPYEDIT, "An abbreviation used before its definition.",
          _codes("G14", "abbreviation-used-before-defined"), (115, 174)),
     Kind("abbreviation-undefined", COPYEDIT,

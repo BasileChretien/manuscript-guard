@@ -230,6 +230,52 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
                   for f in report.findings) == said  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        # Words that hold the letters and do not name the organisation (docx-educ-C3,
+        # docx-med-B1, pdf-educ-B2).
+        ("The American Educational Research Association (AERA) asks for data and/or data files "
+         "whenever feasible (AERA, 2024).", []),
+        ("The mild ceiling leads of development were read (McLeod, 2024).", []),
+        # Its name, spelt by its words' first letters or a proper name, defines it, and nothing
+        # later is expected to use it (docx-socio-2).
+        ("The International Standards Organization (ISO, 2019) asks for it.", []),
+        ("The United Nations Children's Fund (UNICEF, 2019a) asks for it.", []),
+        ("The Elm Quarry Tilers (EQT, n.d.) ask for it, and EQT is paid.", []),
+        ("It was read before (Elm, 2010; EQT, 2019, p. 5).", []),
+        ("It was read before (EQT, in press).", []),
+        # Given again it is given twice, and with another meaning it has two.
+        ("The Elm Quarry Tilers (EQT, 2019) ask. The Elm Quarry Tilers (EQT, 2020) ask; EQT is "
+         "paid.", [("redefined", "EQT")]),
+        ("The Elm Quarry Tilers (EQT, 2019) ask. The Elm Quince Trees (EQT, 2020) grow; EQT is "
+         "paid.", [("redefined", "EQT")]),
+        # No year, or no bracket, or a number that is no year: read as before.
+        ("The elm quarry tile (EQT) was read.", [("unused", "EQT")]),
+        ("The elm quarry tile (EQT, 2.4) was read.", [("unused", "EQT")]),
+        ("The elm quarry tile (EQT, 2019 values) was read.", [("unused", "EQT")]),
+        ("In EQT, 2019, it rose (as before).", [("undefined", "EQT")]),
+        ("It rose (as before) in EQT, 2019.", [("undefined", "EQT")]),
+    ],
+)  # fmt: skip
+def test_an_organisation_s_citation_defines_by_its_name_alone(
+    project: Path, text: str, said: list[tuple[str, str]]
+) -> None:
+    """Basile, 2026-11-29, small fixes, "Organisation citations"."""
+    report = written(project, f"# Methods\n\n{text}\n")
+    assert sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings) == said, found(report)  # fmt: skip
+
+
+def test_what_an_organisation_s_citation_holds_is_as_design_md_says(project: Path) -> None:
+    """Known gaps: a year after a comma in the bracket makes any short form an organisation's,
+    and a name whose short form has a bracket of its own in each citation is a definition."""
+    assert found(written(project, "# Methods\n\nThe quality index (QIX, 2019) was read.\n")) == []
+    named = "It was read (Office of the Surgeon General (OSG), 2023)."
+    report = written(project, f"# Methods\n\n{named} {named}\n")
+    assert codes(report) == {"abbreviation-redefined", "abbreviation-unused"}
+
+
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:
     report = written(
         project,

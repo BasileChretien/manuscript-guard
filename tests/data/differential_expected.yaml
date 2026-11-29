@@ -97,6 +97,14 @@ expected:
       one]{.mark}" finding the link in the span, and "[QRT]{.mark}: quiet river transect"
       pairing as printed. The inputs now hold a piece of each shape (tests/generated.py,
       `SPANNED`). The entry it replaces, for "A link defines nothing", is spent
+  - reading: organisations cited
+    why: >-
+      a short form in a bracket with a citation's year after it, "(AERA, 2024)", is an
+      organisation's (Basile, 2026-11-29, "Organisation citations"): it defines the form only
+      where the words before it are the organisation's name, its letters opening them or the
+      words a proper name; and a form that only such citations define or use is neither
+      unused nor undefined. The base read each as any bracket's definition, so "and/or data
+      files whenever feasible (AERA, 2024)" defined AERA. The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Span

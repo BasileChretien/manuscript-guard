@@ -235,7 +235,7 @@ from manuscript_guard.gates import analyses_named as analyses_gate
 from manuscript_guard.gates import bound_comparisons as bound_comparisons_gate
 from manuscript_guard.gates import bound_units as bound_units_gate
 from manuscript_guard.gates import caption_marks as caption_marks_gate
-from manuscript_guard.gates import data_statement
+from manuscript_guard.gates import data_statement, organisations
 from manuscript_guard.gates import interpretation as interpretation_gate
 from manuscript_guard.gates import journal_quotes as journal_quotes_gate
 from manuscript_guard.gates import language as language_gate
@@ -2850,6 +2850,57 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert [f.message for f in report.findings] == [
             "QAB is used once in the abstract as G14 reads it, and not defined there"], text
         assert sections_module.measure(text).abstract_words == words, text
+
+
+from generated import cited_organisations  # noqa: E402
+
+
+@holds(40, cited_organisations())
+def test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use(
+    drawn: tuple[str, list[tuple[str, str]]],
+) -> None:
+    """Basile, 2026-11-29, "Organisation citations": "(AERA, 2024)" defines AERA only where the
+    words before it are its name, is not unused where nothing uses it again, and a use in such
+    a citation is owed no definition; a bracket with no year, or a year in no bracket, is read
+    as before."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    told = sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings)  # fmt: skip
+    assert told == expected, text
+    # An edit writes out the one unused form that stands alone in its bracket, and no citation.
+    edits = language_gate.abbreviation_edits([_file(0, Path("main.md"), text, [], False)], nothing)
+    assert [text[slice(*edit.within)][-7:] for edit in edits] == ["(QRUAJ)"], edits
+
+
+def _no_bracket_is_an_organisation_s_citation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "cited", lambda prose, end: False)
+
+
+def _any_words_name_an_organisation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names", lambda short, long: True)
+
+
+def _no_words_name_an_organisation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names", lambda short, long: False)
+
+
+def _only_a_proper_name_names_an_organisation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_opens_its_words", lambda short, words: False)
+
+
+def _only_its_letters_name_an_organisation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_a_proper_name", lambda long: False)
+
+
+def _a_year_after_a_short_form_is_a_citation_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "cited", lambda prose, end:
+                  organisations._INSIDE.match(prose, end) is not None)  # fmt: skip
+
+
+def _a_year_is_four_digits(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_INSIDE", re.compile(r"s?,\s*(?:19|20)\d\d(?=\s*[)\],;:])"))
 
 
 @holds(10, apa_layouts())
@@ -32048,6 +32099,35 @@ BROKEN = {
     "a shortcut reference is never a link, in the property of edits": (
         _a_shortcut_reference_is_never_a_link,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "Organisation citations".
+    "no bracket is an organisation's citation": (
+        _no_bracket_is_an_organisation_s_citation,
+        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    ),
+    "any words name an organisation": (
+        _any_words_name_an_organisation,
+        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    ),
+    "no words name an organisation": (
+        _no_words_name_an_organisation,
+        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    ),
+    "only a proper name names an organisation": (
+        _only_a_proper_name_names_an_organisation,
+        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    ),
+    "only its letters name an organisation": (
+        _only_its_letters_name_an_organisation,
+        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    ),
+    "a year after a short form is a citation's": (
+        _a_year_after_a_short_form_is_a_citation_s,
+        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    ),
+    "a citation's year is four digits": (
+        _a_year_is_four_digits,
+        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
     ),
     # Basile, 2026-11-28, "Span defines nothing".
     "a span's text defines": (

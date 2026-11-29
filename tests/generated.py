@@ -2100,6 +2100,48 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
     return papers
 
 
+#: Organisations cited as authors (Basile, 2026-11-29, "Organisation citations"): the words
+#: before the bracket, what the bracket holds, the form, and whether the words name it, each
+#: of its letters opening a word or the words a proper name.
+CITED_ORGANISATIONS = (
+    ("the Quiet Dune Council", "QDC, 2019", "QDC", True),
+    ("the Quiet Elm and Fen Agency", "QEFA, n.d.", "QEFA", True),
+    ("the quiet heath board", "QHB, 2014; Elm, 2010", "QHB", True),
+    ("the Quiet Island Yard", "QISY, 2020a, p. 5", "QISY", True),
+    ("where quick quarries make jam", "QUAJ, 2024", "QUAJ", False),
+    ("a quota of all the tin makers", "QOLT, n.d.-b", "QOLT", False),
+    ("the quiet members were kept", "QIMB, in press", "QIMB", False),
+)  # fmt: skip
+#: Brackets that hold a short form and are no citation's: each defines it as it did.
+NO_CITED_ORGANISATIONS = (
+    ("the quick quarry jam", "QUAJ", "QUAJ"), ("the quiet quota list", "QOLT; 2.1", "QOLT"),
+    ("the quiet inner member base", "QIMB, 2.4", "QIMB"), ("the quiet fen index", "QFI, 20", "QFI"),
+)  # fmt: skip
+
+
+@st.composite
+def cited_organisations(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
+    """A Methods section with a sentence for each of `CITED_ORGANISATIONS` and of
+    `NO_CITED_ORGANISATIONS` under its own name, in an order drawn, and G14's findings on it,
+    each by its code and its short form: an organisation's citation is neither a definition
+    unused nor, where the words name it not, a definition, so the form used beside is
+    undefined; the other brackets define, and are unused. And a form only citations use."""
+    sentences = [f"We read {words} ({inside})." for words, inside, _short, _named
+                 in CITED_ORGANISATIONS]  # fmt: skip
+    found = []
+    for at, (words, inside, short) in enumerate(NO_CITED_ORGANISATIONS):
+        other = f"Q{'RSTW'[at]}{short[1:]}"
+        letters = words.replace("quick", f"q{'rstw'[at]}").replace("quiet", f"q{'rstw'[at]}")
+        sentences.append(f"We kept {letters} ({inside.replace(short, other)}).")
+        found.append(("unused", other))
+    # Used beside: each that its words name is defined, and one they do not is undefined.
+    sentences += ["The QDC, the QHB and the QISY rose.", "The QUAJ rose.", "The QOLT, 2019, rose.",
+                  "Seen elsewhere (Elm, 2010; QZZB, 2012)."]  # fmt: skip
+    found += [("undefined", "QUAJ"), ("undefined", "QOLT")]
+    text, _starts = _paragraphs(draw, sentences)
+    return "# Methods\n\n" + text, sorted(found)
+
+
 #: An APA manuscript's title, written as its Introduction repeats it in bold with no heading:
 #: in its case or in capitals, with a stop or a colon, in asterisks or underscores (decision
 #: D6, the author, 2026-11-27); and bold paragraphs in the Abstract that are not the title,
@@ -22626,6 +22668,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         undefined_forms().map(lambda drawn: drawn[0][0][1]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
+    "organisations cited": cited_organisations().map(lambda drawn: drawn[0]),
     "abbreviations of a PDF's text": st.one_of(
         pdf_displays().map(lambda drawn: drawn["text"]),
         line_broken().map(lambda drawn: drawn[0]),

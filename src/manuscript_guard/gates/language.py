@@ -62,7 +62,7 @@ from manuscript_guard.contracts.project import PAPER_FILE, Project
 from manuscript_guard.contracts.results import Results, load_results
 from manuscript_guard.corrections import Edit
 from manuscript_guard.findings import INFO, WARN, Finding, Question, Report
-from manuscript_guard.gates import glossary
+from manuscript_guard.gates import glossary, organisations
 from manuscript_guard.gates.code_names import Names, Prose, judge_code_names
 from manuscript_guard.gates.displays import latex_displays, markdown_displays
 from manuscript_guard.gates.notation import judge_notation, notation_edits
@@ -467,6 +467,9 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
+    #: In an organisation's citation, which nothing later is expected to use
+    #: (`gates.organisations`).
+    cites: bool = False
 
 
 @dataclass
@@ -1525,6 +1528,11 @@ def _short_inside(prose: str, bracket: re.Match[str]) -> tuple[int, str, str] | 
     long = _read_back(short, _paragraph_before(prose, bracket.start()))
     if long is None:
         return None
+    # "(AERA, 2024)" is an organisation's citation, and defines AERA only where the words
+    # before it are its name (Basile, 2026-11-29).
+    if (organisations.cited(prose, bracket.start(1) + opening.end("short"))
+            and not organisations.names(short, long)):  # fmt: skip
+        return None
     return bracket.start(1) + opening.start("short"), _stem(short, long), long
 
 
@@ -2287,6 +2295,8 @@ class _File:
     glossaries: tuple[tuple[int, int], ...] = ()
     #: Where the definitions stand that are in a caption or a glossary.
     restating: frozenset[int] = frozenset()
+    #: Where the definitions stand that are in an organisation's citation, "(ISO, 2019)".
+    citing: frozenset[int] = frozenset()
     #: Where the definitions stand that are in a heading, which define only in the main text.
     in_headings: frozenset[int] = frozenset()
     #: Whether the file has a heading; None for a LaTeX file, whose sections G14 reads from
@@ -2646,6 +2656,8 @@ def _assembled(
         more["displays"] = displayed(sorted(at for at, _short, _long in paired))
     restating = frozenset(at for at, _short, _long in definitions
                           if at in restated or _restates(captions, glossaries, at))  # fmt: skip
+    citing = frozenset(at for at, short, _long in definitions
+                       if organisations.cited(prose, at + len(short)))  # fmt: skip
     more["code"] = _set_aside(more.get("code", ""), references)
     return _File(
         in_headings=frozenset(at for at, _short, _long in headed),
@@ -2655,6 +2667,7 @@ def _assembled(
         regions=regions,
         definitions=definitions,
         restating=restating,
+        citing=citing,
         apart=apart,
         prose=prose,
         printed=_hide(hidden, references),
@@ -2986,7 +2999,8 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
             scopes[region.scope].defined.setdefault(short, []).append(
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
                             offset in file.restating,
-                            _rejoined(file.prose, offset, long) if file.from_pdf else ())
+                            _rejoined(file.prose, offset, long) if file.from_pdf else (),
+                            offset in file.citing)
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3010,8 +3024,9 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                 continue
             at = bisect_right(starts, word.start()) - 1
             shouted = at >= 0 and word.start() < capitals[at][1]
-            undue = _undue(file, word.start(), region, front) or _authors_a_citation(
-                file.prose, word.end())
+            undue = (_undue(file, word.start(), region, front)
+                     or _authors_a_citation(file.prose, word.end())
+                     or organisations.cited(file.prose, word.end()))
             for within, short, is_defined in _forms(token, defined, known):
                 offset = word.start() + within
                 if (file.order, offset) in defining or _apart(file, word.start(), offset):
@@ -3600,7 +3615,10 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             "figures are not read here",
                         )
                     )
-            elif not uses and not first.quiet and not _leaned_on(scopes, scope.name, short):
+            # Nor is an organisation's in the citations that name it and nothing else (Basile,
+            # 2026-11-29).
+            elif (not uses and not first.quiet and not all(mark.cites for mark in definitions)
+                    and not _leaned_on(scopes, scope.name, short)):  # fmt: skip
                 findings.append(
                     finding(
                         "abbreviation-unused",
@@ -3794,7 +3812,8 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if scope.used.get(short) or definitions[0].quiet:
+            if (scope.used.get(short) or definitions[0].quiet
+                    or all(mark.cites for mark in definitions)):  # fmt: skip
                 continue
             if _leaned_on(scopes, name, short):
                 continue

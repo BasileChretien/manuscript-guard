@@ -1816,6 +1816,12 @@ DEFINITION_LINES = [
     ("[@qq2020]: the quiet words\n  \n[QQR]: https://x.example", []),
     ("- [@qq2020]: the quiet words\n- [QQR]: https://x.example", []),
     ("- [@qq2020]: the quiet words\n[QQR]: https://x.example", ["QQR"]),
+    ("> [@qq2020]: the quiet words\n>\n> [QQR]: https://x.example", []),
+    ("[@qq2020]: the quiet words\n>\n[QQR]: https://x.example", ["QQR"]),
+    # A quotation's mark in a list item's paragraph, or a paragraph's, is its text (round 5).
+    ("- One item.\n> - [QQR]: https://x.example", ["QQR"]),
+    ("The words.\n>\n[QQR]: https://x.example", ["QQR"]),
+    ("> The words.\n>\n> [QQR]: https://x.example", []),
     # A comment in a paragraph, over a blank line or not, opens no block, and one where a
     # block may start leaves it to start (round 4 of the review).
     ("The words.\n<!-- note -->\n[QQR]: https://x.example", ["QQR"]),
@@ -1922,12 +1928,16 @@ DEFINITIONS_READ_OTHERWISE = [
     ('[,_@qq]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
     ('[\\emph{see @qq}]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
     ('- [a@b.example]: https://x.example "Quiet Query Index (QQI)"', ["QQI"]),
-    # A definition straight under such a one, and one under a blank line of a citation's
-    # quotation.
+    # A definition straight under such a one.
     ("[a@b.example]: https://x.example\n[QQR]: https://x.example", ["QQR"]),
-    ("> [@qq2020]: the quiet words\n>\n> [QQR]: https://x.example", ["QQR"]),
     # A definition in a later paragraph of a list item, indented under a blank line.
     ("- One item.\n\n    [QQR]: https://x.example", ["QQR"]),
+    # A definition straight under a heading, a thematic break or a div's line, with no blank
+    # line or a comment between (round 5 of the review).
+    ("# A heading\n[QQR]: https://x.example", ["QQR"]),
+    ("# A heading\n<!-- note -->\n[QQR]: https://x.example", ["QQR"]),
+    ("***\n<!-- note -->\n[QQR]: https://x.example", ["QQR"]),
+    ("::: words\n[QQR]: https://x.example\n:::", ["QQR"]),
 ]  # fmt: skip
 
 #: Lines shaped like a definition that G14 hides and pandoc prints (DESIGN.md, Known gaps):

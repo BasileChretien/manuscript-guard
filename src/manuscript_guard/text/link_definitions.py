@@ -6,7 +6,8 @@ item, a line of another item; at the margin, in a quotation, or after a list ite
 A label is taken as it is typed, but for one that holds a `@`: a citation's bracket before
 a colon, `[@key]:`, is printed, and which labels pandoc's inline reader takes for one is not
 modelled. Such a line is found at the margin or in a quotation, and alone, as it was before
-(round 4 of the review), and `inline.hidden_definitions` hides none. A definition's target
+(round 4 of the review), and `inline.hidden_definitions` hides none, nor any before the next
+blank line. A definition's target
 is an address in angle brackets or pieces up to a title, on its line or the next; its title
 is in quotation marks or round brackets, on the target's line or the next, and may run over
 line breaks; attributes may follow, and then nothing but the line's end. Where anything else
@@ -38,7 +39,7 @@ _MARK_RUN = re.compile(r"[ >]*")
 #: the character after it read as one, so that `\]` closes no label.
 _DEFINED = re.compile(r"[ ]{0,3}\[(?!\^)((?:[^\[\]\n\\]|\\[^\n])+)\]:")
 _TOO_FAR = " " * 5
-BLANK_LINE = re.compile(r"\n[ \t]*\n")
+_BLANK_LINE = re.compile(r"\n[ \t]*\n")
 
 
 def _marks_end(text: str, start: int = 0) -> int:
@@ -273,8 +274,9 @@ def _line_end(text: str, at: int) -> int | None:
 
 def _commented(comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
     """The lines one of `comments` stands on, whole or in part, `offsets` being where the
-    lines start. One with nothing else on it opens no block: pandoc reads the comment in the
-    paragraph it stands in, and the paragraph goes on under it (round 4 of the review)."""
+    lines start. One with nothing else on it opens no block for G14: under a paragraph's line
+    pandoc reads the comment in the paragraph, which goes on under it (round 4 of the
+    review). Under a heading it opens one, and the definition under it is read."""
     return {
         index
         for start, end in comments
@@ -284,13 +286,13 @@ def _commented(comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
 
 
 def _under_torn(text: str, comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
-    """The lines straight under one of `comments` that opens after words on its line and
-    runs over a blank line. What pandoc ends there depends on what the words are, a
-    definition's or a list item's, so no line there opens a block."""
+    """The lines straight under one of `comments` that opens after anything else on its
+    line and runs over a blank line. What pandoc ends there depends on what that is, a
+    definition or a list item's text, so no line there opens a block for G14."""
     return {
         bisect.bisect_right(offsets, end - 1)
         for start, end in comments
-        if BLANK_LINE.search(text, start, end)
+        if _BLANK_LINE.search(text, start, end)
         and text[offsets[bisect.bisect_right(offsets, start) - 1] : start].strip()
     }
 
@@ -306,10 +308,17 @@ def _as_typed(scanned: str, text: str, comments: list[tuple[int, int]]) -> str:
     return "".join([*pieces, scanned[at:]])
 
 
-def definitions(text: str) -> list[tuple[int, int, str, int]]:
+def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, int]]:
     """Each link definition in `text` as pandoc reads one, or a line whose label holds a `@`,
     outside listings and comments: where it starts and ends, from its label's line to the
-    end of its last line, its label, and where its label's bracket opens."""
+    end of its last line, its label, and where its label's bracket opens.
+
+    `printing` is G14's reading, which leaves out what pandoc may print: one is found only
+    where a block surely starts (`starts`), and none after a line whose label holds a `@`
+    before the next blank line, since pandoc prints a citation's paragraph whole. The link
+    labels and annotate take one outside a list item wherever they did before (`loose`),
+    after a comment and after any line shaped like one: a definition they missed was marked,
+    and broken (round 5 of the review)."""
     from manuscript_guard.text.masking import html_comments
     from manuscript_guard.text.sections import scannable
 
@@ -324,36 +333,48 @@ def definitions(text: str) -> list[tuple[int, int, str, int]]:
     under_torn = _under_torn(text, comments, offsets)
     readers: dict[bool, _Reader] = {}
     found: list[tuple[int, int, str, int]] = []
-    starts, listed = True, False
+    # Whether a block starts on this line, surely and as the labels take it; how many
+    # quotation marks deep the list is whose item's line this follows, or None; and whether
+    # the line above is a quotation's.
+    starts, loose = True, True
+    listed: int | None = None
+    quoted = False
     index = 0
     while index < len(lines):
         line = lines[index]
         if index in under_torn:
-            starts = listed = False
+            starts, listed = False, None
         opened, marks, item = _opener_end(line)
         defined = _DEFINED.match(line, opened)
-        end = None
         mailed = defined is not None and "@" in defined[1]
-        if defined is not None and (starts or (item and listed)) and not (item and mailed):
+        opens = starts or (item and listed == marks)
+        end = None
+        if defined is not None and (
+            opens and not mailed if item else starts or (loose and not printing)
+        ):
             if bool(marks) not in readers:
                 readers[bool(marks)] = _Reader(_unquoted(typed) if marks else typed)
             end = readers[bool(marks)].end(offsets[index] + defined.end())
         if end is not None:
-            last = index if mailed else bisect.bisect_right(offsets, end) - 1
+            alone = mailed or not opens
+            last = index if alone else bisect.bisect_right(offsets, end) - 1
             # A blank line the target was looked for on is none of the definition's.
             while last > index and not lines[last].strip():
                 last -= 1
             end = min(end, offsets[last] + len(lines[last]))
             found.append((offsets[index], end, defined[1], offsets[index] + defined.start(1) - 1))
-            starts, listed, index = True, listed or item, last + 1
+            starts, loose, quoted = opens and not mailed, True, marks > 0
+            listed = None if mailed else marks if item else listed
+            index = last + 1
             continue
-        blank = not line[opened:].strip()
-        if blank and index in commented:
-            index += 1
-            continue
-        listed = (item and (starts or listed)) or (listed and not blank)
-        starts = blank
+        # In a paragraph outside a quotation, a line of quotation marks alone is its text.
+        blank = not line[opened:].strip() and (not marks or quoted or starts)
+        loose = not line[opened:].strip() or (defined is not None and not item)
         index += 1
+        if blank and index - 1 in commented:
+            continue
+        listed = marks if item and opens else None if blank else listed
+        starts, quoted = blank, marks > 0
     return found
 
 

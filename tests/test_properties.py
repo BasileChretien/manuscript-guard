@@ -2590,9 +2590,9 @@ def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
     its own inside. It reads what pandoc prints: a footnote, a line shaped like a
     definition that is a paragraph's, a citation's bracket before a colon, as every label
     that holds a `@` (round 3), and the rest of its paragraph, a line under a comment in a
-    paragraph and one with a comment after its title (round 4), and a definition pandoc
-    refuses for the words or the braces after its title or a bracket for its target
-    (round 1)."""
+    paragraph and one with a comment after its title (round 4), a quotation's item in a list
+    item's paragraph (round 5), and a definition pandoc refuses for the words or the braces
+    after its title or a bracket for its target (round 1)."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     for at, short, kept in planted:
@@ -2683,26 +2683,18 @@ def _a_label_holding_an_at_sign_is_hidden(patch: pytest.MonkeyPatch) -> None:
 def _a_definition_straight_under_a_citation_s_line_is_hidden(
     patch: pytest.MonkeyPatch,
 ) -> None:
+    """A line whose label holds a `@` read as the link labels read it, and hidden no more."""
     patch.setattr(language_gate, "hidden_definitions", lambda text: [
         (start, end) for start, end, label, _bracket in definitions_module.definitions(text)
         if "@" not in label])  # fmt: skip
 
 
-def _a_definition_further_down_a_citation_s_paragraph_is_hidden(
-    patch: pytest.MonkeyPatch,
-) -> None:
-    """One straight under a line read as text is read with it, and no other."""
+_a_definition_further_down_a_citation_s_paragraph_is_hidden = _with_lines(
+    lambda line: re.match(r"\d+\. \[ZR", line) is not None)  # fmt: skip
 
-    def spans(text: str) -> list[tuple[int, int]]:
-        kept, below = [], -1
-        for start, end, label, _bracket in definitions_module.definitions(text):
-            if "@" in label or start == below:
-                below = end + 1
-            else:
-                kept.append((start, end))
-        return kept
 
-    patch.setattr(language_gate, "hidden_definitions", spans)
+_a_quotation_s_item_in_a_list_item_is_hidden = _with_lines(
+    lambda line: line.startswith("> - [ZRG"))  # fmt: skip
 
 
 def _a_comment_opens_a_block(patch: pytest.MonkeyPatch) -> None:
@@ -32248,6 +32240,10 @@ BROKEN = {
     ),
     "a definition further down a citation's paragraph is hidden": (
         _a_definition_further_down_a_citation_s_paragraph_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a quotation's item in a list item's paragraph is hidden": (
+        _a_quotation_s_item_in_a_list_item_is_hidden,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "a comment after a definition's title is space": (

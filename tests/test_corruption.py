@@ -39803,12 +39803,22 @@ def test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines(
     ("[@smith2020]: the pooled estimate\n(1.5 to 2.0)", [("1.5", ""), ("2.0", "")]),
     ("- [@smith2020]: the words\n[Table 2]: the thing\n\nSee [Table 2] for 40 sites.",
      [("2", ""), ("2", ""), ("40", "")]),
+    # A comment straight under a heading is a block, and the definition under it one
+    # (round 5).
+    ("See [Table 2] for 40 sites.\n\n## Links\n<!-- the tables -->\n[Table 2]: #x",
+     [("2", "IN_LINK"), ("40", ""), ("2", "IN_DEFINITION")]),
+    # So is each definition under the first one under a heading, as before.
+    ("See [Table 3] for 40 sites.\n\n## Links\n[Table 2]: #x\n[Table 3]: #y",
+     [("3", "IN_LINK"), ("40", ""), ("2", ""), ("3", "IN_DEFINITION")]),
+    # An item's line after a citation's is the citation's paragraph, and no definition.
+    ("See [Table 2] for 40 sites.\n\n[@smith2020]: the words\n- [Table 2]: #x",
+     [("2", ""), ("40", ""), ("2", "")]),
 ])  # fmt: skip
 def test_the_annotator_reads_a_link_s_definition_as_pandoc_does(
     text: str, said: list[tuple[str, str]]
 ) -> None:
-    """Round 1 of the review: the annotator, the link reader and G14 share one reading of
-    a link's definition, pandoc's where its label holds no `@`; each number's mark, or the
+    """Round 1 of the review: the annotator and the link reader share one reading of a
+    link's definition, pandoc's where its label holds no `@`; each number's mark, or the
     reason it has none."""
     import shutil
 

@@ -468,8 +468,8 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
-    #: In an organisation's citation, which nothing later is expected to use
-    #: (`gates.organisations`).
+    #: An author's in a citation's bracket, which nothing later is expected to use
+    #: (`organisations.names_an_author`).
     cites: bool = False
 
 
@@ -1533,11 +1533,6 @@ def _short_inside(prose: str, bracket: re.Match[str]) -> tuple[int, str, str] | 
     long = _read_back(short, _paragraph_before(prose, bracket.start()))
     if long is None:
         return None
-    # "(AERA, 2024)" is an organisation's citation, and defines AERA only where the words
-    # before it are its name (Basile, 2026-11-29).
-    if (organisations.cited(prose, bracket.start(1) + opening.end("short"))
-            and not organisations.names(short, long)):  # fmt: skip
-        return None
     return bracket.start(1) + opening.start("short"), _stem(short, long), long
 
 
@@ -2300,7 +2295,7 @@ class _File:
     glossaries: tuple[tuple[int, int], ...] = ()
     #: Where the definitions stand that are in a caption or a glossary.
     restating: frozenset[int] = frozenset()
-    #: Where the definitions stand that are in an organisation's citation, "(ISO, 2019)".
+    #: Where the definitions stand that open a citation's bracket, "(ISO, 2019)".
     citing: frozenset[int] = frozenset()
     #: Where the definitions stand that are in a heading, which define only in the main text.
     in_headings: frozenset[int] = frozenset()
@@ -2662,7 +2657,7 @@ def _assembled(
     restating = frozenset(at for at, _short, _long in definitions
                           if at in restated or _restates(captions, glossaries, at))  # fmt: skip
     citing = frozenset(at for at, short, _long in definitions
-                       if organisations.cited(prose, at + len(short)))  # fmt: skip
+                       if organisations.cited(prose, at, short))  # fmt: skip
     more["code"] = _set_aside(more.get("code", ""), references)
     return _File(
         in_headings=frozenset(at for at, _short, _long in headed),
@@ -2987,10 +2982,15 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
     scopes = {name: _Scope(name) for name in (ABSTRACT, BODY, SUPPLEMENT)}
     defined: set[str] = set()
     defining: set[tuple[int, int]] = set()
+    authors = _authors_cited(files)
 
     for file in files:
         for offset, short, long in file.definitions:
             region = file.region_at(offset)
+            # A citation's bracket whose words do not name its author is a use (Basile,
+            # 2026-11-29).
+            if (file.order, offset) in authors:
+                continue
             # Nothing on the title page is a definition: its institutions' names are not
             # the paper's terms (Basile, 2026-11-12).
             if region.scope is None or _on_the_title_page(file, offset):
@@ -3005,7 +3005,8 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
                             offset in file.restating,
                             _rejoined(file.prose, offset, long) if file.from_pdf else (),
-                            offset in file.citing)
+                            offset in file.citing
+                            and organisations.names_an_author(short, long))
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3031,7 +3032,7 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
             shouted = at >= 0 and word.start() < capitals[at][1]
             undue = (_undue(file, word.start(), region, front)
                      or _authors_a_citation(file.prose, word.end())
-                     or organisations.cited(file.prose, word.end()))
+                     or (file.order, word.start()) in authors)
             for within, short, is_defined in _forms(token, defined, known):
                 offset = word.start() + within
                 if (file.order, offset) in defining or _apart(file, word.start(), offset):
@@ -3051,6 +3052,30 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                     _Use(file.order, offset, region.quiet, file.display_of(offset), undue)
                 )
     return scopes
+
+
+def _authors_cited(files: list[_File]) -> frozenset[tuple[int, int]]:
+    """Each place where a citation's bracket gives a short form as an author and its words do
+    not name it, though they hold its letters, "and/or data files whenever feasible (AERA,
+    2024)", as the file's `order` and the offset: where the paper defines the form otherwise,
+    in a bracket that is no citation's or by the words that name it, and with another
+    meaning. Alone, or with the meaning given elsewhere, it defines as before (round 1 of
+    #878)."""
+    named: dict[str, list[_Definition]] = {}
+    unnamed: list[tuple[int, int, str, _Definition]] = []
+    for file in files:
+        for offset, short, long in file.definitions:
+            if file.region_at(offset).scope is None or _on_the_title_page(file, offset):
+                continue
+            mark = _Definition(file.order, offset, False, None, long, False,
+                               _rejoined(file.prose, offset, long) if file.from_pdf else ())
+            if offset in file.citing and not organisations.names(short, long):
+                unnamed.append((file.order, offset, short, mark))
+            else:
+                named.setdefault(short, []).append(mark)
+    return frozenset((order, offset) for order, offset, short, mark in unnamed
+                     if short in named and not any(_alike(mark, each)
+                                                   for each in named[short]))  # fmt: skip
 
 
 #: A citation's year after its author, a comma between them or none: "NIH 2016a", "APA, 2020".

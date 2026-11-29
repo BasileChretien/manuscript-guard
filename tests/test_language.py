@@ -234,31 +234,38 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
     ("text", "said"),
     [
         # Words that hold the letters and do not name the organisation (docx-educ-C3,
-        # docx-med-B1, pdf-educ-B2).
+        # pdf-educ-B2): no second meaning, before or after the definition, and a use.
         ("The American Educational Research Association (AERA) asks for data and/or data files "
          "whenever feasible (AERA, 2024).", []),
+        ("It asks for data and/or data files whenever feasible (AERA, n.d.). The American "
+         "Educational Research Association (AERA) asks.", []),
+        # Alone they define as before, and are unused or not (round 1 of #878).
+        ("It asks for data and/or data files whenever feasible (AERA, 2024). AERA rose.", []),
+        ("The neuropsychiatric inventory (NPI, 1994) was scored. The NPI rose.", []),
+        ("The neuropsychiatric inventory (NPI, 1994) was scored.", [("unused", "NPI")]),
+        ("The adult attachment scale (AAS, 1990) was given. The AAS rose.", []),
+        ("The quiet dune tests (QDTs, 2019) were read. The QDTs rose.", []),
+        # A surname, and an organisation's proper name, in citations alone (docx-med-B1,
+        # docx-socio-2).
         ("The mild ceiling leads of development were read (McLeod, 2024).", []),
-        # Its name, spelt by its words' first letters or a proper name, defines it, and nothing
-        # later is expected to use it (docx-socio-2).
         ("The International Standards Organization (ISO, 2019) asks for it.", []),
         ("The United Nations Children's Fund (UNICEF, 2019a) asks for it.", []),
-        ("The Elm Quarry Tilers (EQT, n.d.) ask for it, and EQT is paid.", []),
-        ("It was read before (Elm, 2010; EQT, 2019, p. 5).", []),
-        ("It was read before (EQT, in press).", []),
-        # Given again it is given twice, and with another meaning it has two.
+        # Given again it is given twice, and with another name it has two.
         ("The Elm Quarry Tilers (EQT, 2019) ask. The Elm Quarry Tilers (EQT, 2020) ask; EQT is "
          "paid.", [("redefined", "EQT")]),
         ("The Elm Quarry Tilers (EQT, 2019) ask. The Elm Quince Trees (EQT, 2020) grow; EQT is "
          "paid.", [("redefined", "EQT")]),
-        # No year, or no bracket, or a number that is no year: read as before.
-        ("The elm quarry tile (EQT) was read.", [("unused", "EQT")]),
-        ("The elm quarry tile (EQT, 2.4) was read.", [("unused", "EQT")]),
-        ("The elm quarry tile (EQT, 2019 values) was read.", [("unused", "EQT")]),
-        ("In EQT, 2019, it rose (as before).", [("undefined", "EQT")]),
-        ("It rose (as before) in EQT, 2019.", [("undefined", "EQT")]),
+        # No year, or no citation's, or a form that does not open its bracket: as before.
+        ("The Elm Quarry Tilers (EQT) ask.", [("unused", "EQT")]),
+        ("The Elm Quarry Tilers (EQT, 2.4) ask.", [("unused", "EQT")]),
+        ("The Elm Quarry Tilers (EQT, 2019 values) ask.", [("unused", "EQT")]),
+        ("In QZB, 2019, it rose (as before).", [("undefined", "QZB")]),
+        ("Data are at [the site](https://example.org/a). In QZB, 2019, it rose.",
+         [("undefined", "QZB")]),
+        ("Deaths (among those in the QZB, 2019, by nurses) rose.", [("undefined", "QZB")]),
     ],
 )  # fmt: skip
-def test_an_organisation_s_citation_defines_by_its_name_alone(
+def test_an_author_cited_by_a_short_form(
     project: Path, text: str, said: list[tuple[str, str]]
 ) -> None:
     """Basile, 2026-11-29, small fixes, "Organisation citations"."""
@@ -267,13 +274,18 @@ def test_an_organisation_s_citation_defines_by_its_name_alone(
                   for f in report.findings) == said, found(report)  # fmt: skip
 
 
-def test_what_an_organisation_s_citation_holds_is_as_design_md_says(project: Path) -> None:
-    """Known gaps: a year after a comma in the bracket makes any short form an organisation's,
-    and a name whose short form has a bracket of its own in each citation is a definition."""
-    assert found(written(project, "# Methods\n\nThe quality index (QIX, 2019) was read.\n")) == []
+def test_what_an_author_s_citation_leaves_is_as_design_md_says(project: Path) -> None:
+    """Known gaps: an organisation's short form in a bracket of its own in each citation is a
+    definition; words that do not name it are no second meaning even where they were meant as
+    one; and a proper name with a year that is no citation's is not unused."""
     named = "It was read (Office of the Surgeon General (OSG), 2023)."
     report = written(project, f"# Methods\n\n{named} {named}\n")
     assert codes(report) == {"abbreviation-redefined", "abbreviation-unused"}
+    meant = ("The Quiet Index (QIX) was read; QIX rose. The quenched intake mix (QIX, 2019) was "
+             "read.")  # fmt: skip
+    assert found(written(project, f"# Methods\n\n{meant}\n")) == []
+    wave = "The Quiet Household Survey (QHS, 2019) was read."
+    assert found(written(project, f"# Methods\n\n{wave}\n")) == []
 
 
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:

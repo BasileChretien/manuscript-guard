@@ -218,14 +218,20 @@ CHANGED = {
     # reading them there changed nothing.
     "any words name an organisation cited": (
         "gates/organisations.py",
-        "    return _opens_its_words(short, words) or _a_proper_name(long)\n",
-        "    return True\n",
+        "            return a_proper_name(long)\n",
+        "            return True\n",
         "organisations cited",
     ),
-    "an organisation's citation may stand in no bracket": (
+    "a citation's form may stand anywhere in its bracket": (
         "gates/organisations.py",
-        "    before = prose[max(0, end - _REACH) : end]\n",
-        "    before = '('\n",
+        '    return (before >= 0 and prose[before] in "(["\n',
+        "    return (before >= 0\n",
+        "organisations cited",
+    ),
+    "an author cited is unused": (
+        "gates/organisations.py",
+        "    return a_proper_name(long) or _SURNAME.fullmatch(short) is not None\n",
+        "    return False\n",
         "organisations cited",
     ),
     "a plan's population heading read by its first word": (

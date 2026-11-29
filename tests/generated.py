@@ -2213,46 +2213,45 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
     return papers
 
 
-#: Organisations cited as authors (Basile, 2026-11-29, "Organisation citations"): the words
-#: before the bracket, what the bracket holds, the form, and whether the words name it, each
-#: of its letters opening a word or the words a proper name.
+#: Sentences with a short form cited as an author, or that looks so (Basile, 2026-11-29,
+#: "Organisation citations"), each with the findings it makes, by code and form. A proper name
+#: in a citation alone is not unused, its letters opening its words or not, nor is a surname;
+#: an index and its year is, named by its letters or not. Words that hold the letters and do
+#: not name the form give no second meaning beside its own definition, wherever it stands,
+#: define alone as before, and give the same meaning again as any definition does. A bracket
+#: with no citation's year, and a form that does not open its bracket, are read as before.
 CITED_ORGANISATIONS = (
-    ("the Quiet Dune Council", "QDC, 2019", "QDC", True),
-    ("the Quiet Elm and Fen Agency", "QEFA, n.d.", "QEFA", True),
-    ("the quiet heath board", "QHB, 2014; Elm, 2010", "QHB", True),
-    ("the Quiet Island Yard", "QISY, 2020a, p. 5", "QISY", True),
-    ("where quick quarries make jam", "QUAJ, 2024", "QUAJ", False),
-    ("a quota of all the tin makers", "QOLT, n.d.-b", "QOLT", False),
-    ("the quiet members were kept", "QIMB, in press", "QIMB", False),
-)  # fmt: skip
-#: Brackets that hold a short form and are no citation's: each defines it as it did.
-NO_CITED_ORGANISATIONS = (
-    ("the quick quarry jam", "QUAJ", "QUAJ"), ("the quiet quota list", "QOLT; 2.1", "QOLT"),
-    ("the quiet inner member base", "QIMB, 2.4", "QIMB"), ("the quiet fen index", "QFI, 20", "QFI"),
+    ("We read the Quiet Dune Council (QDC, 2019).", ()),
+    ("We read the Quiet Elm and Fen Agency (QEFA, n.d.).", ()),
+    ("We read the Quiet Island Yard (QISY, 2020a, p. 5).", ()),
+    ("We read the *Quiet Vale Union* (*QVU*, in press).", ()),
+    ("The mild calls quell ills (McQuill, 2024).", ()),
+    ("We read the quiet heath board (QHB, 2014; Elm, 2010).", (("unused", "QHB"),)),
+    ("We scored the quenched rating (QNR, 1994).", (("unused", "QNR"),)),
+    ("We read where quick quarries make jam (QUAJ, 2024).", ()),
+    ("The Quince Union of Alder Joiners (QUAJ) met, and QUAJ rose.", ()),
+    ("We read a quota of all the tin makers (QOLT, n.d.-b). The QOLT rose.", ()),
+    ("We scored the quenched potency tray (QNT, 1994). The quenched potency tray (QNT) held; QNT "
+     "rose.", (("redefined", "QNT"),)),
+    ("The quiet dune tests (QDTs, 2019) were read. The QDTs rose.", ()),
+    ("The queen adult quest scale (QAQS, 1990) was read. The QAQS rose.", ()),
+    ("We kept the quick rarer jam (QRJ).", (("unused", "QRJ"),)),
+    ("We kept the Quiet Sand List (QSL; 2.1).", (("unused", "QSL"),)),
+    ("We kept the Quiet Tin Base (QTB, 2.4).", (("unused", "QTB"),)),
+    ("We kept the Quiet Wold Index (QWI, 2019 values).", (("unused", "QWI"),)),
+    ("Seen elsewhere (Elm, 2010; QZZB, 2012).", ()),
+    ("In QZZC, 2019, it rose.", (("undefined", "QZZC"),)),
+    ("Deaths (among those in the QZZD, 2019, by nurses) rose.", (("undefined", "QZZD"),)),
 )  # fmt: skip
 
 
 @st.composite
 def cited_organisations(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
-    """A Methods section with a sentence for each of `CITED_ORGANISATIONS` and of
-    `NO_CITED_ORGANISATIONS` under its own name, in an order drawn, and G14's findings on it,
-    each by its code and its short form: an organisation's citation is neither a definition
-    unused nor, where the words name it not, a definition, so the form used beside is
-    undefined; the other brackets define, and are unused. And a form only citations use."""
-    sentences = [f"We read {words} ({inside})." for words, inside, _short, _named
-                 in CITED_ORGANISATIONS]  # fmt: skip
-    found = []
-    for at, (words, inside, short) in enumerate(NO_CITED_ORGANISATIONS):
-        other = f"Q{'RSTW'[at]}{short[1:]}"
-        letters = words.replace("quick", f"q{'rstw'[at]}").replace("quiet", f"q{'rstw'[at]}")
-        sentences.append(f"We kept {letters} ({inside.replace(short, other)}).")
-        found.append(("unused", other))
-    # Used beside: each that its words name is defined, and one they do not is undefined.
-    sentences += ["The QDC, the QHB and the QISY rose.", "The QUAJ rose.", "The QOLT, 2019, rose.",
-                  "Seen elsewhere (Elm, 2010; QZZB, 2012)."]  # fmt: skip
-    found += [("undefined", "QUAJ"), ("undefined", "QOLT")]
-    text, _starts = _paragraphs(draw, sentences)
-    return "# Methods\n\n" + text, sorted(found)
+    """A Methods section with every sentence of `CITED_ORGANISATIONS`, in an order drawn, and
+    G14's findings on it, each by its code and its short form."""
+    sentences = draw(st.permutations(CITED_ORGANISATIONS))
+    text, _starts = _paragraphs(draw, [sentence for sentence, _found in sentences])
+    return "# Methods\n\n" + text, sorted(each for _sentence, found in sentences for each in found)
 
 
 #: An APA manuscript's title, written as its Introduction repeats it in bold with no heading:

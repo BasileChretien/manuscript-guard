@@ -3063,51 +3063,65 @@ from generated import cited_organisations  # noqa: E402
 
 
 @holds(40, cited_organisations())
-def test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use(
+def test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use(
     drawn: tuple[str, list[tuple[str, str]]],
 ) -> None:
-    """Basile, 2026-11-29, "Organisation citations": "(AERA, 2024)" defines AERA only where the
-    words before it are its name, is not unused where nothing uses it again, and a use in such
-    a citation is owed no definition; a bracket with no year, or a year in no bracket, is read
-    as before."""
+    """Basile, 2026-11-29, "Organisation citations": "(AERA, 2024)" whose words hold the letters
+    and do not name AERA gives it no second meaning, and an organisation's proper name in
+    citations alone is not unused; every other bracket is read as before (round 1 of #878)."""
     text, expected = drawn
     nothing = language_gate._Known(frozenset(), frozenset())
     report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
     told = sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
                   for f in report.findings)  # fmt: skip
     assert told == expected, text
-    # An edit writes out the one unused form that stands alone in its bracket, and no citation.
+    # An edit writes out the one unused form that stands alone in its bracket, and no author.
     edits = language_gate.abbreviation_edits([_file(0, Path("main.md"), text, [], False)], nothing)
-    assert [text[slice(*edit.within)][-7:] for edit in edits] == ["(QRUAJ)"], edits
+    assert [text[slice(*edit.within)][-5:] for edit in edits] == ["(QRJ)"], edits
 
 
-def _no_bracket_is_an_organisation_s_citation(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(organisations, "cited", lambda prose, end: False)
+def _no_bracket_is_a_citation_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "cited", lambda prose, offset, short: False)
 
 
-def _any_words_name_an_organisation(patch: pytest.MonkeyPatch) -> None:
+def _any_words_name_an_author(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(organisations, "names", lambda short, long: True)
 
 
-def _no_words_name_an_organisation(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(organisations, "names", lambda short, long: False)
+def _an_author_s_bracket_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate._authors_cited
+    patch.setattr(language_gate, "_authors_cited", lambda files: kept(files) | {
+        (file.order, at) for file in files for at, short, long in file.definitions
+        if at in file.citing and not organisations.names(short, long)})  # fmt: skip
 
 
-def _only_a_proper_name_names_an_organisation(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(organisations, "_opens_its_words", lambda short, words: False)
+def _a_citation_s_bracket_is_a_use_whatever_it_means(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_authors_cited", lambda files: frozenset(
+        (file.order, at) for file in files for at, short, long in file.definitions
+        if at in file.citing and not organisations.names(short, long)
+        and any(one == short and at != there for other in files
+                for there, one, _long in other.definitions)))  # fmt: skip
 
 
-def _only_its_letters_name_an_organisation(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(organisations, "_a_proper_name", lambda long: False)
+def _any_name_in_a_citation_owes_no_use(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names_an_author", lambda short, long: True)
 
 
-def _a_year_after_a_short_form_is_a_citation_s(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(organisations, "cited", lambda prose, end:
-                  organisations._INSIDE.match(prose, end) is not None)  # fmt: skip
+def _no_name_in_a_citation_owes_no_use(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names_an_author", lambda short, long: False)
+
+
+def _a_surname_is_a_short_form(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_SURNAME", re.compile(r"(?!)"))
 
 
 def _a_year_is_four_digits(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(organisations, "_INSIDE", re.compile(r"s?,\s*(?:19|20)\d\d(?=\s*[)\],;:])"))
+    patch.setattr(organisations, "_YEAR_AFTER", re.compile(r"s?,\s*(?:19|20)\d\d(?=\s*[)\],;:])"))
+
+
+def _a_citation_s_part_may_go_on(patch: pytest.MonkeyPatch) -> None:
+    going_on = re.compile(organisations._YEAR_AFTER.pattern.rsplit("(?=", 1)[0], re.IGNORECASE)
+    patch.setattr(organisations, "_YEAR_AFTER", going_on)
 
 
 @holds(10, apa_layouts())
@@ -32308,33 +32322,41 @@ BROKEN = {
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
     ),
     # Basile, 2026-11-29, "Organisation citations".
-    "no bracket is an organisation's citation": (
-        _no_bracket_is_an_organisation_s_citation,
-        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    "no bracket is a citation's": (
+        _no_bracket_is_a_citation_s,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
-    "any words name an organisation": (
-        _any_words_name_an_organisation,
-        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    "any words name a citation's author": (
+        _any_words_name_an_author,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
-    "no words name an organisation": (
-        _no_words_name_an_organisation,
-        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    "an author's bracket defines nothing": (
+        _an_author_s_bracket_defines_nothing,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
-    "only a proper name names an organisation": (
-        _only_a_proper_name_names_an_organisation,
-        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    "a citation's bracket is a use whatever it means": (
+        _a_citation_s_bracket_is_a_use_whatever_it_means,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
-    "only its letters name an organisation": (
-        _only_its_letters_name_an_organisation,
-        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    "any name in a citation owes no use": (
+        _any_name_in_a_citation_owes_no_use,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
-    "a year after a short form is a citation's": (
-        _a_year_after_a_short_form_is_a_citation_s,
-        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+    "no name in a citation owes no use": (
+        _no_name_in_a_citation_owes_no_use,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a surname cited is a short form": (
+        _a_surname_is_a_short_form,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
     "a citation's year is four digits": (
         _a_year_is_four_digits,
-        test_an_organisation_s_citation_defines_only_by_its_name_and_owes_no_use,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation's part may go on": (
+        _a_citation_s_part_may_go_on,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
     # Basile, 2026-11-28, "Span defines nothing".
     "a span's text defines": (

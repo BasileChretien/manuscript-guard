@@ -2717,8 +2717,8 @@ def _abbreviations_of_a_pdf() -> Reading:
 
 @reading("organisations cited")
 def _organisations_cited() -> Reading:
-    """G14's findings on the short forms of organisations cited as authors, "(AERA, 2024)", and
-    the definitions read of them (`gates.organisations`; Basile, 2026-11-29)."""
+    """G14's findings on the short forms of authors cited, "(AERA, 2024)", and the definitions
+    read of them (`gates.organisations`; Basile, 2026-11-29)."""
     from manuscript_guard.gates.language import _judge, _Known
 
     def cited(text: str) -> dict[str, Any]:

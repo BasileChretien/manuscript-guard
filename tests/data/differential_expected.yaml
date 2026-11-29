@@ -101,12 +101,12 @@ expected:
       nothing", is spent
   - reading: organisations cited
     why: >-
-      a short form in a bracket with a citation's year after it, "(AERA, 2024)", is an
-      organisation's (Basile, 2026-11-29, "Organisation citations"): it defines the form only
-      where the words before it are the organisation's name, its letters opening them or the
-      words a proper name; and a form that only such citations define or use is neither
-      unused nor undefined. The base read each as any bracket's definition, so "and/or data
-      files whenever feasible (AERA, 2024)" defined AERA. The reading is new
+      a bracket that opens on a short form and gives a citation's year, "(AERA, 2024)", is an
+      author's citation (Basile, 2026-11-29, "Organisation citations"): where its words hold
+      the form's letters and do not name it, and the paper defines the form otherwise, it
+      gives no second meaning, "and/or data files whenever feasible (AERA, 2024)"; and an
+      organisation's proper name, or a surname, that only citations give is not unused. Every
+      other bracket is read as the base reads it. The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Hide

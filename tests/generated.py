@@ -22795,6 +22795,13 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         undefined_forms().map(lambda drawn: drawn[0][0][1]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
+    # Every kind in every input, so that a rule changed for one is seen whatever is drawn.
+    "abstracts read apart": st.tuples(
+        *(drawn.map(lambda papers, kind=kind: [{"kind": kind, "text": text}
+                                               for text, _found in papers])
+          for drawn, kind in ((abstracts_beside(), "markdown"), (unnamed_abstracts(), "pdf"),
+                              (abstract_lines(), "pdf"), (typed_abstracts(), "latex")))
+    ).map(lambda kinds: [paper for papers in kinds for paper in papers]),
     "abbreviations of a PDF's text": st.one_of(
         pdf_displays().map(lambda drawn: drawn["text"]),
         line_broken().map(lambda drawn: drawn[0]),

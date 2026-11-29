@@ -97,6 +97,16 @@ expected:
       one]{.mark}" finding the link in the span, and "[QRT]{.mark}: quiet river transect"
       pairing as printed. The inputs now hold a piece of each shape (tests/generated.py,
       `SPANNED`). The entry it replaces, for "A link defines nothing", is spent
+  - reading: abstracts read apart
+    why: >-
+      G14 reads apart an Abstract no heading names alone (Basile, 2026-11-29, "All three":
+      19 definitions judged given twice in the real-paper corpus): one beside the paper's
+      own, "Translational Abstract" or its name in another language, each a text of its own;
+      a LaTeX line that is only a bold or centred "Abstract", to the next heading, an
+      Introduction typed so or a file input; and in a PDF's text in which no heading names
+      one, what stands before the Introduction, its keywords among it, or before its
+      keywords, and a line that names it in another language. The base read each in the main
+      text, so a definition the Introduction gives again was given twice. The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Span

@@ -3116,6 +3116,12 @@ INITIALS_NAMED = next(
 GLOSSARY_OPENED = "\n\n".join((GLOSSARY_OPENERS[0], GLOSSARY_LETTERS[0], *GLOSSARY_FORMS[:3],
                                GLOSSARY_LOWER, GLOSSARY_LETTERS[1], GLOSSARY_LATER[0]))  # fmt: skip
 
+#: A short form whose parts a stop joins, which every input of the `abbreviations` reading
+#: holds under its last heading: drawn as one block among the pool's, it was in none of 120
+#: inputs once the link definitions of 2026-11-28 added blocks, and a rule that stopped
+#: joining the parts went unnoticed.
+STOP_JOINED = next(block for block, short in STILL_ABBREVIATIONS if short == "L.AS")
+
 #: The same pieces, as blocks a manuscript of the pool is drawn with.
 ABBREVIATION_BLOCKS = tuple(
     f"\n\n{written}\n\n"
@@ -22631,7 +22637,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                 texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
             ).map(
                 lambda drawn: f"{drawn[0]}{drawn[1]}\n\n{GLOSSARY_OPENED}\n\n# Methods\n\n"
-                f"{INITIALS_NAMED}\n"
+                f"{STOP_JOINED}.\n\n{INITIALS_NAMED}\n"
             ),
             "known": st.lists(st.sampled_from(("ROR", "CI", "II")), max_size=2),
         }

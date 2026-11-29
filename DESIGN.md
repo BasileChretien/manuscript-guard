@@ -20157,21 +20157,53 @@ Added by the adversarial review, verified and **not** fixed:
   after its first results is still told to say so under Deviations, which it may then
   hold (round 1 of #840). A descriptive case series' sections are found by words they
   alone use: case selection, identification or finding, consecutive, recruitment;
-  follow-up; a comparator, a comparison with, to or against something, a comparison
-  group, historical or external controls, a benchmark, or "Comparison" as the whole
-  heading; consent, ethics. So the comparisons an analysis makes, "Statistical
-  comparisons", "Multiple comparisons" or "Comparison of outcomes between groups", are
-  not its comparison, and a "Patient selection" or "Length of observation" heading names
-  none of them (round 1 of #849). These words for the comparison take an analysis's
-  "### Comparisons", a comparison within the series ("Comparison with baseline values")
-  and a data source ("External data sources", "Sources of historical data"), false
-  passes, and refuse "Comparison versus the literature" and "Comparison and
-  benchmarking", false alarms (round 2 of #849). Three rounds of #853 narrowed and
-  widened them, and each found headings the next rule took or refused wrongly, so the
-  comparison's words are a pull request of their own (Basile, 2026-11-28, "Split the
-  comparison words out"). A heading's Unicode hyphens, U+2010 and Word's non-breaking
-  U+2011, are read as the hyphen every pattern names, by every reader of the plan's
-  sections and by a related output's `plan_section:` (round 2 of #849, round 1 of #853).
+  follow-up; consent, ethics; and a "Patient selection" or "Length of observation"
+  heading names none of them (round 1 of #849). Its comparison's words are a closed list,
+  in the exact forms of the headings the review rounds of #849, #853 and #863 collected,
+  of the section's own words, published studies, the standard of care and a historical
+  group, and of case-series papers at Europe PMC (Basile, 2026-11-28, "Closed list",
+  "Section's own words only"; 2026-11-29, "Widen close forms", "Add work/research, pin
+  rest"): three rounds of #853 had widened and narrowed a looser rule, and each found
+  headings the next took or refused wrongly. A comparator, a comparison group, cohort or
+  series, historical or external comparisons, comparators, controls, cohorts or series,
+  and a benchmark or benchmarking are found wherever they stand; "Comparison", "Historical
+  data", "Historical group" or "External group" as the whole heading, numbered or not, and
+  not "External data"; and "Comparison" or "Comparisons", with "of the results" or the
+  like after it or not, then with, to, against, versus or vs., and a listed object that
+  ends the heading, a few words or "those of" before it or not, for instance "Comparison
+  with the literature", "Comparison with published series in the literature", "Comparison
+  with sex- and age-matched controls", "Comparison with other single-centre series",
+  "Comparison of our results with those of previous studies", "Comparison with that of a
+  historical cohort", "Comparison with prior work", "Comparison with the data reported in
+  published literature" or "Comparison with the current standard of care"; "work" and
+  "research" stand right after the lead word ("Comparison with prior work"), and the rows
+  of `test_a_case_series_comparison_is_found_by_a_closed_list_of_headings` hold examples
+  of them. So the comparisons an analysis makes, for instance "Statistical comparisons",
+  "Multiple comparisons with control of the false discovery rate" or "Comparisons" whole,
+  a comparison within the series, for instance "Comparison with baseline values",
+  "Comparison with previous study visits" or "Comparison with earlier visits", and a data
+  source, for instance "External data sources", "Sources of historical data" or "External
+  data", are not its comparison. An external comparison in other words is refused, a false
+  alarm the identifier answers; main's pattern took each of these, for instance
+  "Comparison with the general population", "Comparison with normative data", "Comparison
+  with national registry data", "Comparisons" whole where it heads the series' own,
+  "Comparison with the literature and other series", "Comparison with the results of
+  previous studies", "Comparison with previously reported cases", "Comparison with
+  previously published work", "Comparison with prior clinical research", "Comparison with
+  literature data", "Comparison with previously reported data", "Comparison with data
+  reported in the published literature", "Comparison with the world's literature",
+  "Indirect comparison with the literature", "Comparison to patients without GU
+  malignancies undergoing CRS-HIPEC" or "Clinical manifestations: Comparison with existing
+  literature" (rounds 2 to 6 of #863; Basile, 2026-11-29, "Pin them in Known gaps", "Add
+  work/research, pin rest"). Taken for it, false passes, are an analysis's subsection, for
+  instance "Comparison" or "Choice of comparator", a data source named by the words found
+  wherever they stand, for instance "Historical controls: data sources" or "External
+  cohort data sources", and a series' own earlier patients set against its later ones, for
+  instance "Comparison with the earlier cohort" or "Comparison with the previous cohort",
+  and a patient's own earlier studies, "Comparison with previous imaging studies".
+  A heading's Unicode hyphens, U+2010 and Word's non-breaking U+2011, are read as the
+  hyphen every pattern names, by every reader of the plan's sections and by a related
+  output's `plan_section:` (round 2 of #849, round 1 of #853).
   The author answers such a false alarm, for any design and any section but
   the Deviations, by naming the section on the heading: its attribute block's identifier,
   the section's name with a hyphen for each space (`## Study sample {#sampling}`), makes it
@@ -20225,6 +20257,8 @@ Added by the adversarial review, verified and **not** fixed:
   `tests/test_corruption.py::test_a_case_report_section_is_found_by_its_own_words`,
   `tests/test_corruption.py::test_a_case_report_plan_is_asked_for_its_consent_and_never_for_an_analysis`,
   `tests/test_corruption.py::test_a_case_series_section_is_found_by_its_own_words`,
+  `tests/test_corruption.py::test_a_case_series_comparison_is_found_by_a_closed_list_of_headings`,
+  `tests/test_properties.py::test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other`,
   `tests/test_corruption.py::test_a_heading_s_unicode_hyphen_is_read_as_a_hyphen`,
   `tests/test_corruption.py::test_a_case_series_plan_is_asked_how_its_cases_were_found_followed_and_compared`,
   `tests/test_corruption.py::test_a_qualitative_section_is_found_by_its_own_words`,

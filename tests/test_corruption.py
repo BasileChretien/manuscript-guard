@@ -41703,26 +41703,6 @@ def test_a_case_series_plan_is_asked_how_its_cases_were_found_followed_and_compa
         ("## Follow up", "follow-up", True),
         ("## Loss to follow-up", "follow-up", True),
         ("## Length of observation", "follow-up", False),
-        ("## Comparison with published series", "comparison", True),
-        ("## Historical controls", "comparison", True),
-        ("## External controls", "comparison", True),
-        ("## Comparator", "comparison", True),
-        ("## 3. Comparison", "comparison", True),
-        ("## Comparisons with the literature", "comparison", True),
-        ("## Statistical comparisons", "comparison", False),
-        # Round 1 of #849: an analysis's comparisons were taken for the external one.
-        ("## Correction for multiple comparisons", "comparison", False),
-        ("## Subgroup comparisons", "comparison", False),
-        ("## Comparison of outcomes between groups", "comparison", False),
-        ("## Historical background", "comparison", False),
-        # Main's words for the comparison, which three rounds of #853 found no better rule
-        # for: false passes and false alarms written in Known gaps.
-        ("### Comparisons", "comparison", True),
-        ("## Comparison with baseline values", "comparison", True),
-        ("## External data sources", "comparison", True),
-        ("## Sources of historical data", "comparison", True),
-        ("## Comparison versus the literature", "comparison", False),
-        ("## Comparison and benchmarking", "comparison", False),
         ("## Ethical approval", "consent and ethics", True),
         ("## Informed consent", "consent and ethics", True),
         ("## Ethics committee", "consent and ethics", True),
@@ -41734,14 +41714,222 @@ def test_a_case_series_section_is_found_by_its_own_words(
 ) -> None:
     """A case series' sections are found by words those sections alone use, as the other
     designs' are (DESIGN.md, Known gaps, "A design's sections are found by the words of
-    their headings"): "Statistical comparisons" is the analysis and no comparison, and a
-    "Patient selection" or "Historical background" names none of them."""
+    their headings"): a "Patient selection" or "Length of observation" names none of them.
+    Its comparison's words are held by the test after this one."""
     _paper_has(project, study_type="case-series")
     assert section in _plan_asked(project)
     plan = project / "design" / "plan.md"
     plan.write_text(plan.read_text(encoding="utf-8") + f"\n{heading}\n\nWhat it says.\n",
                     encoding="utf-8")  # fmt: skip
     assert (section not in _plan_asked(project)) is found
+
+
+@pytest.mark.parametrize(
+    ("heading", "found"),
+    [
+        # An external comparison, as the review rounds of #849 collected it.
+        ("## Comparison", True),
+        ("## 3. Comparison", True),
+        ("## COMPARISON", True),
+        ("## Comparison:", True),
+        ("## Comparator", True),
+        ("## Comparison with published series", True),
+        ("## Historical controls", True),
+        ("## External controls", True),
+        ("## Comparisons with the literature", True),
+        ("## Comparison of results with published series", True),
+        ("## Comparison and benchmarking", True),
+        ("## Comparison versus the literature", True),
+        # And as those of #853 collected it.
+        ("## Comparison with other case series", True),
+        ("## Comparison with similar case series", True),
+        ("## Comparison with a control group", True),
+        ("## Comparison with controls", True),
+        ("## Comparison with previous study", True),
+        ("## Comparison with previous studies", True),
+        ("## Historical data", True),
+        ("## Historical group", True),
+        ("## External group", True),
+        ("## Comparison with other published case series", True),
+        ("## Comparison with historical controls", True),
+        ("## Comparison with a historical cohort", True),
+        ("## Comparison with the literature", True),
+        ("## Comparison with reported series", True),
+        ("## Comparison with age-matched controls", True),
+        ("## Comparison with sex- and age-matched controls", True),
+        ("## Comparison with non-diabetic controls", True),
+        ("## Comparison with healthy volunteer controls", True),
+        ("## Comparison with other surgical series", True),
+        ("## Comparison with previous large series", True),
+        ("## Comparison with other single-centre series", True),
+        ("## Comparison versus controls", True),
+        # Case-series papers at Europe PMC (the first two), and the section's own words:
+        # published studies, the current standard of care, a historical group.
+        ("## Comparison of case findings with existing literature", True),
+        ("## Comparison with previous literature", True),
+        # An example of each further form of the words (rounds 5 and 6 of #863).
+        ("## Comparison to published series", True),
+        ("## Comparison against the literature", True),
+        ("## Comparison vs. published series", True),
+        ("## Comparison vs published series", True),
+        ("## Comparison group", True),
+        ("## Comparison cohort", True),
+        ("## Comparison series", True),
+        ("## Historical comparison", True),
+        ("## Historical comparator", True),
+        ("## External series", True),
+        ("## Benchmarks", True),
+        ("## External comparison", True),
+        ("## External comparator", True),
+        ("## Comparison with published data", True),
+        ("## Comparison with historical data", True),
+        ("## Comparison with external data", True),
+        ("## Comparison with reported data", True),
+        ("## Comparison with an external group", True),
+        ("## Comparison with control cohorts", True),
+        ("## Comparison with standard care", True),
+        ("## Comparison with published studies", True),
+        ("## Comparison with the current standard of care", True),
+        ("## Comparison with a historical group", True),
+        ("## Comparison with our previous series", True),
+        # Round 1 of #863: the listed objects' own words in other forms, which main found
+        # (Basile, 2026-11-29, "Widen close forms").
+        ("## Comparison with previously published series", True),
+        ("## Comparison with existing studies", True),
+        ("## Comparison with earlier reports", True),
+        ("## Comparison of our results with those of previous studies", True),
+        ("## Comparison with those in the literature", True),
+        ("## Comparison with that of a historical cohort", True),
+        ("## Comparison with that in published series", True),
+        ("## Comparison with published series in the literature", True),
+        # Headings of case-series papers at Europe PMC that main took and the closed list
+        # refused (Basile, 2026-11-29, "Add work/research, pin rest").
+        ("## Comparison with prior work", True),
+        ("## Comparison with previous work", True),
+        ("## Comparison with similar research", True),
+        # A few words before the literature or the controls, after an article or not, and
+        # words found wherever they stand (rounds 3 and 4 of #863).
+        ("## Comparison with the results of the literature", True),
+        ("## Comparison with data reported in published literature", True),
+        ("## Comparison with the data reported in published literature", True),
+        ("## Comparison with the sex- and age-matched controls", True),
+        ("## Comparison with other hospital series", True),
+        ("## Comparison with the results of a historical cohort", True),
+        ("## Comparison with historical cohort data", True),
+        # The comparisons an analysis makes (round 1 of #849; rounds 2 and 3 of #853).
+        ("## Statistical comparisons", False),
+        ("## Correction for multiple comparisons", False),
+        ("## Subgroup comparisons", False),
+        ("## Multiple comparisons", False),
+        ("### Comparisons", False),
+        ("## Comparison of outcomes", False),
+        ("## Comparison of outcomes between groups", False),
+        ("## Comparison of other outcomes between groups", False),
+        ("## Comparison of prior treatment between groups", False),
+        ("## Comparison of prior and current dosing", False),
+        ("## Multiple comparisons and error control", False),
+        ("## Multiple comparisons: control of the type I error", False),
+        ("## Statistical comparisons and control of multiplicity", False),
+        ("## Multiple comparisons with control of the false discovery rate", False),
+        ("## Comparisons adjusted to control for confounding", False),
+        # A comparison within the series (round 2 of #849, round 2 of #853).
+        ("## Comparison with baseline values", False),
+        ("## Comparison to pre-operative scores", False),
+        ("## Comparison with previous visits by group", False),
+        ("## Comparison with previous study visits", False),
+        ("## Comparison with previous visits (study days 1 to 30)", False),
+        ("## Comparison with the whole series", False),
+        ("## Comparison with our series", False),
+        # And with round 1 of #863's lead words, which still need a listed object last.
+        ("## Comparison with earlier visits", False),
+        ("## Comparison with existing baseline values", False),
+        ("## Comparison with those at baseline", False),
+        ("## Comparison with previously recorded visits", False),
+        ("## Comparison with other research sites", False),
+        ("## Comparison with previous work-up", False),
+        # "work" and "research" stand only right after a lead word (round 5 of #863): a word
+        # between them made a comparison within the series of the patients' own.
+        ("## Comparison with previous blood work", False),
+        ("## Comparison with prior laboratory work", False),
+        ("## Comparison with previous ability to work", False),
+        ("## Comparison with prior days off work", False),
+        ("## Comparison of outcomes with prior blood work", False),
+        # And external comparisons with a word between them, which main took (round 6 of #863;
+        # Basile, 2026-11-29, "Pin them, stop adjusting").
+        ("## Comparison with previously published work", False),
+        ("## Comparison with previous published research", False),
+        ("## Comparison with other published work", False),
+        ("## Comparison with prior clinical research", False),
+        # A data source (round 2 of #849, round 2 of #853), and a history.
+        ("## External data sources", False),
+        ("## Sources of historical data", False),
+        ("## Historical data: sources", False),
+        ("## Historical data collection", False),
+        ("## Historical data sets", False),
+        ("## Historical data sources", False),
+        ("## External data", False),
+        ("## Historical background", False),
+        # What the closed list cannot tell (DESIGN.md, Known gaps): an external comparison
+        # in other words is refused, a false alarm its identifier answers; and an
+        # analysis's subsection headed "Comparison" or "Comparator" is taken, a false pass.
+        ("## Comparison with the general population", False),
+        ("## Comparison with normative data", False),
+        ("## Comparison with national registry data", False),
+        ("## Comparisons", False),
+        # Headings of case-series papers at Europe PMC that main took (2026-11-29): an
+        # object the list lacks, or one after other words.
+        ("## Indirect comparison with the literature", False),
+        ("## Prespecified propensity-score matched comparison with a contemporary cohort", False),
+        ("## Comparison to emerging psychedelic therapies", False),
+        ("## Comparison to patients without GU malignancies undergoing CRS-HIPEC", False),
+        ("## Comparison with posterior fixation techniques and conservative treatment", False),
+        ("## Clinical manifestations: Comparison with existing literature", False),
+        ("## Overview of cases in our hospital and comparison with the literature", False),
+        # And one main took that is no comparison of the series.
+        ("## Comparison with other study designs", False),
+        # Two objects, the first not last (round 1 of #863), and other nouns before the
+        # object or objects the list lacks (round 2; Basile, 2026-11-29, "Pin them").
+        ("## Comparison with the literature and other series", False),
+        ("## Comparison with the results of previous studies", False),
+        ("## Comparison with previously reported cases", False),
+        ("## Comparison with literature data", False),
+        ("## Comparison with previously reported data", False),
+        ("## Comparison with data reported in the published literature", False),
+        # A word that holds an apostrophe or a comma is none (round 4 of #863).
+        ("## Comparison with the world's literature", False),
+        ("## Comparison with published, peer-reviewed literature", False),
+        ("## Comparison with the general population {#comparison}", True),
+        ("### Comparison", True),
+        ("### Choice of comparator", True),
+        # A data source named by words found wherever they stand (round 1 of #863).
+        ("## Historical controls: data sources", True),
+        ("## External cohort data sources", True),
+        # A series' own earlier patients, set against its later ones (round 2 of #863).
+        ("## Comparison with the earlier cohort", True),
+        ("## Comparison with the previous cohort", True),
+        # A patient's own earlier studies (round 5 of #863), taken before this list too.
+        ("## Comparison with previous imaging studies", True),
+    ],
+)  # fmt: skip
+def test_a_case_series_comparison_is_found_by_a_closed_list_of_headings(
+    project: Path, heading: str, found: bool
+) -> None:
+    """A case series' comparison took any "comparison with" something and any historical
+    data, so a comparison within the series ("Comparison with baseline values"), an
+    analysis's "### Comparisons" and a data source ("Sources of historical data") passed,
+    and "Comparison versus the literature" was refused. Three rounds of #853 widened and
+    narrowed that rule, each finding headings the next took or refused wrongly. The words
+    are now a closed list, in the exact forms of the headings those rounds and #849's
+    collected and of some the Europe PMC survey found (Basile, 2026-11-28 and 2026-11-29,
+    "Closed list", "Add work/research, pin rest"): "Comparison with" holds where a listed
+    object ends the heading, so "previous study" is found and "previous study visits"
+    not."""
+    _paper_has(project, study_type="case-series")
+    assert "comparison" in _plan_asked(project)
+    plan = project / "design" / "plan.md"
+    plan.write_text(plan.read_text(encoding="utf-8") + f"\n{heading}\n\nWhat it says.\n",
+                    encoding="utf-8")  # fmt: skip
+    assert ("comparison" not in _plan_asked(project)) is found
 
 
 def test_a_qualitative_plan_is_asked_how_its_data_were_made_and_never_for_a_model(

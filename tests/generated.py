@@ -8618,6 +8618,9 @@ PLAN_HEADINGS = {
     "case selection": ("Case-finding", "Consecutive patients", "Recruitment",
                        "Case identification", "Case‑finding", "Patient selection"),
     "follow-up": ("Loss to follow-up", "Follow up", "Follow‑up", "Length of observation"),
+    # Only headings main's words and the closed list read alike, so that these plans can
+    # differ from main's nowhere through the comparison (round 1 of #863): its new forms and
+    # near misses are drawn by the reading "case series comparison" (`COMPARISON_HEADINGS`).
     "comparison": ("Comparison with published series", "Historical controls",
                    "External controls", "Statistical comparisons"),
     "consent and ethics": ("Ethical approval", "Informed consent", "Ethics committee",
@@ -8655,11 +8658,12 @@ def sectioned_plans(
 
     The design is drawn from the table, `other` or none; with `setting_aside`, from the
     designs that set aside a section of the seven (`not_asked`), which is drawn all the same.
-    Every section of every plan and of
-    the design is given a kind of `PLAN_KINDS` by its place in a drawn order, so each kind
-    stands in every example; then the sections are written in another drawn order, with a
-    heading of no section among them. A section is said in a sentence, in a list, or under a
-    subsection; one with nothing to say holds one of `_SAYS_NOTHING`, or empty subsections."""
+    Every section the design asks for is given a kind of `PLAN_KINDS` by its place in a
+    drawn order, so each kind stands among them in every example; a section the design sets
+    aside is given one drawn on its own, outside that order (round 1 of #840). Then the
+    sections are written in another drawn order, with a heading of no section among them.
+    A section is said in a sentence, in a list, or under a subsection; one with nothing to
+    say holds one of `_SAYS_NOTHING`, or empty subsections."""
     from manuscript_guard.gates.design import REQUIRED, UNNAMED, study_types
 
     designs = (sorted(name for name, entry in study_types().items() if entry.get("not_asked"))
@@ -8736,6 +8740,78 @@ def sectioned_plans(
     stage = draw(st.sampled_from(("design", "analysis", "drafting", "submission")))
     given = {"paper": paper, "plan": title + "\n".join(written), "stage": stage}
     return given, [(name, kinds[name]) for name in ids]
+
+
+#: The headings of a case series' comparison, by kind, and whether the kind is its
+#: comparison: most are ones the review rounds of #849, #853 and #863 found a rule took or
+#: refused wrongly, the one a broken rule mistakes first, the one Hypothesis draws most;
+#: four are the Europe PMC survey's ("Comparison of case findings with existing literature",
+#: "Comparison with previous literature", "with prior work" and "with similar research").
+COMPARISON_HEADINGS = {
+    # First the three headings a listed object that need not end the heading takes (the
+    # last is one more).
+    "a comparison within the series": (False, (
+        "Comparison with previous study visits", "Comparison with the previous study visit",
+        "Comparison with prior study time points", "Comparison with baseline values",
+        "Comparison to pre-operative scores", "Comparison with previous visits by group",
+        "Comparison with the whole series", "Comparison with earlier visits",
+        "Comparison with those at baseline", "Comparison with existing baseline values",
+        "Comparison with other research sites")),
+    "the heading whole": (True, ("Historical group", "Comparison", "Historical data",
+                                 "External group", "Comparator")),
+    "the literature": (True, ("Comparison versus the literature",
+                              "Comparisons with the literature",
+                              "Comparison of case findings with existing literature",
+                              "Comparison with previous literature",
+                              "Comparison with published series in the literature")),
+    "controls": (True, ("Comparison with sex- and age-matched controls",
+                        "Comparison versus controls", "Comparison with a control group",
+                        "Comparison with healthy volunteer controls")),
+    "other series or studies": (True, ("Comparison with other single-centre series",
+                                       "Comparison of results with published series",
+                                       "Comparison with previous study",
+                                       "Comparison with previous large series",
+                                       "Comparison with a historical cohort",
+                                       "Comparison with previously published series",
+                                       "Comparison of our results with those of previous studies",
+                                       "Comparison with existing studies",
+                                       "Comparison with earlier reports",
+                                       "Comparison with prior work",
+                                       "Comparison with similar research")),
+    "words found anywhere": (True, ("Comparison and benchmarking", "Historical controls",
+                                    "External controls", "Comparison group")),
+    "an analysis's comparisons": (False, (
+        "Comparisons", "Multiple comparisons with control of the false discovery rate",
+        "Statistical comparisons", "Comparison of outcomes between groups",
+        "Comparisons adjusted to control for confounding")),
+    "a data source": (False, ("Historical data sources", "Sources of historical data",
+                              "External data sources", "Historical data: sources",
+                              "Historical data collection", "External data")),
+}  # fmt: skip
+
+
+@st.composite
+def comparison_plans(draw: st.DrawFn) -> list[tuple[dict[str, str], str, bool]]:
+    """Case-series plans, one for each kind of `COMPARISON_HEADINGS`, each with whether its
+    one heading is the comparison: as the reading "plan sections asked" takes them, with the
+    heading numbered or not, in capitals or not, with Word's hyphens or not, closed by a
+    colon or a parenthesis or not, and a section of its own or a subsection of the analysis.
+    """
+    paper = 'schema: manuscript-guard/paper/1\ntitle: "A study"\nstudy_type: case-series\n'
+    plans = []
+    for found, headings in COMPARISON_HEADINGS.values():
+        heading = draw(st.sampled_from(headings))
+        heading = draw(st.sampled_from(("", "3. ", "B) ", "2.1 "))) + heading
+        heading = draw(st.sampled_from((heading, heading.upper())))
+        heading = heading.replace("-", draw(st.sampled_from((chr(0x2010), chr(0x2011), "-"))))
+        heading += draw(st.sampled_from(("", ":", " (PROCESS 8b)")))
+        under = draw(st.booleans())
+        mark = "###" if under else "##"
+        analysis = "## Analysis\n\nCounts and medians.\n\n" if under else ""
+        plan = f"# Analysis plan\n\n{analysis}{mark} {heading}\n\nWhat it is set against.\n"
+        stage = draw(st.sampled_from(("design", "analysis", "drafting", "submission")))
+        plans.append(({"paper": paper, "plan": plan, "stage": stage}, heading, found))
+    return plans
 
 
 #: How a fenced `yaml` block opens and closes, each a way pandoc reads one (items 5 and 11).
@@ -22314,6 +22390,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "planned results": planned_plans().map(lambda drawn: drawn[0]),
     "plan declarations": declared_plans().map(lambda drawn: drawn["plan"]),
     "plan sections asked": sectioned_plans().map(lambda drawn: drawn[0]),
+    # Among the plans of every design, one in fifty or so drew a case series' comparison
+    # under another heading, and a hundred of them missed the closed list's change to it.
+    "case series comparison": comparison_plans().flatmap(
+        lambda drawn: st.sampled_from([plan for plan, _heading, _found in drawn])),
     "registration named": st.fixed_dictionaries(
         {
             "text": texts(tuple(written for written, _kept, _found in REGISTERED) + NOT_REGISTERED),

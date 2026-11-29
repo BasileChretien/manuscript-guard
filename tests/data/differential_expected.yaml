@@ -34,14 +34,17 @@ expected:
       or a parenthesis, "PROCESS-2023", "the CARE Guidelines", "the CARE and STROBE
       statements" (rounds 2 and 3). The reading is new, and the base's rule reads neither
       name; the paragraphs drawn are new too, claiming every name alone and in a way drawn
-  - reading: plan sections asked
+  - reading: case series comparison
     why: >-
-      a qualitative study is a design of `data/study_types.yaml`: a plan whose paper.yaml
-      names it is asked for its sampling and saturation, data collection, analytic
-      approach, reflexivity, trustworthiness, and consent and ethics, each from its SRQR
-      item, and not for the exposure, the outcome or the analysis every other plan has
-      (Basile, 2026-11-28), where main read `study_type: qualitative` as no design of its
-      table and refused it
+      a case series' comparison is found under a closed list of headings, the exact forms
+      of headings the review rounds of #849 and #853 collected, of the section's own words
+      and of case-series papers at Europe PMC (Basile, 2026-11-28 and 2026-11-29):
+      "Comparison with" holds only where a listed object ends
+      the heading, so "Comparison with baseline values", "Comparison with previous study
+      visits", "Comparisons" whole and "Historical data sources", which main took, are no
+      comparison, and "Comparison versus the literature", "Comparison and benchmarking"
+      and "Historical group", which main refused, are. The reading is new: what "plan
+      sections asked" says, of a case series' plan of one heading of `COMPARISON_HEADINGS`
   - reading: pdf headings
     why: >-
       a run-in "Keywords:" after the words under a PDF's Abstract heading ends the Abstract,

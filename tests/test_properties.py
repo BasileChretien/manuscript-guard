@@ -2903,8 +2903,8 @@ def test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it(
 ) -> None:
     """Basile, 2026-11-29, "All three" (pdf-pubh-1, pdf-nurs-C1): in a PDF's text a line that is
     the Abstract's name in another language, or its word with capitals before it, opens an
-    Abstract read apart, to its keywords in any of the languages or to the next heading; not
-    where neither comes within the words an Abstract holds."""
+    Abstract read apart, to its keywords in any of the languages; not where a heading comes
+    first, nor where no keywords come within the words an Abstract holds (round 1 of #875)."""
     for text, expected in drawn:
         read = _file(0, Path("main.md"), text, [], False, from_pdf=True)
         told = [each for each in _told_by_form(read) if each[1] in ("QAB", "QAD", "QAG")]
@@ -2916,9 +2916,9 @@ def test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart(
     drawn: list[tuple[str, bool]],
 ) -> None:
     """Basile, 2026-11-29, "All three" (tex-stat-me-1): a LaTeX line that is only a bold or a
-    centred "Abstract" opens the Abstract, to the next heading, to an Introduction typed the
-    same way or to a file input; not where nothing ends it, nor under a heading, nor beside
-    the reader's own Abstract."""
+    centred "Abstract" opens the Abstract, to the next heading, to the next title typed the
+    same way or to a file input; not where nothing ends it within the words an Abstract holds,
+    nor under a heading, nor beside the reader's own Abstract (round 1 of #875)."""
     for text, abstract in drawn:
         source = latex_structure.Source("main.tex", text, latex_mask.read(text))
         regions = language_gate._latex_regions(source, supplementary=False)
@@ -3017,12 +3017,30 @@ def _any_latex_line_that_names_it_is_a_title(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_latex_comment_s_line_is_a_title(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(abstract_places, "_a_title_line", lambda source, line, name:
+    patch.setattr(abstract_places, "_a_title_line", lambda source, line:
                   abstract_places._SET_AS_A_TITLE.search(line[0]) is not None)
 
 
 def _only_a_heading_ends_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(abstract_places, "_TYPED_INTRODUCTION", re.compile(r"(?!)"))
+    patch.setattr(abstract_places, "_TYPED_TITLE", re.compile(r"(?!)"))
+
+
+def _a_heading_may_stand_in_a_second_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "bisect_right", lambda stops, at: len(stops))
+
+
+def _a_part_of_a_section_is_an_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_a_part", lambda section, above: False)
+
+
+def _an_abstract_in_another_language_may_be_a_part(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate.section_name_alone
+    patch.setattr(language_gate, "_a_part", lambda section, above:
+                  any(kept(one.title) is not None for one in above))  # fmt: skip
+
+
+def _a_typed_abstract_is_as_long_as_it_runs(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_LONGEST", 10_000)
 
 
 @holds(10, apa_layouts())
@@ -32274,6 +32292,22 @@ BROKEN = {
     "no keywords end a second Abstract": (
         _no_keywords_end_a_second_abstract,
         test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "a heading may stand in a second Abstract": (
+        _a_heading_may_stand_in_a_second_abstract,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "a part of a section is an Abstract": (
+        _a_part_of_a_section_is_an_abstract,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "an Abstract in another language may be a part": (
+        _an_abstract_in_another_language_may_be_a_part,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "a typed Abstract is as long as it runs": (
+        _a_typed_abstract_is_as_long_as_it_runs,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
     ),
     "a second Abstract is as long as it runs": (
         _a_second_abstract_is_as_long_as_it_runs,

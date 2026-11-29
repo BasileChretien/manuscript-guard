@@ -2107,11 +2107,13 @@ ABSTRACTS_BESIDE = ("# Translational Abstract", "## Graphical abstract",
                     "# Plain language abstract", "### **Video Abstract**", "# Resumen",
                     "## *Résumé (French)*", "# 2. Zusammenfassung", "# Resumo / Abstract",
                     "# [Riassunto]{.underline}", "# ÖZET:", "# 要旨")  # fmt: skip
-#: Headings of the main text that hold an Abstract's name and are none.
+#: Headings of the main text that hold an Abstract's name and are none, the last of them a part
+#: of the section it is typed under (round 1 of #875).
 NO_ABSTRACTS_BESIDE = ("# Title and abstract screening", "# Title and abstract", "# Summary",
                        "# Coding of each abstract", "# Resumen de los resultados",
                        "# The abstract", "# Graphical abstracts of trials",
-                       "# Resumen / Methods")  # fmt: skip
+                       "# Resumen / Methods",
+                       "# Results\n\n## Generated abstract")  # fmt: skip
 
 
 @st.composite
@@ -2136,7 +2138,9 @@ def abstracts_beside(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]
         place = places[at % 3]
         order = {"before": (section, abstract, methods), "after": (abstract, section, methods),
                  "end": (abstract, methods, section)}[place]  # fmt: skip
-        if heading in ABSTRACTS_BESIDE:
+        # Typed under the Methods, one named by the English word is a part of them.
+        part = place == "end" and heading.startswith("##") and "bstract" in heading
+        if heading in ABSTRACTS_BESIDE and not part:
             found = [("redefined", "QAD"), ("undefined", "QAE"), ("unused", "QAE")]
         else:
             found = [("redefined", "QAB"), ("redefined", "QAC"), ("redefined", "QAD")]
@@ -2196,32 +2200,38 @@ ABSTRACT_LINES = ("RESUMEN", "Résumé", "Zusammenfassung", "Translational Abstr
                   "GRAPHICAL ABSTRACT", "Resumo:", "要旨")  # fmt: skip
 NO_ABSTRACT_LINES = ("resumen", "the graphical abstract", "Graphical abstract of the dunes",
                      "RESUMEN de los datos", "Translational abstract")  # fmt: skip
-#: What ends the Abstract such a line opens, and what does not within its words.
+#: What ends the Abstract such a line opens. A heading does not, nor does nothing, nor keywords
+#: past the words an Abstract holds: there the line opens none (round 1 of #875).
 ABSTRACT_LINE_ENDS = ("Palabras clave Quiet; dunes", "DESCRITORES", "Schlüsselwörter: Dunes",
                       "Mots-clés : dunes", "Keywords: quiet", "Parole chiave Dune")  # fmt: skip
 
 
 @st.composite
 def abstract_lines(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]:
-    """The text of a PDF with a line of each kind of `ABSTRACT_LINES` and of
-    `NO_ABSTRACT_LINES` at its start, ended by a line of
-    `ABSTRACT_LINE_ENDS`, by a heading, or by neither in the words an Abstract holds, with its
-    findings on QAB, which the line's paragraph and the main text define; on QAD, which the
-    main text defines twice; and on QAG, which it defines and uses, under two headings. Its
-    Abstract is at its end, in English."""
+    """The text of a PDF with a line of each kind of `ABSTRACT_LINES` and of `NO_ABSTRACT_LINES`
+    at its start, ended by a line of `ABSTRACT_LINE_ENDS`, by a heading, by keywords past the
+    words an Abstract holds or by nothing, as drawn, and the first line with each of those last
+    three whatever is drawn, with its findings on QAB, which the line's paragraph and the main
+    text define; on QAD, which the main text defines twice; and on QAG, which it defines and
+    uses, under two headings. Its Abstract is at its end, in English."""
     papers = []
-    ends = draw(st.permutations((*ABSTRACT_LINE_ENDS, "# Results", "")))
-    for at, line in enumerate((*ABSTRACT_LINES, *NO_ABSTRACT_LINES)):
-        end = ends[at % len(ends)]
+    ends = draw(st.permutations(ABSTRACT_LINE_ENDS))
+    long = "The dunes held. " * 250
+    given = [*((line, ends[at % len(ends)], "")
+               for at, line in enumerate((*ABSTRACT_LINES, *NO_ABSTRACT_LINES))),
+             (ABSTRACT_LINES[0], "# Results", ""), (ABSTRACT_LINES[4], "# Results", ""),
+             (ABSTRACT_LINES[0], "", ""), (ABSTRACT_LINES[1], ends[0], long),
+             (ABSTRACT_LINES[2], f"# Results\n\nIt held.\n\n{ends[0]}", "")]  # fmt: skip
+    for line, end, more in given:
         words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=6)))
         paragraph = f"The {words} held. The quiet abbey base (QAB) was read, and the QAB fell."
-        paragraph += "" if end else " The dunes held." * 250
+        paragraph += f" {more}".rstrip()
         body = ("The quiet abbey base (QAB) was read, and the QAB fell. The quiet amber dune "
                 "(QAD) was read; the quiet amber dune (QAD) fell, and QAD rose. The quiet alder "
                 "grove (QAG) held.")  # fmt: skip
         text = (f"The quiet dunes\n\n{line}\n\n{paragraph}\n\n{end}\n\n{body}\n\n"
                 "# Discussion\n\nThe QAG held.\n\n# Abstract\n\nIt held.\n")  # fmt: skip
-        apart = line in ABSTRACT_LINES and bool(end)
+        apart = line in ABSTRACT_LINES and end in ABSTRACT_LINE_ENDS and not more
         found = [("redefined", "QAD"), *(() if apart else (("redefined", "QAB"),))]
         papers.append((text, sorted(found)))
     return papers
@@ -2239,9 +2249,11 @@ NO_TYPED_ABSTRACTS = (
     "% \\textbf{Abstract}", "\\textbf{Abstracts}", "\\textbf{Extended abstract methods}",
     "\\newcommand{\\mytitle}{\n\\textbf{Abstract}\n}",
 )  # fmt: skip
-#: What ends it, and what leaves nothing to.
+#: What ends it: a heading, a file input, and any title typed as it is (round 1 of #875).
 TYPED_ABSTRACT_ENDS = ("\\section{Introduction}", "\\section*{Background}",
-                       "\\textbf{1. Introduction}", "\\input{intro}")  # fmt: skip
+                       "\\textbf{1. Introduction}", "\\input{intro}", "{\\bf Background}",
+                       "\\centerline{The quiet dunes}",
+                       "\\begin{center}\n2. Main\n\\end{center}")  # fmt: skip
 
 
 @st.composite
@@ -2249,7 +2261,8 @@ def typed_abstracts(draw: st.DrawFn) -> list[tuple[str, bool]]:
     """A LaTeX paper with each line of `TYPED_ABSTRACTS` and of `NO_TYPED_ABSTRACTS`, ended by
     one of `TYPED_ABSTRACT_ENDS` as drawn, and whether the text between the line and its end,
     MARKED, is the Abstract's; the main text's, AFTER, never is. And one with nothing to end
-    it, one under a heading, and one beside the reader's own Abstract, where it is none."""
+    it, one ended past the words an Abstract holds, one under a heading, and one beside the
+    reader's own Abstract, where it is none. Each end is drawn in every input."""
     papers = []
     ends = draw(st.permutations(TYPED_ABSTRACT_ENDS))
 
@@ -2262,7 +2275,9 @@ def typed_abstracts(draw: st.DrawFn) -> list[tuple[str, bool]]:
     for at, line in enumerate((*TYPED_ABSTRACTS, *NO_TYPED_ABSTRACTS)):
         papers.append((paper(line, ends[at % len(ends)]), line in TYPED_ABSTRACTS))
     first = TYPED_ABSTRACTS[0]
+    papers += [(paper(first, end), True) for end in TYPED_ABSTRACT_ENDS]
     papers.append((paper(first, ""), False))
+    papers.append((paper(f"{first}\n\n" + "The dunes held. " * 250, ends[0]), False))
     papers.append((paper(first, ends[0], "\\section{Methods}\nIt held.\n\n"), False))
     papers.append((paper(first, ends[0], "\\begin{abstract}\nIt held.\n\\end{abstract}\n"),
                    False))  # fmt: skip

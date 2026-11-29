@@ -100,6 +100,7 @@ from manuscript_guard.text.masking import (
 from manuscript_guard.text.placeholders import VALUE_NAMESPACES
 from manuscript_guard.text.reference_lists import unmarked_reference_lists
 from manuscript_guard.text.section_names import (
+    abstract_alone,
     names_highlights,
     names_other_abstract,
     names_statement,
@@ -1142,7 +1143,10 @@ def _unnamed_abstract(regions: list[_Region], end: int | None) -> list[_Region]:
 
 
 def _of_line(hidden: str, start: int, at: _Region) -> _Region:
-    """The region an Abstract beside the paper's own opens whose title is the line at `start`."""
+    """The region an Abstract beside the paper's own opens whose title is the line at `start`;
+    the supplement's and a reference list's as they were (round 1 of #875)."""
+    if at.scope not in (BODY, ABSTRACT):
+        return replace(at, start=start)
     return replace(at, start=start, scope=ABSTRACT, unnamed=False,
                    beside=_beside(hidden[start : abstracts.line_end(hidden, start)]))  # fmt: skip
 
@@ -1390,14 +1394,26 @@ def _region(
         return _Region(start, SUPPLEMENT, quiet, statement)
     # The deepest heading that names an Abstract says which: "## Resumen" typed under "#
     # Abstract" is the translation, and "## Results" there the Abstract's own part.
-    for section in reversed(chain):
+    for index in range(len(chain) - 1, -1, -1):
+        section = chain[index]
         if section.names_abstract(abstract_title):
             return _Region(start, ABSTRACT, quiet, statement)
-        if names_other_abstract(section.title):
+        if names_other_abstract(section.title) and not _a_part(section, chain[:index]):
             return _Region(start, ABSTRACT, quiet, statement, _beside(section.title))
     if abstract:
         return _Region(start, ABSTRACT, quiet, statement)
     return _Region(start, BODY, quiet, statement)
+
+
+def _a_part(section: Section, above: list[Section]) -> bool:
+    """Whether a heading that names an Abstract by its English word is a part of the section
+    it is typed under, "## Generated abstract" under "# Methods": a section whose whole title
+    is a section's name, and not the Abstract's, under which a second one may be typed. One
+    in another language, "## Résumé" typed under the last section, is no part of it (round 1
+    of #875)."""
+    return "abstract" in section.title.casefold() and any(
+        section_name_alone(one.title) is not None and not abstract_alone(one.title)
+        for one in above)
 
 
 def _beside(title: str) -> str:

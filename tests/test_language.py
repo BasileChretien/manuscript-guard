@@ -315,6 +315,40 @@ def test_a_latex_abstract_titled_by_a_line_of_its_own_is_read_apart(tmp_path: Pa
                                                 ("unused", "ROR"), ("unused", "ROR")]  # fmt: skip
 
 
+@pytest.mark.parametrize("title", ["\\textbf{Background}", "{\\bf Main}",
+                                   "\\begin{center}\n\\textbf{1. The field}\n\\end{center}"])
+def test_any_title_typed_as_a_line_ends_a_latex_abstract(tmp_path: Path, title: str) -> None:
+    """Round 1 of #875: only a typed "Introduction" ended it, and a paper whose sections are
+    typed in bold had its main text read as its Abstract, up to the first real heading."""
+    body = (f"\\textbf{{Abstract}}\n\nIt held.\n\n{title}\n\nThe quiet ember field (QEF) was "
+            "read.\n\n\\section*{Methods}\n\nThe QEF fell.\n")  # fmt: skip
+    assert _latex_findings(tmp_path, body) == []
+    # With nothing but a heading far below to end it, it is read as it was.
+    long = (f"\\textbf{{Abstract}}\n\n{'It held. ' * 400}The quiet ember field (QEF) was read.\n\n"
+            "\\section*{Methods}\n\nThe QEF fell.\n")  # fmt: skip
+    assert _latex_findings(tmp_path, long) == []
+
+
+def test_a_visual_abstract_in_a_pdf_takes_no_main_text() -> None:
+    """Round 1 of #875: a "Visual Abstract" that labels a figure stood in the Introduction, and
+    the text after it, to the next heading, was read as an Abstract's."""
+    text = ("# Abstract\n\nIt held.\n\n# Introduction\n\nThe quiet abbey base (QAB) was read, and "
+            "QAB fell.\n\nVisual Abstract\n\nThe quiet ember field (QEF) was read.\n\n# Methods"
+            "\n\nThe QEF fell.\n")  # fmt: skip
+    assert _pdf_findings(text) == []
+
+
+def test_a_line_that_names_an_abstract_leaves_a_supplement_s_text_its_own() -> None:
+    """Round 1 of #875: the line opened an Abstract out of the supplement's text."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    text = ("The quiet ember field (QEF) was read.\n\nRESUMEN\n\nIt held, and QEF fell.\n\nPalabras"
+            " clave Quiet\n\n# Methods\n\nIt held.\n")  # fmt: skip
+    read = _file(0, Path("main.md"), text, [], True, from_pdf=True)
+    report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+    assert not [f.message for f in report.findings if "QEF" in f.message]
+
+
 def test_a_pdf_s_abstract_with_no_heading_is_read_apart() -> None:
     """Basile, 2026-11-29, "All three" (pdf-biol-C4, pdf-psych-1, tex-cs-lg-B2): the text before
     the Introduction, its keywords among it, is the Abstract of a PDF where no heading names

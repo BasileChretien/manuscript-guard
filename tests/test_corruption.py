@@ -41772,7 +41772,7 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Comparison with a historical group", True),
         ("## Comparison with our previous series", True),
         # Round 1 of #863: the listed objects' own words in other forms, which main found
-        # (Basile, 2026-11-28, "Widen close forms").
+        # (Basile, 2026-11-29, "Widen close forms").
         ("## Comparison with previously published series", True),
         ("## Comparison with existing studies", True),
         ("## Comparison with earlier reports", True),
@@ -41839,7 +41839,7 @@ def test_a_case_series_section_is_found_by_its_own_words(
         ("## Indirect comparison with the literature", False),
         ("## Prespecified propensity-score matched comparison with a contemporary cohort", False),
         # Two objects, the first not last (round 1 of #863), and other nouns before the
-        # object or objects the list lacks (round 2; Basile, 2026-11-28, "Pin them").
+        # object or objects the list lacks (round 2; Basile, 2026-11-29, "Pin them").
         ("## Comparison with the literature and other series", False),
         ("## Comparison with the results of previous studies", False),
         ("## Comparison with previously reported cases", False),

@@ -2233,8 +2233,9 @@ def title_page_institutions(
     """A paper for each way of `TITLE_PAGES_END`, its title and its blocks in an order drawn,
     a sentence that defines QFS among them, with its findings, each by its code and its short
     form: none on QEI and QUT, which the title page alone gives, nor on QDI, which the title
-    and the Methods give; QFS, which nothing uses; and QDN, the Methods' own, defined there
-    and not used. None where the Abstract is not named, where it is read as it was."""
+    and the Methods give, nor on QBX, which a box before the Abstract defines and the Methods
+    use; QFS, which nothing uses; and QDN, the Methods' own, defined there and not used. None
+    where the Abstract is not named, where it is read as it was."""
     papers = []
     rest = draw(st.permutations(TITLE_PAGE_FORMS[1:]))
     for named, opening in TITLE_PAGES_END:
@@ -2242,29 +2243,34 @@ def title_page_institutions(
         blocks.insert(draw(st.integers(1, len(blocks))),
                       "The quiet fen score (QFS) was read by two authors in the two years of "
                       "the study.")  # fmt: skip
+        blocks += ["* The quiet box (QBX) was read in the dunes."]
         text = "\n\n".join([*blocks, opening, "The dunes held, and the fens fell.", "# Methods",
                             "The quiet dune injury (QDI) was read, and QDI rose. The quiet dune "
-                            "note (QDN) was read."]) + "\n"  # fmt: skip
+                            "note (QDN) was read. The QBX rose."]) + "\n"  # fmt: skip
         papers.append((text, [("unused", "QDN"), ("unused", "QFS")] if named else None))
     return papers
 
 
-#: Codes of Creative Commons licences, and forms that only look like one.
-LICENCES = ("CC BY", "CC BY 4.0", "CC-BY", "CC BY-NC-ND", "CC-BY-SA 4.0", "CC0", "CC 0")
-NO_LICENCES = (("the quick check (CC) was read", "CC"), ("the CCBY base held", "CCBY"),
-               ("the CC-X base held", "CC-X"), ("the QCC BY rose", "QCC"))  # fmt: skip
+#: Codes of Creative Commons licences, and forms that only look like one, each with the forms
+#: G14 says something of.
+LICENCES = ("CC BY", "CC BY 4.0", "CC-BY", "CC BY-NC-ND", "CC-BY-SA 4.0", "CC0", "CC\nBY",
+            "CC BY 4.0 International")  # fmt: skip
+NO_LICENCES = (("the quick check (CC) was read", ["CC"]), ("the CCBY base held", ["CCBY"]),
+               ("the CC-X base held", ["CC-X"]), ("the QCC BY rose", ["QCC"]),
+               ("the cover check (CC) was read; it agreed (CC 0.92)", []),
+               ("the Creative Commons (CC) terms held, as CC BY does", []))  # fmt: skip
 
 
 @st.composite
 def licence_lines(draw: st.DrawFn) -> list[tuple[str, list[str]]]:
-    """A Methods section for each of `LICENCES` beside the licence's name, its code in a bracket
-    and in the sentence, which gives no short form; and one for each of `NO_LICENCES`, with
-    the form G14 says something of."""
+    """A Methods section for each of `LICENCES` beside the licence's name, its code in a
+    bracket, which gives no short form; and one for each of `NO_LICENCES`, with the forms G14
+    says something of."""
     words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
     papers = [(f"# Methods\n\nThe {words} held under a Creative Commons Attribution licence "
-               f"({code}). It is {code}.\n", []) for code in LICENCES]  # fmt: skip
-    papers += [(f"# Methods\n\nThe {words} held, and {line}.\n", [short])
-               for line, short in NO_LICENCES]  # fmt: skip
+               f"({code}).\n", []) for code in LICENCES]  # fmt: skip
+    papers += [(f"# Methods\n\nThe {words} held, and {line}.\n", shorts)
+               for line, shorts in NO_LICENCES]  # fmt: skip
     return papers
 
 

@@ -218,13 +218,13 @@ CHANGED = {
     # reading them there changed nothing.
     "a title page's institution defines its acronym": (
         "text/title_page.py",
-        "        if _kind(block, abstract_title, first=at == 0) != PROSE:\n",
+        "        if kind == SIGNAL or (at == 0 and kind == NEUTRAL):\n",
         "        if False:\n",
         "named once",
     ),
     "a licence's code is a short form": (
         "gates/language.py",
-        "             *(found.span() for found in _LICENCE.finditer(raw))]  # fmt: skip\n",
+        '             *(found.span("code") for found in _LICENCE.finditer(raw))]  # fmt: skip\n',
         "             ]  # fmt: skip\n",
         "named once",
     ),

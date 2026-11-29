@@ -263,16 +263,20 @@ def opening(
     return None
 
 
-def no_sentences(
+def front_lines(
     seen: str, headings: Sequence[Heading], end: int | None, abstract_title: str | None
 ) -> tuple[tuple[int, int], ...]:
-    """Where the blocks before `end`, or all where it is None, run that are no sentences, in
-    order: a title page's title, authors, affiliations and notes, and its headings."""
+    """Where the title page's own lines run before `end`, or in all of it where it is None, in
+    order: the first block, its title, where it is no sentence and no section's heading, and
+    each block that holds what only a title page does (`SIGNAL`), an affiliation, an e-mail
+    address, an author's marks. No other: a sentence of a summary box there, and a list of
+    abbreviations, are the paper's text."""
     spans = []
     for at, block in enumerate(_blocks(seen.replace(NUL, " "), headings)):
         if end is not None and block.start >= end:
             break
-        if _kind(block, abstract_title, first=at == 0) != PROSE:
+        kind = _kind(block, abstract_title, first=at == 0)
+        if kind == SIGNAL or (at == 0 and kind == NEUTRAL):
             spans.append((block.start, block.start + len(block.text)))
     return tuple(spans)
 

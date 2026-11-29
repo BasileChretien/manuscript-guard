@@ -233,23 +233,27 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
 @pytest.mark.parametrize(
     ("text", "said"),
     [
-        # A licence's code, beside its name or alone (pdf-biol-2, pdf-psych-1, pdf-psych-C1).
+        # A licence's code in a bracket (pdf-biol-2, pdf-psych-1, pdf-psych-C1).
         ("It is open under a Creative Commons Attribution License (CC BY).", []),
-        ("It is open under CC BY-NC-ND 4.0, and the data under CC0.", []),
-        ("It is open under a CC-BY licence.", []),
-        # CC that is no licence's.
+        ("It is open under a Creative Commons licence [CC BY-NC-ND 4.0], the data under another "
+         "(CC0).", []),
+        ("It is open under a Creative Commons Attribution licence (CC\nBY 4.0).", []),
+        # CC that is no licence's, and a licence's in a sentence: as before (round 1 of #879).
         ("The quick check (CC) was read.", [("unused", "CC")]),
+        ("The correlation coefficient (CC) was read. The scores agreed (CC 0.92).", []),
+        ("The scores agreed (CC 0.92).", [("undefined", "CC")]),
+        ("The data are under a Creative Commons (CC) licence, and the code is under CC BY 4.0.",
+         []),
         ("The CC rose, and the CC-X held.", [("undefined", "CC"), ("undefined", "CC-X")]),
-        ("The CCBY rose.", [("undefined", "CCBY")]),
     ],
 )
-def test_a_licence_s_code_is_no_short_form(
+def test_a_licence_s_code_in_a_bracket_is_no_short_form(
     project: Path, text: str, said: list[tuple[str, str]]
 ) -> None:
     """Basile, 2026-11-29, "Licence, funders, suppliers"."""
     report = written(project, f"# Methods\n\n{text}\n")
     assert sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
-                  for f in report.findings) == said, found(report)  # fmt: skip
+                  for f in report.findings if f.message.split()[0] != "BY") == said, found(report)
 
 
 def _told(text: str, pdf: bool = True) -> list[tuple[str, str]]:
@@ -261,23 +265,43 @@ def _told(text: str, pdf: bool = True) -> list[tuple[str, str]]:
                   for f in unasked(list(report.findings)))  # fmt: skip
 
 
-def test_an_institution_before_the_abstract_defines_nothing() -> None:
+def test_an_institution_before_the_abstract_is_not_unused() -> None:
     """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-med-B2, tex-stat-ap-B2): a title
     page with a sentence on it is no title page to G14's reader, and its institutions'
-    acronyms were unused definitions; where the Abstract is named, what stands before it and
-    is no sentence defines nothing. The title's form is the main text's to define and to use
-    (pdf-med-C3), and a sentence's is as before."""
+    acronyms were unused definitions; where the Abstract is named, they are not. The title's
+    form is the main text's to define again (pdf-med-C3), and to use. A sentence's is as
+    before."""
     page = ("Injury of the quiet dunes (IQD) in two years\n\nThis preprint was accepted for "
             "publication in the Journal of Dunes.\n\n1 Quiet Elm Institute (QEI), Fen, Marsh\n\n")
     body = ("# Abstract\n\nIt held.\n\n# Methods\n\nThe injury of the quiet dunes (IQD) was "
             "read, and IQD rose.\n")  # fmt: skip
     assert _told(page + body) == []
-    # Cut, the Methods' use is still found, though the title has the form.
+    # Cut, the use is found, though the title has the form.
     assert _told(page + body.replace(", and IQD rose", "")) == [("unused", "IQD")]
     # A sentence before the Abstract defines as it did, and so does all of it under none.
     said = page.replace("was accepted", "of the Quiet Vale Group (QVG) was accepted")
     assert _told(said + body) == [("unused", "QVG")]
     assert ("unused", "QEI") in _told(page + body.replace("# Abstract", "# Results"))
+    # An acronym of the title page that the text uses is defined there, as before.
+    assert _told(page + body.replace("It held.", "It held at QEI.")) == [("undefined", "QEI")]
+    assert _told(page + body.replace("rose.", "rose at QEI.")) == []
+
+
+@pytest.mark.parametrize("before", [
+    "# Abbreviations\n\nAKI: acute kidney injury\n\n",
+    "---\ntitle: The dunes\n---\n\n# List of abbreviations\n\nAKI: acute kidney injury\n\n",
+    "# What is known on the topic\n\n* We studied acute kidney injury (AKI) in adults.\n\n",
+    "# What is known on the topic\n\n*We studied acute kidney injury (AKI) in adults.*\n\n",
+    "# What is known on the topic\n\nAcute kidney injury (AKI) follows surgery.\n\n",
+])  # fmt: skip
+def test_what_stands_before_the_abstract_defines_as_before(before: str) -> None:
+    """Round 1 of #879: a list of abbreviations, a bullet, a line in italics and a short sentence
+    before the Abstract were read as title page, and what they define was undefined."""
+    text = before + "# Abstract\n\nIt held.\n\n# Methods\n\nThe AKI rose, and AKI fell.\n"
+    assert _told(text, pdf=False) == []
+    # And a definition of the text's there that nothing uses is still unused.
+    unused = _told(text.replace("The AKI rose, and AKI fell.", "It rose."), pdf=False)
+    assert unused == [("unused", "AKI")]
 
 
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:

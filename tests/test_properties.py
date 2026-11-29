@@ -3063,13 +3063,14 @@ from generated import licence_lines, title_page_institutions  # noqa: E402
 
 
 @holds(30, title_page_institutions())
-def test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named(
+def test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named(
     drawn: list[tuple[str, list[tuple[str, str]] | None]],
 ) -> None:
     """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-med-B2, pdf-med-C3,
-    tex-stat-ap-B2): an institution's acronym, or the title's, in a block before the Abstract
-    that is no sentence, defines nothing and is no use; a sentence there defines as before, and
-    so does every block where the Abstract is not named."""
+    tex-stat-ap-B2): an institution's acronym in an affiliation before the Abstract is not
+    unused, nor is the title's own short form given twice by the text's; each defines as
+    before, as every other block there does (round 1 of #879), and all of it where the
+    Abstract is not named."""
     nothing = language_gate._Known(frozenset(), frozenset())
 
     def told(file) -> list[tuple[str, str]]:
@@ -3079,27 +3080,31 @@ def test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named(
 
     for text, expected in drawn:
         file = _file(0, Path("main.md"), text, [], False)
-        as_it_was = told(dataclasses.replace(file, unsaid=()))
+        as_it_was = told(dataclasses.replace(file, front_lines=()))
         assert told(file) == (as_it_was if expected is None else expected), text
 
 
 @holds(30, licence_lines())
 def test_a_licence_s_code_is_no_short_form(drawn: list[tuple[str, list[str]]]) -> None:
-    """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-biol-2, pdf-psych-1): "CC BY" and
-    its kin define nothing and are no use."""
+    """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-biol-2, pdf-psych-1): "(CC BY)" and
+    its kin define nothing; a statistic, "(CC 0.92)", and a CC the paper defines are read as
+    before (round 1 of #879)."""
     nothing = language_gate._Known(frozenset(), frozenset())
     for text, shorts in drawn:
         report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
         told = [f.message.split()[0] for f in report.findings if f.message.startswith(("C", "QC"))]
         assert told == shorts, text
+        edits = language_gate.abbreviation_edits([_file(0, Path("main.md"), text, [], False)],
+                                                 nothing)  # fmt: skip
+        assert bool(edits) is (shorts == ["CC"]), text
 
 
 def _a_title_page_s_institution_defines(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "no_sentences", lambda *given: ())
+    patch.setattr(language_gate, "front_lines", lambda *given: ())
 
 
-def _a_title_page_s_sentence_defines_nothing(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "no_sentences", lambda seen, headings, end, title:
+def _a_title_page_s_sentence_is_a_line_of_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "front_lines", lambda seen, headings, end, title:
                   ((0, len(seen) if end is None else end),))  # fmt: skip
 
 
@@ -3119,7 +3124,7 @@ def _a_licence_s_code_is_a_short_form(patch: pytest.MonkeyPatch) -> None:
 
 
 def _cc_is_a_licence_wherever_it_stands(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "_LICENCE", re.compile(r"CC[A-Z0-9 -]*"))
+    patch.setattr(language_gate, "_LICENCE", re.compile(r"(?P<code>CC[A-Z0-9 -]*)"))
 
 
 @holds(10, apa_layouts())
@@ -32322,15 +32327,15 @@ BROKEN = {
     # Basile, 2026-11-29, "Licence, funders, suppliers".
     "a title page's institution defines": (
         _a_title_page_s_institution_defines,
-        test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named,
+        test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named,
     ),
-    "a title page's sentence defines nothing": (
-        _a_title_page_s_sentence_defines_nothing,
-        test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named,
+    "a title page's sentence is a line of it": (
+        _a_title_page_s_sentence_is_a_line_of_it,
+        test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named,
     ),
     "a title page needs no Abstract": (
         _a_title_page_needs_no_abstract,
-        test_a_title_page_s_institution_defines_nothing_where_the_abstract_is_named,
+        test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named,
     ),
     "a licence's code is a short form": (
         _a_licence_s_code_is_a_short_form,

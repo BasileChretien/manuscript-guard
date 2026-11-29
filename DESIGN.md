@@ -5543,16 +5543,18 @@ the paper, so it inherits the main text's definitions and nothing else. Files ar
 the order the build prints them, and a file that opens without a heading continues the
 section the one before it ended in.
 
-**A licence's code and a title page's acronyms define nothing** (the author, 2026-11-29,
-"Licence, funders, suppliers"). A Creative Commons licence's code, "CC BY 4.0", is no short
-form, as a catalogue's designation is none. And where a heading or a label names the
-Abstract, what stands before it is the title page (decision 28): a short form given there in
-a block that is no sentence, an institution's acronym in an affiliation or the title's own,
-is no definition and no use, as on a title page G14's reader finds by its lines; one a
-sentence there gives is a definition as before, since a paper may print a part of its text
-there. A funder's or a supplier's acronym in a sentence is read as any: of those judged in
-the real-paper corpus some were no fault and some were, the same one at two places among
-them, and nothing in the form tells them apart.
+**A licence's code defines nothing, and an affiliation's acronym is not unused** (the author,
+2026-11-29, "Licence, funders, suppliers"). A Creative Commons licence's code alone in a
+bracket, "a Creative Commons Attribution License (CC BY 4.0)", is no short form, as a
+catalogue's designation is none; in a sentence, "under CC BY 4.0", it is read as before. And
+where a heading or a label names the Abstract of a Markdown paper or a PDF, a short form
+defined before it on the title page's own lines, the title or an affiliation
+(`text.title_page.front_lines`), is not unused, and the text's own definition does not give
+it twice; it defines its form all the same, and every other block there, a summary box's
+sentence or a list of abbreviations, is read as before (round 1 of #879). A funder's or a
+supplier's acronym in a sentence is read as any: of those judged in the real-paper corpus
+some were no fault and some were, the same one at two places among them, and nothing in the
+form tells them apart.
 
 **What is not a sentence is not read.** Listings, comments, bindings, citation keys and
 link targets go with `mask`, and inline code, equations, image captions, front matter and

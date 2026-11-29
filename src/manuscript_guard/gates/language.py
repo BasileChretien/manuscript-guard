@@ -107,7 +107,7 @@ from manuscript_guard.text.section_names import (
 from manuscript_guard.text.section_names import plain as plain_title
 from manuscript_guard.text.sections import Section
 from manuscript_guard.text.tables import table_lines
-from manuscript_guard.text.title_page import no_sentences, opening, title_page_end
+from manuscript_guard.text.title_page import front_lines, opening, title_page_end
 
 if TYPE_CHECKING:
     from manuscript_guard.text.latex.structure import Source
@@ -468,6 +468,10 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
+    #: On a title page's line before the Abstract, its title or an affiliation
+    #: (`_on_front_lines`): nothing later is expected to use it, and the paper's own text may
+    #: give it again.
+    fronts: bool = False
 
 
 @dataclass
@@ -2307,9 +2311,9 @@ class _File:
     #: which makes what stands before it the title page to G14's places (`_front`,
     #: `_fronts`); None where nothing in the file opens the paper.
     front: tuple[int, bool] | None = None
-    #: Where the blocks of a title page that are no sentences run, its title, its authors and
-    #: their institutions, before `front` (`text.title_page.no_sentences`).
-    unsaid: tuple[tuple[int, int], ...] = ()
+    #: Where the lines of a title page run before `front`, its title, its authors and their
+    #: institutions (`text.title_page.front_lines`).
+    front_lines: tuple[tuple[int, int], ...] = ()
     #: Where no use of a short form is owed its definition, besides the title page and the
     #: statements: a keywords line or section, a LaTeX statement, a PDF's running line; in
     #: order, none inside another (`_undue`).
@@ -2415,8 +2419,8 @@ def _file(
         tables=_markdown_tables(text),
         initials=_initials(prose, _contributions(hidden, titled, statements)),
         title_page=title_page, front=front, undue=undue,
-        unsaid=no_sentences(hidden, headings, None if front is None else front[0],
-                            abstract_title),
+        front_lines=front_lines(hidden, headings, None if front is None else front[0],
+                                abstract_title),
         titles=_titles(hidden, spans, named), headings=tuple(sorted(spans)), from_pdf=from_pdf,
         links=links, labels=link_labels(text), spanned=_spanned(text, hidden, links),
     )  # fmt: skip
@@ -2597,18 +2601,23 @@ def _initials(prose: str, spans: Iterable[tuple[int, int]]) -> frozenset[str]:
     return frozenset(found)
 
 
-#: A Creative Commons licence's code, which abbreviates nothing in the paper: "CC BY 4.0",
-#: "CC-BY-NC-ND", "CC0" (Basile, 2026-11-29, "Licence, funders, suppliers").
-_LICENCE = re.compile(r"(?<![A-Za-z0-9-])CC(?:0|[ -](?:0|BY)(?:[ -](?:NC|ND|SA))*)(?![A-Za-z0-9])")
+#: A Creative Commons licence's code alone in a bracket, "(CC BY 4.0)", "[CC-BY-NC-ND]", "(CC0)",
+#: which abbreviates none of the words before it (Basile, 2026-11-29, "Licence, funders,
+#: suppliers"). A code in a sentence, "under CC BY 4.0", is read as it was.
+_LICENCE = re.compile(
+    r"[(\[]\s*(?P<code>CC(?:0|[\s-]BY(?:[\s-](?:NC|ND|SA))*))(?:[\s-]?\d(?:\.\d)?)?"
+    r"(?:\s+(?:International|Unported|licen[cs]e))?\s*[)\]]"
+)
+
 
 def _no_short_forms(raw: str) -> tuple[tuple[int, int], ...]:
     """Where a word stands, in the text as typed, that is no short form, though its letters
     read as one: a catalogue's designation, the form of "[KX92]30" (`_DESIGNATION`), a name
     whose parts underscores join, "QMP_RATE" (`_JOINED_BY_UNDERSCORES`), and a licence's code
-    (`_LICENCE`). In order."""
+    alone in a bracket (`_LICENCE`). In order."""
     spans = [*(found.span("form") for found in _DESIGNATION.finditer(raw)),
              *(found.span() for found in _JOINED_BY_UNDERSCORES.finditer(raw)),
-             *(found.span() for found in _LICENCE.finditer(raw))]  # fmt: skip
+             *(found.span("code") for found in _LICENCE.finditer(raw))]  # fmt: skip
     return _united(spans)
 
 
@@ -2991,11 +3000,6 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
     for file in files:
         for offset, short, long in file.definitions:
             region = file.region_at(offset)
-            # Nor is an institution named with its acronym before the Abstract, where it is
-            # named, or the title's own (Basile, 2026-11-29): in no sentence, and no use.
-            if offset < fronts.get(file.order, 0) and _inside(file.unsaid, offset):
-                defining.add((file.order, offset))
-                continue
             # Nothing on the title page is a definition: its institutions' names are not
             # the paper's terms (Basile, 2026-11-12).
             if region.scope is None or _on_the_title_page(file, offset):
@@ -3008,8 +3012,9 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
             defining.add((file.order, offset))
             scopes[region.scope].defined.setdefault(short, []).append(
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
-                            offset in file.restating,
-                            _rejoined(file.prose, offset, long) if file.from_pdf else ())
+                            offset in file.restating or _on_front_lines(file, offset, fronts),
+                            _rejoined(file.prose, offset, long) if file.from_pdf else (),
+                            _on_front_lines(file, offset, fronts))
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3053,6 +3058,16 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                     _Use(file.order, offset, region.quiet, file.display_of(offset), undue)
                 )
     return scopes
+
+
+def _on_front_lines(file: _File, offset: int, fronts: Mapping[int, int]) -> bool:
+    """Whether a definition at `offset` stands on a line of the title page before the Abstract,
+    where the Abstract is named (`_fronts`): the title's own short form, or an institution's
+    in an affiliation (Basile, 2026-11-29, "Licence, funders, suppliers"), and no entry of a
+    list of abbreviations there. It defines its form as before; it is neither unused nor given
+    twice by the text's own definition (round 1 of #879)."""
+    return (offset < fronts.get(file.order, 0) and _inside(file.front_lines, offset)
+            and not _in_a_glossary(file, offset))  # fmt: skip
 
 
 #: A citation's year after its author, a comma between them or none: "NIH 2016a", "APA, 2020".
@@ -3622,7 +3637,9 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             "figures are not read here",
                         )
                     )
-            elif not uses and not first.quiet and not _leaned_on(scopes, scope.name, short):
+            # Nor is an institution's acronym, named once in an affiliation.
+            elif (not uses and not first.quiet and not all(mark.fronts for mark in definitions)
+                    and not _leaned_on(scopes, scope.name, short)):  # fmt: skip
                 findings.append(
                     finding(
                         "abbreviation-unused",
@@ -3816,7 +3833,8 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if scope.used.get(short) or definitions[0].quiet:
+            if (scope.used.get(short) or definitions[0].quiet
+                    or all(mark.fronts for mark in definitions)):  # fmt: skip
                 continue
             if _leaned_on(scopes, name, short):
                 continue

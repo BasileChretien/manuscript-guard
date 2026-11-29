@@ -136,8 +136,8 @@ def claims_in(text: str) -> list[tuple[int, str, Rule, str]]:
     """Each claim of one text, as `(line, sentence, rule, words)`: the line the sentence's
     paragraph starts on, its words as written, comments blanked, the rule that read it and
     the words matched. Read in the prose G14 reads (`gates.language._hidden`): what
-    `text.masking.mask` takes, the front matter, inline code, equations and image captions
-    are blank there."""
+    `text.masking.mask` takes, the front matter, inline code, equations, image captions and
+    link definitions are blank there."""
     from manuscript_guard.checking.produce import _split
     from manuscript_guard.gates.language import _hidden
     from manuscript_guard.text.masking import blank_comments

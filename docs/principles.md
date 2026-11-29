@@ -100,17 +100,18 @@ package, and a recipe of the same name in your project overrides the shipped one
 Three of them, READUS-PV, CARE 2013 and PROCESS 2023, are non-commercial, and several
 state no reuse licence at all. SRQR 2014's reserves all rights.
 
-Recipes ship for twenty-three checklists: STROBE, RECORD, RECORD-PE, CONSORT, SPIRIT 2025,
+Recipes ship for twenty-four checklists: STROBE, RECORD, RECORD-PE, CONSORT, SPIRIT 2025,
 PRISMA 2020 and its abstracts checklist, READUS-PV and its abstracts checklist, TRIPOD in
 its three variants, TRIPOD+AI and its abstracts checklist, STARD 2015, CARE 2013,
-PROCESS 2023, SRQR 2014, CHEERS 2022, ARRIVE 2.0, MDAR, and SAGER 2022 in its two tables; and for one
-instrument that is not a checklist, SANRA,
+PROCESS 2023, SRQR 2014, COREQ, CHEERS 2022, ARRIVE 2.0, MDAR, and SAGER 2022 in its two
+tables; and for one instrument that is not a checklist, SANRA,
 the scale a narrative review is appraised with. You supply the official document; the profile
 is generated locally. Each profile records how thoroughly it was verified, because that
 differs — a Word table, or a table of the statement paper read from its full text, allows
 every item's full text to be checked, a column-laid-out PDF only
 each item's opening clause, a table in a PDF read from where its words sit none, held instead
-to the item count its recipe states, paragraphs of a PDF each item's full text against a
+to the item count its recipe states, except COREQ's, whose items are each looked for in a
+second reading of the same pages, paragraphs of a PDF each item's full text against a
 second reading of the same pages, and a rating scale read line by line allows no independent check
 at all, offering instead the rules it reads by — what is read on each page, what each line
 becomes, and what is counted — with the cases worth knowing pinned in named tests rather than

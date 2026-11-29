@@ -86,6 +86,7 @@ from manuscript_guard.text.inline import (
     code_spans,
     equation_spans,
     escaped_at,
+    hidden_definitions,
     holds_a_reference,
     link_labels,
     link_text_spans,
@@ -824,7 +825,8 @@ def _hide(text: str, spans: Iterable[tuple[int, int]]) -> str:
 def _hidden(text: str) -> str:
     """`text` with everything that is not a sentence or a heading replaced by NUL, offsets
     and line breaks kept: what `mask` takes (listings, comments, bindings, citation keys,
-    link targets), the front matter, inline code and equations, and image captions.
+    link targets), the front matter, inline code and equations, image captions, and link
+    definitions.
 
     The one reading of a file both halves of the gate start from. The abbreviations are
     read in it with the headings hidden as well and every NUL made a space, which is the
@@ -839,7 +841,10 @@ def _views(text: str) -> tuple[str, str]:
     read in the second (`gates/code_names.py`). Masked once for both."""
     masked = mask(text)
     code = code_spans(masked)
-    unread = [(0, front_matter_end(text)), *(found.span() for found in _IMAGE.finditer(text))]
+    # A link's definition prints nothing, its label and its title no more than its target
+    # (Basile, 2026-11-28, "Hide them").
+    unread = [(0, front_matter_end(text)), *(found.span() for found in _IMAGE.finditer(text)),
+              *hidden_definitions(text)]
     spans = [*code, *equation_spans(masked, code), *unread, *_rrids(masked),
              *_indented_code(text)]
     kept = "".join(

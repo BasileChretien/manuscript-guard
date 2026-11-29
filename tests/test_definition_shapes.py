@@ -607,7 +607,22 @@ def test_the_audit_reads_each_shape_in_latex(tmp_path: Path, capsys) -> None:
     assert _audited(paper, capsys) == undefined
 
 
-NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+def test_the_audit_reads_nothing_of_a_link_s_definition(tmp_path: Path, capsys) -> None:
+    """Basile, 2026-11-28, "Hide them": a Markdown paper uses QQI and defines it only in the
+    title of a link's definition, on its line or the next, in a quotation or a list item,
+    which pandoc does not print. QQI is undefined, where the title defined it after its use
+    before."""
+    paper = tmp_path / "paper.md"
+    for definition in ('[QQI]: https://x.example "Quiet Query Index (QQI)"',
+                       '[qqi]: https://x.example\n    "Quiet Query Index (QQI)"',
+                       '> [qqi]: https://x.example "Quiet Query Index (QQI)"',
+                       '- [qqi]: https://x.example "Quiet Query Index (QQI)"'):  # fmt: skip
+        paper.write_text(f"# Introduction\n\nThe QQI was read.\n\n{definition}\n",
+                         encoding="utf-8")
+        assert _audited(paper, capsys) == {"QQI"}, definition
+
+
+NS ='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 STYLES = ('<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
           '</w:style><w:style w:type="paragraph" w:styleId="Heading2">'
           '<w:name w:val="heading 2"/></w:style>')  # fmt: skip

@@ -28,6 +28,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,7 +38,6 @@ from manuscript_guard.build.document import (
     MisreadError,
     document_nocite,
     document_text,
-    nocite_asks,
 )
 from manuscript_guard.findings import WARN, Finding, Report
 
@@ -102,6 +102,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         SUPPLEMENT,
         LatexPack,
         _alone,
+        _cut,
         _Names,
     )
 
@@ -112,7 +113,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
     names = _Names([f"{name}.{suffix}" for name in (MAIN, SUPPLEMENT)
                     for suffix in ("tex", "pdf", "bbl", "aux", "log")]
                    + ["references.bib"])  # fmt: skip
-    written, keys, report = [], set(), Report()
+    written, keys, report, unprinted = [], set(), Report(), {}
     for supplementary in (False, True):
         ordered = _ordered(project, assembled, supplementary=supplementary)
         if ordered is None:
@@ -135,22 +136,28 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         # template may write none, and nothing prints them.
         nocited = _nocited(whole)
         keys |= nocited
-        if cited.kind != "citeproc" and not nocited:
-            report = report.with_findings(
-                *_nocite_not_in_template(project, f"{name}.tex", nocite, body_markdown))
+        if cited.kind != "citeproc" and nocite and not nocited and _journal_template(project):
+            unprinted[name] = (_nocite_ids(project, header + body_markdown, cited)
+                               - {found.key for found in reading.cited})  # fmt: skip
         written_out = _pictures(project, whole, body, reading, folder, names)
         (folder / f"{name}.tex").write_text(written_out, encoding="utf-8", newline="")
         written.append(name)
+    entries = cut = ""
     if cited.kind != "citeproc" and keys:
-        from manuscript_guard.build.latex_pack import _cut
-
         bib = project.path("literature") / "references.bib"
         if not bib.is_file():
             raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
                              "open")  # fmt: skip
-        (folder / "references.bib").write_text(
-            _cut(bib.read_text(encoding="utf-8", errors="replace"), None if "*" in keys else keys),
-            encoding="utf-8", newline="\n")  # fmt: skip
+        entries = bib.read_text(encoding="utf-8", errors="replace")
+        cut = _cut(entries, None if "*" in keys else keys)
+        (folder / "references.bib").write_text(cut, encoding="utf-8", newline="\n")
+    for name, missing in unprinted.items():
+        # One `.bib` for both documents: it leaves out a key whose entry it would hold were
+        # the key one of `keys`, and does not.
+        left = {key for key in missing
+                if _cut(entries, None if "*" in keys | {key} else keys | {key}) != cut}  # fmt: skip
+        report = report.with_findings(
+            *_nocite_not_in_template(project, f"{name}.tex", missing, left))
     alone = _alone(project, folder, written, engine, headings=False)
     # Every file but the documents' PDFs: a figure may be a PDF (round 2 of step 11).
     made = {f"{name}.pdf" for name in written}
@@ -160,36 +167,39 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
                      tuple(alone), report)  # fmt: skip
 
 
-def _nocite_not_in_template(project, name: str, nocite: tuple[str, ...],
-                            markdown: str) -> tuple[Finding, ...]:  # fmt: skip
-    """A warning where the journal's own template wrote no `\\nocite` and the document's
-    files declare a `nocite` that asks for a work nothing in the text cites: every entry, or
-    a key the text's citations, read as `document.nocite_not_live` reads them, do not name.
-    Pandoc's default template writes it from `nocite-ids`; one without that block prints none
-    of them, nor keeps them in the `.bib`. A key the text cites prints from its citation, and
-    with pandoc's default template a `\\nocite` missing is the joined string's doing (Known
-    gaps), so neither is said."""
-    from manuscript_guard.build.document import outside_code
-    from manuscript_guard.zotero import find_citations
+def _nocite_ids(project, markdown: str, cited: Citations) -> set[str]:
+    """The keys pandoc reads in the document's `nocite`, as it gives them to the template
+    under `nocite-ids`: `*` for every entry. The header's, unless a YAML block of the body
+    sets it again."""
+    with tempfile.TemporaryDirectory() as folder:
+        template = Path(folder) / "nocite.latex"
+        template.write_text("$for(nocite-ids)$$it$ $endfor$", encoding="utf-8")
+        said = _pandoc(project, markdown, [f"--template={template}", *_citing(project, cited)])
+    return set(said.split())
 
-    template = _journal_template(project)
-    if template is None:
+
+def _nocite_not_in_template(project, name: str, missing: set[str],
+                            left: set[str]) -> tuple[Finding, ...]:  # fmt: skip
+    """A warning where the journal's own template wrote no `\\nocite` and the document's
+    files declare a `nocite` that asks for a work its text does not cite (`missing`): every
+    entry, `*`, or a key pandoc reads in the `nocite` and in no citation of the body it
+    writes. Pandoc's default template writes it from `nocite-ids`; one without that block
+    prints none of them, nor keeps in the `.bib` those in `left`. A key the text cites
+    prints from its citation, and one the joined string hides is in no `nocite-ids` (Known
+    gaps), so neither is said."""
+    if not missing:
         return ()
-    every, named = nocite_asks(nocite)
-    cited = {use.citekey for use in find_citations(outside_code(markdown), Path(name))}
-    uncited = sorted(named - cited)
-    if not (every or uncited):
-        return ()
-    what = ("every entry of references.bib" if every
-            else ", ".join(f"@{key}" for key in uncited))  # fmt: skip
+    what = ("every entry of references.bib" if "*" in missing
+            else ", ".join(f"@{key}" for key in sorted(missing)))  # fmt: skip
+    out = "some of them" if "*" in left else ", ".join(f"@{key}" for key in sorted(left))
     return (Finding(
         gate=GATE,
         code="nocite-not-in-template",
         severity=WARN,
         message=f"the journal's LaTeX template prints no `\\nocite`, so {name} does not print "
-        f"what its files' `nocite` asks for and nothing cites ({what}), and the `.bib` leaves "
-        "it out",
-        path=template,
+        f"what its files' `nocite` asks for and its text does not cite ({what})"
+        + (f", and the `.bib` leaves out {out}" if left else ""),
+        path=_journal_template(project),
         hint="add pandoc's `$if(nocite-ids)$\\nocite{$for(nocite-ids)$$it$$sep$, $endfor$}"
         "$endif$` to the template, before the bibliography; or cite each work in the text",
     ),)

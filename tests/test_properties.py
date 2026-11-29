@@ -2575,6 +2575,213 @@ def _any_braces_make_a_span(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(attributes_module, "_is_a_span", lambda span: True)
 
 
+from generated import link_definitions  # noqa: E402
+
+from manuscript_guard.text import link_definitions as definitions_module  # noqa: E402
+
+
+@holds(60, link_definitions())
+def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
+    drawn: tuple[str, list[tuple[int, str, bool]]],
+) -> None:
+    """Basile, 2026-11-28, "Hide them": pandoc prints nothing of a link's definition, so G14
+    reads no short form in one, in its label or its title, on its line or the next, at the
+    margin, in a quotation or in a list item of any marker, whatever its target, and its
+    title read as pandoc reads one, over line breaks, with quotation marks or brackets of
+    its own inside. It reads what pandoc prints: a footnote, a line shaped like a
+    definition that is a paragraph's, a citation's bracket before a colon, as every label
+    that holds a `@` (round 3), and the rest of its paragraph, a line under a comment in a
+    paragraph and one with a comment after its title (round 4), a quotation's item in a list
+    item's paragraph (round 5), one in a quotation that opens in a paragraph (round 6), and
+    a definition pandoc refuses for the words or the braces
+    after its title or a bracket for its target (round 1)."""
+    text, planted = drawn
+    read = _file(0, Path("main.md"), text, [], False)
+    for at, short, kept in planted:
+        assert (read.prose[at : at + len(short)] == short) is kept, (short, kept, text)
+
+
+def _a_link_s_definition_is_read(patch: pytest.MonkeyPatch) -> None:
+    """The rule before Basile's decision of 2026-11-28: a definition is read as text."""
+    patch.setattr(language_gate, "hidden_definitions", lambda text: [])
+
+
+def _with_lines(found: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    """A stand-in under which every line `found` holds is hidden as a definition is."""
+
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        real = language_gate.hidden_definitions
+
+        def spans(text: str) -> list[tuple[int, int]]:
+            starts = [0, *(at + 1 for at, char in enumerate(text) if char == "\n")]
+            lines = [(start, start + len(line)) for start, line
+                     in zip(starts, text.split("\n"), strict=True) if found(line)]  # fmt: skip
+            return sorted({*real(text), *lines})
+
+        patch.setattr(language_gate, "hidden_definitions", spans)
+
+    return broken
+
+
+_a_footnote_s_definition_is_hidden = _with_lines(
+    lambda line: re.match(r"[ ]{0,3}\[\^[^\]\n]+\]:", line) is not None)
+_a_line_in_a_paragraph_shaped_like_a_definition_is_hidden = _with_lines(
+    lambda line: definitions_module._defined(line) is not None)
+
+
+def _a_definition_s_title_is_read(patch: pytest.MonkeyPatch) -> None:
+    """A definition hidden up to its title, on its line or the next, which is read."""
+    real = language_gate.hidden_definitions
+
+    def spans(text: str) -> list[tuple[int, int]]:
+        cut = []
+        for start, end in real(text):
+            colon = text.index("]:", start) + 2
+            title = re.search(r"[\"'(]", text[colon:end])
+            cut.append((start, end if title is None else colon + title.start()))
+        return cut
+
+    patch.setattr(language_gate, "hidden_definitions", spans)
+
+
+def _a_definition_in_a_quotation_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_marks_end", lambda text, start=0: start)
+
+
+def _a_definition_in_a_list_item_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_ITEM_MARK", re.compile(r"(?!)"))
+
+
+def _on_its_line(text: str, at: int) -> int:
+    """Past spaces at `at`, and no line break."""
+    while at < len(text) and text[at] in " \t":
+        at += 1
+    return at
+
+
+def _a_title_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
+    """No line under a definition's target is read for its title."""
+    patch.setattr(definitions_module, "_title_start", _on_its_line)
+
+
+def _a_target_on_the_next_line_is_read(patch: pytest.MonkeyPatch) -> None:
+    """A definition with nothing after its label takes no target from the next line."""
+    patch.setattr(definitions_module, "_target_start", _on_its_line)
+
+
+def _a_definition_pandoc_prints_as_text_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """Words after a definition's title, which make it text to pandoc, refuse nothing: the
+    definition runs to the end of the line they stand on."""
+    patch.setattr(definitions_module, "_line_end",
+                  lambda text, at: len(text) if (end := text.find("\n", at)) == -1 else end)
+
+
+# Round 1 of the review.
+def _a_label_holding_an_at_sign_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """Every definition hidden, whatever its label, and a citation's line with them."""
+    patch.setattr(language_gate, "hidden_definitions", lambda text: [
+        (start, end) for start, end, _label, _bracket
+        in definitions_module.definitions(text, printing=True)])  # fmt: skip
+
+
+def _under_a_citation_s_line(kept: Callable[[bool], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    """A stand-in under which a citation's line is a definition's, and hidden no more, so
+    that a definition in its paragraph opens a block: straight under it or further down, the
+    ones `kept`."""
+
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        def spans(text: str) -> list[tuple[int, int]]:
+            hidden = [(start, end) for start, end, label, _bracket
+                      in definitions_module.definitions(text, printing=True)
+                      if "@" not in label]  # fmt: skip
+            below = {end + 1 for _start, end, label, _bracket
+                     in definitions_module.definitions(text, printing=True)
+                     if "@" in label}  # fmt: skip
+            read = definitions_module.definitions(text.replace("[@", "[x"), printing=True)
+            more = [(start, end) for start, end, _label, bracket in read
+                    if text[bracket + 1] != "@" and kept(start in below)]  # fmt: skip
+            return sorted({*hidden, *more})
+
+        patch.setattr(language_gate, "hidden_definitions", spans)
+
+    return broken
+
+
+_a_definition_straight_under_a_citation_s_line_is_hidden = _under_a_citation_s_line(
+    lambda straight: straight)
+_a_definition_further_down_a_citation_s_paragraph_is_hidden = _under_a_citation_s_line(
+    lambda straight: not straight)
+
+
+def _a_quotation_s_item_in_a_list_item_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """An item's marker stands in the list above it, however deep in a quotation."""
+    real = definitions_module._opener_end
+
+    def opener_end(line: str) -> tuple[int, int, bool]:
+        end, marks, item = real(line)
+        return end, 0 if item else marks, item
+
+    patch.setattr(definitions_module, "_opener_end", opener_end)
+
+
+def _a_quotation_opens_in_a_paragraph(patch: pytest.MonkeyPatch) -> None:
+    """A quotation's mark alone on its line is a blank line, in a paragraph too."""
+    real = definitions_module._opener_end
+
+    def opener_end(line: str) -> tuple[int, int, bool]:
+        end, marks, item = real(line)
+        return end, marks if line[end:].strip() else 0, item
+
+    patch.setattr(definitions_module, "_opener_end", opener_end)
+
+
+def _a_comment_opens_a_block(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_commented", lambda comments, offsets: set())
+
+
+def _a_comment_over_several_lines_leaves_a_block_open(patch: pytest.MonkeyPatch) -> None:
+    shut = definitions_module._shut
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: shut(
+        text, [c for c in comments if "\n" not in text[c[0]:c[1]]], offsets))
+
+
+def _an_indented_comment_leaves_a_block_open(patch: pytest.MonkeyPatch) -> None:
+    shut = definitions_module._shut
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: shut(
+        text, [c for c in comments if "\n" in text[c[0]:c[1]]], offsets))
+
+
+def _a_comment_on_one_line_ends_the_quotation_it_stands_in(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: (
+        definitions_module._commented(comments, offsets)))
+
+
+def _an_item_of_another_depth_leaves_a_list_open(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_listed", lambda listed, marks, item, opens, empty: (
+        marks if item and opens else None if empty else listed))
+
+
+def _a_comment_after_a_title_is_space(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_as_typed", lambda scanned, text, comments: scanned)
+
+
+def _a_title_holds_no_quotation_marks_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    """A quotation mark before a letter inside a title is a letter of it, and opens none."""
+    patch.setattr(definitions_module, "_NESTED_QUOTES", False)
+
+
+def _any_braces_are_attributes(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "attributes_end", lambda text, start, end: (
+        text.find("}", start, end) + 1 or None) if text.startswith("{", start) else None)
+
+
+def _a_definition_is_read_after_a_numbered_item_s_marker_in_brackets(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """`(1) [ZQA]: ...` read as a paragraph's line, as an item marked `(1)` is none."""
+    patch.setattr(definitions_module, "_ITEM_MARK", definitions_module._item_mark(False))
+
+
 from generated import apart_forms  # noqa: E402
 
 
@@ -32403,6 +32610,100 @@ BROKEN = {
     "any braces after a bracket make a span": (
         _any_braces_make_a_span,
         test_a_span_defines_nothing_and_a_definition_beside_one_is_read_as_printed,
+    ),
+    # Basile, 2026-11-28, "Hide them".
+    "a link's definition is read": (
+        _a_link_s_definition_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a footnote's definition is hidden": (
+        _a_footnote_s_definition_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition's title is read": (
+        _a_definition_s_title_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition in a quotation is read": (
+        _a_definition_in_a_quotation_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition in a list item is read": (
+        _a_definition_in_a_list_item_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a line in a paragraph shaped like a definition is hidden": (
+        _a_line_in_a_paragraph_shaped_like_a_definition_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a title on the next line is read": (
+        _a_title_on_the_next_line_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a target on the next line is read": (
+        _a_target_on_the_next_line_is_read,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition pandoc prints as text is hidden": (
+        _a_definition_pandoc_prints_as_text_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    # Round 1 of the review.
+    "a label holding an at-sign is hidden": (
+        _a_label_holding_an_at_sign_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition straight under a citation's line is hidden": (
+        _a_definition_straight_under_a_citation_s_line_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition further down a citation's paragraph is hidden": (
+        _a_definition_further_down_a_citation_s_paragraph_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a quotation opens in a paragraph": (
+        _a_quotation_opens_in_a_paragraph,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a quotation's item in a list item's paragraph is hidden": (
+        _a_quotation_s_item_in_a_list_item_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment after a definition's title is space": (
+        _a_comment_after_a_title_is_space,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment over several lines leaves a block open": (
+        _a_comment_over_several_lines_leaves_a_block_open,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "an indented comment leaves a block open": (
+        _an_indented_comment_leaves_a_block_open,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment on one line ends the quotation it stands in": (
+        _a_comment_on_one_line_ends_the_quotation_it_stands_in,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "an item of another depth leaves a list open": (
+        _an_item_of_another_depth_leaves_a_list_open,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a comment in a paragraph opens a block": (
+        _a_comment_opens_a_block,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a title holds no quotation marks of its own": (
+        _a_title_holds_no_quotation_marks_of_its_own,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "any braces are attributes": (
+        _any_braces_are_attributes,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a definition is read after a numbered item's marker in brackets": (
+        _a_definition_is_read_after_a_numbered_item_s_marker_in_brackets,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "only known as and referred to as name a short form": (
         _only_known_as_names_a_short_form,

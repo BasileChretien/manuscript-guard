@@ -2737,21 +2737,21 @@ def _a_comment_opens_a_block(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(definitions_module, "_commented", lambda comments, offsets: set())
 
 
-def _a_comment_leaves_a_quotation_open(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(definitions_module, "_depths", lambda text, comments, offsets: {})
+def _a_comment_over_several_lines_leaves_a_block_open(patch: pytest.MonkeyPatch) -> None:
+    shut = definitions_module._shut
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: shut(
+        text, [c for c in comments if "\n" not in text[c[0]:c[1]]], offsets))
 
 
-def _a_comment_ends_the_quotation_it_stands_in(patch: pytest.MonkeyPatch) -> None:
-    """One over several lines, as deep as its quotation on each."""
-    depths = definitions_module._depths
-    patch.setattr(definitions_module, "_depths", lambda *given: {
-        line: (None if long else depth, long) for line, (depth, long) in depths(*given).items()})
+def _an_indented_comment_leaves_a_block_open(patch: pytest.MonkeyPatch) -> None:
+    shut = definitions_module._shut
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: shut(
+        text, [c for c in comments if "\n" in text[c[0]:c[1]]], offsets))
 
 
-def _a_quotation_ends_at_a_definition_with_fewer_marks(patch: pytest.MonkeyPatch) -> None:
-    kept = definitions_module._kept
-    patch.setattr(definitions_module, "_kept", lambda depth, within, quoted, starts: kept(
-        depth, quoted, quoted, starts))
+def _a_comment_on_one_line_ends_the_quotation_it_stands_in(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(definitions_module, "_shut", lambda text, comments, offsets: (
+        definitions_module._commented(comments, offsets)))
 
 
 def _an_item_of_another_depth_leaves_a_list_open(patch: pytest.MonkeyPatch) -> None:
@@ -32312,16 +32312,16 @@ BROKEN = {
         _a_comment_after_a_title_is_space,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
-    "a comment leaves a quotation it does not keep to open": (
-        _a_comment_leaves_a_quotation_open,
+    "a comment over several lines leaves a block open": (
+        _a_comment_over_several_lines_leaves_a_block_open,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
-    "a comment ends the quotation it keeps to": (
-        _a_comment_ends_the_quotation_it_stands_in,
+    "an indented comment leaves a block open": (
+        _an_indented_comment_leaves_a_block_open,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
-    "a quotation ends at a definition with fewer marks": (
-        _a_quotation_ends_at_a_definition_with_fewer_marks,
+    "a comment on one line ends the quotation it stands in": (
+        _a_comment_on_one_line_ends_the_quotation_it_stands_in,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "an item of another depth leaves a list open": (

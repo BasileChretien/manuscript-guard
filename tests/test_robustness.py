@@ -1287,7 +1287,7 @@ _DEFINITIONS_OPENING = {
     "round brackets closed": lambda count: "[q]: x " + "(a" * count + ")" * count + "\n",
     "square brackets": lambda count: "[q]: x" + " [a" * count + "\n",
     "titles over line breaks": lambda count: "[q]: x" + '\n"a' * count + "\n",
-    # How deep each comment stands is read once for its line (round 8).
+    # Whether a comment is indented is read once for its line (round 8).
     "comments on one line": lambda count: "> " * count + "<!-- a --> " * count + "\n",
     "a comment over many lines": lambda count: "> <!-- a\n" + "> b\n" * count + "> -->\n",
 }

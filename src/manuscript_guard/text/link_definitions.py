@@ -285,46 +285,22 @@ def _commented(comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
     }  # fmt: skip
 
 
-def _under_torn(text: str, comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
-    """The lines straight under one of `comments` that opens after anything else on its
-    line and runs over a blank line. What pandoc ends there depends on what that is, a
-    definition or a list item's text, so no line there opens a block for G14."""
-    return {
-        bisect.bisect_right(offsets, end - 1)
-        for start, end in comments
-        if _BLANK_LINE.search(text, start, end)
-        and text[offsets[bisect.bisect_right(offsets, start) - 1] : start].strip()
-    }
-
-
-def _depths(
-    text: str, comments: list[tuple[int, int]], offsets: list[int]
-) -> dict[int, tuple[int | None, bool]]:
-    """How deep in quotation marks each comment of `text` stands, by the line it opens on,
-    None where it is indented or its lines are not all as deep, and whether it runs over
-    several lines. A quotation or a list may end inside a comment that does not keep to
-    its depth, and pandoc prints the rest of it (round 8 of the review): no block opens
-    under such a one for G14, up to a blank line, nor under a long one in a list."""
-    found: dict[int, tuple[int | None, bool]] = {}
+def _shut(text: str, comments: list[tuple[int, int]], offsets: list[int]) -> set[int]:
+    """The lines under which no block opens for G14, up to a blank line: those of each of
+    `comments` that runs over several lines, and the line of one that is indented (Basile,
+    2026-11-29, "Strict rule"). A quotation or a list may end inside such a comment, or the
+    comment be a paragraph's text, and pandoc prints what is typed under it."""
+    found: set[int] = set()
+    opened: set[int] = set()
     for start, end in comments:
         first = bisect.bisect_right(offsets, start) - 1
         last = bisect.bisect_right(offsets, end - 1)
-        long = last - first > 1
-        if first in found and not long:
-            continue
-        ends = [(offsets[index], _marks_end(text, offsets[index]))
-                for index in range(first, last)]  # fmt: skip
-        deep = {text.count(">", *marks) for marks in ends}
-        indented = first not in found and text[ends[0][1] : start].isspace()
-        depth = None if indented or len(deep) > 1 else deep.pop()
-        found[first] = (depth if found.get(first, (depth,))[0] == depth else None, long)
+        indented = (first not in opened
+                    and text[_marks_end(text, offsets[first]) : start].isspace())  # fmt: skip
+        if indented or last - first > 1:
+            found.update(range(first, last))
+        opened.add(first)
     return found
-
-
-def _kept(depth: int | None, within: int, quoted: int, starts: bool) -> bool:
-    """Whether a comment `depth` quotation marks deep keeps to the quotation it stands in:
-    as deep as any a line above may still go on in, and no deeper inside a paragraph."""
-    return depth is not None and within <= depth and (starts or depth <= quoted)
 
 
 def _listed(listed: int | None, marks: int, item: bool, opens: bool, empty: bool) -> int | None:
@@ -369,24 +345,19 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
     for line in lines:
         offsets.append(offsets[-1] + len(line) + 1)
     commented = _commented(comments, offsets)
-    under_torn = _under_torn(text, comments, offsets)
-    depths = _depths(text, comments, offsets)
+    shut = _shut(text, comments, offsets)
     readers: dict[bool, _Reader] = {}
     found: list[tuple[int, int, str, int]] = []
     # Whether a block starts on this line, surely and as the labels take it; how many
-    # quotation marks deep the list is whose item's line this follows, or None; how many
-    # deep the quotation is that the line above stands in; and how deep one may still go on
-    # under a line with fewer marks, up to a blank line.
+    # quotation marks deep the list is whose item's line this follows, or None; and how many
+    # deep the quotation is that the line above stands in.
     starts, loose = True, True
     listed: int | None = None
-    quoted = within = 0
+    quoted = 0
     index = 0
     while index < len(lines):
         line = lines[index]
-        if index in under_torn:
-            starts, listed, quoted = False, None, 0
         opened, marks, item = _opener_end(line)
-        within = max(within, marks)
         defined = _DEFINED.match(line, opened)
         mailed = defined is not None and "@" in defined[1]
         opens = starts or (item and listed == marks)
@@ -408,6 +379,8 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
             quoted = marks if starts else min(quoted, marks)
             starts, loose = opens and not mailed, True
             listed = None if mailed else marks if item else listed
+            if not shut.isdisjoint(range(index, last + 1)):
+                starts, listed, quoted = False, None, 0
             index = last + 1
             continue
         # A quotation mark in a paragraph that stands in no quotation of its depth is the
@@ -420,12 +393,8 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
             listed = _listed(listed, marks, item, opens, empty)
             quoted = marks if starts else min(quoted, marks)
             starts = blank
-            if not line.strip():
-                within = 0
-        if index - 1 in depths:
-            depth, long = depths[index - 1]
-            if not _kept(depth, within, quoted, starts) or (long and listed is not None):
-                starts, listed, quoted = False, None, 0
+        if index - 1 in shut:
+            starts, listed, quoted = False, None, 0
     return found
 
 

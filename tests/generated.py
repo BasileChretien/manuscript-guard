@@ -1341,10 +1341,13 @@ LINK_DEFINITIONS = (
     ("- the quiet item\n> - [ZRG]: {t}", (("[ZRG", "ZRG", True),)),
     # A quotation typed straight under its lead-in is the paragraph's text (round 6).
     ("The quiet words.\n> the quiet quotation\n>\n> [ZRH]: {t}", (("[ZRH", "ZRH", True),)),
-    # A comment in a quotation that keeps to it, over several lines, and one that does not,
-    # which a blank line ends it in; after a definition too, under which a quotation may go
-    # on; an indented one; and an item of another depth than the list (round 8).
-    ("> The quiet words.\n> <!-- a\n> b -->\n>\n> [ZRJ]: {t}", (("[ZRJ", "ZRJ", False),)),
+    # A comment on one line in a quotation, which goes on under it; comments over several
+    # lines that a quotation or a list ends in, under a paragraph's line, under a definition
+    # on a lazy line and under one in an item's later paragraph; an indented comment, which
+    # opens a paragraph; and an item of another depth than the list's (rounds 8 and 9).
+    ("> The quiet words.\n> <!-- a note -->\n>\n> [ZRJ]: {t}", (("[ZRJ", "ZRJ", False),)),
+    ("- the quiet item\n\n  [x]: #x\n<!-- a\n\nb -->\n[ZRP]: {t}",
+     (("[ZRP", "ZRP", True),)),
     ("> The quiet words.\n>\n<!-- a\n\nb -->\n> [ZRI]: {t}", (("[ZRI", "ZRI", True),)),
     ("> The quiet words.\n>\n[x]: #x\n<!-- a\n\nb -->\n[ZRN]: {t}",
      (("[ZRN", "ZRN", True),)),

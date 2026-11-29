@@ -26406,9 +26406,10 @@ Open, recorded as each change landed:
     under a blank line, is read, where pandoc hides it, as is one straight under a heading, a
     thematic break or a div's line, with no blank line or only a comment between, one in a
     quotation there or under a quotation's lazy line, a list item's after a quotation's
-    mark alone or a citation's line at the margin, and one under a comment, up to a blank
-    line, that is indented, runs over several lines in a list, or stands less deep on one of
-    its lines than its quotation (round 8 of the review).
+    mark alone, a citation's line at the margin, or a line shaped like an item that is
+    another item's text. So is one under a comment that runs over several lines, or is
+    indented, up to a blank line: a quotation or a list may end inside it, and pandoc print
+    what stands under it (the author, 2026-11-29, "Strict rule").
     Pinned by `tests/test_language.py::test_g14_reads_a_definition_whose_label_holds_an_at_sign_as_text` and `tests/test_language.py::test_pandoc_prints_nothing_of_the_definitions_g14_reads_as_text`.
   - A line shaped like a link's definition is hidden where pandoc takes it for something it
     reads before one, and prints it: a heading by the underline under it, `[ROR]: https://...`

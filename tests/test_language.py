@@ -1828,12 +1828,17 @@ DEFINITION_LINES = [
     ("[@qq2020]: the words\n> more words\n>\n[QQR]: https://x.example", ["QQR"]),
     ("> The words.\n>>\n> [QQR]: https://x.example", ["QQR"]),
     ("> > The words.\n> >\n> > [QQR]: https://x.example", []),
-    # A comment a quotation ends in is torn, and what stands under it is text (rounds 7 and 8).
+    # A quotation or a list may end inside a comment over several lines, which a definition
+    # may take for its target too, and an indented one opens a paragraph: what stands under
+    # them is text (rounds 7 to 9, and Basile, 2026-11-29, "Strict rule").
+    ("[x]:\n<!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
+    ("- One item.\n\n  [x]: #x\n<!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
+    ("- One item.\n\n  [x]: #x\n<!-- a\n- b -->\n[QQR]: https://x.example", ["QQR"]),
     ("> The words.\n<!-- a\n\nb -->\n>\n> [QQR]: https://x.example", ["QQR"]),
     ("> The words.\n>\n<!-- a\n\nb -->\n> [QQR]: https://x.example", ["QQR"]),
     ("> > The words.\n> >\n> <!-- a\n>\n> b -->\n> > [QQR]: https://x.example", ["QQR"]),
-    ("> The words.\n> <!-- a\n> b -->\n>\n> [QQR]: https://x.example", []),
-    ("> The words.\n> <!-- a\n>\n> b -->\n>\n> [QQR]: https://x.example", []),
+    ("> The words.\n> <!-- a note -->\n>\n> [QQR]: https://x.example", []),
+    ("> The words.\n<!-- a note -->\n>\n> [QQR]: https://x.example", []),
     ("> The words.\n>\n[x]: #x\n<!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
     ("  <!-- a note -->\n- [QQR]: https://x.example", ["QQR"]),
     ("- [x]: #x\n<!-- a\n- item\nb -->\n[QQR]: https://x.example", ["QQR"]),
@@ -1845,7 +1850,6 @@ DEFINITION_LINES = [
     ("The words.\n<!-- note -->\n[QQR]: https://x.example", ["QQR"]),
     ("The words <!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
     ("[@qq2020]: the words <!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
-    ("<!-- a\n\nb -->\n[QQR]: https://x.example", []),
     ("[QQS]: https://x.example\n<!-- note -->\n[QQR]: https://x.example", []),
     ("- One item.\n<!-- note -->\n- [QQR]: https://x.example", []),
     # A comment after a title leaves no definition; after an address it is the address's.
@@ -1962,12 +1966,16 @@ DEFINITIONS_READ_OTHERWISE = [
     ("> words\na lazy line\n>\n> [QQR]: https://x.example", ["QQR"]),
     ("- One item.\n>\n- [QQR]: https://x.example", ["QQR"]),
     ("- [QQS]: https://x.example\n[@qq2020]: words\n- [QQR]: https://x.example", ["QQR"]),
-    # Under a comment less deep than its quotation, indented, over several lines in a list,
-    # or a blank line of its quotation's ends and the rest of which is quoted (round 8).
-    ("> The words.\n<!-- a note -->\n>\n> [QQR]: https://x.example", ["QQR"]),
-    ("- One item.\n\n  <!-- a note -->\n  [QQR]: https://x.example", ["QQR"]),
+    # Under a comment over several lines, one in a quotation as deep as it or a quotation
+    # commented out, or an indented one; and an item's after an item-shaped line that is
+    # another's text (rounds 8 and 9, and Basile, 2026-11-29, "Strict rule").
+    ("<!-- a\n\nb -->\n[QQR]: https://x.example", ["QQR"]),
+    ("<!--\n> an old quotation\n-->\n[QQR]: https://x.example", ["QQR"]),
+    ("> The words.\n> <!-- a\n> b -->\n>\n> [QQR]: https://x.example", ["QQR"]),
+    ("> The words.\n> <!-- a\n>\n> b -->\n>\n> [QQR]: https://x.example", ["QQR"]),
     ("- [QQS]: https://x.example\n<!-- a\nb -->\n- [QQR]: https://x.example", ["QQR"]),
-    ("> The words.\n> <!-- a\n\n> b -->\n>\n> [QQR]: https://x.example", ["QQR"]),
+    ("- One item.\n\n  <!-- a note -->\n  [QQR]: https://x.example", ["QQR"]),
+    ("- One item.\n  > - the words\n- [QQR]: https://x.example", ["QQR"]),
 ]  # fmt: skip
 
 #: Lines shaped like a definition that G14 hides and pandoc prints (DESIGN.md, Known gaps):

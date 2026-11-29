@@ -12665,8 +12665,9 @@ inside the span, where the link printed as text. So the annotator places each ma
   anchor, can't hold a mark, which is itself a link. A bracket is a link's text when a
   target follows it; when a second bracket follows, by that one's label, or, the second
   empty or holding a citation or a footnote's marker, by its own text, which pandoc falls
-  back to; and alone, by its own text. A label is a link's definition, where pandoc reads
-  one or, outside a list item, where it may (`text.link_definitions`), or a heading's title:
+  back to; and alone, by its own text. A label is a link's definition, at the margin or in a
+  quotation under a blank line, a comment or another line shaped like one, or in a list
+  item's first line (`text.link_definitions`), or a heading's title:
   pandoc reads `[95% CI 1.2-3.4][@smith2021]`, `[…][^2]` and `[12][13]` as text, and their
   numbers are marked (the extra round of #76, and the follow-ups). A number in a link's
   definition takes no mark, and a binding in a link's text is put in as its value, unmarked.
@@ -26402,7 +26403,9 @@ Open, recorded as each change landed:
     `[a@b.example]: https://...`, is read, where pandoc hides it. A definition after
     such a one in its paragraph is read with it, in a citation's because pandoc prints it. And a definition in a later paragraph of a list item, indented
     under a blank line, is read, where pandoc hides it, as is one straight under a heading, a
-    thematic break or a div's line, with no blank line or only a comment between.
+    thematic break or a div's line, with no blank line or only a comment between, one in a
+    quotation there or under a quotation's lazy line, and a list item's after a quotation's
+    mark alone or a citation's line at the margin.
     Pinned by `tests/test_language.py::test_g14_reads_a_definition_whose_label_holds_an_at_sign_as_text` and `tests/test_language.py::test_pandoc_prints_nothing_of_the_definitions_g14_reads_as_text`.
   - A line shaped like a link's definition is hidden where pandoc takes it for something it
     reads before one, and prints it: a heading by the underline under it, `[ROR]: https://...`

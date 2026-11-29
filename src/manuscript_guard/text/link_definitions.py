@@ -376,6 +376,7 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
         loose = empty or (defined is not None and not item)
         index += 1
         if blank and index - 1 in commented:
+            quoted = min(quoted, marks)
             continue
         listed = marks if item and opens else None if empty else listed
         quoted = marks if starts else min(quoted, marks)

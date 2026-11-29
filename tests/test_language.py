@@ -1828,6 +1828,7 @@ DEFINITION_LINES = [
     ("[@qq2020]: the words\n> more words\n>\n[QQR]: https://x.example", ["QQR"]),
     ("> The words.\n>>\n> [QQR]: https://x.example", ["QQR"]),
     ("> > The words.\n> >\n> > [QQR]: https://x.example", []),
+    ("> The words.\n<!-- a\n\nb -->\n>\n> [QQR]: https://x.example", ["QQR"]),
     ("> The words.\n>\n> [QQR]: https://x.example", []),
     # A comment in a paragraph, over a blank line or not, opens no block, and one where a
     # block may start leaves it to start (round 4 of the review).
@@ -1945,6 +1946,12 @@ DEFINITIONS_READ_OTHERWISE = [
     ("# A heading\n<!-- note -->\n[QQR]: https://x.example", ["QQR"]),
     ("***\n<!-- note -->\n[QQR]: https://x.example", ["QQR"]),
     ("::: words\n[QQR]: https://x.example\n:::", ["QQR"]),
+    # In a quotation under one, and under a quotation's lazy line; after a quotation's mark,
+    # or a citation's line at the margin, between a list's items (round 7).
+    ("# A heading\n> words\n>\n> [QQR]: https://x.example", ["QQR"]),
+    ("> words\na lazy line\n>\n> [QQR]: https://x.example", ["QQR"]),
+    ("- One item.\n>\n- [QQR]: https://x.example", ["QQR"]),
+    ("- [QQS]: https://x.example\n[@qq2020]: words\n- [QQR]: https://x.example", ["QQR"]),
 ]  # fmt: skip
 
 #: Lines shaped like a definition that G14 hides and pandoc prints (DESIGN.md, Known gaps):

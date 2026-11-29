@@ -17,7 +17,7 @@ from manuscript_guard.reporting.transcribe import Recipe, RecipeError, transcrib
 RECIPE_SUFFIX = ".recipe.yaml"
 
 #: The keys only a `pdf-rows` recipe has.
-ROWS_KEYS = ("columns", "rows", "start_after", "ignore", "topics", "marker")
+ROWS_KEYS = ("columns", "rows", "start_after", "ignore", "topics", "marker", "sections")
 #: The keys only a `pdf-paragraphs` recipe has.
 PARAGRAPHS_KEYS = ("label", "ends_at", "sections", "start_after", "ignore")
 
@@ -164,14 +164,21 @@ def build_profile(
         haystack = article_text(document)
         unverified = [item.id for item in items if not contains(haystack, item.text)]
     elif parse_mode == "pdf-rows":
-        # A table in a PDF read from where its words sit. There is no second reading of the
-        # page to compare the items with, and the profile says so rather than claim a check.
-        from manuscript_guard.reporting.rows import VERIFICATION, RowsRecipe, transcribe_rows
+        # A table in a PDF read from where its words sit. Two of its rules have no second
+        # reading of the page to compare the items with, and the profile says so rather than
+        # claim a check; `top-id` has one, claimed only where every item passed it.
+        from manuscript_guard.reporting.rows import (
+            VERIFICATION,
+            RowsRecipe,
+            not_in_second_reading,
+            transcribe_rows,
+        )
 
         rows_recipe = RowsRecipe.from_layout(recipe.document, layout)
         items = transcribe_rows(document, rows_recipe)
-        unverified = []
-        meta = {**meta, "verification": VERIFICATION[rows_recipe.rows]}
+        unverified = not_in_second_reading(document, rows_recipe, items)
+        if not unverified:
+            meta = {**meta, "verification": VERIFICATION[rows_recipe.rows]}
     elif parse_mode == "pdf-paragraphs":
         # Paragraphs of running text, each opening with its label and number. Each item is
         # looked for again in a second reading of the pages; the profile claims that check only

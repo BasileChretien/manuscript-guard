@@ -1,12 +1,14 @@
 """A checklist set as a table in a PDF, read from where each word sits on the page.
 
-Two checklists are published as a PDF of a table whose rows `pdftotext -layout` cannot keep
-apart. The EASE SAGER checklist prints each item's number centred against its text, so the
-number of a two-line item stands on a line of its own between them, and the first line of
-the next item follows the last line of this one with nothing between. The MDAR checklist
-prints no numbers at all: each row is a title, then its text, beside a box for the page it
-is reported on. Both builds of `pdftotext` read here set those lines in different places, and
-Xpdf's sets SAGER's numbers against the wrong items.
+Three checklists are published as a PDF of a table that no other reader can read. The EASE
+SAGER checklist prints each item's number centred against its text, so the number of a
+two-line item stands on a line of its own between them, and the first line of the next item
+follows the last line of this one with nothing between. The MDAR checklist prints no numbers
+at all: each row is a title, then its text, beside a box for the page it is reported on. Both
+builds of `pdftotext` read here set those lines in different places, and Xpdf's sets SAGER's
+numbers against the wrong items. The COREQ checklist prints each number on the first line of
+its row, between a topic and a question either of which may run on longer than the other, and
+its headings in the topics' own column.
 
 So this reader takes each word's position from poppler's `pdftotext -bbox` and reads the
 table from those. What it reads by:
@@ -18,8 +20,8 @@ the crop box, is refused. Reading begins after the first line whose words, joine
 `start_after`, and ends at the first equal to `stop_at`; a line equal to one of `ignore` is
 passed over wherever it is. A word in a column the recipe calls `blank` is refused.
 
-**A heading** is a line with words in the `section` column and nowhere else. A heading that
-shares its line with an item's text or number is refused.
+**A heading**, under the first two rules below, is a line with words in the `section` column
+and nowhere else. A heading that shares its line with an item's text or number is refused.
 
 **`rows: centred-id`** (SAGER). Each number in the `id` column is centred against its own
 text: the run of `text` lines that starts at the first line not yet read, and whose top and
@@ -37,20 +39,36 @@ title is the section's own preamble, and is passed over. Where the recipe names 
 the line opening the box each row prints in its `form` column, every row must hold exactly one
 such line: a title left out of the recipe gives the row above it two, and is refused.
 
+**`rows: top-id`** (COREQ). Each number in the `id` column stands on the first line of its
+row, with words in the `topic` and `text` columns on that line; a number with none on either
+side is refused. The row runs from there to the next number or heading, over a page break
+too, and takes what each line holds in the two columns. A heading stands in the `topic` column
+alone, over one line or several, and so can the end of a topic longer than its text: the
+recipe lists the headings in `sections`, as printed and in order, and a line, or a run of
+lines joined, that equals the next of them is that heading. A heading not found is refused,
+and so are an item before the first, and a line under a heading that no number opens. The
+numbers are whole and run from one, each the one before it and one. A ligature, one character
+for "fi", is read as the letters it draws, in an item and in a heading alike: it is the page's
+font.
+
 The lines of an item are joined with a space, except after a line that ends in a hyphen,
 where they are joined with none: Word sets no hyphen of its own unless asked, so one at the
 end of a line is the text's, and here it is always a compound broken at its hyphen. The count
 the recipe states in `items` is held, and so is each identifier being used once.
 
-**What is checked.** The items are what the words' positions say, and nothing reads them a
-second way: there is no comparison of the text with another extraction. The profile says so.
+**What is checked.** Under the first two rules the items are what the words' positions say, and
+nothing reads them a second way: there is no comparison of the text with another extraction.
+Under `top-id` each item's topic, number and text are looked for, one after the other, in the
+same pages read again in the file's own order (`pdftotext -raw`), in which COREQ's table stands
+row by row: a topic set against another's question is not found there, nor is an item whose
+topic took in a heading the recipe left out. The profile says which check it has.
 """
 
 from __future__ import annotations
 
 import html
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.reporting.transcribe import Item, RecipeError
@@ -65,11 +83,28 @@ CENTRE_TOLERANCE = 1.0
 
 #: The roles a column can play. `form` holds the box a row leaves for the page it is reported
 #: on, read only for the recipe's `marker`.
-ROLES = ("section", "id", "text", "form", "blank")
-ROW_RULES = ("centred-id", "topics")
+ROLES = ("section", "topic", "id", "text", "form", "blank")
+ROW_RULES = ("centred-id", "top-id", "topics")
+
+#: The columns each rule reads.
+NEEDED = {"centred-id": {"text", "id"}, "top-id": {"text", "id", "topic"}, "topics": {"text"}}
 
 #: A SAGER number: "1", "3a", "12b".
 ITEM_ID = re.compile(r"\d{1,3}[a-z]?")
+
+#: A COREQ number: "1", "32".
+WHOLE_ID = re.compile(r"\d{1,3}")
+
+#: What each ligature of a page's font draws.
+LIGATURES = str.maketrans(
+    {
+        "\N{LATIN SMALL LIGATURE FF}": "ff",
+        "\N{LATIN SMALL LIGATURE FI}": "fi",
+        "\N{LATIN SMALL LIGATURE FL}": "fl",
+        "\N{LATIN SMALL LIGATURE FFI}": "ffi",
+        "\N{LATIN SMALL LIGATURE FFL}": "ffl",
+    }
+)
 
 _WORD = re.compile(
     r'<word xMin="(?P<x0>[-\d.]+)" yMin="(?P<y0>[-\d.]+)" xMax="(?P<x1>[-\d.]+)" '
@@ -87,6 +122,12 @@ VERIFICATION = {
         "running from its title, as the recipe names it, to the next; held to the item count "
         "the recipe states and to one form box per item; the text is compared with no other "
         "reading of the page"
+    ),
+    "top-id": (
+        "read from where each word sits on the page (poppler's pdftotext -bbox), each item's "
+        "row from its number to the next number or heading; held to the headings and the item "
+        "count the recipe states; each item's topic, number and text found together in the "
+        "same pages read in the file's own order (pdftotext -raw)"
     ),
 }
 
@@ -135,6 +176,8 @@ class RowsRecipe:
     #: (identifier, title as printed), for `rows: topics`.
     topics: tuple[tuple[str, str], ...] = ()
     marker: str | None = None
+    #: The headings as printed, in order, for `rows: top-id`.
+    sections: tuple[str, ...] = ()
 
     @classmethod
     def from_layout(cls, document: str, layout: dict) -> RowsRecipe:
@@ -149,7 +192,7 @@ class RowsRecipe:
         rows = layout.get("rows")
         if rows not in ROW_RULES:
             raise RecipeError(f"`rows` is one of {', '.join(ROW_RULES)}, not {rows!r}")
-        needed = {"text", "id"} if rows == "centred-id" else {"text"}
+        needed = set(NEEDED[rows])
         if layout.get("marker"):
             needed.add("form")
         missing = needed - set(columns)
@@ -166,6 +209,7 @@ class RowsRecipe:
             raise RecipeError("`topics` goes with `rows: topics`, and only with it")
         if not isinstance(layout.get("items"), int):
             raise RecipeError("a pdf-rows recipe states how many `items` the checklist has")
+        _held_to_top_id(layout, rows, set(columns))
         return cls(
             document=document,
             pages=tuple(layout.get("pages") or (1,)),
@@ -177,7 +221,43 @@ class RowsRecipe:
             ignore=tuple(layout.get("ignore") or ()),
             topics=topics,
             marker=layout.get("marker"),
+            sections=tuple(" ".join(s.split()) for s in layout.get("sections") or ()),
         )
+
+
+def _held_to_top_id(layout: dict, rows: str, columns: set[str]) -> None:
+    """What `rows: top-id` adds to a recipe goes with no other rule, and each key such a recipe
+    holds is of its kind: an `ignore` written as one line would be read letter by letter."""
+    if rows != "top-id":
+        if layout.get("sections") is not None or "topic" in columns:
+            raise RecipeError("`sections` and a `topic` column go with `rows: top-id`")
+        return
+    if "section" in columns:
+        raise RecipeError("a `section` column goes with the other rules, not `rows: top-id`")
+    if layout.get("marker") is not None:
+        raise RecipeError("`marker` goes with `rows: topics`, and only with it")
+    if not layout.get("sections") or not _are_lines(layout["sections"]):
+        raise RecipeError("a `rows: top-id` recipe lists its `sections` as printed, in order")
+    if layout.get("ignore") is not None and not _are_lines(layout["ignore"]):
+        raise RecipeError("`ignore` lists the lines to pass over, each as the page prints it")
+    for key in ("start_after", "stop_at"):
+        if layout.get(key) is not None and not _are_lines([layout[key]]):
+            raise RecipeError(f"`{key}` is a line of text, as the page prints it")
+    pages = [1] if layout.get("pages") is None else layout["pages"]
+    if not isinstance(pages, list) or not pages or not all(map(_is_count, pages)):
+        raise RecipeError("`pages` lists the pages to read, each by its number from 1")
+    if not _is_count(layout["items"]):
+        raise RecipeError("a pdf-rows recipe states how many `items` the checklist has")
+
+
+def _are_lines(value: object) -> bool:
+    """A list of lines of text."""
+    return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
+
+
+def _is_count(value: object) -> bool:
+    """A whole number from 1, and not YAML's `true`, which Python counts as one."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def knows_no_bbox(stderr: str) -> bool:
@@ -366,6 +446,85 @@ def read_centred(lines: list[Line]) -> list[Item]:
     return items
 
 
+def read_top(lines: list[Line], recipe: RowsRecipe) -> list[Item]:
+    """Each row from the line its number stands on to the next number or heading."""
+    headings = list(recipe.sections)
+    section: str | None = None
+    rows: list[_Row] = []
+    current: _Row | None = None
+    at = 0
+    while at < len(lines):
+        taken = _lines_of_heading(lines, at, headings)
+        if taken:
+            section, current = headings.pop(0), None
+            at += taken
+            continue
+        line = lines[at]
+        at += 1
+        topic, text = line.cell("topic"), line.cell("text")
+        if line.cell("id"):
+            current = _Row(_whole_number(line, section), section or "", [], [])
+            rows.append(current)
+        elif current is None and (topic or text):
+            said = f"{topic} {text}".strip()
+            raise RecipeError(f"page {line.page}: {said[:60]!r} stands in no item's row")
+        if current is not None:
+            current.topic.extend([topic] if topic else [])
+            current.text.extend([text] if text else [])
+    if headings:
+        raise RecipeError(f"the heading {headings[0]!r} is not found where the recipe puts it")
+    _numbered_from_one(rows)
+    return [
+        Item(id=row.number, topic=joined(row.topic), text=joined(row.text), section=row.section)
+        for row in rows
+    ]
+
+
+@dataclass(frozen=True)
+class _Row:
+    """One row under `top-id`, with the lines of its topic and of its text."""
+
+    number: str
+    section: str
+    topic: list[str]
+    text: list[str]
+
+
+def _lines_of_heading(lines: list[Line], at: int, headings: list[str]) -> int:
+    """How many lines from `at`, in the topic column alone, make up the next heading, if any."""
+    run: list[str] = []
+    for line in lines[at:] if headings else ():
+        if not line.cell("topic") or line.cell("id") or line.cell("text"):
+            return 0
+        run.append(line.cell("topic"))
+        if joined(run) == headings[0]:
+            return len(run)
+    return 0
+
+
+def _whole_number(line: Line, section: str | None) -> str:
+    """The number that opens a row on this line, with a topic and a text beside it."""
+    number = line.cell("id")
+    if not WHOLE_ID.fullmatch(number):
+        raise RecipeError(f"page {line.page}: {number!r} is not an item's number")
+    if section is None:
+        raise RecipeError(f"page {line.page}: item {number} stands before the first heading")
+    if not line.cell("topic") or not line.cell("text"):
+        raise RecipeError(
+            f"page {line.page}: item {number}'s first line has no topic or no text beside it"
+        )
+    return number
+
+
+def _numbered_from_one(rows: list[_Row]) -> None:
+    for expected, row in enumerate(rows, start=1):
+        if int(row.number) != expected:
+            raise RecipeError(
+                f"item {row.number} is read where item {expected} should be; the numbers run "
+                f"from 1, one after another"
+            )
+
+
 def read_topics(lines: list[Line], recipe: RowsRecipe) -> list[Item]:
     """Each row from its title to the next, and one form box in each."""
     topics = list(recipe.topics)
@@ -429,10 +588,17 @@ def _one_box_each(lines: list[Line], rows: list, marker: str) -> None:
 def transcribe_rows(path: Path, recipe: RowsRecipe) -> list[Item]:
     """Apply a pdf-rows recipe to a PDF."""
     words = [(page, page_words(path, page)) for page in recipe.pages]
+    if recipe.rows == "top-id":
+        words = [(page, [_spelt_out(word) for word in found]) for page, found in words]
     try:
         pages = [lines_of(found, page, recipe.columns) for page, found in words]
         lines = window(pages, recipe)
-        items = read_centred(lines) if recipe.rows == "centred-id" else read_topics(lines, recipe)
+        if recipe.rows == "centred-id":
+            items = read_centred(lines)
+        elif recipe.rows == "top-id":
+            items = read_top(lines, recipe)
+        else:
+            items = read_topics(lines, recipe)
     except RecipeError as refused:
         raise RecipeError(f"{path.name}: {refused}") from refused
     seen: set[str] = set()
@@ -446,3 +612,28 @@ def transcribe_rows(path: Path, recipe: RowsRecipe) -> list[Item]:
             f"{recipe.items}"
         )
     return items
+
+
+def _spelt_out(word: Word) -> Word:
+    """The word with each ligature as the letters it draws."""
+    return replace(word, text=word.text.translate(LIGATURES))
+
+
+def not_in_second_reading(path: Path, recipe: RowsRecipe, items: list[Item]) -> list[str]:
+    """The numbers of the items whose topic, number and text do not follow each other in the
+    pages read in the file's own order, the `ignore` lines taken out; none for the rules that
+    have no second reading."""
+    from manuscript_guard.literature.sources import contains
+    from manuscript_guard.reporting.columns import run_pdftotext
+
+    if recipe.rows != "top-id":
+        return []
+    read = [
+        " ".join(line.translate(LIGATURES).split())
+        for page in recipe.pages
+        for line in run_pdftotext(path, page, "-raw").splitlines()
+    ]
+    haystack = joined([line for line in read if line and line not in recipe.ignore])
+    return [
+        item.id for item in items if not contains(haystack, f"{item.topic} {item.id} {item.text}")
+    ]

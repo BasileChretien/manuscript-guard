@@ -237,17 +237,17 @@ def test_a_recipe_is_offered_by_the_name_its_profile_is_written_under(tmp_path: 
     assert [o.value for o in question.options] == ["CARE-2013"]
 
 
-def test_srqr_is_offered_by_its_recipe_s_name_and_coreq_by_its_own(tmp_path: Path) -> None:
-    """A qualitative study's design names SRQR and COREQ. SRQR's recipe is SRQR-2014, so it is
-    offered by that name, with what its recipe says it covers, and COREQ, which has no
-    recipe, by its own, said to have none."""
+def test_srqr_and_coreq_are_each_offered_by_their_recipe_s_name(tmp_path: Path) -> None:
+    """A qualitative study's design names SRQR and COREQ. SRQR's recipe is SRQR-2014 and
+    COREQ's is COREQ, so each is offered by that name, with what its recipe says it
+    covers."""
     root = no_git(tmp_path / "paper")
     answered(root, {"schema": "manuscript-guard/setup/1", "study_type": "qualitative"})
     question = next(q for q in asked(root).questions if q.id == "reporting_guideline")
     srqr, coreq = question.options
     assert (srqr.value, coreq.value) == ("SRQR-2014", "COREQ")
     assert 'for "Qualitative research"' in srqr.effect, srqr
-    assert "no recipe yet" in coreq.effect, coreq
+    assert 'for "Qualitative research by interviews and focus groups"' in coreq.effect, coreq
 
 
 def test_the_study_design_is_offered_whole_for_a_shortlist_of_three(tmp_path: Path) -> None:

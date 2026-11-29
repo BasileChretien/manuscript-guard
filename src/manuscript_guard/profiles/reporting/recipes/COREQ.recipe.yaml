@@ -1,0 +1,73 @@
+schema: manuscript-guard/recipe/1
+
+# COREQ, the consolidated criteria for reporting qualitative research, for interviews and focus
+# groups, read from the checklist PDF EQUATOR links to, on Wiley's site. It is Wiley's form of
+# the checklist, for its journals' authors, and says it was developed from the statement paper;
+# it is not the authors' own file. The paper is at Oxford University Press, not open, and its
+# page stood behind a bot check on 2026-11-28 and 2026-11-29, so its own table was not read.
+# Taylor & Francis offers another form, whose questions stand beside the wrong items (that of
+# item 12 beside item 13, and on to 16), and Europe PMC holds papers' copies, filled in and some
+# of them altered.
+#
+# The form is a table of four columns: a topic, its number, a guide question, and a box for the
+# page it is reported on, which the rows reader's `top-id` rule (`reporting/rows.py`) reads from
+# where each word sits. Its headings, the three domains and the eight groups under them, stand
+# in the topics' column, so this recipe lists them; an item's section is the group it is in.
+# The words are the form's: it prints "inter viewer" and "inter views", broken by a space, in
+# items 8, 18, 20 and 21.
+#
+# The form states no licence and no copyright, EQUATOR's page states none for it, and Crossref
+# records none for the paper. Download it and use it, and do not share the profile made from it.
+#
+# The reader takes each word's place from poppler's `pdftotext -bbox`; Xpdf's has no -bbox,
+# and is refused. Read with poppler 24.04.
+
+meta:
+  name: COREQ
+  long_name: "Consolidated criteria for reporting qualitative research"
+  version: "2007"
+  applies_to: "Qualitative research by interviews and focus groups"
+  source_url: "https://doi.org/10.1093/intqhc/mzm042"
+  read_from: "the checklist PDF EQUATOR's page for COREQ links to, on Wiley's site, developed from the statement paper (Tong A, Sainsbury P, Craig J. Int J Qual Health Care 2007;19(6):349-357, doi:10.1093/intqhc/mzm042)"
+  retrieved_on: 2026-11-29
+  retrieved_by: "manuscript-guard fetch, run by the recipe's author"
+  licence: >-
+    NOT STATED: neither the checklist PDF nor EQUATOR's page for COREQ, which links to it, states a licence, and Crossref records none for the statement paper, which is not open. Download it and use it; do not share the profile made from it. Cannot be redistributed from an MIT repository.
+  # The page that links to the checklist; no page of licence terms is named.
+  licence_url: https://www.equator-network.org/reporting-guidelines/coreq/
+  download_url: https://onlinelibrary.wiley.com/pb-assets/assets/17416612/COREQ_Checklist-1556513515737.pdf
+  sha256: 1242e5ac7ce9222a85874440de97c97b99e999dab1989a9f87e70465677c8170
+
+document: COREQ_Checklist.pdf
+format: pdf-rows
+rows: top-id
+pages: [1, 2]
+# Where each column starts, in points from the left edge of the page: the topics and headings
+# at 36, the numbers at 177 to 179, the questions at 212 and the box for the page at 515.
+columns:
+  topic: 0
+  id: 160
+  text: 205
+  blank: 515
+# The table's head, in two lines, is printed again on page 2.
+start_after: "Page No."
+ignore:
+  - "Topic Item No. Guide Questions/Description Reported on"
+  - "Page No."
+stop_at: "Developed from: Tong A, Sainsbury P, Craig J. Consolidated criteria for reporting qualitative research (COREQ): a 32-item checklist"
+sections:
+  - "Domain 1: Research team and reflexivity"
+  - Personal characteristics
+  - Relationship with participants
+  - "Domain 2: Study design"
+  - Theoretical framework
+  - Participant selection
+  - Setting
+  - Data collection
+  - "Domain 3: analysis and findings"
+  - Data analysis
+  - Reporting
+items: 32
+
+# Unused by the rows reader, but the recipe schema expects a text column.
+text_column: 0

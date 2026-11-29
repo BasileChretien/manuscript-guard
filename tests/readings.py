@@ -2715,6 +2715,19 @@ def _abbreviations_of_a_pdf() -> Reading:
     return abbreviations
 
 
+@reading("legend keys")
+def _legend_keys() -> Reading:
+    """G14's findings on the short forms a legend's key defines (`glossary.keys`; Basile,
+    2026-11-29, "Figure-legend keys")."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    def found(text: str) -> dict[str, Any]:
+        return _told(_judge([_file(text)], _Known(frozenset(), frozenset()), Path(".")))
+
+    _file("")
+    return found
+
+
 @reading("abbreviation edits")
 def _abbreviation_edits() -> Reading:
     from manuscript_guard.corrections import corrections

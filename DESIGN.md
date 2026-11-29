@@ -5543,6 +5543,15 @@ the paper, so it inherits the main text's definitions and nothing else. Files ar
 the order the build prints them, and a file that opens without a heading continues the
 section the one before it ended in.
 
+**A legend's key defines for its figure** (the author, 2026-11-29, "Figure-legend keys"). A
+paragraph of three pairs or more, "PHT: plant height, BRN: branch number, SYD: seed yield",
+gives the forms of a figure, and no image is read: a form only such a key defines is not
+unused, and no correction writes it out (`glossary.keys`). Two pairs may be a sentence's, and
+a paragraph that opens as a list of abbreviations does, "Abbreviations: ...", is one, whose
+entries the text is to use: both are read as before, as is a form a sentence defines too. A
+definition in a table's cell or a legend's sentence that nothing uses is a warning still: of
+those judged in the real-paper corpus 15 were a fault and 8 were none.
+
 **What is not a sentence is not read.** Listings, comments, bindings, citation keys and
 link targets go with `mask`, and inline code, equations, image captions, front matter and
 headings go after them: a heading in capitals is not an abbreviation. Nor is one typed as

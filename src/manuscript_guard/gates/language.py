@@ -2292,6 +2292,8 @@ class _File:
     glossaries: tuple[tuple[int, int], ...] = ()
     #: Where the definitions stand that are in a caption or a glossary.
     restating: frozenset[int] = frozenset()
+    #: Where the definitions stand that are in a legend's key (`glossary.keys`).
+    keyed: frozenset[int] = frozenset()
     #: Where the definitions stand that are in a heading, which define only in the main text.
     in_headings: frozenset[int] = frozenset()
     #: Whether the file has a heading; None for a LaTeX file, whose sections G14 reads from
@@ -2660,6 +2662,7 @@ def _assembled(
         regions=regions,
         definitions=definitions,
         restating=restating,
+        keyed=glossary.keys(prose, (at for at, _short, _long in paired)),
         apart=apart,
         prose=prose,
         printed=_hide(hidden, references),
@@ -3605,7 +3608,9 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             "figures are not read here",
                         )
                     )
-            elif not uses and not first.quiet and not _leaned_on(scopes, scope.name, short):
+            # Nor is a form a legend's key alone defines, which the figure uses.
+            elif (not uses and not first.quiet and not _keyed(files, definitions)
+                    and not _leaned_on(scopes, scope.name, short)):  # fmt: skip
                 findings.append(
                     finding(
                         "abbreviation-unused",
@@ -3799,7 +3804,7 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if scope.used.get(short) or definitions[0].quiet:
+            if scope.used.get(short) or definitions[0].quiet or _keyed(files, definitions):
                 continue
             if _leaned_on(scopes, name, short):
                 continue
@@ -3835,6 +3840,11 @@ def _runs_on(text: str, end: int) -> bool:
     round bracket is no link's: "(ROR)[@smith2020]" is a definition and a citation (round 2
     of #645)."""
     return text[end - 1 : end] == "]" and text[end : end + 1] in ("(", "[", "{")
+
+
+def _keyed(files: list[_File], definitions: Iterable[_Definition]) -> bool:
+    """Whether every definition of a form stands in a legend's key (`glossary.keys`)."""
+    return all(mark.offset in files[mark.order].keyed for mark in definitions)
 
 
 def _takes_a_capital(long: str) -> bool:

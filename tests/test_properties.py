@@ -235,7 +235,7 @@ from manuscript_guard.gates import analyses_named as analyses_gate
 from manuscript_guard.gates import bound_comparisons as bound_comparisons_gate
 from manuscript_guard.gates import bound_units as bound_units_gate
 from manuscript_guard.gates import caption_marks as caption_marks_gate
-from manuscript_guard.gates import data_statement
+from manuscript_guard.gates import data_statement, glossary
 from manuscript_guard.gates import interpretation as interpretation_gate
 from manuscript_guard.gates import journal_quotes as journal_quotes_gate
 from manuscript_guard.gates import language as language_gate
@@ -3057,6 +3057,51 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert [f.message for f in report.findings] == [
             "QAB is used once in the abstract as G14 reads it, and not defined there"], text
         assert sections_module.measure(text).abstract_words == words, text
+
+
+from generated import legend_keys  # noqa: E402
+
+
+@holds(40, legend_keys())
+def test_a_form_only_a_legend_s_key_defines_is_not_unused(
+    drawn: tuple[str, list[tuple[str, str]]],
+) -> None:
+    """Basile, 2026-11-29, "Figure-legend keys" (docx-agri-1, pdf-med-C3): the forms of a
+    paragraph of three pairs or more are the figure's, and none is unused; two pairs, a list
+    of abbreviations by its label and definitions in brackets are read as before, and so is a
+    form a sentence defines too."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    read = [_file(0, Path("main.md"), text, [], False)]
+    report = _g14_warned(read, nothing, Path("."))
+    told = sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings)  # fmt: skip
+    assert told == expected, text
+    edits = language_gate.abbreviation_edits(read, nothing)
+    assert len(edits) == 4, (edits, text)
+
+
+def _no_paragraph_is_a_legend_s_key(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(glossary, "keys", lambda prose, offsets: frozenset())
+
+
+def _two_pairs_are_a_key(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(glossary, "_KEYS", 2)
+
+
+def _four_pairs_are_a_key(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(glossary, "_KEYS", 4)
+
+
+def _a_list_of_abbreviations_is_a_key(patch: pytest.MonkeyPatch) -> None:
+    kept = glossary.opens_one
+    patch.setattr(glossary, "opens_one", lambda paragraph: "Glossary" in paragraph
+                  and kept(paragraph))  # fmt: skip
+
+
+def _one_key_s_definition_is_enough(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_keyed", lambda files, definitions: any(
+        mark.offset in files[mark.order].keyed for mark in definitions))  # fmt: skip
 
 
 @holds(10, apa_layouts())
@@ -32255,6 +32300,27 @@ BROKEN = {
     "a shortcut reference is never a link, in the property of edits": (
         _a_shortcut_reference_is_never_a_link,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "Figure-legend keys".
+    "no paragraph is a legend's key": (
+        _no_paragraph_is_a_legend_s_key,
+        test_a_form_only_a_legend_s_key_defines_is_not_unused,
+    ),
+    "two pairs are a legend's key": (
+        _two_pairs_are_a_key,
+        test_a_form_only_a_legend_s_key_defines_is_not_unused,
+    ),
+    "only four pairs are a legend's key": (
+        _four_pairs_are_a_key,
+        test_a_form_only_a_legend_s_key_defines_is_not_unused,
+    ),
+    "a list of abbreviations is a legend's key": (
+        _a_list_of_abbreviations_is_a_key,
+        test_a_form_only_a_legend_s_key_defines_is_not_unused,
+    ),
+    "one definition in a key is enough": (
+        _one_key_s_definition_is_enough,
+        test_a_form_only_a_legend_s_key_defines_is_not_unused,
     ),
     # Basile, 2026-11-28, "Span defines nothing".
     "a span's text defines": (

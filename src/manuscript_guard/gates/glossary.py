@@ -17,6 +17,7 @@ the same offsets) is looked at too.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
@@ -109,6 +110,28 @@ def opens_one(paragraph: str) -> bool:
     """Whether a paragraph opens with the words a glossary with no title opens with
     (`_OPENS`); the title page ends at one (`text/title_page.py`)."""
     return _OPENS.match(paragraph) is not None
+
+
+#: The fewest pairs of one paragraph that are a key, and not one pair of a sentence's.
+_KEYS = 3
+
+
+def keys(prose: str, offsets: Iterable[int]) -> frozenset[int]:
+    """Those of `offsets`, where pairs "X: long form" and "X = long form" define their short
+    forms, that stand in a key: a paragraph of `_KEYS` of them or more, a figure's legend or a
+    table's note, "BB: plant height, DS: branch number, TV: seed yield" (docx-agri-1,
+    pdf-med-C3). Its forms are the figure's, which is not read, so none is unused where
+    nothing in the text uses it (Basile, 2026-11-29, "Figure-legend keys"). Not one that opens
+    as a list of abbreviations does, "Abbreviations: ..." (`opens_one`; pdf-med-C4), whose
+    entries the text is to use."""
+    spans = _paragraph_spans(prose)
+    starts = [start for start, _end in spans]
+    by: dict[int, list[int]] = {}
+    for offset in offsets:
+        by.setdefault(bisect_right(starts, offset) - 1, []).append(offset)
+    return frozenset(
+        offset for at, group in by.items() if len(group) >= _KEYS and at >= 0
+        and not opens_one(prose[slice(*spans[at])]) for offset in group)
 
 
 def is_letters(title: str) -> bool:

@@ -230,6 +230,29 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
                   for f in report.findings) == said  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Figure 1. The yields. PHT: plant height, BRN: branch number, SYD: seed yield.", []),
+        ("The yields. PHT = plant height; BRN = branch number; SYD = seed yield", []),
+        # Two pairs, a list by its label, and brackets: as before.
+        ("The yields. PHT: plant height, BRN: branch number.", ["BRN", "PHT"]),
+        ("Abbreviations: PHT: plant height, BRN: branch number, SYD: seed yield.",
+         ["BRN", "PHT", "SYD"]),
+        ("The plant height (PHT), the branch number (BRN) and the seed yield (SYD) held.",
+         ["BRN", "PHT", "SYD"]),
+        # Defined in a sentence too, it is the text's to use.
+        ("The plant height (PHT) held.\n\nThe yields. PHT: plant height, BRN: branch number, "
+         "SYD: seed yield.", ["PHT"]),
+    ],
+)
+def test_a_legend_s_key_is_not_unused(project: Path, text: str, said: list[str]) -> None:
+    """Basile, 2026-11-29, small fixes, "Figure-legend keys" (docx-agri-1, pdf-med-C3)."""
+    report = written(project, f"# Results\n\n{text}\n")
+    assert [f.code for f in report.findings] == ["abbreviation-unused"] * len(said), found(report)
+    assert sorted(f.message.split()[0] for f in report.findings) == said
+
+
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:
     report = written(
         project,

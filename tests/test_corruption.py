@@ -39645,6 +39645,22 @@ def test_a_definition_pasted_a_second_time_is_caught(project: Path) -> None:
     ]
 
 
+def test_a_definition_beside_a_legend_s_key_is_still_held(project: Path) -> None:
+    """A figure's key defines three forms the text does not use, and none is unused (Basile,
+    2026-11-29); ROR, whose only use is cut, still is, the key giving it again or not."""
+    mended = with_ror_defined(project)
+    key = "The signals. QSA: quiet signal age, QSB: quiet signal base, QSC: quiet signal count.\n\n"
+    keyed = mended.replace("# Data availability", key + "# Data availability")
+    main_md(project).write_text(keyed, encoding="utf-8")
+    assert language_findings(project) == []
+    cut = keyed.replace(ABBREVIATED, SPELT_OUT)
+    main_md(project).write_text(cut, encoding="utf-8")
+    assert language_findings(project) == [("abbreviation-unused", line_of(cut, "(ROR)"))]
+    both = cut.replace("QSA: quiet signal age", "ROR: reporting odds ratio")
+    main_md(project).write_text(both, encoding="utf-8")
+    assert language_findings(project) == [("abbreviation-unused", line_of(both, "(ROR)"))]
+
+
 def test_a_definition_whose_only_use_was_cut_is_caught(project: Path) -> None:
     mended = with_ror_defined(project)
     cut = mended.replace(ABBREVIATED, SPELT_OUT)

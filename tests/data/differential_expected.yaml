@@ -99,6 +99,12 @@ expected:
       before, and the rest of its paragraph. The inputs now hold a piece of each shape
       (tests/generated.py, `LINK_DEFINITIONS`). The entry it replaces, for "Span defines
       nothing", is spent
+  - reading: legend keys
+    why: >-
+      a short form that only a legend's key defines, a paragraph of three pairs "X: long form"
+      or more that opens as no list of abbreviations does, is not unused (Basile, 2026-11-29,
+      "Figure-legend keys"; 7 judged no fault in the real-paper corpus, none a fault): the
+      figure uses it, and no image is read. The base warned of it. The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Hide

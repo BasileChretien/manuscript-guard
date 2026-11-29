@@ -2213,6 +2213,40 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
     return papers
 
 
+#: A legend's keys, each with its forms: three pairs or more, after a colon or an equals sign,
+#: under a legend's number or not; and paragraphs that are none, two pairs, a list of
+#: abbreviations by its label, and definitions in brackets.
+LEGEND_KEYS = (
+    ("Figure 1. The dunes by year. {}: quiet dune height, {}: quiet elm number, {}: quiet fen "
+     "yield.", ("QDH", "QEN", "QFY")),
+    ("The fens by year. {} = quiet fen rate, {} = quiet moss mass, {} = quiet pine span, {} = "
+     "quiet reed load", ("QFR", "QMM", "QPS", "QRL")),
+    ("*Note.* {}: quiet tide value; {}: quiet vale width; {}: quiet wold area.",
+     ("QTV", "QVW", "QWA")),
+)  # fmt: skip
+NO_LEGEND_KEYS = (
+    ("The dunes by year. {}: quiet heath score, {}: quiet isle score.", ("QHS", "QIS")),
+    ("Abbreviations: {}: quiet ash index, {}: quiet bay index, {}: quiet cove index.",
+     ("QAI", "QBI", "QCI")),
+    ("The quiet loch level ({}), the quiet glen level ({}) and the quiet knoll level ({}) held.",
+     ("QLL", "QGL", "QKL")),
+)  # fmt: skip
+
+
+@st.composite
+def legend_keys(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
+    """A Results section with each paragraph of `LEGEND_KEYS` and of `NO_LEGEND_KEYS`, in an
+    order drawn, and G14's findings on it, each by its code and its short form: no form of a
+    key is unused, every other is; and a form a key and a sentence both define and nothing
+    uses, which is."""
+    both = "The quiet sand grade (QSG) was read."
+    paragraphs = [*(text.format(*forms) for text, forms in (*LEGEND_KEYS, *NO_LEGEND_KEYS)), both,
+                  "Key. QSG: quiet sand grade, QSH: quiet sand hue, QSI: quiet sand index."]
+    found = [("unused", form) for _text, forms in NO_LEGEND_KEYS for form in forms]
+    text, _starts = _paragraphs(draw, draw(st.permutations(paragraphs)))
+    return "# Results\n\n" + text, sorted([*found, ("unused", "QSG")])
+
+
 #: An APA manuscript's title, written as its Introduction repeats it in bold with no heading:
 #: in its case or in capitals, with a stop or a colon, in asterisks or underscores (decision
 #: D6, the author, 2026-11-27); and bold paragraphs in the Abstract that are not the title,
@@ -22746,6 +22780,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         undefined_forms().map(lambda drawn: drawn[0][0][1]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
+    "legend keys": legend_keys().map(lambda drawn: drawn[0]),
     "abbreviations of a PDF's text": st.one_of(
         pdf_displays().map(lambda drawn: drawn["text"]),
         line_broken().map(lambda drawn: drawn[0]),

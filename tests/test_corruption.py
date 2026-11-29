@@ -39654,6 +39654,28 @@ def test_a_definition_whose_only_use_was_cut_is_caught(project: Path) -> None:
     assert language_findings(project) == [("abbreviation-unused", line_of(cut, "(ROR)"))]
 
 
+def test_a_short_form_with_a_digit_whose_only_use_was_cut_is_still_found(project: Path) -> None:
+    """A short form with a digit in it, defined and not used again, is a question to the
+    author and no warning (Basile, 2026-11-29, "Report as a question"): the use cut is found
+    still, under the same code and at its definition, and beside it ROR's, whose use was cut
+    too, is the one warning."""
+    from manuscript_guard.gates import check_language
+
+    mended = with_ror_defined(project)
+    paired = mended.replace(ABBREVIATED, "The type 2 ledger score (T2LS) was read. " + ABBREVIATED)
+    used = paired.replace(ABBREVIATED, "T2LS rose. " + ABBREVIATED)
+    main_md(project).write_text(used, encoding="utf-8")
+    assert language_findings(project) == []
+    cut = paired.replace(ABBREVIATED, SPELT_OUT)
+    main_md(project).write_text(cut, encoding="utf-8")
+    report = check_language(load_project(project)[0])
+    assert sorted((f.line, f.code, f.question, f.severity) for f in report.findings) == [
+        (line_of(cut, "(ROR)"), "abbreviation-unused", False, "warn"),
+        (line_of(cut, "(T2LS)"), "abbreviation-unused", True, "info"),
+    ]
+    assert [f.line for f in report.warnings] == [line_of(cut, "(ROR)")]
+
+
 def test_a_definition_whose_brackets_were_deleted_is_caught(project: Path) -> None:
     """A copy-editor's tidy: "a reporting odds ratio (ROR) of" becomes "a reporting odds
     ratio of", and the Methods still say ROR."""

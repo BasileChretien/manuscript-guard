@@ -3607,11 +3607,12 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         first,
                         short,
                         f"{short} is defined and not used again in the {scope.name} as G14 "
-                        "reads it",
+                        "reads it" + (_A_SYMBOL if _holds_a_digit(short) else ""),
                         f"write '{first.long}' out and drop the short form, unless a table "
                         "or a figure uses it: those are not read here"
                         + ("; the title page uses it, and is not read for abbreviations"
                            if short in title_paged.get(scope.name, ()) else ""),
+                        asked=_holds_a_digit(short),
                     )  # fmt: skip
                 )
 
@@ -3655,6 +3656,9 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
     )
 
 
+#: What is asked of a short form with a digit in it, defined and not used again
+#: (`_holds_a_digit`).
+_A_SYMBOL = ". Is it a name given once, as a gene's symbol is, or a short form to drop?"
 #: The code of G14's question on the short forms used and never defined.
 UNDEFINED = "abbreviation-undefined"
 #: What the question says of a form used and not defined in a part read apart from the main
@@ -3787,14 +3791,15 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     with a capital where it opens a sentence (the author, 2026-11-11). Only where the
     bracket holds the one form and nothing more; not an entry of a list of abbreviations,
     which the list is to drop; not a definition among the acknowledgements, where a funder
-    is named in full with its acronym; and not the main text's where the supplementary
-    material uses the form, which the main text's definition serves (round 1 of #645)."""
+    is named in full with its acronym; not the main text's where the supplementary
+    material uses the form, which the main text's definition serves (round 1 of #645); and
+    not a form with a digit in it, which is asked about (`_holds_a_digit`)."""
     edits = []
     scopes = _collect(files, known)
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if scope.used.get(short) or definitions[0].quiet:
+            if scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short):
                 continue
             if _leaned_on(scopes, name, short):
                 continue
@@ -3836,6 +3841,15 @@ def _takes_a_capital(long: str) -> bool:
     """Does the long form take the capital of a sentence it opens: not where its first word
     keeps a case of its own, "mRNA vaccine" (round 2 of #645)."""
     return long.split()[0].islower()
+
+
+def _holds_a_digit(short: str) -> bool:
+    """Whether `short` is one a paper may give once for what it names, the symbol of a gene
+    or a protein beside its name, "cannabinoid receptor 1 (CNR1)", and never use: one with a
+    digit in it, defined and not used again, is asked about and not warned of (Basile,
+    2026-11-29, "Report as a question"; of those judged in the corpus, 15 were no fault and
+    6 were, 2D, HIV-1 and RQ1 among them, and nothing in the form tells them apart)."""
+    return any(character.isdigit() for character in short)
 
 
 def _kept(file: _File, mark: _Definition) -> bool:

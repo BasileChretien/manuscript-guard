@@ -2686,6 +2686,30 @@ def test_what_a_bold_label_cannot_tell_apart(project: Path) -> None:
     assert reported(table.format("**Funding source**")) == []
 
 
+def test_a_short_form_with_a_digit_not_used_again_is_a_question(project: Path) -> None:
+    """Basile, 2026-11-29, "Report as a question": a gene's symbol beside its name, used
+    nowhere else, is asked about, and never warned of; a short form with no digit is warned
+    of; an entry of the list of abbreviations that nothing uses is warned of, its digit or
+    not, as before; and a use ends the question."""
+    text = "# Methods\n\nThe cannabinoid receptor 1 (CNR1) was read in the dune (QDL).\n"
+    (asked,) = [f for f in written(project, text).findings if f.message.startswith("CNR1")]
+    assert (asked.question, asked.severity, asked.code) == (True, "info", "abbreviation-unused")
+    assert asked.message == (
+        "CNR1 is defined and not used again in the main text as G14 reads it. Is it a name "
+        "given once, as a gene's symbol is, or a short form to drop?")  # fmt: skip
+    assert asked.key == "G14|abbreviation-unused|CNR1@main|-"
+    warned = written(project, text.replace("cannabinoid receptor 1 (CNR1)",
+                                           "cannabinoid receptor (CNR)"))  # fmt: skip
+    assert [(f.question, f.severity) for f in warned.findings
+            if f.message.startswith("CNR ")] == [(False, "warn")]  # fmt: skip
+    used = written(project, text + "\nCNR1 rose.\n")
+    assert not [f for f in used.findings if f.message.startswith("CNR1")], found(used)
+    listed = written(project, "# Abbreviations\n\nCNR1: cannabinoid receptor 1\n\n"
+                              "# Methods\n\nThe dune held.\n")  # fmt: skip
+    assert [(f.question, f.severity) for f in listed.findings
+            if f.message.startswith("CNR1 is in the list")] == [(False, "warn")]  # fmt: skip
+
+
 def test_a_funder_named_once_with_its_acronym_is_not_unused(project: Path) -> None:
     report = written(
         project,

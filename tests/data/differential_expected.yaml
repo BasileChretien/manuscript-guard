@@ -86,17 +86,12 @@ expected:
       in the real-paper corpus); the entry it replaces, decision 31's, is spent
   - reading: abbreviations
     why: >-
-      a span defines nothing (Basile, 2026-11-28, "Span defines nothing"; 6 definitions of
-      the real-paper corpus): pandoc prints no brackets round a span's text, so the text of a
-      span after words that hold its letters is no definition, whatever its attributes,
-      `{.mark}`, `{.underline}`, `{.smallcaps}`, `{#id .class key="value"}` or a key alone,
-      nested or not, round a link or inside one, in the text or in a heading, "the quiet pond
-      index [QPI]{.mark}", where the base read QPI as defined, and it is a use; what stands
-      round a span or inside it is read as printed, "the wide shore scan ([WSS]{.mark})" and
-      "[the Grey Heron Survey (GHS)]{.mark}" defining as before, "[the [BRM](https://...)
-      one]{.mark}" finding the link in the span, and "[QRT]{.mark}: quiet river transect"
-      pairing as printed. The inputs now hold a piece of each shape (tests/generated.py,
-      `SPANNED`). The entry it replaces, for "A link defines nothing", is spent
+      a short form with a digit in it, defined and not used again, "a score at 15 minutes
+      (SCE1)", is a question to the author and no warning (Basile, 2026-11-29, "Report as a
+      question"; 15 of those judged in the real-paper corpus were no fault, symbols of genes
+      and proteins beside their names, and 6 were): the base warns of it. Every other
+      finding on it, and on a form without a digit, is as it was. The entry it replaces, for
+      "Span defines nothing", is spent
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Span

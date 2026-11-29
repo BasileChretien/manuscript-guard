@@ -1284,6 +1284,36 @@ def spanned_definitions(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, str]
     return text, sorted(found)
 
 
+#: Definitions of short forms used nowhere else, each with its short form and whether a
+#: digit is in it, at its start, inside, at its end or after a hyphen, in either order and in
+#: square brackets (Basile, 2026-11-29, "Report as a question"), and one in an appositive
+#: whose long form alone holds a digit.
+UNUSED_FORMS = (
+    ("the quiet dune receptor 1 (QDR1) held", "QDR1", True),
+    ("the quiet 3 marsh level (Q3ML) held", "Q3ML", True),
+    ("the 2 quiet fen level (2QFL) held", "2QFL", True),
+    ("the quiet heath 6 level (QH-6) held", "QH-6", True),
+    ("the QBP4 (quiet bay protein 4) held", "QBP4", True),
+    ("the quiet isle protein 7 [QIP7] held", "QIP7", True),
+    ("the quiet loch level (QLL) held", "QLL", False),
+    ("the quiet upland level 5 (QUL) held", "QUL", False),
+    ("the QWL (quiet wold level) held", "QWL", False),
+    ("the quiet pine level [QPL] held", "QPL", False),
+)  # fmt: skip
+
+
+@st.composite
+def unused_forms(draw: st.DrawFn) -> tuple[str, dict[str, bool]]:
+    """A Methods section with every definition of `UNUSED_FORMS` in an order drawn, a short
+    form with a digit that is used again, and for each short form used nowhere else whether a
+    digit is in it."""
+    pieces = [template for template, *_rest in draw(st.permutations(UNUSED_FORMS))]
+    pieces.insert(draw(st.integers(0, len(pieces))),
+                  "the quiet reed receptor 8 (QRR8) held, and QRR8 fell")  # fmt: skip
+    text, _starts = _paragraphs(draw, pieces)
+    return "# Methods\n\n" + text, {short: digit for _t, short, digit in UNUSED_FORMS}
+
+
 #: How a paper's title typed as a heading stands over its opening (round 1 of #698): a
 #: heading of the opening's level before it, the Introduction, the Background or the
 #: Abstract, and one a level above the opening. `{}` is the title.

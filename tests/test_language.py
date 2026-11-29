@@ -2971,7 +2971,9 @@ def test_a_short_form_with_a_digit_not_used_again_is_a_question(project: Path) -
     assert (asked.question, asked.severity, asked.code) == (True, "info", "abbreviation-unused")
     assert asked.message == (
         "CNR1 is defined and not used again in the main text as G14 reads it. Is it a name "
-        "given once, as a gene's symbol is, or a short form to drop?")  # fmt: skip
+        "given once, as a gene's symbol is, to list among the abbreviations your readers know, "
+        "or a short form to drop?")  # fmt: skip
+    assert "known_abbreviations" in asked.hint and "cannabinoid" not in asked.hint
     assert asked.key == "G14|abbreviation-unused|CNR1@main|-"
     warned = written(project, text.replace("cannabinoid receptor 1 (CNR1)",
                                            "cannabinoid receptor (CNR)"))  # fmt: skip

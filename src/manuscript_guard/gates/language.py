@@ -498,6 +498,9 @@ def _shipped() -> tuple[frozenset[str], frozenset[str]]:
 class _Known:
     exact: frozenset[str]
     lowered: frozenset[str]
+    #: What the author lists as known, under `language: known_abbreviations` or in `--known`:
+    #: the answer to G14's question on a short form with a digit (`_holds_a_digit`).
+    own: frozenset[str] = frozenset()
 
     def __contains__(self, form: object) -> bool:
         if not isinstance(form, str):
@@ -526,7 +529,8 @@ def _asked(known: _Known, statistics: bool, named: frozenset[str]) -> _Known:
     be defined (`statistics`), and less those it names: what a journal asks to be defined
     is reported where it is not, whoever exempted it."""
     exact = known.exact if statistics else known.exact | _statistical()
-    return _Known(exact - named, known.lowered - {name.lower() for name in named})
+    return _Known(exact - named, known.lowered - {name.lower() for name in named},
+                  known.own - named)  # fmt: skip
 
 
 def _known(project: Project) -> _Known:
@@ -538,6 +542,7 @@ def _known(project: Project) -> _Known:
         | set(project.known_abbreviations)
         | _listed(project.paper.get("reporting_guideline")),
         lowered | {term.lower() for term in _listed(project.paper.get("terms"))},
+        frozenset(project.known_abbreviations),
     )
     return _asked(listed, *abbreviations_asked(project))
 
@@ -3606,18 +3611,23 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         )
                     )
             elif not uses and not first.quiet and not _leaned_on(scopes, scope.name, short):
+                asked = _holds_a_digit(short)
+                # The author's answer that it is a name, which ends the question (`_A_SYMBOL`).
+                if asked and short in known.own:
+                    continue
                 findings.append(
                     finding(
                         "abbreviation-unused",
                         first,
                         short,
                         f"{short} is defined and not used again in the {scope.name} as G14 "
-                        "reads it" + (_A_SYMBOL if _holds_a_digit(short) else ""),
+                        "reads it" + (_A_SYMBOL if asked else ""),
+                        _A_SYMBOL_ANSWERED if asked else
                         f"write '{first.long}' out and drop the short form, unless a table "
                         "or a figure uses it: those are not read here"
                         + ("; the title page uses it, and is not read for abbreviations"
                            if short in title_paged.get(scope.name, ()) else ""),
-                        asked=_holds_a_digit(short),
+                        asked=asked,
                     )  # fmt: skip
                 )
 
@@ -3663,7 +3673,13 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
 
 #: What is asked of a short form with a digit in it, defined and not used again
 #: (`_holds_a_digit`).
-_A_SYMBOL = ". Is it a name given once, as a gene's symbol is, or a short form to drop?"
+_A_SYMBOL = (". Is it a name given once, as a gene's symbol is, to list among the abbreviations "
+             "your readers know, or a short form to drop?")  # fmt: skip
+#: How it is answered: a list the project keeps, `--known` in an audit, or the text changed.
+_A_SYMBOL_ANSWERED = (
+    "a name stays: list it in quotes under `language: known_abbreviations:` in paper.yaml, or "
+    "give it to an audit's --known, to be asked no more; an abbreviation is written out where "
+    "it is defined and its short form dropped, unless a table or a figure uses it")
 #: The code of G14's question on the short forms used and never defined.
 UNDEFINED = "abbreviation-undefined"
 #: What the question says of a form used and not defined in a part read apart from the main

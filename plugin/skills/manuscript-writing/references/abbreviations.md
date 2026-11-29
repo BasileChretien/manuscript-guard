@@ -23,8 +23,9 @@ not a second definition, and a table's caption or a figure's legend may restate 
 An entry nothing else uses is reported as unused.
 
 A short form with a digit in it, CNR1, defined in the text and not used again, is a question
-(`abbreviation-unused` as a note): keep it where it is a gene's symbol or another name the
-paper gives once, and write the long form alone where it is an abbreviation.
+(`abbreviation-unused` as a note): where it is a gene's symbol or another name the paper gives
+once, keep it and list it under `language: known_abbreviations`; where it is an abbreviation,
+write the long form alone.
 
 A table or a figure stands alone: what its caption, legend or note defines covers that
 display. Spelling a form out there as the text does says nothing; spelling it another way

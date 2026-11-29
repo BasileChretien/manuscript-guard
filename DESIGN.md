@@ -5754,7 +5754,10 @@ defined and not used again, is most often a name a paper gives once, the symbol 
 of a protein beside it, "cannabinoid receptor 1 (CNR1)": of those judged in the real-paper
 corpus, 15 were no fault and 6 were, "2D", "HIV-1" and "RQ1" among them, and nothing in the
 form tells them apart. So it is a question (the author, 2026-11-29, "Report as a question"),
-under the same code and key, and no correction writes it out. A digit anywhere in the form
+under the same code and key, and no correction writes it out; listing it among the paper's
+`known_abbreviations`, or in an audit's `--known`, answers that it is a name. The audit counts
+it with the questions and not with the findings, in its summary, its tiles and `--details`,
+and `--editor` lists it as a kind of its own. A digit anywhere in the form
 counts, and one in the long form alone does not. A form with none is warned of as before, a
 symbol of letters alone among them, "AADAC", and so is an entry of a list of abbreviations
 that nothing uses, its digit or not.

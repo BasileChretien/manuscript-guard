@@ -1797,7 +1797,8 @@ DEFINITION_LINES = [
     ('[QQR]: https://x.example\n> "Quiet Query Index (QQI)"', ["QQI"]),
     # A label holding a `@` is read as text, so a citation's bracket before a colon, which
     # pandoc prints, is never hidden, whatever its words (round 3 of the review); nor is a
-    # line shaped like a definition later in its paragraph, up to the next blank line.
+    # line shaped like a definition later in its paragraph, up to a blank line or, under an
+    # item's line, the next item.
     ("[@qq2020]: The quiet index (QQI) held.", ["QQI"]),
     ("[@qq2020; @rr2021]: The QQI held.", ["QQI"]),
     ("[see @qq2020]: The QQI.", ["QQI"]),
@@ -1818,9 +1819,15 @@ DEFINITION_LINES = [
     ("- [@qq2020]: the quiet words\n[QQR]: https://x.example", ["QQR"]),
     ("> [@qq2020]: the quiet words\n>\n> [QQR]: https://x.example", []),
     ("[@qq2020]: the quiet words\n>\n[QQR]: https://x.example", ["QQR"]),
-    # A quotation's mark in a list item's paragraph, or a paragraph's, is its text (round 5).
+    # A quotation's mark in a list item's paragraph, or a paragraph's, is its text (rounds 5
+    # and 6), and in a quotation's, one of its own depth alone on a line is a blank line.
     ("- One item.\n> - [QQR]: https://x.example", ["QQR"]),
     ("The words.\n>\n[QQR]: https://x.example", ["QQR"]),
+    ("The words.\n> More words.\n>\n> [QQR]: https://x.example", ["QQR"]),
+    ("The words.\n> More words.\n>\n[QQR]: https://x.example", ["QQR"]),
+    ("[@qq2020]: the words\n> more words\n>\n[QQR]: https://x.example", ["QQR"]),
+    ("> The words.\n>>\n> [QQR]: https://x.example", ["QQR"]),
+    ("> > The words.\n> >\n> > [QQR]: https://x.example", []),
     ("> The words.\n>\n> [QQR]: https://x.example", []),
     # A comment in a paragraph, over a blank line or not, opens no block, and one where a
     # block may start leaves it to start (round 4 of the review).

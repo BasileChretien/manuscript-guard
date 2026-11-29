@@ -39813,13 +39813,18 @@ def test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines(
     # An item's line after a citation's is the citation's paragraph, and no definition.
     ("See [Table 2] for 40 sites.\n\n[@smith2020]: the words\n- [Table 2]: #x",
      [("2", ""), ("40", ""), ("2", "")]),
+    # A line under a comment in a paragraph is taken as before, though pandoc prints it: its
+    # mark is taken out, the paragraph with it read otherwise (round 6).
+    ("See [Table 2] for 40 sites.\n\nThe words.\n<!-- a note -->\n[Table 2]: #x",
+     [("2", "IN_LINK"), ("40", ""), ("2", "IN_DEFINITION")]),
 ])  # fmt: skip
 def test_the_annotator_reads_a_link_s_definition_as_pandoc_does(
     text: str, said: list[tuple[str, str]]
 ) -> None:
     """Round 1 of the review: the annotator and the link reader share one reading of a
-    link's definition, pandoc's where its label holds no `@`; each number's mark, or the
-    reason it has none."""
+    link's definition, pandoc's but for a label that holds a `@` and, outside a list item, a
+    line under a comment or another shaped like one; each number's mark, or the reason it has
+    none."""
     import shutil
 
     from manuscript_guard import annotate as module

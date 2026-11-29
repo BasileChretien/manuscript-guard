@@ -12666,11 +12666,10 @@ inside the span, where the link printed as text. So the annotator places each ma
   target follows it; when a second bracket follows, by that one's label, or, the second
   empty or holding a citation or a footnote's marker, by its own text, which pandoc falls
   back to; and alone, by its own text. A label is a link's definition, where pandoc reads
-  one, or a line whose label holds a `@`, at the margin or in a quotation, followed by what
-  a definition's label is followed by, or a heading's title: pandoc reads `[95% CI
-  1.2-3.4][@smith2021]`, `[…][^2]` and `[12][13]` as text, and their numbers are marked (the
-  extra round of #76, and the follow-ups). A number in a link's definition takes no mark, and a binding in a link's
-  text is put in as its value, unmarked.
+  one or, outside a list item, where it may (`text.link_definitions`), or a heading's title:
+  pandoc reads `[95% CI 1.2-3.4][@smith2021]`, `[…][^2]` and `[12][13]` as text, and their
+  numbers are marked (the extra round of #76, and the follow-ups). A number in a link's
+  definition takes no mark, and a binding in a link's text is put in as its value, unmarked.
 - **Inside other markup, the mark goes around the digits.** The mark goes around the one
   run free of markup that holds a digit, inside the subscript or the span, where pandoc
   reads a mark as well as anywhere: around `1c`, inside `HbA~1c~`. When several runs hold
@@ -26401,8 +26400,7 @@ Open, recorded as each change landed:
     makes of it: a citation's bracket before a colon, `[@key]: ...`, is printed, and which
     labels pandoc's inline reader takes for one is not modelled, so an e-mail address,
     `[a@b.example]: https://...`, is read, where pandoc hides it. A definition after
-    such a one and before the next blank line is read with it, in a citation's paragraph
-    because pandoc prints it. And a definition in a later paragraph of a list item, indented
+    such a one in its paragraph is read with it, in a citation's because pandoc prints it. And a definition in a later paragraph of a list item, indented
     under a blank line, is read, where pandoc hides it, as is one straight under a heading, a
     thematic break or a div's line, with no blank line or only a comment between.
     Pinned by `tests/test_language.py::test_g14_reads_a_definition_whose_label_holds_an_at_sign_as_text` and `tests/test_language.py::test_pandoc_prints_nothing_of_the_definitions_g14_reads_as_text`.
@@ -32210,8 +32208,8 @@ Closed since, and why each mattered (an open gap goes above this line):
   and none where pandoc prints the line as text, under a paragraph's line, with words or
   braces that are no attributes after the title, `"T" {1,2}`, or a bracket for the
   target. A footnote's definition is printed, and read as before. The link reader's labels
-  and the marks `annotate` refuses in a definition come from the same reading, and the
-  link reader takes a definition's bracket for no link's text where the reading finds one,
+  and the marks `annotate` refuses in a definition come from the same reader, which for them
+  takes more than pandoc outside a list item, as before (below), and the link reader takes a definition's bracket for no link's text where the reading finds one,
   so a definition on a list item's own line, `- [t]: #x`, which stood under "Some numbers
   are listed in the annotated copy's appendix and not marked in its text" (the fix-only
   round of #76), is found: a paragraph using it keeps its marks, and a number in it is a
@@ -32220,13 +32218,16 @@ Closed since, and why each mattered (an open gap goes above this line):
   a letter or a roman numeral; it found too that a citation's bracket, `[@key]:`, had been
   taken for a label, which hid a definition the text gave after it. A reader of pandoc's
   citations answered it and read new shapes wrong in rounds 2 and 3, so a strict rule
-  took its place: no definition whose label holds a `@` is hidden, nor one after it before
-  the next blank line (`text.inline.hidden_definitions`), while the link labels and
-  annotate take such a line at the margin or in a quotation where a definition's target
-  follows the label. A comment after a title leaves no definition. For G14 a comment alone
-  on its lines opens no block, and no line straight under one that opens after anything else
-  on its line and runs over a blank line is hidden (rounds 4 and 5); to the link labels and
-  annotate it is blank, as it was before. The titles, the addresses in angle brackets and
+  took its place: no definition whose label holds a `@` is hidden, nor one after it in its
+  paragraph, up to a blank line or, under an item's line, the next item
+  (`text.inline.hidden_definitions`), while the link labels and annotate take such a line at
+  the margin or in a quotation where a definition's target follows the label. A comment
+  after a title leaves no definition. For G14 a comment alone on its lines opens no block,
+  no line straight under one that opens after anything else on its line and runs over a
+  blank line is hidden, and a quotation's mark in a paragraph outside a quotation is its
+  text (rounds 4 to 6). The link labels and annotate take a comment for a blank line and a
+  definition under any line shaped like one, as they did before: one they missed was marked,
+  and broken. The titles, the addresses in angle brackets and
   the brackets a target stops at are read once for each paragraph, from its end back, so a
   line of many pieces, `"a "a "a`, is read in linear time.
   Held by `tests/test_corruption.py::test_a_definition_used_only_in_a_link_s_definition_is_caught`, `tests/test_corruption.py::test_a_definition_after_a_citation_s_bracket_and_a_colon_still_defines` and `tests/test_robustness.py::test_a_link_s_definition_is_read_in_linear_time_whatever_it_opens`.

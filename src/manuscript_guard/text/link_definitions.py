@@ -6,12 +6,12 @@ item, a line of another item; at the margin, in a quotation, or after a list ite
 A label is taken as it is typed, but for one that holds a `@`: a citation's bracket before
 a colon, `[@key]:`, is printed, and which labels pandoc's inline reader takes for one is not
 modelled. Such a line is found at the margin or in a quotation, and alone, as it was before
-(round 4 of the review), and `inline.hidden_definitions` hides none, nor any before the next
-blank line. A definition's target
-is an address in angle brackets or pieces up to a title, on its line or the next; its title
-is in quotation marks or round brackets, on the target's line or the next, and may run over
-line breaks; attributes may follow, and then nothing but the line's end. Where anything else
-follows, a comment too, pandoc prints the whole as a paragraph's text.
+(round 4 of the review), and `inline.hidden_definitions` hides none, nor any after it in its
+paragraph. A definition's target is an address in angle brackets or pieces up to a title, on
+its line or the next; its title is in quotation marks or round brackets, on the target's
+line or the next, and may run over line breaks; attributes may follow, and then nothing but
+the line's end. Where anything else follows, a comment too, pandoc prints the whole as a
+paragraph's text.
 
 The titles, the addresses in angle brackets and the brackets a target stops at are read
 once for each paragraph, from its end back (`_Paragraph`), so that a line of many pieces
@@ -314,11 +314,12 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
     end of its last line, its label, and where its label's bracket opens.
 
     `printing` is G14's reading, which leaves out what pandoc may print: one is found only
-    where a block surely starts (`starts`), and none after a line whose label holds a `@`
-    before the next blank line, since pandoc prints a citation's paragraph whole. The link
-    labels and annotate take one outside a list item wherever they did before (`loose`),
-    after a comment and after any line shaped like one: a definition they missed was marked,
-    and broken (round 5 of the review)."""
+    where a block surely starts (`starts`), and none after a line whose label holds a `@` in
+    the same paragraph, up to a blank line or, under an item's line, the next item, since
+    pandoc prints a citation's paragraph whole. The link labels and annotate take one outside
+    a list item wherever they did before (`loose`), after a comment and after any line shaped
+    like one, where pandoc may print it: a definition they missed was marked, and broken
+    (round 5 of the review)."""
     from manuscript_guard.text.masking import html_comments
     from manuscript_guard.text.sections import scannable
 
@@ -334,16 +335,16 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
     readers: dict[bool, _Reader] = {}
     found: list[tuple[int, int, str, int]] = []
     # Whether a block starts on this line, surely and as the labels take it; how many
-    # quotation marks deep the list is whose item's line this follows, or None; and whether
-    # the line above is a quotation's.
+    # quotation marks deep the list is whose item's line this follows, or None; and how many
+    # deep the quotation is that the line above stands in.
     starts, loose = True, True
     listed: int | None = None
-    quoted = False
+    quoted = 0
     index = 0
     while index < len(lines):
         line = lines[index]
         if index in under_torn:
-            starts, listed = False, None
+            starts, listed, quoted = False, None, 0
         opened, marks, item = _opener_end(line)
         defined = _DEFINED.match(line, opened)
         mailed = defined is not None and "@" in defined[1]
@@ -363,18 +364,22 @@ def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, 
                 last -= 1
             end = min(end, offsets[last] + len(lines[last]))
             found.append((offsets[index], end, defined[1], offsets[index] + defined.start(1) - 1))
-            starts, loose, quoted = opens and not mailed, True, marks > 0
+            quoted = marks if starts else min(quoted, marks)
+            starts, loose = opens and not mailed, True
             listed = None if mailed else marks if item else listed
             index = last + 1
             continue
-        # In a paragraph outside a quotation, a line of quotation marks alone is its text.
-        blank = not line[opened:].strip() and (not marks or quoted or starts)
-        loose = not line[opened:].strip() or (defined is not None and not item)
+        # A quotation mark in a paragraph that stands in no quotation of its depth is the
+        # paragraph's text, alone on its line or not (`blank_before_blockquote`).
+        empty = not line[opened:].strip()
+        blank = empty and (starts or marks <= quoted)
+        loose = empty or (defined is not None and not item)
         index += 1
         if blank and index - 1 in commented:
             continue
-        listed = marks if item and opens else None if blank else listed
-        starts, quoted = blank, marks > 0
+        listed = marks if item and opens else None if empty else listed
+        quoted = marks if starts else min(quoted, marks)
+        starts = blank
     return found
 
 

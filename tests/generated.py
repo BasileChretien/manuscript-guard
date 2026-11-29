@@ -1339,6 +1339,8 @@ LINK_DEFINITIONS = (
     ('[ZRF]: {t} "The quiet words" <!-- a note -->', (("[ZRF", "ZRF", True),)),
     # A quotation's mark in a list item's paragraph is its text (round 5).
     ("- the quiet item\n> - [ZRG]: {t}", (("[ZRG", "ZRG", True),)),
+    # A quotation typed straight under its lead-in is the paragraph's text (round 6).
+    ("The quiet words.\n> the quiet quotation\n>\n> [ZRH]: {t}", (("[ZRH", "ZRH", True),)),
     ('[ZQN]: {t} "The "best" level (ZQO)"', (("[ZQN", "ZQN", False), ("(ZQO", "ZQO", False))),
     ("[ZQD]: {t} (a (b (c (ZQB))))", (("[ZQD", "ZQD", False), ("(ZQB", "ZQB", False))),
     ('[ZQI]: {t} "T" {1,2}', (("[ZQI", "ZQI", True),)),

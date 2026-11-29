@@ -2575,7 +2575,6 @@ def _any_braces_make_a_span(patch: pytest.MonkeyPatch) -> None:
 
 from generated import link_definitions  # noqa: E402
 
-from manuscript_guard.text import inline as inline_module  # noqa: E402
 from manuscript_guard.text import link_definitions as definitions_module  # noqa: E402
 
 
@@ -2591,7 +2590,8 @@ def test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints(
     definition that is a paragraph's, a citation's bracket before a colon, as every label
     that holds a `@` (round 3), and the rest of its paragraph, a line under a comment in a
     paragraph and one with a comment after its title (round 4), a quotation's item in a list
-    item's paragraph (round 5), and a definition pandoc refuses for the words or the braces
+    item's paragraph (round 5), one in a quotation that opens in a paragraph (round 6), and
+    a definition pandoc refuses for the words or the braces
     after its title or a bracket for its target (round 1)."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
@@ -2677,24 +2677,60 @@ def _a_definition_pandoc_prints_as_text_is_hidden(patch: pytest.MonkeyPatch) -> 
 # Round 1 of the review.
 def _a_label_holding_an_at_sign_is_hidden(patch: pytest.MonkeyPatch) -> None:
     """Every definition hidden, whatever its label, and a citation's line with them."""
-    patch.setattr(language_gate, "hidden_definitions", inline_module.definition_spans)
-
-
-def _a_definition_straight_under_a_citation_s_line_is_hidden(
-    patch: pytest.MonkeyPatch,
-) -> None:
-    """A line whose label holds a `@` read as the link labels read it, and hidden no more."""
     patch.setattr(language_gate, "hidden_definitions", lambda text: [
-        (start, end) for start, end, label, _bracket in definitions_module.definitions(text)
-        if "@" not in label])  # fmt: skip
+        (start, end) for start, end, _label, _bracket
+        in definitions_module.definitions(text, printing=True)])  # fmt: skip
 
 
-_a_definition_further_down_a_citation_s_paragraph_is_hidden = _with_lines(
-    lambda line: re.match(r"\d+\. \[ZR", line) is not None)  # fmt: skip
+def _under_a_citation_s_line(kept: Callable[[bool], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    """A stand-in under which a citation's line is a definition's, and hidden no more, so
+    that a definition in its paragraph opens a block: straight under it or further down, the
+    ones `kept`."""
+
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        def spans(text: str) -> list[tuple[int, int]]:
+            hidden = [(start, end) for start, end, label, _bracket
+                      in definitions_module.definitions(text, printing=True)
+                      if "@" not in label]  # fmt: skip
+            below = {end + 1 for _start, end, label, _bracket
+                     in definitions_module.definitions(text, printing=True)
+                     if "@" in label}  # fmt: skip
+            read = definitions_module.definitions(text.replace("[@", "[x"), printing=True)
+            more = [(start, end) for start, end, _label, bracket in read
+                    if text[bracket + 1] != "@" and kept(start in below)]  # fmt: skip
+            return sorted({*hidden, *more})
+
+        patch.setattr(language_gate, "hidden_definitions", spans)
+
+    return broken
 
 
-_a_quotation_s_item_in_a_list_item_is_hidden = _with_lines(
-    lambda line: line.startswith("> - [ZRG"))  # fmt: skip
+_a_definition_straight_under_a_citation_s_line_is_hidden = _under_a_citation_s_line(
+    lambda straight: straight)
+_a_definition_further_down_a_citation_s_paragraph_is_hidden = _under_a_citation_s_line(
+    lambda straight: not straight)
+
+
+def _a_quotation_s_item_in_a_list_item_is_hidden(patch: pytest.MonkeyPatch) -> None:
+    """An item's marker stands in the list above it, however deep in a quotation."""
+    real = definitions_module._opener_end
+
+    def opener_end(line: str) -> tuple[int, int, bool]:
+        end, marks, item = real(line)
+        return end, 0 if item else marks, item
+
+    patch.setattr(definitions_module, "_opener_end", opener_end)
+
+
+def _a_quotation_opens_in_a_paragraph(patch: pytest.MonkeyPatch) -> None:
+    """A quotation's mark alone on its line is a blank line, in a paragraph too."""
+    real = definitions_module._opener_end
+
+    def opener_end(line: str) -> tuple[int, int, bool]:
+        end, marks, item = real(line)
+        return end, marks if line[end:].strip() else 0, item
+
+    patch.setattr(definitions_module, "_opener_end", opener_end)
 
 
 def _a_comment_opens_a_block(patch: pytest.MonkeyPatch) -> None:
@@ -32240,6 +32276,10 @@ BROKEN = {
     ),
     "a definition further down a citation's paragraph is hidden": (
         _a_definition_further_down_a_citation_s_paragraph_is_hidden,
+        test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
+    ),
+    "a quotation opens in a paragraph": (
+        _a_quotation_opens_in_a_paragraph,
         test_g14_reads_nothing_of_a_link_s_definition_and_all_that_pandoc_prints,
     ),
     "a quotation's item in a list item's paragraph is hidden": (

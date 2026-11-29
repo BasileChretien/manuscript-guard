@@ -211,8 +211,8 @@ def definition_spans(text: str) -> list[tuple[int, int]]:
 def hidden_definitions(text: str) -> list[tuple[int, int]]:
     """The definitions of `text` that print nothing, as G14 reads them: none whose label
     holds a `@`, which may be a citation's bracket before a colon, `[@key]: ...`, nor any
-    after it before the next blank line, where pandoc prints a citation's paragraph whole
-    (round 3 of the review)."""
+    after it in its paragraph, since pandoc prints a citation's paragraph whole (round 3 of
+    the review)."""
     return [(start, end) for start, end, label, _bracket in definitions(text, printing=True)
             if "@" not in label]  # fmt: skip
 

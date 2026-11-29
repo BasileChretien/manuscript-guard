@@ -4957,6 +4957,22 @@ to a row. Nothing compares the text with another reading of the page, and the pr
 that. When the recipes were written, each item of the three profiles was found, in order, in
 poppler's `-layout` text of the same pages, cut to the text column.
 
+COREQ's checklist is a third such table, in the PDF EQUATOR links to on Wiley's site: a topic,
+its number, a guide question and a box for the page. Each number stands on the first line of
+its row, so it is centred on nothing, and the headings stand in the topics' own column, where
+a topic longer than its question also ends, so a line of that column alone can be either. The
+rows reader's `top-id` rule (Basile, 2026-11-29, "New row rule in pdf-rows") runs a row from
+its number to the next number or heading, over the page break COREQ's item 23 crosses, and
+tells a heading from the end of a topic by the recipe's `sections`, found in order. Its check
+is stronger than its neighbours': each item's topic, number and text must follow one another
+in the same pages read in the file's own order (`pdftotext -raw`), in which COREQ's table
+stands row by row. That order owes nothing to where the words sit, so a question set against
+another's topic is not found in it, nor is a heading the recipe left out, which the reader
+takes for the end of a topic and which the file sets after the row and not before its number.
+The profile claims the check only where every item passed it. The recipe is named `COREQ`, as
+the design names it, so that a project that declared COREQ before it had a recipe finds its
+checklist (Basile, 2026-11-29).
+
 SRQR 2014's items are not a table. The paper's own list of them is in the article, which is
 not open; its supplement, at the publisher's link the article prints, sets out the twenty-one
 items again in Appendix 2 as paragraphs of running text, each opening "Item" and its number,
@@ -17907,7 +17923,7 @@ Cross-sectional studies (STROBE), case reports (CARE), case series, diagnostic a
 (STARD 2015) and qualitative studies (SRQR, COREQ). Each section of each is read from its
 guideline's own page on the day of its pull request, as the file requires, and
 `choose-study-type` offers the design. STROBE, STARD 2015, CARE 2013 (since 2026-11-27),
-PROCESS 2023 and SRQR 2014 (both since 2026-11-28) have recipes; COREQ has none yet (below).
+PROCESS 2023 and SRQR 2014 (both since 2026-11-28) and COREQ (since 2026-11-29) have recipes.
 A case series here is a descriptive series
 of patients, not the self-controlled case series, which `self-controlled` already covers
 (labelled "self-controlled design (case series or case-crossover)"); its label,
@@ -17922,8 +17938,9 @@ written for qualitative research of any kind, or COREQ (Tong et al., Int J Qual 
 beside them (Basile, 2026-11-28). Neither paper states a licence, so both are cited by
 item: SRQR's items were read in its supplement, whose every page says the Association of
 American Medical Colleges holds its copyright, and COREQ's in the checklist EQUATOR links
-to. Their recipes follow, each in a pull request of its own, SRQR's first (Basile,
-2026-11-28); `SRQR-2014` reads SRQR's items from that supplement. The sections' heading words were taken from the Methods headings of 171
+to. Each has its recipe, in a pull request of its own (Basile, 2026-11-28): `SRQR-2014` reads
+SRQR's items from that supplement, and `COREQ` COREQ's from that checklist. The sections'
+heading words were taken from the Methods headings of 171
 open-access qualitative protocols and studies at Europe PMC, gathered before the patterns
 were written, and kept narrow, as #853's three rounds on the case series' comparison
 taught: a heading they miss names its section exactly.
@@ -17974,8 +17991,10 @@ the study (answer 5).
 
 ### Not verified
 
-- Whether COREQ's paper states a licence: on 2026-11-28 it stood at OUP behind a bot
-  check, and Crossref and Europe PMC record none; its items were read (above). SRQR's
+- Whether COREQ's paper states a licence: on 2026-11-28 and 2026-11-29 it stood at OUP behind
+  a bot check, and Crossref and Europe PMC record none. Its items were read in the checklist
+  EQUATOR links to (above), from which `COREQ` reads them, and which states no licence: they
+  were not compared with the paper's own table. SRQR's
   supplement, from which `SRQR-2014` reads its items, says on every page that the Association
   of American Medical Colleges holds its copyright and prohibits its reproduction, and neither
   it nor the article states a licence; Crossref records none. A descriptive case series answers to
@@ -24348,17 +24367,17 @@ Open, recorded as each change landed:
   The design's four sections cite PROCESS 2023, whose items on preparing the patient for
   the intervention (6g), the operator (6j) and the variation between operators (6k) a
   series outside surgery answers as not applying. Accepted.
-- **A qualitative study that follows COREQ is held to a guideline with no recipe.** G5
+- **A qualitative study's checklists are to download and use, not to share.** G5
   accepts SRQR or COREQ for the design. `SRQR-2014` reads SRQR's items from its paper's
   supplement, whose pages reserve the copyright to the Association of American Medical
   Colleges: a recipe to download and use, not to share. A paper must declare it by that
   name, as the setup question offers it: one that declares `SRQR` finds no profile of that
   name and is told its checklist is not retrieved, the hint listing `SRQR-2014` among the
-  recipes, as for `PROCESS`. COREQ has no recipe, so a paper that declares it is told its
-  checklist is not retrieved. Its checklist, the PDF EQUATOR links to, states no licence
-  and sets its items in two columns that pdftotext reads out of line, and its paper's own
-  table stood at OUP behind a bot check on 2026-11-28. Its recipe follows in a pull request
-  of its own (Basile, 2026-11-28). Accepted.
+  recipes, as for `PROCESS`. `COREQ` reads the checklist PDF EQUATOR links to, which states
+  no licence and is Wiley's form of the checklist, not the authors' own file. Its words are
+  the form's, "inter viewer" and "inter views" in items 8, 18, 20 and 21 among them: the
+  paper's own table stood at OUP behind a bot check on 2026-11-28 and 2026-11-29, and the two
+  were not compared. Accepted.
 - **A qualitative study's design round is sent the Statistician's starter remit.** With no
   panel of the author's, the design round's two starter remits are sent to every design,
   and the Statistician's asks whether the models fit the feasibility results, beside the
@@ -24479,16 +24498,18 @@ Open, recorded as each change landed:
 
   [scale-219]: https://github.com/BasileChretien/manuscript-guard/pull/219
 - **A table read from where its words sit needs poppler.** `pdf-rows` (`reporting/rows.py`),
-  which reads MDAR and SAGER 2022, asks `pdftotext -bbox` for each word's place. Xpdf's
+  which reads MDAR, SAGER 2022 and COREQ, asks `pdftotext -bbox` for each word's place. Xpdf's
   `pdftotext`, which Git for Windows puts on PATH, has no `-bbox` and answers with its usage,
   so the transcription stops with a sentence that names poppler. Xpdf's `-layout` would not
   serve either: on SAGER's page 4 it sets item 4c's number against 4b's last line and 5a's
   against 4c's. Measured with Xpdf 4.00 and poppler 24.04 on 2026-11-12. Pinned by
   `tests/test_rows.py::test_a_pdftotext_without_bbox_is_refused_in_a_sentence`.
-- **A table read from where its words sit is checked against nothing else.** The items are
+- **A table read from where its words sit is checked against nothing else.** Under
+  `rows: centred-id` and `rows: topics` the items are
   what the words' places say, held to the item count the recipe states, to each identifier
   being read once and, for MDAR, to one form box to a row; the profile's `verification` says
-  that no other reading of the page is compared. When the three recipes were written, each of
+  that no other reading of the page is compared. `rows: top-id` has a second reading (the
+  next entry). When the three recipes of the first two rules were written, each of
   their 49 items was found, in order, in poppler's `-layout` text of the same pages cut to the
   text column, which is a check made once by hand and not by the reader. What the rules leave
   through: Accepted.
@@ -24519,7 +24540,8 @@ Open, recorded as each change landed:
     ordered by their middles, not left to right, so its words may be read in another order.
     On the pages the three recipes read, the middles of one line's words spread by 1.44 points
     at most (MDAR's page 3, a title and the box beside it), and two lines' middles stand 5.28
-    points apart at least. Accepted.
+    points apart at least; on COREQ's, one line's words have one middle and two lines' stand
+    14.04 points apart at least. Accepted.
   - In `rows: topics`, a line of a row's text that equals the next title in the recipe is
     taken as that title, and the row ends there. None of MDAR's text lines equals a title.
     Accepted.
@@ -24528,16 +24550,55 @@ Open, recorded as each change landed:
     in the text column. On a revised document a footnote under R1, or a running line in the
     text column, would join the open row. That the shipped document has none was checked by
     hand against its pages, and the checksum stops a revised one. Accepted.
-  - A heading is one line. A heading set on two lines would be two headings, and the section
-    of the items under it would be its last line ("abstract" for "Title and" / "abstract").
-    Every section of the three shipped profiles was checked against the pages and is printed
-    on one line: MDAR's Materials, Design, Analysis and Reporting, and SAGER's General, Title,
+  - Under those two rules a heading is one line. A heading set on two lines would be two
+    headings, and the section of the items under it would be its last line ("abstract" for
+    "Title and" / "abstract"). Every section of the three profiles was checked against the
+    pages and is printed on one line: MDAR's Materials, Design, Analysis and Reporting, and SAGER's General, Title,
     Abstract, Introduction, Methods, Results and Discussion in both tables. Accepted.
   - SAGER marks with an asterisk the items its footnote says "extend beyond the original SAGER
     table". The asterisk stays in the item's text and the footnote, below `stop_at`, is not
     read, so the profile does not say what the asterisk means. Accepted.
   - MDAR prints no item numbers, so M1 to R1 are the recipe's, by section and place; a reviewer
     who cites MDAR by title finds the title in the profile's `topic`. Accepted.
+- **A table whose numbers stand on their rows' first lines is checked against a second reading
+  by the same program.** `rows: top-id`, which reads COREQ, takes each item from where its
+  words sit and looks for its topic, number and text, one after the other, in the same pages
+  read in the file's own order (`pdftotext -raw`). That finds a row made of two rows' words,
+  but a word `pdftotext` misreads in both readings is found again. When the recipe was
+  written, each of COREQ's thirty-two items was also found whole and in order in pypdf's text
+  of the same pages; that check was made once by hand, not by the reader. What the rule leaves
+  through: Accepted.
+
+  - A heading the recipe leaves out, after an item, is read as more of that item's topic; the
+    item is named as not found in the second reading, and the profile does not claim the
+    check. Pinned by
+    `tests/test_rows.py::test_a_heading_the_recipe_leaves_out_is_named_by_the_second_reading`.
+  - A row whose number is lost is read on into the row above it; the next number, or the item
+    count for the last row, is what refuses the reading. Pinned by
+    `tests/test_rows.py::test_a_number_lost_from_a_later_row_is_refused_by_the_numbering`.
+  - A line that ends in a hyphen joins the next with no space in both readings, so a suspended
+    hyphen broken after it loses its space and the item is found all the same. The one line of
+    COREQ's items that ends in a hyphen breaks a compound ("non-" and "participants").
+    Pinned by
+    `tests/test_rows.py::test_a_suspended_hyphen_loses_its_space_in_both_readings`.
+  - The second reading looks for an item from its topic on and does not ask what follows it.
+    An item that lost its end to a line of its own that `ignore` holds, taken out of both
+    readings, or to a page the recipe's `pages` leaves out, is found all the same. COREQ's
+    two pages are both read, and no line of its items equals one its recipe ignores. Pinned by
+    `tests/test_rows.py::test_an_item_whose_end_the_recipe_leaves_out_is_found_all_the_same`.
+  - A topic broken over a page is read right and named as not found, since the file sets the
+    rest of it after the first part of the text. COREQ breaks one row over its page, in the
+    question. Pinned by
+    `tests/test_rows.py::test_a_topic_broken_over_a_page_is_read_and_named_as_not_found`.
+  - A running foot or head in the questions' column, left out of `ignore`, is read into the item
+    at the end of its page, where the file sets it too, so the second reading holds it. COREQ's
+    pages have none but the table's head, which the recipe ignores. Pinned by
+    `tests/test_rows.py::test_a_foot_in_the_questions_column_is_read_into_the_item_unless_it_is_ignored`.
+  - An item's `section` is the last heading above it, so COREQ's is the group ("Setting") and
+    the domain it stands in is in no item. Pinned by
+    `tests/test_rows.py::test_each_row_runs_from_its_number_to_the_next`.
+  - The order of a file that Word did not write, or wrote otherwise, need not be row by row;
+    its items would be named as not found. Accepted.
 - **A checklist read from paragraphs is checked against a second reading by the same
   program.** `pdf-paragraphs` (`reporting/paragraphs.py`), which reads SRQR 2014, takes each
   item from `pdftotext -layout` and looks for it in the same pages read without `-layout`.

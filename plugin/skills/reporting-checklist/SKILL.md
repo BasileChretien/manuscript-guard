@@ -21,8 +21,8 @@ quote can be checked against its source.
 Recipes ship for STROBE, RECORD, RECORD-PE, CONSORT, SPIRIT-2025, PRISMA-2020,
 PRISMA-2020-abstracts, READUS-PV, READUS-PV-abstracts, TRIPOD-development,
 TRIPOD-validation, TRIPOD-development-validation, TRIPOD+AI, TRIPOD+AI-abstracts, STARD-2015,
-CARE-2013, PROCESS-2023, SRQR-2014, CHEERS-2022, ARRIVE-2.0, MDAR, SAGER-2022-human,
-SAGER-2022-other and SANRA. Name the guideline in
+CARE-2013, PROCESS-2023, SRQR-2014, COREQ, CHEERS-2022, ARRIVE-2.0, MDAR,
+SAGER-2022-human, SAGER-2022-other and SANRA. Name the guideline in
 `paper.yaml` as the recipe is named (`reporting_guideline: [STROBE]`, a list). Extensions hold
 only their own items. RECORD adds to STROBE, so a study that follows RECORD lists both, and
 RECORD-PE adds to RECORD, so one that follows it lists STROBE, RECORD and RECORD-PE.
@@ -61,7 +61,8 @@ you run it. READUS-PV, CARE 2013 and PROCESS 2023 are licensed for non-commercia
 CARE 2013 and PROCESS 2023 with no derivatives either, and the command says so. SRQR
 2014's items are read from its paper's supplement, whose every page says the Association of
 American Medical Colleges holds its copyright and prohibits its reproduction: the author
-downloads it and uses it, and the profile made from it is never shared.
+downloads it and uses it, and the profile made from it is never shared. Nor is COREQ's: its
+checklist states no licence.
 
 - TRIPOD+AI has no checklist file better than its statement paper, so its recipes read the
   paper's tables from the full text Europe PMC serves, and `fetch` downloads that XML. The
@@ -91,10 +92,11 @@ cannot place — within the limits `scale.py`'s rules set, and not on a line tho
 wrongly. Name the guideline: with no name
 the command tries every recipe. The profile records how thoroughly it was verified, which
 differs. A Word table lets every item's full
-text be checked, and a PDF laid out in columns only each item's opening clause. MDAR's and
-SAGER's tables are read from where each word sits on the page, which needs poppler's
-`pdftotext` (Xpdf's is refused), and their text is checked against nothing else: the profile
-says so, so read a new profile against the published checklist once.
+text be checked, and a PDF laid out in columns only each item's opening clause. MDAR's, SAGER's
+and COREQ's tables are read from where each word sits on the page, which needs poppler's
+`pdftotext` (Xpdf's is refused). COREQ's items are looked for in a second reading; MDAR's and
+SAGER's text is checked against nothing else: the profile says so, so read a new profile
+against the published checklist once.
 
 **Do not write or edit the profile by hand.** It is generated, the write guard refuses edits
 to `profiles/reporting/*.yaml` where the hooks run, and a hand-edited profile is no longer a
@@ -182,7 +184,7 @@ that names none: choose the guideline that fits it with the author.
 | case-report | CARE | |
 | case-series | PROCESS (written for surgery), or Kempen (no recipe yet) | |
 | self-controlled | STROBE, RECORD (no guideline is written for the design) | |
-| qualitative | SRQR, or COREQ for interviews and focus groups (no recipe yet) | |
+| qualitative | SRQR, or COREQ for interviews and focus groups | |
 | disproportionality | READUS-PV | |
 | systematic-review | PRISMA | PRISMA-P |
 | prediction-model | TRIPOD | |

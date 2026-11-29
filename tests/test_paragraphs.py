@@ -374,7 +374,9 @@ def test_a_paragraphs_key_in_another_format_is_still_unknown(key: str, tmp_path:
     from manuscript_guard.reporting.build import load_recipe
 
     name = key.split(":")[0]
-    for format_ in ("", "format: pdf-columns\n", "format: pdf-rows\n"):
+    # `sections` is a key of the rows reader too, under its `top-id` rule.
+    rows = () if name == "sections" else ("format: pdf-rows\n",)
+    for format_ in ("", "format: pdf-columns\n", *rows):
         with pytest.raises(RecipeError, match=f"unknown recipe keys: {name}"):
             load_recipe(_recipe_file(tmp_path, format_ + key))
 

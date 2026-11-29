@@ -92,10 +92,11 @@ cannot place — within the limits `scale.py`'s rules set, and not on a line tho
 wrongly. Name the guideline: with no name
 the command tries every recipe. The profile records how thoroughly it was verified, which
 differs. A Word table lets every item's full
-text be checked, and a PDF laid out in columns only each item's opening clause. MDAR's and
-SAGER's tables are read from where each word sits on the page, which needs poppler's
-`pdftotext` (Xpdf's is refused), and their text is checked against nothing else: the profile
-says so, so read a new profile against the published checklist once.
+text be checked, and a PDF laid out in columns only each item's opening clause. MDAR's, SAGER's
+and COREQ's tables are read from where each word sits on the page, which needs poppler's
+`pdftotext` (Xpdf's is refused). COREQ's items are looked for in a second reading; MDAR's and
+SAGER's text is checked against nothing else: the profile says so, so read a new profile
+against the published checklist once.
 
 **Do not write or edit the profile by hand.** It is generated, the write guard refuses edits
 to `profiles/reporting/*.yaml` where the hooks run, and a hand-edited profile is no longer a

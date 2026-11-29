@@ -24495,7 +24495,7 @@ Open, recorded as each change landed:
 
   [scale-219]: https://github.com/BasileChretien/manuscript-guard/pull/219
 - **A table read from where its words sit needs poppler.** `pdf-rows` (`reporting/rows.py`),
-  which reads MDAR and SAGER 2022, asks `pdftotext -bbox` for each word's place. Xpdf's
+  which reads MDAR, SAGER 2022 and COREQ, asks `pdftotext -bbox` for each word's place. Xpdf's
   `pdftotext`, which Git for Windows puts on PATH, has no `-bbox` and answers with its usage,
   so the transcription stops with a sentence that names poppler. Xpdf's `-layout` would not
   serve either: on SAGER's page 4 it sets item 4c's number against 4b's last line and 5a's
@@ -24578,6 +24578,15 @@ Open, recorded as each change landed:
     COREQ's items that ends in a hyphen breaks a compound ("non-" and "participants").
     Pinned by
     `tests/test_rows.py::test_a_suspended_hyphen_loses_its_space_in_both_readings`.
+  - The second reading looks for an item from its topic on and does not ask what follows it.
+    An item that lost its end to a line of its own that `ignore` holds, taken out of both
+    readings, or to a page the recipe's `pages` leaves out, is found all the same. COREQ's
+    two pages are both read, and no line of its items equals one its recipe ignores. Pinned by
+    `tests/test_rows.py::test_an_item_whose_end_the_recipe_leaves_out_is_found_all_the_same`.
+  - A topic broken over a page is read right and named as not found, since the file sets the
+    rest of it after the first part of the text. COREQ breaks one row over its page, in the
+    question. Pinned by
+    `tests/test_rows.py::test_a_topic_broken_over_a_page_is_read_and_named_as_not_found`.
   - A running foot or head in the questions' column, left out of `ignore`, is read into the item
     at the end of its page, where the file sets it too, so the second reading holds it. COREQ's
     pages have none but the table's head, which the recipe ignores. Pinned by

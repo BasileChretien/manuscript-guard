@@ -188,6 +188,8 @@ class RowsRecipe:
         unknown = set(columns) - set(ROLES)
         if unknown:
             raise RecipeError(f"unknown column roles: {', '.join(sorted(unknown))}")
+        if not all(_is_place(x) for x in columns.values()):
+            raise RecipeError("each of `columns` starts at a number of points from the left")
         ordered = tuple(sorted(((r, float(x)) for r, x in columns.items()), key=lambda c: c[1]))
         rows = layout.get("rows")
         if rows not in ROW_RULES:
@@ -202,7 +204,9 @@ class RowsRecipe:
                 f"starting at 0"
             )
         entries = layout.get("topics") or ()
-        if not all(isinstance(e, dict) and e.get("id") and e.get("topic") for e in entries):
+        if not isinstance(entries, (list, tuple)) or not all(
+            isinstance(e, dict) and e.get("id") and e.get("topic") for e in entries
+        ):
             raise RecipeError("each of `topics` is a mapping with an `id` and a `topic`")
         topics = tuple((str(e["id"]), str(e["topic"])) for e in entries)
         if (rows == "topics") != bool(topics):
@@ -216,12 +220,12 @@ class RowsRecipe:
             columns=ordered,
             rows=rows,
             items=layout["items"],
-            start_after=layout.get("start_after"),
-            stop_at=layout.get("stop_at"),
-            ignore=tuple(layout.get("ignore") or ()),
+            start_after=_folded(layout.get("start_after")),
+            stop_at=_folded(layout.get("stop_at")),
+            ignore=tuple(_folded(line) for line in layout.get("ignore") or ()),
             topics=topics,
             marker=layout.get("marker"),
-            sections=tuple(" ".join(s.split()) for s in layout.get("sections") or ()),
+            sections=tuple(_folded(s) for s in layout.get("sections") or ()),
         )
 
 
@@ -232,10 +236,14 @@ def _held_to_top_id(layout: dict, rows: str, columns: set[str]) -> None:
         if layout.get("sections") is not None or "topic" in columns:
             raise RecipeError("`sections` and a `topic` column go with `rows: top-id`")
         return
-    if "section" in columns:
-        raise RecipeError("a `section` column goes with the other rules, not `rows: top-id`")
     if layout.get("marker") is not None:
         raise RecipeError("`marker` goes with `rows: topics`, and only with it")
+    if {"section", "form"} & columns:
+        # A column nothing reads would take words of an item without a word (round 1 of #873).
+        raise RecipeError(
+            "`section` and `form` columns go with the other rules; under `rows: top-id` the "
+            "answers' column is `blank`"
+        )
     if not layout.get("sections") or not _are_lines(layout["sections"]):
         raise RecipeError("a `rows: top-id` recipe lists its `sections` as printed, in order")
     if layout.get("ignore") is not None and not _are_lines(layout["ignore"]):
@@ -248,6 +256,17 @@ def _held_to_top_id(layout: dict, rows: str, columns: set[str]) -> None:
         raise RecipeError("`pages` lists the pages to read, each by its number from 1")
     if not _is_count(layout["items"]):
         raise RecipeError("a pdf-rows recipe states how many `items` the checklist has")
+
+
+def _is_place(value: object) -> bool:
+    """A number of points, and not YAML's `true`, which Python counts as one."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _folded(line: object) -> object:
+    """A line of a recipe with its runs of white space made one space, as the page's lines
+    are read; anything else as it is."""
+    return " ".join(line.split()) if isinstance(line, str) else line
 
 
 def _are_lines(value: object) -> bool:

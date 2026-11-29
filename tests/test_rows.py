@@ -875,11 +875,48 @@ def test_a_foot_in_the_questions_column_is_read_into_the_item_unless_it_is_ignor
     assert profile["items"][3]["text"] == "What was said about the Imaginary foot thing?"
     assert unverified == []
     ignored = yaml.safe_load(TOP_RECIPE)
-    ignored["ignore"].append("Imaginary foot")
+    ignored["ignore"].append("Imaginary  foot")  # white space is folded, as on the page
     (tmp_path / "again").mkdir()
     profile, unverified = _top_profile(tmp_path / "again", yaml.safe_dump(ignored))
     assert profile["items"][3]["text"] == "What was said about the thing?"
     assert unverified == []
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        {"ignore": ["Topic No. Question", "thing?"]},
+        {"pages": [1], "items": 4, "stop_at": None, "sections": TOP_SECTIONS[:3]},
+    ],
+    ids=["ignored", "page-left-out"],
+)
+def test_an_item_whose_end_the_recipe_leaves_out_is_found_all_the_same(
+    layout: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pinned limit (DESIGN.md, Known gaps). The second reading looks for an item from its
+    topic on and does not ask what follows it: a line of its own that `ignore` holds is taken
+    out of both readings, and a page `pages` leaves out is in neither."""
+    top_pages_are(monkeypatch)
+    wrong = {**yaml.safe_load(TOP_RECIPE), **layout}
+    profile, unverified = _top_profile(tmp_path, yaml.safe_dump(wrong, sort_keys=False))
+    assert profile["items"][3]["text"] == "What was said about the"
+    assert unverified == []
+
+
+def test_a_topic_broken_over_a_page_is_read_and_named_as_not_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pinned limit (DESIGN.md, Known gaps): the file sets the rest of the topic after the
+    first part of the text, so the item, read right, is said to be unverified."""
+    first = replaced(TOP_FIRST, "Story", "Story of")
+    second = (*TOP_SECOND[:3], (36, 60, "telling"), *TOP_SECOND[3:])
+    raw = {1: RAW_FIRST.replace("Story 4", "Story of 4"),
+           2: RAW_SECOND.replace("thing?\nPart", "telling\nthing?\nPart")}  # fmt: skip
+    top_pages_are(monkeypatch, first=first, second=second, raw=raw)
+    profile, unverified = _top_profile(tmp_path)
+    assert profile["items"][3]["topic"] == "Story of telling"
+    assert profile["items"][3]["text"] == "What was said about the thing?"
+    assert unverified == ["4"]
 
 
 # -- the recipe
@@ -889,7 +926,13 @@ def test_a_foot_in_the_questions_column_is_read_into_the_item_unless_it_is_ignor
     ("layout", "said"),
     [
         ({"columns": {"id": 0, "text": 205}}, "needs the columns id, text, topic"),
-        ({"columns": {**TOP_COLUMNS, "section": 10}}, "`section` column goes with"),
+        ({"columns": {**TOP_COLUMNS, "section": 10}}, "`section` and `form` columns go with"),
+        # Round 1 of #873: words in a column nothing reads were dropped from their item.
+        ({"columns": {**TOP_COLUMNS, "form": 330}}, "`section` and `form` columns go with"),
+        ({"columns": {**TOP_COLUMNS, "topic": "left"}}, "each of `columns` starts at a number"),
+        ({"columns": {**TOP_COLUMNS, "text": None}}, "each of `columns` starts at a number"),
+        ({"columns": {**TOP_COLUMNS, "text": True}}, "each of `columns` starts at a number"),
+        ({"topics": 3}, "each of `topics` is a mapping"),
         ({"sections": None}, "lists its `sections` as printed"),
         ({"sections": []}, "lists its `sections` as printed"),
         ({"sections": "Part one"}, "lists its `sections` as printed"),
@@ -907,8 +950,10 @@ def test_a_foot_in_the_questions_column_is_read_into_the_item_unless_it_is_ignor
         ({"marker": "where reported", "columns": {**TOP_COLUMNS, "form": 515}},
          "`marker` goes with `rows: topics`"),
     ],
-    ids=["no-topic-column", "section-column", "no-sections", "empty-sections", "sections-one-line",
-         "sections-not-text", "ignore-one-line", "ignore-not-text", "start_after", "stop_at",
+    ids=["no-topic-column", "section-column", "form-column", "column-a-word", "column-null",
+         "column-true", "topics-a-number", "no-sections", "empty-sections",
+         "sections-one-line", "sections-not-text", "ignore-one-line", "ignore-not-text",
+         "start_after", "stop_at",
          "pages-one-number", "page-zero", "no-pages", "count", "count-zero", "topics", "marker"],
 )  # fmt: skip
 def test_a_top_id_recipe_that_does_not_say_enough_is_refused(layout: dict, said: str) -> None:

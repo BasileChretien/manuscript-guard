@@ -26706,6 +26706,16 @@ Open, recorded as each change landed:
     caption is not seen. The hint on `abbreviation-unused` says so.
     Pinned by `tests/test_language.py::test_a_short_form_defined_for_a_table_or_used_in_a_caption_is_unused`
     and `tests/test_language.py::test_a_short_form_used_only_in_a_table_s_or_a_figure_s_caption_is_not_seen`.
+  - A figure is not read, so a form that only its legend's key defines, "PHT: plant height, BRN:
+    branch number, SYD: seed yield", is reported as unused: seven of the real-paper corpus's
+    findings, in two papers (the author, 2026-11-30, "Close it", on #880).
+    Pinned by `tests/test_language.py::test_a_short_form_only_a_legend_s_key_defines_is_unused`.
+  - An institution's acronym an affiliation gives before the Abstract, "1 Quiet Elm Institute
+    (QEI), Fen", is reported as unused where a sentence stands on the title page too, which is
+    then none to G14's reader (`text/title_page.py`): three of the corpus's, in two papers. A
+    rule that spared it took a summary's sentence for an affiliation, "In hospital patients,
+    acute kidney injury (AKI) follows surgery." (the author, 2026-11-30, on #879).
+    Pinned by `tests/test_language.py::test_an_institution_s_acronym_in_an_affiliation_is_unused`.
   - Title-page text comes from `paper.yaml` and `authors.yaml`, which are not read.
     Accepted.
   - The sections where nothing is reported as undefined are found by English words in

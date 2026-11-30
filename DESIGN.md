@@ -3582,22 +3582,23 @@ sources are not. A record that is not one stops the command, since without it th
 cannot tell its files from the author's; deleting it makes every file the author's.
 
 **The second item the Connector makes (#806).** The Zotero Connector, saving a work from its
-publisher's page, makes a new item even where the library holds that DOI, under another citation
-key and with the PDF, and the cited item still has none. So where the cited item has no file, or
-the library holds no such key, and no full text of the work is stored, `sync` asks for the other
-items of the user's own library for that work (`fetching.second_items`), and files theirs under
-the cited key, by the same rules. Both items are named, for the author to merge in Zotero and keep
-the cited key, where they are in one library; nothing is merged or renamed here, and where they are merged the copy is Zotero's already. A file of the cited
-item's that is not on this computer, or two that differ, are the cited item's to settle, as before
-(round 1 of #900: a stored copy was replaced by the second item's). A DOI can be two works', a
-book's and its chapters': none is looked for where the cited work is a part of a book or two
-entries have its DOI, and an item with an entry of its own, one that is a part of a book and one of
-another title are none. Better BibTeX's
-`item.search` is asked with a condition that contains the DOI, which minds no case, where Zotero's
-"is" does, and each answer is compared as a DOI is; probed on 9.0.77 under Zotero 10.0.8, 2026-11-30:
-0.4 s at most. The group libraries are not asked, since an item there cannot be merged with the
-user's and is another project's as often as not. The package drives no browser (Basile,
-2026-11-26): opening each link and saving the work is the literature-verify skill's.
+publisher's page, makes a new item even where the library holds that DOI, under another
+citation key and with the PDF, and the cited item still has none. So where the cited item has
+no file, or the library holds no such key, and no full text of the work is stored, `sync` asks
+for the other items of the user's own library for that work (`fetching.second_items`), and
+files theirs under the cited key, by the same rules. Both items are named, for the author to
+merge in Zotero and keep the cited key, where they are in one library; nothing is merged or
+renamed here, and where they are merged the copy is Zotero's already. A file of the cited
+item's that is not on this computer, or two that differ, are the cited item's to settle, as
+before (round 1 of #900: a stored copy was replaced by the second item's). A DOI can be two
+works', a book's and its chapters': none is looked for where the cited work is a part of a book
+or two entries have its DOI, and an item with an entry of its own, one that is a part of a book
+and one of another title are none. Better BibTeX's `item.search` is asked with a condition that
+contains the DOI, which minds no case, where Zotero's "is" does, and each answer is compared as
+a DOI is; probed on 9.0.77 under Zotero 10.0.8, 2026-11-30: 0.4 s at most. The group libraries
+are not asked, since an item there cannot be merged with the user's and is another project's as
+often as not. The package drives no browser (Basile, 2026-11-26): opening each link and saving
+the work is the literature-verify skill's.
 
 **Out of git by default.** A new project keeps `literature/sources/` out of git, and the
 record in it (Basile, 2026-10-20, confirmed 2026-11-05): the copies are of paywalled papers

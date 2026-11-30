@@ -156,8 +156,7 @@ def _page_range(pages: str) -> int | None:
 
 
 #: What Zotero's CSL calls a part of a book, which can carry the book's DOI.
-_PARTS_IN_ZOTERO = frozenset({"chapter", "entry", "entry-dictionary", "entry-encyclopedia",
-                              "paper-conference"})  # fmt: skip
+_PARTS_IN_ZOTERO = frozenset({"chapter", "entry", "entry-dictionary", "entry-encyclopedia"})
 
 
 def second_items(project: Project) -> Callable[[str], tuple[str, ...]]:
@@ -168,16 +167,21 @@ def second_items(project: Project) -> Callable[[str], tuple[str, ...]]:
     entries of one DOI are two works cited. So none is given for a part of a book, nor where
     another entry has the DOI; and an item that is a part of a book, that has an entry of its
     own, or whose title is another, is none (round 1 of #900)."""
-    from manuscript_guard.gates.duplicates import PARTS, title_of
+    from manuscript_guard.gates.duplicates import PARTS
+    from manuscript_guard.gates.lookups import _TAGS
     from manuscript_guard.zotero import client
 
     bib = project.path("literature") / BIB_FILE
     entries = read_entries(bib) if bib.is_file() else {}
     dois = {key: doi_of(fields) for key, fields in entries.items()}
+    # A title with its braces: without them a command runs on into its argument.
+    written = read_entries(bib, braces=True) if bib.is_file() else {}
 
     def same_work(key: str, csl: dict) -> bool:
-        ours = title_of({"title": entries[key].get("title", "")})
-        theirs = title_of({"title": str(csl.get("title") or "")})
+        # The letters and digits run together, as a downloaded PDF's title is compared, less the
+        # tags Zotero keeps in a title (`<i>`, `<sub>`).
+        ours = matching.title_key(written.get(key, {}).get("title"))
+        theirs = matching.title_key(_TAGS.sub("", str(csl.get("title") or "")))
         return (str(csl.get("type") or "") not in _PARTS_IN_ZOTERO
                 and (not ours or not theirs or ours.startswith(theirs)
                      or theirs.startswith(ours)))  # fmt: skip

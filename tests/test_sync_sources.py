@@ -1276,21 +1276,23 @@ def test_a_stored_copy_is_not_replaced_from_a_second_item(
     assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
 
 
-@pytest.mark.parametrize("case", ["two cited", "a part", "part in Zotero", "another title"])
+@pytest.mark.parametrize("case", ["two cited", "a part", "part in Zotero", "another title",
+                                  "one word"])  # fmt: skip
 def test_a_doi_of_another_work_s_gives_no_second_item(
     paper: Path, tmp_path: Path, monkeypatch, capsys, case: str
 ) -> None:
     """Round 1 of #900: the chapters of a book can carry its DOI, and are works of their own."""
     cite(paper, "smith2020")
     doi = "10.1000/book.1"
-    title = "The epidemiology of rare adverse reactions"
+    title = ("Pharmacoepidemiology" if case == "one word" else
+             "The epidemiology of rare adverse reactions")  # fmt: skip
     entry(paper, "smith2020", doi, title, "incollection" if case == "a part" else "book")
     if case == "two cited":
         entry(paper, "other2020", doi, title, "incollection")
     item = {"DOI": doi, "title": title, "type": "book"}
     if case == "part in Zotero":
         item["type"] = "chapter"
-    if case == "another title":
+    if case in ("another title", "one word"):  # a title of one word is compared too (round 3)
         item["title"] = "Methods for the detection of signals"
     fake = FakeBBT({1: {"smith2020": None, "other2020": [Storage(tmp_path).file("a.pdf", PDF)]}},
                    {"smith2020": {"DOI": doi, "title": title, "type": "book"},
@@ -1330,12 +1332,16 @@ def test_two_items_are_said_to_be_mergeable_where_they_are_in_one_library(
      "Eradication of <i>Helicobacter pylori</i> in older adults"),
     (r"Serum {CO}\textsubscript{2} and mortality in hospital",
      "Serum CO<sub>2</sub> and mortality in hospital"),
+    (r"Serum {CO}\textsubscript{2} and mortality in hospital",
+     "Serum CO 2 and mortality in hospital"),
+    ("Health care of older adults: a meta-analysis", "Healthcare of older adults: a metaanalysis"),
+    (r"Stroke in adults aged $\leq$ 50 years", "Stroke in adults aged ≤ 50 years"),
 ])  # fmt: skip
 def test_a_title_s_markup_is_no_other_title(
     paper: Path, tmp_path: Path, monkeypatch, bib: str, zotero: str
 ) -> None:
     """Round 2 of #900: Zotero's tags were letters of the title, and the work's own second item
-    was taken for another work's."""
+    was taken for another work's. Round 3: so were a space and a hyphen."""
     cite(paper, "smith2020")
     entry(paper, "smith2020", "10.1000/abc.1", bib)
     fake = FakeBBT({1: {"smith2020": None, "again2020": [Storage(tmp_path).file("a.pdf", PDF)]}},

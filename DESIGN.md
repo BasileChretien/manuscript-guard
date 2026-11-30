@@ -21014,8 +21014,8 @@ Open, recorded as each change landed:
   caption bolded whole ("**Table 2 Counts**"), nor one set off by `--`, `---` or a dash with
   no spaces ("Table 2—Counts"): each prints the number twice. And the set-offs are read in
   any paragraph: one opening "Table 3 - the sensitivity analysis - confirms", or "**Table 2**"
-  and anything but a word all in small letters ("**Table 2** (left) shows", "**Table 2**
-  *shows*", "**Table 2** re-states"), is taken for a caption, cites nothing, and can make a
+  and anything but a word all in small letters on its line ("**Table 2** (left) shows",
+  "**Table 2** *shows*", "**Table 2** re-states", and a line that ends at the bold), is taken for a caption, cites nothing, and can make a
   table `display-not-cited` or change the order of first citation (the round after the budget
   of #381). A caption in bold titled in small letters, "**Table 2** counts by group", is a
   sentence that cites Table 2, beside its table too: its emitted caption is numbered as well,

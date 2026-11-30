@@ -13778,15 +13778,15 @@ def _the_end_of_bold_sets_no_caption_off(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_panel_s_letter_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
-    _a_set_off_without(patch, r"[a-z]{2,}(?!\S)", r"[a-z]+")
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]+")
 
 
 def _a_word_with_a_mark_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
-    _a_set_off_without(patch, r"[a-z]{2,}(?!\S)", r"[a-z]{2,}")
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]{2,}")
 
 
 def _a_word_with_a_capital_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
-    _a_set_off_without(patch, r"[a-z]{2,}(?!\S)", r"[a-z]\w+(?!\S)")
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]\w+(?=,|\s|\Z)")
 
 
 def _a_caption_continued_is_a_citation(patch: pytest.MonkeyPatch) -> None:
@@ -13794,11 +13794,13 @@ def _a_caption_continued_is_a_citation(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_word_opening_as_here_does_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
-    _a_set_off_without(patch, r")?here)\b)", ")?here))")
+    _a_set_off_without(patch, r")*here)\b)", ")*here))")
 
 
 def _a_placeholder_s_words_are_a_citation(patch: pytest.MonkeyPatch) -> None:
-    _a_set_off_without(patch, "about|", "")
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, "(?:" + pointers._PLACING, "(?:(?!)")
 
 
 def _a_comma_after_a_bold_pointer_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
@@ -13817,7 +13819,24 @@ def _a_possessive_word_s_escape_is_not_read(patch: pytest.MonkeyPatch) -> None:
 def _a_bold_pointer_to_the_supplement_cites_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import pointers
 
-    _a_set_off_without(patch, "(?!(?i:" + pointers._AFTER + "))", "")
+    _a_set_off_without(patch, "(?!,?(?i:" + pointers._AFTER + "))", "")
+
+
+def _the_supplement_after_a_comma_is_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    _a_set_off_without(patch, "(?!,?(?i:", "(?!(?i:")
+
+
+def _a_placeholder_says_here_alone(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, pointers._PLACING, "(?:about|near|goes)")
+
+
+def _a_first_word_with_a_comma_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    _a_set_off_without(patch, "(?=,|", "(?=")
 
 
 def _a_bold_pointer_s_space_is_the_space_bar_s(patch: pytest.MonkeyPatch) -> None:
@@ -29189,6 +29208,18 @@ BROKEN = {
     ),
     "a bold pointer to the supplement cites the main text's table": (
         _a_bold_pointer_to_the_supplement_cites_the_main_text_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer to the supplement after a comma cites the main text's table": (
+        _the_supplement_after_a_comma_is_the_main_text_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's placeholder says here alone": (
+        _a_placeholder_says_here_alone,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's first word with a comma is a caption's": (
+        _a_first_word_with_a_comma_is_a_caption_s,
         test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
     ),
     "a no-break space after a bold pointer is a caption's": (

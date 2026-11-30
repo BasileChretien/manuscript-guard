@@ -13732,6 +13732,7 @@ def test_a_caption_typed_with_only_a_space_after_its_number_is_a_sentence(
         ("**Table 2** re-states the counts.", False),
         ("**Table 2** *shows* the counts.", False),
         ("**Table 2** (left) shows the counts.", False),
+        ("**Table 2**\nshows the counts.", False),
         ("Table **2** shows the counts.", False),
         # the other side: a pointer in an ordinary sentence cites the table
         ("Table 2 shows the counts.", True),
@@ -13743,9 +13744,9 @@ def test_a_caption_s_set_off_opening_any_paragraph_is_taken_for_a_caption(
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
     sentence"): a paragraph opening "Table 2 - ", or "**Table 2**" and what is no word all in
-    small letters, away from any table, is read as a caption and cites nothing, so Table 2 is
-    `display-not-cited`; and so it is where the number alone is bold, which G2 does not read
-    as a pointer."""
+    small letters on its line, away from any table, is read as a caption and cites nothing, so
+    Table 2 is `display-not-cited`; and so it is where the number alone is bold, which G2
+    does not read as a pointer."""
     _rewrite(
         project, ("in Table 2, so", "below, so"), ("# Discussion", f"{sentence}\n\n# Discussion")
     )
@@ -13761,6 +13762,8 @@ def test_a_caption_s_set_off_opening_any_paragraph_is_taken_for_a_caption(
         ("**Tables 1 and 2** list the counts.", True),
         ("**Table 2**, which lists the counts, is short.", True),
         ("**Table 2**'s rows are the counts.", True),
+        ("**Table 2** shows, for each arm, the counts.", True),
+        ("**Table 2**, however, lists the counts.", True),
         # A true caption is still no citation, so the table is still said to be cited nowhere.
         ("**Table 2** Counts by group", False),
         ("**Table 2.** Counts by group", False),
@@ -13771,6 +13774,8 @@ def test_a_caption_s_set_off_opening_any_paragraph_is_taken_for_a_caption(
         ("**Table 2** mRNA counts by group", False),
         ("**Table 2** continued", False),
         ("**Table 2** about here", False),
+        ("**Table 2** to be inserted here", False),
+        ("**Table 2**, in the Supplement, lists the counts.", False),
         ("**Table 2** in the Supplement lists the counts.", False),
     ],
 )

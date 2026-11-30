@@ -297,7 +297,7 @@ CHANGED = {
     # opens a paragraph with one of each form.
     "the end of any bold sets a caption off": (
         "gates/pointers.py",
-        '(?!(?!(?i:" + _AFTER + "))" + _GOES_ON + ")"',
+        '(?!(?!,?(?i:" + _AFTER + "))" + _GOES_ON + ")"',
         '"',
         "bold pointers",
     ),

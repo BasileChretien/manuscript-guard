@@ -615,8 +615,9 @@ def _unstored(held: Holdings, keys, shown: set[str]) -> list[dict]:
         if found is None:
             continue
         state, words = found
+        beyond = " beyond its abstract" if state == ONLY_ABSTRACT else ""
         then = (", so the words quoted above are as the author copied them, and nothing here "
-                "holds them to the work." if key in shown else
+                f"holds them to the work{beyond}." if key in shown else
                 ", and this page shows none of its words: to answer, read the work itself, or "
                 'answer "not sure".')  # fmt: skip
         how = (" The author can build the page on the computer that holds it, or store it again "

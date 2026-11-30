@@ -15874,7 +15874,8 @@ whatever drew the page. `checking/pages.py` turns it into evidence when a page i
 - **Where the passage stands** is read from poppler's `pdftotext -bbox-layout`, which gives each
   word's box and is already read for G6 and G14 (`auditing.pdf_layout`). What is compared is the
   letters and digits of the passage and of the page, case, ligatures, hyphens, quotation marks
-  and ends of lines folded away, and the points of numbers kept, so that 2.6 is not 26; a passage
+  and ends of lines folded away, and the points of numbers and the signs of a comparison kept, so
+  that 2.6 is not 26 and p < 0.05 is not p > 0.05; a passage
   starts and ends at a word's edge, or at the edge of a number's, so that 14 is not found in 114.
   Each piece either side of "[...]" is looked for after the one before it, as G7 looks for them,
   and a passage that runs on over a page's end is found in two parts, nothing between them but
@@ -18625,7 +18626,7 @@ to fix is pinned until the fix lands, and the fix changes its test.
   Abstract and again in the Results, is outlined at the first, whichever the author read. One the
   PDF gives in another order than it is read, a table's row for instance, or two columns its
   text runs together, is not found, nor one broken by a figure, a footnote or a page's head that
-  no other page has: the first page is shown, and says so. A sign is no letter, so a passage is
+  no other page has: the first page is shown, and says so. A minus is no letter, so a passage is
   outlined where the source prints it with the other sign, if that stands first; and of a work
   stored in two PDFs the first alone is looked in.
   Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`,

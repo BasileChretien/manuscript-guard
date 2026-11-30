@@ -256,22 +256,36 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
      "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
      by_title.OTHER),
-    # ACL's and ACM's, whose year before the title is read as the title: known, and said not to
-    # be looked up.
+    # ACL's and ACM's, whose year before the title is read as the title (DESIGN.md, Known gaps).
     ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
-     "4171-4186.", by_title.CONFERENCE),
+     "4171-4186.", by_title.OTHER),
     ("Ann Devlin and Kim Lee. 2019. Pre-training of things. In Proceedings of the 5th Workshop "
-     "on Things. ACM, New York, NY, USA, 1-10.", by_title.CONFERENCE),
-    # Authors or a title that hold a stop, "In" standing after them (round 2 of #899).
-    ("Ronneberger, O., Fischer, P. & Brox, T. U-Net: convolutional networks for images. In "
-     "International Conference on Medical Image Computing 234-241 (Springer, 2015).",
-     by_title.CONFERENCE),
+     "on Things. ACM, New York, NY, USA, 1-10.", by_title.BOOK),
+    # Authors or a title that hold a stop, so that the title is not read to its end: sorted as
+    # before #899.
     ("Vaswani, A. et al. Attention is all you need. In Advances in Neural Information "
-     "Processing Systems 5998-6008 (Curran, 2017).", by_title.CONFERENCE),
-    ("Kingma, D. P. and Ba, J. Adam: a method. In Proceedings of the 3rd International "
-     "Conference on Learning, pp. 1-9, Springer, 2015.", by_title.CONFERENCE),
+     "Processing Systems 5998-6008 (Curran, 2017).", by_title.OTHER),
+    ("Kalchbrenner, N. & van den Oord, A. A model of text. In Proceedings of the 5th Workshop "
+     "on Text, pp. 1-9.", by_title.OTHER),
     ("Ross, K. (2019). Ghosts. A review. In Proceedings of the 5th Workshop on Ghosts.",
-     by_title.CONFERENCE),
+     by_title.OTHER),
+    # A title that opens with "In", one with a stop inside its brackets, and books and chapters
+    # of a meeting's matter (round 3 of #899).
+    ("Ross K. 2019. In search of the 1919 Paris Peace Conference. London: Example Press.",
+     by_title.BOOK),
+    ("Smith J. 2018. In vivo imaging: report of the 2017 annual meeting of the society. J Nucl "
+     "Med. 59(3):45-47.", by_title.ARTICLE),
+    ("Dupont J. [Depression in adolescents. A review]. Ugeskr Laeger. 2019;181:100-5.",
+     by_title.ARTICLE),
+    ("Dupont J. [Depression in adolescents? A review]. Ugeskr Laeger. 2019;181:100-5.",
+     by_title.ARTICLE),
+    (f"{CORMACK} In International Diplomacy at the Congress of Vienna (pp. 1-9). Oxford "
+     "University Press.", by_title.BOOK),
+    (f"{CORMACK} In Proc. IEEE 2012 Int. Conf. Robot. Autom., pp. 1-9.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the IEEE 2004 INFOCOM (pp. 1-9).", by_title.OTHER),
+    (f"{CORMACK} In Proc. Natl Acad Sci USA, 104(3), 2785-2790.", by_title.ARTICLE),
+    (f"{CORMACK} In PROCEEDINGS OF IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the Royal Society B, 285(3), 1-9.", by_title.ARTICLE),
     # Proceedings named last, or by IEEE, and a national conference's.
     (f"{CORMACK} In AMIA Annual Symposium Proceedings (Vol. 2017, p. 979). American Medical "
      "Informatics Association.", by_title.CONFERENCE),
@@ -280,7 +294,7 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     (f"{CORMACK} In: Proc. Natl. Conf. Artif. Intell., 2008, pp. 1-6.", by_title.CONFERENCE),
     (f"{CORMACK} In Proceedings of the National Academic Conference (pp. 1-6).",
      by_title.CONFERENCE),
-    (f"{CORMACK} In 2016 ACM Learning at Scale Conference, pages 1-9.", by_title.CONFERENCE),
+    (f"{CORMACK} In 2016 ACM Learning at Scale Conference, pages 1-9.", by_title.OTHER),
     (f"{CORMACK} In Proc. of the IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
     (f"{CORMACK} In Proceedings of the IEEE 86(11), 2278-2324.", by_title.ARTICLE),
     (f"{CORMACK} In Proc. Natl. Acad. Sci. USA, 104(3), 2785-2790.", by_title.ARTICLE),

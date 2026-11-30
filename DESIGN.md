@@ -11527,12 +11527,16 @@ to be checked by hand.
 
 **A conference paper** (Basile, 2026-11-30; issue #890, reported by LUgABeEEE, whose paper had
 23 conference papers of 29 references, none looked up) is known by what stands right after the
-title the entry is read to give, and by nothing in the title: "In" and proceedings ("In
-Proceedings of ...", "In Proc. of ...", "In Advances in Neural Information Processing Systems");
-"In" and a meeting whose word (Conference, Symposium, Workshop, Congress, Meeting) ends its name
-or is followed by "on", "of" and the like, or by its initials in brackets, with a year, a number,
-"Annual" or "International" before it; "[Conference paper]"; and "Proceedings of ... Conference"
-with no "In". It comes first, so that its publisher, its volume or its address makes it no book,
+one title the entry is read to give, and by nothing in the title: "In" and proceedings of a
+meeting or of its initials ("In Proceedings of the 5th Workshop on ...", "In Proc. SIGIR", "In
+Advances in Neural Information Processing Systems"); "In" and a meeting's name, capitalised words
+with a year, a number, "Annual" or "International" among them, to its word (Conference, Symposium,
+Workshop, Congress, Meeting), which ends the name or is followed by "on", "of", "for" or "in", or
+has the meeting's initials in brackets after it; "[Conference paper]"; and "Proceedings of ...
+Conference" with no "In". The grammar is closed (Basile, 2026-11-30, "Rewrite it strict"): three
+review rounds of #899 found books, chapters, court proceedings and journals that a wider one,
+with words refused, took for conference papers. "Proceedings of" needs a meeting's word or
+initials, so no list of journals is refused. It comes first, so that its publisher, its volume or its address makes it no book,
 article or web page: one that gave its address alone was "no DOI expected". Initials and a year
 alone after the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come
 after a book's marks and are said "an article
@@ -11540,7 +11544,7 @@ or a conference paper", since "BMJ 2019." has the same shape. Both are held to t
 first author and the year as an article is; one Crossref does not have is said as an article not
 found is, with the words that Crossref does not hold every conference's proceedings, a note and
 never a warning. On the corpus's 146 papers, 731 entries were of a type not read and about 24 of
-them conference papers; 16 are now read, and 9 more that were sorted as a chapter, a book or an
+them conference papers; 15 are now read, and 5 more that were sorted as a chapter, a book or an
 article are said as what they are.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
@@ -31786,11 +31790,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
   - A conference paper is known only where the title before it is read: not in IEEE's style,
-    whose title stands in quotation marks between commas. After authors joined by "&" or "and"
-    after a stop, "Fischer, P. & Brox, T.", and in ACL's and ACM's style, whose year stands
-    before the title with no brackets, the paper is known by its "In" and its title is not read,
-    so it is said not to be looked up. A meeting with no year, number, "Annual" or "International" before its word, "In
-    Learning on graphs conference", is not known. Pinned by
+    whose title stands in quotation marks between commas; nor after authors joined by "&" or
+    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands before
+    the title with no brackets; nor where the title holds a full stop. Each is sorted as it was
+    before the rule, by its other marks or as a type not read. A meeting with no year, number,
+    "Annual" or "International" among its name's words, "In Learning on graphs conference", or
+    whose name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a

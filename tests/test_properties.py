@@ -15353,7 +15353,7 @@ def _no_conference_paper_is_known(patch: pytest.MonkeyPatch) -> None:
 def _each_conference_rule_but(why: str):
     def patched(patch: pytest.MonkeyPatch) -> None:
         kept = tuple(rule for rule in by_title_module._CONFERENCE if rule[0] != why)
-        assert len(kept) == len(by_title_module._CONFERENCE) - 1
+        assert len(kept) < len(by_title_module._CONFERENCE)
         patch.setattr(by_title_module, "_CONFERENCE", kept)
 
     return patched

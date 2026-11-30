@@ -117,48 +117,52 @@ _ARTICLE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("it gives a volume", re.compile(r"\bvol\.?\s*\d+", re.IGNORECASE)),
     ("it is in press", re.compile(r"\bin press\b", re.IGNORECASE)),
 )  # fmt: skip
-#: A meeting's word, and what may follow it where it is the meeting's and no book's, "the
-#: Conference on ..." and not "Conference Interpreting".
+#: The conference paper's grammar is closed (Basile, 2026-11-30: "Rewrite it strict", after
+#: three rounds on #899 in which each patch of a wider one opened a hole).
+#: A meeting's word.
 _MEETING = (r"(?:[Cc]onference|CONFERENCE|[Cc]onf\.|[Ss]ymposium|SYMPOSIUM|[Ss]ymp\.|[Ww]orkshop|"
             r"WORKSHOP|[Cc]ongress|CONGRESS|[Mm]eeting|MEETING)")  # fmt: skip
-_MEETING_ENDS = (r"(?=\s*(?:[,;:(\u2013\u2014-]|\.(?!\w)|$)|\s+(?:on|of|for|in|and|\d|"
+#: What follows a meeting's word where it ends the meeting's name: not "Conference Interpreting"
+#: nor "Congress and the Presidency".
+_MEETING_ENDS = (r"(?=\s*(?:[,;:(\u2013\u2014-]|\.(?!\w)|$)|\s+(?:on|of|for|in|\d|"
                  r"Proceedings\b))")  # fmt: skip
+#: A word of a meeting's name before its own: capitalised, a number, or one of five.
+_NAME = (r"(?:[A-Z][\w'\u2019/-]*\.?|\d{1,4}(?:st|nd|rd|th)?|and|&|international|annual|"
+         r"national)\s+")  # fmt: skip
 #: What a meeting is told from a book's words by, before its word: a year, its number, or
 #: "Annual" or "International".
-_A_MEETING_S = (r"(?:(?:19|20)\d{2}|\d{1,3}(?:st|nd|rd|th)(?!\s+[Cc]entury)|Annual|ANNUAL|"
-                r"International|INTERNATIONAL|Int\.|Intl\.)(?!\w)")  # fmt: skip
-#: The words of a venue: no stop but an abbreviation's, and no bracket.
-_VENUE_WORDS = r"(?:[^().]|\b(?:Int|Intl|Nat|Natl|Annu|Ann|Eur|Conf|Symp)\.)"
-#: A venue's words up to the meeting's own: no colon, and no word that makes the meeting
-#: another name's part, "Annual Review of ...: Meeting in Geneva", "International Perspectives
-#: on Congress".
-_UP_TO_IT = (r"(?:(?![:;]|\s(?:of|in|on|to|for|with|from|by|about|over|between)\s)"
-             rf"{_VENUE_WORDS})")  # fmt: skip
-#: No journal's name after "Proceedings of", "Proceedings of the IEEE, 86(11), ...".
-_NO_JOURNAL = (r"(?!(?:of\s+)?(?:the\s+)?(?:IEEE\s*[,.;(\d]|Royal\s+Society|Roy\.|R\.\s+Soc|"
-               r"Nat(?:ional|\.|l\.?)\s+Acad(?:emy|\.)|London\s+Math))")  # fmt: skip
+_A_MEETING_S = (r"(?:(?:19|20)\d{2}|\d{1,3}(?:st|nd|rd|th)(?!\s+[Cc]entury)|[Aa]nnual|ANNUAL|"
+                r"[Ii]nternational|INTERNATIONAL|Int\.|Intl\.)\s+")  # fmt: skip
+#: The words after "Proceedings of": no bracket, comma or colon, and no stop but an
+#: abbreviation's.
+_OF_WORDS = r"(?:[^().,:;]|\b(?:Int|Intl|Nat|Natl|Annu|Ann|Eur|Am|Conf|Symp)\.)"
 #: A meeting's initials in brackets, "(EMBC)" or "(ICDEBA 2024)".
 _ITS_INITIALS = r"\((?=[^()]*[A-Z][^()]*[A-Z])[A-Z][\w -]{2,15}\)"
-#: What says a conference paper, right after its title (`_conference`).
-_CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ('it is "In" proceedings', re.compile(
-        r"[Ii]n:?\s+(?:the\s+)?(?:(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
-        rf"(?:Proceedings|PROCEEDINGS)\s+{_NO_JOURNAL}(?:of|OF|IEEE|ACM|\d)|"
-        rf"Procs?\.\s+{_NO_JOURNAL}|"
-        r"Advances in Neural Information Processing Systems\b)")),
-    ('it is "In" a meeting', re.compile(
-        rf"[Ii]n:?\s+{_VENUE_WORDS}{{0,60}}?(?<![\w-]){_A_MEETING_S}{_UP_TO_IT}{{0,120}}?"
-        rf"(?<!\w){_MEETING}(?:{_MEETING_ENDS}|{_VENUE_WORDS}{{0,120}}?\s{_ITS_INITIALS})")),
-    ("it is marked as a conference paper", re.compile(r"\[conference paper\]", re.IGNORECASE)),
-    ("it names a meeting's proceedings", re.compile(
-        rf"Proceedings of\s{_VENUE_WORDS}{{0,160}}?(?<!\w){_MEETING}{_MEETING_ENDS}")),
-)  # fmt: skip
 #: Initials: three capitals or more and nothing else, "ACL" or "EMNLP-IJCNLP", or three among
 #: small letters, "NeurIPS", or a venue of two that is known, "RecSys"; no name with a capital
 #: inside, "McGill" or "Addison-Wesley" (round 1 of #899), and no degree's, "MBA".
 _INITIALS = (r"(?!(?:MBA|MSC|BSC|PHD)\b)(?:[A-Z]{3,12}(?:-[A-Z]{2,12})?|"
              r"(?=[A-Z][a-z]*[A-Z][a-z]*[A-Z])[A-Z][A-Za-z]{2,14}|"
              r"(?:Rec|Euro|Sen|Mobi|Inter)Sys|Mobi(?:Com|Hoc)|UbiComp|InterSpeech)")  # fmt: skip
+#: What says a conference paper, right after its title (`_conference`). "Proceedings of" needs a
+#: meeting's word or initials, so that no journal's proceedings are meant.
+_CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ('it is "In" proceedings', re.compile(
+        r"[Ii]n:?\s+(?:the\s+)?(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
+        r"(?:Proceedings|PROCEEDINGS|Procs?\.)\s+(?:(?:of|OF)\s+)?(?:(?:the|THE)\s+)?(?:"
+        r"(?:(?:19|20)\d{2}\s+|\d{1,3}(?:st|nd|rd|th)\s+)?(?:(?:IEEE|ACM)(?:/[A-Z]+)?\s+)?"
+        rf"(?!(?:IEEE|ACM|USA|UK|US)\b){_INITIALS}(?=[\s,.(:'\u2019-]|$)|"
+        # An abbreviated meeting's word has its field right after it, "Conf. Robot. Autom.".
+        rf"{_OF_WORDS}{{0,160}}?(?<![\w-])(?:{_MEETING}{_MEETING_ENDS}|Conf\.|Symp\.))")),
+    ('it is "In" proceedings', re.compile(
+        r"[Ii]n:?\s+Advances in Neural Information Processing Systems\b")),
+    ('it is "In" a meeting', re.compile(
+        rf"[Ii]n:?\s+(?:the\s+)?(?:{_NAME}){{0,6}}?{_A_MEETING_S}(?:{_NAME}){{0,8}}?"
+        rf"(?:[A-Z]\w*-)?{_MEETING}(?:{_MEETING_ENDS}|[^().]{{0,120}}?\s{_ITS_INITIALS})")),
+    ("it is marked as a conference paper", re.compile(r"\[conference paper\]", re.IGNORECASE)),
+    ("it names a meeting's proceedings", re.compile(
+        rf"Proceedings of\s{_OF_WORDS}{{0,160}}?(?<![\w-]){_MEETING}{_MEETING_ENDS}")),
+)  # fmt: skip
 #: Initials and a year alone at an entry's end, "ACL 2024", "RecSys '22" or "SIGIR 2009,
 #: 758-759"; `pages` the pages.
 _INITIALS_AND_YEAR = re.compile(
@@ -277,13 +281,10 @@ def sort(text: str) -> Sorted:
 def _conference(text: str) -> Sorted | None:
     """A conference paper by what stands right after its title, or None. Nothing in the title
     is read, so that an article or a book about a conference is none."""
-    afters = _after_titles(text)
-    for why, pattern in _CONFERENCE:
-        # "In" opens no title: it may stand after a longer one, where the authors or the title
-        # hold a stop, "Brox, T. & Ba, J. Adam: a method. In ..." (round 2 of #899).
-        places = _after_each_title(text) if why.startswith('it is "In"') else afters
-        if any(pattern.match(after) for after in places):
-            return Sorted(CONFERENCE, why)
+    for after in _after_titles(text):
+        for why, pattern in _CONFERENCE:
+            if pattern.match(after):
+                return Sorted(CONFERENCE, why)
     return None
 
 
@@ -297,30 +298,22 @@ def _initials_and_year(after: str) -> bool:
 
 def _after_titles(text: str) -> list[str]:
     """What stands after the title `cited` reads in `text`, the marks that close a title left
-    out, and after each longer title it may be where the shorter one ends in "?" or "!", which
-    a subtitle follows; none where no title is read, or where what is read is no title but a
-    year, "Ross K. 2019.", or brackets, "(Eds.). (2019)." (round 1 of #899)."""
+    out, and after the title with its subtitle where the title ends in "?" or "!"; none where no
+    title is read, or where what is read is no title but a year, "Ross K. 2019a.", or brackets,
+    "(Eds.). (2019)." (round 1 of #899)."""
     said = cited(text)
     if said is None:
         return []
     bare = re.sub(r"\([^)]*\)", " ", said.title)
     if not re.search(r"[^\W\d_]", bare) or re.fullmatch(rf"\W*{_YEAR}[a-z]?\W*", bare):
         return []
-    ended = [title[-1] not in "?!" for title in said.titles]
-    return _after_each_title(text, ended.index(True) + 1 if True in ended else None)
-
-
-def _after_each_title(text: str, titles: int | None = None) -> list[str]:
-    """What stands after each title `cited` says the entry's may be, the first `titles` of
-    them, the marks that close a title left out."""
-    said = cited(text)
-    if said is None:
-        return []
     start, found = _authors_end(text), []
-    for title in said.titles[:titles]:
-        at = text.find(title, start)
+    for title in said.titles:
+        at = text.find(title, start) if title else -1
         if at >= 0:
             found.append(text[at + len(title):].lstrip(" .,?!'\"\u2019\u201d*_"))
+        if not title.endswith(("?", "!")):
+            break
     return found
 
 

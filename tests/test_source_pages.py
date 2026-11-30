@@ -139,6 +139,14 @@ def test_what_stands_before_a_passage_is_no_part_of_it() -> None:
                        [f"{before}12 of 40 patients recovered fully"]) != []  # fmt: skip
 
 
+def test_a_sign_that_opens_a_page_and_a_passage_that_runs_on_is_asked() -> None:
+    """Round 7 of #895."""
+    opens, rest = "0.5 points a year in all of them", "and the second part is on another page."
+    signed = "−" + opens
+    assert len(_stands(f"{signed} {rest}", [signed], [rest])) == 2
+    assert _stands(f"{signed} {rest}", [opens], [rest]) == []
+
+
 def test_a_sign_set_apart_is_outlined_with_its_number() -> None:
     """Round 5 of #895; the sign ends its line, where nothing else of the line is past it."""
     read = source_pages._pages(_markup(["the slope was \N{MINUS SIGN}", "0.5 per year"]))

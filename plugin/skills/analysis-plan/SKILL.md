@@ -186,12 +186,14 @@ emitting through the emitter under `feasibility.`:
 - the duplicates found, and how they were found;
 - whatever else the design needs counted before it is fixed.
 
-Write these into the plan as bindings, "about {{results.feasibility.n_reports}} reports",
-so that a reader knows which result is meant. Nothing renders the plan and nothing checks
-its bindings, so a key misspelt there is never reported; G1 holds the result itself to the
-script and the data that made it. A count too small to publish is small in the plan too.
-At the `design` stage, G12 warns (`feasibility-not-run`) where the plan sets out an analysis
-and nothing is emitted under `feasibility.`.
+It estimates nothing and compares no groups. A key outside `feasibility.` and `quality.`
+freezes the plan (below), and so do a table and a dataset declared.
+
+Write the counts into the plan as bindings, "about {{results.feasibility.n_reports}}
+reports". Nothing checks the plan's bindings, so a key misspelt there is never reported. A
+count too small to publish is small in the plan too. At the `design`
+stage, G12 warns (`feasibility-not-run`) where the plan sets out an analysis and nothing is
+emitted under `feasibility.`.
 
 Where the project keeps a data dictionary (`design/data_dictionary.yaml`) and the data exist,
 hand the extract to `check_data` in the same script (the
@@ -309,9 +311,9 @@ not at the end. For each one:
 - whether the results it affects were known when it was decided;
 - whether anything was re-run because of it, and whether the result moved.
 
-The first time the analysis writes results, the emitter keeps the plan as it stood in
-`design/plan.frozen.yaml`, and never writes it again. Change the plan in `design/plan.md`,
-never the frozen copy; a plan changed after that with its Deviations section as it was is
+The first time a script writes a result outside `feasibility.` and `quality.`, the emitter
+keeps the plan as it stood in `design/plan.frozen.yaml`, and never writes it again. Change
+the plan in `design/plan.md`, never the frozen copy; a plan changed after that with its Deviations section as it was is
 `plan-changed-after-results`, a warning that says the change was not declared.
 
 `None so far.` is a legitimate entry as long as it is true. Every deviation also belongs

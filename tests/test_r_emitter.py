@@ -1265,6 +1265,74 @@ def test_r_and_python_keep_the_plan_alike(tmp_path: Path) -> None:
     assert from_python["plan"] == written, "kept without its byte-order mark"
 
 
+FROZEN_COUNTS_R = """
+if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
+  cat("MISSING_DEPS\\n"); quit(status = 3)
+}
+source("%(emit)s")
+em <- mg_emitter("%(script)s")
+em$value("feasibility.n_reports", 4000L, quoted = FALSE)
+em$value("quality.age.missing", 12L, quoted = FALSE)
+%(more)s
+em$write()
+"""
+
+
+@pytest.mark.parametrize(
+    ("more", "frozen"),
+    [
+        ("", False),
+        ('em$variable("age", "continuous", label = "age")', False),
+        ('em$value("feasibility_n", 1L, quoted = FALSE)', True),
+        ('em$value("qualityx.rows", 1L, quoted = FALSE)', True),
+        ('em$value("cohort.feasibility.n", 1L, quoted = FALSE)', True),
+        ('em$value("ror.n", 412L)', True),
+        ('em$table("reports", "Reports", list(list(em$cell("{}", "feasibility.n_reports"))))',
+         True),
+        ('em$model("fit", lm(y ~ x, data.frame(x = 1:9, y = (1:9)^2)), name = "Fit")', True),
+    ],
+    ids=["counts", "a variable", "lookalike", "another lookalike", "in the middle", "a result",
+         "a table", "a model"],
+)
+def test_r_freezes_the_plan_on_the_writes_python_does(
+    tmp_path: Path, more: str, frozen: bool
+) -> None:
+    """#808: what the data hold freezes nothing, in R as in Python (`test_emit.py`)."""
+    root = _parameter_project(tmp_path)
+    (root / "design").mkdir()
+    (root / "design" / "plan.md").write_text("# Analysis plan\n", encoding="utf-8")
+    script = root / "analysis" / "00_feasibility.R"
+    script.write_text(FROZEN_COUNTS_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                                         "more": more}, encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode == 0, out.stderr
+    assert (root / "design" / "plan.frozen.yaml").exists() is frozen
+
+
+def test_r_freezes_nothing_on_a_write_of_no_key(tmp_path: Path) -> None:
+    """`names()` of an empty list is NULL in R, and the empty list was written `[]`, which G12
+    took for results with no frozen plan, and the schema refuses (rounds 1 and 2 of #883)."""
+    from manuscript_guard.emit import counts_only
+
+    root = _parameter_project(tmp_path)
+    (root / "design").mkdir()
+    (root / "design" / "plan.md").write_text("# Analysis plan\n", encoding="utf-8")
+    script = root / "analysis" / "01_declare.R"
+    script.write_text(
+        (FROZEN_COUNTS_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                            "more": 'em$variable("age", "continuous", label = "age")'})
+        .replace('em$value("feasibility.n_reports", 4000L, quoted = FALSE)\n', "")
+        .replace('em$value("quality.age.missing", 12L, quoted = FALSE)\n', ""),
+        encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode == 0, out.stderr
+    assert not (root / "design" / "plan.frozen.yaml").exists()
+    written = root / "results" / "01_declare.json"
+    document = json.loads(written.read_text(encoding="utf-8"))
+    assert document["values"] == {} and counts_only(document)
+    assert validate(document, "results", written).ok
+
+
 FROZEN_SYNTHETIC_R = """
 if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
   cat("MISSING_DEPS\\n"); quit(status = 3)

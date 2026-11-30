@@ -15764,13 +15764,12 @@ draws where it is installed, and a project with none has the PDF.
   a PDF under the project's literature folder is read, whatever an items file says.
 - **Where the passage stands** is found in the words `pdftotext -bbox-layout` places, without the
   spaces, with case, ligatures and quotation marks folded: what a line's end and a typesetter
-  write otherwise than a person copying. A decimal point and a comparison stay, and a dash before
-  a digit, a point or a bracket has to be there in both or in neither, so that "1.4" is not
-  outlined where "14" is printed, nor "10-15" where "1015" is; before a letter it is not asked. A
-  passage that
+  write otherwise than a person copying. A decimal point and a comparison stay, and a dash inside
+  the passage before any character but a letter has to be there in both or in neither, so that
+  "1.4" is not outlined where "14" is printed, nor "10-15" where "1015" is. A passage that
   runs on past a column, a figure or a page is found in two parts of 16 characters at least, the
   first to the end of a block poppler gives and the second from the start of one: two halves of
-  two sentences are no passage. Under 12 characters it is not looked for. Of a work's several
+  two sentences are no passage. Under 12 characters, the dashes not counted, it is not looked for. Of a work's several
   PDFs, the first that holds it is shown.
 - **The picture** is `pdftoppm`'s, a JPEG at 110 dots an inch, some 200 kB, and the passage's
   words are boxes laid over it by the page itself, one a line, so that no image library is

@@ -109,8 +109,10 @@ def test_a_passage_is_found_over_line_ends_hyphens_and_ligatures() -> None:
     assert found == [(2, 'an"effective"reanalysiswasprespecified.')]
 
 
-@pytest.mark.parametrize("foot", ["12 Running foot", "*Correspondence to A.", "© 2021",
-                                  "Downloaded from", "(Continued)"])  # fmt: skip
+@pytest.mark.parametrize("foot", [
+    "12 Running foot", "*Correspondence to A.", "© 2021", "Downloaded from", "(Continued)",
+    "- 12 -", "\N{EN DASH} 12 \N{EN DASH}", "\N{EM DASH}\N{EM DASH}",
+])
 def test_what_stands_under_a_block_says_nothing_of_its_last_dash(foot: str) -> None:
     """Round 4 of #895: a typesetter's hyphen at a page's end was judged by the page's foot."""
     halves = ["The crude incidence of drug-induced hepatic in-", "|", foot]
@@ -121,6 +123,30 @@ def test_what_stands_under_a_block_says_nothing_of_its_last_dash(foot: str) -> N
         assert len(_stands(quote, [last, "|", foot], ["25 patients who were treated later"])) == 2
     assert _stands(quote.replace("20-25", "2025"), [last, "|", foot],
                    ["25 patients who were treated later"]) == []  # fmt: skip
+    # Nor a foot's or a head's own dashes of the passage (round 5).
+    given, rest = "The drug was given in the trial to", "25 patients who were treated later"
+    assert len(_stands(f"{given} {rest}", [given, "|", foot], [rest])) == 2
+    assert len(_stands(f"{given} {rest}", [given], [foot, "|", rest])) == 2
+    assert len(_stands(rest, [foot, "|", f"{rest}."])) == 1
+    assert _stands(quote, ["a whole cohort of patients, 10 to 15, and 20", "|", foot],
+                   ["25 patients who were treated later"]) == []  # fmt: skip
+
+
+def test_what_stands_before_a_passage_is_no_part_of_it() -> None:
+    """Round 5 of #895: the dash before its first character was compared."""
+    for before in ("All had an outcome \N{EM DASH} ", "\N{EN DASH} ", "A range of 9\N{EN DASH}"):
+        assert _stands("12 of 40 patients recovered fully",
+                       [f"{before}12 of 40 patients recovered fully"]) != []  # fmt: skip
+
+
+def test_a_sign_set_apart_is_outlined_with_its_number() -> None:
+    read = source_pages._pages(_markup(["the slope was \N{MINUS SIGN} 0.5 per year"]))
+    ((page, start, end),) = source_pages.stands(read, "the slope was \N{MINUS SIGN} 0.5 per year")
+    assert [at for at, (_line, _box) in enumerate(page.words)] == list(range(7))
+    ((left, _top, width, _height),) = page.boxes(start, end)
+    right = page.words[-1][1][2]
+    assert left == round(100 * 50 / 600, 2)
+    assert round(left + width, 1) == round(100 * right / 600, 1)
 
 
 @pytest.mark.parametrize(("quote", "printed"), [

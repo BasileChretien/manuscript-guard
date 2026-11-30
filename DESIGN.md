@@ -31844,9 +31844,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Accepted.
   - Two works that match, as a book and its new edition under two DOIs, are neither taken.
     Pinned by `tests/test_audit_by_title.py::test_two_works_of_the_title_are_neither_taken`.
-  - Only Crossref is searched for an article, a book or a chapter, not PubMed or OpenAlex as
-    `lookup` searches for a reference of a project; one Crossref does not hold is "none
-    found". Accepted.
+  - Only Crossref is searched for an article known as one, a book or a chapter, not PubMed or
+    OpenAlex as `lookup` searches for a reference of a project; one Crossref does not hold is
+    "none found". Accepted.
+  - OpenAlex gives an author one name, whose last words are held to the family name read, so
+    that "Maria Garcia Lopez" is taken for the entry's "Lopez" as for its "Garcia Lopez"; a name
+    it gives family first with no comma, "Han Xu", is no match. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_held_to_the_family_name`.
   - A conference paper OpenAlex has only as a preprint, under the preprint's DOI, is found by
     it, where the preprint's year is the one cited; one it has twice, under two DOIs, is for a
     person to check, as a preprint and its proceedings often are. Pinned by

@@ -652,6 +652,19 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
+def _leading(said: Cited, authors: Any) -> list[Any]:
+    """OpenAlex's authors, the first named by the family name read where that name, which
+    OpenAlex gives whole, "Jan van der Berg" or "Han, Xu", ends with it, or opens with it before
+    a comma."""
+    authors = list(authors) if isinstance(authors, list) else []
+    first = authors[0] if authors and isinstance(authors[0], dict) else {}
+    whole = f"{first.get('given', '')} {first.get('family', '')}".strip()
+    words, family = fold(whole.split(",")[0] if "," in whole else whole).split(), fold(said.family)
+    if family and words[-len(family.split()):] == family.split():
+        return [{**first, "family": said.family}, *authors[1:]]
+    return authors
+
+
 def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]]:
     """Each work of OpenAlex's search `answer` that is the entry's, its one year held as
     Crossref's years are."""
@@ -661,7 +674,8 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict):
             continue
-        work = {**item, "years": {"published": item.get("year")}}
+        work = {**item, "years": {"published": item.get("year")},
+                "authors": _leading(said, item.get("authors"))}  # fmt: skip
         if searched._a_work(searched._openalex(item), said.title) and near_exact(said, work):
             found.append(item)
     return found
@@ -683,14 +697,14 @@ class Searched:
     asked: str = ""
     #: "asked", "kept" (the cache), or "" where nothing was sent.
     came: str = ""
-    #: The DOI of each near-exact work Crossref has.
+    #: The DOI of each near-exact work Crossref has, or, where it has none, OpenAlex.
     dois: tuple[str, ...] = ()
     #: Why an article or a book was not looked up, where it was not.
     unsearched: str = ""
     #: Why Crossref gave no answer, where it gave none.
     unanswered: str = ""
-    #: What OpenAlex came to, for a conference paper Crossref does not have: `ANSWERED`,
-    #: `SPENT` or why it did not answer; "" where it was not to be asked.
+    #: What OpenAlex came to, for a conference paper Crossref answered it does not have:
+    #: `ANSWERED`, `SPENT` or why it did not answer; "" where it was not to be asked.
     openalex: str = ""
     #: The near-exact works OpenAlex has with no DOI, where none it has gives one.
     undoied: tuple[dict[str, Any], ...] = ()
@@ -839,9 +853,12 @@ def _in_openalex(one: Searched, record: dict[str, Any], kept: Path | None, ask: 
 
     answer = record["sources"].get("openalex_search")
     if not isinstance(answer, dict):
+        if not where.allowance.lets(bool(where.credentials.openalex_key)):
+            return replace(one, openalex=SPENT)
         answer = unidentified.openalex(_query(one.cited), ask, where)
         if answer is None:
-            return replace(one, openalex=SPENT)
+            # Asked, and refused: the allowance it had not told of, or too many at once.
+            return replace(one, came="asked", openalex="HTTP 429")
         one = replace(one, came="asked")
         _keep({**record, "sources": {**record["sources"], "openalex_search": answer}}, kept,
               credentials)  # fmt: skip
@@ -851,6 +868,14 @@ def _in_openalex(one: Searched, record: dict[str, Any], kept: Path | None, ask: 
     dois = tuple(dict.fromkeys(work["doi"] for work in works if work.get("doi")))
     return replace(one, openalex=ANSWERED, dois=dois,
                    undoied=() if dois else tuple(works))  # fmt: skip
+
+
+def _asked_before(one: Searched) -> str:
+    """What was asked that gave the DOI asked about, as the report says it."""
+    if one.openalex:
+        return ("Crossref for its title, which had none, then OpenAlex for its title, which gave "
+                f"doi:{one.doi}; then ")  # fmt: skip
+    return f"Crossref for its title, which gave doi:{one.doi}; then "
 
 
 def look_up_all(
@@ -898,8 +923,7 @@ def look_up_all(
             entry = replace(one.entry, dois=(one.doi,))
             looked.append(references._looked_up(
                 one.path, entry, asking, by_title=True,
-                asked=f"{one.registry} for its title, which gave doi:{one.doi}; then "
-            ))  # fmt: skip
+                asked=_asked_before(one)))  # fmt: skip
         elif len(one.undoied) == 1:
             looked.append(references.looked_up_by_title(one.path, one.entry, one.undoied[0],
                                                         one.asked, one.came))  # fmt: skip

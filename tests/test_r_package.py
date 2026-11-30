@@ -212,6 +212,10 @@ def copied(tool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(tool, "today", lambda: "2026-12-01")
     monkeypatch.setattr(tool, "toolkit", lambda: "9.9.9")
     monkeypatch.setattr(tool, "toolkit_at_base", lambda: "9.9.8")
+    # The number the tests expect, whatever the last release gave the package.
+    for path, pattern in places.items():
+        numbered = pattern.sub(lambda found: f"{found[1]}0.1.0{found[3]}", tool._text(path))
+        path.write_text(numbered, encoding="utf-8", newline="")
     tool._write({"schema": "manuscript-guard/r-package/1", "version": "0.1.0",
                  "sha256": tool.digest()})  # fmt: skip
     return tool

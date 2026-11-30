@@ -114,21 +114,37 @@ def test_an_empty_declaration_and_no_record_say_that_none_was_used(no_readings: 
     assert statement.NONE_USED not in said(no_readings).sentences
 
 
-@pytest.mark.parametrize("broken", [{"tool": "X"}, {"what": "y", "tool": " "}, "a word", None])
-def test_a_use_that_names_no_tool_or_no_work_is_left_to_its_schema(
-    no_readings: Path, broken: object
+@pytest.mark.parametrize("broken", [{"tool": "X"}, {"what": "y", "tool": " "}, "a word", None,
+                                    {"tool": "ChatGPT", "purpose": "drafting", "what": "."}])
+@pytest.mark.parametrize("beside", [True, False], ids=["beside a use", "alone"])
+def test_a_use_that_names_no_tool_or_no_work_makes_no_statement(
+    no_readings: Path, broken: object, beside: bool
 ) -> None:
-    declare(no_readings, use(), broken)
-    assert len(said(no_readings).sentences) == 1
+    """Round 1 of #893: dropped, it left a statement with a tool unsaid, or one that none was
+    used."""
+    declare(no_readings, *([use()] if beside else []), broken)
+    made = said(no_readings)
+    assert made.sentences == () and "names no tool" in made.why
 
 
 def test_what_the_authors_typed_prints_as_typed() -> None:
     """A citation, a binding or an emphasis in their words is not one in the document."""
     words = "it wrote [@key], {{results.x}}, *not* $x$, a_b, `c` and <i>"
     written = statement.Statement((words,)).markdown
-    assert "\\[\\@key\\]" in written and "\\{\\{results.x\\}\\}" in written
+    assert "\\[&#64;key\\]" in written and "\\{\\{results.x\\}\\}" in written
     assert written.endswith(f"version {__version__} [@manuscript-guard].")
     assert "".join(statement._unescaped(written)).startswith(words)
+
+
+def test_an_address_in_the_authors_words_is_no_citation() -> None:
+    """Round 1 of #893: an escaped `@` is text to pandoc and a citation to what reads them, and
+    a live build asked Zotero for @example.org."""
+    from manuscript_guard.zotero import find_citations
+
+    made = statement.Statement(("it answered mail at help@example.org, and cited [@key].",))
+    found = [use.citekey for use in find_citations(made.markdown, Path("main.md"))]
+    assert found == ["manuscript-guard"]
+    assert "help@example.org" in statement.in_latex(made.markdown)[0]
 
 
 # ------------------------------------------------------------------------- what reads it
@@ -193,6 +209,60 @@ def test_g7_counts_the_toolkit_as_cited_and_says_where_nothing_holds_it(project:
     bib.write_text(bib.read_text(encoding="utf-8") + "\n" + software.bibtex(), encoding="utf-8")
     found = codes(project)
     assert not {"toolkit-entry-missing", "reference-uncited", "bib-entries-uncited"} & found
+    assert "toolkit-entry-outdated" not in found
+
+
+def test_an_entry_of_another_version_is_said(project: Path) -> None:
+    """Round 1 of #893: `sync-bib` writes the version that ran, the text names the one that
+    runs, and nothing compared them."""
+    declare(project)
+    bib = project / "literature" / "references.bib"
+    older = software.bibtex().replace(__version__, "0.1.0")
+    bib.write_text(bib.read_text(encoding="utf-8") + "\n" + older, encoding="utf-8")
+    assert "toolkit-entry-outdated" not in codes(project), "the statement is not placed"
+    place(project)
+    (found,) = findings(project, "toolkit-entry-outdated")
+    assert found.severity == "warn" and "0.1.0" in found.message and __version__ in found.message
+
+
+def test_a_document_built_before_the_records_changed_is_stale(project: Path) -> None:
+    """Round 1 of #893: what the statement says was in no digest."""
+    from manuscript_guard.gates.review import document_digest
+
+    declare(project, use())
+    before = document_digest(load_project(project)[0])
+    declare(project, use(), use("DeepL"))
+    assert document_digest(load_project(project)[0]) == before, "the manuscript places none"
+    place(project)
+    stamped = document_digest(load_project(project)[0])
+    declare(project, use("Another"))
+    assert document_digest(load_project(project)[0]) != stamped
+    declare(project, use(), use("DeepL"))
+    assert document_digest(load_project(project)[0]) == stamped
+    read_by_a_model(project)
+    assert document_digest(load_project(project)[0]) != stamped
+
+
+def test_the_digest_holds_no_version_of_the_toolkit(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An upgrade changes nothing the authors approved."""
+    from manuscript_guard.gates.review import document_digest
+
+    declare(project, use())
+    place(project)
+    before = document_digest(load_project(project)[0])
+    monkeypatch.setattr(statement, "TOOLKIT", "Another sentence, version 99")
+    assert document_digest(load_project(project)[0]) == before
+
+
+def test_a_communication_binds_no_statement() -> None:
+    """Round 1 of #893: its Markdown, the citation among it, would have been a post's text."""
+    from manuscript_guard.text.placeholders import INLINE_NAMESPACES, VALUE_NAMESPACES, parse
+
+    ((bound,), _malformed) = parse(BINDING)
+    assert bound.is_value and bound.namespace in INLINE_NAMESPACES
+    assert bound.namespace not in VALUE_NAMESPACES
 
 
 def test_the_panel_is_sent_it_as_it_prints(project: Path) -> None:
@@ -252,13 +322,30 @@ def test_a_latex_manuscript_places_it_as_any_binding(twin: Path) -> None:
     assert "uses: []" in found.hint
     declare(twin, use())
     said = codes(twin)
-    assert not {"ai-use-model-unnamed", "unresolved-binding", "citation-unresolved"} & said
-    assert "toolkit-entry-missing" in said
+    assert not {"ai-use-model-unnamed", "unresolved-binding", "toolkit-entry-missing"} & said
+    (found,) = findings(twin, "citation-unresolved")
+    assert "manuscript-guard cite" in found.hint, "no build of a LaTeX manuscript adds it"
     loaded, _ = load_project(twin)
     namespace, results, _literature, _ = load_namespace(loaded)
     (written,) = [one.text for one in values_files(loaded, namespace, results)
                   if one.path.parent == twin / "manuscript"]  # fmt: skip
     assert "mg@statement.ai_use" in written and "\\cite{manuscript-guard}." in written
+
+
+def test_a_newer_toolkit_alone_leaves_the_values_file_as_written(twin: Path, monkeypatch) -> None:
+    """Round 1 of #893: the version in the statement failed the file at each upgrade."""
+    path = twin / "manuscript" / "main.tex"
+    text = path.read_text(encoding="utf-8")
+    added = "\n\\section{Use of AI}\n\\mg{statement.ai_use}\n"
+    path.write_text(text.replace("\\end{document}", added + "\\end{document}"),
+                    encoding="utf-8")  # fmt: skip
+    declare(twin, use())
+    assert main(["values", str(twin)]) == 0
+    assert "values-file-stale" not in codes(twin)
+    monkeypatch.setattr(statement, "TOOLKIT", statement.TOOLKIT.replace(__version__, "99.1.2"))
+    assert "values-file-stale" not in codes(twin)
+    declare(twin, use("DeepL"))
+    assert "values-file-stale" in codes(twin)
 
 
 # ------------------------------------------------------------------------------- the build
@@ -282,6 +369,26 @@ def test_an_offline_build_prints_it_and_adds_the_toolkit_s_entry(project: Path, 
     assert "Claude Opus 5 (Anthropic) was used for drafting the text" in text
     assert BINDING not in text and "@manuscript-guard" not in text
     assert "Chrétien" in text and "manuscript-guard" in text.rsplit("Chrétien", 1)[1]
+
+
+@needs_pandoc
+def test_the_latex_written_from_markdown_has_the_toolkit_s_entry(project: Path) -> None:
+    """Round 1 of #893: only the Word build added it, and citeproc printed "manuscript-guard?"."""
+    from manuscript_guard.build import latex_out
+
+    declare(project, use())
+    place(project)
+    loaded, _ = load_project(project)
+    arguments = latex_out._citing(loaded, latex_out.Citations("citeproc"))
+    added = [one for one in arguments if one.endswith("manuscript-guard.bib")]
+    assert len(added) == 1
+    text = "As written [@manuscript-guard]."
+    written = latex_out._pandoc(loaded, text, arguments)
+    assert "manuscript-guard?" not in written and "Chrétien" in written
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + "\n" + software.bibtex(), encoding="utf-8")
+    assert not [one for one in latex_out._citing(loaded, latex_out.Citations("citeproc"))
+                if one.endswith("manuscript-guard.bib")]  # fmt: skip
 
 
 @needs_pandoc
@@ -372,6 +479,11 @@ def test_sync_bib_writes_the_toolkit_s_entry_where_zotero_holds_none(
                         lambda keys: zotero.Lookup(found=frozenset(keys)))
     citations.sync_bib(load_project(project)[0])
     assert "manuscript-guard" in asked[1]
+    # Two items of one key: Zotero is asked, and refuses it, as for any other (round 1 of #893).
+    monkeypatch.setattr(citations, "lookup",
+                        lambda keys: zotero.Lookup(ambiguous=dict.fromkeys(keys, 2)))
+    citations.sync_bib(load_project(project)[0])
+    assert "manuscript-guard" in asked[2]
 
 
 # -------------------------------------------------------------------------------- the entry

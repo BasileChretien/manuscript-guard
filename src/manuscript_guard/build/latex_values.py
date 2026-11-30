@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import posixpath
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -265,7 +266,7 @@ def check_values(project: Project, namespace: dict[str, Value], results: Results
                 ))  # fmt: skip
             continue
         on_disk = written.path.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")
-        if on_disk != written.text:
+        if _whatever_version(on_disk) != _whatever_version(written.text):
             report = report.with_findings(Finding(
                 gate="G1", code="values-file-stale",
                 message=f"{shown} is not what `values` writes from the results as they stand, "
@@ -273,6 +274,18 @@ def check_values(project: Project, namespace: dict[str, Value], results: Results
                 path=written.path, hint="run `manuscript-guard values`, and commit the file",
             ))  # fmt: skip
     return report
+
+
+#: The toolkit's version, in the sentence of the AI-use statement that names it.
+_NAMED_VERSION = re.compile(
+    rf"(?m)^(\\expandafter\\def\\csname mg@{re.escape(statement.REF)}\\endcsname.*"
+    rf"{re.escape(statement.SOFTWARE)}, version )\S+(?=~\\cite)")  # fmt: skip
+
+
+def _whatever_version(text: str) -> str:
+    """A values file with the toolkit's version left out: a newer toolkit writes another one of
+    the same paper, and the file says nothing else of it (round 1 of #893)."""
+    return _NAMED_VERSION.sub(r"\1", text)
 
 
 def bound_refs(project: Project) -> dict[Path, set[str]]:

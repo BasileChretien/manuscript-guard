@@ -112,7 +112,11 @@ def check_citations(project: Project, literature: Literature) -> Report:
             )
         )
 
-    if checkable and software.KEY in seen - known and software.KEY not in zotero.ambiguous:
+    # Only a build of a Markdown manuscript adds the toolkit's entry: a LaTeX one prints the
+    # key as undefined, and fails as for any other (round 1 of #893).
+    added = manuscript_format(project.path("manuscript")) != LATEX
+    if (added and checkable and software.KEY in seen - known
+            and software.KEY not in zotero.ambiguous):  # fmt: skip
         use = next(use for use in uses if use.citekey == software.KEY)
         report = report.with_findings(
             Finding(
@@ -123,12 +127,26 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 path=use.path,
                 line=use.line,
                 hint="`manuscript-guard cite` prints the entry: add it to Zotero under that key "
-                "for a live build, or to literature/references.bib for a LaTeX manuscript; an "
-                "offline build of a Markdown one adds it itself",
+                "for a live build; an offline build, and `submit --latex`, add it themselves",
+            )
+        )
+    held = software.held_version(bib_path)
+    if held is not None and software.KEY in seen and held != software.VERSION and (
+            software.cited_by_statement(project)):  # fmt: skip
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="toolkit-entry-outdated",
+                severity=WARN,
+                message=f"references.bib cites manuscript-guard {held}, and the AI-use statement "
+                f"the build writes names {software.VERSION}, the version that runs",
+                path=bib_path,
+                hint="run `manuscript-guard sync-bib`, or put `manuscript-guard cite`'s entry in "
+                "the place of the one there (in Zotero too, where it holds one)",
             )
         )
     for use in uses:
-        if use.citekey == software.KEY:
+        if added and use.citekey == software.KEY:
             continue
         if checkable and use.citekey not in known and use.citekey not in zotero.ambiguous:
             report = report.with_findings(
@@ -138,7 +156,9 @@ def check_citations(project: Project, literature: Literature) -> Report:
                     message=f"{cited_as(use.citekey, use.raw)} matches nothing in the library",
                     path=use.path,
                     line=use.line,
-                    hint=_nearest(use.citekey, known, use.raw),
+                    hint=_nearest(use.citekey, known, use.raw) if use.citekey != software.KEY
+                    else "add the entry `manuscript-guard cite --format bibtex` prints to "
+                    "literature/references.bib",
                 )
             )
 
@@ -465,7 +485,9 @@ def sync_bib(project: Project) -> tuple[Path, int]:
 
     # The toolkit's own entry where Zotero holds none: the rest of the bibliography is not held
     # up for it.
-    ours = software.KEY in citekeys and software.KEY not in lookup((software.KEY,)).found
+    held = lookup((software.KEY,)) if software.KEY in citekeys else Lookup()
+    ours = (software.KEY in citekeys and software.KEY not in held.found
+            and software.KEY not in held.ambiguous)  # fmt: skip
     asked = [key for key in citekeys if not (ours and key == software.KEY)]
     text = export(asked) if asked else ""
     if ours:

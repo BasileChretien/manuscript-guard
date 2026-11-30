@@ -32,6 +32,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard import software
 from manuscript_guard.build.document import (
     GATE,
     BuildError,
@@ -40,6 +41,8 @@ from manuscript_guard.build.document import (
     document_text,
 )
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.gates.citations import bib_keys
+from manuscript_guard.text.reader import citation_uses
 
 #: The longest pandoc is given to write one document.
 PANDOC_SECONDS = 300
@@ -149,6 +152,9 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
             raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
                              "open")  # fmt: skip
         entries = bib.read_text(encoding="utf-8", errors="replace")
+        # The toolkit's own, where it is cited and held by nothing, as the Word build adds it.
+        if software.KEY in keys and software.KEY not in bib_keys(project):
+            entries = f"{entries.rstrip()}\n\n{software.bibtex()}"
         cut = _cut(entries, None if "*" in keys else keys)
         (folder / "references.bib").write_text(cut, encoding="utf-8", newline="\n")
     for name, missing in unprinted.items():
@@ -267,6 +273,11 @@ def _citing(project, cited: Citations) -> list[str]:
     arguments = ["--citeproc", "--metadata=link-citations:true"]
     if bib.is_file():
         arguments.append(f"--bibliography={relative_to_root(project, bib)}")
+    added = software.added_bibliography(
+        bib_keys(project), tuple({use.citekey for use in citation_uses(project, whole=True)}),
+        project.path("build") / ".cache")  # fmt: skip
+    if added is not None:
+        arguments.append(f"--bibliography={relative_to_root(project, added)}")
     if cited.csl is not None:
         arguments.append(f"--csl={relative_to_root(project, cited.csl.resolve())}")
     return arguments

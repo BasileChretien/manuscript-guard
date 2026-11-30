@@ -8530,13 +8530,25 @@ declaration does. What the authors typed prints as typed: a citation or a bindin
 The gates read it as they read a bound value. G2 counts no number in it; G4 reads the main text and
 the supplement with it as it prints (`statement.printed_in`), so that the models it names are named;
 G7 counts `manuscript-guard` as cited, by it or by the author, and where neither `references.bib` nor
-Zotero holds the key, warns once (`toolkit-entry-missing`) in place of `citation-unresolved`. The
+Zotero holds the key, warns once (`toolkit-entry-missing`) in place of `citation-unresolved`, in a
+Markdown manuscript, whose builds add the entry; in a LaTeX one, where nothing adds it, the key is
+unresolved as any other. An entry `references.bib` holds in another version than the one that runs,
+beside the statement that names the running one, is a warning (`toolkit-entry-outdated`). The
 panel is sent it as it prints; the annotated copy marks it as written from the records.
+
+What it says of the paper, its sentences without the one that names the toolkit's version, is in
+the digest of what a built document says (`document_digest`), where it is placed: a use declared
+or a model's reading filed after a build makes the document stale and the approvals old, and an
+upgrade of the toolkit does neither, nor makes a LaTeX values file stale (round 1 of #893). A
+declared use that names no tool, or says in `what` nothing of what it did, makes no statement: left
+out of it, it was a tool unsaid, and alone, a statement that none was used. `statement` is a
+namespace of its own (`STATEMENT_NAMESPACE`): what it prints is bound and printed as a value, and
+is no value of a communication's nor a statistic to G14.
 
 `manuscript-guard cite` prints the entry of the version that runs, as BibTeX and CSL-JSON
 (`software.py`). An offline build adds it to the bibliography where the key is cited and held by
-nothing, from a file of its own under `build/.cache`, and says so; a live build cannot, and names the
-command; `sync-bib` writes it where Zotero holds none. The day of release is the one the version's
+nothing, from a file of its own under `build/.cache`, and says so, and the LaTeX `submit --latex`
+writes from Markdown has it too; a live build cannot, and names the command; `sync-bib` writes it where Zotero holds none. The day of release is the one the version's
 own release recorded in `data/release.json` (Basile, 2026-11-30), and none is given otherwise.
 CITATION.cff keeps no version.
 
@@ -19170,10 +19182,12 @@ to fix is pinned until the fix lands, and the fix changes its test.
   affected too, because the file is read before its suffix is tested. Accepted.
 - **The AI-use statement is in English, and says what is recorded.** Its sentences are English
   whatever the paper's language. A model's name and provider print as its records spell them
-  ("gpt-5.1 (openai)"), and a tool both declared and on record is in a sentence of each. A
-  declared use with no tool or no `what` is left out, which its schema reports. The abbreviations
-  in it are not read by G14, nor its prose by G6, as a bound value's are not. A LaTeX build adds
-  no entry for the toolkit: the author adds `cite`'s to `references.bib`. A value of the authors'
+  ("gpt-5.1 (openai)"), and a tool both declared and on record is in a sentence of each. Two
+  hyphens and three full stops in the authors' words are set as a dash and an ellipsis, as the
+  manuscript's own are. The abbreviations in it are not read by G14, nor its prose by G6, as a
+  bound value's are not; its words count toward a limit as it prints, so a record filed later can
+  put a paper over one. A LaTeX manuscript's build adds no entry for the toolkit: the author adds
+  `cite`'s to `references.bib`. The version of an entry in Zotero is not read. A value of the authors'
   declaration that LaTeX cannot print is refused as a bound value is. Accepted.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version
   the tests that assert on pandoc's output were written against. It refuses to run the

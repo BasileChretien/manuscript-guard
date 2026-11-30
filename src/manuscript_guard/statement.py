@@ -66,13 +66,17 @@ class Statement:
         return " ".join((*said, f"{TOOLKIT} [@{SOFTWARE}]."))
 
 
-#: What Markdown reads as more than itself inside a line. An apostrophe and a quotation mark are
-#: left: pandoc's typography is the manuscript's.
-_MARKUP = frozenset("\\`*_{}[]<>#$~^@|!&")
+#: What Markdown reads as more than itself inside a line. An apostrophe, a quotation mark, two
+#: hyphens and three full stops are left: pandoc's typography is the manuscript's.
+_MARKUP = frozenset("\\`*_{}[]<>#$~^|!&")
+#: An `@` by its number: an escaped one is text to pandoc and still a citation to what reads
+#: citations from the text (`zotero.find_citations`; round 1 of #893).
+_AT = "&#64;"
 
 
 def _as_text(sentence: str) -> str:
-    return "".join(f"\\{one}" if one in _MARKUP else one for one in sentence)
+    return "".join(_AT if one == "@" else f"\\{one}" if one in _MARKUP else one
+                   for one in sentence)  # fmt: skip
 
 
 def _words(value: object) -> str:
@@ -122,10 +126,16 @@ def ai_use_statement(project: Project) -> Statement:
             "no record shows, or `uses: []` with your name and the date where the records are "
             "the whole of it; nothing is stated for the authors"
         ))  # fmt: skip
-    sentences = [said for use in block["uses"] if isinstance(use, dict)
-                 and (said := _declared(use)) is not None]  # fmt: skip
-    sentences += _recorded(model_work(project))
-    return Statement(tuple(sentences) or (NONE_USED,))
+    sentences = [_declared(use) for use in block["uses"] if isinstance(use, dict)]
+    if len(sentences) != len(block["uses"]) or None in sentences:
+        # Left out, it would be a tool the paper does not say; and with no other, the statement
+        # would say that none was used (round 1 of #893).
+        return Statement(why=(
+            "a use authors.yaml declares under `ai_use` names no tool, or says in `what` nothing "
+            "of what it did: say both, and the statement is made"
+        ))  # fmt: skip
+    said = [*(sentence for sentence in sentences if sentence), *_recorded(model_work(project))]
+    return Statement(tuple(said) or (NONE_USED,))
 
 
 def placed(project: Project) -> bool:
@@ -156,6 +166,16 @@ def value_of(project: Project):
                  source=_authors(project))  # fmt: skip
 
 
+def said_by(project: Project) -> str | None:
+    """What the statement says of the project, where a file places it: the sentences without the
+    one that names the toolkit's version, which says nothing of the paper. For the digest of
+    what a built document says (`gates.review.document_digest`)."""
+    if not placed(project):
+        return None
+    made = ai_use_statement(project)
+    return made.why or " ".join(made.sentences)
+
+
 def _authors(project: Project) -> Path:
     return project.root / "authors.yaml"
 
@@ -179,6 +199,10 @@ def in_latex(display: str) -> tuple[str, str]:
 def _unescaped(text: str):
     at = 0
     while at < len(text):
+        if text.startswith(_AT, at):
+            yield "@"
+            at += len(_AT)
+            continue
         if text[at] == "\\" and at + 1 < len(text) and text[at + 1] in _MARKUP:
             at += 1
         yield text[at]

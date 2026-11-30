@@ -6,8 +6,10 @@ from between two releases has no day). CITATION.cff carries no version, on purpo
 repository's, and the version a paper used is the installed copy's to say.
 
 A live build cites through Zotero, so the key has to be in the author's library; an offline
-build needs it in `literature/references.bib`, and adds it where it is cited and held by
-neither (`added_bibliography`). Nothing is written to a file of the author's.
+build, and the LaTeX `submit --latex` writes from Markdown, need it in
+`literature/references.bib`, and add it where it is cited and held by neither
+(`added_bibliography`). Nothing is written to a file of the author's. An entry there that gives
+another version than the one that runs is said (`held_version`).
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import Any
 from manuscript_guard import __version__
 from manuscript_guard.statement import SOFTWARE as KEY
 
+VERSION = __version__
 TITLE = "manuscript-guard"
 URL = "https://github.com/BasileChretien/manuscript-guard"
 AUTHOR = {"family": "Chrétien", "given": "Basile"}
@@ -64,6 +67,23 @@ def bibtex() -> str:
     fields.append(("url", f"{{{URL}}}"))
     written = ",\n".join(f"  {name} = {value}" for name, value in fields)
     return f"@software{{{KEY},\n{written}\n}}\n"
+
+
+def held_version(bib: Path) -> str | None:
+    """The version `references.bib`'s entry for the toolkit gives, or None where it holds no
+    entry, or one that gives none."""
+    from manuscript_guard.literature.bibfile import read_entries
+
+    if not bib.is_file():
+        return None
+    return " ".join(read_entries(bib).get(KEY, {}).get("version", "").split()) or None
+
+
+def cited_by_statement(project) -> bool:
+    """Whether the statement the build writes, which names the version, is in the manuscript."""
+    from manuscript_guard.statement import ai_use_statement, placed
+
+    return placed(project) and not ai_use_statement(project).why
 
 
 def added_bibliography(held: frozenset[str], cited: tuple[str, ...], folder: Path) -> Path | None:

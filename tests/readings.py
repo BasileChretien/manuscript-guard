@@ -347,6 +347,19 @@ def _audit_displays() -> Reading:
     return said
 
 
+@reading("bold pointers")
+def _bold_pointers() -> Reading:
+    """Each pointer of a text with whether it cites, and what `audit` says of the text's
+    tables and figures: pointers set in bold that open their paragraphs (issue #889)."""
+    from manuscript_guard.gates.pointers import pointers_in
+
+    displays = _audit_displays()
+    return lambda text: {
+        "cites": [[p.line, p.shown, p.cites] for p in pointers_in(text, Path("main.md"))],
+        "audit": displays(text),
+    }
+
+
 @reading("latex displays cited")
 def _latex_displays_cited() -> Reading:
     """What G2 says of a LaTeX document's pointers to the tables and figures it numbers, and
@@ -2713,6 +2726,21 @@ def _abbreviations_of_a_pdf() -> Reading:
 
     _file("")
     return abbreviations
+
+
+@reading("organisations cited")
+def _organisations_cited() -> Reading:
+    """G14's findings on the short forms of authors cited, "(AERA, 2024)", and the definitions
+    read of them (`gates.organisations`; Basile, 2026-11-29)."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    def cited(text: str) -> dict[str, Any]:
+        file = _file(text)
+        told = _told(_judge([file], _Known(frozenset(), frozenset()), Path(".")))
+        return {**told, "definitions": [list(each) for each in file.definitions]}
+
+    _file("")
+    return cited
 
 
 @reading("abstracts read apart")

@@ -293,6 +293,65 @@ def legend_displays(draw: st.DrawFn, unread: bool = False) -> tuple[str, set[tup
     return text, planted
 
 
+#: What may follow a pointer set in bold that opens its paragraph, `{w}` a word in small
+#: letters and `{W}` one that opens on a capital, and whether the pointer is then a citation:
+#: a word in small letters after a space makes it one, after a comma too, and so does a
+#: possessive (issue #889; Basile, 2026-11-30). What a caption has instead: nothing, a stop
+#: or a colon, a capital, behind emphasis or a span's bracket too, a panel's letter, a word
+#: with a capital or a hyphen in it, and the few words in small letters a caption is followed
+#: by, "continued" and a placeholder's "here".
+AFTER_BOLD = (
+    (" {w} the count.", True), (" {w}\nthe count.", True), ("\N{NO-BREAK SPACE}{w} it.", True),
+    (" {w} **Table {n}** {w}.", True), (", {w} the count.", True), ("'s {w}.", True),
+    ("\N{RIGHT SINGLE QUOTATION MARK}s {w}.", True), ("\\'s {w}.", True),
+    (" hereafter {w}.", True), (" continuedly {w}.", True),
+    (" a) {w} the count.", False), (" ({w}) the count.", False), (" a, {w}; b, {w}.", False),
+    (" continued", False), (", continued", False), (" continued on the next page", False),
+    (" contd", False), (" cont\N{RIGHT SINGLE QUOTATION MARK}d {w}", False), (" cont. {w}", False),
+    (" here", False), (" about here", False), (" near here", False), (" goes here", False),
+    (" to be inserted here", False), (" should appear here", False),
+    (" approximately here", False), (", in the Supplement, {w} it.", False),
+    (" {w}, {w}, the count.", True), (", {w}, the count.", True),
+    (" m{W} {w}.", False), (" p-{w} of it.", False), (" {w}: the count.", False),
+    (" in the Supplement {w} it.", False), (" *{W}* {w}", False), (" [{W}]{{.mark}} {w}", False),
+    ("{w}", False),
+)  # fmt: skip
+#: A caption that `audit` reads as a legend, its number set off by the end of its bold.
+BOLD_LEGENDS = ("**{word} {n}**", "**{word} {n}** {W}", "**{word} {n}**: {w}",
+                "**{word} {n}**. {W}")  # fmt: skip
+
+
+@st.composite
+def bold_pointers(draw: st.DrawFn) -> tuple[str, set[int], dict[str, bool]]:
+    """A paper whose every table has a legend, its bold closed after its number, and is
+    pointed at by one paragraph, which opens with the pointer in bold (`AFTER_BOLD`, one of
+    every form in every example, in a drawn order). Returns the text, the lines of the
+    legends of the tables no paragraph cites, and whether each opening, by its line, cites."""
+    small = st.one_of(
+        st.sampled_from(("lists", "shows", "also", "and", "dichotomizes", "further")),
+        st.text("abcdefghijklmnopqrstuvwxyz", min_size=2, max_size=9),
+    ).filter(lambda word: word not in (
+        "continued", "cont", "contd", "here", "about", "near", "goes", "in", "of", "or"))
+
+    def filled(form: str, n: int) -> str:
+        return form.format(w=draw(small), W=draw(small).capitalize(), n=n, word="Table")
+
+    forms = list(draw(st.permutations(AFTER_BOLD)))
+    lines: list[str] = []
+    cites: dict[str, bool] = {}
+    for number, (form, cited) in enumerate(forms, 1):
+        cites[str(len(lines) + 1)] = cited
+        lines += [*f"**Table {number}**{filled(form, number)}".split("\n"), ""]
+    uncited: set[int] = set()
+    start = draw(st.integers(0, len(BOLD_LEGENDS) - 1))
+    for number, (_form, cited) in enumerate(forms, 1):
+        if not cited:
+            uncited.add(len(lines) + 1)
+        legend = BOLD_LEGENDS[(start + number) % len(BOLD_LEGENDS)]
+        lines += [filled(legend, number), ""]
+    return "\n".join(lines), uncited, cites
+
+
 @st.composite
 def numbered_displays(
     draw: st.DrawFn,
@@ -2241,6 +2300,54 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
                 "**Abstract reasoning tasks**\n\nThe QAT rose.\n")  # fmt: skip
         papers.append((text, len(abstract.split())))
     return papers
+
+
+#: Sentences with a short form cited as an author, or that looks so (Basile, 2026-11-29,
+#: "Organisation citations"), each with the findings it makes, by code and form. A proper name
+#: in a citation alone is not unused, its letters opening its words or not, nor is a surname;
+#: an index and its year is, named by its letters or not. Words that hold the letters and do
+#: not name the form give no second meaning beside its own definition, wherever it stands,
+#: define alone as before, and give the same meaning again as any definition does. A bracket
+#: with no citation's year, and a form that does not open its bracket, are read as before.
+CITED_ORGANISATIONS = (
+    ("We read the Quiet Dune Council (QDC, 2019).", ()),
+    ("We read the Quiet Elm and Fen Agency (QEFA, n.d.).", ()),
+    ("We read the Quiet Island Yard (QISY, 2020a, p. 5).", ()),
+    ("We read the *Quiet Vale Union* (*QVU*, in press).", ()),
+    ("The mild calls quell ills (McQuill, 2024).", ()),
+    ("We read the quiet heath board (QHB, 2014; Elm, 2010).", (("unused", "QHB"),)),
+    ("We scored the quenched rating (QNR, 1994).", (("unused", "QNR"),)),
+    ("We read where quick quarries make jam (QUAJ, 2024).", ()),
+    ("The Quince Union of Alder Joiners (QUAJ) met, and QUAJ rose.", ()),
+    ("We read a quota of all the tin makers (QOLT, n.d.-b). The QOLT rose.", ()),
+    ("We scored the quenched potency tray (QNT, 1994). The quenched potency tray (QNT) held; QNT "
+     "rose.", (("redefined", "QNT"),)),
+    ("The quiet dune tests (QDTs, 2019) were read. The QDTs rose.", ()),
+    ("The learned quick net (LeQNet, 1998) was read.", (("unused", "LeQNet"),)),
+    ("The queen adult quest scale (QAQS, 1990) was read. The QAQS rose.", ()),
+    ("We kept the quick rarer jam (QRJ).", (("unused", "QRJ"),)),
+    ("We kept the Quiet Sand List (QSL; 2.1).", (("unused", "QSL"),)),
+    ("We kept the Quiet Tin Base (QTB, 2.4).", (("unused", "QTB"),)),
+    ("We kept the Quiet Wold Index (QWI, 2019 values).", (("unused", "QWI"),)),
+    ("Seen elsewhere (Elm, 2010; QZZB, 2012).", ()),
+    ("The Quiet Marsh Board, known as QMB, 2019, held.", (("unused", "QMB"),)),
+    ("In QZZC, 2019, it rose.", (("undefined", "QZZC"),)),
+    ("Deaths (among those in the QZZD, 2019, by nurses) rose.", (("undefined", "QZZD"),)),
+)  # fmt: skip
+
+
+@st.composite
+def cited_organisations(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
+    """A Methods section with every sentence of `CITED_ORGANISATIONS`, in an order drawn, and
+    G14's findings on it, each by its code and its short form."""
+    sentences = draw(st.permutations(CITED_ORGANISATIONS))
+    text, _starts = _paragraphs(draw, [sentence for sentence, _found in sentences])
+    # A form the Abstract words otherwise is defined by its citation in the main text (round 2
+    # of #878).
+    cited = "The quenched potion inventory (QPN, 1994) was read. The QPN rose."
+    text = ("# Abstract\n\nThe quenched potion inventory score (QPN) was read; the QPN rose.\n\n"
+            f"# Methods\n\n{cited}\n\n{text}")
+    return text, sorted(each for _sentence, found in sentences for each in found)
 
 
 #: Headings of an Abstract beside the paper's own (Basile, 2026-11-29, "All three"): the word
@@ -22775,6 +22882,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         legend_displays().map(lambda drawn: drawn[0]),
         legend_displays(unread=True).map(lambda drawn: drawn[0]),
     ),
+    "bold pointers": bold_pointers().map(lambda drawn: drawn[0]),
     "retrospective said": texts(RETROSPECTIVE_SAID + RETROSPECTIVE_NOT),
     "rrids typed": st.one_of(
         rrid_papers().map(lambda drawn: drawn[0]),
@@ -22986,6 +23094,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         undefined_forms().map(lambda drawn: drawn[0][0][1]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
+    "organisations cited": cited_organisations().map(lambda drawn: drawn[0]),
     # Every kind in every input, so that a rule changed for one is seen whatever is drawn.
     "abstracts read apart": st.tuples(
         *(drawn.map(lambda papers, kind=kind: [{"kind": kind, "text": text}

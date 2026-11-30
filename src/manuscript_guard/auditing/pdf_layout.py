@@ -294,13 +294,14 @@ def program() -> str | None:
     return named or shutil.which("pdftotext")
 
 
-def markup(path: Path) -> tuple[str, str]:
-    """What pdftotext writes of `path` with each word's place, and which pdftotext it is.
-    Raises `NotRebuilt` where it cannot: none found, Xpdf's, or one that failed."""
+def markup(path: Path, found: str | None = None) -> tuple[str, str]:
+    """What pdftotext writes of `path` with each word's place, and which pdftotext it is: the
+    one given, else `program`'s. Raises `NotRebuilt` where it cannot: none found, Xpdf's, or
+    one that failed."""
     from manuscript_guard.proof.reading import PDFTOTEXT_SECONDS, _pdftotext_name
     from manuscript_guard.reporting.rows import knows_no_bbox
 
-    found = program()
+    found = found or program()
     if found is None:
         raise NotRebuilt("no pdftotext is installed")
     name = _pdftotext_name(found)

@@ -250,6 +250,90 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
 
 
 @pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        # Words that hold the letters and do not name the organisation (docx-educ-C3,
+        # pdf-educ-B2): no second meaning, before or after the definition, and a use.
+        ("The American Educational Research Association (AERA) asks for data and/or data files "
+         "whenever feasible (AERA, 2024).", []),
+        ("It asks for data and/or data files whenever feasible (AERA, n.d.). The American "
+         "Educational Research Association (AERA) asks.", []),
+        # Alone they define as before, and are unused or not (round 1 of #878).
+        ("It asks for data and/or data files whenever feasible (AERA, 2024). AERA rose.", []),
+        ("The neuropsychiatric inventory (NPI, 1994) was scored. The NPI rose.", []),
+        ("The neuropsychiatric inventory (NPI, 1994) was scored.", [("unused", "NPI")]),
+        ("The adult attachment scale (AAS, 1990) was given. The AAS rose.", []),
+        ("The quiet dune tests (QDTs, 2019) were read. The QDTs rose.", []),
+        # A surname, and an organisation's proper name, in citations alone (docx-med-B1,
+        # docx-socio-2).
+        ("The mild ceiling leads of development were read (McLeod, 2024).", []),
+        ("The International Standards Organization (ISO, 2019) asks for it.", []),
+        ("The United Nations Children's Fund (UNICEF, 2019a) asks for it.", []),
+        # Given again it is given twice, and with another name it has two.
+        ("The Elm Quarry Tilers (EQT, 2019) ask. The Elm Quarry Tilers (EQT, 2020) ask; EQT is "
+         "paid.", [("redefined", "EQT")]),
+        ("The Elm Quarry Tilers (EQT, 2019) ask. The Elm Quince Trees (EQT, 2020) grow; EQT is "
+         "paid.", [("redefined", "EQT")]),
+        # No year, or no citation's, or a form that does not open its bracket: as before.
+        ("The Elm Quarry Tilers (EQT) ask.", [("unused", "EQT")]),
+        ("The Elm Quarry Tilers (EQT, 2.4) ask.", [("unused", "EQT")]),
+        ("The Elm Quarry Tilers (EQT, 2019 values) ask.", [("unused", "EQT")]),
+        ("In QZB, 2019, it rose (as before).", [("undefined", "QZB")]),
+        ("Data are at [the site](https://example.org/a). In QZB, 2019, it rose.",
+         [("undefined", "QZB")]),
+        ("Deaths (among those in the QZB, 2019, by nurses) rose.", [("undefined", "QZB")]),
+    ],
+)  # fmt: skip
+def test_an_author_cited_by_a_short_form(
+    project: Path, text: str, said: list[tuple[str, str]]
+) -> None:
+    """Basile, 2026-11-29, small fixes, "Organisation citations"."""
+    report = written(project, f"# Methods\n\n{text}\n")
+    assert sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings) == said, found(report)  # fmt: skip
+
+
+def test_a_citation_defines_its_form_whatever_another_text_calls_it(project: Path) -> None:
+    """Round 2 of #878: the Methods' definition was dropped because the Abstract words the long
+    form otherwise, and the form was undefined in the Methods; so where the supplement does,
+    or a table's note."""
+    read = "The neuropsychiatric inventory (NPI, 1994) was scored. The NPI rose."
+    other = "The neuropsychiatric inventory score (NPI) was read; the NPI rose."
+    assert found(written(project, f"# Abstract\n\n{other}\n\n# Methods\n\n{read}\n")) == []
+    assert found(written(project, f"# Methods\n\n{read}\n",
+                         supplement=f"# Methods\n\n{other}\n")) == []  # fmt: skip
+
+
+def test_the_citations_of_one_form_are_compared_in_linear_time(assert_linear) -> None:
+    """Round 2 of #878: each citation was compared with each other definition of its form."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    sentence = ("The American Educational Research Association (AERA) asks for data and/or data "
+                "files whenever feasible (AERA, 2024).\n\n")  # fmt: skip
+
+    def judged(text: str):
+        file = _file(0, Path("main.md"), text, [], False)
+        return _judge([file], _Known(frozenset(), frozenset()), Path("."))
+
+    assert_linear(lambda count: "# Methods\n\n" + sentence * count, judged, 50,
+                  "the citations of one form")  # fmt: skip
+
+
+def test_what_an_author_s_citation_leaves_is_as_design_md_says(project: Path) -> None:
+    """Known gaps: an organisation's short form in a bracket of its own in each citation is a
+    definition; words that do not name it are no second meaning even where they were meant as
+    one; and a proper name with a year that is no citation's is not unused."""
+    named = "It was read (Office of the Surgeon General (OSG), 2023)."
+    report = written(project, f"# Methods\n\n{named} {named}\n")
+    assert codes(report) == {"abbreviation-redefined", "abbreviation-unused"}
+    meant = ("The Quiet Index (QIX) was read; QIX rose. The quenched intake mix (QIX, 2019) was "
+             "read.")  # fmt: skip
+    assert found(written(project, f"# Methods\n\n{meant}\n")) == []
+    wave = "The Quiet Household Survey (QHS, 2019) was read."
+    assert found(written(project, f"# Methods\n\n{wave}\n")) == []
+
+
+@pytest.mark.parametrize(
     ("title", "names"),
     [
         ("Translational Abstract", True), ("Graphical abstract", True),

@@ -63,7 +63,7 @@ from manuscript_guard.contracts.project import PAPER_FILE, Project
 from manuscript_guard.contracts.results import Results, load_results
 from manuscript_guard.corrections import Edit
 from manuscript_guard.findings import INFO, WARN, Finding, Question, Report
-from manuscript_guard.gates import abstracts, glossary
+from manuscript_guard.gates import abstracts, glossary, organisations
 from manuscript_guard.gates.code_names import Names, Prose, judge_code_names
 from manuscript_guard.gates.displays import latex_displays, markdown_displays
 from manuscript_guard.gates.notation import judge_notation, notation_edits
@@ -470,6 +470,12 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
+    #: An author's in a citation's bracket, which nothing later is expected to use
+    #: (`organisations.names_an_author`).
+    cites: bool = False
+    #: In a citation's bracket whose words hold its letters and do not name it
+    #: (`organisations.names`), which gives no second meaning (`_meant`).
+    unnamed: bool = False
 
 
 @dataclass
@@ -2373,6 +2379,8 @@ class _File:
     glossaries: tuple[tuple[int, int], ...] = ()
     #: Where the definitions stand that are in a caption or a glossary.
     restating: frozenset[int] = frozenset()
+    #: Where the definitions stand that open a citation's bracket, "(ISO, 2019)".
+    citing: frozenset[int] = frozenset()
     #: Where the definitions stand that are in a heading, which define only in the main text.
     in_headings: frozenset[int] = frozenset()
     #: Whether the file has a heading; None for a LaTeX file, whose sections G14 reads from
@@ -2740,6 +2748,8 @@ def _assembled(
         more["displays"] = displayed(sorted(at for at, _short, _long in paired))
     restating = frozenset(at for at, _short, _long in definitions
                           if at in restated or _restates(captions, glossaries, at))  # fmt: skip
+    citing = frozenset(at for at, short, _long in definitions
+                       if organisations.cited(prose, at, short))  # fmt: skip
     more["code"] = _set_aside(more.get("code", ""), references)
     return _File(
         in_headings=frozenset(at for at, _short, _long in headed),
@@ -2749,6 +2759,7 @@ def _assembled(
         regions=regions,
         definitions=definitions,
         restating=restating,
+        citing=citing,
         apart=apart,
         prose=prose,
         printed=_hide(hidden, references),
@@ -3087,7 +3098,10 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
             scopes[region.text].defined.setdefault(short, []).append(
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
                             offset in file.restating,
-                            _rejoined(file.prose, offset, long) if file.from_pdf else ())
+                            _rejoined(file.prose, offset, long) if file.from_pdf else (),
+                            offset in file.citing
+                            and organisations.names_an_author(short, long),
+                            offset in file.citing and not organisations.names(short, long))
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3466,6 +3480,24 @@ def _loose(uses: Iterable[_Use], definitions: Iterable[_Definition]) -> list[_Us
     return [use for use in uses if use.display is None or use.display not in defining]
 
 
+def _meant(definitions: list[_Definition]) -> list[_Definition]:
+    """`definitions` of one form in one text less the citations that give it no second meaning:
+    a bracket with a citation's year whose words hold its letters and do not name it, "and/or
+    data files whenever feasible (AERA, 2024)", where the text defines the form otherwise and
+    with another meaning (Basile, 2026-11-29). Each still defines the form, so no use beside
+    it changes; a table's or a figure's own are compared as before (rounds 1 and 2 of #878)."""
+    text = [mark for mark in definitions if mark.display is None]
+    named = {mark.long: mark for mark in text if not mark.unnamed}
+    if not named:
+        return definitions
+    alike: dict[str, bool] = {}
+    for mark in text:
+        if mark.unnamed and mark.long not in alike:
+            alike[mark.long] = any(_alike(mark, each) for each in named.values())
+    return [mark for mark in definitions
+            if not mark.unnamed or mark.display is not None or alike[mark.long]]
+
+
 def _given_again_apart(
     short: str, definitions: list[_Definition], said
 ) -> list[tuple[_Definition, str, str, bool]]:
@@ -3668,10 +3700,11 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
 
             # Without headings nothing tells the abstract from the main text, so a
             # definition the abstract repeats would be reported as one given twice.
+            meant = _meant(definitions)
             for again, message, hint, asked in [] if headless and scope.name == BODY else (
                 _given_again_apart(
                     short,
-                    definitions,
+                    meant,
                     lambda mark, here, beside="earlier on the same line": placed(
                         mark, here, "at", beside),
                 )
@@ -3701,7 +3734,11 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             "figures are not read here",
                         )
                     )
-            elif not uses and not first.quiet and not _leaned_on(scopes, text, short):
+            # Nor is an organisation's in the citations that name it and nothing else, and a
+            # citation of it by the form alone is a use (Basile, 2026-11-29).
+            elif (not uses and not first.quiet and not all(mark.cites for mark in definitions)
+                    and len(meant) == len(definitions)
+                    and not _leaned_on(scopes, text, short)):  # fmt: skip
                 asked = _holds_a_digit(short)
                 # The author's answer that it is a name, which ends the question (`_A_SYMBOL`).
                 if asked and short in known.own:
@@ -3912,7 +3949,9 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short):
+            if (scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short)
+                    or all(mark.cites for mark in definitions)
+                    or len(_meant(definitions)) < len(definitions)):  # fmt: skip
                 continue
             if _leaned_on(scopes, name, short):
                 continue

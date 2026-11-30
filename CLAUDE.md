@@ -72,8 +72,9 @@ The repository is its own plugin marketplace (`.claude-plugin/marketplace.json`,
 `version` in both `plugin/.claude-plugin/plugin.json` and the marketplace entry. **A pull
 request leaves the version line in each of the four files exactly as `main` has it**; the
 rest of each file it changes like any other. The coordinating session raises the number on
-`main` after merges that change `src/` or `plugin/`, in a pull request of those four lines
-alone. Do not ask it for a number or pick one.
+`main` after merges that change `src/` or `plugin/`, in a pull request of those four lines and
+what `python tools/r_version.py raise` writes. Do not ask it for a number or pick one. A pull
+request that changes `r/manuscriptguard` runs `python tools/r_version.py` (CONTRIBUTING.md).
 A branch that carries a bump puts `main`'s four lines back, and on a conflict takes `main`'s
 side. `tests/test_version.py` holds the four equal and `tests/test_plugin.py` the two
 manifests. The session-start hook's warning that the tool and the plugin differ blocks nothing.
@@ -122,8 +123,9 @@ the copy of whoever is running it.
 The example's citekeys are fictional and live in its committed `literature/references.bib`,
 so it builds offline anywhere without touching anyone's Zotero.
 
-Two data files are derived and never edited by hand; a wrong row is put right in the script
-that writes it, with the authority for it. G14's spellings,
+Three data files are derived and never edited by hand; a wrong row is put right in the script
+that writes it, with the authority for it. `src/manuscript_guard/data/finding_records.json`, the
+editor's records, comes from `python tools/corpus.py counts`. G14's spellings,
 `src/manuscript_guard/data/spelling_variants.tsv`, come from VarCon through
 `python tools/derive_spelling_variants.py path/to/varcon.txt`, which refuses any source but
 the one whose SHA-256 it names; `varcon.txt` is not in the repository, and the file and

@@ -86,7 +86,15 @@ manuscript-guard checker status                         # outstanding, stale, an
 manuscript-guard checker recap                          # who checked what, into checks/recap.md
 ```
 
-`build` writes **one file**. It carries every item, the sentences each value appears in, and the
+You need not run it: `manuscript-guard build` writes the pages with the paper from the
+internal-review stage on (or at any stage once the project has a `checks/` folder), and
+`manuscript-guard set stage internal-review` writes them at once. A page is written again only
+where it would ask, or show, something else than the one that is there, and the answers already
+filed are kept. An unchecked build writes none, nor does one whose document is not to be sent,
+one in CI or one of a LaTeX manuscript. Each page holds a token of its own: in a repository
+others read, put `checks/check-*.html` in `.gitignore`.
+
+`checker build` writes **one file**. It carries every item, the sentences each value appears in, and the
 evidence rendered into the file itself: images as data URIs, tables and excerpts as data. It
 opens by double-clicking, in any current browser, offline — nothing installed, no account, no
 network,
@@ -103,8 +111,19 @@ A number transcribed from a table in a source document is not among them and can
 the project knows which row it came from — so a project that traces its own numbers adds them in
 `checks/items.json`.
 
-The page shows the quotes and passages the author recorded, never the stored copy of a cited
-work itself. Where the computer building the page holds no full copy of a work (nothing at all,
+Where a cited work's PDF is stored, each value quoted from it and each sentence citing it shows
+the page the recorded passage is on, as a picture with the passage outlined; where no passage is
+recorded, or its words are not in the text the PDF gives (a scan's, a table's), the first page,
+saying why. Poppler draws them ([installation](install.md)); without it the PDF itself is in the
+file, opened at that page, and the item says why. A file is kept under 24 MB: the pages are drawn
+smaller where they would pass it, those that still do not fit are left out and say so, and
+`build` lists those works. The file holds only the works its own items cite, but it holds copies
+of them, paywalled papers among them: it is for the co-authors only, as `build` and the page both
+say, and it is kept out of git (a new project's `.gitignore` leaves `checks/check-*.html` out;
+where a repository would take one in, `build` says so). What a page shows of a work is not in the
+item's digest, so an answer stands whatever drew it.
+
+Where the computer building the page holds no full copy of a work (nothing at all,
 only its abstract, or a copy kept out of git on another computer), each sentence citing it and
 each value quoted from it says so on its own item, and says whether any of the work's words are
 shown: a co-author shown none of them has to find the work to answer. A copy counts where it is

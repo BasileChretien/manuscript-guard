@@ -11141,6 +11141,14 @@ the backing set the user actually supplied. On the worked example, pointed at th
 it reports 100% chance-match on every integer and says a match means almost nothing. Pointed
 at the analysis outputs, 24%. A clean report cannot be mistaken for a clean paper.
 
+A number the outputs hold at more places than the paper prints is found as a rounding and
+listed apart, not counted by `--strict` (#839, proposed and first written by LUgABeEEE in
+#842; Basile, 2026-11-30). It is the relation the Abstract against Results takes for one
+(`abstract.coarser`), at the places printed, trailing zeros included: 3.84 is not 3.80. What
+a match is worth is measured a second time with the roundings in, since outputs at full
+precision hold a rounding of most small whole numbers. `auditing/roundings.py` looks a
+printed number up among the sorted outputs rather than writing out each output's forms.
+
 Making it usable on real documents needed four things, three of them lessons from the
 predecessor:
 
@@ -12912,6 +12920,48 @@ LFS pointer with an extension (whose oid is of the content after it), or results
 before `raw_sha256`, is a warning that the input is not fetched (`input-not-fetched`), where
 `input-missing` had failed. A file over 1024 bytes, or one that reads as neither, is the
 data, hashed as before.
+
+## The R package has a version of its own, raised when it changes (#807)
+
+The R emitter is installed apart from the command line tool and updates when somebody installs
+it again. On a real study (VigiBase, 25 November 2026) the copy installed had no `control()`,
+`dataset()` or `step()`, and the agent found out when a script failed; every copy said 0.1.0.
+Basile chose, on 2026-11-26, among a number raised when the package changes, a fifth version
+file always equal to the other four, and a digest with no number: the first, since a fifth
+file would make every R project warn at every release, though the R code had not changed, and
+a digest cannot say which of two copies is the older.
+
+DESCRIPTION's Version is the release in which `r/manuscriptguard` last changed, and the emitter
+writes it into each fragment (`mg_package_version`). `src/manuscript_guard/data/r_package.json`
+holds it for the tool, with a digest of the package as it was released (its files, line endings
+and its own version left out). A pull request picks no number, as with the other four: it runs
+`python tools/r_version.py`, which records the package as changed and waiting, by a digest of
+the package as it stands, and two that change it conflict there rather than pass unseen. The
+pull request that raises the toolkit's version runs `python tools/r_version.py raise`, which
+gives the package that number where a change waits, and moves nothing where none does.
+`tests/test_r_package.py` fails on a package that is neither the one released nor the one
+recorded as waiting, and, where the commit the change is made on is there to read (CI's
+`old-against-new` job, a branch off `origin/main`), on a release that leaves a change waiting,
+and on a package whose number is moved to a release the toolkit had before the change, or has
+not reached; a range of several releases may hold the raise of any of them, and a branch behind
+its base has its older number. `raise` writes the
+release being made, and refuses a number the toolkit had before the branch, where that cannot
+be read, and while a merge is not committed.
+
+G1 warns at every stage, and never fails, of results an older R emitter wrote than the one this
+release has (`r-emitter-older`, one finding that names them) and of an older copy installed
+(`r-package-older`), with the command that installs it again; the session-start hook says the
+second once (`stale_r_notice`). A copy is found by its DESCRIPTION, in the project's `renv`
+library alone where it uses renv and otherwise where R keeps its packages, and R is not run: the
+check that runs at the end of every turn would start one each time. It is said only where the
+analysis writes results with the package: a script R may run names it, or a fragment is its.
+Its folder is named from the person's home folder. A package's README installs the toolkit by
+the number of the Python fragments and the R package by its own, the newest where the fragments
+name several, at the tag of that release, or the next after it where that release was passed
+over and has none. Of a version that says no release, from before the package had a number or
+one that does not read, it says that which release it was is not known, and gives the current
+package where no fragment names a release (rounds 1 to 4 of #884: the R package's number was
+given as the toolkit's, every number as a tag, and two as two commands).
 
 ## Outputs a script writes are harvested, and a site's run is a receipt (Task 3, PR 4)
 
@@ -19340,6 +19390,19 @@ to fix is pinned until the fix lands, and the fix changes its test.
   checks it. The R emitter peaks at about twenty times the file (600 MB for a 28 MB CSV), since
   its line-ending masks are logical vectors of four bytes a byte. Large binary inputs are
   affected too, because the file is read before its suffix is tested. Accepted.
+- **An older copy of the R package is found where R usually keeps one.** `check` and the
+  session start look for DESCRIPTION in the project's `renv` library, in the libraries
+  `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and
+  run no R: a library a `.Rprofile`, an `.Renviron` or a pattern names (`%V`) is not looked in,
+  and `MANUSCRIPT_GUARD_R_LIBRARIES` names others. Which R runs the analysis is not known, so
+  an older copy beside a newer one, for another version of R, is not said until it writes
+  results. Under renv, a library kept elsewhere (`RENV_PATHS_LIBRARY`) is not looked in either,
+  and nothing is said. A copy installed from a clone between two releases says the number of the
+  last one the package changed in. Whether a release left a change waiting is read from the two
+  ends of what was pushed: a fork that syncs several releases at once may be told of one that
+  raised nothing. Pinned by
+  `tests/test_r_package.py::test_a_copy_as_new_as_the_one_shipped_is_not_said` and
+  `tests/test_r_package.py::test_a_library_r_names_by_a_pattern_is_left_out`.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version
   the tests that assert on pandoc's output were written against. It refuses to run the
   suite with any other. An author's pandoc may be older or newer, and nothing here checks
@@ -29561,6 +29624,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_flows.py::test_a_review_s_sources_and_duplicates_under_identified_fail_as_exclusions`.
   - No property draws a Word list's levels; the Word reader is held by examples only (round
     2 of #472, finding 6). Accepted.
+
+- **A number found in the outputs only as a rounding is one of any of their numbers** (#839,
+  `auditing/roundings.py`). Accepted.
+  - A whole number, a count among them, is a rounding of any stored decimal near it: "3
+    patients" is found where the outputs hold 3.37, and "0 died" where they hold 0.0312.
+    The report says what a rounding is worth there, and `--strict` passes it.
+    Pinned by `tests/test_audit_roundings.py::test_a_count_is_found_as_a_rounding_of_a_decimal_near_it`.
+  - So is a stale number that rounds another: "3.9" for 3.84, where the outputs hold 3.92 too.
+    Pinned by `tests/test_audit_roundings.py::test_a_stale_number_that_rounds_another_is_found`.
+  - A stored number is read at ten places at most (`audit.normalise_number`), so a paper
+    printing more has no rounding there, and one of less than 1e-9, whose exponent that form
+    does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
+    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
+    and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
+  - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
+    "51.6%".
+    Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.
 
 - **The Abstract is held to the Results by weak membership** (Task 3, PR 3,
   `auditing/abstract.py`). Accepted.

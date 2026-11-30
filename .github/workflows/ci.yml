@@ -97,7 +97,7 @@ jobs:
             # before the runner's own programs for the steps after this one.
             found="$prefix/bin/pdftotext"
             mkdir -p "$RUNNER_TEMP/poppler-bin"
-            for program in pdftotext pdfinfo; do
+            for program in pdftotext pdftoppm pdfinfo; do
               printf '#!/bin/sh\nexec "%s" "$@"\n' "$prefix/bin/$program" > "$RUNNER_TEMP/poppler-bin/$program"
               chmod +x "$RUNNER_TEMP/poppler-bin/$program"
             done
@@ -268,7 +268,7 @@ jobs:
             # before the runner's own programs for the steps after this one.
             found="$prefix/bin/pdftotext"
             mkdir -p "$RUNNER_TEMP/poppler-bin"
-            for program in pdftotext pdfinfo; do
+            for program in pdftotext pdftoppm pdfinfo; do
               printf '#!/bin/sh\nexec "%s" "$@"\n' "$prefix/bin/$program" > "$RUNNER_TEMP/poppler-bin/$program"
               chmod +x "$RUNNER_TEMP/poppler-bin/$program"
             done

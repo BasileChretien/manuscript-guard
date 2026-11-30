@@ -88,6 +88,7 @@ from manuscript_guard.gates import (
     sync_bib,
 )
 from manuscript_guard.gates.analyses_named import check_analyses_named
+from manuscript_guard.gates.author_questions import check_author_questions
 from manuscript_guard.gates.baseline import check_baseline
 from manuscript_guard.gates.caption_marks import check_caption_marks
 from manuscript_guard.gates.controls import check_controls
@@ -254,6 +255,8 @@ def _gate_run(
             # Its own too: the declarations are held to authors.yaml whether or not a journal is
             # chosen, and a journal that asks for them has G4's required statements as well.
             ("G4", lambda: check_disclosures(project, chosen)),
+            # Whether the authors were asked what only they can answer.
+            ("G4", lambda: check_author_questions(project, chosen)),
             # The statements every paper makes where no profile lists the journal's, and no
             # heading with nothing under it.
             ("G4", lambda: check_statements(project, chosen)),
@@ -8150,7 +8153,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     next_.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     next_.add_argument("--json", action="store_true",
-                       help="the decision as JSON (schema manuscript-guard/next/1)")
+                       help="the decision as JSON (schema manuscript-guard/next/2)")
     next_.add_argument("--all", action="store_true",
                        help="show every action in full, not the first three")
     next_.add_argument("--stage", choices=STAGES,

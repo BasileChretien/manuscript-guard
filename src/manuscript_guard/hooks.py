@@ -2592,9 +2592,20 @@ def _status_of(root: Path) -> str:
         parts.append(f"{sum(deferred.values())} more become due at '{upcoming}'.")
     if failing:
         parts.append("Run `manuscript-guard check`.")
+    if (asked := _asked_of_the_authors(report, project)):
+        many = f"{len(asked)} questions for the authors are open"
+        parts.append(f"{'1 question for the authors is open' if len(asked) == 1 else many}: "
+                     f"{', '.join(asked)}. Ask them; none is yours to answer.")  # fmt: skip
     if (first := _first_action(project, report, stage, deferred, namespace)) is not None:
         parts.append(f"Next: {first} (`manuscript-guard next`).")
     return " ".join(parts)
+
+
+def _asked_of_the_authors(report, project) -> list[str]:
+    """The open questions `next` asks the authors, as a list of them says each."""
+    from manuscript_guard.author_questions import open_in
+
+    return [question.name for question, _finding in open_in(report.findings, project.authors)]
 
 
 def _first_action(project, report, stage: str, deferred: dict, namespace) -> str | None:

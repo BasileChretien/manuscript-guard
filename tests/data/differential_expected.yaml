@@ -277,17 +277,21 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G4 says each heading with nothing under it but a comment (`section-empty`), and, where
-      no journal's profile lists the statements the journal asks for, each statement every
-      paper makes that the main text lacks: data availability, ethics, funding, competing
-      interests, author contributions, and AI use where a model was at work
-      (`declaration-missing`; Basile, 2026-11-26). Each is a note at the design stage, a
-      warning while drafting and a failure from internal review, so the report gains those
-      findings and its counts with them, and at submission its exit code is 1 where one
-      fails; where it asks for the funding, competing interests or AI-use statement, the note
-      `funding-not-stated`, `interests-not-stated` or `ai-use-not-stated` is not raised (one
-      gap, one finding: round 1 of #819); nothing else of it changes. The entry it replaces,
-      the keys' of 2026-11-19, is spent
+      G4 says each question only the authors can answer that authors.yaml leaves open
+      (`author-question-open`, #803; Basile, 2026-11-26): the byline with its affiliations, the
+      corresponding author, and each author's credit, funding and competing interests, where
+      the field is absent, empty or a placeholder, and the statement of ethics or of data the
+      manuscript has only a heading or a label of. Each is a note at design and analysis, a
+      warning from drafting and a failure from internal review, so the report gains those
+      findings and its counts with them, and its exit code is 1 where one fails; nothing else
+      of it changes. The entry it replaces, of 2026-11-26, is spent
+  - reading: disclosures
+    why: >-
+      the hint of `funding-denied` says to write `["None"]` in the place of the entries
+      under `funding`, where it said to take them out: an author with no funding says so
+      (#803; Basile, 2026-11-30), and a field left empty is an open question. An entry that
+      says there was none is no grant to look for; no input here has one, and of the entries
+      they have, what is found and where does not change
   - reading: data dates
     why: >-
       the finding says the date was emitted as a string rather than typed, and its hint adds

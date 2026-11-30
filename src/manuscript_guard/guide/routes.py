@@ -254,6 +254,8 @@ ROUTES: dict[str, Route] = {
     # A statement every paper makes, missing: drafted from authors.yaml, what it lacks asked of
     # the authors; and a heading with nothing under it, written or taken out.
     **_all("submission-pack", None, "declaration-missing"),
+    # What only the authors can answer, put to them in its exact words (`ask-authors`).
+    **_all("project-setup", None, "author-question-open", who="author"),
     **_all("manuscript-writing", ("check",), "section-empty"),
     # -- what is said of the paper outside it ---------------------------------------------
     # `communicate check` says these, never `check`: the text, the brief or the graphical

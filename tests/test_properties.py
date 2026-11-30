@@ -6964,7 +6964,7 @@ def _a_link_s_reference_definition_prints(patch: pytest.MonkeyPatch) -> None:
 def _a_label_s_words_are_a_sentence(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import statements
 
-    patch.setattr(statements, "_said_words", lambda text: text)
+    patch.setattr(statements, "_said_words", lambda text, marks=True: text)
 
 
 def _a_credit_role_states_funding(patch: pytest.MonkeyPatch) -> None:

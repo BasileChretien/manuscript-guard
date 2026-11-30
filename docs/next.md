@@ -27,6 +27,7 @@ Within a tier, actions go in gate order, upstream first, then by code, file and 
 |---|---|---|
 | 0 | `cannot-check` | the project's files cannot be read, or a gate could not run (`gate-errored`, `manuscript-unreadable`, `schema-violation`, `duplicate-key`) |
 | 1 | `start` | there is no project: start one, from a paper in the folder where there is one (`init`, `init --from`, `init --latex`, or only `audit`) |
+| 1 | `ask-authors` | the questions only the authors can answer that are still open, each in its exact words (`asked` below): the byline, the corresponding author, the CRediT roles, the funding and the competing interests where authors.yaml leaves them empty (`author-question-open`), and the ethics and data statements the manuscript lacks (`declaration-missing`) or has only a heading of (`author-question-open`) |
 | 2 | `stale-results` | G1 fails: the results are not what the analysis makes now |
 | 3 | `plan` | G12 fails: the analysis plan |
 | 4 | `choose-journal`, `choose-english`, `choose-guideline`, `choose-study-type` | a choice is due, offered as the `set` commands to pick from |
@@ -44,7 +45,10 @@ A choice is due when a finding asks for it (`journal-profile-missing`,
 reporting guideline. The study design is due wherever `study_type` is not set; its last
 option, `other`, is for a study none of the designs is, and asks the plan for the seven
 sections every plan has. A finding a
-choice answers is in that choice and is not listed again.
+choice answers, or one `ask-authors` puts as a question from authors.yaml, is in that action
+and is not listed again; a statement the manuscript lacks is also in `failures` or `warnings`,
+where it fails or warns, since once answered it is still to be written. An ethics approval recorded under
+`roles: ethics_lead` answers its question, and only the statement is left.
 
 A finding's code decides its skill and its command (`guide.ROUTES`): its own entry, or the
 longest prefix it begins with. A code no entry names is sent to its gate's skill with
@@ -75,13 +79,13 @@ project (the journal's English, the guideline of the design declared), and never
 
 ## The JSON
 
-`next --json` prints one object, `manuscript-guard/next/1`, which
+`next --json` prints one object, `manuscript-guard/next/2`, which
 [`next.schema.json`](../src/manuscript_guard/contracts/schemas/next.schema.json) describes
 and a test holds the output to.
 
 | Field | What it holds |
 |---|---|
-| `schema` | `manuscript-guard/next/1` |
+| `schema` | `manuscript-guard/next/2` |
 | `tool_version` | the version of the tool that decided |
 | `root` | the project's folder, or the folder read where there is no project |
 | `project` | `kind`: `none`, `missing` (the path given is not there, and nothing is offered for its parent), `authors-only`, `unreadable` or `project`; `format`: `markdown` or `latex` (null without a project); `error`: why the project's files could not be read, naming the file (paper.yaml, authors.yaml or another), or that the path is not there |
@@ -104,6 +108,7 @@ Each action:
 | `command`, `argv` | the command as typed at this system's prompt (quoted for `cmd.exe` on Windows, for a POSIX shell elsewhere), and its words after `manuscript-guard`, which are what runs; null where the skill does the work. On Windows `command` is also null where a word holds `"` beside one of `& \| < > ^ ( )`, which `cmd.exe` cannot be given safely, and only `argv` is said |
 | `findings` | the first five findings: `code`, `path` (from the project's folder), `line`, `message` |
 | `choice` | null, or `question`, `recommended` (an option's id, or null) and `options` |
+| `asked` | the questions of `ask-authors`, in the order to put them, and empty for every other rule: each `id`, `question` (its exact words), `why`, and `answered_in`, the field of authors.yaml or the statement the answer goes in |
 
 Each option of a choice has `id`, `label`, `effect`, `command` (null as an action's is,
 for a word `cmd.exe` cannot be given), `argv`, `who` and `placeholders`. A word of `argv` written `<NAME>` is a placeholder for one word, and
@@ -111,8 +116,9 @@ for a word `cmd.exe` cannot be given), `argv`, `who` and `placeholders`. A word 
 `checker build --for <NAME>`, `approve --as <AUTHOR>`, `audit paper.docx --against
 <OUTPUTS...>`. A command names the project's folder where `next` was run from another one.
 
-A field added keeps the schema at `/1`. A field renamed or removed, or a value added to a
-fixed list (a rule, a `kind`, a `who`), makes it `/2`. Rule ids are not renamed.
+A field added keeps the schema's number. A field renamed or removed, or a value added to a
+fixed list (a rule, a `kind`, a `who`), raises it: `/2` added the rule `ask-authors`, and the
+field `asked` with it. Rule ids are not renamed.
 
 ## In conversation
 
@@ -120,12 +126,14 @@ The `guide` skill is how an agent uses `next` with the author: at each turn it r
 `next --json`, sums up the stage and the counts in two sentences, puts a due choice to the
 author as numbered options, each with its effect and its command, writes a command before
 running it and calls `next` again after, and hands each step to the skill the action names. It
-never chooses for the author, gives an `author` action to the author, and runs an
+never chooses for the author, puts each question of `asked` in its exact words, gives an
+`author` action to the author, and runs an
 `ask-author` command only after a clear yes to that command. The rules `init` writes to
 `AGENTS.md` say the same in a paragraph, for an agent tool that has no skills.
 
 Where the agent tool runs the toolkit's hooks, the line at the start of a session, and at
 the end of a turn that changed what the gates read, ends with "Next:" and the title of the
 first action, decided on the run of the gates the line already reports: the gates run once.
+Before it, the line counts and names the questions of `ask-authors`, where one is open.
 
 [Back to the README](../README.md)

@@ -672,6 +672,18 @@ features:
       - tests/test_statements.py
       - tests/test_statement.py
 
+  - id: author-questions
+    stage: check
+    title: Questions for the authors
+    says: >-
+      Asks, in fixed words, what only the authors can answer: who they are and in which order,
+      who corresponds, and each one's roles, funding and competing interests. They come first
+      in what to do next, and a paper with one open does not pass internal review.
+    status: works
+    gates: [G4]
+    tests: [tests/test_author_questions.py]
+    docs: docs/next.md
+
   - id: reporting-checklist
     stage: check
     title: Reporting checklist

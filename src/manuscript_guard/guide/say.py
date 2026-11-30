@@ -1,4 +1,4 @@
-"""What `next` prints: the decision as JSON (`manuscript-guard/next/1`) or as text."""
+"""What `next` prints: the decision as JSON (`manuscript-guard/next/2`) or as text."""
 
 from __future__ import annotations
 
@@ -66,6 +66,8 @@ def _action(action: Action, root: Path) -> dict:
             "question": choice.question, "recommended": choice.recommended,
             "options": [_option(option) for option in choice.options],
         },
+        "asked": [{"id": one.id, "question": one.question, "why": one.why,
+                   "answered_in": one.answered_in} for one in action.asked],
     }  # fmt: skip
 
 
@@ -161,11 +163,15 @@ def _rendered(number: int, action: Action, root: Path) -> list[str]:
     elif action.who == AUTHOR and action.choice is None:
         # A choice's options each say who runs them, and some are an agent's to run.
         lines.append("   the author decides it, or runs it: an agent may draft it, not do it")
-    for finding in action.findings[:SHOWN_FINDINGS]:
+    for index, one in enumerate(action.asked, 1):
+        lines.append(f"   {index}) {one.question}")
+        lines.append(f"      the answer goes in {one.answered_in}")
+    # A question's finding says the question.
+    for finding in () if action.asked else action.findings[:SHOWN_FINDINGS]:
         where = _where(finding, root)
         where = f" {where}" + (f":{finding.line}" if finding.line else "") if where else ""
         lines.append(f"   - {finding.code}{where}: {finding.message}")
-    if action.count > SHOWN_FINDINGS:
+    if action.count > SHOWN_FINDINGS and not action.asked:
         lines.append(f"   and {action.count - SHOWN_FINDINGS} more")
     if action.choice is not None:
         lines.append(f"   {action.choice.question}")

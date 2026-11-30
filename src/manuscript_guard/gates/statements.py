@@ -69,7 +69,12 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.text.blocks import find_headings, scannable
-from manuscript_guard.text.masking import blank, front_matter_end, html_comments, metadata_blocks
+from manuscript_guard.text.masking import (
+    blank,
+    front_matter_end,
+    html_comments,
+    metadata_blocks,
+)
 from manuscript_guard.text.sections import Section, split_sections
 
 GATE = "G4"
@@ -181,9 +186,12 @@ def _g6_fails(text: str) -> bool:
     return next(artefacts_in(_g6_rules(), text, manuscript=True), None) is not None
 
 
-def _says(text: str) -> bool:
-    """Whether `text`, as printed, says something: words that are no placeholder."""
-    return bool(text.strip()) and not _placeholder(text)
+def _says(text: str, marks: bool = True) -> bool:
+    """Whether `text`, as printed, says something: words that are no placeholder; without
+    `marks`, words that are no mark of a gap either, G6's among them."""
+    from manuscript_guard.author_questions import only_a_mark
+
+    return bool(text.strip()) and not _placeholder(text) and (marks or not only_a_mark(text))
 
 
 def _unprinted(text: str) -> str:
@@ -341,7 +349,7 @@ def _one_blank_line(text: str) -> str:
     return _BLANK_LINES.sub("\n\n", text)
 
 
-def _said_words(text: str) -> str:
+def _said_words(text: str, marks: bool = True) -> str:
     """The words `text` prints as sentences: each paragraph without the label it opens with,
     as G4's reading of the declarations takes one ("**Funding:**", "Data availability:",
     "**Funding.**"), whose words name a kind and state nothing."""
@@ -351,7 +359,7 @@ def _said_words(text: str) -> str:
     for paragraph in paragraphs(_one_blank_line(text)):
         labelled = _label(paragraph)
         kept.append(labelled[1] if labelled is not None else paragraph)
-    return "\n\n".join(piece for piece in kept if _says(piece))
+    return "\n\n".join(piece for piece in kept if _says(piece, marks))
 
 
 def _without_roles(folded: str) -> str:
@@ -384,11 +392,12 @@ def _words_of(kind: str, text: str) -> bool:
 
 
 def stated(text: str, *, abstract: str | None = None, data_heading: str | None = None,
-           headings_said: bool = True) -> dict[str, str]:  # fmt: skip
+           headings_said: bool = True, marks: bool = True) -> dict[str, str]:  # fmt: skip
     """Each standard kind `text` holds: `stated` where words are printed after a heading or a
     label of it, `empty` where its only heading has nothing printed under it; a kind the text
     does not hold is left out. Headings' and labels' own words are no statement: the Methods
-    and a Declarations section are read for their sentences without them."""
+    and a Declarations section are read for their sentences without them. Without `marks`, what
+    only marks a gap is no words either."""
     from manuscript_guard.gates.disclosures import (
         DECLARATIONS,
         _data,
@@ -418,17 +427,17 @@ def stated(text: str, *, abstract: str | None = None, data_heading: str | None =
             if kind == DECLARATIONS:
                 # Its own sentences, before a heading of its parts, which are read as headings,
                 # and each without its label, which is read as a label.
-                words = _said_words(section.body)
+                words = _said_words(section.body, marks)
                 for named in KINDS:
                     if _words_of(named, words):
                         found(named, STATED)
-            elif _says(_own(_one_blank_line(section.enclosed), kind)):
+            elif _says(_own(_one_blank_line(section.enclosed), kind), marks):
                 found(kind, STATED)
             elif section.line in empty:
                 found(kind, HEADED_EMPTY)
     for section in methods_sections(sections, abstract):
         parts = subsections(sections, sections.index(section))
-        if _words_of(ETHICS, _said_words("\n\n".join(part.body for part in parts))):
+        if _words_of(ETHICS, _said_words("\n\n".join(part.body for part in parts), marks)):
             found(ETHICS, STATED)
     # A sentence that says no approval was needed is an ethics statement where it stands: in
     # the Data availability statement, say, as G4 reads a denial (`ethics-approval-denied`).
@@ -444,7 +453,7 @@ def stated(text: str, *, abstract: str | None = None, data_heading: str | None =
         # whose hint says it reads as one.
         alone = paragraph.strip()[:1] in ("*", "_") and ":" not in paragraph
         for kind in _label_of(label, data_heading):
-            found(kind, STATED if _says(held) else EMPHASISED if alone else LABELLED)
+            found(kind, STATED if _says(held, marks) else EMPHASISED if alone else LABELLED)
     return said
 
 
@@ -599,7 +608,7 @@ def _recorded(project: Project, kind: str) -> str:
         _field,
         _name,
         _people,
-        _texts,
+        grants,
         is_none_statement,
     )
 
@@ -607,8 +616,7 @@ def _recorded(project: Project, kind: str) -> str:
         return statement_hint(project)
     people = _people(project.authors)
     if kind == FUNDING:
-        held = [f"{_name(author)}: {entry}" for author in people
-                for entry in _texts(author.get("funding"))]  # fmt: skip
+        held = [f"{_name(author)}: {entry}" for author in people for entry in grants(author)]
     elif kind == INTERESTS:
         held = [f"{_name(author)}: {_field(author, 'competing_interests')}" for author in people
                 if _field(author, "competing_interests")
@@ -630,8 +638,9 @@ class _Reading:
         return missing(self.said, self.wanted, empty_said=self.markdown)
 
 
-def _read(project: Project) -> _Reading:
-    """The statements the manuscript holds, and those this check asks for."""
+def _read(project: Project, *, marks: bool = True) -> _Reading:
+    """The statements the manuscript holds, and those this check asks for; without `marks`, what
+    only marks a gap is none."""
     from manuscript_guard.gates.ai_use import supplement_text, wanted
     from manuscript_guard.gates.data_statement import _profile_heading
     from manuscript_guard.gates.journal import _profile, abstract_title, main_text
@@ -642,14 +651,25 @@ def _read(project: Project) -> _Reading:
     abstract = abstract_title(project)
     markdown = manuscript_format(folder) != LATEX
     said = merged(stated(main_text(project), abstract=abstract, data_heading=data_heading,
-                         headings_said=markdown),
+                         headings_said=markdown, marks=marks),
                   stated(supplement_text(project), data_heading=data_heading,
-                         headings_said=markdown))  # fmt: skip
+                         headings_said=markdown, marks=marks))  # fmt: skip
     profile = _profile(project) or {}
     # The journal's list, where its profile has one, is `missing-required-statement`'s.
     asked = [] if profile.get("required_statements") else [
         kind for kind in KINDS if kind != AI_USE or wanted(project)]  # fmt: skip
     return _Reading(said, asked, markdown, data_heading)
+
+
+def unanswered(project: Project) -> set[str]:
+    """The kinds this check asks for that the manuscript has only a heading or a label of, over
+    nothing or over what only marks a gap (`author_questions.only_a_mark`): `declaration-missing`
+    is said of none of them, and the authors have not answered (`gates/author_questions.py`)."""
+    if not project.path("manuscript").is_dir():
+        return set()
+    reading, strictly = _read(project), _read(project, marks=False)
+    return {kind for kind in reading.wanted if kind not in reading.lacking
+            and strictly.said.get(kind) != STATED}  # fmt: skip
 
 
 def asked_for(project: Project) -> set[str]:
@@ -699,4 +719,4 @@ def _main_file(folder: Path) -> Path | None:
 
 
 __all__ = ["EMPTY", "KINDS", "MISSING", "asked_for", "check_statements", "empty_headings",
-           "kinds_of", "merged", "missing", "severity_at", "stated"]  # fmt: skip
+           "kinds_of", "merged", "missing", "severity_at", "stated", "unanswered"]  # fmt: skip

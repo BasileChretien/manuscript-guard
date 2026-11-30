@@ -8623,6 +8623,60 @@ own release recorded in `data/release.json` (Basile, 2026-11-30), which each bum
 tools/r_version.py raise` writes, in UTC, and none is given otherwise.
 CITATION.cff keeps no version.
 
+## The questions only the authors can answer
+
+Found on a real study (issue #803; 25 and 26 November 2026): an agent drafted a whole
+manuscript without asking who the authors were in which order, their CRediT roles, their
+funding and interests, or the ethics approval. It wrote placeholders, and `check` passed at
+drafting. The project-setup skill names these questions, and nothing in the tool made them
+come first. Basile's answers (question boxes, 2026-11-26 and 2026-11-30): an answer stays in
+the field that uses it, and a question is open while that field is absent, empty or a
+placeholder; a note at design and analysis, a warning from drafting, a failure from internal
+review; and an author with no funding says so, `funding: ["None"]`, since an empty list is
+what a file never filled holds.
+
+- **The table** is `data/author_questions.yaml`: seven questions, each with its `id`, the
+  words it is asked in, why, and where its answer goes. Five are read in authors.yaml
+  (`author_questions.open_in_record`): the authors with their affiliations, the corresponding
+  author with an e-mail address, and, for each author, `credit`, `funding` and
+  `competing_interests`. Those of each author wait for the byline: until every author has a
+  name and an affiliation that is not the one `init` writes, the one question is who they are.
+- **Two are answered in the manuscript**: where the data and the code are, and which ethics
+  approval, or why none. G4 already says their statements missing, on the same ladder
+  (`declaration-missing`), so this check says neither again, and `next` takes G4's finding as
+  the question. Where all the manuscript has is a heading over nothing, a comment or a
+  placeholder, G6's among them, G4 says the heading or the placeholder and not the statement,
+  and this check asks (round 1 of #902: the headings an agent writes silenced both questions).
+  An approval under `roles: ethics_lead` is an answer: the statement is then only to be
+  written; and one marked as to come is asked whatever the manuscript says, beside
+  `declaration-missing` where it says nothing.
+- **What the issue listed beyond the six kinds is asked elsewhere**: the design, the journal,
+  the English, the guideline, the format, the registration and the statistician by `setup
+  questions` and by `next`'s own choices, and the AI use by G4's check of it.
+- **`check`** says each as `author-question-open` under G4 (`gates/author_questions.py`), on a
+  LaTeX manuscript too. The severity is the statements'
+  (`statements.severity_at`), and the policy lists the code at internal review.
+- **A placeholder** is, strictly, a field that opens with words no answer opens with (to be
+  confirmed, placeholder, TBC, TBD, XXX, "to do:", with whatever is said after); that is as a
+  whole one of the others (to confirm, to be provided by the authors, to do, pending); that holds a mark in capitals ("CPP: TBD", "Fees from
+  Acme (TO CONFIRM)"); or that is a comment, a bracket, dots or a dash alone, or so in each of its
+  paragraphs ("Pending", and "[Insert DOI]" under it). Everything else is
+  an answer, "None" and the name Todo among them: wider guesses took "fees that have nothing to do
+  with this work" and "Pending patent with Acme" for marks (rounds 1 to 4 of #902). What stands
+  under a heading or after a label is read by the first, second and fourth, each paragraph of it,
+  as G4 reads what a heading or a label holds, and never a mark in a sentence.
+- **`funding: ["None"]`** is read by the words the funding statement's own denials are
+  (`disclosures.is_no_funding`), so "No specific funding" and "This work received no funding" are
+  too. Such an entry is no
+  grant: G4 does not look for it in the statement and does not read a statement of none as
+  denying it, and `submit`'s declarations say the paper had none only where every author says
+  so (an empty list is still "No funding is recorded.").
+- **`next`** puts them first as one action, `ask-authors` (tier 1), with each question in its
+  exact words (`asked`), for an agent's question tool; the session's line counts and names
+  them; and AGENTS.md and the skills say to ask them in those words and never to fill one from
+  a guess or from the authors' other papers. The action is the author's (`who: author`): an
+  agent asks and writes the answer down, and does not give it.
+
 ## The declarations are held to authors.yaml
 
 `authors.yaml` records, per author, the grants (`funding`), the competing interests
@@ -10392,9 +10446,10 @@ command an action or an option offers, its placeholders filled, parses with `bui
 
 Each command is given twice: as it is written at a prompt, and as `argv`, its words after the
 program's name, so that an agent runs the words given and not its reading of a sentence. A
-placeholder is a word `<NAME>` the option explains. The JSON is `manuscript-guard/next/1`
-(`contracts/schemas/next.schema.json`, docs/next.md); a field added keeps `/1`, a field
-renamed or removed or a fixed list extended makes it `/2`, and rule ids are not renamed.
+placeholder is a word `<NAME>` the option explains. The JSON is `manuscript-guard/next/2`
+(`contracts/schemas/next.schema.json`, docs/next.md); a field added keeps the number, a field
+renamed or removed or a fixed list extended raises it, and rule ids are not renamed. `/2` is
+the rule `ask-authors` ("The questions only the authors can answer").
 
 There is no cache. Each call runs every gate again, 5 to 10 seconds on the example: a cache
 keyed by the files the hooks watch would miss `design/`, `review/`, `profiles/`, `journals/`
@@ -32849,6 +32904,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     denial wherever it stands and whatever its emphasis, so "*Ethical approval was not
     required.*" alone is an ethics statement.
     Pinned by `tests/test_statements.py::test_a_short_sentence_wholly_in_emphasis_reads_as_a_label`.
+
+- **An author question is closed by any answer in its field.** G4's `author-question-open`
+  (`author_questions.py`, built 2026-11-30 for issue #803) reads whether a field is filled, and
+  cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
+  question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
+  skills say not to). Accepted.
+  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+    holds the statement to the grants on record, and there is none. Accepted.
+  - Whom the answer came from is not recorded: there is no date and no name beside a field of
+    authors.yaml. Accepted.
+  - A placeholder is one of a fixed list of words; "as discussed", "Pending CPP decision" or "ANR,
+    the number to be confirmed" is an answer.
+    Pinned by `tests/test_author_questions.py::test_words_outside_the_placeholder_list_are_an_answer`.
+  - A subheading or a label beside a mark, "### Code" between two, counts as words. Accepted.
+  - A mark inside a Declarations section's list or sentence, or a Methods sentence, is read as
+    words of its kind ("- Ethics approval: TBD" in a list is an ethics statement). Accepted.
+  - The ethics and data questions are asked through G4's findings, so they share the limits of
+    "The statements every paper makes are found by their headings and labels": where a
+    journal's profile lists required statements, neither is asked here, but for an approval
+    authors.yaml marks as to come.
+    Pinned by `tests/test_author_questions.py::test_a_profile_that_lists_the_statements_asks_neither_question`.
 
 - **A `\providecommand` of `\tag` or `\shortintertext` makes it the author's command.** LaTeX
   defines nothing where amsmath or mathtools already gives the command, but the reader takes

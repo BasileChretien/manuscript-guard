@@ -9005,8 +9005,7 @@ def test_an_approval_covers_the_title_page_the_authors_put_their_names_to(
     # the authors' names too.
     declared = authors.read_text(encoding="utf-8")
     for old, new in (('"None declared."', '"Fees from a comparator\'s maker."'),
-                     ('    competing_interests:', '    funding:\n      - "Grant 1"\n'
-                      '    competing_interests:'),
+                     ('    funding: ["None"]', '    funding: ["Grant 1"]'),
                      ("      - Conceptualization\n", "      - Conceptualization\n"
                       "      - Software\n")):  # fmt: skip
         assert old in declared, old
@@ -17799,6 +17798,8 @@ _READS_LATEX = (
     # The statements every paper makes, read in G4's `main_text`; a LaTeX manuscript's
     # headings are not held to having something under them (DESIGN.md, Known gaps).
     "check_statements",
+    # G4's of the questions to the authors: authors.yaml, and the two the manuscript answers.
+    "check_author_questions",
     # It reads the Results and the Discussion in each document's printed view, as
     # `check_reported` does (item 10 of the borrowed checks).
     "check_interpretation",

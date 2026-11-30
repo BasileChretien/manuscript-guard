@@ -334,6 +334,8 @@ class _Run:
 
     taken: dict[tuple, tuple[str, ...]] = field(default_factory=dict)
     kept: DigestCache | None = None
+    #: How many blocks are open inside the one that began it.
+    inside: int = 0
 
 
 #: The run being made, None outside one.
@@ -351,14 +353,20 @@ def digests_once() -> Iterator[None]:
     fragments, waited over two minutes. Inside the block a file is read once, and every
     spelling of its digest is taken from that reading (`_taken`). What it learnt ends with
     the block, and the next run reads every file again, large inputs aside where the run asks
-    to answer from the digests kept between runs (`keep_digests`). A block inside another
-    adds nothing to the outer one's.
+    to answer from the digests kept between runs (`keep_digests`). A block inside another is
+    part of it, but for one inside a run that answers from those digests, which reads the files
+    itself: nobody asked it to.
 
     A file is known again by its path, its size and the time it was last written, so that one
     rewritten during the run is read again.
     """
-    if _RUN.get() is not None:
-        yield
+    outer = _RUN.get()
+    if outer is not None and outer.kept is None:
+        outer.inside += 1
+        try:
+            yield
+        finally:
+            outer.inside -= 1
         return
     run = _Run()
     token = _RUN.set(run)
@@ -372,9 +380,10 @@ def digests_once() -> Iterator[None]:
 
 def keep_digests(build: Path) -> None:
     """Let this run answer, for a large input, from the digests kept under the project's
-    build folder, and keep there those it takes (`digest_cache`). Nothing outside a run."""
+    build folder, and keep there those it takes (`digest_cache`). Nothing outside a run, nor
+    in a block inside another, whose run is not its own."""
     run = _RUN.get()
-    if run is not None and run.kept is None:
+    if run is not None and run.kept is None and not run.inside:
         run.kept = DigestCache.at(build)
 
 
@@ -390,12 +399,13 @@ def _taken(path: Path, suffixes: frozenset[str]) -> tuple[str, ...] | None:
     if run is None:
         return None
     stat = path.stat()
-    key = (os.path.normcase(os.path.abspath(path)), path.suffix.lower() in suffixes,
+    # A file read as an input apart from the same one read as a script, whose digest says what
+    # the code is, and which is never answered from the cache (round 1 of #882).
+    as_input = suffixes is _TEXT_SUFFIXES
+    key = (os.path.normcase(os.path.abspath(path)), path.suffix.lower() in suffixes, as_input,
            stat.st_size, stat.st_mtime_ns)  # fmt: skip
     if key not in run.taken:
-        # Inputs alone are kept between runs: a script or a lockfile is small, and its digest
-        # says what the code is.
-        kept = run.kept if suffixes is _TEXT_SUFFIXES and stat.st_size >= SMALLEST else None
+        kept = run.kept if as_input and stat.st_size >= SMALLEST else None
         run.taken[key] = _kept_or_read(path, suffixes, stat, kept)
     return run.taken[key]
 

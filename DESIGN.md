@@ -12838,18 +12838,21 @@ its path, with its size and the time it was last written in nanoseconds (`digest
 run that may answer from it reads such a file only where one of the three differs. Those are
 `check` before submission, `next` and the line the hooks print, and each asks for it
 (`_gate_run(cached=True)`): a caller that does not ask reads everything, so that `build`,
-`submit`, `package`, `deposit` and `verify` do, and so does any run at submission, by its option
-or by `paper.yaml`'s stage, and any run with `CI` set, where a workflow may restore `build/`
+`submit`, `package`, `deposit` and `verify` do, and so does any run held to the submission stage,
+by `--submission`, by `--stage` or by `paper.yaml` where neither is given, and any run with `CI`
+set, where a workflow may restore `build/`
 from another run. What a paper is sent on never rests on a digest kept from before.
 
-Only a declared input is kept, never a script, a lockfile or a results file: their digests say
-what the code is and what was emitted, and reading them costs nothing. Nor is a small input,
-which is why most projects keep no cache at all. A file written less than two seconds before it
+What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in and
+a site's receipt of one, held-out data the plan names. A script, a lockfile and a results file
+never are: their digests say what the code is and what was emitted, and reading them costs
+nothing. Nor is a small input, which is why most projects keep no cache at all. A file written less than two seconds before it
 was read is not kept, nor one dated ahead of the clock or changed while it was read: one
 rewritten to the same size within a tick of the clock that stamps it would look unchanged, as
 git's index has it, and two seconds is FAT's tick. The cache is dropped by another release,
-whose digests may be taken another way, holds only the files the last run asked about, and is
-written whole and then put in place. A file that does not read, or a folder that cannot be
+whose digests may be taken another way, is written whole and then put in place as each digest is
+taken, since a hook is stopped at its limit and reads the rest the next time, and holds at the
+end of a run the files it asked about and no other. A file that does not read, or a folder that cannot be
 written to, is as no cache. The write hook refuses an edit of it, as of anything in `build/`.
 
 ## Outputs a script writes are harvested, and a site's run is a receipt (Task 3, PR 4)

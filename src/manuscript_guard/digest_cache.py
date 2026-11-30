@@ -12,8 +12,9 @@ print. Everything a paper is sent on reads its inputs whole: `check` at submissi
 `submit`, `package`, `verify`, and any run in CI. The file is a cache and no record. Deleted,
 it is made again; one that does not read, or that another release wrote, is as none.
 
-Three things are not kept, because reading them again costs little or their size and time do
-not tell them apart:
+What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in
+and a site's receipt of one, held-out data the plan names. Three are not, because reading them
+again costs little or their size and time do not tell them apart:
 
 * a file smaller than `SMALLEST`, whose reading costs less than the bookkeeping saves;
 * a file written less than `SETTLED` before it was read: rewritten to the same size within one
@@ -26,6 +27,7 @@ read (DESIGN.md, Known gaps).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -34,6 +36,8 @@ from pathlib import Path
 
 from manuscript_guard import __version__
 
+#: Raised with a change to what `emit._spellings` takes: the version below is the release's,
+#: which a copy installed from git keeps across commits (round 1 of #882).
 SCHEMA = "manuscript-guard/digests/1"
 #: Under the project's build folder, beside what the build keeps there.
 PLACE = Path(".cache") / "digests.json"
@@ -72,8 +76,9 @@ def _read(file: Path) -> dict[str, list]:
 
 @dataclass
 class DigestCache:
-    """The digests kept at `file`, read when a run begins and written when it ends: those of
-    the files this run asked about, so that one no longer declared leaves the cache."""
+    """The digests kept at `file`, read when a run begins, added to as each file is read, and
+    left at the end holding those of the files this run asked about, so that one no longer
+    declared leaves the cache."""
 
     file: Path
     before: dict[str, list] = field(default_factory=dict)
@@ -86,8 +91,11 @@ class DigestCache:
 
     @staticmethod
     def _name(path: Path) -> str:
-        # What a link leads to, so that a link moved to another file is another entry.
-        return os.path.normcase(os.path.realpath(path))
+        # What a link leads to, so that a link moved to another file is another entry; and the
+        # suffix it is read by, which says whether its line endings are content: one file under
+        # two suffixes has the digests of each (round 1 of #882).
+        suffix = path.suffix.lower()
+        return f"{suffix}:{os.path.normcase(os.path.realpath(path))}"
 
     def known(self, path: Path, found: os.stat_result) -> tuple[str, ...] | None:
         """The digests kept for `path`, where it has the size and the time it had then."""
@@ -110,13 +118,19 @@ class DigestCache:
         if began - found.st_mtime_ns < SETTLED:
             return
         self.now[self._name(path)] = [found.st_size, found.st_mtime_ns, list(digests)]
+        # As each is taken, since a hook is stopped at its limit: what it read in that time is
+        # kept, and the next run reads the rest.
+        self._write({**self.before, **self.now})
 
     def save(self) -> None:
-        """Write the cache where it changed, whole and then put in place. A folder that cannot
-        be written to keeps none: the next run reads the files again."""
-        if self.now == self.before:
-            return
-        kept = {"schema": SCHEMA, "version": __version__, "files": self.now}
+        """Keep the files this run asked about and no other, where that is another cache."""
+        if self.now != self.before:
+            self._write(self.now)
+
+    def _write(self, files: dict[str, list]) -> None:
+        """Write the cache, whole and then put in place. A folder that cannot be written to
+        keeps none: the next run reads the files again."""
+        kept = {"schema": SCHEMA, "version": __version__, "files": files}
         partial = self.file.with_name(f"{self.file.stem}.{os.getpid()}.part")
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +138,10 @@ class DigestCache:
                                encoding="utf-8", newline="\n")  # fmt: skip
             os.replace(partial, self.file)
         except OSError:
-            partial.unlink(missing_ok=True)
+            # Taking it away can fail for the same reason: a read-only disk, a `build` that is
+            # a file, a scanner that holds it (round 1 of #882).
+            with contextlib.suppress(OSError):
+                partial.unlink()
 
 
 def wanted(*, at_submission: bool) -> bool:

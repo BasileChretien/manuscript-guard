@@ -19,6 +19,7 @@ from manuscript_guard.cli import _gate_run, main
 from manuscript_guard.emit import Emitter, digests_once, input_digest, keep_digests
 
 LARGE = digest_cache.SMALLEST
+CRLF = bytes([13, 10])
 #: A time well before this run: a file written just before it is read is not kept.
 LONG_AGO = 1_700_000_000_000_000_000
 
@@ -207,11 +208,15 @@ def test_check_next_and_the_status_line_ask_for_the_cache_and_a_build_does_not(
         ("status", lambda: hooks._status_of(project)),
         ("build", lambda: main(["build", str(project), "--offline", "--skip-checks"])),
         ("submit", lambda: main(["submit", str(project)])),
+        ("deposit", lambda: main(["deposit", str(project), "--target", "zenodo",
+                                  "--bundle", "release"])),
+        ("the submission hook", lambda: hooks._submission_refusal(project)),
     ):
         run()
     told = {name: {kept for at, kept in asked if at == name} for name, _ in asked}
     assert told["check"] == told["next"] == told["status"] == {True}, told
-    assert told["build"] == told["submit"] == {False}, told
+    for name in ("build", "submit", "deposit", "the submission hook"):
+        assert told[name] == {False}, (name, told)
 
 
 @pytest.mark.parametrize("written", [
@@ -266,6 +271,129 @@ def test_a_build_folder_that_cannot_be_written_to_keeps_none(project: Path) -> N
     assert "input-changed" in codes(_gate_run(project, cached=True)[0])
 
 
+@pytest.mark.parametrize("refused", ["mkdir", "write_text", "replace"])
+def test_a_cache_that_cannot_be_written_stops_nothing(
+    project: Path, monkeypatch: pytest.MonkeyPatch, refused: str
+) -> None:
+    """Round 1 of #882: taking the half-written file away failed for the same reason, and the
+    error left the run after its gates had finished."""
+    import pathlib
+
+    declared(project)
+    real = {"mkdir": pathlib.Path.mkdir, "write_text": pathlib.Path.write_text,
+            "unlink": pathlib.Path.unlink}  # fmt: skip
+
+    def refuse(name):
+        def call(self, *args, **kwargs):
+            if ".cache" in Path(self).parts:
+                raise PermissionError(13, "refused", str(self))
+            return real[name](self, *args, **kwargs)
+
+        return call
+
+    if refused == "replace":
+        def replace(source, *_args):
+            raise PermissionError(13, "refused", str(source))
+
+        monkeypatch.setattr(digest_cache.os, "replace", replace)
+    else:
+        monkeypatch.setattr(pathlib.Path, refused, refuse(refused))
+    monkeypatch.setattr(pathlib.Path, "unlink", refuse("unlink"))
+    report, *_ = _gate_run(project, cached=True)
+    assert "input-changed" not in codes(report)
+    assert not cache_of(project).exists()
+
+
+def test_one_file_under_two_suffixes_has_the_digests_of_each(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 1 of #882: what a link leads to was the whole of the entry's name, and whether the
+    file's line endings are content is its suffix's to say. The link is stood in for, since
+    Windows makes one only for an administrator."""
+    real, linked = tmp_path / "raw.txt", tmp_path / "data.csv"
+    for path in (real, linked):
+        path.write_bytes((b"1,2" + CRLF) * (LARGE // 5 + 1))
+        os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    leads_to = os.path.realpath
+    monkeypatch.setattr(os.path, "realpath", lambda path, **kwargs: leads_to(
+        real if Path(path).name == linked.name else path, **kwargs))  # fmt: skip
+    read = {path: input_digest(path) for path in (real, linked)}
+    assert read[real] != read[linked]
+    for order in ((real, linked), (linked, real), (real, linked)):
+        with digests_once():
+            keep_digests(tmp_path / "build")
+            assert {path: input_digest(path) for path in order} == read
+
+
+def test_a_script_declared_as_an_input_is_read_as_a_script(tmp_path: Path) -> None:
+    """Round 1 of #882: the two readings were one in the run, so a script's digest, which says
+    what the code is, could be the one the cache kept of it as an input."""
+    from manuscript_guard.emit import source_digest
+
+    script = tmp_path / "big.py"
+    script.write_bytes(b"# " + b"x" * LARGE + b"\n")
+    os.utime(script, ns=(LONG_AGO, LONG_AGO))
+    with digests_once():
+        keep_digests(tmp_path / "build")
+        input_digest(script)
+    rewritten_alike(script)
+    with digests_once():
+        keep_digests(tmp_path / "build")
+        kept, now = input_digest(script), source_digest(script)
+    assert now == source_digest(script) != kept
+
+
+def test_a_run_inside_one_that_answers_from_the_cache_reads_the_files(project: Path) -> None:
+    """Round 1 of #882. Nobody asked the inner one to answer from it."""
+    target = declared(project)
+    _gate_run(project, cached=True)
+    with digests_once():
+        keep_digests(project / "build")
+        assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
+        rewritten_alike(target)
+        assert "input-changed" in codes(_gate_run(project, submission=True)[0])
+        assert "input-changed" in codes(_gate_run(project)[0])
+
+
+def test_a_block_inside_another_does_not_give_the_other_s_run_the_cache(tmp_path: Path) -> None:
+    path = tmp_path / "a.parquet"
+    path.write_bytes(b"\0" * LARGE)
+    os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    with digests_once():
+        with digests_once():
+            keep_digests(tmp_path / "build")
+        input_digest(path)
+    assert not (tmp_path / "build").exists()
+
+
+def test_what_a_run_read_before_it_was_stopped_is_kept(tmp_path: Path) -> None:
+    """The hook's check is stopped at its limit: a study whose inputs take longer than that to
+    read would otherwise be read from the start by every session."""
+    first, second = tmp_path / "a.parquet", tmp_path / "b.parquet"
+    for path in (first, second):
+        path.write_bytes(b"\0" * LARGE)
+        os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    with pytest.raises(RuntimeError), digests_once():
+        keep_digests(tmp_path / "build")
+        input_digest(first)
+        raise RuntimeError
+    with pytest.raises(RuntimeError), digests_once():
+        keep_digests(tmp_path / "build")
+        input_digest(second)
+        raise RuntimeError
+    assert len(digest_cache.DigestCache.at(tmp_path / "build").before) == 2
+
+
+def test_the_cache_is_where_paths_puts_the_build_folder(project: Path) -> None:
+    declared(project)
+    paper = project / "paper.yaml"
+    paper.write_text(paper.read_text(encoding="utf-8") + "\npaths:\n  build: made\n",
+                     encoding="utf-8")  # fmt: skip
+    _gate_run(project, cached=True)
+    assert (project / "made" / digest_cache.PLACE).is_file()
+    assert not cache_of(project).exists()
+
+
 def test_a_script_and_a_lockfile_are_never_answered_from_the_cache(tmp_path: Path) -> None:
     """Their digests say what the code is, and they are small: only a declared input is kept."""
     from manuscript_guard.emit import lockfile_digest, source_digest
@@ -299,14 +427,3 @@ def test_the_digests_kept_are_those_a_reading_gives(tmp_path: Path) -> None:
     assert sorted(tuple(entry[2]) for entry in kept["files"].values()) == sorted(
         tuple(_spellings(path, _TEXT_SUFFIXES)) for path in files)  # fmt: skip
     assert [len(entry[2]) for _name, entry in sorted(kept["files"].items())] == [4, 1]
-
-
-def test_a_run_that_stops_keeps_nothing(tmp_path: Path) -> None:
-    path = tmp_path / "a.parquet"
-    path.write_bytes(b"\0" * LARGE)
-    os.utime(path, ns=(LONG_AGO, LONG_AGO))
-    with pytest.raises(RuntimeError), digests_once():
-        keep_digests(tmp_path / "build")
-        input_digest(path)
-        raise RuntimeError
-    assert not (tmp_path / "build").exists()

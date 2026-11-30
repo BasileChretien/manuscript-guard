@@ -314,6 +314,14 @@ CHANGED = {
         "                    if re.search(pattern, s.title)]  # fmt: skip\n",
         "plan sections asked",
     ),
+    # A bold pointer a sentence goes on from is a citation (issue #889): every drawn paper
+    # opens a paragraph with one of each form.
+    "the end of any bold sets a caption off": (
+        "gates/pointers.py",
+        '(?!(?!,?(?i:" + _AFTER + "))" + _GOES_ON + ")"',
+        '"',
+        "bold pointers",
+    ),
     "a glossary a sentence opens is not read": (
         "gates/glossary.py",
         '    r"[ \\t]*[*_]{0,3}(?:list[ \\t\\n]+of[ \\t\\n]+)?(?:abbreviations|acronyms|glossary)'

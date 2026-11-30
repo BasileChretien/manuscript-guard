@@ -99,6 +99,7 @@ from generated import (
     beside_edited,
     bindings,
     bold_planted,
+    bold_pointers,
     built_briefs,
     causal_papers,
     claim_edits,
@@ -13811,6 +13812,109 @@ def test_a_paper_holding_displays_its_legends_do_not_number_is_held_to_the_rest(
     assert [("past its table legends" in note, "past its figure legends" in note)
             for note in said["notes"]] == [(True, False), (False, True)], (text, said)
     assert said["counted"] == 2, (text, said)
+
+
+@holds(100, bold_pointers())
+def test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption(
+    drawn: tuple[str, set[int], dict[str, bool]],
+) -> None:
+    """A pointer in bold that opens its paragraph is a citation where a word in small letters,
+    a comma and one or a possessive follows the bold, and a caption where anything else does
+    (issue #889; Basile, 2026-11-30): the tables said to be cited nowhere are those no
+    paragraph cites, at their legends, and nothing else is said."""
+    text, uncited, cites = drawn
+    said = READINGS["bold pointers"]()(text)
+    first: dict[str, bool] = {}
+    for line, _shown, cited in said["cites"]:
+        first.setdefault(str(line), cited)
+    assert {line: first[line] for line in cites} == cites, (text, said)
+    found = {(code, line) for code, line, _message in said["audit"]["findings"]}
+    assert found == {("display-not-cited", line) for line in uncited}, (text, said)
+    assert said["audit"]["notes"] == [] and said["audit"]["counted"] == 1, (text, said)
+
+
+def _a_set_off_without(patch: pytest.MonkeyPatch, old: str, new: str) -> None:
+    from manuscript_guard.gates import pointers
+
+    assert old in pointers._SET_OFF.pattern
+    patch.setattr(pointers, "_SET_OFF", re.compile(pointers._SET_OFF.pattern.replace(old, new)))
+
+
+def _the_end_of_any_bold_sets_a_caption_off(patch: pytest.MonkeyPatch) -> None:
+    # Issue #889: whatever follows it.
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, pointers._GOES_ON, r"(?!)")
+
+
+def _the_end_of_bold_sets_no_caption_off(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"(?:\*\*|__)(?!", "(?!)(?:")
+
+
+def _a_panel_s_letter_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]+")
+
+
+def _a_word_with_a_mark_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]{2,}")
+
+
+def _a_word_with_a_capital_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]\w+(?=,|\s|\Z)")
+
+
+def _a_caption_continued_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, "continued|", "")
+
+
+def _a_word_opening_as_here_does_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r")*here)\b)", ")*here))")
+
+
+def _a_placeholder_s_words_are_a_citation(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, "(?:" + pointers._PLACING, "(?:(?!)")
+
+
+def _a_comma_after_a_bold_pointer_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, "|,?", "|")
+
+
+def _a_bold_pointer_s_possessive_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"]s\b", r"](?!)")
+
+
+def _a_possessive_word_s_escape_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    # Pandoc writes a Word paper's straight apostrophe with a backslash before it.
+    _a_set_off_without(patch, r"(?:\\?[", "(?:[")
+
+
+def _a_bold_pointer_to_the_supplement_cites_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, "(?!,?(?i:" + pointers._AFTER + "))", "")
+
+
+def _the_supplement_after_a_comma_is_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    _a_set_off_without(patch, "(?!,?(?i:", "(?!(?i:")
+
+
+def _a_placeholder_says_here_alone(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, pointers._PLACING, "(?:about|near|goes)")
+
+
+def _a_first_word_with_a_comma_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    _a_set_off_without(patch, "(?=,|", "(?=")
+
+
+def _a_bold_pointer_s_space_is_the_space_bar_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r",?[^\S\n]+", ",? +")
 
 
 # --------------------------------------------------------------------------------- bindings
@@ -29131,6 +29235,70 @@ BROKEN = {
     "an audited paper's kind its file holds more of than its legends is left uncounted": (
         _a_kind_holding_more_is_left_uncounted,
         test_a_paper_holding_displays_its_legends_do_not_number_is_held_to_the_rest,
+    ),
+    "the end of any bold sets a caption off": (
+        _the_end_of_any_bold_sets_a_caption_off,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "the end of bold sets no caption off": (
+        _the_end_of_bold_sets_no_caption_off,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a panel's letter after a bold pointer is a sentence": (
+        _a_panel_s_letter_goes_on_from_a_bold_pointer,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a word with a mark after a bold pointer is a sentence": (
+        _a_word_with_a_mark_goes_on_from_a_bold_pointer,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a word with a capital in it after a bold pointer is a sentence": (
+        _a_word_with_a_capital_goes_on_from_a_bold_pointer,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold caption continued is a citation": (
+        _a_caption_continued_is_a_citation,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a word opening as a placeholder's does after a bold pointer is a caption's": (
+        _a_word_opening_as_here_does_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's placeholder is a citation": (
+        _a_placeholder_s_words_are_a_citation,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a comma after a bold pointer is a caption's": (
+        _a_comma_after_a_bold_pointer_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's possessive is a caption's": (
+        _a_bold_pointer_s_possessive_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's possessive as pandoc escapes it is a caption's": (
+        _a_possessive_word_s_escape_is_not_read,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer to the supplement cites the main text's table": (
+        _a_bold_pointer_to_the_supplement_cites_the_main_text_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer to the supplement after a comma cites the main text's table": (
+        _the_supplement_after_a_comma_is_the_main_text_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's placeholder says here alone": (
+        _a_placeholder_says_here_alone,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's first word with a comma is a caption's": (
+        _a_first_word_with_a_comma_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a no-break space after a bold pointer is a caption's": (
+        _a_bold_pointer_s_space_is_the_space_bar_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
     ),
     "registration numbers are read in the reference list too": (
         _registration_numbers_read_in_the_reference_list,

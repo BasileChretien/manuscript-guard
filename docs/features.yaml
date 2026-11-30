@@ -272,6 +272,7 @@ features:
       - tests/test_corruption.py::test_modified_analysis_script_is_caught
       - tests/test_corruption.py::test_changed_input_data_is_caught
       - tests/test_input_digests.py
+      - tests/test_digest_cache.py
 
   - id: verify
     stage: analyse

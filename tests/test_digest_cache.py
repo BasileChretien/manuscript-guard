@@ -1,0 +1,312 @@
+"""The digests of large inputs, kept between runs of `check` (#809).
+
+A study of a pharmacovigilance database declares several gigabytes of extract, and `check`
+read them all, on every run, beside the analyses reading them too (the bisphosphonates paper,
+2026-11-26). What a run before submission answers from the cache is a digest taken of the
+same path at the same size and time; everything a paper is sent on reads its inputs whole.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from manuscript_guard import digest_cache
+from manuscript_guard.cli import _gate_run, main
+from manuscript_guard.emit import Emitter, digests_once, input_digest, keep_digests
+
+LARGE = digest_cache.SMALLEST
+#: A time well before this run: a file written just before it is read is not kept.
+LONG_AGO = 1_700_000_000_000_000_000
+
+
+@pytest.fixture(autouse=True)
+def outside_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CI", raising=False)
+
+
+def codes(report) -> set[str]:
+    return {finding.code for finding in report.findings}
+
+
+def declared(project: Path, name: str = "extract.parquet", size: int = LARGE) -> Path:
+    """An input of `size` bytes a script's fragment declares, last written long ago."""
+    target = project / "data" / name
+    target.write_bytes((bytes(range(256)) * (size // 256 + 1))[:size])
+    os.utime(target, ns=(LONG_AGO, LONG_AGO))
+    script = project / "analysis" / "09_large.py"
+    script.write_text("# reads the extract\n", encoding="utf-8")
+    em = Emitter(script, inputs=[target], root=project)
+    em.value("large.n", 1)
+    em.write(project / "results" / "09_large.json")
+    return target
+
+
+def cache_of(project: Path) -> Path:
+    return project / "build" / ".cache" / "digests.json"
+
+
+def opened(monkeypatch: pytest.MonkeyPatch, target: Path) -> list[str]:
+    """The modes `target` is opened in from now on, in order."""
+    import pathlib
+
+    modes: list[str] = []
+    real = pathlib.Path.open
+    wanted = target.resolve()
+
+    def counting(self, mode="r", *args, **kwargs):
+        if Path(self).resolve() == wanted:
+            modes.append(mode)
+        return real(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "open", counting)
+    return modes
+
+
+def rewritten_alike(target: Path) -> None:
+    """The limit: other bytes of the same size, at the same path, with the same time."""
+    stamp = target.stat()
+    target.write_bytes(bytes(reversed(target.read_bytes())))
+    os.utime(target, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert (target.stat().st_size, target.stat().st_mtime_ns) == (
+        stamp.st_size, stamp.st_mtime_ns)  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ["extract.parquet", "extract.csv"])
+def test_a_large_input_unchanged_is_not_read_by_the_next_check(
+    project: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    target = declared(project, name)
+    read = opened(monkeypatch, target)
+    for _ in range(3):
+        report, *_rest = _gate_run(project, cached=True)
+        assert "input-changed" not in codes(report)
+    assert len(read) == 1, f"read {len(read)} times in three runs"
+
+
+@pytest.mark.parametrize("change", ["size", "time", "both"])
+def test_a_large_input_whose_size_or_time_changed_is_read_again(
+    project: Path, change: str
+) -> None:
+    target = declared(project)
+    assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
+    data = bytes(reversed(target.read_bytes()))
+    target.write_bytes(data + b"\0" if change in ("size", "both") else data)
+    when = LONG_AGO if change == "size" else LONG_AGO + 10**9
+    os.utime(target, ns=(when, when))
+    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+
+
+def test_a_small_input_is_read_every_time(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One whose reading costs nothing is never answered from the cache, so the example, and
+    most projects, keep none."""
+    target = declared(project, size=LARGE - 1)
+    read = opened(monkeypatch, target)
+    for _ in range(2):
+        _gate_run(project, cached=True)
+    assert len(read) == 2
+    assert not cache_of(project).exists()
+
+
+def test_an_input_written_just_before_it_is_read_is_not_kept(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rewritten to the same size within one tick of the clock, it would look unchanged: FAT
+    stamps a file every two seconds. An hour here, since a run may take longer than that."""
+    assert digest_cache.SETTLED >= 2 * 10**9
+    monkeypatch.setattr(digest_cache, "SETTLED", 3600 * 10**9)
+    target = declared(project)
+    os.utime(target)
+    _gate_run(project, cached=True)
+    assert not cache_of(project).exists()
+
+
+def test_an_input_dated_ahead_of_this_clock_is_not_kept(project: Path) -> None:
+    import time
+
+    target = declared(project)
+    ahead = time.time_ns() + 3600 * 10**9
+    os.utime(target, ns=(ahead, ahead))
+    _gate_run(project, cached=True)
+    assert not cache_of(project).exists()
+
+
+def test_an_input_that_changes_while_it_is_read_is_not_kept(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manuscript_guard import emit
+
+    target = declared(project)
+    real = emit._spellings
+
+    def meanwhile(path: Path, suffixes):
+        found = list(real(path, suffixes))
+        if Path(path).resolve() == target.resolve():
+            os.utime(target, ns=(LONG_AGO + 5 * 10**9, LONG_AGO + 5 * 10**9))
+        return iter(found)
+
+    monkeypatch.setattr(emit, "_spellings", meanwhile)
+    _gate_run(project, cached=True)
+    assert not cache_of(project).exists()
+
+
+def test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_only(
+    project: Path,
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A large input rewritten with its size and its
+    time kept"): the cache answers for it until submission, where every input is read."""
+    target = declared(project)
+    _gate_run(project, cached=True)
+    rewritten_alike(target)
+    assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" in codes(_gate_run(project, cached=True, submission=True)[0])
+    assert "input-changed" in codes(_gate_run(project, cached=True, stage="submission")[0])
+    assert "input-changed" in codes(_gate_run(project)[0])
+
+
+def test_a_project_at_submission_reads_every_input(project: Path) -> None:
+    """Its stage is in paper.yaml, and no option says it."""
+    target = declared(project)
+    _gate_run(project, cached=True)
+    rewritten_alike(target)
+    assert main(["set", "stage", "submission", "--path", str(project)]) == 0
+    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+
+
+def test_a_run_in_ci_reads_every_input(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A workflow may restore `build/` from another run."""
+    target = declared(project)
+    _gate_run(project, cached=True)
+    rewritten_alike(target)
+    monkeypatch.setenv("CI", "true")
+    kept = cache_of(project).read_bytes()
+    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+    assert cache_of(project).read_bytes() == kept, "and it writes none"
+
+
+def test_check_next_and_the_status_line_ask_for_the_cache_and_a_build_does_not(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manuscript_guard import cli, hooks
+
+    asked: list[tuple[str, bool]] = []
+    real = cli._gate_run
+    now = ""
+
+    def noted(*args, **kwargs):
+        asked.append((now, kwargs.get("cached", False)))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "_gate_run", noted)
+    for now, run in (  # noqa: B007
+        ("check", lambda: main(["check", str(project)])),
+        ("next", lambda: main(["next", str(project)])),
+        ("status", lambda: hooks._status_of(project)),
+        ("build", lambda: main(["build", str(project), "--offline", "--skip-checks"])),
+        ("submit", lambda: main(["submit", str(project)])),
+    ):
+        run()
+    told = {name: {kept for at, kept in asked if at == name} for name, _ in asked}
+    assert told["check"] == told["next"] == told["status"] == {True}, told
+    assert told["build"] == told["submit"] == {False}, told
+
+
+@pytest.mark.parametrize("written", [
+    "", "{", "[]", "null", '{"schema": "another/1", "files": {}}',
+    '{"schema": "manuscript-guard/digests/1", "version": "0.0.1", "files": {}}',
+], ids=["empty", "cut", "a list", "null", "another schema", "another release"])  # fmt: skip
+def test_a_cache_that_does_not_read_or_is_another_release_s_is_as_none(
+    project: Path, written: str
+) -> None:
+    target = declared(project)
+    _gate_run(project, cached=True)
+    made = cache_of(project).read_bytes()
+    rewritten_alike(target)
+    if '"0.0.1"' in written:
+        written = made.decode().replace(digest_cache.__version__, "0.0.1")
+    cache_of(project).write_text(written, encoding="utf-8")
+    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+
+
+@pytest.mark.parametrize("entry", [
+    None, [], ["1", 2, ["0" * 64]], [True, 2, ["0" * 64]], [1, 2, []], [1, 2, ["0" * 63]],
+    [1, 2, "0" * 64], [1, 2, ["0" * 64], 4],
+], ids=str)  # fmt: skip
+def test_an_entry_that_is_not_one_this_writes_is_left_out(tmp_path: Path, entry) -> None:
+    file = tmp_path / digest_cache.PLACE
+    file.parent.mkdir()
+    good = [1, 2, ["0" * 64]]
+    file.write_text(json.dumps({"schema": digest_cache.SCHEMA, "version": digest_cache.__version__,
+                                "files": {"a": entry, "b": good}}), encoding="utf-8")  # fmt: skip
+    assert digest_cache.DigestCache.at(tmp_path).before == {"b": good}
+
+
+def test_an_input_no_longer_declared_leaves_the_cache(project: Path) -> None:
+    declared(project)
+    _gate_run(project, cached=True)
+    assert len(json.loads(cache_of(project).read_text(encoding="utf-8"))["files"]) == 1
+    for path in (project / "results").glob("09_large.json*"):
+        path.unlink()
+    _gate_run(project, cached=True)
+    assert json.loads(cache_of(project).read_text(encoding="utf-8"))["files"] == {}
+
+
+def test_a_build_folder_that_cannot_be_written_to_keeps_none(project: Path) -> None:
+    """`build` is a file here, so nothing can be kept under it: the check runs as it would."""
+    import shutil
+
+    target = declared(project)
+    shutil.rmtree(project / "build", ignore_errors=True)
+    (project / "build").write_text("not a folder\n", encoding="utf-8")
+    assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
+    rewritten_alike(target)
+    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+
+
+def test_a_script_and_a_lockfile_are_never_answered_from_the_cache(tmp_path: Path) -> None:
+    """Their digests say what the code is, and they are small: only a declared input is kept."""
+    from manuscript_guard.emit import lockfile_digest, source_digest
+
+    script = tmp_path / "big.py"
+    lock = tmp_path / "uv.lock"
+    for path in (script, lock):
+        path.write_bytes(b"# " + b"x" * LARGE + b"\n")
+        os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    with digests_once():
+        keep_digests(tmp_path / "build")
+        source_digest(script), lockfile_digest(lock)
+    assert not (tmp_path / "build").exists()
+
+
+def test_the_digests_kept_are_those_a_reading_gives(tmp_path: Path) -> None:
+    """Every spelling of a text file, and the bytes of any other, in the order the emitter
+    takes them, so that an answer from the cache is the answer of a reading."""
+    from manuscript_guard.emit import _TEXT_SUFFIXES, _spellings
+
+    files = [tmp_path / "a.csv", tmp_path / "a.parquet"]
+    for path in files:
+        path.write_bytes(b"1,2\r\n" * (LARGE // 5 + 1))
+        os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    read = {path: input_digest(path) for path in files}
+    for _ in range(2):
+        with digests_once():
+            keep_digests(tmp_path / "build")
+            assert {path: input_digest(path) for path in files} == read
+    kept = json.loads((tmp_path / "build" / digest_cache.PLACE).read_text(encoding="utf-8"))
+    assert sorted(tuple(entry[2]) for entry in kept["files"].values()) == sorted(
+        tuple(_spellings(path, _TEXT_SUFFIXES)) for path in files)  # fmt: skip
+    assert [len(entry[2]) for _name, entry in sorted(kept["files"].items())] == [4, 1]
+
+
+def test_a_run_that_stops_keeps_nothing(tmp_path: Path) -> None:
+    path = tmp_path / "a.parquet"
+    path.write_bytes(b"\0" * LARGE)
+    os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    with pytest.raises(RuntimeError), digests_once():
+        keep_digests(tmp_path / "build")
+        input_digest(path)
+        raise RuntimeError
+    assert not (tmp_path / "build").exists()

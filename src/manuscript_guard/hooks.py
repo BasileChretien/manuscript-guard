@@ -2572,7 +2572,7 @@ def _status_of(root: Path) -> str:
     from manuscript_guard.policy import DESCRIPTIONS
 
     try:
-        report, project, stage, deferred, namespace = _gate_run(root)
+        report, project, stage, deferred, namespace = _gate_run(root, cached=True)
     except ContractError as error:
         # Silence here read as "no project", and the author met the file at submission.
         return (

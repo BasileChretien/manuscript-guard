@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -47,6 +48,7 @@ from manuscript_guard.contracts.values import (
 )
 from manuscript_guard.datasets import NAME as DATASET_NAME
 from manuscript_guard.datasets import dataset_digest, declare, pin_of, slug
+from manuscript_guard.digest_cache import SMALLEST, DigestCache
 from manuscript_guard.paths import lockfiles
 from manuscript_guard.tables import (
     CAPTION_COLUMN,
@@ -325,9 +327,17 @@ def _spellings(path: Path, suffixes: frozenset[str]) -> Iterator[str]:
     yield _sha256(as_lf.replace(b"\n", b"\r"))
 
 
-#: The digests one run has taken (`digests_once`), by file: every spelling of each, in
-#: `_spellings`' order; None outside a run.
-_RUN_DIGESTS: contextvars.ContextVar[dict[tuple, tuple[str, ...]] | None] = (
+@dataclass
+class _Run:
+    """The digests one run has taken (`digests_once`), by file, every spelling of each in
+    `_spellings`' order; and those kept between runs, where the run may answer from them."""
+
+    taken: dict[tuple, tuple[str, ...]] = field(default_factory=dict)
+    kept: DigestCache | None = None
+
+
+#: The run being made, None outside one.
+_RUN: contextvars.ContextVar[_Run | None] = (
     contextvars.ContextVar("manuscript_guard_run_digests", default=None))  # fmt: skip
 
 
@@ -339,22 +349,33 @@ def digests_once() -> Iterator[None]:
     it, and read a binary one twice each time, its bytes and then its digest: a study
     declaring seven gigabytes of a pharmacovigilance extract, several files in two
     fragments, waited over two minutes. Inside the block a file is read once, and every
-    spelling of its digest is taken from that reading (`_taken`). What it learnt
-    ends with the block, so that the next run reads every file again: a file can be
-    rewritten within one tick of the clock that stamps it, and a run must not answer from a
-    run before it. A block inside another adds nothing to the outer one's.
+    spelling of its digest is taken from that reading (`_taken`). What it learnt ends with
+    the block, and the next run reads every file again, large inputs aside where the run asks
+    to answer from the digests kept between runs (`keep_digests`). A block inside another
+    adds nothing to the outer one's.
 
     A file is known again by its path, its size and the time it was last written, so that one
     rewritten during the run is read again.
     """
-    if _RUN_DIGESTS.get() is not None:
+    if _RUN.get() is not None:
         yield
         return
-    token = _RUN_DIGESTS.set({})
+    run = _Run()
+    token = _RUN.set(run)
     try:
         yield
+        if run.kept is not None:
+            run.kept.save()
     finally:
-        _RUN_DIGESTS.reset(token)
+        _RUN.reset(token)
+
+
+def keep_digests(build: Path) -> None:
+    """Let this run answer, for a large input, from the digests kept under the project's
+    build folder, and keep there those it takes (`digest_cache`). Nothing outside a run."""
+    run = _RUN.get()
+    if run is not None and run.kept is None:
+        run.kept = DigestCache.at(build)
 
 
 def _taken(path: Path, suffixes: frozenset[str]) -> tuple[str, ...] | None:
@@ -365,15 +386,31 @@ def _taken(path: Path, suffixes: frozenset[str]) -> tuple[str, ...] | None:
     file later in the run, a stale one or one in another spelling, without reading it again:
     the three a text file's first record does not need cost two more full-size copies of its
     bytes, with CRLF and with CR, and three more hashes, and no reading."""
-    memo = _RUN_DIGESTS.get()
-    if memo is None:
+    run = _RUN.get()
+    if run is None:
         return None
     stat = path.stat()
     key = (os.path.normcase(os.path.abspath(path)), path.suffix.lower() in suffixes,
            stat.st_size, stat.st_mtime_ns)  # fmt: skip
-    if key not in memo:
-        memo[key] = tuple(_spellings(path, suffixes))
-    return memo[key]
+    if key not in run.taken:
+        # Inputs alone are kept between runs: a script or a lockfile is small, and its digest
+        # says what the code is.
+        kept = run.kept if suffixes is _TEXT_SUFFIXES and stat.st_size >= SMALLEST else None
+        run.taken[key] = _kept_or_read(path, suffixes, stat, kept)
+    return run.taken[key]
+
+
+def _kept_or_read(
+    path: Path, suffixes: frozenset[str], stat: os.stat_result, kept: DigestCache | None
+) -> tuple[str, ...]:
+    if kept is None:
+        return tuple(_spellings(path, suffixes))
+    known = kept.known(path, stat)
+    if known is None:
+        began = time.time_ns()
+        known = tuple(_spellings(path, suffixes))
+        kept.keep(path, stat, began, known)
+    return known
 
 
 def _digest_of(path: Path, suffixes: frozenset[str]) -> str:

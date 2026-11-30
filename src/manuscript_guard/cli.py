@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
-from manuscript_guard import __version__
+from manuscript_guard import __version__, digest_cache
 from manuscript_guard.assurance import assurance, record_verified
 from manuscript_guard.build import (
     LIVE,
@@ -46,7 +46,7 @@ from manuscript_guard.contracts import (
     load_project,
     read_text,
 )
-from manuscript_guard.emit import digests_once
+from manuscript_guard.emit import digests_once, keep_digests
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.gates import (
     check_ai_use,
@@ -151,17 +151,17 @@ from manuscript_guard.text.tokens import find_atoms
 
 
 def _run_gates(
-    start: Path, *, submission: bool = False, stage: str | None = None
+    start: Path, *, submission: bool = False, stage: str | None = None, cached: bool = False
 ) -> tuple[Report, object, str, dict]:
     """Run every gate, then apply the stage policy: `_gate_run` without the namespace."""
     report, project, chosen, deferred, _namespace = _gate_run(
-        start, submission=submission, stage=stage
+        start, submission=submission, stage=stage, cached=cached
     )
     return report, project, chosen, deferred
 
 
 def _gate_run(
-    start: Path, *, submission: bool = False, stage: str | None = None
+    start: Path, *, submission: bool = False, stage: str | None = None, cached: bool = False
 ) -> tuple[Report, object, str, dict, dict]:
     """Run every gate, then apply the stage policy; with the namespace the gates read too,
     which `next` asks which unbound number one published value reads as.
@@ -194,7 +194,10 @@ def _gate_run(
     which names the gates that did not run; the others report as usual.
 
     Each file whose digest a gate takes is read once in the run, however many records name
-    it (`digests_once`).
+    it (`digests_once`). `cached` lets the run answer for a large input from the digests kept
+    between runs, which a run at submission or in CI never does (`digest_cache`): `check`,
+    `next` and the line the hooks print ask for it, and nothing that writes a document, a
+    pack or a deposit does.
     """
     with digests_once():
         project, contract_report = load_project(start)
@@ -202,6 +205,8 @@ def _gate_run(
 
         chosen = resolve_stage(project, stage, submission)
         at_submission = chosen == SUBMISSION
+        if cached and digest_cache.wanted(at_submission=at_submission):
+            keep_digests(project.path("build"))
 
         unreadable = _unreadable_sources(project)
         stopped: list[str] = []
@@ -2359,7 +2364,7 @@ def _keep_submitted(project, number: int) -> Path:
 
 def cmd_check(args: argparse.Namespace) -> int:
     report, project, stage, deferred = _run_gates(
-        args.path, submission=args.submission, stage=args.stage
+        args.path, submission=args.submission, stage=args.stage, cached=True
     )
     if args.json:
         print(report.to_json(stage=stage, assurance=assurance(report, project)))
@@ -3592,8 +3597,9 @@ def cmd_set(args: argparse.Namespace) -> int:
 
 
 def cmd_next(args: argparse.Namespace) -> int:
-    """What to do now, from one run of every gate; writes nothing, and exits 0 once it has
-    decided, whatever it found: `check` is the command whose exit says pass or fail."""
+    """What to do now, from one run of every gate; writes nothing but the digests of large
+    inputs (`digest_cache`), and exits 0 once it has decided, whatever it found: `check` is
+    the command whose exit says pass or fail."""
     from manuscript_guard import guide
 
     state = guide.inspect(args.path, stage=args.stage)

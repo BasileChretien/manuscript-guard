@@ -29097,9 +29097,98 @@ def _a_registration_number_s_line_counted_in_the_masked_text(patch: pytest.Monke
     patch.setattr(registration, "named_in", counted)
 
 
+from generated import marked_values  # noqa: E402
+
+
+@holds(60, marked_values())
+def test_a_value_with_a_mark_around_it_is_looked_for_as_the_value(
+    drawn: tuple[str, str, list[str], list[str], str],
+) -> None:
+    """What a paper writes around a value, "±0.51", "3.4×", "**3.42**†", "3.4-fold", or
+    between the bounds of a range, "0.27-to-1.00", is no part of it where `audit --against`
+    looks for it, and stays part of the atom every other rule reads (#888). Two values
+    joined by the word alone are a name."""
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    low, high, one, both, name = drawn
+    number = audit_module.normalise_number
+    plain = low.lstrip("-−")
+    for way in one:
+        assert audit_module.parts_of(way) in ([number(low)], [number(plain)]), way
+        if not way.startswith(("±", "≈", "≃")):
+            assert audit_module.parts_of(way) == [number(plain)], way
+        elif low != plain:
+            assert audit_module.parts_of(way) == [number(low)], way
+    for way in both:
+        found = audit_module.parts_of(way)
+        assert found[0] == number(plain) and len(found) == 2, way
+        assert found[1] in (number(high), number(high.lstrip("-−"))), way
+    for way in both[:3]:
+        assert audit_module.parts_of(way)[1] == number(high), way
+    assert audit_module.parts_of(name) == [name]
+    for way in (*one, *both):
+        text = f"It was {way} there."
+        atom, = find_atoms(text, mask(text))
+        assert set(atom.text) >= set(way) - set("*^"), way
+
+
+def _a_mark_before_a_value_is_part_of_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_module, "_MARK_BEFORE", "")
+
+
+def _a_mark_after_a_value_is_part_of_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_module, "_MARK_AFTER", "")
+
+
+def _a_fold_is_part_of_its_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_module, "_FOLD", re.compile("(?!)"))
+
+
+def _a_range_s_word_joins_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_module, "_TO", re.compile("(?!)"))
+
+
+def _a_range_s_word_joins_without_its_hyphens(patch: pytest.MonkeyPatch) -> None:
+    """As #891 was first written: "2to3" was the numbers 2 and 3."""
+    patch.setattr(audit_module, "_TO", re.compile(r"(?i)(?<=\d)[-–]?(?:to|through)[-–]?(?=-?\d)"))
+
+
+def _a_mark_is_trimmed_from_every_atom(patch: pytest.MonkeyPatch) -> None:
+    """As #891 was first written: "grade 3×" was the label "grade 3" to `check`."""
+    from manuscript_guard.text import tokens
+
+    patch.setattr(tokens, "_LEAD", tokens._LEAD + "±≈≃")
+    patch.setattr(tokens, "_TRAIL", tokens._TRAIL + "×†‡§¶")
+
+
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
+    "a mark before a value is part of it": (
+        _a_mark_before_a_value_is_part_of_it,
+        test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
+    ),
+    "a mark after a value is part of it": (
+        _a_mark_after_a_value_is_part_of_it,
+        test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
+    ),
+    "a fold is part of its value": (
+        _a_fold_is_part_of_its_value,
+        test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
+    ),
+    "a range's word joins nothing": (
+        _a_range_s_word_joins_nothing,
+        test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
+    ),
+    "a range's word joins without its hyphens": (
+        _a_range_s_word_joins_without_its_hyphens,
+        test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
+    ),
+    "a mark is trimmed from every atom": (
+        _a_mark_is_trimmed_from_every_atom,
+        test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
+    ),
     "a DOI's title is said to differ at half its words or more": (
         _a_title_is_said_to_differ_at_half_its_words,
         test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,

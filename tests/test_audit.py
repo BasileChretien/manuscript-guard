@@ -25,7 +25,10 @@ from manuscript_guard.audit import (
     render,
     strip_bibliography,
 )
+from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.text.docx import DocxText, NotADocx, read_docx, read_docx_text
+from manuscript_guard.text.masking import mask
+from manuscript_guard.text.tokens import find_atoms
 
 NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 MC = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
@@ -655,6 +658,25 @@ def test_a_dense_backing_set_earns_advice_about_raw_data(tmp_path: Path) -> None
         # expressed in, "-fold", are not part of the value either.
         ("0.27-to-1.00", ["0.27", "1"]),
         ("3.4-fold", ["3.4"]),
+        ("0.27–to–1.00", ["0.27", "1"]),
+        ("-0.5-to--0.2", ["-0.5", "-0.2"]),
+        ("5%-to-10%", ["5", "10"]),
+        # Closed up, the word joins a name as often as a range.
+        ("2to3", ["2to3"]),
+        ("11.5-Fold", ["11.5"]),
+        ("2-to-3-fold", ["2", "3"]),
+        # A mark is taken off whatever it stands against, and nothing but a mark is.
+        ("±0.51", ["0.51"]),
+        ("≈−0.51", ["-0.51"]),
+        ("±**0.51", ["0.51"]),
+        ("3.4×", ["3.4"]),
+        ("2×2", ["2", "2"]),
+        ("3.42**†", ["3.42"]),
+        ("3.42^†‡^", ["3.42"]),
+        ("0.72–0.82§", ["0.72", "0.82"]),
+        ("CYP3A4†", ["CYP3A4"]),
+        ("10^-5^", ["10^-5"]),
+        ("1.4M", ["1.4M"]),
     ],
 )
 def test_the_numbers_an_atom_carries(atom: str, expected: list[str]) -> None:
@@ -685,13 +707,42 @@ def test_a_value_written_with_a_mark_is_still_that_value(
     assert [c.text for c in audit([paper], [outputs]).unmatched] == []
 
 
+def test_a_marked_value_is_a_rounding_as_an_unmarked_one_is(tmp_path: Path) -> None:
+    """"≈3.4" for a stored 3.4201 is listed as "3.4" is: found, and only as a rounding."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text('{"v": 3.4201}', encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text("It was ≈3.4, or 3.42× and 3.4-fold.\n", encoding="utf-8")
+    found = audit([paper], [outputs])
+    assert [c.text for c in found.rounded] == ["≈3.4", "3.42×", "3.4-fold"]
+    assert found.unmatched == []
+
+
 def test_a_mark_does_not_make_a_wrong_value_match(tmp_path: Path) -> None:
     """Reading the mark must not mean accepting whatever number follows it."""
     outputs = tmp_path / "out.json"
     outputs.write_text('{"v": 0.52}', encoding="utf-8")
     paper = tmp_path / "paper.md"
     paper.write_text("The value was ±0.51 overall.\n", encoding="utf-8")
-    assert [c.text for c in audit([paper], [outputs]).unmatched] == ["0.51"]
+    assert [c.text for c in audit([paper], [outputs]).unmatched] == ["±0.51"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["Events of grade 3× were seen in more of them.", "In the exposed arm 3× more died.",
+     "It rose on day 30× as fast."],
+)
+def test_a_mark_is_part_of_what_the_classifier_reads(tmp_path: Path, source: str) -> None:
+    """A mark comes off where a number is looked for in the outputs and nowhere else: off
+    the atom itself, "grade 3×" is the label "grade 3", and a ratio typed there was no
+    longer looked for, by `audit` or by `check` (#888, #891)."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text('{"v": 412.7}', encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text(source + "\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).unmatched] in (["3×"], ["30×"])
+    assert all(Classifier.load().classify(atom).kind == UNCLASSIFIED
+               for atom in find_atoms(source, mask(source)))  # fmt: skip
 
 
 def test_a_count_written_closed_up_is_found(tmp_path: Path) -> None:

@@ -368,13 +368,21 @@ def normalise_number(text: str) -> str:
 _LABELLED = re.compile(r"^[A-Za-z]{1,3}\s*=\s*")
 _COMPOUND = re.compile(
     r"^[-−–]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*"
-    r"(?:[-–—/\xb1:x\xd7][-−]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*"
-    r"|[-–—]?(?i:to|through)[-–—]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*)+$"
+    r"(?:[-–—/\xb1:x\xd7][-−]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*)+$"
 )
 
-#: `3.4-fold`, "a 3.4-fold rise": the suffix is the unit the value is expressed in, not part
-#: of it, as `%` is not. Read on the paper's side only (`parts_of`), never on an output's.
-_FOLD = re.compile(r"(?i)[-\u2010\u2011]?fold(?:s)?$")
+#: What a paper writes around a value and is no part of it (#888): the sign of a half-width
+#: or of an approximation in front, "±0.51" and "≈3.42", and behind it the times sign of a
+#: ratio, "3.4×", or a footnote's mark, "**3.42**†", with the emphasis between. Taken off
+#: only where a number is looked for in the outputs. Trimmed from every atom (`text.tokens`)
+#: they moved `check`: the "3×" of "in grade 3× more often" was filed as the label "grade 3".
+_MARK_BEFORE = "±≈≃*_"
+_MARK_AFTER = "×†‡§¶*_^"
+#: "a 3.4-fold rise": the unit a ratio is expressed in, as `%` is a share's.
+_FOLD = re.compile(r"(?i)[-\u2010\u2011]?folds?$")
+#: "0.27-to-1.00": the bounds of a range, its word hyphened to both. Closed up without the
+#: hyphens, "2to3" is a name as often as a range.
+_TO = re.compile(r"(?i)(?<=[\d%])[-\u2010\u2011–](?:to|through)[-\u2010\u2011–](?=[-−]?\.?\d)")
 
 
 def parts_of(text: str) -> list[str]:
@@ -393,6 +401,8 @@ def _as_printed(text: str) -> list[str]:
     """`parts_of` before it normalises them: a printed zero is a place of the number's, which
     a rounding of the outputs is held to."""
     stripped = _FOLD.sub("", _LABELLED.sub("", text.strip().strip("()[]"), count=1))
+    stripped = stripped.lstrip(_MARK_BEFORE).rstrip(_MARK_AFTER)
+    stripped = _TO.sub("–", _FOLD.sub("", stripped))
     if not _COMPOUND.match(stripped):
         return [stripped]
     return [part.group(0) for part in _NUMBER.finditer(stripped)] or [stripped]

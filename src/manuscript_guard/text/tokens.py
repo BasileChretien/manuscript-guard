@@ -48,17 +48,12 @@ WINDOW = 160
 
 # Trimmed from either end. Percent, degree and prime are kept: they belong to the value.
 # Backticks are delimiters like any other now that inline code is read rather than masked:
-# `3.84` is the value 3.84 wrapped in punctuation, and must compare equal to it. `±`, `≈`
-# and `≃` are marks of an approximation, not signs: "±0.51" and "≈3.42" are 0.51 and 3.42
-# written with a mark in front, as `~3.42` already was (issue #888).
-_LEAD = "([{<\"'“‘«¡¿*_~|>#+`±≈≃"
+# `3.84` is the value 3.84 wrapped in punctuation, and must compare equal to it.
+_LEAD = "([{<\"'“‘«¡¿*_~|>#+`"
 # `[` trails now that citation *keys* are masked rather than whole brackets: `3.84[@key]`
 # leaves the digits hard against an opening bracket, and an atom of `3.84[` matches no
-# results display and reads badly in a finding. A value's unit or its footnote mark trails
-# it and is no part of it: "3.4×" is 3.4, and the dagger a table puts after a cell,
-# "3.42**†", is a mark the table's note explains (issue #888). A percent sign, in
-# `normalise_number`, is taken off for the same reason.
-_TRAIL = ")]}>\"'”’»,;:!?*_~|.…`[×†‡§¶"
+# results display and reads badly in a finding.
+_TRAIL = ")]}>\"'”’»,;:!?*_~|.…`["
 
 
 @dataclass(frozen=True)

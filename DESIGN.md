@@ -11118,6 +11118,14 @@ a match is worth is measured a second time with the roundings in, since outputs 
 precision hold a rounding of most small whole numbers. `auditing/roundings.py` looks a
 printed number up among the sorted outputs rather than writing out each output's forms.
 
+A mark a paper writes around a value is no part of it there: "±0.51", "≈3.42", "3.4×",
+"**3.42**†", "3.4-fold", and the hyphened "to" of "0.27-to-1.00" (#888, reported and first
+written by LUgABeEEE in #891). The marks come off in `audit._as_printed`, after the
+classifier has judged the atom as typed, and not in `text/tokens.py`, which `check` reads:
+trimmed there, the "3×" of "grade 3× more often" was the label "grade 3" and a ratio typed
+in the text passed G2 (Basile, 2026-11-30). `check`'s atoms and the findings' keys are
+therefore what they were.
+
 Making it usable on real documents needed four things, three of them lessons from the
 predecessor:
 

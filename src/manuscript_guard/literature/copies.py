@@ -317,8 +317,11 @@ def candidates(key: str, held: list[Attachment]) -> tuple[list[Candidate], list[
 
 
 def _letters(text: str) -> str:
+    """A title's letters and digits, without accents; the signs and the points that tell two
+    apart ("CD4+", "Part 1.1") stay."""
     plain = unicodedata.normalize("NFKD", text).casefold()
-    return "".join(ch for ch in plain if ch.isalnum())
+    plain = re.sub(r"(?<=\d)\.(?=\d)", "\u2024", plain)
+    return "".join(ch for ch in plain if ch.isalnum() or ch in "+\u2212\u2024")
 
 
 def _pdfs(held: list[Attachment] | None) -> int:
@@ -385,22 +388,22 @@ def _of_the_same_doi(
     gave: dict[Path, str] = {}
     attached: list[Attachment] = []
     why: list[str] = []
+    guessed = False
     for one in others:
-        theirs = zotero.files(str(one.csl.get("library") or ""), one.citekey)
-        if _pdfs(theirs) > 1:
-            why.append(f"@{one.citekey}, of the same DOI, holds several PDFs, and which is the "
-                       "work's is not guessed")  # fmt: skip
-            continue
-        for each in theirs:
-            if not each.path or Path(each.path).suffix.lower() not in PDF_SUFFIXES:
-                continue
-            if Path(each.path).is_file():
-                attached.append(each)
-                gave[Path(each.path)] = one.citekey
-            else:
-                why.append(f"the PDF of @{one.citekey}, of the same DOI, is not on this computer "
-                           "(where Zotero syncs its files, open it there once)")  # fmt: skip
-    chosen, refused = candidates(key, attached)
+        theirs = [each for each in zotero.files(str(one.csl.get("library") or ""), one.citekey)
+                  if each.path and Path(each.path).suffix.lower() in PDF_SUFFIXES]  # fmt: skip
+        here = [each for each in theirs if Path(each.path or "").is_file()]
+        attached += here
+        gave |= {Path(each.path or ""): one.citekey for each in here}
+        if len(theirs) > 1 and len(here) < len(theirs):
+            # One of them may be the work's, and nothing compares it with what is here.
+            guessed = True
+            why.append(f"@{one.citekey}, of the same DOI, holds several PDFs, not all on this "
+                       "computer, and which is the work's is not guessed")  # fmt: skip
+        elif theirs and not here:
+            why.append(f"the PDF of @{one.citekey}, of the same DOI, is not on this computer "
+                       "(where Zotero syncs its files, open it there once)")  # fmt: skip
+    chosen, refused = candidates(key, [] if guessed else attached)
     why = list(dict.fromkeys([*why, *refused]))
     chosen = [replace(one, about=f"from Zotero's item @{gave[one.origin]}, of the same DOI")
               for one in chosen]  # fmt: skip

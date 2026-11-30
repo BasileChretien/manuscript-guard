@@ -1402,6 +1402,34 @@ def test_a_second_item_of_two_pdfs_gives_neither(paper, tmp_path, monkeypatch, c
     assert not (sources(paper) / "smith2020.pdf").exists()
 
 
+@pytest.mark.parametrize("all_here", [True, False])
+def test_the_pdfs_of_one_other_item_are_held_to_another_s(
+    paper, tmp_path, monkeypatch, all_here: bool
+):
+    """Round 6 of #903: an item of several PDFs was passed over, and a third's was filed."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    held = [storage.file("a.pdf", PDF) if all_here else storage.absent("a.pdf"),
+            storage.file("s.pdf", PDF + b"s")]  # fmt: skip
+    fake = FakeBBT({1: {"smith2020": None, "b2020": held,
+                        "c2020": [storage.file("t.pdf", PDF + b"s")]}},
+                   [item("smith2020"), item("b2020"), item("c2020")])  # fmt: skip
+    outcomes = sync(paper, monkeypatch, fake)
+    assert not (sources(paper) / "smith2020.pdf").exists()
+    assert copies.NO_COPY in {one.status for one in outcomes}
+
+
+def test_one_pdf_twice_under_the_second_item_is_one(paper, tmp_path, monkeypatch):
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    held = [storage.file("a.pdf", PDF), storage.file("a (1).pdf", PDF)]
+    fake = FakeBBT({1: {"smith2020": None, "b2020": held}}, [item("smith2020"), item("b2020")])
+    sync(paper, monkeypatch, fake)
+    assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
+
+
 def test_a_path_written_another_way_is_the_same_file(paper, tmp_path, monkeypatch):
     """Round 4 of #903: a doubled separator, as of a linked file, stopped the run."""
     storage = Storage(tmp_path)
@@ -1478,7 +1506,8 @@ def test_an_item_the_search_gives_alone_is_none_of_a_work_zotero_holds(
     (("A café — a cohort", "A cafe\u0301: a cohort"), True), (("", ""), False),
     (("A title", "Another abstract"), False), (("A title", "A title: a cohort study"), False),
     (("Adverse events", "Adverse events: Part A"), False),
-    (("Statins", "Statins and muscle"), False),
+    (("Statins", "Statins and muscle"), False), (("Part 1.1", "Part 11"), False),
+    (("CD4+ T cells", "CD4\u2212 T cells"), False),
 ])
 def test_an_item_of_the_same_doi_is_the_same_work_by_its_title(
     paper, tmp_path, monkeypatch, titles, same: bool

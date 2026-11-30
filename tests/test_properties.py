@@ -15756,7 +15756,7 @@ def _the_first_year_is_ieee_s(patch: pytest.MonkeyPatch) -> None:
 
 def _a_given_name_is_the_family_name_s(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_family_before_year",
-                  lambda authors, alone: by_title_module._first_family(authors))
+                  lambda authors, person: by_title_module._first_family(authors))
 
 
 def _et_al_is_the_family_name_s(patch: pytest.MonkeyPatch) -> None:

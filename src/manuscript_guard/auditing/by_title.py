@@ -269,7 +269,7 @@ def sort(text: str) -> Sorted:
 def _by_its_marks(text: str) -> Sorted:
     """The kind of the entry `text` by its other marks than a conference paper's. The title
     a mark may stand in is read as it was before the two styles were (`_cited_by_parts`), so
-    that no article, book, page or law is sorted otherwise by them."""
+    that by them an entry is sorted otherwise only by what stands right after its title."""
     if _CHAPTER.search(text):
         return Sorted(CHAPTER, 'it is "In" a book')
     for why, pattern in _ARTICLE:
@@ -582,8 +582,21 @@ _BARE_YEAR = re.compile(rf"\.(?P<space>\s*)(?P<year>{_YEAR})[a-z]?\.\s+(?=\S)")
 #: What holds four digits and is no year of the work: pages, a volume, a number, an arXiv
 #: address.
 _NO_YEAR = re.compile(
-    r"\b(?:pp?|vol|no)\.\s*[\w.]+(?:\s*[-\u2013]+\s*\w+)?|\barXiv:\s*[\w./-]+", re.IGNORECASE
+    r"\b(?:pp?|vol|no)\b\.?\s*[\w.]+(?:\s*[-\u2013]+\s*\w+)?|\barXiv:\s*[\w./-]+", re.IGNORECASE
 )
+#: Where an entry in IEEE's style turns to its address and its access date.
+_ADDRESS = re.compile(
+    r"\[online\]|\b(?:accessed|retrieved|available|consult[\u00e9e]e?)\b", re.IGNORECASE
+)
+#: What a person's name ends with that is no family name; a roman number may be initials.
+_SUFFIX = re.compile(r",?\s+(?:Jr|Sr)\b\.?(?=[\s,]|$)")
+_ROMAN = frozenset({"II", "III", "IV"})
+#: An initial that its stop tells from a short name, "K." or "C.-Y.", not "US".
+_STOPPED = re.compile(r"(?:[A-Z]\.-?)+")
+#: A journal, its volume and pages, where the title was to stand: an entry with no title.
+_VOLUME = r"\d{1,4}\s*(?:\([^)]*\)\s*)?[:;,]"
+_JOURNAL_ALONE = re.compile(rf"\s{_VOLUME}\s*[eE]?\d+(?:\s*[-\u2013]\s*\d+)?\W*$")
+_VOLUME_NEXT = re.compile(rf"\W*{_VOLUME}")
 
 
 def _names(authors: str) -> bool:
@@ -598,28 +611,46 @@ def _names(authors: str) -> bool:
 
 
 def _listed(authors: str) -> tuple[list[str], list[bool]]:
-    """The names `authors` lists, "et al." taken out, an inverted name's two parts apart,
-    "Friedman" and "Jerome"; and whether a comma alone, with no "and", follows each."""
-    pieces = re.split(r"(,\s*(?:(?:and|&)\s+)?|\s+(?:and|&)\s+)", authors.strip())
+    """The names `authors` lists, "et al." and "Jr." taken out, an inverted name's two parts
+    apart, "Friedman" and "Jerome"; and whether a comma alone, with no "and", follows each."""
+    pieces = re.split(r"(,\s*(?:(?:and|&)\s+)?|\s+(?:and|&)\s+)", _SUFFIX.sub("", authors.strip()))
     names = [" ".join(w for w in piece.split() if w.casefold() not in ("et", "al", "al."))
              for piece in pieces[::2]]  # fmt: skip
     return names, [between.strip() == "," for between in pieces[1::2]] + [False]
 
 
-def _family_before_year(authors: str, alone: bool) -> str:
-    """The first author's family name among `authors`, the year with no brackets after them:
-    after a given name in full, "Ann Devlin and Kim Lee", the last word with its particles;
-    otherwise as `_first_family` reads it. One name in full alone is a person's only where
-    `alone` says so, and otherwise kept whole, a body's, "RStudio Team"."""
+def _marked(words: list[str]) -> bool:
+    """Whether a name of several words is a person's by its initials, "Savage JL", "Aidan N.
+    Gomez" or "K. Lee"; not a body's, "US Treasury" or "U.S. Treasury", nor by a roman number
+    alone, "Hal Daum\u00e9 III"."""
+    if len(words) > 2 and words[-1] in _ROMAN:
+        words = words[:-1]
+    if re.match(_DOTTED_BODY, " ".join(words)):
+        return False
+    return len(words) > 1 and (bool(_INITIAL.fullmatch(words[-1]))
+                               or any(map(_STOPPED.fullmatch, words)))  # fmt: skip
+
+
+def _with_others(authors: str) -> bool:
+    return re.search(r"\bet\s+al\.?$", authors.strip()) is not None
+
+
+def _family_before_year(authors: str, person: bool) -> str:
+    """The first author's family name among `authors`, the year with no brackets after them.
+    After a given name in full, "Aidan N. Gomez and Illia Polosukhin", the last word with its
+    particles, where the authors are people's: by an initial, by "et al.", or as `person` says;
+    otherwise as `_first_family` reads it, "World Bank and International Monetary Fund"."""
     names, commas = _listed(authors)
     words = names[0].split()
     following = names[1].split() if len(names) > 1 else []
+    if len(words) > 2 and words[-1] in _ROMAN and (person or any(map(_STOPPED.fullmatch, words))):
+        words = words[:-1]
     # "Garcia Lopez, Maria" or "Garcia Lopez, Maria J.": a family name of two words, inverted.
     inverted = commas[0] and (len(following) == 1 or bool(
         following and _INITIAL.fullmatch(following[-1])))  # fmt: skip
-    if (len(words) < 2 or inverted or words[0][0].islower()
-            or _INITIAL.fullmatch(words[0]) or _INITIAL.fullmatch(words[-1])
-            or (len(names) == 1 and not alone)):  # fmt: skip
+    people = person or _with_others(authors) or any(_marked(name.split()) for name in names)
+    if (not people or len(words) < 2 or inverted or words[0][0].islower()
+            or _INITIAL.fullmatch(words[0]) or _INITIAL.fullmatch(words[-1])):  # fmt: skip
         return _first_family(authors)
     start = len(words) - 1
     while start > 1 and words[start - 1].casefold() in _PARTICLES:
@@ -628,25 +659,25 @@ def _family_before_year(authors: str, alone: bool) -> str:
 
 
 def _people(authors: str) -> bool:
-    """Whether `authors`, words of names only, are plainly people, and no short title in
-    capitals, "Sex and Gender": "Savage JL and Cadwallader L", "Chiesi, F., & Primi, C.",
-    "Friedman, Jerome, Trevor Hastie and Robert Tibshirani", "Ann Devlin and Kim Lee"; not a
-    name in full alone, "Kevin Knight", which a title of two words may be."""
+    """Whether `authors`, words of names only, are plainly people: by an initial, "Savage JL and
+    Cadwallader L" or "Chiesi, F., & Primi, C.", by a first author inverted, "Friedman, Jerome,
+    Trevor Hastie and Robert Tibshirani", or by "et al."; not names in full alone, "Ann Devlin
+    and Kim Lee", as bodies' and a title's in capitals are, "World Bank and International
+    Monetary Fund" (round 1 of #918)."""
     names, commas = _listed(authors)
-    others = re.search(r"\bet\s+al\.?$", authors.strip()) is not None
-    told = len(names) > 1 or others
+    others = _with_others(authors)
+    told = others
     for at, words in enumerate(name.split() for name in names):
         if not words:
             # "et al." alone, the last.
             if at != len(names) - 1 or not at:
                 return False
-            continue
-        initial = [bool(_INITIAL.fullmatch(word)) for word in words]
-        if all(initial):
+        elif all(map(_INITIAL.fullmatch, words)):
             # A family name's, "Chiesi, F.".
             if not at or not names[at - 1]:
                 return False
-        elif any(initial):
+            told = True
+        elif _marked(words):
             told = True
         elif len(words) == 1:
             # A family name before its initials, or the first author's before their given
@@ -657,6 +688,7 @@ def _people(authors: str) -> bool:
             given = at == 1 and commas[0] and len(names[0].split()) == 1
             if not (before_given or given or (others and len(names) == 1)):
                 return False
+            told = told or given
     return told
 
 
@@ -680,11 +712,18 @@ def _in_marks(rest: str) -> tuple[str, int] | None:
 
 
 def _in_ieee(text: str) -> _Styled | None:
-    """IEEE's style, "A. Smith, and B. Jones, "Title," in 2018 ..., IEEE, 2018.": people, the
-    first by their initials, a comma, and a title in quotation marks. The year is the entry's
-    last, outside its pages, its volume and its number."""
+    """IEEE's style, "A. Smith, and B. Jones, "Title," in 2018 ..., IEEE, 2018.": people, each
+    by their initials first, with no stop but an initial's, a comma, and a title in quotation
+    marks. The year is the entry's last (`_last_year`)."""
     found = _IEEE.match(text)
-    if found is None or not _GIVEN_FIRST.match(text) or not _names(found["authors"]):
+    if found is None or not _names(found["authors"]):
+        return None
+    authors = found["authors"].rstrip(".")
+    if _authors_stop(authors + ".") not in (None, len(authors) + 1):
+        return None
+    names = _listed(authors)[0]
+    # "et al." alone is the last, and no title's words among the names, "B. Lee, Race, ...".
+    if not all(_GIVEN_FIRST.match(name) for name in names if name) or not names[0]:
         return None
     marked = _in_marks(text[found.end():])
     if marked is None:
@@ -697,8 +736,9 @@ def _in_ieee(text: str) -> _Styled | None:
 
 def _last_year(after: str) -> int | None:
     """The last year of what stands after a title in IEEE's style, outside its pages, its
-    volume and its number, an access date and an address."""
-    years = _A_YEAR.findall(_NO_YEAR.sub(" ", _ACCESS.sub(" ", _URL.sub(" ", after))))
+    volume and its number, before its address and its access date."""
+    given = _ADDRESS.split(_URL.sub(" ", after), maxsplit=1)[0]
+    years = _A_YEAR.findall(_NO_YEAR.sub(" ", given))
     return int(years[-1]) if years else None
 
 
@@ -726,7 +766,7 @@ def _with_bare_year(text: str) -> _Styled | None:
     read after plain people (`_people`) whose only stop is the one before the year. Otherwise,
     as with a middle initial, "Aidan N. Gomez and Illia Polosukhin. 2017.", what stands before
     the year may be an author and a title in capitals, "Smith J. Rigor and Open Science. 2014.",
-    and it is read only before "In" proceedings or a meeting (Basile, 2026-11-30)."""
+    or bodies, and it is read only before "In" proceedings or a meeting (Basile, 2026-11-30)."""
     found = _BARE_YEAR.search(text, 0, 600)
     if found is None or not _names(text[: found.start()]):
         return None
@@ -734,8 +774,11 @@ def _with_bare_year(text: str) -> _Styled | None:
     year = int(found["year"])
     if any(rest.startswith(mark) for mark in _MARKS):
         marked = _in_marks(rest)
-        return marked and _Styled(_family_before_year(authors, alone=False), (marked[0],),
-                                  found.end() + marked[1], year)  # fmt: skip
+        if marked is None:
+            return None
+        title, at = marked
+        person = _in_conference(rest[at + len(title):].lstrip(" .,?!'\"\u201d"))
+        return _Styled(_family_before_year(authors, person), (title,), found.end() + at, year)
     # The proceedings themselves, or a title that opens as they do, are read as before.
     parts = _parts(rest)
     if not found["space"] or not parts or _in_conference(rest):
@@ -747,13 +790,14 @@ def _with_bare_year(text: str) -> _Styled | None:
         return None
     titles = (_without_marks(rest[: closes + 1]),) if closes else tuple(dict.fromkeys(
         _without_marks(rest[parts[0][0]:end]) for _start, end in parts[:3]))  # fmt: skip
-    if not titles[0]:
+    if not titles[0] or (not closes and (_JOURNAL_ALONE.search(titles[0])
+                                         or _VOLUME_NEXT.match(rest[parts[0][1]:]))):  # fmt: skip
         return None
     one = _authors_stop(authors + ".") in (None, len(authors) + 1)
-    if not (one and _people(authors)) and (closes or not _before_conference(rest, parts)):
+    person = not closes and _before_conference(rest, parts)
+    if not (one and _people(authors)) and not person:
         return None
-    return _Styled(_family_before_year(authors, alone=True), titles,
-                   found.end() + parts[0][0], year)  # fmt: skip
+    return _Styled(_family_before_year(authors, person), titles, found.end() + parts[0][0], year)
 
 
 def _styled(text: str) -> _Styled | None:

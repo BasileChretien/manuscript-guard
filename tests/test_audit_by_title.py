@@ -302,7 +302,11 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
      "on Things. ACM, New York, NY, USA, 1-10.", by_title.CONFERENCE),
     ("Ann Devlin, and Kim Lee. 2019. \u201cPre-training of things.\u201d In Proceedings of the "
      "5th Workshop on Things, 1-10. New York: ACM.", by_title.CONFERENCE),
-    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. ACL 2019.", by_title.VENUE),
+    ("K. Devlin and J. Lee. 2019. Pre-training of things. ACL 2019.", by_title.VENUE),
+    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. ACL 2019.", by_title.OTHER),
+    # A BibTeX entry whose title holds a word in quotation marks (round 1 of #918).
+    ("J. Smith. Race, \u201cethnicity,\u201d and health. In Proceedings of the 5th Conference on "
+     "Records, pages 1-9, 2019.", by_title.CONFERENCE),
     ("A. Smith, \u201cThe way of things,\u201d arXiv preprint arXiv:2005.18765, 2024.",
      by_title.OTHER),
     # What the other marks of these styles' entries say is as it was before the title was read.
@@ -400,11 +404,21 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
      "pp. 2001-2010.", ("Is it fog? A review", "Smith", 2019)),
     ("A. Smith et al., \u201cChildren\u2019s \u2018fog\u2019,\u201d arXiv:2005.18765.",
      ("Children\u2019s \u2018fog\u2019", "Smith", None)),
+    # Its year is no access date's (round 1 of #918).
+    ("A. Smith, \u201cThe way of things,\u201d J. Things, vol. 3, no. 4, pp. 1-9, 2019, Accessed: "
+     "Mar. 12, 2021. [Online]. Available: https://example.org/a",
+     ("The way of things", "Smith", 2019)),
+    ("A. Smith, \u201cThe way of things,\u201d Agency, 2019. [Online]. Available: "
+     "https://example.org/a. Retrieved Mar. 12, 2021.", ("The way of things", "Smith", 2019)),
+    ("A. Smith, \u201cThe way of things,\u201d J. Things, vol 3, 2019, pp 1950\u20131960.",
+     ("The way of things", "Smith", 2019)),
     # As BibTeX's IEEE style prints it in a .bbl.
     ("A. Smith, ``The way of things,'' in Proc. Things, Jun. 2018.",
      ("The way of things", "Smith", 2018)),
     # ACL's and ACM's, CSE's and Chicago's: the year before the title with no brackets.
-    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. TACL, 7:1-9, 2020.",
+    ("K. Devlin and Kim Lee. 2019. Pre-training of things. TACL, 7:1-9, 2020.",
+     ("Pre-training of things", "Devlin", 2019)),
+    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. In Proceedings of ACL, pages 1-9.",
      ("Pre-training of things", "Devlin", 2019)),
     ("Savage JL and Cadwallader L. 2019a. Data champions. Data Sci J, 18(23): 1-8.",
      ("Data champions", "Savage", 2019)),
@@ -442,7 +456,8 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
      ("The principles of data stewardship", "Wilkinson", 2016)),
     ("Aidan N. Gomez. 2017. Is it fog? A review. In Proceedings of ACL, pages 1-9.",
      ("Is it fog?", "Gomez", 2017)),
-    ("Jan van der Berg, Kim Lee, and Bob Ross. 2019. Pre-training of things. TACL, 7:1-9.",
+    ("Jan van der Berg, Kim Lee, and Bob Ross. 2019. Pre-training of things. In Proceedings of "
+     "ACL, pages 1-9.",
      ("Pre-training of things", "van der Berg", 2019)),
     ("Garcia Lopez, K., & Primi, C. 2010. Why ask of records. Stat J 9(1), 6-26.",
      ("Why ask of records", "Garcia Lopez", 2010)),
@@ -450,6 +465,21 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
      ("Why ask of records", "Garcia Lopez", 2010)),
     ("van der Berg, Ann J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
      ("Why ask of records", "van der Berg", 2010)),
+    # A suffix is no family name (round 1 of #918).
+    ("Hal Daum\u00e9 III. 2007. Easy domain adaptation. In Proceedings of the 45th Annual Meeting "
+     "of the Association of Things, pages 256-263.",
+     ("Easy domain adaptation", "Daum\u00e9", 2007)),
+    ("Robert L. Logan IV, Nelson F. Liu and Matthew E. Peters. 2019. Facts of language. In "
+     "Proceedings of ACL, pages 1-9.", ("Facts of language", "Logan", 2019)),
+    ("John Smith Jr. and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
+     ("Facts of language", "Smith", 2019)),
+    ("John Smith, Jr., and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
+     ("Facts of language", "Smith", 2019)),
+    # Two bodies keep their first one's name whole, and "et al." marks a person.
+    ("World Bank and International Monetary Fund. 2019. \u201cMonitoring report of things.\u201d "
+     "Washington, DC: World Bank.", ("Monitoring report of things", "World Bank", 2019)),
+    ("Ann Devlin et al. 2019. \u201cPre-training of things.\u201d J Things 3(1): 1-9.",
+     ("Pre-training of things", "Devlin", 2019)),
     ('RStudio Team. 2017. "RStudio: a development environment." Boston: RStudio.',
      ("RStudio: a development environment", "RStudio Team", 2017)),
 ])  # fmt: skip
@@ -469,6 +499,20 @@ def test_a_title_is_read_in_ieee_s_and_acl_s_styles(
     "Smith J. Rigor and Open Science. 2014. Annual lecture [Conference paper]. Paris.",
     "Aidan N. Gomez and Illia Polosukhin. 2017. Attention is all you need. TACL, 7:1-9.",
     "Kevin Knight. 1999. Decoding of things. Comput Linguist, 25(4):607-615.",
+    # Names in full may be bodies (round 1 of #918).
+    "Ann Devlin and Kim Lee. 2019. Pre-training of things. TACL, 7:1-9, 2020.",
+    "World Bank and International Monetary Fund. 2019. Monitoring report of things. Washington, "
+    "DC: World Bank.",
+    "World Bank and U.S. Treasury. 2019. Monitoring report of things. Washington, DC: World Bank.",
+    "World Bank and US Treasury. 2019. Monitoring report of things. Washington, DC: World Bank.",
+    "European Commission, Joint Research Centre. 2019. Report of things. Brussels: The Press.",
+    "Hal Daum\u00e9 III. 2007. Easy domain adaptation. Comput Linguist, 25(4):607-615.",
+    # An entry with no title, whose journal stands after the year.
+    "Vamathevan J, Clark D. 2019. Nat Rev Drug Discov 18: 41-58.",
+    "Vamathevan J, Clark D. 2019. American Journal of Public Health. 109(3):312-5.",
+    # A title with a word in quotation marks after a comma.
+    "J. Smith. Race, \u201cethnicity,\u201d and health. J Things, 3(1):1-9, 2019.",
+    "B. Lee, Race, \u201cethnicity,\u201d and health, J. Things 3 (2019) 1-9.",
     # Entries that open with their title, editors, and a year with more than a year.
     "Ghosts in the classroom. 2019. A report of records. London: Example Press.",
     "Sex and Gender. 2019. A report of records. London: Example Press.",

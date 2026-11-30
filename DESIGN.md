@@ -32258,21 +32258,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
   - IEEE's style and a year before the title with no brackets (ACL's, ACM's, Chicago's, CSE's)
-    are read by a closed form (`by_title._styled`). IEEE's is a first author by their initials, a
-    comma, and a title in double quotation marks, the only ones of the entry. A year before the
-    title with no brackets stands after names only: not after "(Eds.)", "eds." or a body with a
-    small word in its name, and, unless the title is in double quotation marks, not after a body
-    or one name in full alone, nor where a stop stands inside the authors, as after a middle
-    initial, but before "In Proceedings ..." or a meeting. A title that opens as its proceedings
-    do, "In Proceedings of the 5th Conference on Ghosts explained.", is not read. The rest is
-    read as it was, the year as the title. Pinned by
+    are read by a closed form (`by_title._styled`). IEEE's is authors each by their initials
+    first, with no "Jr." and no other stop, a comma, and a title in double quotation marks, the
+    only ones of their kind in the entry. A year before the title with no brackets stands after
+    names only: not after "(Eds.)", "eds." or a body with a small word in its name. A title in no
+    double quotation marks is read after people told by an initial, an inverted first author or
+    "et al.", with no stop inside the authors, and after the rest (names in full alone, which
+    bodies have too, "World Bank and International Monetary Fund", or a middle initial among
+    them) only before "In Proceedings ..." or a meeting. A title that opens as its proceedings
+    do, "In Proceedings of the 5th Conference on Ghosts explained.", and a journal, its volume and
+    its pages where the title was to stand, are not read. The rest is read as it was, the year
+    as the title. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_not_in_the_styles_closed_forms_is_read_as_before`.
-  - A title in capitals with no authors, whose words pass for people's, "Global Health and Human
-    Rights. 2019. A report.", is read as people, and the part after the year as the title; the
-    entry is said to be none found, since no work has such an author. Accepted.
+  - A title in capitals with no authors that passes for people, "Vitamin D. 2019. A report.", is
+    read as people, and the part after the year as the title; the entry is said to be none found,
+    since no work has such an author. Accepted.
   - The first author's family name after a given name in full is the last word and its particles,
-    "Lopez" of "Ann Garcia Lopez", and two family names before a given name of two words,
-    "Garcia Lopez, Maria Jose", are read as a given name and a family name. Accepted.
+    "Lopez" of "Ann B. Garcia Lopez"; a family name given first with no comma, "Zhang Wei", and
+    one of two words before a given name of two, "De Vries, Anna Maria", are read the other way
+    round, and the entry is none found. Accepted.
+  - In IEEE's style the year is the last one outside pages, a volume and a number marked "pp.",
+    "vol." or "no."; a page not marked so, "B 716 (2012) 1505.", is taken for it. Accepted.
   - What the other marks of an entry in these styles say is as it was before its title was read:
     a book whose title holds a web page's or a law's words, "Smith J. 2019. How patients accessed
     care.", is a web page or a legal text. Pinned by

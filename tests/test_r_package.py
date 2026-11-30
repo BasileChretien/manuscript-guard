@@ -1,0 +1,339 @@
+"""The R package's own version, and an older copy of it said (#807).
+
+Every copy of `r/manuscriptguard` said it was 0.1.0, so one installed before `control()`,
+`dataset()` and `step()` could not be told from the current one, and the analysis found out when
+a script failed (the bisphosphonates paper, 2026-11-25). The package now carries the release in
+which it last changed. A change to it with the number and the record left alone fails here, and
+so does a release that leaves a change waiting, so the raise cannot be forgotten.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from manuscript_guard import __version__, hooks, r_package
+from manuscript_guard.contracts import load_namespace, load_project
+from manuscript_guard.emit import write_digest
+from manuscript_guard.gates import check_freshness
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="module")
+def tool():
+    spec = importlib.util.spec_from_file_location("r_version", REPO / "tools" / "r_version.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# ------------------------------------------------------------------ the number and the record
+
+
+def test_the_package_the_emitter_and_the_record_carry_one_version(tool) -> None:
+    held = tool.record()
+    assert set(tool.written().values()) == {held["version"]}, (tool.written(), held["version"])
+    assert r_package.shipped() == held["version"]
+    assert r_package.number(held["version"]) is not None
+    assert set(held) <= {"schema", "version", "sha256", "waiting"}
+
+
+def test_the_package_is_the_one_released_or_is_recorded_as_waiting(tool) -> None:
+    """The R code changed and the record did not: run the tool, which records the change. The
+    number is the next release's to raise."""
+    held, now = tool.record(), tool.digest()
+    assert now == held.get("waiting", held["sha256"]), (
+        "r/manuscriptguard has changed: run `python tools/r_version.py`, and say in the pull "
+        "request that the next release raises the R package's version"
+    )
+    assert held.get("waiting") != held["sha256"]
+
+
+def _git(*args: str) -> str | None:
+    done = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True,
+                          encoding="utf-8")  # fmt: skip
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def _at_base(path: str) -> str | None:
+    """A file as the commit a change is made on has it, or None where that commit is not here:
+    the one CI names for the comparison of old with new, or where this branch left main."""
+    named = os.environ.get("MANUSCRIPT_GUARD_BASE")
+    base = named or _git("merge-base", "HEAD", "origin/main")
+    return _git("show", f"{base}:{path}") if base else None
+
+
+def released_with_a_change_waiting(before: str | None, now: str, held: dict) -> bool:
+    return before is not None and before != now and "waiting" in held
+
+
+def test_a_release_raises_the_package_s_version_where_it_changed(tool) -> None:
+    """A change that raises the toolkit's version leaves no change of the R package waiting:
+    `python tools/r_version.py raise`, once the four version lines are written."""
+    init = _at_base("src/manuscript_guard/__init__.py")
+    if init is None:
+        pytest.skip("the commit this change is made on is not here")
+    (before,) = tool.TOOLKIT.finditer(init)
+    assert not released_with_a_change_waiting(before.group(1), __version__, tool.record()), (
+        "this release leaves a change of r/manuscriptguard waiting: run "
+        "`python tools/r_version.py raise`"
+    )
+
+
+@pytest.mark.parametrize(("before", "held", "caught"), [
+    ("0.2.518", {"waiting": "a"}, True),
+    ("0.2.518", {}, False),
+    ("0.2.519", {"waiting": "a"}, False),
+    (None, {"waiting": "a"}, False),
+])
+def test_only_a_release_with_a_change_waiting_is_one(before, held: dict, caught: bool) -> None:
+    """A pull request that changes the package leaves it waiting and moves no number."""
+    assert released_with_a_change_waiting(before, "0.2.519", held) is caught
+
+
+@pytest.fixture
+def copied(tool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The tool over a copy of the package and its record, as released, nothing waiting."""
+    import shutil
+
+    package = tmp_path / "r" / "manuscriptguard"
+    shutil.copytree(tool.PACKAGE, package)
+    record = tmp_path / "r_package.json"
+    places = {package / path.relative_to(tool.PACKAGE): pattern
+              for path, pattern in tool.PLACES.items()}  # fmt: skip
+    monkeypatch.setattr(tool, "PLACES", places)
+    monkeypatch.setattr(tool, "PACKAGE", package)
+    monkeypatch.setattr(tool, "REPO", tmp_path)
+    monkeypatch.setattr(tool, "RECORD", record)
+    monkeypatch.setattr(tool, "toolkit", lambda: "9.9.9")
+    tool._write({"schema": "manuscript-guard/r-package/1", "version": "0.1.0",
+                 "sha256": tool.digest()})  # fmt: skip
+    return tool
+
+
+def _changed(tool) -> None:
+    path = tool.PACKAGE / "R" / "quality.R"
+    path.write_bytes(path.read_bytes() + b"\n# a change\n")
+
+
+def test_a_change_is_recorded_as_waiting_and_raised_at_the_release(copied) -> None:
+    assert "as it should be" in copied.note()
+    _changed(copied)
+    assert "recorded as changed" in copied.note()
+    assert copied.record()["waiting"] == copied.digest()
+    assert set(copied.written().values()) == {copied.record()["version"]} == {"0.1.0"}
+    assert "is now 9.9.9" in copied.raise_version()
+    assert copied.record() == {"schema": "manuscript-guard/r-package/1", "version": "9.9.9",
+                               "sha256": copied.digest()}  # fmt: skip
+    assert set(copied.written().values()) == {"9.9.9"}
+
+
+def test_a_release_moves_nothing_where_the_package_did_not_change(copied) -> None:
+    before = copied.RECORD.read_bytes()
+    assert "its version stays" in copied.raise_version()
+    assert copied.RECORD.read_bytes() == before
+    assert set(copied.written().values()) == {"0.1.0"}
+
+
+def test_a_change_taken_back_is_no_longer_waiting(copied) -> None:
+    path = copied.PACKAGE / "R" / "quality.R"
+    kept = path.read_bytes()
+    _changed(copied)
+    copied.note()
+    path.write_bytes(kept)
+    copied.note()
+    assert "waiting" not in copied.record()
+
+
+def test_the_digest_leaves_out_line_endings_and_the_version_itself(copied) -> None:
+    """Git gives a checkout either line ending, and the raise must not be a change."""
+    before = copied.digest()
+    for path in copied.PACKAGE.rglob("*"):
+        if path.is_file():
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    assert copied.digest() == before
+    for path, pattern in copied.PLACES.items():
+        path.write_text(pattern.sub(r"\g<1>7.7.7\g<3>", copied._text(path)), encoding="utf-8")
+    assert copied.digest() == before
+
+
+def test_the_tool_refuses_what_it_does_not_know(tool, capsys) -> None:
+    assert tool.main(["0.3.0"]) == 2
+    assert "raise" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------- versions and libraries
+
+
+@pytest.mark.parametrize(("version", "older"), [
+    ("0.1.0", True), ("0.2.99", True), ("0.2.518", False), ("0.2.519", False), ("0.3", False),
+    ("0.2", True), ("1.0.0", False), ("", False), ("0.2.x", False), (None, False), (2, False),
+])
+def test_an_older_version_is_told_by_its_numbers(
+    version, older: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As numbers: 0.2.99 is older than 0.2.518. One that does not read is not said to be."""
+    monkeypatch.setattr(r_package, "shipped", lambda: "0.2.518")
+    assert r_package.older(version) is older
+
+
+def installed(library: Path, version: str) -> Path:
+    folder = library / "manuscriptguard"
+    folder.mkdir(parents=True)
+    (folder / "DESCRIPTION").write_text(
+        f"Package: manuscriptguard\r\nVersion: {version}\r\nTitle: T\r\n", encoding="utf-8")
+    return folder
+
+
+def test_a_copy_is_found_in_the_libraries_the_environment_names(tmp_path: Path) -> None:
+    installed(tmp_path / "a", "0.1.0")
+    installed(tmp_path / "b", "0.2.500")
+    (tmp_path / "empty").mkdir()
+    env = {r_package.LIBRARIES: os.pathsep.join(str(tmp_path / n) for n in ("a", "b", "empty"))}
+    found = r_package.newest(tmp_path, env)
+    assert found == r_package.Copy("0.2.500", tmp_path / "b" / "manuscriptguard")
+    assert r_package.newest(tmp_path, {r_package.LIBRARIES: ""}) is None
+
+
+def test_the_project_s_own_renv_library_is_the_one_read(tmp_path: Path) -> None:
+    """An analysis under renv runs on the project's library, whatever the machine has."""
+    library = tmp_path / "renv" / "library" / "windows" / "R-4.5" / "x86_64-w64-mingw32"
+    installed(library, "0.1.0")
+    installed(tmp_path / "machine", "0.2.500")
+    env = {"R_LIBS_USER": str(tmp_path / "machine")}
+    assert r_package.libraries(tmp_path, env) == [library]
+
+
+def test_a_library_r_names_by_a_pattern_is_left_out(tmp_path: Path) -> None:
+    env = {"R_LIBS_USER": "%LOCALAPPDATA%/R/win-library/%v",
+           "R_LIBS": os.pathsep.join([str(tmp_path / "one"), ""])}  # fmt: skip
+    named = r_package._named(env)
+    assert named == [tmp_path / "one"]
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
+def test_the_person_s_library_is_looked_in_on_each_system(
+    platform: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    where = {"win32": "R/win-library/4.5", "darwin": "Library/R/arm64/4.5/library",
+             "linux": "R/x86_64-pc-linux-gnu-library/4.5"}[platform]  # fmt: skip
+    (tmp_path / where).mkdir(parents=True)
+    monkeypatch.setattr(r_package.sys, "platform", platform)
+    looked = list(r_package._usual({"LOCALAPPDATA": str(tmp_path)}, tmp_path))
+    assert tmp_path / where in looked
+
+
+@pytest.mark.parametrize("text", [None, "Package: manuscriptguard\n", "Version: \n",
+                                  "Version: devel\n"])
+def test_a_copy_whose_version_does_not_read_is_as_none(tmp_path: Path, text) -> None:
+    folder = tmp_path / "manuscriptguard"
+    folder.mkdir()
+    if text is not None:
+        (folder / "DESCRIPTION").write_text(text, encoding="utf-8")
+    assert r_package.newest(tmp_path, {r_package.LIBRARIES: str(tmp_path)}) is None
+
+
+# ------------------------------------------------------------------------- what check says
+
+
+def _written_by(project: Path, name: str, version: str | None) -> Path:
+    fragment = sorted((project / "results").glob("*.json"))[0]
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    document["provenance"]["tool"] = {"name": name, **({"version": version} if version else {})}
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+    return fragment
+
+
+def _said(project: Path) -> list:
+    loaded, _ = load_project(project)
+    _namespace, results, _literature, _ = load_namespace(loaded)
+    return [f for f in check_freshness(loaded, results).findings if f.code.startswith("r-")]
+
+
+@pytest.fixture
+def shipped_0_2_518(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(r_package, "shipped", lambda: "0.2.518")
+
+
+@pytest.mark.usefixtures("shipped_0_2_518")
+def test_results_an_older_r_emitter_wrote_are_a_warning(project: Path) -> None:
+    fragment = _written_by(project, "manuscriptguard", "0.1.0")
+    (said,) = _said(project)
+    assert (said.code, said.severity, said.path) == ("r-emitter-older", "warn", fragment)
+    assert "(0.2.518)" in said.message and f"{fragment.name} (0.1.0)" in said.message
+    assert "remotes::install_github(" in said.hint
+
+
+@pytest.mark.usefixtures("shipped_0_2_518")
+@pytest.mark.parametrize(("name", "version"), [
+    ("manuscriptguard", "0.2.518"), ("manuscriptguard", "0.3.0"), ("manuscriptguard", None),
+    ("manuscript-guard", "0.1.0"),
+])
+def test_results_no_older_r_emitter_wrote_say_nothing(
+    project: Path, name: str, version: str | None
+) -> None:
+    _written_by(project, name, version)
+    assert _said(project) == []
+
+
+@pytest.mark.usefixtures("shipped_0_2_518")
+def test_an_older_package_installed_is_a_warning_where_the_analysis_is_r_s(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = installed(tmp_path / "library", "0.1.0")
+    monkeypatch.setenv(r_package.LIBRARIES, str(tmp_path / "library"))
+    assert _said(project) == [], "the example's analysis is in Python"
+    (project / "analysis" / "02_model.R").write_text("# R\n", encoding="utf-8")
+    (said,) = _said(project)
+    assert (said.code, said.severity) == ("r-package-older", "warn")
+    assert "0.1.0" in said.message and folder.as_posix() in said.message
+    assert "remotes::install_github(" in said.hint
+
+
+@pytest.mark.usefixtures("shipped_0_2_518")
+def test_a_copy_as_new_as_the_one_shipped_is_not_said(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nor is an older copy beside it, which another version of R has (Known gaps)."""
+    (project / "analysis" / "02_model.R").write_text("# R\n", encoding="utf-8")
+    installed(tmp_path / "old", "0.1.0")
+    installed(tmp_path / "new", "0.2.518")
+    monkeypatch.setenv(r_package.LIBRARIES,
+                       os.pathsep.join(str(tmp_path / n) for n in ("old", "new")))  # fmt: skip
+    assert _said(project) == []
+
+
+@pytest.mark.usefixtures("shipped_0_2_518")
+def test_the_session_start_says_an_older_package_is_installed(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed(tmp_path / "library", "0.1.0")
+    monkeypatch.setenv(r_package.LIBRARIES, str(tmp_path / "library"))
+    payload = {"cwd": str(project), "source": "startup"}
+    assert hooks.stale_r_notice(payload) is None, "the analysis is in Python"
+    (project / "analysis" / "02_model.R").write_text("# R\n", encoding="utf-8")
+    said = hooks.stale_r_notice(payload)
+    assert said is not None and "0.1.0" in said and "remotes::install_github(" in said
+    assert hooks.stale_r_notice({"cwd": str(tmp_path), "source": "startup"}) is None
+
+
+@pytest.mark.usefixtures("shipped_0_2_518")
+def test_the_notice_is_in_the_session_start_s_output(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    installed(tmp_path / "library", "0.1.0")
+    monkeypatch.setenv(r_package.LIBRARIES, str(tmp_path / "library"))
+    monkeypatch.setattr(hooks, "_status_line", lambda _payload: None)
+    (project / "analysis" / "02_model.R").write_text("# R\n", encoding="utf-8")
+    assert hooks.session_start({"cwd": str(project), "source": "startup"}) == 0
+    assert "the R package manuscriptguard installed on this computer" in capsys.readouterr().out
+    assert hooks.session_start({"cwd": str(project), "source": "compact"}) == 0
+    assert "R package" not in capsys.readouterr().out

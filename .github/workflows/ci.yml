@@ -330,6 +330,8 @@ jobs:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pip install -e ".[dev]"
       - run: pytest -q -rs tests/test_differential.py
+      # Where the base is here to read: a release leaves no change of the R package waiting.
+      - run: pytest -q -rs tests/test_r_package.py
 
   plugin-manifests:
     # Validation reads JSON only: no model and no credentials are involved. Two versions,

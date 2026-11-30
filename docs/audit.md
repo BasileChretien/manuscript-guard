@@ -494,7 +494,8 @@ number the outputs hold at more places than the paper prints is found, and liste
 under "FOUND ONLY AS A ROUNDING", with where it stands in the paper. It is a match, and a
 weaker one than a number printed exactly: `--strict` does not count it, as it does not count
 the Abstract's roundings. The relation is one way and exact at the places the paper prints:
-3.84 rounds to 3.8 and to 4, and not to 3.9 nor to 3.80, so a stale number is still reported.
+3.84 rounds to 3.8 and to 4, and not to 3.9 nor to 3.80, so a stale number is still reported,
+unless it rounds another number there: nothing says which of them it is.
 A number on a line read as a reference entry is never said to be a rounding.
 
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,

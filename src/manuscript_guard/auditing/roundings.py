@@ -8,12 +8,21 @@ and as 4, and neither as 3.80 nor as 3.9.
 
 from __future__ import annotations
 
+import re
 from bisect import bisect_left
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 
 from manuscript_guard.auditing.abstract import _decimal, agree
+
+#: A number of the outputs as `audit.normalise_number` writes one a rounding is looked for
+#: in: with a decimal place, or of an exponent that keeps its digits, "3.12e-05". The normal
+#: form strips the zero of another, so 7.3e-10 is written "7e-1" (round 1 of #842), and a
+#: text too long for it keeps any exponent and any number of digits, however large.
+_STORED = re.compile(r"-?[0-9]+(?:\.[0-9]{1,999}|(?:\.[0-9]+)?e-0[1-9])")
+#: An en dash typed for a minus, as the normal form reads it.
+_DASHED = re.compile("^\N{EN DASH}(?=\\.?[0-9])")
 
 
 @dataclass(frozen=True)
@@ -31,9 +40,9 @@ class Roundings:
     @classmethod
     def of(cls, values: Iterable[str]) -> Roundings:
         """From the outputs' numbers as `audit.normalise_number` writes them."""
-        read = ((_decimal(value), value) for value in values)
+        read = ((_decimal(value), value) for value in values if _STORED.fullmatch(value))
         kept = sorted((found[0], found[1], value) for found, value in read
-                      if found is not None and found[1] > 0)  # fmt: skip
+                      if found is not None)  # fmt: skip
         if not kept:
             return cls()
         return cls(*zip(*kept, strict=True), most=max(places for _value, places, _as in kept))
@@ -41,6 +50,7 @@ class Roundings:
     def holds(self, printed: str) -> bool:
         """Whether a number the paper prints, as it prints it, is a rounding of one of the
         outputs' that has more places than it."""
+        printed = _DASHED.sub("-", printed)
         read = _decimal(printed)
         if read is None or read[1] >= self.most:
             return False

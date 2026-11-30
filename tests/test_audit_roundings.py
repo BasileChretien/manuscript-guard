@@ -170,12 +170,79 @@ def test_a_rounding_is_what_the_abstract_takes_for_one(seed: int) -> None:
         assert roundings.holds(printed) == _by_coarser(printed, stored), (printed, stored)
 
 
+@pytest.mark.parametrize(("prose", "stored"), [
+    # Their normal forms lose the exponent's zero: "7e-1", "1.2345e+2" (round 1 of #842).
+    ("In all 1 died.", 7.3e-10),
+    ("The gain was 123.5 points.", 1.2345e20),
+    ("The gain was 123.5 points.", 1.2345e200),
+])  # fmt: skip
+def test_a_number_stored_with_a_long_exponent_is_rounded_by_none(
+    tmp_path: Path, prose: str, stored: object
+) -> None:
+    report = _audited(tmp_path, f"{prose}\n", {"value": stored})
+    assert report.rounded == [] and len(report.unmatched) == 1
+
+
+def test_a_small_number_stored_with_an_exponent_is_rounded_as_any_other(tmp_path: Path) -> None:
+    report = _audited(tmp_path, "The P was 0.0000, then 0.00003.\n", {"p": 0.0000312})
+    assert [c.text.rstrip(".") for c in report.rounded] == ["0.0000", "0.00003"]
+
+
+@pytest.mark.parametrize("dash", ["-", "\N{MINUS SIGN}", "\N{EN DASH}"])
+@pytest.mark.parametrize("digits", [".52", "0.52"])
+def test_a_rounding_s_sign_is_read_however_it_is_typed(dash: str, digits: str) -> None:
+    """The normal form reads each as a minus, before a bare point too (round 1 of #842)."""
+    assert Roundings.of({"-0.523"}).holds(f"{dash}{digits}")
+    assert not Roundings.of({"0.523"}).holds(f"{dash}{digits}")
+
+
+def test_a_check_that_found_roundings_stands_to_be_looked_at(tmp_path: Path) -> None:
+    """As the Abstract's do: the PDF's tile said "nothing found" over them."""
+    from manuscript_guard.auditing.report import MEMBERSHIP
+    from manuscript_guard.auditing.summary import CLEAR, LOOK, standings
+
+    report = _audited(tmp_path, "The gain was 3.4 points.\n", {"gain": 3.38})
+    assert standings(report)[MEMBERSHIP] == LOOK
+    stored = _audited(tmp_path, "The gain was 3.38 points.\n", {"gain": 3.38})
+    assert standings(stored)[MEMBERSHIP] == CLEAR
+
+
+def test_a_referee_draft_counts_a_rounding_among_what_the_check_reported(tmp_path: Path) -> None:
+    from manuscript_guard.auditing.draft import _checks_of_audit
+
+    report = _audited(tmp_path, "The gain was 3.4 points.\n", {"gain": 3.38})
+    said = [row for row in _checks_of_audit(report, items(report)) if "outputs" in row[0]]
+    assert said == [("Numbers against the outputs", "1 number looked for among 1 output", 1)]
+
+
+def test_a_stale_number_that_rounds_another_is_found(tmp_path: Path) -> None:
+    """A known gap: nothing says which of the outputs' numbers a number is."""
+    report = _audited(tmp_path, "The gain was 3.9 points.\n", {"gain": 3.84, "other": 3.92})
+    assert [c.text for c in report.rounded] == ["3.9"]
+
+
 @pytest.mark.parametrize("printed", [
     "1e-999999999", "1e999999999", "0." + "1" * 5000, "9" * 5000, "NaN", "Infinity", "-", "abc",
 ], ids=lambda printed: printed[:12])  # fmt: skip
 def test_a_number_of_absurd_size_is_a_rounding_of_nothing(printed: str) -> None:
     assert Roundings.of({"3.84", "51.6", "7"}).holds(printed) is False
     assert Roundings.of(set()).holds(printed) is False
+
+
+@pytest.mark.parametrize("stored", [
+    "1.2345678901234567890e-3000000", "1.2345678901234567890E-30", "7e-1", "1.2345e+2", "abc",
+    "1e999999999", "nan", "0." + "1" * 3_000_000,
+], ids=lambda stored: stored[:12])  # fmt: skip
+def test_a_stored_text_that_is_no_plain_number_is_rounded_by_none(stored: str) -> None:
+    """`7e-1` is what the normal form makes of 7.3e-10, and a text too long for it keeps any
+    exponent, one past what the arithmetic takes among them."""
+    for printed in ("0", "0.7", "1", "123", "123.5"):
+        assert Roundings.of({stored}).holds(printed) is False
+
+
+@pytest.mark.parametrize("stored", ["7", "100", "-2500", "12e5", "1,5", "20-30", "10/40"])
+def test_no_number_without_a_decimal_point_is_kept_to_be_rounded(stored: str) -> None:
+    assert Roundings.of({stored}) == Roundings()
 
 
 @pytest.mark.timing

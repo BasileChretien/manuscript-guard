@@ -29317,9 +29317,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     patients" is found where the outputs hold 3.37, and "0 died" where they hold 0.0312.
     The report says what a rounding is worth there, and `--strict` passes it.
     Pinned by `tests/test_audit_roundings.py::test_a_count_is_found_as_a_rounding_of_a_decimal_near_it`.
+  - So is a stale number that rounds another: "3.9" for 3.84, where the outputs hold 3.92 too.
+    Pinned by `tests/test_audit_roundings.py::test_a_stale_number_that_rounds_another_is_found`.
   - A stored number is read at ten places at most (`audit.normalise_number`), so a paper
-    printing more has no rounding there.
-    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`.
+    printing more has no rounding there, and one of less than 1e-9, whose exponent that form
+    does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
+    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
+    and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
   - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
     "51.6%".
     Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.

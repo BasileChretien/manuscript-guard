@@ -1,4 +1,5 @@
-"""Keep the R package's version: `python tools/r_version.py`, and `... raise` at a release.
+"""Keep the R package's version, and the day of a release: `python tools/r_version.py`, and
+`... raise` at a release.
 
 The R package `r/manuscriptguard` has a version of its own, the release in which it last
 changed, so that a copy installed before a change can be told from one installed after it.
@@ -11,11 +12,13 @@ Two people run this:
   records the package as changed and waiting for a release. It picks no number.
 - **The maintainer, raising the toolkit's version**, runs it with `raise` once the four version
   lines are written. Where the package has changed since its number, the number becomes the
-  release's, in DESCRIPTION, in the emitter and in the record; where it has not, nothing moves.
+  release's, in DESCRIPTION, in the emitter and in the record; where it has not, nothing of it
+  moves. Either way the release and its day, in UTC, go into `data/release.json`, which
+  `manuscript-guard cite` gives the day from (Basile, 2026-11-30).
 
 `tests/test_r_package.py` fails on a package whose code is neither the one recorded as released
 nor the one recorded as waiting, and, where it can see the commit a change is made on, on a
-release that leaves a change waiting.
+release that leaves a change waiting or records no day of its own.
 """
 
 from __future__ import annotations
@@ -26,11 +29,13 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 PACKAGE = REPO / "r" / "manuscriptguard"
 RECORD = REPO / "src" / "manuscript_guard" / "data" / "r_package.json"
+RELEASE = REPO / "src" / "manuscript_guard" / "data" / "release.json"
 DESCRIPTION = PACKAGE / "DESCRIPTION"
 EMIT = PACKAGE / "R" / "emit.R"
 
@@ -151,6 +156,42 @@ def toolkit_at_base() -> str | None:
     return found.group(1) if found else None
 
 
+def today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _release_in(text: str) -> dict:
+    try:
+        held = json.loads(text)
+    except ValueError:
+        return {}
+    return held if isinstance(held, dict) else {}
+
+
+def release_record() -> dict:
+    """The last release whose day was recorded, or nothing where none was."""
+    try:
+        return _release_in(RELEASE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def release_at_base() -> dict:
+    return _release_in(at_base(RELEASE.relative_to(REPO).as_posix()) or "")
+
+
+def record_release(release: str) -> str:
+    """Record the day of this release, once: run again, it keeps the day it has. A day the base
+    has for it was left by a branch that released nothing, and is no day of this release (round 4
+    of #893)."""
+    held = release_record()
+    if held.get("version") == release and held != release_at_base():
+        return f"{RELEASE.name} has {release} already"
+    held = {"schema": "manuscript-guard/release/1", "version": release, "released": today()}
+    RELEASE.write_text(json.dumps(held, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return f"{RELEASE.name} gives {release} the day {held['released']}"
+
+
 def raised_here(held: dict, release: str) -> bool:
     """Whether this branch has raised the package already, to another number than its release
     now has: the lines were written again, because another release took the first."""
@@ -160,13 +201,11 @@ def raised_here(held: dict, release: str) -> bool:
 
 
 def raise_version() -> str:
-    """Give the package this release's number, where it has changed since its own."""
+    """Record the day of this release, and give the package its number where it has changed
+    since its own."""
     if merging():
         raise NotARelease("a merge is under way: commit it, and run this again")
     held, now, release = record(), digest(), toolkit()
-    if now == held["sha256"] and not raised_here(held, release):
-        note()
-        return f"r/manuscriptguard has not changed since {held['version']}: its version stays"
     # The release before this one, and not the package's own number, which is often several
     # releases back: a raise run first would stamp a release that is out, without the change.
     before = toolkit_at_base()
@@ -176,11 +215,16 @@ def raise_version() -> str:
     if _numbers(release) <= _numbers(before):
         raise NotARelease(f"the toolkit is at {release}, and this branch left origin/main at "
                           f"{before}: write the four version lines first")  # fmt: skip
+    day = record_release(release)
+    if now == held["sha256"] and not raised_here(held, release):
+        note()
+        return (f"r/manuscriptguard has not changed since {held['version']}: its version stays; "
+                f"{day}")  # fmt: skip
     for path, pattern in PLACES.items():
         text = pattern.sub(lambda found: found.group(1) + release + found.group(3), _text(path))
         path.write_text(text, encoding="utf-8", newline="\n")
     _write({"schema": held["schema"], "version": release, "sha256": now})
-    return f"r/manuscriptguard is now {release}, in DESCRIPTION, emit.R and {RECORD.name}"
+    return f"r/manuscriptguard is now {release}, in DESCRIPTION, emit.R and {RECORD.name}; {day}"
 
 
 def main(arguments: list[str]) -> int:

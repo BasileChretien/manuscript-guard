@@ -24,12 +24,14 @@ from __future__ import annotations
 
 import hashlib
 import posixpath
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard import statement
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Table
-from manuscript_guard.contracts.values import Value
+from manuscript_guard.contracts.values import STATEMENT, Value
 from manuscript_guard.findings import Finding, Report
 
 NAME = "mgvalues.sty"
@@ -179,6 +181,10 @@ def entries(
     refused: list[NotPrintable] = []
     for ref, value in sorted(namespace.items()):
         try:
+            if value.origin == STATEMENT:
+                text, cited = statement.in_latex(value.display)
+                entries.append((ref, escaped(text, ref) + cited))
+                continue
             entries.append((ref, escaped(value.display, ref)))
         except NotPrintable as found:
             refused.append(found)
@@ -260,7 +266,7 @@ def check_values(project: Project, namespace: dict[str, Value], results: Results
                 ))  # fmt: skip
             continue
         on_disk = written.path.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")
-        if on_disk != written.text:
+        if _whatever_version(on_disk) != _whatever_version(written.text):
             report = report.with_findings(Finding(
                 gate="G1", code="values-file-stale",
                 message=f"{shown} is not what `values` writes from the results as they stand, "
@@ -268,6 +274,31 @@ def check_values(project: Project, namespace: dict[str, Value], results: Results
                 path=written.path, hint="run `manuscript-guard values`, and commit the file",
             ))  # fmt: skip
     return report
+
+
+#: The toolkit's version, in the sentence of the AI-use statement that names it.
+_NAMED_VERSION = re.compile(
+    rf"(?m)^(\\expandafter\\def\\csname mg@{re.escape(statement.REF)}\\endcsname.*"
+    rf"{re.escape(statement.SOFTWARE)}, version )\S+(?=~\\cite)")  # fmt: skip
+
+
+def _whatever_version(text: str) -> str:
+    """A values file with the toolkit's version left out: a newer toolkit writes another one of
+    the same paper, and the file says nothing else of it (round 1 of #893)."""
+    return _NAMED_VERSION.sub(r"\1", text)
+
+
+def named_version(project: Project) -> str | None:
+    """The toolkit's version the committed values files print in the AI-use statement, the first
+    that does; None where none does. One kept in another folder, `_old/`, is printed by no
+    document (round 4 of #893)."""
+    for path in (folder / NAME for folder in entry_folders(project)):
+        if not path.is_file():
+            continue
+        found = _NAMED_VERSION.search(path.read_bytes().decode("utf-8", "replace"))
+        if found is not None:
+            return found.group(0)[len(found.group(1)):]
+    return None
 
 
 def bound_refs(project: Project) -> dict[Path, set[str]]:

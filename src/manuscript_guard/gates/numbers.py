@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from dataclasses import field as _field
 from pathlib import Path
 
+from manuscript_guard import statement
 from manuscript_guard.classify import (
     CONVENTION,
     STRUCTURAL,
@@ -199,8 +200,8 @@ def check_numbers(
                     path=path,
                     line=line,
                     hint=spell("the form is {{results.key}}, {{lit.key}}, {{table.key}}, "
-                               "{{figure.key}}, {{ref.table.key}}, {{num.table.key}} or "
-                               "{{method.step}}"),
+                               "{{figure.key}}, {{ref.table.key}}, {{num.table.key}}, "
+                               "{{method.step}} or {{statement.ai_use}}"),
                     subject=raw, at=offset,
                     sentence=placed(text, offset, in_supplement(path)),
                 )
@@ -217,7 +218,9 @@ def check_numbers(
                         path=path,
                         line=placeholder.line,
                         col=placeholder.col,
-                        hint=_nearest_hint(placeholder.ref, namespace),
+                        hint=_statement_hint(project, placeholder.key)
+                        if placeholder.namespace == statement.NAMESPACE
+                        else _nearest_hint(placeholder.ref, namespace),
                         subject=placeholder.ref, at=placeholder.start,
                         sentence=placed(text, placeholder.start, in_supplement(path)),
                     )
@@ -1588,6 +1591,13 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
         tables_unplaced=len(unplaced),
         literature_unused=len(unused),
     )
+
+
+def _statement_hint(project: Project, key: str) -> str:
+    """Why the statement a binding names prints nothing."""
+    if key != statement.KEY:
+        return f"the one statement a binding prints is {{{{{statement.REF}}}}}"
+    return statement.ai_use_statement(project).why
 
 
 def _nearest_hint(ref: str, namespace: dict[str, Value]) -> str:

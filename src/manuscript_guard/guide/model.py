@@ -10,12 +10,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from manuscript_guard.author_questions import Question
 from manuscript_guard.findings import FAIL, Finding
 from manuscript_guard.guide.routes import GATE_RANK
 from manuscript_guard.policy import DRAFTING, STAGES
 from manuscript_guard.scaffold import ENGLISHES
 
-SCHEMA = "manuscript-guard/next/1"
+SCHEMA = "manuscript-guard/next/2"
 NO_PROJECT, AUTHORS_ONLY, UNREADABLE, PROJECT = "none", "authors-only", "unreadable", "project"
 #: A path given to `next` that is not there: nothing is read, and nothing offered for its parent.
 MISSING = "missing"
@@ -25,10 +26,11 @@ AGENT, AUTHOR, ASK = "agent", "author", "ask-author"
 COUNTED_GATES = (*(f"G{n}" for n in range(17)), "BUILD")
 #: The gates whose failures are a number's source (tier 5).
 PROVENANCE = frozenset({"G2", "G3", "G7", "G8"})
-#: The codes a choice of tier 4 answers: a finding of one is in that choice, not listed again.
+#: The codes a choice of tier 4 answers, and the questions `ask-authors` puts: a finding of one
+#: is in that action, not listed again.
 CHOICE_CODES = frozenset({
     "no-journal-chosen", "journal-profile-missing", "english-variant-mismatch",
-    "english-variant-undeclared", "reporting-guideline-for-design",
+    "english-variant-undeclared", "reporting-guideline-for-design", "author-question-open",
 })  # fmt: skip
 #: Papers `next` offers to bring in where there is no project: in the folder itself, not
 #: below it, and not a repository's own notes.
@@ -78,6 +80,9 @@ class State:
     #: bindings `bind --apply --only FILE:LINE` would write there.
     bindable: Mapping[str, str] = field(default_factory=dict)
     checker: Checker | None = None
+    #: The cited works the co-authors' pages name of which no full copy is stored, each with its
+    #: DOI's link, "" where it has none. Read at internal review and later, where nothing fails.
+    sources_wanted: tuple[tuple[str, str], ...] = ()
     notes: tuple[str, ...] = ()
     target_journal: str | None = None
     english_variant: str | None = None
@@ -89,6 +94,8 @@ class State:
     journal_english: str | None = None
     #: Each study design: its key, its label and its reporting guidelines.
     study_types: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    #: The questions only the authors can answer that are open, each with its finding.
+    author_questions: tuple[tuple[Question, Finding], ...] = ()
     englishes: tuple[str, ...] = ENGLISHES
 
 
@@ -110,6 +117,16 @@ class Choice:
 
 
 @dataclass(frozen=True)
+class Asked:
+    """A question to the authors in its exact words, for an agent's question tool."""
+
+    id: str
+    question: str
+    why: str
+    answered_in: str
+
+
+@dataclass(frozen=True)
 class Action:
     id: str
     rule: str
@@ -122,6 +139,8 @@ class Action:
     codes: tuple[str, ...] = ()
     findings: tuple[Finding, ...] = ()
     choice: Choice | None = None
+    #: The questions to put to the authors, in the order to put them.
+    asked: tuple[Asked, ...] = ()
     #: Where it goes within its tier; not part of what is printed.
     key: tuple = field(default=(0, "", "", 0), compare=False, repr=False)
 
@@ -234,6 +253,8 @@ WHY = {
     "checked nothing, so every other answer waits on this one.",
     "start": "Rule start (tier 1): there is no project here, and nothing can be checked until "
     "there is one.",
+    "ask-authors": "Rule ask-authors (tier 1): only the authors can answer these, and what is "
+    "drafted before they are asked is drafted on a guess.",
     "stale-results": "Rule stale-results (tier 2): the results are not those the analysis "
     "makes now, so every number bound to them waits on this.",
     "plan": "Rule plan (tier 3): the analysis plan comes before the numbers that answer it.",

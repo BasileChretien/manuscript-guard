@@ -41,6 +41,12 @@ were matched by; with `--inbox <folder>`, from a folder of PDFs matched by the D
 they show (`inbox`). A file one source wrote is not replaced from the other: one paper
 downloaded twice can differ in its bytes, and each run would put its own back.
 
+Where the item of a cited work has no file in Zotero, and no full text of it is stored, another
+item of the user's library for the same work is looked for by its DOI (`fetching.second_items`):
+the Zotero Connector makes one when a work already in the library is saved again from its
+publisher's page (#806, Basile, 2026-11-26). Its PDF, where it shows that it is the work, is
+copied under the cited key, and both items are named, for the author to merge in Zotero.
+
 A work none of these gave a full text for is then looked for on the web (`fetching`): its open
 copy, its publisher's PDF through this computer's access, else its abstract. What is fetched
 is filed by the same rules, and recorded with the URL it was asked at.
@@ -55,7 +61,7 @@ import shutil
 import tempfile
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -172,6 +178,10 @@ class Outcome:
     status: str
     said: str
     name: str | None = None
+    #: The keys of Zotero's other items for the work that its file was taken from.
+    second: tuple[str, ...] = ()
+    #: Whether Zotero holds the cited key itself.
+    in_zotero: bool = True
 
 
 def record_path(project: Project) -> Path:
@@ -458,10 +468,12 @@ def sync(
     fetch: Callable[[str], list[Attachment] | None] | None = None,
     offered: Offer | None = None,
     web: Callable[[str], tuple[list[Candidate], list[str]]] | None = None,
+    second: Callable[..., tuple[list[Candidate], list[str], tuple[str, ...]]] | None = None,
 ) -> list[Outcome]:
     """Copy each cited work's files from Zotero, or from the folder `offered` was read from,
-    and, where `web` is given, look on the web for each work none of them gave a full text
-    for; record them, and say what became of each."""
+    with, where its own item has no file and no full text is stored, the PDF of a `second` item
+    of the work; and, where `web` is given, look on the web for each work none of them
+    gave a full text for; record them, and say what became of each."""
     keys = wanted_keys(project)
     if not keys:
         raise NothingToCopy(f"the manuscript cites nothing and {_review_said(project)}, so "
@@ -483,13 +495,20 @@ def sync(
         recorded = {**recorded, **{name: files[name] for name in files
                                    if files[name]["from"] == FROM_AUTHOR}}  # fmt: skip
         for key in keys:
+            at, others, in_zotero, has_file = len(outcomes), (), True, False
             if offered is not None:
                 chosen, why = offered.candidates(key)
             elif (held := fetch(key)) is None:
-                chosen, why = [], ["not in Zotero"]
+                chosen, why, in_zotero = [], ["not in Zotero"], False
             else:
                 chosen, why = candidates(key, held)
+                has_file = any(one.path is not None for one in held)
             away = _away_of(recorded, folder, key)
+            if (offered is None and second is not None and not has_file
+                    and not any(not _is_abstract(name) for name in away)
+                    and not _full_text_stored(folder, key)):  # fmt: skip
+                chosen, more, others = second(key, fetch)
+                why = why + more
             # A full text the author saved, recorded and not on this computer (a fresh clone),
             # is the work's copy: one from the web would be refused in its name, or filed
             # beside it under another suffix (round 1 of #565).
@@ -502,7 +521,8 @@ def sync(
                 said_before = why or (["no attachment"] if offered is None else [])
                 chosen, why = chosen + fetched, said_before + said
             if not chosen:
-                outcomes.append(_without_copy(folder, key, why, holder, away, noted))
+                outcomes.append(replace(_without_copy(folder, key, why, holder, away, noted),
+                                        second=others, in_zotero=in_zotero))  # fmt: skip
                 continue
             for candidate in chosen:
                 outcomes.append(
@@ -513,6 +533,8 @@ def sync(
             names = {candidate.name for candidate in chosen}
             outcomes.extend(Outcome(key, KEPT, _by_hand_away(name), name)
                             for name in away if name not in names)  # fmt: skip
+            outcomes[at:] = [replace(one, second=others, in_zotero=in_zotero)
+                             for one in outcomes[at:]]  # fmt: skip
     finally:
         # Zotero stopping halfway leaves the files copied so far recorded as the command's.
         if not dry_run and files != on_disk:
@@ -670,6 +692,22 @@ def _about_inbox(offered: Offer) -> list[str]:
     return lines
 
 
+def _second_items(outcomes: list[Outcome]) -> list[str]:
+    """Each work whose DOI Zotero holds in an item of another key, with both keys."""
+    lines = []
+    for one in {one.key: one for one in outcomes if one.second}.values():
+        others = ", ".join(f"@{key}" for key in one.second)
+        if one.in_zotero:
+            lines.append(f"@{one.key} and {others} are items of Zotero's for one DOI: where they "
+                         "are in one library, merge them there (select them, right-click, Merge "
+                         f"Items) and keep the citation key {one.key}, which the manuscript "
+                         "cites.")  # fmt: skip
+        else:
+            lines.append(f"@{one.key} is not in Zotero, which holds its DOI as {others}: give that "
+                         f"item the citation key {one.key} there, or cite it by its own.")
+    return lines
+
+
 def report(
     outcomes: list[Outcome],
     *,
@@ -693,6 +731,7 @@ def report(
         )
         if counts[status]
     ]
+    lines.extend(_second_items(outcomes))
     works = len({one.key for one in outcomes})
     counted = ", ".join(parts) or "nothing copied"
     lines.append(f"{works} cited work{'' if works == 1 else 's'}: {counted}")

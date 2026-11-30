@@ -81,6 +81,8 @@ RESERVED_GROUPS = frozenset({METHODS_GROUP["id"]})
 NOTHING_STORED = "nothing stored"
 ONLY_ABSTRACT = "only its abstract"
 KEPT_AWAY = "kept out of git, not on this computer"
+#: What is listed in a DOI link's place.
+NO_LINK = "no DOI in literature/references.bib"
 #: What G7 reads and is no work: a table and a citation file, the kinds `copies.NOT_THE_WORK`
 #: is written for. That set also holds every text kind `sync-sources` does not take from
 #: Zotero, .md and .xml among them, which G7 reads as a work and holds a quote to.
@@ -599,14 +601,17 @@ def _named_copies(project, literature) -> tuple[dict[str, list[Path]], frozenset
     return named, read_as_abstract
 
 
-def _unstored(held: Holdings, keys, shown: set[str]) -> list[dict]:
+def _unstored(held: Holdings, keys, shown: set[str],
+              records: dict[str, dict[str, str]] | None = None) -> list[dict]:  # fmt: skip
     """What an item says of each work it cites that this computer holds no full copy of.
 
     `shown` holds the works some of whose words the item quotes (a ledger quote, a passage
     recorded): those words are the author's copy, and nothing on the page holds them to the
     work. A work none of whose words are shown leaves the co-author the reference alone.
+    `records` are the entries of references.bib, whose DOI gives the link a work is had by.
     Outside the item's digest (`items.digest_of`), as how to read an item is: a copy stored
     afterwards changes nothing a person was asked."""
+    from manuscript_guard.gates.identifiers import doi_of
     from manuscript_guard.literature.sources import filed_name
 
     said = []
@@ -623,15 +628,42 @@ def _unstored(held: Holdings, keys, shown: set[str]) -> list[dict]:
                "with `manuscript-guard sync-sources`." if state == KEPT_AWAY else
                " The author adds a copy with `manuscript-guard sync-sources`, or by saving its "
                f"PDF as literature/sources/{filed_name(key, '.pdf')}.")  # fmt: skip
-        said.append({"key": key, "state": state, "says": words + then + how})
+        entry = {"key": key, "state": state, "says": words + then + how}
+        doi = doi_of((records or {}).get(key, {}))
+        if doi:
+            entry["link"] = f"https://doi.org/{doi}"
+        said.append(entry)
     return said
+
+
+@dataclass(frozen=True)
+class Missing:
+    """A cited work the items name of which this computer holds no full copy: what it holds,
+    the DOI's link, "" where references.bib gives none, and how many items cite it."""
+
+    key: str
+    state: str
+    link: str
+    items: int
+
+
+def missing_sources(items) -> list[Missing]:
+    """Each such work once, in the order the items first name it."""
+    found: dict[str, Missing] = {}
+    for item in items.items:
+        for entry in item.get("unstored") or ():
+            key = str(entry["key"])
+            before = found.get(key)
+            found[key] = Missing(key, str(entry["state"]), str(entry.get("link") or ""),
+                                 (before.items if before else 0) + 1)  # fmt: skip
+    return list(found.values())
 
 
 def unstored_lines(items) -> list[str]:
     """What `checker build` prints of the items that cite a work with no copy on this computer:
     how many items, then one line per group, each work by its key with how many items cite it,
-    what is held of it and the name its PDF is to be saved under, and what to do. Empty where
-    every cited work's copy is here."""
+    what is held of it and the name its PDF is to be saved under, then each work's DOI link,
+    and what to do. Empty where every cited work's copy is here."""
     from manuscript_guard.literature.sources import filed_name
 
     titles = {str(group.get("id")): str(group.get("title") or group.get("id"))
@@ -661,22 +693,30 @@ def unstored_lines(items) -> list[str]:
     for group, works in found.items():
         listed = ", ".join(said(key, count, state) for key, (count, state) in works.items())
         lines.append(f"  {titles.get(group, group)}: {listed}")
-    lines.append("Store them with `manuscript-guard sync-sources`, or save each PDF under the name "
-                 "given, and build the pages again.")  # fmt: skip
+    lines.append("The link of each work:")
+    lines += [f"  @{one.key}: {one.link or NO_LINK}" for one in missing_sources(items)]
+    lines.append("Store them before the pages are sent, with `manuscript-guard sync-sources` (the "
+                 "literature-verify skill gets a paywalled one through the author's own browser), "
+                 "or save each PDF under the name given; then build the pages again.")  # fmt: skip
     return lines
 
 
 def _quoted_pdf(project, detail: dict, stored: Callable[[str], list[Path]]) -> list[Path]:
-    """The PDF a ledger entry's quote is looked for in: the file it names, where that is a PDF,
-    else the work's own copy, a quote taken from its saved page or its abstract being in the
-    paper too."""
+    """The PDF a ledger entry's quote is looked for in: the file it names, where that is a PDF
+    and not the work's abstract, else the work's own copy, a quote taken from its saved page or
+    its abstract being in the paper too."""
+    from manuscript_guard.contracts.literature import ABSTRACT_ONLY
+    from manuscript_guard.literature.sources import is_abstract
+
     path = project.path("literature") / str(detail.get("source_file") or "").strip()
-    if path.suffix.lower() == ".pdf" and path.is_file():
+    abstract = is_abstract(path) or detail.get("depth") == ABSTRACT_ONLY
+    if path.suffix.lower() == ".pdf" and not abstract and path.is_file():
         return [path]
     return stored(str(detail.get("citekey") or ""))
 
 
 def _literature_items(project, literature, documents) -> list[dict]:
+    records = _bib_records(project)
     held = holdings(project, literature)
     stored = stored_pdfs(project, literature)
     items = []
@@ -740,7 +780,7 @@ def _literature_items(project, literature, documents) -> list[dict]:
         }
         # An attested value has no stored copy by definition, and its attestation says so.
         cited = str(detail.get("citekey") or "")
-        unstored = (_unstored(held, [cited], {cited} if quote else set())
+        unstored = (_unstored(held, [cited], {cited} if quote else set(), records)
                     if cited and not detail.get("statement") else [])  # fmt: skip
         if unstored:
             item["unstored"] = unstored
@@ -833,7 +873,7 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
                 "evidence": evidence or [{"kind": "none"}],
             }
         )
-        unstored = _unstored(held, keys, shown)
+        unstored = _unstored(held, keys, shown, records)
         if unstored:
             item["unstored"] = unstored
         sources = _sources(project, read)

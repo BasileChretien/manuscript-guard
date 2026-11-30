@@ -67,6 +67,10 @@ CITED.items[0].evidence = [
   { kind: "page", of: "b", img: "gone", caption: "@b", boxes: [] },
   { kind: "pdf", of: "c", pdf: "paper", page: 4, caption: "@c", note: "No page was drawn." },
 ];
+CITED.items[0].unstored = [
+  { key: "d", state: "nothing stored", says: "None.", link: "https://doi.org/10.1/d" },
+  { key: "e", state: "nothing stored", says: "None.", link: "javascript:alert(1)" },
+];
 const cited = text.slice(0, start) + JSON.stringify(CITED).replaceAll("<", "\\u003c") + ";" +
   text.slice(text.indexOf("\n", start));
 
@@ -322,10 +326,12 @@ try {
     return frame && frame.scrollTop > 0 && {
       boxes: [...document.querySelectorAll(".sheet i")].map((box) => [box.style.left, box.style.top]),
       inside: frame.scrollHeight > frame.clientHeight,
+      links: [...document.querySelectorAll("#item a")].map((link) => link.href),
       warned: document.querySelector("#item .warn")?.textContent,
       private: !document.getElementById("private").hidden,
     };
   }).then((handle) => handle.jsonValue(), (error) => ({ failed: String(error) }));
+  check(same(seen.links, ["https://doi.org/10.1/d"]), `the links: ${JSON.stringify(seen.links)}`);
   check(same(seen.boxes, [["10%", "80%"], ["10%", "81%"]]) && seen.inside && seen.private &&
     /did not travel/.test(seen.warned || ""), `a cited work's page: ${JSON.stringify(seen)}`);
   await works.page.click("[data-pdf]");

@@ -42,7 +42,7 @@ NUMBERED = (
     "3. Clark M. Ghosts. Teach Teach. 2019;25(3):312-25.\n"
 )
 WHY = ("not looked up: the type of work could not be read from the entry (by its shape neither "
-       "an article, a book, a web page nor a legal text)")  # fmt: skip
+       "an article, a book, a conference paper, a web page nor a legal text)")  # fmt: skip
 
 
 def _paper(folder: Path, text: str = UNNUMBERED, name: str = "paper.md") -> Path:

@@ -56,10 +56,11 @@ draws it; without it the PDF is in the file), or its first page where no passage
 found, saying why. So the files hold copies of paywalled papers: tell the author that they are
 for the co-authors only, and read them what `build` lists as left out of a file too large to
 send. Where this computer holds no full copy of a work, each item citing it says so, and
-`build` lists those works by group and key, each with the name its PDF is to be saved under in
-`literature/sources/`. Read that list to the author before the pages are sent: storing a copy
-(`manuscript-guard sync-sources`, or the PDF saved under the name `build` gives) and building
-again is theirs to choose; a copy stored after a co-author answered asks nobody again.
+`build` lists those works by group and key, each with its DOI link and the name its PDF is to be
+saved under in `literature/sources/`. Read that list to the author before the pages are sent,
+and offer to get them: `manuscript-guard sync-sources`, then the
+[literature-verify](../literature-verify/SKILL.md) skill's way through the author's own browser.
+Storing them and building again is theirs to choose; a copy stored after a co-author answered asks nobody again.
 
 `--all` writes `checks/check-<name>.html` for every author (`-o` names another folder;
 `--except "<author>"` leaves one out). Each page says whom it was made for, carries their name

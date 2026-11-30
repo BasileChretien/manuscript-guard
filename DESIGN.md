@@ -8659,7 +8659,8 @@ what a file never filled holds.
 - **A placeholder** is, strictly, a field that opens with words no answer opens with (to be
   confirmed, placeholder, TBC, TBD, XXX, "to do:", with whatever is said after); that is as a
   whole one of the others (to confirm, to be provided by the authors, to do, pending); that holds a mark in capitals ("CPP: TBD", "Fees from
-  Acme (TO CONFIRM)"); or that is a comment, a bracket, dots or a dash alone. Everything else is
+  Acme (TO CONFIRM)"); or that is a comment, a bracket, dots or a dash alone, or so in each of its
+  paragraphs ("Pending", and "[Insert DOI]" under it). Everything else is
   an answer, "None" and the name Todo among them: wider guesses took "fees that have nothing to do
   with this work" and "Pending patent with Acme" for marks (rounds 1 to 4 of #902). What stands
   under a heading or after a label is read by the first, second and fourth, each paragraph of it,

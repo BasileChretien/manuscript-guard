@@ -647,7 +647,7 @@ def test_a_path_the_platform_writes_with_backslashes_is_written_with_forward_one
 
     root = PureWindowsPath("C:\\work")
     inner = PureWindowsPath("project\\sections\\results.tex")
-    item = Item(REFERENCES, "G7", unsorted.CODE, "entry 3: not sorted: why: check it by hand",
+    item = Item(REFERENCES, "G7", unsorted.CODE, "entry 3: not looked up: why: check it by hand",
                 INFO, False, inner, 2)  # fmt: skip
     assert item.as_dict()["path"] == "project/sections/results.tex"
     assert _Show(root)(root / inner) == "project/sections/results.tex"

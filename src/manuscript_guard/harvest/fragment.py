@@ -88,6 +88,7 @@ def write_fragment(root: Path, entry: Entry, document: dict) -> Path:
     payload = json.dumps(document, indent=2, ensure_ascii=False)
     path.write_text(payload + "\n", encoding="utf-8", newline="\n")
     write_digest(path)
+    # Never counts alone (`emit.counts_only`): what `harvest` writes holds a table.
     synthetic = bool(entry.inputs) and all(given.synthetic for given in entry.inputs)
     freeze_plan(root, root / entry.script, synthetic=synthetic)
     # Its inputs are first read now, when the tool learns of them (DESIGN.md, Known gaps).

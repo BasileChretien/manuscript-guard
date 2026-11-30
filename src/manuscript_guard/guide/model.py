@@ -78,6 +78,9 @@ class State:
     #: bindings `bind --apply --only FILE:LINE` would write there.
     bindable: Mapping[str, str] = field(default_factory=dict)
     checker: Checker | None = None
+    #: The cited works the co-authors' pages name of which no full copy is stored, each with its
+    #: DOI's link, "" where it has none. Read at internal review and later, where nothing fails.
+    sources_wanted: tuple[tuple[str, str], ...] = ()
     notes: tuple[str, ...] = ()
     target_journal: str | None = None
     english_variant: str | None = None

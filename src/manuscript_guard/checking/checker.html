@@ -297,7 +297,10 @@ function render() {
     // what the co-author can do without it.
     (it.unstored || []).map((u) =>
       `<div class="ev"><div class="evhead">@${esc(u.key)} · ${esc(u.state)}</div>` +
-      `<div class="evbody"><p class="warn">${esc(u.says)}</p></div></div>`).join("") +
+      `<div class="evbody"><p class="warn">${esc(u.says)}</p>` +
+      (String(u.link || "").startsWith("https://doi.org/")
+        ? `<p><a href="${esc(u.link)}" target="_blank" rel="noopener">${esc(u.link)}</a></p>` : "") +
+      `</div></div>`).join("") +
     (a.status ? `<p class="note">You answered: <b>${esc(labelOf(g, a.status))}</b>${a.note ? " — " + esc(a.note) : ""}</p>` : "");
   $("item").querySelectorAll("[data-pdf]").forEach((b) =>
     b.onclick = pressed(() => openPaper(b.dataset.pdf, b.dataset.page)));

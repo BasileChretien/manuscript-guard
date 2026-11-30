@@ -16,8 +16,9 @@ it, and it insists that the plan's sections say something rather than existing. 
 common case and the one worth naming.
 
 And it notices a plan changed after the results were known. The emitter keeps the plan as it
-stood the first time any results were written (`design/plan.frozen.yaml`, never
-overwritten). A plan that differs from that copy while its Deviations section reads as it
+stood the first time results were written (`design/plan.frozen.yaml`, never overwritten),
+counts of what the data hold, on which the plan is settled, aside (`emit.counts_only`). A plan
+that differs from that copy while its Deviations section reads as it
 did is a plan rewritten after the results with nothing said, which is the pattern of a
 hypothesis fitted to its results; a warning, as everything here.
 """
@@ -34,7 +35,13 @@ from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.dictionary import load_dictionary
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.emit import FROZEN_PLAN, source_digest_matches
+from manuscript_guard.emit import (
+    FEASIBILITY,
+    FROZEN_PLAN,
+    QUALITY,
+    counts_only,
+    source_digest_matches,
+)
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.methods import analysis_digests
 from manuscript_guard.text.attributes import heading_identifier
@@ -45,12 +52,6 @@ from manuscript_guard.text.sections import Section, split_sections, subsections
 
 GATE = "G12"
 PLAN = Path("design") / "plan.md"
-
-#: What every key a feasibility script emits opens with: `feasibility.n_reports`.
-FEASIBILITY = "feasibility."
-#: What every count of the data checks opens with (`check_data`, G16): they say what the
-#: data hold as the feasibility counts do, and quiet `feasibility-not-run` as they do.
-QUALITY = "quality."
 
 #: The heading of the plan's list of the results the paper will report. Not one of the seven:
 #: a plan without it says nothing to hold the results to.
@@ -457,12 +458,24 @@ def _declared(text: str, path: Path, stage: str | None) -> Report:
     return Report(findings, counts)
 
 
+def _results_freeze(folder: Path) -> bool:
+    """Whether a results file of `folder` is one the emitters freeze the plan on writing. One
+    that does not read is taken for one: what it holds is not known."""
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else ():
+        try:
+            document = read_structured(path)
+        except ContractError:
+            return True
+        if not isinstance(document, dict) or not counts_only(document):
+            return True
+    return False
+
+
 def _frozen(project: Project, path: Path, text: str) -> Report:
     """The plan against the copy kept when the first results were written."""
     frozen = project.root / FROZEN_PLAN
     if not frozen.is_file():
-        results = project.path("results")
-        if results.is_dir() and any(results.glob("*.json")):
+        if _results_freeze(project.path("results")):
             return Report(
                 (
                     Finding(

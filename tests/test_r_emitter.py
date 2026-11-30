@@ -1265,6 +1265,47 @@ def test_r_and_python_keep_the_plan_alike(tmp_path: Path) -> None:
     assert from_python["plan"] == written, "kept without its byte-order mark"
 
 
+FROZEN_COUNTS_R = """
+if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
+  cat("MISSING_DEPS\\n"); quit(status = 3)
+}
+source("%(emit)s")
+em <- mg_emitter("%(script)s")
+em$value("feasibility.n_reports", 4000L, quoted = FALSE)
+em$value("quality.age.missing", 12L, quoted = FALSE)
+%(more)s
+em$write()
+"""
+
+
+@pytest.mark.parametrize(
+    ("more", "frozen"),
+    [
+        ("", False),
+        ('em$value("feasibility_n", 1L, quoted = FALSE)', True),
+        ('em$value("qualityx.rows", 1L, quoted = FALSE)', True),
+        ('em$value("cohort.feasibility.n", 1L, quoted = FALSE)', True),
+        ('em$value("ror.n", 412L)', True),
+        ('em$table("reports", "Reports", list(list(em$cell("{}", "feasibility.n_reports"))))',
+         True),
+    ],
+    ids=["counts", "lookalike", "another lookalike", "in the middle", "a result", "a table"],
+)
+def test_r_freezes_the_plan_on_the_writes_python_does(
+    tmp_path: Path, more: str, frozen: bool
+) -> None:
+    """#808: what the data hold freezes nothing, in R as in Python (`test_emit.py`)."""
+    root = _parameter_project(tmp_path)
+    (root / "design").mkdir()
+    (root / "design" / "plan.md").write_text("# Analysis plan\n", encoding="utf-8")
+    script = root / "analysis" / "00_feasibility.R"
+    script.write_text(FROZEN_COUNTS_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                                         "more": more}, encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode == 0, out.stderr
+    assert (root / "design" / "plan.frozen.yaml").exists() is frozen
+
+
 FROZEN_SYNTHETIC_R = """
 if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
   cat("MISSING_DEPS\\n"); quit(status = 3)

@@ -9308,7 +9308,15 @@ amendments".
 results are known is the pattern of a hypothesis fitted to its results, and it can be told
 mechanically. The first time either emitter writes results, it keeps the plan as it stood:
 `design/plan.frozen.yaml` holds its text, its digest, the day and the script, and nothing
-writes it again; the write hook refuses an edit of it. In a file of its own, beside the plan,
+writes it again; the write hook refuses an edit of it. Counts of what the data hold are not
+results here: a write whose values are all under `feasibility.` or `quality.`, with no table
+and no model, freezes nothing (`emit.counts_only`, `mg_counts_only` in R), because the plan is
+settled on them. The analysis-plan skill asks for a feasibility script first and for its counts
+in the plan as bindings, and until #808 that script's write froze the plan before they were in
+it, so that doing as the skill says was `plan-changed-after-results` (the bisphosphonates
+paper, 2026-11-26; the author chose, the same day, that a feasibility-only write does not
+freeze). A key outside the two, a dataset's or a piece of software's among them, freezes as it
+did. In a file of its own, beside the plan,
 because the results folder is cleared and written again on every run, and a copy kept there
 would be frozen again on the changed plan. Written as JSON, which is YAML too, so that R needs
 no package to write it. G12 warns (`plan-changed-after-results`) when the plan's words differ
@@ -9316,8 +9324,8 @@ from the copy's and its Deviations section says what it said then: changed with 
 A plan re-wrapped without a word changed is unchanged, and so is one saved with or without a
 byte order mark: both emitters keep the plan without the mark, and G12 compares it without
 one. Results with no copy, written before
-the emitters kept one, are a note. The worked example commits its copy beside its plan, as it
-commits its results. Until it did, every run of its analysis left the copy in a file git
+the emitters kept one, are a note (`plan-not-frozen`), counts of what the data hold aside.
+The worked example commits its copy beside its plan, as it commits its results. Until it did, every run of its analysis left the copy in a file git
 neither tracked nor ignored, which the next `git add -A` would have committed; a test now
 runs the example's analysis and `check` in a copy of its tracked files (skipped outside a git checkout) and fails on any such file. The
 test fixture deletes the copy along with the results, so that its run is a first run.
@@ -13188,7 +13196,8 @@ written (`deposit/archive.py`): the folder, its SHA256SUMS, and the .zip `packag
 for arXiv, a .tar.gz of the source with its members in order, each dated 0, owned by user and
 group 0 with no names and mode 644, in the POSIX format, and the gzip stream dated 0 with no
 name in it, so that the same files are the same bytes from any folder on any day. A plan is
-no pre-registration once `design/plan.frozen.yaml` records the first results: the bundle is
+no pre-registration once `design/plan.frozen.yaml` records the first results (counts of what
+the data hold record none, and the README says the plan may rest on them): the bundle is
 then refused unless `--retrospective "<why>"` is given, and it is labelled "Analysis plan,
 deposited after results were first written on" the day the record gives, with the reason and
 the frozen copy (`bundles.preregistration`); the custodian signs a plan deposited that way
@@ -21199,7 +21208,9 @@ Open, recorded as each change landed:
 - **The first results are dated by the plan's frozen copy.** A study analysed before the
   project used manuscript-guard, or whose `design/plan.frozen.yaml` was written later than its
   first results, is held to that later date, and a registration made in between is not seen
-  as late. The date is this machine's clock when the emitter first wrote results. Accepted.
+  as late. Counts of what the data hold, a feasibility script's or a data check's, are not first
+  results (#808). The date is this machine's clock when the emitter first wrote results.
+  Accepted.
 - **A record copied by hand is the copier's word, and has no digest.** A fetched record
   edited and then marked `source: by-hand`, with a name and a day, is read as a copy: G12
   notes it and holds the paper to what it says, and `lookup` does not write over it. That is
@@ -23922,12 +23933,20 @@ Open, recorded as each change landed:
   written first; nor can a plan changed between writing the analysis and running it. Any
   change to the Deviations section, a word or a date, satisfies the check, whatever it says.
   The copy is in version control like the plan, and a person can delete it; the next run then
-  freezes the plan as it is. A plan that is not UTF-8 text, or that holds a NUL, is not
-  frozen until it is put right; one saved in UTF-16 with no byte-order mark decodes as
-  UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
+  freezes the plan as it is. A copy an earlier release kept at a feasibility script's write
+  (before #808) stays the one the plan is held to. A plan that is not UTF-8 text, or that holds
+  a NUL, is not frozen until it is put right; one saved in UTF-16 with no byte-order mark
+  decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
   `plan-not-frozen` hint, that the emitter keeps it on the next write, is not true of it.
   Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
   and `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
+- **A count named as the data's is taken at its word.** What a key under `feasibility.` or
+  `quality.` holds is not read: an estimate or a comparison of groups emitted there freezes no
+  plan, dates no first results for a registration or a pre-registration, and leaves the plan
+  open to change with nothing said, until a script emits a result under another key. The
+  analysis-plan skill says what a feasibility script should not compute; no gate holds it to
+  that. Pinned by
+  `tests/test_corruption.py::test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing`.
 - **The residue of a revision is found by its words, in English, in the manuscript's prose
   only.** A reply worded otherwise passes: "Reviewer 2 was right that", "we agree with the
   reviewer", "this point is now made". Writing Guard's list in Chinese was not taken. A

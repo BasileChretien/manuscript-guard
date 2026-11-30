@@ -527,17 +527,36 @@ def lockfile_digest_matches(path: Path, recorded: str) -> bool:
 PLAN = Path("design") / "plan.md"
 FROZEN_PLAN = Path("design") / "plan.frozen.yaml"
 
+#: What every key a feasibility script emits opens with: `feasibility.n_reports`.
+FEASIBILITY = "feasibility."
+#: What every count of the data checks opens with (`check_data`, G16): what the data hold, as
+#: the feasibility counts say it.
+QUALITY = "quality."
+
+
+def counts_only(document: Mapping) -> bool:
+    """Whether a fragment holds counts of what the data hold and no other result: each value
+    it emits is under `feasibility.` or `quality.`, and it holds no table and no model. The
+    write of one does not freeze the plan, which is settled on such counts (#808).
+
+    A table is a result whatever it prints, since its key has no dot and cannot say; a model
+    holds estimates, and emits none of them as a value."""
+    values = document.get("values")
+    return (isinstance(values, Mapping)
+            and all(str(key).startswith((FEASIBILITY, QUALITY)) for key in values)
+            and not document.get("tables") and not document.get("models"))  # fmt: skip
+
 
 def freeze_plan(root: Path, script: Path | str, *, synthetic: bool = False) -> Path | None:
     """Keep the plan as it stands, the first time the analysis writes results, and never again.
 
     A plan rewritten after the results are known is how a hypothesis comes to fit its
-    results, and nothing recorded whether it had been. So the first write of any results
-    keeps the plan's text, its digest, the day and the script that wrote them, in a file of
-    its own beside the plan: the results folder is cleared and written again on every run,
-    and a copy kept there would be frozen again on the changed plan. Written as JSON, which is
-    YAML too, so that the R emitter writes the same file. Never overwritten: a second run
-    finds it and leaves it.
+    results, and nothing recorded whether it had been. So the first write of a result, one
+    that is more than counts of what the data hold (`counts_only`), keeps the plan's text,
+    its digest, the day and the script that wrote it, in a file of its own beside the plan:
+    the results folder is cleared and written again on every run, and a copy kept there would
+    be frozen again on the changed plan. Written as JSON, which is YAML too, so that the R
+    emitter writes the same file. Never overwritten: a second run finds it and leaves it.
 
     A plan that is not UTF-8 text, or that holds a NUL as one saved in UTF-16 does, is not
     kept, and the first run after it is put right keeps it. G12 says a plan is not UTF-8
@@ -2899,8 +2918,9 @@ class Emitter:
         payload = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=False)
         path.write_text(payload + "\n", encoding="utf-8", newline="\n")
         write_digest(path)
-        every = bool(self.inputs) and all(str(i) in self._synthetic for i in self.inputs)
-        freeze_plan(root, self.script, synthetic=every)
+        if not counts_only(document):
+            every = bool(self.inputs) and all(str(i) in self._synthetic for i in self.inputs)
+            freeze_plan(root, self.script, synthetic=every)
         provenance = document["provenance"]
         record_first_reads(root, provenance["generated_by"], provenance["inputs"])
         return path

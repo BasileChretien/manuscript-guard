@@ -14102,6 +14102,81 @@ def test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was(
     assert _plan_said(project) == []
 
 
+def _feasibility_run(root: Path, **more: int) -> None:
+    """The results a feasibility script wrote, and no other: the emitter's own write."""
+    from manuscript_guard.emit import Emitter
+
+    for path in (root / "results").glob("*"):
+        path.unlink()
+    script = root / "analysis" / "00_feasibility.py"
+    script.write_text("# counts\n", encoding="utf-8")
+    em = Emitter(script, root=root)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    for key, value in more.items():
+        em.value(key.replace("__", "."), value, quoted=False)
+    em.write()
+
+
+def test_a_plan_settled_on_the_feasibility_counts_is_not_a_changed_plan(project: Path) -> None:
+    """#808, on the bisphosphonates paper: the analysis-plan skill asks for a feasibility
+    script first and for its counts in the plan as bindings, and the plan froze at that
+    script's write, so doing as it says was `plan-changed-after-results`. The counts freeze
+    nothing, and the analysis's first write keeps the plan settled on them."""
+    from conftest import run_analysis
+
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    _feasibility_run(project)
+    assert not frozen.exists()
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome",
+                 "## Outcome\n\nAbout {{results.feasibility.n_reports}} reports.\n")  # fmt: skip
+    run_analysis(project)
+    record = yaml.safe_load(frozen.read_text(encoding="utf-8"))
+    assert "{{results.feasibility.n_reports}}" in record["plan"]
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    assert _plan_said(project) == [("plan-changed-after-results", "warn")]
+
+
+def test_results_with_no_frozen_plan_are_noted_where_one_is_outside_the_counts(
+    project: Path,
+) -> None:
+    """The note is for results the emitters would have frozen the plan on, and only those; a
+    results file that does not read is taken for one of them, as it was before #808."""
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    noted = [("plan-not-frozen", "info")]
+    _feasibility_run(project, quality__rows=4000)
+    frozen.unlink(missing_ok=True)
+    assert _plan_said(project) == []
+    fragment = project / "results" / "00_feasibility.json"
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    result = {"values": {**document["values"], "ror.point": {"value": 3.2, "display": "3.2"}}}
+    for more in (
+        result,
+        {"tables": {"main": {"columns": ["A"], "rows": [["b"]]}}},
+        {"models": {"main": {"engine": "glm"}}},
+    ):
+        fragment.write_text(json.dumps({**document, **more}), encoding="utf-8")
+        assert _plan_said(project) == noted, more
+    for broken in ("{", "[]", '{"values": []}'):
+        fragment.write_text(broken, encoding="utf-8")
+        assert _plan_said(project) == noted, broken
+
+
+def test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A count named as the data's is taken at its
+    word"): what a key under `feasibility.` holds is not read, so a comparison of groups
+    emitted there leaves the plan open to change."""
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    _feasibility_run(project, feasibility__ror_exposed=3)
+    assert not frozen.exists()
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    assert _plan_said(project) == []
+
+
 def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen

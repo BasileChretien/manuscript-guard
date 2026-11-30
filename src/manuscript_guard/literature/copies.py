@@ -316,29 +316,9 @@ def candidates(key: str, held: list[Attachment]) -> tuple[list[Candidate], list[
     return chosen, why
 
 
-#: Where a title's subtitle begins.
-_SUBTITLE = re.compile(r"[:.?!;]\s|\s[\u2013\u2014-]\s|[\u2014]")
-
-
 def _letters(text: str) -> str:
     plain = unicodedata.normalize("NFKD", text).casefold()
     return "".join(ch for ch in plain if ch.isalnum())
-
-
-#: A piece after a title's head that numbers a part of the work, or is its supplement: another
-#: work. A number a subtitle only opens with ("10-year follow-up", "no association") is none.
-_PART = re.compile(
-    r"\s*[(\[]?\s*(?:(?:part|chapter|section|volume|vol|no|number|abstract|study)\.?\s+"
-    r"(?:\d+|[ivx]+)\b"
-    r"|suppl\w*|appendix|(?:\d+|[ivx]+)[\W_]*\Z)", re.IGNORECASE)  # fmt: skip
-
-
-def _heads(title: str) -> set[str]:
-    """A title as it may be written without its subtitle: each start of it that ends where a
-    subtitle begins, unless a piece of what follows numbers a part."""
-    return {_letters(title[:found.start()]) for found in _SUBTITLE.finditer(title)
-            if not any(_PART.match(piece) for piece in _SUBTITLE.split(title[found.end():]))
-            }  # fmt: skip
 
 
 def _pdfs(held: list[Attachment] | None) -> int:
@@ -348,14 +328,12 @@ def _pdfs(held: list[Attachment] | None) -> int:
 
 
 def _same_title(one: str, other: str) -> bool:
-    """Whether two titles are one work's, as a record and a publisher's page write them: the same
-    letters and digits, whole, or one of them without its subtitle. An equal DOI is not enough:
-    the abstracts of a congress's supplement, and a book's chapters, are entered under one, and
-    neither is a title's start ("Part 1", "Part 10"; rounds 2 and 3 of #903)."""
-    first, second = _letters(one), _letters(other)
-    if not first or not second:
-        return False
-    return first == second or first in _heads(other) or second in _heads(one)
+    """Whether two titles are one work's: the same letters and digits, whole. An equal DOI is not
+    enough: the abstracts of a congress's supplement, and a book's chapters, are entered under
+    one. Nor is one the other's start: no rule told a subtitle from a part's name ("Part A",
+    "Abstract P123", "supplementation in adults"; rounds 1 to 5 of #903)."""
+    first = _letters(one)
+    return bool(first) and first == _letters(other)
 
 
 @dataclass(frozen=True)
@@ -408,7 +386,12 @@ def _of_the_same_doi(
     attached: list[Attachment] = []
     why: list[str] = []
     for one in others:
-        for each in zotero.files(str(one.csl.get("library") or ""), one.citekey):
+        theirs = zotero.files(str(one.csl.get("library") or ""), one.citekey)
+        if _pdfs(theirs) > 1:
+            why.append(f"@{one.citekey}, of the same DOI, holds several PDFs, and which is the "
+                       "work's is not guessed")  # fmt: skip
+            continue
+        for each in theirs:
             if not each.path or Path(each.path).suffix.lower() not in PDF_SUFFIXES:
                 continue
             if Path(each.path).is_file():

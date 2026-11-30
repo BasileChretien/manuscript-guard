@@ -1348,12 +1348,11 @@ def test_a_second_item_s_pdf_that_is_not_here_is_said_so(paper, tmp_path, monkey
     said = "the PDF of @b2020, of the same DOI, is not on this computer (where Zotero syncs"
     # In the work's own line and in the list of works with no copy, once in each.
     assert capsys.readouterr().out.count(said) == 2
-    # Its text here is not it, and two of them refuse nothing (round 3 of #903).
-    held = [storage.text_only("a.pdf", "x"), storage.text_only("s.pdf", "y")]
+    # Its text here is not it (round 3 of #903).
+    held = [storage.text_only("a.pdf", "x")]
     fake = FakeBBT({1: {"smith2020": None, "b2020": held}}, [item("smith2020"), item("b2020")])
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0
-    out = capsys.readouterr().out
-    assert out.count(said) == 2 and "files that differ" not in out
+    assert capsys.readouterr().out.count(said) == 2
     assert list(sources(paper).glob("smith2020*")) == []
 
 
@@ -1388,6 +1387,18 @@ def test_two_of_the_work_s_own_pdfs_not_downloaded_take_none_of_another(
     fake = FakeBBT({1: {"smith2020": own, "b2020": [storage.file("c.pdf", PDF)]}},
                    [item("smith2020"), item("b2020")])  # fmt: skip
     sync(paper, monkeypatch, fake)
+    assert not (sources(paper) / "smith2020.pdf").exists()
+
+
+def test_a_second_item_of_two_pdfs_gives_neither(paper, tmp_path, monkeypatch, capsys):
+    """Round 5 of #903: the one that was here, a supplement, was filed as the work."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    held = [storage.absent("a.pdf"), storage.file("s.pdf", PDF)]
+    fake = FakeBBT({1: {"smith2020": None, "b2020": held}}, [item("smith2020"), item("b2020")])
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert "@b2020, of the same DOI, holds several PDFs" in capsys.readouterr().out
     assert not (sources(paper) / "smith2020.pdf").exists()
 
 
@@ -1463,25 +1474,11 @@ def test_an_item_the_search_gives_alone_is_none_of_a_work_zotero_holds(
 
 
 @pytest.mark.parametrize(("titles", "same"), [
-    (("A title", "A title"), True), (("A title", "A title: a cohort study"), True),
-    (("A title.", "A Title"), True), (("A title", "Another abstract"), False), (("", ""), False),
-    (("A café — a cohort", "A cafe\u0301"), True), (("Statins", "Statins and muscle"), False),
-    (("Adverse events, part 1", "Adverse events, part 10"), False),
-    (("Adverse events. Part I", "Adverse events. Part II"), False),
-    (("A title: a cohort", "A title: another"), False),
-    (("Adverse events", "Adverse events. Part II"), False),
-    (("E. coli in cattle", "E. coli in cattle: a survey"), True),
-    (("Adverse events", "Adverse events: chapter 3"), False), (("A: B", "A: B: C"), True),
-    (("Aspirin vs. placebo", "Aspirin vs. placebo: a trial"), True),
-    (("Adverse events", "Adverse events: supplementary appendix"), False),
-    (("Adverse events", "Adverse events: (Part II)"), False),
-    (("Adverse events", "Adverse events. Study 2"), False),
-    (("Adverse events", "Adverse events: a review. Part II"), False),
-    (("Adverse events", "Adverse events: II"), False),
-    (("Aspirin", "Aspirin: 10-year follow-up"), True),
-    (("Aspirin", "Aspirin: X-ray findings"), True),
-    (("Aspirin", "Aspirin: no association with age"), True),
-    (("Aspirin", "Aspirin: number needed to treat"), True),
+    (("A title", "A title"), True), (("A title.", "A Title"), True),
+    (("A café — a cohort", "A cafe\u0301: a cohort"), True), (("", ""), False),
+    (("A title", "Another abstract"), False), (("A title", "A title: a cohort study"), False),
+    (("Adverse events", "Adverse events: Part A"), False),
+    (("Statins", "Statins and muscle"), False),
 ])
 def test_an_item_of_the_same_doi_is_the_same_work_by_its_title(
     paper, tmp_path, monkeypatch, titles, same: bool

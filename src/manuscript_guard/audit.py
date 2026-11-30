@@ -2123,7 +2123,7 @@ def _read_numbers(
             for part, found in zip(parts, stored, strict=True)
         )
         proportions = [] if matched or rounded else _proportions(
-            report, atom, parts, text, hidden)  # fmt: skip
+            report, atom, parts, source)  # fmt: skip
         # A line shaped like a reference entry is compared like any other. Its numbers
         # are most likely a volume, a page and a year, so a miss is listed apart from
         # the findings rather than among them, and so is a rounding, which a volume and a
@@ -2149,13 +2149,15 @@ def _read_numbers(
 
 
 def _proportions(
-    report: AuditReport, atom: Atom, parts: list[str], text: str, hidden: str
+    report: AuditReport, atom: Atom, parts: list[str], source: _Source
 ) -> list[str]:
     """The proportions of the outputs the numbers of an atom typed with a percent sign are
     percentages of, or nothing where one of them is of none: each bound of "72-82%"."""
-    from manuscript_guard.auditing.percentages import cut_short, typed_after
+    from manuscript_guard.auditing.percentages import stands_alone, typed_after
 
-    if not typed_after(atom.text, hidden, atom.end) or cut_short(text, hidden, atom.start):
+    if not typed_after(atom.text, source.hidden, atom.end) or not stands_alone(
+        source.text, source.hidden, atom.start, source.latex is not None
+    ):
         return []
     found = [report.percentages.proportion(part) for part in parts]
     return [one for one in found if one] if all(found) else []

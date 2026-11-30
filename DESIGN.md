@@ -29900,11 +29900,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_audit_percentages.py::test_a_stored_number_s_own_percent_sign_is_not_read`.
   - One typed with a decimal comma is not found so, "3,8%" for 0.038.
     Pinned by `tests/test_audit_percentages.py::test_a_decimal_comma_is_no_bound_of_an_interval_found_so`.
-  - In LaTeX, one in markup is found so only after a space, an opening bracket, `=` or `:`, or
-    at the text's start. Markup may cut a number from what it is closed up to, "3{,}8\%" and
-    "$-$8\%", spaces in the formula or not, and one closed up to a list's comma, "(n=3,$8\%$)", is
-    reported too (Basile, 2026-12-01).
-    Pinned by `tests/test_audit_percentages.py::test_a_percentage_cut_from_what_it_is_closed_up_to_is_not_found_so`.
+  - In LaTeX, one is found so only in plain text: after a word of two letters or more and a
+    space, in a bracket after a word or a number, or in a table's cell. After a command, a
+    brace, a formula's sign, a digit or a minus it is reported, since it may print closed up
+    to it, "3{,}8\%" and "$- 8\%$", and so are "$38\%$", "  extbf{38\%}", "a 38\%" and
+    "n=12, 38\%" (Basile, 2026-12-01). Of 554 percentages of the corpus's LaTeX papers, 396
+    stand in plain text.
+    Pinned by `tests/test_audit_percentages.py::test_a_latex_percentage_not_in_plain_text_is_reported`.
   - Only a percent sign typed at the number says it is a percentage: one in a column's
     header, or the word "percent", leaves it reported.
     Pinned by `tests/test_audit_percentages.py::test_a_percentage_under_a_column_s_percent_sign_or_in_words_is_not_found_so`.

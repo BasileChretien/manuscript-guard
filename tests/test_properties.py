@@ -29433,12 +29433,12 @@ from generated import tex_proportions  # noqa: E402
 
 
 @holds(25, tex_proportions())
-def test_a_latex_percentage_is_found_apart_only_where_it_stands_alone(
+def test_a_latex_percentage_is_found_apart_only_in_plain_text(
     drawn: tuple[dict[str, Any], str, set[str], set[str]],
 ) -> None:
-    """In LaTeX, a number is cut from what stands before its markup: found apart after a
-    space, an opening bracket, an equals sign or a colon, and reported after a digit, a
-    letter, a comma or a minus, whatever the command (`percentages.cut_short`)."""
+    """In LaTeX, a percentage is found apart after a plain word or its punctuation, in a
+    bracket, or in a cell of a table, and reported after a command, a brace, a formula's sign,
+    a digit or a minus, with which it may print closed up (`percentages.stands_alone`)."""
     outputs, paper, held, cut = drawn
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "out.json").write_text(json.dumps(outputs), encoding="utf-8")
@@ -29450,30 +29450,29 @@ def test_a_latex_percentage_is_found_apart_only_where_it_stands_alone(
     assert cut <= {one.text.rstrip("%") for one in report.unmatched}, paper
 
 
-def _a_cut_number_is_whole(patch: pytest.MonkeyPatch) -> None:
+def _a_latex_percentage_stands_alone_anywhere(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import percentages
 
-    patch.setattr(percentages, "cut_short", lambda text, hidden, start: False)
+    patch.setattr(percentages, "stands_alone", lambda text, hidden, start, latex: True)
 
 
-def _a_cut_is_by_a_decimal_mark_alone(patch: pytest.MonkeyPatch) -> None:
-    """As at af41ab33d (round 3 of #914)."""
+def _a_latex_percentage_stands_alone_after_any_space(patch: pytest.MonkeyPatch) -> None:
+    """As at aea8d9997 (round 4 of #914), whose list of cuts held the rest."""
     from manuscript_guard.auditing import percentages
 
-    patch.setattr(percentages, "cut_short", lambda text, hidden, start: bool(re.search(
-        r"[0-9]\x00{0,4}[.,]\x00{0,4}\Z", hidden[max(0, start - 10) : start])))  # fmt: skip
+    patch.setattr(percentages, "_PLAIN", re.compile(r"[\s~&(\[]\Z"))
 
 
-def _a_formula_s_space_parts_a_percentage(patch: pytest.MonkeyPatch) -> None:
+def _a_latex_percentage_stands_alone_after_a_digit(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import percentages
 
-    patch.setattr(percentages, "_LONE_COMMAND", re.compile("(?!)"))
+    patch.setattr(percentages, "_PLAIN", re.compile(percentages._PLAIN.pattern + r"|[0-9][\s~]+\Z"))
 
 
-def _a_bracket_cuts_a_percentage(patch: pytest.MonkeyPatch) -> None:
+def _a_latex_table_s_cell_is_no_plain_text(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import percentages
 
-    patch.setattr(percentages, "_ALONE_AFTER", " ")
+    patch.setattr(percentages, "_PLAIN", re.compile(percentages._PLAIN.pattern.replace("&", "#")))
 
 
 def _a_percentage_needs_no_sign(patch: pytest.MonkeyPatch) -> None:
@@ -29522,8 +29521,8 @@ def _a_decimal_comma_is_nothing(patch: pytest.MonkeyPatch) -> None:
 def _one_bound_of_an_interval_is_enough(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import percentages
 
-    def proportions(report, atom, parts: list[str], text: str, hidden: str) -> list[str]:
-        if not percentages.typed_after(atom.text, hidden, atom.end):
+    def proportions(report, atom, parts: list[str], source) -> list[str]:
+        if not percentages.typed_after(atom.text, source.hidden, atom.end):
             return []
         found = [report.percentages.proportion(part) for part in parts]
         return [one for one in found if one]
@@ -29535,28 +29534,27 @@ def _a_percentage_of_one_bound_is_taken_first(patch: pytest.MonkeyPatch) -> None
     """The numbers of an atom, its first alone."""
     real = audit_module._proportions
     patch.setattr(audit_module, "_proportions",
-                  lambda report, atom, parts, text, hidden: real(
-                      report, atom, parts[:1], text, hidden))  # fmt: skip
+                  lambda report, atom, parts, source: real(report, atom, parts[:1], source))
 
 
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
-    "a percentage cut by its markup is whole": (
-        _a_cut_number_is_whole,
-        test_a_latex_percentage_is_found_apart_only_where_it_stands_alone,
+    "a latex percentage stands alone anywhere": (
+        _a_latex_percentage_stands_alone_anywhere,
+        test_a_latex_percentage_is_found_apart_only_in_plain_text,
     ),
-    "a percentage is cut by a decimal mark alone": (
-        _a_cut_is_by_a_decimal_mark_alone,
-        test_a_latex_percentage_is_found_apart_only_where_it_stands_alone,
+    "a latex percentage stands alone after any space": (
+        _a_latex_percentage_stands_alone_after_any_space,
+        test_a_latex_percentage_is_found_apart_only_in_plain_text,
     ),
-    "a formula's space parts a percentage from its digits": (
-        _a_formula_s_space_parts_a_percentage,
-        test_a_latex_percentage_is_found_apart_only_where_it_stands_alone,
+    "a latex percentage stands alone after a digit": (
+        _a_latex_percentage_stands_alone_after_a_digit,
+        test_a_latex_percentage_is_found_apart_only_in_plain_text,
     ),
-    "a bracket cuts a percentage from its markup": (
-        _a_bracket_cuts_a_percentage,
-        test_a_latex_percentage_is_found_apart_only_where_it_stands_alone,
+    "a latex table's cell is no plain text": (
+        _a_latex_table_s_cell_is_no_plain_text,
+        test_a_latex_percentage_is_found_apart_only_in_plain_text,
     ),
     "a percentage needs no sign": (
         _a_percentage_needs_no_sign,

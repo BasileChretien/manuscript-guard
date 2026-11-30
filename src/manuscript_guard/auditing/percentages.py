@@ -17,18 +17,18 @@ from manuscript_guard.auditing.roundings import _STORED, Roundings
 
 #: A percent sign closing a number's text, before what a paper sets behind a value.
 _CLOSES = re.compile(r"%[^0-9A-Za-z%]*$")
-#: What a number in markup may stand after, so that nothing was cut from it. LaTeX's markup is
-#: NULs in the masked text, at which the number is cut from what it is closed up to: the "3" of
-#: "3{,}8" and of "$3\cdot8$", the minus of "$-$8". Naming each spelling did not converge
-#: (rounds 2 and 3 of #914; the author, 2026-12-01).
-#:
-#: TeX prints no space of a formula, so a lone command after a digit cuts too with spaces about
-#: it, "$3 \cdot 8$", and so does a minus in a formula of its own, "$-$ 8". A table's `&`, a
-#: command that opens a group and a line's end do not.
-_LONE_COMMAND = re.compile(r"[0-9][ \t]*\$?[ \t]*\\[A-Za-z]+[ \t]*\$?[ \t]*")
-_LONE_MINUS = re.compile(r"[-\u2212\u2013][ \t]*[\$}][ \t]*")
-#: How far back a lone command is looked for: the longest of one, with its spaces.
-_WITHIN = 40
+#: What a LaTeX percentage stands after in plain text: a word of two letters or more, with its
+#: punctuation, and a space or a tie; a bracket after one or after a number, "12 (38\%)"; or a
+#: table's cell. LaTeX prints a number closed up to what stands before its markup, the 3 of
+#: "3{,}8" and of "$3 \cdot 8$" and the minus of "$-\,8$", in more spellings than can be named
+#: (rounds 2 to 4 of #914; the author, 2026-12-01).
+_PLAIN = re.compile(
+    r"(?:(?<=[\s~(\[])[^\W\d_]{2,}(?:['\u2019-][^\W\d_]+)*[,;:.]?[\s~]+[(\[]?"
+    r"|[0-9][\s~]+[(\[]|(?<!\\)&[ \t~]+[(\[]?)\Z"
+)
+#: How far back it is looked for: a long word, with the spaces after it.
+_WITHIN = 80
+#: What a number may stand after in other text, its markup between.
 _ALONE_AFTER = " \t\n\r\u00a0\u2009\u202f([{=:"
 #: One a space from it, as ISO 80000 sets it: an ordinary, no-break, thin or narrow space, or
 #: TeX's, whose backslashes the masked text writes as NULs, few of them. A mask's are more.
@@ -42,17 +42,19 @@ def typed_after(text: str, hidden: str, end: int) -> bool:
     return bool(_CLOSES.search(text) or _SPACED.match(hidden, end))
 
 
-def cut_short(text: str, hidden: str, start: int) -> bool:
-    """Whether markup may have cut the number that starts at `start` from what it is closed up
-    to. One with none against it stands alone: what it is closed up to is in its own text."""
-    before = text[max(0, start - _WITHIN) : start]
-    if any(match.end() == len(before) for pattern in (_LONE_COMMAND, _LONE_MINUS)
-           for match in pattern.finditer(before)):  # fmt: skip
-        return True
+def stands_alone(text: str, hidden: str, start: int, latex: bool) -> bool:
+    """Whether the number that starts at `start` may be read alone, nothing closed up before it:
+    in LaTeX only in plain text, its comments aside, and elsewhere after no markup set against
+    a word or a number."""
+    if latex:
+        since = max(0, start - _WITHIN)
+        # A slice that opens the text opens on no word: a command's name cut in two is none.
+        found = _PLAIN.search(text[since:start])
+        return found is not None and hidden[since + found.start()] != "\x00"
     at = start - 1
     while at >= 0 and hidden[at] == "\x00":
         at -= 1
-    return 0 <= at < start - 1 and hidden[at] not in _ALONE_AFTER
+    return not 0 <= at < start - 1 or hidden[at] in _ALONE_AFTER
 
 
 @dataclass(frozen=True)

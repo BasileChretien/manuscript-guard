@@ -512,16 +512,18 @@ unless it rounds another number there: nothing says which of them it is.
 A number on a line read as a reference entry is never said to be a rounding. An output's
 number is read at the 16 or 17 digits a program prints, 0.5161290322580645 for 16/31; a run of
 16 digits or hexadecimal letters that is no number's decimals, between spaces or punctuation
-other than an underscore, is an identifier, and not read. Where JSON does not parse it, one of more than 24 characters is
-compared as it is written, trailing zeros and exponent included.
+other than an underscore, is an identifier, and not read. Where JSON does not parse it, one of
+more than 24 characters is compared as it is written, trailing zeros and exponent included.
 
-A percentage whose outputs hold the proportion, "38%" for 0.382, is listed apart under "FOUND
-ONLY AS A PERCENTAGE", with the number stored, as it is compared: "38%, found only as a percentage of 0.382". It
-is found as it stands or as a rounding, among the numbers stored from 0 to 1, where `%` is
-typed against the number or a space from it. One typed with a decimal comma, "3,8%", is not, nor one in LaTeX's markup closed up to a
-digit, a letter, a comma or a minus before it. No unit of the outputs is read, so it is weaker
-than a rounding: `--strict` does not count it, and the share of all percentages that are of a
-number there is given beside it ("What a percentage is worth here", `what_a_percentage_is_worth` in
+A percentage whose outputs hold the proportion, "38%" for 0.382, is listed apart under
+"FOUND ONLY AS A PERCENTAGE", with the number stored, as it is compared: "38%, found only as
+a percentage of 0.382". It is found as it stands or as a rounding, among the numbers stored
+from 0 to 1, where `%` is typed against the number or a space from it. One typed with a
+decimal comma, "3,8%", is not, nor, in LaTeX, one not in plain text: it is found after a
+word, in a bracket or in a table's cell, and not after a command, a brace, a formula's sign,
+a digit or a minus. No unit of the outputs is read, so it is weaker than a rounding:
+`--strict` does not count it, and the share of all percentages that are of a number there is
+given beside it ("What a percentage is worth here", `what_a_percentage_is_worth` in
 `--json`).
 
 A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a

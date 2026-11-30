@@ -18368,25 +18368,26 @@ def long_decimals(draw: st.DrawFn) -> tuple[list[tuple[str, float]], list[str]]:
     return numbers, [way.format(d=decimals(), h=hexadecimal) for way in LONG_IDENTIFIERS]
 
 
-#: A LaTeX percentage in markup that stands alone, and one its markup cuts from what it is
-#: closed up to: `{n}` the number, `{w}` the whole part before its mark.
-TEX_PERCENTAGES = ("{n}\\%", "\\textbf{{{n}\\%}}", "$\\sim${n}\\%", "($ {n}\\%$)",
-                   "\\emph{{{n}}}~\\%", "=${n}\\%$", "12 & {n}\\%")  # fmt: skip
-TEX_CUT = ("{w}{{,}}{n}\\%", "${w}\\cdot {n}\\%$", "${w} \\cdot{n}\\%$",
-           "${w}\\mathord{{,}}{n}\\%$", "{w}\\mbox{{,}}{n}\\%", "$-${n}\\%",
-           "x\\textbf{{{n}}}\\%")  # fmt: skip
+#: A LaTeX percentage in plain text, and one that may be closed up to what stands before its
+#: markup: `{n}` the number, `{w}` a whole one before it.
+TEX_PLAIN = ("about {n}\\%", "about~{n}\\%", "in all, {n}\\%", "{w} ({n}\\%)", "{w} & {n}\\%",
+             "about ({n} \\%)")  # fmt: skip
+TEX_MARKED = ("{w}{{,}}{n}\\%", "${w}\\cdot {n}\\%$", "${w} \\cdot{n}\\%$", "${w}{{,}} {n}\\%$",
+              "${w}\\mathord{{,}}{n}\\%$", "$-${n}\\%", "$- {n}\\%$", "$-\\,{n}\\%$",
+              "\\textminus {n}\\%",
+              "x\\textbf{{{n}}}\\%", "${n}\\%$", "{w}~{n}\\%")  # fmt: skip
 
 
 @st.composite
 def tex_proportions(draw: st.DrawFn) -> tuple[dict[str, Any], str, set[str], set[str]]:
     """Outputs, a LaTeX paper, each number of it found as a percentage of one of them and
-    each cut from what it is closed up to, whatever its markup."""
-    digits = draw(st.permutations(range(11, 99)))[: len(TEX_PERCENTAGES) + len(TEX_CUT)]
+    each that may be closed up to what stands before it, whatever its markup."""
+    digits = draw(st.permutations(range(11, 99)))[: len(TEX_PLAIN) + len(TEX_MARKED)]
     whole = draw(st.sampled_from(("3", "5", "7")))
     held, cut, said = set(), set(), []
-    for way, number in zip((*TEX_PERCENTAGES, *TEX_CUT), map(str, digits), strict=True):
+    for way, number in zip((*TEX_PLAIN, *TEX_MARKED), map(str, digits), strict=True):
         said.append(way.format(n=number, w=whole))
-        (held if way in TEX_PERCENTAGES else cut).add(number)
+        (held if way in TEX_PLAIN else cut).add(number)
     # In a list: a digit of a key is one of the outputs' numbers.
     outputs = {"shares": [float(f"0.{n}") for n in digits], "whole": int(whole)}
     body = " then ".join(draw(st.permutations(said)))

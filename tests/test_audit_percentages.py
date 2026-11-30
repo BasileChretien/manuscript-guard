@@ -76,8 +76,8 @@ def test_a_latex_paper_s_percentage_is_found_so(tmp_path: Path) -> None:
            "27\\,\\% in some, 26~\\% and $25\\%$, but 23 % a comment\n\\end{document}\n")
     stored = {"a": 0.382, "b": 0.27, "c": 0.26, "d": 0.25, "e": 0.23}
     report = _audited(tmp_path, tex, stored, "paper.tex")
-    assert [of for _c, of in report.as_percentage] == ["0.382", "0.27", "0.26", "0.25"]
-    assert [c.text for c in report.unmatched] == ["23"]
+    assert [of for _c, of in report.as_percentage] == ["0.382", "0.27", "0.26"]
+    assert [c.text for c in report.unmatched] == ["25%", "23"]
 
 
 def _latex(body: str) -> str:
@@ -85,34 +85,39 @@ def _latex(body: str) -> str:
 
 
 @pytest.mark.parametrize("typed", [
-    "3{,}8\\%", "$3{,}8\\,\\%$", "$3{,}8$\\%", "3{.}8\\%", "$3\\cdot8\\%$", "3$\\cdot$8\\%",
-    "$3\\mathord{,}8\\%$", "3\\mbox{,}8\\%", "3\\textbf{8}\\%", "from $-$8\\%", "x$-$8\\%",
-    "(n=3,$8\\%$)", "about3$\\cdot$8\\,\\%", "$3 \\cdot 8\\%$", "$3\\cdot 8\\%$", "3 $\\cdot$ 8\\%",
-    "3$\\cdot$ 8\\%", "$-$ 8\\%", "${-}$8\\%",
+    "3{,}8\\%", "$3{,}8\\,\\%$", "$3{,}8$\\%", "3{.}8\\%", "$3\\cdot8\\%$", "$3 \\cdot 8\\%$",
+    "3$\\cdot$ 8\\%", "$3\\mathord{,}8\\%$", "3\\mbox{,}8\\%", "3\\textbf{8}\\%", "$3{,} 8\\%$",
+    "$3\\,\\cdot\\,8\\%$", "$3{\\cdot} 8\\%$", "$3\\cdot{} 8\\%$", "$-$8\\%", "$-$ 8\\%",
+    "$- 8\\%$",
+    "$-\\,8\\%$", "$\\Delta = - 8\\%$", "$-$\\,8\\%", "$-$~8\\%", "\\(-\\) 8\\%", "\\textminus8\\%",
+    "\\textminus 8\\%", "\\textendash 8\\%", "- 8\\%", "-(8\\%)", "$- (8\\%)$", "x$-$8\\%",
+    "3{,}% no\n8\\%",
+    "\\(8\\%\\)", "3\\, 8\\%", "3~8\\%", "<8\\%", "$8\\%$", "\\textbf{8\\%}", "n=3, 8\\%", "`8\\%'",
 ])  # fmt: skip
-def test_a_percentage_cut_from_what_it_is_closed_up_to_is_not_found_so(
-    tmp_path: Path, typed: str
-) -> None:
-    """A LaTeX number is cut in two by what its markup blanks, 3 and 8%, and 8% was found as
-    0.08, by one spelling after another (rounds 2 and 3 of #914; Basile, 2026-12-01)."""
+def test_a_latex_percentage_not_in_plain_text_is_reported(tmp_path: Path, typed: str) -> None:
+    """LaTeX prints a number closed up to what stands before its markup, 3 and 8 in 3{,}8, in
+    more spellings than can be named (rounds 2 to 4 of #914; Basile, 2026-12-01)."""
     paper = _latex(f"It was {typed} then.")
     report = _audited(tmp_path, paper, {"k": 3, "p": 0.08, "q": 0.038}, "paper.tex")
     assert report.as_percentage == []
-    assert "8" in [c.text.rstrip("%") for c in report.unmatched]
+    assert "8" in [c.text.strip("-(<~`'%$\\") for c in report.unmatched]
 
 
 @pytest.mark.parametrize("typed", [
-    "\\textbf{38\\%}", "$\\sim$38\\%", "($38\\%$)", "(\\textbf{38}\\%)", "=$38\\%$",
-    "share:$38\\%$", "12 \\textbf{38\\%}", "12 & 38\\%", "12 & \\textbf{38\\%}",
-    "of 12\n\\noindent 38\\%", "\\emph{only} 38\\%", "well-$\\sim$ 38\\%",
-    "12 \\emph{x} 38\\%", "\\\\ 38\\%",
-    "\\emph{38}~\\%", "[\\emph{38\\%}]",
+    "about 38\\%", "approx. 38\\%", "in all, 38\\%", "about~38\\%", "about~(38\\%)", "12 (38\\%)",
+    "12~[38\\%]", "12 & 38\\%", "x & (38\\%)", "about\n38\\%", "well-known 38\\,\\%",
+    "about 38 \\%", "(about 38\\%)",
 ])  # fmt: skip
-def test_a_percentage_in_markup_that_stands_alone_is_found_so(
-    tmp_path: Path, typed: str
-) -> None:
-    report = _audited(tmp_path, _latex(f"It was {typed} then."), {"p": 0.382}, "paper.tex")
+def test_a_latex_percentage_in_plain_text_is_found_so(tmp_path: Path, typed: str) -> None:
+    report = _audited(tmp_path, _latex(f"It was {typed} then."), {"n": 12, "p": 0.382}, "paper.tex")
     assert [of for _c, of in report.as_percentage] == ["0.382"]
+
+
+def test_a_latex_percentage_that_opens_its_text_is_reported(tmp_path: Path) -> None:
+    tex = tmp_path / "paper.tex"
+    tex.write_text("\\documentclass{article}\\begin{document}38\\% died.\\end{document}", "utf-8")
+    (tmp_path / "out.json").write_text('{"p": 0.382}', encoding="utf-8")
+    assert audit([tex], [tmp_path / "out.json"]).as_percentage == []
 
 
 def test_a_decimal_comma_is_no_bound_of_an_interval_found_so(tmp_path: Path) -> None:

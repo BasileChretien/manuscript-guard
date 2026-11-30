@@ -23238,3 +23238,28 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
 }
+
+
+#: What a paper writes around a value it states and is no part of it, in front and behind
+#: (#888), each with the emphasis a paper may set between the two.
+MARKED_BEFORE = ("±{}", "≈{}", "≃{}", "±**{}**")
+MARKED_AFTER = ("{}×", "**{}**†", "{}^‡^", "{}§", "{}¶", "({})†", "[{}]‡", "{}†,‡")
+MARKED_FOLD = ("{}-fold", "{}fold", "{}‑Folds", "{}–fold")
+#: Two values joined as a range's bounds, and, the last, as a name's: no range.
+MARKED_RANGE = ("{}-to-{}", "{}–to–{}", "{}-through-{}")
+JOINED_NAME = "{}to{}"
+
+
+@st.composite
+def marked_values(draw: st.DrawFn) -> tuple[str, str, list[str], list[str], str]:
+    """Two values no other holds, then `low` and `high` written in each of the ways above:
+    those that carry one value, those that carry both, and one that is a name."""
+    low = f"{draw(st.integers(1, 899))}.{draw(st.integers(1, 99)):02d}"
+    high = f"{draw(st.integers(900, 999))}.{draw(st.integers(1, 99)):02d}"
+    sign = draw(st.sampled_from(("", "-", "−")))
+    one = [way.format(sign + low) for way in MARKED_BEFORE]
+    one += [way.format(low) for way in (*MARKED_AFTER, *MARKED_FOLD)]
+    both = [way.format(low, sign + high) for way in MARKED_RANGE]
+    both.append(f"{low}–{high}" + draw(st.sampled_from("†‡§¶×")))
+    both.append(f"{low}-to-{high}-fold")
+    return sign + low, sign + high, one, both, JOINED_NAME.format(low, high)

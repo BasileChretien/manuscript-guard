@@ -429,11 +429,21 @@ def test_a_binding_kept_in_a_latex_comment_is_no_value_of_the_file(twin: Path) -
 # ------------------------------------------------------------------------------- the build
 
 
+def _printed(path: Path, part: str) -> str:
+    """The text of each such element of a Word file, one a line."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    word = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with zipfile.ZipFile(path) as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+    found = root.iterfind(".//" + "/".join(word + name for name in part.split("/")))
+    return "\n".join("".join(run.text or "" for run in one.iter(word + "t")) for one in found)
+
+
 @needs_pandoc
 def test_an_offline_build_prints_it_and_adds_the_toolkit_s_entry(project: Path, capsys) -> None:
     """Nothing is written to the author's `references.bib`."""
-    from docx import Document
-
     declare(project, use())
     place(project)
     bib = project / "literature" / "references.bib"
@@ -443,7 +453,7 @@ def test_an_offline_build_prints_it_and_adds_the_toolkit_s_entry(project: Path, 
     assert "toolkit-entry-added" in told or "the build added its own" in told
     assert bib.read_bytes() == before
     built = next((project / "build").glob("manuscript*.docx"))
-    text = "\n".join(paragraph.text for paragraph in Document(str(built)).paragraphs)
+    text = _printed(built, "p")
     assert "Claude Opus 5 (Anthropic) was used for drafting the text" in text
     assert BINDING not in text and "@manuscript-guard" not in text
     assert "Chrétien" in text and "manuscript-guard" in text.rsplit("Chrétien", 1)[1]
@@ -529,16 +539,13 @@ def test_a_returned_document_keeps_the_binding_and_an_edit_of_it_is_refused(
 
 @needs_pandoc
 def test_the_annotated_copy_prints_it(project: Path) -> None:
-    from docx import Document
-
     declare(project, use())
     place(project)
     assert main(["build", str(project), "--offline", "--skip-checks", "--annotated"]) == 0
-    document = Document(str(project / "build" / "manuscript.annotated.docx"))
-    text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+    built = project / "build" / "manuscript.annotated.docx"
+    text = _printed(built, "body/p")
     assert "was used for drafting the text" in text and BINDING not in text
-    told = "\n".join(cell.text for table in document.tables for row in table.rows
-                     for cell in row.cells)  # fmt: skip
+    told = _printed(built, "tc")
     assert "written by the build from the records of models at work" in told
 
 

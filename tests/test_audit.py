@@ -511,6 +511,7 @@ def test_a_hex_digest_does_not_overflow(tmp_path: Path) -> None:
         ("5.1612903225806454e-05 and 5.1612903225806454E+02", {"5.16129e-05", "516.1290322581"}),
         ("[.5161290322580645, -.5161290322580645]", {"0.5161290323", "-0.5161290323"}),
         ("It was 0.5161290322580645.\n", {"0.5161290323"}),
+        ("0.5161290322580645ms x 0.5161290322580645_ci", {"0.5161290323"}),
         # A run of digits or of hexadecimal after a point is an identifier's where it goes on,
         # or where nothing but a name stands before it.
         ("1.2.5161290322580645", {"1.2"}),
@@ -528,6 +529,18 @@ def test_a_stored_decimal_of_sixteen_digits_or_more_is_read(text: str, held: set
     from manuscript_guard.audit import _numbers_in
 
     assert _numbers_in(text) == held
+
+
+def test_a_stored_number_past_24_characters_is_kept_as_written(tmp_path: Path) -> None:
+    """A known gap: the normal form reads no longer one. Zeros and an exponent stay in it."""
+    stored = "41." + "0" * 25 + ", 0.5161290322580645161290322581, 5.161290322580645161290322581E-5"
+    (tmp_path / "out.txt").write_text(stored, encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text("It was 41, then 0.516, then 0.0000516.\n", encoding="utf-8")
+    report = audit([paper], [tmp_path / "out.txt"])
+    assert report.matched == []
+    assert [c.text for c in report.rounded] == ["41", "0.516"]
+    assert [c.text for c in report.unmatched] == ["0.0000516"]
 
 
 def test_a_number_the_outputs_hold_at_full_precision_is_found(tmp_path: Path) -> None:

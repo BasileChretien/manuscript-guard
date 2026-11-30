@@ -18167,8 +18167,9 @@ def long_decimals(draw: st.DrawFn) -> tuple[list[tuple[str, float]], list[str]]:
     """Each way above a number is printed, with the number, and each identifier."""
 
     def decimals() -> str:
-        # Never an `e` form's overflow, and always digits `normalise_number` takes: 24 in all.
-        return draw(st.text("0123456789", min_size=16, max_size=17)) + "1"
+        # Always digits `normalise_number` takes, 24 in all, and none so small that its normal
+        # form is an exponent whose zero it does not keep ("7e-1" for 7.3e-10).
+        return "1" + draw(st.text("0123456789", min_size=15, max_size=16)) + "1"
 
     numbers = []
     for way in draw(st.permutations(LONG_DECIMALS)):

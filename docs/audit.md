@@ -501,8 +501,10 @@ the Abstract's roundings. The relation is one way and exact at the places the pa
 3.84 rounds to 3.8 and to 4, and not to 3.9 nor to 3.80, so a stale number is still reported,
 unless it rounds another number there: nothing says which of them it is.
 A number on a line read as a reference entry is never said to be a rounding. An output's
-number is read however many decimals it is stored at, 0.5161290322580645 for 16/31; a run of
+number is read at the 16 or 17 digits a program prints, 0.5161290322580645 for 16/31; a run of
 16 digits or hexadecimal letters that is no number's decimals is an identifier, and not read.
+One of more than 24 characters is compared as it is written, trailing zeros and exponent
+included.
 
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,
 Italian, Turkish and Indonesian ("References", "Literature cited", "Reference list",

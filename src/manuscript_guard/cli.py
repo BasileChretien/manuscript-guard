@@ -5586,6 +5586,27 @@ def cmd_sync_bib(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cite(args: argparse.Namespace) -> int:
+    """How to cite the toolkit in the version that runs: its entry, for Zotero or a `.bib`."""
+    import json
+
+    from manuscript_guard import software
+
+    entries = {"bibtex": software.bibtex(),
+               "csl-json": json.dumps([software.csl()], indent=2, ensure_ascii=False) + "\n"}
+    if args.format:
+        print(entries[args.format], end="")
+        return 0
+    for name, entry in entries.items():
+        print(f"{name}:\n\n{entry}")
+    if software.released() is None:
+        print("This copy records no release day for its version, so the entry gives none: it "
+              "may be from between two releases.")  # fmt: skip
+    print(f"Add one to Zotero under the citation key {software.KEY}, or the BibTeX to "
+          "literature/references.bib. `manuscript-guard cite --format bibtex` prints it alone.")
+    return 0
+
+
 def cmd_sync_sources(args: argparse.Namespace) -> int:
     """Copy each cited work's PDF, saved page or text from Zotero into literature/sources/, or
     each PDF of a folder named by DOI with `--from`, or of a folder of downloads matched by what
@@ -7226,7 +7247,8 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Analysis & Data",
      ("verify", "harvest", "vault", "values", "models", "dictionary", "palettes",
       "related")),  # fmt: skip
-    ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "references")),
+    ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "references",
+                    "cite")),  # fmt: skip
     ("Co-Authors & Review", ("review", "checker", "import", "respond", "approve", "sign")),
     ("Build, Release & Communicate",
      ("render", "build", "submit", "package", "deposit", "proof", "communicate")),  # fmt: skip
@@ -8582,6 +8604,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --marked-up: show the changes highlighted and struck through, not tracked",
     )
     build.set_defaults(func=cmd_build)
+
+    cite = sub.add_parser(
+        "cite", help="print how to cite manuscript-guard in the version that runs, as BibTeX and "
+        "CSL-JSON; writes nothing",
+    )  # fmt: skip
+    cite.add_argument(
+        "--format", choices=["bibtex", "csl-json"], help="print that one entry and nothing else"
+    )
+    cite.set_defaults(func=cmd_cite)
 
     syncbib = sub.add_parser("sync-bib", help="rewrite references.bib from Zotero")
     syncbib.add_argument("path", nargs="?", type=Path, default=Path.cwd())

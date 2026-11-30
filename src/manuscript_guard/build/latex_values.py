@@ -27,9 +27,10 @@ import posixpath
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard import statement
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Table
-from manuscript_guard.contracts.values import Value
+from manuscript_guard.contracts.values import STATEMENT, Value
 from manuscript_guard.findings import Finding, Report
 
 NAME = "mgvalues.sty"
@@ -179,6 +180,10 @@ def entries(
     refused: list[NotPrintable] = []
     for ref, value in sorted(namespace.items()):
         try:
+            if value.origin == STATEMENT:
+                text, cited = statement.in_latex(value.display)
+                entries.append((ref, escaped(text, ref) + cited))
+                continue
             entries.append((ref, escaped(value.display, ref)))
         except NotPrintable as found:
             refused.append(found)

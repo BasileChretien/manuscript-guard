@@ -64,6 +64,7 @@ if it is not, move it out of `manuscript/` or into a folder whose name starts wi
 | `{{table.key}}` | `\mg{table.key}`, inside the float you caption |
 | `{{figure.key}}` | `\mg[width=\linewidth]{figure.key}`, the options `\includegraphics`'s |
 | `{{method.step}}` | `\mg{method.step}`, which prints nothing |
+| `{{statement.ai_use}}` | `\mg{statement.ai_use}`, the AI-use statement the records make, with its citation as `\cite{manuscript-guard}`: add the entry `manuscript-guard cite --format bibtex` prints to `references.bib` |
 
 Put each table and figure in a float with a `\caption` and a `\label`: LaTeX numbers it by
 its caption, and a `\mg{table.key}` outside a float is a table it does not number. G4 holds

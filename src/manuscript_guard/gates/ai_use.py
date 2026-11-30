@@ -378,6 +378,7 @@ def supplement_text(project: Project) -> str:
     source in the order the build prints it, less its front matter; a LaTeX supplement's
     printed view."""
     from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
+    from manuscript_guard.statement import printed_in
     from manuscript_guard.text.masking import without_front_matter
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
@@ -392,11 +393,13 @@ def supplement_text(project: Project) -> str:
                    for path in source_files(folder, glob="*.tex")):  # fmt: skip
             return ""
         document = read_document(folder, supplementary=True)
-        return printed_view([source for source in document.sources if not source.loose
-                             and not source.path.lower().endswith(".sty")])  # fmt: skip
+        return printed_in(project, printed_view(
+            [source for source in document.sources if not source.loose
+             and not source.path.lower().endswith(".sty")]))  # fmt: skip
     sources = [path for path in source_files(folder) if is_supplementary(folder, path)]
-    return "\n\n".join(without_front_matter(read_text(path))
-                       for path in printed_order(sources, supplementary=True))  # fmt: skip
+    return printed_in(project, "\n\n".join(
+        without_front_matter(read_text(path))
+        for path in printed_order(sources, supplementary=True)))  # fmt: skip
 
 
 # ------------------------------------------------------------------------------- the check

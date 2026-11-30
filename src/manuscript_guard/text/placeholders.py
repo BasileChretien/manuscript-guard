@@ -1,7 +1,8 @@
 """The binding syntax: `{{results.key}}`, `{{lit.key}}`, `{{table.key}}`, `{{figure.key}}`,
-`{{method.step}}`, the anchor that points a Methods claim at the code step it describes, and
+`{{method.step}}`, the anchor that points a Methods claim at the code step it describes,
 `{{ref.table.key}}` and `{{num.table.key}}`, which print the number the document gives a
-table or a figure (`crossref.py`).
+table or a figure (`crossref.py`), and `{{statement.ai_use}}`, which prints the AI-use
+statement the project's records make (`statement.py`).
 
 There is deliberately no formatting option. How a value is written is decided once, at emit
 time, by the script that computed it, and every place that quotes the value gets the same
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 
 from manuscript_guard.text.masking import blank_comments
 
-VALUE_NAMESPACES = ("results", "lit")
+VALUE_NAMESPACES = ("results", "lit", "statement")
 BLOCK_NAMESPACES = ("table", "figure")
 #: An anchor prints nothing. It says which step of the analysis the text before it describes,
 #: back to the anchor before it or the start of its paragraph (`gates/methods.py`).

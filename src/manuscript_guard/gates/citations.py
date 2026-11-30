@@ -30,6 +30,7 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
+from manuscript_guard import software
 from manuscript_guard.contracts.literature import ATTESTED, Literature
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
@@ -111,7 +112,24 @@ def check_citations(project: Project, literature: Literature) -> Report:
             )
         )
 
+    if checkable and software.KEY in seen - known and software.KEY not in zotero.ambiguous:
+        use = next(use for use in uses if use.citekey == software.KEY)
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="toolkit-entry-missing",
+                severity=WARN,
+                message=f"@{software.KEY} is cited, and neither references.bib nor Zotero holds it",
+                path=use.path,
+                line=use.line,
+                hint="`manuscript-guard cite` prints the entry: add it to Zotero under that key "
+                "for a live build, or to literature/references.bib for a LaTeX manuscript; an "
+                "offline build of a Markdown one adds it itself",
+            )
+        )
     for use in uses:
+        if use.citekey == software.KEY:
+            continue
         if checkable and use.citekey not in known and use.citekey not in zotero.ambiguous:
             report = report.with_findings(
                 Finding(
@@ -445,7 +463,13 @@ def sync_bib(project: Project) -> tuple[Path, int]:
     if not citekeys:
         raise ZoteroUnavailable("the manuscript cites nothing, so there is no bibliography")
 
-    text = export(citekeys)
+    # The toolkit's own entry where Zotero holds none: the rest of the bibliography is not held
+    # up for it.
+    ours = software.KEY in citekeys and software.KEY not in lookup((software.KEY,)).found
+    asked = [key for key in citekeys if not (ours and key == software.KEY)]
+    text = export(asked) if asked else ""
+    if ours:
+        text = (text.rstrip("\n") + "\n\n" if text else "") + software.bibtex()
     path = project.path("literature") / BIB_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")

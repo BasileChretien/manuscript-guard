@@ -15400,9 +15400,11 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
     drawn: list[tuple[str, str, str | None, str | None, int | None]],
 ) -> None:
     """An article in three styles, one that gives its address too, a book in two, a chapter,
-    a web page with its access date, a legal text by its opening word or by its journal and
-    a bare address are each sorted as what they are (`by_title.sort`); and of an article, a
-    book or a chapter its title, first author and year are read (`by_title.cited`), whatever
+    a conference paper in four shapes, initials and a year alone, what holds a meeting's words
+    and is no conference paper (issue #890), a web page with its access date, a legal text by
+    its opening word or by its journal and a bare address are each sorted as what they are
+    (`by_title.sort`); and of one that is looked up its title, first author and year are
+    read (`by_title.cited`), whatever
     initials, particles, accents, "U.S." or question mark it holds."""
     assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
         (text, kind) for text, kind, *_ in drawn]  # fmt: skip
@@ -15522,6 +15524,94 @@ def _no_chapter_is_known(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_CHAPTER", re.compile("(?!)"))
 
 
+def _no_conference_paper_is_known(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_conference", lambda text: None)
+
+
+def _each_conference_rule_but(why: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        kept = tuple(rule for rule in by_title_module._CONFERENCE if rule[0] != why)
+        assert len(kept) < len(by_title_module._CONFERENCE)
+        patch.setattr(by_title_module, "_CONFERENCE", kept)
+
+    return patched
+
+
+def _a_meeting_s_words_in_the_title_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    """The rules searched for in the whole entry."""
+
+    def anywhere(text: str) -> by_title_module.Sorted | None:
+        for why, pattern in by_title_module._CONFERENCE:
+            if pattern.search(text):
+                return by_title_module.Sorted(by_title_module.CONFERENCE, why)
+        return None
+
+    patch.setattr(by_title_module, "_conference", anywhere)
+
+
+def _any_meeting_s_word_makes_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    """"In" and a meeting's word, with no year, number, "Annual" or "International" before it."""
+    patch.setattr(by_title_module, "_CONFERENCE", tuple(
+        (why, re.compile(rf"[Ii]n:?\s[^()]*?{by_title_module._MEETING}") if "a meeting" in why
+         else pattern) for why, pattern in by_title_module._CONFERENCE))  # fmt: skip
+
+
+def _any_part_of_an_entry_stands_for_its_title(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #899: a conference paper's words read after each longer title."""
+
+    def after(text: str) -> list[str]:
+        said = by_title_module.cited(text)
+        return [text[text.find(title) + len(title):].lstrip(" .,") for title in said.titles
+                if title in text] if said else []  # fmt: skip
+
+    patch.setattr(by_title_module, "_after_titles", after)
+
+
+def _proceedings_of_anything_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_CONFERENCE", tuple(
+        (why, re.compile(r"[Ii]n:?\s+(?:[A-Z][\w-]*\s+){0,3}Proceedings\b")
+         if why == 'it is "In" proceedings' else pattern)
+        for why, pattern in by_title_module._CONFERENCE))  # fmt: skip
+
+
+def _proceedings_with_no_in_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    """Round 4 of #899: a subtitle that names a meeting's proceedings read as the venue."""
+    patch.setattr(by_title_module, "_CONFERENCE", (
+        *by_title_module._CONFERENCE,
+        ("it names a meeting's proceedings",
+         re.compile(rf"Proceedings of\s[^().]*?{by_title_module._MEETING}"))))  # fmt: skip
+
+
+def _a_law_of_a_congress_is_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "sort", lambda text: (
+        by_title_module._conference(text) or by_title_module._by_its_marks(text)))
+
+
+def _initials_make_a_conference_paper_of_an_article(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_BY_INITIALS", "")
+
+
+def _initials_and_a_year_make_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_INITIALS_AND_YEAR", re.compile("(?!)"))
+
+
+def _a_conference_paper_comes_after_a_book_s_marks(patch: pytest.MonkeyPatch) -> None:
+    """Its publisher, or its address, sorts it first."""
+    sort, conference = by_title_module.sort, by_title_module._conference
+
+    def last(text: str) -> by_title_module.Sorted:
+        patch.setattr(by_title_module, "_conference", lambda text: None)
+        try:
+            found = sort(text)
+        finally:
+            patch.setattr(by_title_module, "_conference", conference)
+        if found.kind in (by_title_module.OTHER, by_title_module.VENUE):
+            return conference(text) or found
+        return found
+
+    patch.setattr(by_title_module, "sort", last)
+
+
 def _no_book_is_known(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_BOOK", ())
 
@@ -15589,7 +15679,8 @@ from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
 _NOT_SORTED = ("not looked up: the type of work could not be read from the entry (by its shape "
-               "neither an article, a book, a web page nor a legal text)")  # fmt: skip
+               "neither an article, a book, a conference paper, a web page nor a legal "
+               "text)")  # fmt: skip
 
 
 @holds(60, unsorted_references())
@@ -37556,6 +37647,58 @@ BROKEN = {
     ),
     "a book is known by nothing": (
         _no_book_is_known,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper is known by nothing": (
+        _no_conference_paper_is_known,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper in proceedings is not known": (
+        _each_conference_rule_but('it is "In" proceedings'),
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper in a meeting is not known": (
+        _each_conference_rule_but('it is "In" a meeting'),
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper marked as one is not known": (
+        _each_conference_rule_but("it is marked as a conference paper"),
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "proceedings with no In make a conference paper": (
+        _proceedings_with_no_in_make_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a meeting's words in a title make a conference paper": (
+        _a_meeting_s_words_in_the_title_make_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "any meeting's word in a book's name makes a conference paper": (
+        _any_meeting_s_word_makes_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "any part of an entry stands for its title": (
+        _any_part_of_an_entry_stands_for_its_title,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "proceedings of anything make a conference paper": (
+        _proceedings_of_anything_make_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper's marks come before a law's": (
+        _a_law_of_a_congress_is_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "initials make a conference paper of an article": (
+        _initials_make_a_conference_paper_of_an_article,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "initials and a year alone make nothing": (
+        _initials_and_a_year_make_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a publisher or an address sorts a conference paper first": (
+        _a_conference_paper_comes_after_a_book_s_marks,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "an address alone makes no web page": (

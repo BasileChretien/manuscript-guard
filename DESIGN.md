@@ -11563,8 +11563,8 @@ seven as "not looked up". Some were plainly articles or a book, others web pages
 decree. His decision of 2026-11-12, which replaces his choice of 2026-11-11 to make no title
 search, is in three parts, and `auditing/by_title.py` holds them.
 
-**Each entry is sorted by its shape** (`sort`), the first rule that holds: a chapter ("In:"
-after its title, or "In" and its editors), a journal article (a year then a volume, a volume
+**Each entry is sorted by its shape** (`sort`), the first rule that holds: a conference paper
+(below), a chapter ("In:" after its title, or "In" and its editors), a journal article (a year then a volume, a volume
 and its issue before its pages, a volume and pages after a comma, "vol.", "in press"), a
 legal or official text (a law's opening word, "Arrêté", "Décret", "Loi", "Directive",
 "Regulation" and a few more, not followed by initials as a person called Ley is, nor by a
@@ -11572,7 +11572,8 @@ hyphen as Ley-Cooper; or an official journal or register of law named, "JORF", "
 Journal of the European Union", "Federal Register", Légifrance), a web page by its own marks
 (an access or citation date, "[Internet]", "Available from"), a book (a place and a publisher
 before the year, an edition, an ISBN, a city of the United States with its state, a
-publisher's name, editors), a web page by its address alone, and otherwise not sorted. An
+publisher's name, editors), an article or a conference paper by initials and a year alone, a
+web page by its address alone, and otherwise not sorted. An
 article comes before a web page, so that one that also gives its address is an article; a
 page's own marks come before a book's, so that "[Internet]. Geneva: Example Agency; 2020" is a
 page. A publication or a register of law, "Official Journal of the European Union", "Federal
@@ -11589,7 +11590,33 @@ legal texts (round 2). A web page and a legal
 text are listed as "no DOI expected", with the mark that sorted them; an entry not sorted is
 to be checked by hand.
 
-**An article, a book or a chapter is looked up in Crossref by its title**, with `--lookup`
+**A conference paper** (Basile, 2026-11-30; issue #890, reported by LUgABeEEE, whose paper
+had 23 conference papers of 29 references, none looked up) is known by what stands right
+after the one title the entry is read to give, and by nothing in the title: "In" and
+proceedings of a meeting or of its initials ("In Proceedings of the 5th Workshop on ...",
+"In Proc. SIGIR", "In Advances in Neural Information Processing Systems"); "In" and a
+meeting's name, capitalised words with a year, a number, "Annual" or "International" among
+them, to its word (Conference, Symposium, Workshop, Congress, Meeting), which ends the name
+or is followed by "on", "of", "for" or "in", or has the meeting's initials in brackets after
+it; and "[Conference paper]". The grammar is closed (Basile, 2026-11-30, "Rewrite it
+strict"): three review rounds of #899 found books, chapters, court proceedings and journals
+that a wider one, with words refused, took for conference papers. "Proceedings of" needs a
+meeting's word, or initials with a year, pages, "volume" or the entry's end after them, and
+by initials alone an entry that its volume makes an article stays one; and a legal text is
+one whatever else it says (round 5); and with no "In" it is not read, since a title and a
+subtitle open with it too (the same day, "Drop that shape"). It comes before all but a legal
+text, so that its publisher, its volume or its address makes it no book, article or web
+page: one that gave its address alone was "no DOI expected". Initials and a year alone after
+the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come after a
+book's marks and are said "an article or a conference paper", since "BMJ 2019." has the same
+shape. Both are held to the title, the first author and the year as an article is; one
+Crossref does not have is said as an article not found is, with the words that Crossref does
+not hold every conference's proceedings, a note and never a warning. On the corpus's 146
+papers, 731 entries were of a type not read and about 24 of them conference papers; 14 are
+now read, and 5 more that were sorted as a chapter, a book or an article are said as what
+they are.
+
+**An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
 (`lookup/unidentified.crossref`, `query.bibliographic` with the title, the first author's
 family name and the year, filtered to the year with one either side, paced in Crossref's list
@@ -29489,8 +29516,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     entries after it are numbered as though it were not there (fix-only round of #463).
     Pinned by `tests/test_audit_sections.py::test_a_paragraph_word_numbers_in_a_table_s_cell_is_given_no_count`.
   - `--lookup` asks about the first DOI and the first PMID of an entry, and Crossref for the
-    title of one with neither only where it is an article, a book or a chapter. A record
-    kept with `--lookup-cache` is used however old it is, until the identifiers it was
+    title of one with neither only where it is an article, a book, a chapter or a conference
+    paper. A record kept with `--lookup-cache` is used however old it is, until the identifiers it was
     asked for change. `--strict` counts no finding of G7's, in the census or from a
     registry.
     Pinned by `tests/test_audit_sections.py::test_lookup_asks_of_the_first_identifiers_and_keeps_a_record_however_old`
@@ -32047,6 +32074,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
     sent to Crossref with no answer; the note on each says so. Accepted.
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
+  - A conference paper is known only where the title before it is read: not in IEEE's style,
+    whose title stands in quotation marks between commas; nor after authors joined by "&" or
+    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands
+    before the title with no brackets; nor where the title holds a full stop; nor by
+    "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
+    by its other marks or as a type not read. A meeting with no year, number, "Annual" or
+    "International" among its name's words, "In Learning on graphs conference", or whose
+    name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
+    publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
+    conference paper". One of two capitals among small letters is known only where it is listed
+    (`_INITIALS`, "RecSys"), and one with an address and no pages is a web page. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - A journal's proceedings cited as BibTeX prints a conference's, "In Proceedings of the
+    IMechE, volume 223, pages 1-9", are said to be a conference paper, and looked up by the
+    title either way. Accepted.
+  - A book of a meeting's history, "In The 1944 Bretton Woods Conference (pp. 1-9)", has a
+    meeting's shape, and its chapter is said to be a conference paper; it is looked up by its
+    title either way. Accepted.
 - **An article or a book is looked up by the title read from it, and taken only on a
   near-exact match.** What is read and compared is in `auditing/by_title.py`; a match that
   is not near-exact is left to a person, never taken on a score. Pinned by

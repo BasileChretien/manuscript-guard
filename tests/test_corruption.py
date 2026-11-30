@@ -47240,6 +47240,49 @@ def test_an_audit_says_a_reference_whose_doi_is_another_work_s(
     assert len(said) == 1 and GIVEN in said[0] and "Mitochondrial dynamics" in said[0], said
 
 
+def test_an_audit_holds_a_conference_paper_to_its_title_as_an_article(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a conference paper and an article cited with an invented title, of a real
+    first author and year. `audit --lookup` must take neither for the work Crossref has, and
+    take both with their titles right (issue #890); a chapter of a book and a thesis beside
+    them are taken for no conference paper."""
+    from test_audit_by_title import CORMACK, FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    invented = "Cormack, G. V. (2009). Reciprocal rank fusion beats every classifier known."
+    book = "Ross, K. (2019). Ghosts in the classroom and beyond."
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(opening: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"{opening} In *Proceedings of the 32nd Conference on Retrieval* (pp. 758-759).\n\n"
+            f"{opening} *Example Journal*, 12(3), 758-759.\n\n"
+            f"{opening} *SIGIR 2009*, 758-759.\n\n"
+            f"{book} In J. Smith (Ed.), *Handbook of conference records* (pp. 1-9). Wiley.\n\n"
+            f"{book} PhD thesis. Leeds: University of Leeds; 2019.\n", encoding="utf-8")
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    kinds = ("a conference paper", "an article", "an article or a conference paper",
+             "a chapter of a book", "a book")  # fmt: skip
+    said = found(invented)
+    assert len(said) == 5, said
+    for message, kind in zip(said, kinds, strict=True):
+        assert f": {kind} with no DOI given, and none found by its title" in message, message
+    assert sum("does not hold every conference" in message for message in said) == 2, said
+    said = found(CORMACK)
+    assert [FUSION["DOI"] in message for message in said] == [True] * 3 + [False] * 2, said
+
+
 # ------------------------------------------------- a number printed at fewer places than stored
 #
 # A paper prints fewer digits than the analysis stored — "3.4" for 3.38, "52%" for 51.6 — and

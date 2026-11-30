@@ -256,8 +256,36 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
      "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
      by_title.OTHER),
+    # ACL's and ACM's, whose year before the title is read as the title: known, and said not to
+    # be looked up.
     ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
-     "4171-4186.", by_title.OTHER),
+     "4171-4186.", by_title.CONFERENCE),
+    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. In Proceedings of the 5th Workshop "
+     "on Things. ACM, New York, NY, USA, 1-10.", by_title.CONFERENCE),
+    # Authors or a title that hold a stop, "In" standing after them (round 2 of #899).
+    ("Ronneberger, O., Fischer, P. & Brox, T. U-Net: convolutional networks for images. In "
+     "International Conference on Medical Image Computing 234-241 (Springer, 2015).",
+     by_title.CONFERENCE),
+    ("Vaswani, A. et al. Attention is all you need. In Advances in Neural Information "
+     "Processing Systems 5998-6008 (Curran, 2017).", by_title.CONFERENCE),
+    ("Kingma, D. P. and Ba, J. Adam: a method. In Proceedings of the 3rd International "
+     "Conference on Learning, pp. 1-9, Springer, 2015.", by_title.CONFERENCE),
+    ("Ross, K. (2019). Ghosts. A review. In Proceedings of the 5th Workshop on Ghosts.",
+     by_title.CONFERENCE),
+    # Proceedings named last, or by IEEE, and a national conference's.
+    (f"{CORMACK} In AMIA Annual Symposium Proceedings (Vol. 2017, p. 979). American Medical "
+     "Informatics Association.", by_title.CONFERENCE),
+    (f"{CORMACK} In: AMIA Annual Symposium Proceedings. 2017.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings IEEE INFOCOM 2004 (pp. 1-9).", by_title.CONFERENCE),
+    (f"{CORMACK} In: Proc. Natl. Conf. Artif. Intell., 2008, pp. 1-6.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the National Academic Conference (pp. 1-6).",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In 2016 ACM Learning at Scale Conference, pages 1-9.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proc. of the IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the IEEE 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proc. Natl. Acad. Sci. USA, 104(3), 2785-2790.", by_title.ARTICLE),
+    ("Ross K. 2019a. Proceedings of the Bretton Woods Conference: a history. London: Example "
+     "Press.", by_title.BOOK),
     # A book whose own title is a meeting's, where the year or "(Eds.)" is read as the title,
     # proceedings of a court, a journal of that name and a meeting that is a book's matter are
     # none (round 1 of #899).

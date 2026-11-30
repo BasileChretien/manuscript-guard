@@ -17624,6 +17624,11 @@ UNIDENTIFIED_ENTRIES = {
         "https://example.org/{vol}",
         "conference paper",
     ),
+    # Round 2 of #899: authors joined after a stop, so that the title is not the first part.
+    "a conference paper with its authors' stops": (
+        "{a}, {d}. & {b}, {k}. {t}. In {its} {meeting} on Records {page}-{end} (Springer, {year}).",
+        "conference paper",
+    ),
     "a conference paper in a meeting": (
         "{a}, {d}., & {b}, {k}. ({year}). {t}. In {its} {meeting} on Records ({venue}) (pp. "
         "{page}-{end}). IEEE.",
@@ -17657,6 +17662,11 @@ UNIDENTIFIED_ENTRIES = {
         "{a} {i}. {t}. In: Care Proceedings and Learning Disabled Parents. {place}: {publisher}; "
         "{year}.",
         "chapter",
+    ),
+    "a book of a meeting, its year before its title": (
+        "{a} {i}. {year}a. Proceedings of the Example {meeting}: a history. {place}: Example "
+        "Press.",
+        "book",
     ),
     "an edited volume of a meeting": (
         "{a}, {d}., & {b}, {k}. (Eds.). ({year}). Proceedings of the {day}th International "
@@ -17739,8 +17749,10 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
         }  # fmt: skip
         fill["law_name"] = laws[lawed % len(laws)].format(year=year, vol=fill["vol"],
                                                           n=draw(st.integers(90, 120)))
-        # What an edited volume is read to give is "(Eds.)", which is no title and not looked up.
-        searched = kind not in ("web page", "legal text") and "(Eds.)" not in shape
+        # What an edited volume, a year with no brackets and authors joined after a stop are
+        # read to give is no title.
+        unread = any(mark in shape for mark in ("(Eds.)", "{year}a.", ". & {b}, {k}. {t}"))
+        searched = kind not in ("web page", "legal text") and not unread
         named += searched and "{a}" in shape
         titled += searched and "{t}" in shape
         lawed += "{law_name}" in shape

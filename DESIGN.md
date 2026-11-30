@@ -11503,7 +11503,7 @@ or a conference paper", since "BMJ 2019." has the same shape. Both are held to t
 first author and the year as an article is; one Crossref does not have is said as an article not
 found is, with the words that Crossref does not hold every conference's proceedings, a note and
 never a warning. On the corpus's 146 papers, 731 entries were of a type not read and about 24 of
-them conference papers; 15 are now read, and 6 more that were sorted as a chapter, a book or an
+them conference papers; 16 are now read, and 9 more that were sorted as a chapter, a book or an
 article are said as what they are.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
@@ -31718,8 +31718,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
   - A conference paper is known only where the title before it is read: not in IEEE's style,
-    whose title stands in quotation marks between commas, nor in ACL's and ACM's, whose year
-    stands before the title with no brackets. A meeting with no year, number, "Annual" or "International" before its word, "In
+    whose title stands in quotation marks between commas. After authors joined by "&" or "and"
+    after a stop, "Fischer, P. & Brox, T.", and in ACL's and ACM's style, whose year stands
+    before the title with no brackets, the paper is known by its "In" and its title is not read,
+    so it is said not to be looked up. A meeting with no year, number, "Annual" or "International" before its word, "In
     Learning on graphs conference", is not known. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a

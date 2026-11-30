@@ -121,7 +121,8 @@ _ARTICLE: tuple[tuple[str, re.Pattern[str]], ...] = (
 #: Conference on ..." and not "Conference Interpreting".
 _MEETING = (r"(?:[Cc]onference|CONFERENCE|[Cc]onf\.|[Ss]ymposium|SYMPOSIUM|[Ss]ymp\.|[Ww]orkshop|"
             r"WORKSHOP|[Cc]ongress|CONGRESS|[Mm]eeting|MEETING)")  # fmt: skip
-_MEETING_ENDS = r"(?=\s*(?:[,;:(\u2013\u2014-]|\.(?!\w)|$)|\s+(?:on|of|for|in|and|\d))"
+_MEETING_ENDS = (r"(?=\s*(?:[,;:(\u2013\u2014-]|\.(?!\w)|$)|\s+(?:on|of|for|in|and|\d|"
+                 r"Proceedings\b))")  # fmt: skip
 #: What a meeting is told from a book's words by, before its word: a year, its number, or
 #: "Annual" or "International".
 _A_MEETING_S = (r"(?:(?:19|20)\d{2}|\d{1,3}(?:st|nd|rd|th)(?!\s+[Cc]entury)|Annual|ANNUAL|"
@@ -131,18 +132,19 @@ _VENUE_WORDS = r"(?:[^().]|\b(?:Int|Intl|Nat|Natl|Annu|Ann|Eur|Conf|Symp)\.)"
 #: A venue's words up to the meeting's own: no colon, and no word that makes the meeting
 #: another name's part, "Annual Review of ...: Meeting in Geneva", "International Perspectives
 #: on Congress".
-_UP_TO_IT = (r"(?:(?![:;]|\s(?:of|in|on|at|to|for|with|from|by|about|over|between)\s)"
+_UP_TO_IT = (r"(?:(?![:;]|\s(?:of|in|on|to|for|with|from|by|about|over|between)\s)"
              rf"{_VENUE_WORDS})")  # fmt: skip
 #: No journal's name after "Proceedings of", "Proceedings of the IEEE, 86(11), ...".
-_NO_JOURNAL = (r"(?!(?:the\s+)?(?:IEEE\s*[,.;(]|(?:Royal\s+Society|Roy\.|R\.\s+Soc|National\s+Acad|"
-               r"Nat(?:l|\.)|London\s+Math)))")  # fmt: skip
+_NO_JOURNAL = (r"(?!(?:of\s+)?(?:the\s+)?(?:IEEE\s*[,.;(\d]|Royal\s+Society|Roy\.|R\.\s+Soc|"
+               r"Nat(?:ional|\.|l\.?)\s+Acad(?:emy|\.)|London\s+Math))")  # fmt: skip
 #: A meeting's initials in brackets, "(EMBC)" or "(ICDEBA 2024)".
 _ITS_INITIALS = r"\((?=[^()]*[A-Z][^()]*[A-Z])[A-Z][\w -]{2,15}\)"
 #: What says a conference paper, right after its title (`_conference`).
 _CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ('it is "In" proceedings', re.compile(
         r"[Ii]n:?\s+(?:the\s+)?(?:(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
-        rf"(?:Proceedings|PROCEEDINGS)\s+(?:of|OF)\s+{_NO_JOURNAL}|Procs?\.\s+(?:of\s+)?{_NO_JOURNAL}|"
+        rf"(?:Proceedings|PROCEEDINGS)\s+{_NO_JOURNAL}(?:of|OF|IEEE|ACM|\d)|"
+        rf"Procs?\.\s+{_NO_JOURNAL}|"
         r"Advances in Neural Information Processing Systems\b)")),
     ('it is "In" a meeting', re.compile(
         rf"[Ii]n:?\s+{_VENUE_WORDS}{{0,60}}?(?<![\w-]){_A_MEETING_S}{_UP_TO_IT}{{0,120}}?"
@@ -275,10 +277,13 @@ def sort(text: str) -> Sorted:
 def _conference(text: str) -> Sorted | None:
     """A conference paper by what stands right after its title, or None. Nothing in the title
     is read, so that an article or a book about a conference is none."""
-    for after in _after_titles(text):
-        for why, pattern in _CONFERENCE:
-            if pattern.match(after):
-                return Sorted(CONFERENCE, why)
+    afters = _after_titles(text)
+    for why, pattern in _CONFERENCE:
+        # "In" opens no title: it may stand after a longer one, where the authors or the title
+        # hold a stop, "Brox, T. & Ba, J. Adam: a method. In ..." (round 2 of #899).
+        places = _after_each_title(text) if why.startswith('it is "In"') else afters
+        if any(pattern.match(after) for after in places):
+            return Sorted(CONFERENCE, why)
     return None
 
 
@@ -296,15 +301,26 @@ def _after_titles(text: str) -> list[str]:
     a subtitle follows; none where no title is read, or where what is read is no title but a
     year, "Ross K. 2019.", or brackets, "(Eds.). (2019)." (round 1 of #899)."""
     said = cited(text)
-    if said is None or not re.search(r"[^\W\d_]", re.sub(r"\([^)]*\)", " ", said.title)):
+    if said is None:
+        return []
+    bare = re.sub(r"\([^)]*\)", " ", said.title)
+    if not re.search(r"[^\W\d_]", bare) or re.fullmatch(rf"\W*{_YEAR}[a-z]?\W*", bare):
+        return []
+    ended = [title[-1] not in "?!" for title in said.titles]
+    return _after_each_title(text, ended.index(True) + 1 if True in ended else None)
+
+
+def _after_each_title(text: str, titles: int | None = None) -> list[str]:
+    """What stands after each title `cited` says the entry's may be, the first `titles` of
+    them, the marks that close a title left out."""
+    said = cited(text)
+    if said is None:
         return []
     start, found = _authors_end(text), []
-    for title in said.titles:
+    for title in said.titles[:titles]:
         at = text.find(title, start)
         if at >= 0:
             found.append(text[at + len(title):].lstrip(" .,?!'\"\u2019\u201d*_"))
-        if title[-1] not in "?!":
-            break
     return found
 
 

@@ -363,7 +363,8 @@ KINDS: tuple[Kind, ...] = (
          _codes("audit", "unreadable", "output-not-read", "nothing-read")),
     Kind("reading", READ, "What was read, and how.",
          _codes("audit", "not-audited", "headings-read", "passed-over",
-                "not-found-on-a-reference-line") | _codes("G14", "abbreviations-passed-over")),
+                "not-found-on-a-reference-line", "not-found-in-a-name")
+         | _codes("G14", "abbreviations-passed-over")),
     Kind("abstract-unplaced", READ,
          "Where the check could not tell the Abstract or the Results, and the answers given.",
          _codes("audit", "question-no-abstract", "question-no-results", "abstract-not-compared",

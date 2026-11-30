@@ -126,7 +126,8 @@ def _membership(report) -> str:
         said = (f"{_n(len(report.matched), 'number')} found in the outputs, "
                 f"{len(report.rounded)} only as a rounding, "
                 f"{len(report.unmatched)} not found")  # fmt: skip
-    return said + (" (counted by --strict)" if report.unmatched else "")
+    said += " (counted by --strict)" if report.unmatched else ""
+    return said + (f", {len(report.names)} more read as names with a digit" if report.names else "")
 
 
 def _arithmetic(report) -> str:
@@ -440,7 +441,8 @@ def standings(report) -> dict[str, str]:
         return LOOK if numbers and unread and said == CLEAR else said
 
     out = {MEMBERSHIP: NOT_RUN if not report.compared else of(
-               bool(report.unmatched), bool(report.reference_like or report.rounded),
+               bool(report.unmatched),
+               bool(report.reference_like or report.rounded or report.names),
                numbers=True),
            "Arithmetic": of(bool(report.sums_off or report.over_n or report.flows_broken),
                             bool(report.over_n_rounding or report.disagreements

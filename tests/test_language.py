@@ -180,6 +180,25 @@ def test_a_short_form_defined_for_a_table_or_used_in_a_caption_is_unused(project
     assert "unless a table or a figure uses it: those are not read here" in finding.hint
 
 
+def test_a_short_form_only_a_legend_s_key_defines_is_unused(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps; docx-agri-1, pdf-med-C3): the figure is not read."""
+    report = written(project, "# Results\n\nFigure 1. The yields. PHT: plant height, BRN: branch "
+                     "number, SYD: seed yield.\n")  # fmt: skip
+    assert codes(report) == {"abbreviation-unused"}
+    assert sorted(f.message.split()[0] for f in report.findings) == ["BRN", "PHT", "SYD"]
+
+
+def test_an_institution_s_acronym_in_an_affiliation_is_unused(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps; pdf-med-B2, tex-stat-ap-B2): with a sentence on it,
+    the title page is none to G14's reader; with none it is one, and is not read."""
+    said = "This preprint was accepted for publication in the Journal of Dunes.\n\n"
+    page = ("Injury of the quiet dunes\n\n{}1 Quiet Elm Institute (QEI), Fen, Marsh\n\n"
+            "# Abstract\n\nIt held.\n\n# Methods\n\nIt rose.\n")  # fmt: skip
+    (finding,) = written(project, page.format(said)).findings
+    assert (finding.code, finding.message.split()[0]) == ("abbreviation-unused", "QEI")
+    assert not written(project, page.format("")).findings
+
+
 def test_a_short_form_used_only_in_a_table_s_or_a_figure_s_caption_is_not_seen(
     project: Path,
 ) -> None:

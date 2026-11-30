@@ -5893,7 +5893,17 @@ of 150 characters or fewer, which is how a heading is typed in Word with no head
 (decision D5); and a citation's author typed as text, its year after it, "(EOSC-HLEG,
 2016)", or in a bracket on one line of author-year citations a comma divides, "(Kaye et al.
 2009, NIH 2016a, NIH 2016b)", a part Word highlighted read as its words, "[Holdren
-2012]{.mark}". And a form of the statistical list, where the journal does not
+2012]{.mark}". **An organisation's citation** stands where a definition would, a bracket
+that opens on a short form and gives a citation's year, "(AERA, 2024)", "(AERA, n.d.; Smith,
+2010)" (`gates/organisations.py`; the author, 2026-11-29, "Organisation citations"). It is
+read as any bracket is, with two differences. Where its words hold the form's letters and do
+not name it, no letter of each opening a word and the words no proper name, "and/or data
+files whenever feasible (AERA, 2024)", and the same text defines the form otherwise with
+another meaning, it is reported as no second meaning, and is a use of the form to the finding
+on one unused; it defines the form all the same, since an index's name may hold its letters
+so, "the neuropsychiatric inventory (NPI, 1994)" (rounds 1 and 2 of #878). And a form that only citations define is not unused where each gives an author: an
+organisation's proper name, "International Standards Organization (ISO, 2019)", or a surname
+whose letters the words happen to hold, "(McLeod, 2024)". And a form of the statistical list, where the journal does not
 ask it defined, is not used before a later definition that only a table's or a figure's own
 text gives, "SD" over a table note's "standard deviation (SD)" (decision D2, narrowed on
 2026-11-27, "Narrow it to displays": the statistical list only; a later definition in the
@@ -31963,6 +31973,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     [NIH 2016a]{.mark})". A reference typed in a table's cell, "Consortium. (2020).
     *Levels.*", is not. Pinned by
     `tests/test_g14_places.py::test_a_citation_s_author_owes_no_definition_and_is_a_use`.
+  - An organisation named in full with its short form in a bracket of its own in each
+    citation, "Office of the Surgeon General (OSG), 2023", is read as a definition is: two of
+    those judged in the real-paper corpus were no fault and three were. A proper name with a
+    year in its bracket is taken for an author where it is none, "the Quiet Household Survey
+    (QHS, 2019)", and is not unused; and a second meaning meant as one, whose letters open no
+    words of it, is not said where a year follows the form. Pinned by
+    `tests/test_language.py::test_what_an_author_s_citation_leaves_is_as_design_md_says`.
   - A year alone after a citation's year is a part of its own, so "(NIH 2016, 2017; Kaye
     2009)" is no list of citations and NIH there still owes its definition: the year cannot
     be told from the second year of "(IQR 1850, 2010)", which is no citation. Accepted.

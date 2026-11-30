@@ -2243,6 +2243,54 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
     return papers
 
 
+#: Sentences with a short form cited as an author, or that looks so (Basile, 2026-11-29,
+#: "Organisation citations"), each with the findings it makes, by code and form. A proper name
+#: in a citation alone is not unused, its letters opening its words or not, nor is a surname;
+#: an index and its year is, named by its letters or not. Words that hold the letters and do
+#: not name the form give no second meaning beside its own definition, wherever it stands,
+#: define alone as before, and give the same meaning again as any definition does. A bracket
+#: with no citation's year, and a form that does not open its bracket, are read as before.
+CITED_ORGANISATIONS = (
+    ("We read the Quiet Dune Council (QDC, 2019).", ()),
+    ("We read the Quiet Elm and Fen Agency (QEFA, n.d.).", ()),
+    ("We read the Quiet Island Yard (QISY, 2020a, p. 5).", ()),
+    ("We read the *Quiet Vale Union* (*QVU*, in press).", ()),
+    ("The mild calls quell ills (McQuill, 2024).", ()),
+    ("We read the quiet heath board (QHB, 2014; Elm, 2010).", (("unused", "QHB"),)),
+    ("We scored the quenched rating (QNR, 1994).", (("unused", "QNR"),)),
+    ("We read where quick quarries make jam (QUAJ, 2024).", ()),
+    ("The Quince Union of Alder Joiners (QUAJ) met, and QUAJ rose.", ()),
+    ("We read a quota of all the tin makers (QOLT, n.d.-b). The QOLT rose.", ()),
+    ("We scored the quenched potency tray (QNT, 1994). The quenched potency tray (QNT) held; QNT "
+     "rose.", (("redefined", "QNT"),)),
+    ("The quiet dune tests (QDTs, 2019) were read. The QDTs rose.", ()),
+    ("The learned quick net (LeQNet, 1998) was read.", (("unused", "LeQNet"),)),
+    ("The queen adult quest scale (QAQS, 1990) was read. The QAQS rose.", ()),
+    ("We kept the quick rarer jam (QRJ).", (("unused", "QRJ"),)),
+    ("We kept the Quiet Sand List (QSL; 2.1).", (("unused", "QSL"),)),
+    ("We kept the Quiet Tin Base (QTB, 2.4).", (("unused", "QTB"),)),
+    ("We kept the Quiet Wold Index (QWI, 2019 values).", (("unused", "QWI"),)),
+    ("Seen elsewhere (Elm, 2010; QZZB, 2012).", ()),
+    ("The Quiet Marsh Board, known as QMB, 2019, held.", (("unused", "QMB"),)),
+    ("In QZZC, 2019, it rose.", (("undefined", "QZZC"),)),
+    ("Deaths (among those in the QZZD, 2019, by nurses) rose.", (("undefined", "QZZD"),)),
+)  # fmt: skip
+
+
+@st.composite
+def cited_organisations(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
+    """A Methods section with every sentence of `CITED_ORGANISATIONS`, in an order drawn, and
+    G14's findings on it, each by its code and its short form."""
+    sentences = draw(st.permutations(CITED_ORGANISATIONS))
+    text, _starts = _paragraphs(draw, [sentence for sentence, _found in sentences])
+    # A form the Abstract words otherwise is defined by its citation in the main text (round 2
+    # of #878).
+    cited = "The quenched potion inventory (QPN, 1994) was read. The QPN rose."
+    text = ("# Abstract\n\nThe quenched potion inventory score (QPN) was read; the QPN rose.\n\n"
+            f"# Methods\n\n{cited}\n\n{text}")
+    return text, sorted(each for _sentence, found in sentences for each in found)
+
+
 #: Headings of an Abstract beside the paper's own (Basile, 2026-11-29, "All three"): the word
 #: with words before it, or the name in another language, in emphasis, in a span, numbered,
 #: with its language after it or beside the Abstract's name.
@@ -23064,6 +23112,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         undefined_forms().map(lambda drawn: drawn[0][0][1]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
+    "organisations cited": cited_organisations().map(lambda drawn: drawn[0]),
     # Every kind in every input, so that a rule changed for one is seen whatever is drawn.
     "abstracts read apart": st.tuples(
         *(drawn.map(lambda papers, kind=kind: [{"kind": kind, "text": text}

@@ -39751,6 +39751,32 @@ def test_a_definition_pasted_a_second_time_is_caught(project: Path) -> None:
     ]
 
 
+def test_a_definition_beside_an_organisation_s_citation_is_still_held(project: Path) -> None:
+    """An author cited by a short form, "(Elm, 2010; QUAX, 2019)", owes no definition, and ROR
+    given again in a sentence that cites one is still given twice (Basile, 2026-11-29). The
+    year cut, QUAX is undefined; and a second meaning of ROR whose words name it, cited with a
+    year, is still found."""
+    mended = with_ror_defined(project)
+    cited = mended.replace(ABBREVIATED, "It was read (Elm, 2010; QUAX, 2019). " + ABBREVIATED)
+    main_md(project).write_text(cited, encoding="utf-8")
+    assert language_findings(project) == []
+    again = cited.replace("The reporting odds ratio observed here",
+                          "The reporting odds ratio (ROR) observed here (QUAX, 2019)")  # fmt: skip
+    main_md(project).write_text(again, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(again, "ratio (ROR) observed"))
+    ]
+    uncited = cited.replace("QUAX, 2019)", "QUAX)")
+    main_md(project).write_text(uncited, encoding="utf-8")
+    assert language_findings(project) == [("abbreviation-undefined", line_of(uncited, "QUAX)"))]
+    other = cited.replace("The reporting odds ratio observed here",
+                          "The rate of returns (ROR, 2019) observed here")  # fmt: skip
+    main_md(project).write_text(other, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(other, "returns (ROR, 2019)"))
+    ]
+
+
 def test_a_slip_in_an_abstract_beside_the_paper_s_own_is_caught(project: Path) -> None:
     """A Translational Abstract is added, and defines ROR as the Abstract and the Introduction
     do: nothing is found (Basile, 2026-11-29, "All three"). The definition pasted a second time

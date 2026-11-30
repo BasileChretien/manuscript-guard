@@ -15755,8 +15755,14 @@ def _the_first_year_is_ieee_s(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_given_name_is_the_family_name_s(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(by_title_module, "_family_before_year",
-                  lambda authors, person: by_title_module._first_family(authors))
+    read = by_title_module._first_before_year
+
+    def whole(authors: str, quoted: bool, conference: bool) -> Any:
+        found = read(authors, quoted, conference)
+        return found and dataclasses.replace(
+            found, family=by_title_module._first_family(authors))  # fmt: skip
+
+    patch.setattr(by_title_module, "_first_before_year", whole)
 
 
 def _et_al_is_the_family_name_s(patch: pytest.MonkeyPatch) -> None:

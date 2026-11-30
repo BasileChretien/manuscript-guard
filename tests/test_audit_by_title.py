@@ -465,23 +465,18 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
      ("Why ask of records", "Garcia Lopez", 2010)),
     ("van der Berg, Ann J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
      ("Why ask of records", "van der Berg", 2010)),
-    # A suffix is no family name (round 1 of #918).
-    ("Hal Daum\u00e9 III. 2007. Easy domain adaptation. In Proceedings of the 45th Annual Meeting "
-     "of the Association of Things, pages 256-263.",
-     ("Easy domain adaptation", "Daum\u00e9", 2007)),
-    ("Robert L. Logan IV, Nelson F. Liu and Matthew E. Peters. 2019. Facts of language. In "
-     "Proceedings of ACL, pages 1-9.", ("Facts of language", "Logan", 2019)),
-    ("John Smith Jr. and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
-     ("Facts of language", "Smith", 2019)),
-    ("John Smith, Jr., and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
-     ("Facts of language", "Smith", 2019)),
-    # Two bodies keep their first one's name whole, and "et al." marks a person.
-    ("World Bank and International Monetary Fund. 2019. \u201cMonitoring report of things.\u201d "
-     "Washington, DC: World Bank.", ("Monitoring report of things", "World Bank", 2019)),
-    ("Ann Devlin et al. 2019. \u201cPre-training of things.\u201d J Things 3(1): 1-9.",
-     ("Pre-training of things", "Devlin", 2019)),
-    ('RStudio Team. 2017. "RStudio: a development environment." Boston: RStudio.',
-     ("RStudio: a development environment", "RStudio Team", 2017)),
+    ("De Vries et al. 2016. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
+     ("Data stewardship of things", "De Vries", 2016)),
+    ("van der Berg J, Ross K. 2016. Data stewardship of things. Sci Data 3(1): 1-9.",
+     ("Data stewardship of things", "van der Berg", 2016)),
+    ("De Vries, Anna Maria, and Kim Lee. 2016. \u201cData stewardship.\u201d Sci Data 3(1): 1-9.",
+     ("Data stewardship", "De Vries", 2016)),
+    ("Raileanu, Laura Elena and Kim Lee. 2004. \u201cComparison of things.\u201d Ann 41(1): 7.",
+     ("Comparison of things", "Raileanu", 2004)),
+    ("Buuren, Stef van and Karin Lee. 2011. \u201cComparison of things.\u201d J Stat 45(3).",
+     ("Comparison of things", "Buuren", 2011)),
+    ("A. Smith, \u201cThe way of things,\u201d J. Things [Internet], 2019 [cited 2021 Mar 3].",
+     ("The way of things", "Smith", 2019)),
 ])  # fmt: skip
 def test_a_title_is_read_in_ieee_s_and_acl_s_styles(
     text: str, read: tuple[str, str, int | None],
@@ -513,6 +508,32 @@ def test_a_title_is_read_in_ieee_s_and_acl_s_styles(
     # A title with a word in quotation marks after a comma.
     "J. Smith. Race, \u201cethnicity,\u201d and health. J Things, 3(1):1-9, 2019.",
     "B. Lee, Race, \u201cethnicity,\u201d and health, J. Things 3 (2019) 1-9.",
+    # A first author whose family name is not read exactly (round 2 of #918).
+    "Ann Devlin and Kim Lee. 2019. \u201cPre-training of things.\u201d J Things 3(1): 1-9.",
+    "Ann Devlin et al. 2019. \u201cPre-training of things.\u201d J Things 3(1): 1-9.",
+    "World Bank and International Monetary Fund. 2019. \u201cMonitoring report of things.\u201d "
+    "Washington, DC: World Bank.",
+    "World Bank et al. 2019. \u201cMonitoring report of things.\u201d Washington, DC: World Bank.",
+    'RStudio Team. 2017. "RStudio: a development environment." Boston: RStudio.',
+    "Public Health England and Cancer Research UK. 2019. Report of things. London: Example Press.",
+    "Cancer Research UK. 2019. Report of things. London: Example Press.",
+    "Diabetes UK. 2019. Report of things. London: Example Press.",
+    "U.S. Congress. 2019. Report of things. London: Example Press.",
+    "U.S. Congress, \u201cThe way of things,\u201d J. Things, vol. 3, 2019.",
+    "J. Smith Jr., \u201cThe way of things,\u201d J. Things, vol. 3, 2019.",
+    "J. Robert Smith, \u201cThe way of things,\u201d J. Things, vol. 3, 2019.",
+    "Smith JL Jr, Jones K. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "J. Robert Smith and K. Lee. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "Garcia Lopez K, Lee B. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "Hal Daum\u00e9 III. 2007. Easy domain adaptation. In Proceedings of ACL, pages 1-9.",
+    "Robert L. Logan IV, Nelson F. Liu and Matthew E. Peters. 2019. Facts of language. In "
+    "Proceedings of ACL, pages 1-9.",
+    "John Smith, Jr., and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
+    "Maria Garcia Lopez and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
+    "Ann B. Garcia Lopez and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
+    "Alcohol, Drug Use and Crime Trends. 2019. A report of records. London: Example Press.",
+    "Vamathevan J, Clark D. 2019. Nat Rev Drug Discov 18, pp. 41-58.",
+    "Vamathevan J, Clark D. 2019. Nat Rev Drug Discov 18: S41-S58.",
     # Entries that open with their title, editors, and a year with more than a year.
     "Ghosts in the classroom. 2019. A report of records. London: Example Press.",
     "Sex and Gender. 2019. A report of records. London: Example Press.",

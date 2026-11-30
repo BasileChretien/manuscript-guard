@@ -17984,7 +17984,7 @@ UNIDENTIFIED_ENTRIES = {
     "an article with dotted initials": ("{a} {d}. {e}. {t}. {journal}. {year};{vol}:{page}.",
                                         "article"),
     "an article that also gives its address": (
-        "{a} {i}. {t}. {journal}. {year};{vol}:{page}-{end}. https://example.org/{vol}",
+        "{a} {i} et al. {t}. {journal}. {year};{vol}:{page}-{end}. https://example.org/{vol}",
         "article",
     ),
     "a book": ("{a} {i}. {t}. {place}: {publisher}; {year}.", "book"),

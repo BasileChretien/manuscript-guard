@@ -17611,6 +17611,50 @@ UNIDENTIFIED_ENTRIES = {
         "legal text",
     ),
     "a bare address": ("https://example.org/{site_path}/{vol}", "web page"),
+    # Issue #890: a conference paper by what stands right after its title, whatever publisher,
+    # volume or address it gives too; a name of initials and a year alone, which an article may
+    # print; and a book, a chapter and an article with a meeting's words that are none.
+    "a conference paper in proceedings, with a publisher": (
+        "{a}, {d}. {e}., & {b}, {k}. ({year}). {t}. In Proceedings of the {day}th {meeting} on "
+        "Records (pp. {page}-{end}). Springer.",
+        "conference paper",
+    ),
+    "a conference paper in proceedings, with its address": (
+        "{a}, {d}. ({year}). {t}. In Proceedings of {venue}, pages {page}-{end}. "
+        "https://example.org/{vol}",
+        "conference paper",
+    ),
+    "a conference paper in a meeting": (
+        "{a}, {d}., & {b}, {k}. ({year}). {t}. In {its} {meeting} on Records ({venue}) (pp. "
+        "{page}-{end}). IEEE.",
+        "conference paper",
+    ),
+    "a conference paper marked as one": (
+        "{a}, {d}. ({year}). {t} [Conference paper]. Example Society, Paris.",
+        "conference paper",
+    ),
+    "a conference paper in proceedings with no In": (
+        "{a} {i}. {t}. Proceedings of the {day}th {meeting} on Records. {year}:{page}-{end}.",
+        "conference paper",
+    ),
+    "initials and a year": (
+        "{a}, {d}., & {b}, {k}. ({year}). {t}. {venue} {year}, {page}-{end}.",
+        "article or conference paper",
+    ),
+    "a book whose title holds a meeting's proceedings": (
+        "{a} {i}. A history of the Proceedings of the 5th Conference on Records. {place}: "
+        "Example Press; {year}.",
+        "book",
+    ),
+    "a chapter of a book whose name holds a meeting's word": (
+        "{a}, {d}. ({year}). {t}. In Handbook of {meeting} Records (pp. {page}-{end}). Example "
+        "Press.",
+        "book",
+    ),
+    "an article in a journal named Proceedings": (
+        "{a} {i}. {t}. Proceedings of the Example Academy. {year};{vol}:{page}-{end}.",
+        "article",
+    ),
 }
 #: Titles an article or a book is cited by: one with a colon, one with accents, one with a
 #: question mark, one with "U.S.", whose stop ends no title, and one with an apostrophe.
@@ -17636,11 +17680,11 @@ UNIDENTIFIED_BOOK_TITLES = ("How patients accessed care", "Care available at hom
 def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
                                                         int | None]]:  # fmt: skip
     """Each of `UNIDENTIFIED_ENTRIES`, in an order drawn, each `(text, kind, title, first
-    author, year)`, the last three for an article, a book or a chapter only. Every kind in
-    every example; each title and each family name drawn for one of the eleven articles,
-    books and chapters, and each of the three law's names and publications of law for one
-    of the three shapes with one, so that every one stands in every example, and a book's
-    title with a page's or a law's words drawn for the book that has one."""
+    author, year)`, the last three for one that is looked up only. Every kind in
+    every example; each title and each family name drawn for one of the articles, books,
+    chapters and conference papers, and each of the three law's names and publications of law
+    for one of the three shapes with one, so that every one stands in every example, and a
+    book's title with a page's or a law's words drawn for the book that has one."""
     titles = draw(st.permutations(UNIDENTIFIED_TITLES))
     families = draw(st.permutations(UNIDENTIFIED_FAMILIES))
     laws = draw(st.permutations(("Data Protection Act {year}", "Public Law {n}-{vol}",
@@ -17676,17 +17720,23 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
             "office": draw(st.sampled_from(("The Stationery Office", "Publications Office",
                                             "US Government Printing Office"))),
             "gazette": gazettes[gazetted % len(gazettes)],
+            "meeting": draw(st.sampled_from(("Conference", "Symposium", "Workshop", "Congress",
+                                             "Meeting"))),
+            "venue": draw(st.sampled_from(("SIGIR", "RecSys", "NeurIPS", "EMNLP-IJCNLP"))),
+            "its": draw(st.sampled_from(("2018 IEEE", "3rd", "International", "24th Annual"))),
         }  # fmt: skip
         fill["law_name"] = laws[lawed % len(laws)].format(year=year, vol=fill["vol"],
                                                           n=draw(st.integers(90, 120)))
-        searched = kind in ("article", "book", "chapter")
+        searched = kind not in ("web page", "legal text")
         named += searched and "{a}" in shape
         titled += searched and "{t}" in shape
         lawed += "{law_name}" in shape
         gazetted += "{gazette}" in shape
         title = (fill["w"] if "{w}" in shape else f"The {fill['law_name']} explained"
                  if "{law_name} explained" in shape else f"A practical guide to the "
-                 f"{fill['law_name']}" if "guide to the" in shape else fill["t"])  # fmt: skip
+                 f"{fill['law_name']}" if "guide to the" in shape else "A history of the "
+                 "Proceedings of the 5th Conference on Records" if "A history of" in shape
+                 else fill["t"])  # fmt: skip
         # That book's author, whose name opens with a law's word and a hyphen.
         family = ("Ley-Cooper" if shape.startswith("Ley-Cooper") else fill["country"]
                   if shape.startswith("{country}") else fill["a"])  # fmt: skip

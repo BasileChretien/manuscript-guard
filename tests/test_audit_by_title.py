@@ -109,6 +109,12 @@ def _section(out: str) -> str:
 
 # ------------------------------------------------------------------------------ sorting
 
+#: The second and third entries of issue #890, as they open.
+CHEN = ("Chen, J., Xiao, S., & Liu, Z. (2024). M3-Embedding: Multi-linguality through "
+        "self-knowledge distillation.")  # fmt: skip
+CORMACK = ("Cormack, G. V., Clarke, C. L. A., & Buettcher, S. (2009). Reciprocal rank fusion "
+           "outperforms Condorcet.")  # fmt: skip
+
 
 def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) -> None:
     """The articles and the book are to be looked up by their title; the web pages and the
@@ -183,6 +189,67 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
      by_title.LEGAL),
     ("Parliament of the UK. Mental Health Act 1983. London: The Stationery Office; 1983.",
      by_title.LEGAL),
+    # Conference papers (issue #890): the issue's three entries, the venue "In" proceedings or
+    # a meeting named as one, whatever publisher, volume or address the entry gives too.
+    ("Bruch, S., Gai, S., & Ingber, A. (2024). An analysis of fusion functions for hybrid "
+     "retrieval. ACM Transactions on Information Systems, 42(1), 20:1-20:35.",
+     by_title.ARTICLE),
+    (f"{CHEN} ACL 2024.", by_title.VENUE),
+    (f"{CORMACK} SIGIR 2009, 758\u2013759.", by_title.VENUE),
+    (f"{CORMACK} RecSys '22. https://example.org/a", by_title.VENUE),
+    (f"{CORMACK} In NeurIPS 2020, pages 1-10.", by_title.VENUE),
+    # A journal's initials and an agency's have the same shape (DESIGN.md, Known gaps).
+    (f"{CORMACK} BMJ 2019.", by_title.VENUE),
+    (f"{CORMACK} WHO 2019.", by_title.VENUE),
+    (f"{CORMACK} PhD 2019.", by_title.OTHER),
+    (f"{CORMACK} TALIS 2024 Australian Report.", by_title.OTHER),
+    (f"{CORMACK} In Proceedings of the 18th Example Meeting (pp. 1-9). Springer.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the 37th ICML, volume 119, pages 1-10, 2020.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In Proc. of SIGIR, pages 758-759, Boston, MA, 2009.", by_title.CONFERENCE),
+    (f"{CORMACK} In Companion Proceedings of the Web Conference 2018. https://example.org/a",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In Advances in Neural Information Processing Systems (pp. 1-9).",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In 2024 32nd European Signal Processing Conference (EUSIPCO) (pp. 561-565). "
+     "IEEE.", by_title.CONFERENCE),
+    (f"{CORMACK} In: 2nd international conference on energy (ICECE). [s.n.], 2018. p. 66-71.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In International Workshop on Ghosts (pp. 89-100). Cham: Springer; 2009.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In 24th Annual Meeting of the Example Association. Boston, MA: EA.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} [Conference paper]. SIGCHI, New Orleans, Louisiana.", by_title.CONFERENCE),
+    (f"{CORMACK} Proceedings of the 2021 CHI Conference on Human Factors, 1-15.",
+     by_title.CONFERENCE),
+    # The rules read nothing but what stands right after the title; a journal's proceedings, a
+    # book or a chapter about meetings and a thesis are none.
+    (f"{CORMACK} Proceedings of the National Academy of Sciences, 122(26), e24.",
+     by_title.ARTICLE),
+    (f"{CORMACK} Proceedings of the National Academy of Sciences USA, 104:2785-2790, 2007.",
+     by_title.OTHER),
+    (f"{CORMACK} In Meeting the needs of pupils (pp. 1-9). Example Press.", by_title.BOOK),
+    (f"{CORMACK} In The Congress of Vienna (pp. 1-9). Example Press.", by_title.BOOK),
+    (f"{CORMACK} In 21st Century Conference Planning (pp. 1-9). Example Press.", by_title.BOOK),
+    (f"{CORMACK} In International Conference Interpreting (pp. 1-9). Benjamins.",
+     by_title.OTHER),
+    (f"{CORMACK} In Annual Review of Ghosts: Meeting in Geneva (pp. 1-9). Benjamins.",
+     by_title.OTHER),
+    (f"{CORMACK} In J. Ross (Ed.), The International Conference on ghosts (pp. 1-9). Wiley.",
+     by_title.CHAPTER),
+    (f"{CORMACK} (Doctoral dissertation, University of Example).", by_title.OTHER),
+    ("Smith J. In Proceedings of the 5th Conference on Ghosts explained. London: Example "
+     "Press; 2019.", by_title.BOOK),
+    # A personal paper's venue with no year, number, "Annual" or "International" is not known,
+    # and the styles whose title is not read have none (DESIGN.md, Known gaps).
+    (f"{CORMACK} In Learning on graphs conference (pp. 2-1). PMLR.", by_title.OTHER),
+    ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
+     "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
+     by_title.OTHER),
+    # ACL's style, whose year before its title is read as the title: known, and not looked up.
+    ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
+     "4171-4186.", by_title.CONFERENCE),
 ])  # fmt: skip
 def test_each_shape_is_sorted(text: str, kind: str) -> None:
     assert by_title.sort(text).kind == kind
@@ -312,6 +379,37 @@ def test_a_notice_of_the_title_is_no_work(tmp_path: Path, registries, capsys) ->
     assert "entry 1: Ross KL" in section
 
 
+CONFERENCES = (
+    "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+    f"{CORMACK} *SIGIR 2009*, 758\u2013759.\n\n"
+    "Han, X., & Yeh, T. (2021). Designing effective interview chatbots. In *Proceedings of the "
+    "2021 CHI Conference on Human Factors in Computing Systems* (pp. 1-15).\n"
+)
+FUSION = {"DOI": "10.1145/1571941.1572114", "type": "proceedings-article",
+          "title": ["Reciprocal rank fusion outperforms condorcet"],
+          "author": [{"family": "Cormack", "given": "Gordon V."}],
+          "issued": {"date-parts": [[2009, 7, 19]]}}  # fmt: skip
+
+
+def test_a_conference_paper_is_looked_up_by_its_title(tmp_path: Path, registries,
+                                                      capsys) -> None:  # fmt: skip
+    """Issue #890: the entry found is asked about as any other, its retraction said; the one
+    Crossref does not have is said so with what that is worth, a note and no warning."""
+    registries.items, registries.retracted = [FUSION], (FUSION["DOI"],)
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--details"]) == 0
+    section = _section(capsys.readouterr().out)
+    assert len(registries.searched) == 2, registries.searched
+    assert (f"an article or a conference paper, found by its title: DOI {FUSION['DOI']}, then "
+            "looked up as the others") in section  # fmt: skip
+    assert "entry 1 of the list is retracted" in section
+    assert ("a conference paper with no DOI given, and none found by its title in Crossref, "
+            "which does not hold every conference's proceedings: check it by hand") in section
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--json"]) == 0
+    said = [f for f in json.loads(capsys.readouterr().out)["findings"]
+            if f["code"] == "not-found-by-title"]  # fmt: skip
+    assert [(f["severity"], f["counted"], f["line"]) for f in said] == [("info", False, 9)], said
+
+
 def test_a_search_that_did_not_answer_is_said_and_not_kept(tmp_path: Path, registries,
                                                            capsys) -> None:  # fmt: skip
     registries.search_status = 503
@@ -345,7 +443,8 @@ def test_without_lookup_nothing_is_asked_and_the_reader_is_told_plainly(
             "looked up (--lookup)")  # fmt: skip
     assert line in out
     assert for_a_reader(line).endswith("only when the references are looked up")
-    assert "Crossref for the title of an article or a book that gives neither" in out
+    assert ("Crossref for the title of an article, a book or a conference paper that gives "
+            "neither") in out  # fmt: skip
 
 
 def test_a_title_kept_is_not_asked_again(tmp_path: Path, registries, capsys) -> None:

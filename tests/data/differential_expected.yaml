@@ -127,10 +127,18 @@ expected:
       2026-11-15, decision 26: docx-psych-B2 of the real-paper corpus)
   - reading: audit references not sorted
     why: >-
-      the note on a paper's entries not looked up says the cause, that the type of work could
-      not be read from the entry, where the base said "not sorted", which read as a list in
-      the wrong order (issue #890); its code, its place and the entries it lists are as they
-      were. The entry it replaces, for one note a paper (decision 16), is spent
+      a conference paper is sorted (issue #890; Basile, 2026-11-30), and the note on the
+      entries whose type of work is not read names it among the types; the note says the cause
+      where the base said "not sorted", which read as a list in the wrong order. The entry it
+      replaces, for one note a paper (decision 16), is spent
+  - reading: reference sorting
+    why: >-
+      an entry is a conference paper by what stands right after its title, "In Proceedings
+      of ...", "In 2018 IEEE ... Conference on ...", "[Conference paper]" or "Proceedings of
+      ... Conference", where the base sorted it as nothing, a book, a chapter, an article or
+      a web page; and initials and a year alone, "ACL 2024.", are an article or a conference
+      paper, where the base sorted them as nothing (issue #890; Basile, 2026-11-30). The
+      inputs now hold each shape, and what holds a meeting's words and is none
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

@@ -507,9 +507,9 @@ other than an underscore, is an identifier, and not read. Where JSON does not pa
 compared as it is written, trailing zeros and exponent included.
 
 A percentage whose outputs hold the proportion, "38%" for 0.382, is listed apart under "FOUND
-ONLY AS A PERCENTAGE", with the number stored, at ten places: "38%, found only as a percentage of 0.382". It
+ONLY AS A PERCENTAGE", with the number stored, as it is compared: "38%, found only as a percentage of 0.382". It
 is found as it stands or as a rounding, among the numbers stored from 0 to 1, where `%` is
-typed against the number or a space from it. No unit of the outputs is read, so it is weaker
+typed against the number or a space from it. One typed with a decimal comma, "3,8%", is not. No unit of the outputs is read, so it is weaker
 than a rounding: `--strict` does not count it, and the share of all percentages that are of a
 number there is given beside it ("What a percentage is worth here", `what_a_percentage_is_worth` in
 `--json`).

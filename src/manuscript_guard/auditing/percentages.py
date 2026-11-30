@@ -17,6 +17,9 @@ from manuscript_guard.auditing.roundings import _STORED, Roundings
 
 #: A percent sign closing a number's text, before what a paper sets behind a value.
 _CLOSES = re.compile(r"%[^0-9A-Za-z%]*$")
+#: A decimal's whole part and its mark, before a number its braces cut it from: LaTeX's "3{,}8"
+#: is the atoms 3 and 8, its braces NULs in the masked text.
+_CUT_FROM = re.compile(r"[0-9]\x00{0,4}[.,]\x00{0,4}\Z")
 #: One a space from it, as ISO 80000 sets it: an ordinary, no-break, thin or narrow space, or
 #: TeX's, whose backslashes the masked text writes as NULs, few of them. A mask's are more.
 #: The emphasis of the number may close before it.
@@ -27,6 +30,11 @@ def typed_after(text: str, hidden: str, end: int) -> bool:
     """Whether a percent sign closes the number `text`, which ends at `end` of the masked
     text: a LaTeX comment's is blank there."""
     return bool(_CLOSES.search(text) or _SPACED.match(hidden, end))
+
+
+def cut_short(hidden: str, start: int) -> bool:
+    """Whether the number that starts at `start` is the decimals of one cut before it."""
+    return bool(_CUT_FROM.search(hidden[max(0, start - 10) : start]))
 
 
 @dataclass(frozen=True)
@@ -75,7 +83,9 @@ class Worth:
             return ("A percentage found so means almost nothing here, whole or of one decimal. "
                     "Check those by hand.")  # fmt: skip
         if self.whole > 0.5:
-            return "A whole percentage found so means almost nothing here. Check those by hand."
+            said = "A whole percentage found so means almost nothing here. Check those by hand."
+            weak = " One of one decimal is weak evidence." if self.one_decimal > 0.2 else ""
+            return said + weak
         if self.whole > 0.2:
             return "A whole percentage found so is weak evidence."
         return "Percentages found so carry real information in this project."

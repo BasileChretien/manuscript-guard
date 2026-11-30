@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.audit import audit, measure_discrimination, normalise_number, render
-from manuscript_guard.auditing.percentages import Percentages, measure, typed_after
+from manuscript_guard.auditing.percentages import Percentages, Worth, measure, typed_after
 from manuscript_guard.auditing.report import MEMBERSHIP, as_json, items
 from manuscript_guard.cli import main
 
@@ -40,6 +40,7 @@ def _audited(tmp_path: Path, prose: str, stored: dict[str, object], name: str = 
     ("38\N{NO-BREAK SPACE}%", 0.382, "0.382"),
     ("**38%**", 0.382, "0.382"),
     ("**38** %", 0.382, "0.382"),
+    ("**38**%", 0.382, "0.382"),
     ("38%†", 0.382, "0.382"),
     ("≈38%", 0.382, "0.382"),
     # A stale one, one printed to places the proportion does not have, or in excess of it.
@@ -50,7 +51,7 @@ def _audited(tmp_path: Path, prose: str, stored: dict[str, object], name: str = 
     # A comma is a decimal one in a percentage of at most 100, and not read as a point.
     ("3,8%", 0.38, None),
     ("0,5%", 0.05, None),
-    ("3,8–4,5%", 0.38, None),
+    ("3,8%", 0.038, None),
     ("-38%", 0.382, None),
     # No percent sign is typed, or another word's is.
     ("38", 0.382, None),
@@ -77,6 +78,23 @@ def test_a_latex_paper_s_percentage_is_found_so(tmp_path: Path) -> None:
     report = _audited(tmp_path, tex, stored, "paper.tex")
     assert [of for _c, of in report.as_percentage] == ["0.382", "0.27", "0.26", "0.25"]
     assert [c.text for c in report.unmatched] == ["23"]
+
+
+@pytest.mark.parametrize("typed", ["3{,}8\\%", "$3{,}8\\,\\%$", "$3{,}8$\\%", "3{.}8\\%"])
+def test_a_latex_decimal_comma_leaves_no_percentage_behind_it(tmp_path: Path, typed: str) -> None:
+    """Its braces cut the number in two, 3 and 8%, and 8% was found as 0.08 (round 2 of #914)."""
+    tex = (f"\\documentclass{{article}}\\begin{{document}}\nIt was {typed} then.\n"
+           "\\end{document}\n")  # fmt: skip
+    report = _audited(tmp_path, tex, {"k": 3, "p": 0.08, "q": 0.038}, "paper.tex")
+    assert report.as_percentage == []
+    assert [c.text.rstrip("%") for c in report.unmatched] == ["8"]
+
+
+def test_a_decimal_comma_is_no_bound_of_an_interval_found_so(tmp_path: Path) -> None:
+    """A known gap: one typed with a comma is reported, 0.038 and 0.045 stored or 0.38."""
+    for stored in ({"a": 0.38, "b": 0.45}, {"a": 0.038, "b": 0.045}):
+        report = _audited(tmp_path, "It was 3,8–4,5% then.\n", stored)
+        assert report.as_percentage == [] and len(report.unmatched) == 1
 
 
 def test_an_interval_is_found_so_only_where_each_bound_is(tmp_path: Path) -> None:
@@ -170,6 +188,9 @@ def test_few_proportions_say_that_a_percentage_carries_information() -> None:
     many = Percentages.of({f"0.{n}" for n in range(1000, 10000, 7)})
     assert measure(many).one_decimal > 0.5
     assert "of one decimal" in measure(many).verdict()
+    half = Worth(whole=0.99, one_decimal=0.39).verdict()
+    assert half.endswith("One of one decimal is weak evidence."), half
+    assert "one decimal" not in Worth(whole=0.6, one_decimal=0.1).verdict()
     weak = Percentages.of({f"0.{n}01" for n in range(10, 40)})
     assert measure(weak).verdict() == "A whole percentage found so is weak evidence."
 

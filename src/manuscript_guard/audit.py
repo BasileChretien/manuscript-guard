@@ -173,8 +173,8 @@ class AuditReport:
     #: (`auditing.roundings.Roundings`), None where nothing was compared.
     roundings: object = None
     #: Each percentage found in the outputs only as a proportion there, 38% for 0.382, with
-    #: the proportion (#888). A weaker match still, since the outputs carry no unit: listed
-    #: apart and not counted by --strict.
+    #: the proportion (#888). A weaker match still, since no unit of the outputs is read:
+    #: listed apart and not counted by --strict.
     as_percentage: list[tuple[Candidate, str]] = field(default_factory=list)
     #: The outputs' numbers it is looked for among (`auditing.percentages.Percentages`).
     percentages: object = None
@@ -390,11 +390,11 @@ _COMPOUND = re.compile(
 #: What a paper writes around a value and is no part of it (#888): the sign of a half-width
 #: or of an approximation in front, "±0.51" and "≈3.42", and behind it the times sign of a
 #: ratio, "3.4×", or a footnote's mark, "**3.42**†", with the emphasis, the bracket, "(3.4)†",
-#: or the comma of two marks between. Taken off only where a number is looked for in the
-#: outputs. Trimmed from every atom (`text.tokens`) they moved `check`: the "3×" of "in grade
-#: 3× more often" was filed as the label "grade 3".
+#: the comma of two marks or the emphasis before a percent sign, "**38**%", between. Taken off
+#: only where a number is looked for in the outputs. Trimmed from every atom (`text.tokens`)
+#: they moved `check`: the "3×" of "in grade 3× more often" was filed as the label "grade 3".
 _MARK_BEFORE = "±≈≃*_(["
-_MARK_AFTER = "×†‡§¶*_^)],"
+_MARK_AFTER = "×†‡§¶*_^)],%"
 #: "a 3.4-fold rise": the unit a ratio is expressed in, as `%` is a share's.
 _FOLD = re.compile(r"(?i)[-\u2010\u2011–]?folds?$")
 #: "0.27-to-1.00": the bounds of a range, its word hyphened to both. Closed up without the
@@ -2136,9 +2136,9 @@ def _read_numbers(
 def _proportions(report: AuditReport, atom: Atom, parts: list[str], hidden: str) -> list[str]:
     """The proportions of the outputs the numbers of an atom typed with a percent sign are
     percentages of, or nothing where one of them is of none: each bound of "72-82%"."""
-    from manuscript_guard.auditing.percentages import typed_after
+    from manuscript_guard.auditing.percentages import cut_short, typed_after
 
-    if not typed_after(atom.text, hidden, atom.end):
+    if not typed_after(atom.text, hidden, atom.end) or cut_short(hidden, atom.start):
         return []
     found = [report.percentages.proportion(part) for part in parts]
     return [one for one in found if one] if all(found) else []

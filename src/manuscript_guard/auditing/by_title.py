@@ -652,42 +652,53 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
+#: What stands after a comma in a name and is no given name.
+_AFTER_A_NAME = frozenset({"phd", "ph d", "md", "m d", "msc", "mph", "mba", "dr", "jr", "sr",
+                           "ii", "iii", "iv", "facp", "frcp", "dphil", "pharmd"})  # fmt: skip
+
+
 def _uninverted(author: Any) -> Any:
-    """One of OpenAlex's authors, whose one name may be family first and a comma, "Han, Xu"."""
+    """One of OpenAlex's authors as its record gives it, or, where its one name is family first
+    and a comma, "Han, Xu", by that family name; a degree after the comma is left out."""
     if not isinstance(author, dict) or "group" in author:
         return author
     whole = f"{author.get('given', '')} {author.get('family', '')}".strip()
-    family, comma, given = whole.partition(",")
-    return {**author, "family": family.strip(), "given": given.strip()} if comma else author
+    before, comma, after = (part.strip() for part in whole.partition(","))
+    if not comma or not before:
+        return author
+    if fold(after) in _AFTER_A_NAME:
+        from manuscript_guard.literature import names
+
+        return names.displayed(before).record()
+    return {**author, "family": before, "given": after}
 
 
-def _leading(said: Cited, authors: Any) -> list[Any]:
-    """OpenAlex's authors, the first by the family name read where that name, which OpenAlex
-    gives whole, "Jan van der Berg", ends with it, or opens with it before a comma."""
-    authors = [_uninverted(one) for one in authors] if isinstance(authors, list) else []
+def _by_the_name_read(said: Cited, authors: list[Any]) -> list[Any]:
+    """`authors` for the match alone: the first by the family name read, where the whole name
+    OpenAlex gives, given names first, ends with it, "Jan van der Berg", each folded."""
     first = authors[0] if authors and isinstance(authors[0], dict) else {}
+    whole = fold(f"{first.get('given', '')} {first.get('family', '')}").split()
     family = fold(said.family).split()
-    # Before a comma the family name stands alone; else it is the whole name's last words.
-    words = f"{first.get('given', '')} {first.get('family', '')}".split()
-    if family and fold(" ".join(words[-len(said.family.split()):])).split() == family:
-        given = " ".join(words[: -len(said.family.split())])
-        return [{**first, "family": said.family, "given": given}, *authors[1:]]
+    if family and whole[-len(family):] == family:
+        return [{**first, "family": said.family}, *authors[1:]]
     return authors
 
 
 def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]]:
     """Each work of OpenAlex's search `answer` that is the entry's, its one year held as
-    Crossref's years are."""
+    Crossref's years are. Its authors are OpenAlex's (`_uninverted`), not the entry's."""
     from manuscript_guard.gates import searched
 
     found = []
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict):
             continue
-        item = {**item, "authors": _leading(said, item.get("authors"))}
-        work = {**item, "years": {"published": item.get("year")}}
+        listed = item.get("authors")
+        authors = [_uninverted(one) for one in listed] if isinstance(listed, list) else []
+        work = {**item, "years": {"published": item.get("year")},
+                "authors": _by_the_name_read(said, authors)}  # fmt: skip
         if searched._a_work(searched._openalex(item), said.title) and near_exact(said, work):
-            found.append(item)
+            found.append({**item, "authors": authors})
     return found
 
 

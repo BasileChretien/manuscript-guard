@@ -652,6 +652,14 @@ def test_without_a_lookup_a_conference_paper_s_line_names_openalex(tmp_path: Pat
     ("Han, X.", "Han, Xu", True),
     ("van der Berg, J.", "van der Berg, Jan", True),
     ("Xu, H.", "Han, Xu", False),
+    # A hyphen or an apostrophe on one side, a degree, and given names in full.
+    ("Garcia Lopez, M.", "Maria Garcia-Lopez", True),
+    ("Garcia-Lopez, M.", "Maria Garcia Lopez", True),
+    ("Ben-David, S.", "Shai Ben David", True),
+    ("O'Brien, K.", "Kate O Brien", True),
+    ("Han, X.", "Xu Han, PhD", True),
+    ("Xu Han", "Xu Han", True),
+    ("Lopez, M.", "Garcia Lopez, Maria", True),
     ("Han, X.", "Han Xu", False),
     ("Berg, J.", "Jan van der Bergen", False),
     ("Han, X.", "", False),
@@ -667,30 +675,37 @@ def test_openalex_s_one_name_is_held_to_the_family_name(
         capsys.readouterr().out)) is found
 
 
-@pytest.mark.parametrize("shown", ["Xu Han", "Han, Xu"])
+@pytest.mark.parametrize(("typed", "shown"), [
+    ("Han, X., & Yeh, T.", "Xu Han"), ("Han, X., & Yeh, T.", "Han, Xu"),
+    ("Han, X., & Yeh, T.", "Xu Han, PhD"), ("Xu Han, & Tom Yeh", "Xu Han"),
+])  # fmt: skip
 def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
-    tmp_path: Path, registries, capsys, shown: str
+    tmp_path: Path, registries, capsys, typed: str, shown: str
 ) -> None:
-    """The self-citation count reads OpenAlex's author list of such a work, a name written
-    family first with its comma too, and no "Hong Xu" in "Han, Xu" (round 2 of #906)."""
+    """The self-citation count reads OpenAlex's author list of such a work as OpenAlex gives it,
+    a name written family first with its comma too, and no "Hong Xu" in "Han, Xu", nor "Ping
+    Han" in "Xu Han, PhD" (rounds 2 and 3 of #906), however the entry types the name."""
     registries.items = []
     registries.alex = [{**CHATBOTS, "authorships": [{"author": {"display_name": shown}},
                                                     {"author": {"display_name": "Yeh, Tom"}}]}]
     authors = tmp_path / "authors.yaml"
     authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
                        "  - given: Hong\n    family: Xu\n"
+                       "  - given: Ping\n    family: Han\n"
                        "  - given: Tom\n    family: Yeh\n", encoding="utf-8")  # fmt: skip
     journal = tmp_path / "journal.yaml"
     journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
                        "source_url: https://example.org/authors\nretrieved_on: 2026-10-01\n",
                        encoding="utf-8")  # fmt: skip
-    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--journal", str(journal),
+    text = ONLY_CHI.replace("Han, X., & Yeh, T.", typed)
+    assert main(["audit", str(_paper(tmp_path, text)), "--lookup", "--journal", str(journal),
                  "--authors", str(authors), "--json"]) in (0, 1)  # fmt: skip
     found = json.loads(capsys.readouterr().out)["findings"]
     (read,) = [f["message"] for f in found if f["code"] == "self-citation-read"]
     assert "1 entry looked up, 0 of them with no author list" in read
     counted = [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"]
     assert counted == ["Xu Han: 1 reference (entry 1 of the list)", "Hong Xu: 0 references",
+                       "Ping Han: 0 references",
                        "Tom Yeh: 1 reference (entry 1 of the list)"], counted  # fmt: skip
 
 

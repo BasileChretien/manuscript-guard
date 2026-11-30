@@ -652,7 +652,7 @@ def test_without_a_lookup_a_conference_paper_s_line_names_openalex(tmp_path: Pat
     ("Han, X.", "Han, Xu", True),
     ("van der Berg, J.", "van der Berg, Jan", True),
     ("Xu, H.", "Han, Xu", False),
-    # A hyphen or an apostrophe on one side, a degree, and given names in full.
+    # A hyphen or an apostrophe on one side, and given names in full.
     ("Garcia Lopez, M.", "Maria Garcia-Lopez", True),
     ("Garcia-Lopez, M.", "Maria Garcia Lopez", True),
     ("Ben-David, S.", "Shai Ben David", True),
@@ -677,23 +677,20 @@ def test_openalex_s_one_name_is_held_to_the_family_name(
 
 @pytest.mark.parametrize(("typed", "shown"), [
     ("Han, X., & Yeh, T.", "Xu Han"), ("Han, X., & Yeh, T.", "Han, Xu"),
-    ("Han, X., & Yeh, T.", "Xu Han, PhD"), ("Xu Han, & Tom Yeh", "Xu Han"),
-    ("Han, X., & Yeh, T.", "Xu Han, MD, PhD"), ("Han, X., & Yeh, T.", "Xu Han, MS"),
+    ("Xu Han, & Tom Yeh", "Xu Han"),
 ])  # fmt: skip
 def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
     tmp_path: Path, registries, capsys, typed: str, shown: str
 ) -> None:
     """The self-citation count reads OpenAlex's author list of such a work as OpenAlex gives it,
-    a name written family first with its comma too, and no "Hong Xu" in "Han, Xu", nor "Ping
-    Han" in "Xu Han, PhD" (rounds 2 and 3 of #906), however the entry types the name."""
+    a name written family first with its comma too, and no "Hong Xu" in "Han, Xu" (rounds 2
+    and 3 of #906), however the entry types the name."""
     registries.items = []
     registries.alex = [{**CHATBOTS, "authorships": [{"author": {"display_name": shown}},
                                                     {"author": {"display_name": "Yeh, Tom"}}]}]
     authors = tmp_path / "authors.yaml"
     authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
                        "  - given: Hong\n    family: Xu\n"
-                       "  - given: Ping\n    family: Han\n"
-                       "  - given: Mei\n    family: Han\n"
                        "  - given: Tom\n    family: Yeh\n", encoding="utf-8")  # fmt: skip
     journal = tmp_path / "journal.yaml"
     journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
@@ -707,25 +704,46 @@ def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
     assert "1 entry looked up, 0 of them with no author list" in read
     counted = [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"]
     assert counted == ["Xu Han: 1 reference (entry 1 of the list)", "Hong Xu: 0 references",
-                       "Ping Han: 0 references", "Mei Han: 0 references",
                        "Tom Yeh: 1 reference (entry 1 of the list)"], counted  # fmt: skip
 
 
 @pytest.mark.parametrize(("shown", "family", "given"), [
     ("Han, Xu", "Han", "Xu"), ("Han, Md", "Han", "Md"), ("Han, MD", "Han", "MD"),
     ("Han, M. D.", "Han", "M. D."), ("Han, M.D.", "Han", "M.D."),
-    ("Garcia Lopez, M. D.", "Garcia Lopez", "M. D."), ("van der Berg, Jan", "van der Berg", "Jan"),
-    ("Xu Han", "Han", "Xu"), ("Xu Han, PhD", "Han", "Xu"), ("Xu Han, MD, PhD", "Han", "Xu"),
+    ("van der Berg, Jan", "van der Berg", "Jan"), ("Xu Han", "Han", "Xu"),
     ("Xu Han, Jr.", "Han", "Xu"),
+    # No degree is known, so what follows several words is no given name (DESIGN.md).
+    ("Xu Han, PhD", "Xu Han", ""), ("Xu Han, Ph.D.", "Xu Han", ""),
+    ("Garcia Lopez, M. D.", "Garcia Lopez", ""), ("Garcia Lopez, Maria", "Garcia Lopez", ""),
 ])  # fmt: skip
-def test_openalex_s_one_name_is_turned_round_only_from_family_first(
+def test_openalex_s_one_name_is_turned_round_at_its_comma(
     shown: str, family: str, given: str
 ) -> None:
-    """Round 4 of #906: initials and "Md" after a comma are given names, not a degree."""
+    """Rounds 4 and 5 of #906: what stands after one family name's comma is a given name."""
     from manuscript_guard.literature import names
 
     read = by_title._uninverted(names.displayed(shown).record())
     assert (read.get("family"), read.get("given", "")) == (family, given)
+
+
+def test_a_name_with_a_degree_is_counted_for_nobody(tmp_path: Path, registries,
+                                                    capsys) -> None:  # fmt: skip
+    """The paper is found; neither Xu Han nor Ping Han has it counted (DESIGN.md, Known gaps)."""
+    registries.items = []
+    registries.alex = [{**CHATBOTS, "authorships": [{"author": {"display_name": "Xu Han, PhD"}}]}]
+    authors = tmp_path / "authors.yaml"
+    authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
+                       "  - given: Ping\n    family: Han\n", encoding="utf-8")  # fmt: skip
+    journal = tmp_path / "journal.yaml"
+    journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
+                       "source_url: https://example.org/authors\nretrieved_on: 2026-10-01\n",
+                       encoding="utf-8")  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--journal", str(journal),
+                 "--authors", str(authors), "--json"]) in (0, 1)  # fmt: skip
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert any("found by its title" in f["message"] or f["code"] == "looked-up" for f in found)
+    assert [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"] == [
+        "Xu Han: 0 references", "Ping Han: 0 references"]
 
 
 def test_the_draft_says_how_many_titles_went_to_openalex(tmp_path: Path, registries,

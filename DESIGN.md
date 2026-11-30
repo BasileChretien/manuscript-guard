@@ -31850,10 +31850,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     "none found". Accepted.
   - OpenAlex gives an author one name, whose last words are held to the family name read, so
     that "Maria Garcia Lopez" is taken for the entry's "Lopez" as for its "Garcia Lopez"; a name
-    it gives family first with no comma, "Han Xu", is no match. After several words and a comma,
-    capitals that are a degree's are read as one, "Garcia Lopez, MD", though they may be
-    initials. Pinned by
+    it gives family first with no comma, "Han Xu", is no match. Pinned by
     `tests/test_audit_by_title.py::test_openalex_s_one_name_is_held_to_the_family_name`.
+  - No degree is known in OpenAlex's one name (Basile, 2026-11-30, "No degrees at all"): after
+    several capitalised words and a comma, "Xu Han, PhD" or "Garcia Lopez, Maria", what follows
+    is kept as no given name. The paper is found, and the self-citation count counts that
+    author for nobody. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_turned_round_at_its_comma` and
+    `tests/test_audit_by_title.py::test_a_name_with_a_degree_is_counted_for_nobody`.
   - A conference paper OpenAlex has only as a preprint, under the preprint's DOI, is found by
     it, where the preprint's year is the one cited; one it has twice, under two DOIs, is for a
     person to check, as a preprint and its proceedings often are. Pinned by

@@ -15855,13 +15855,15 @@ Each is written only where it would ask something else than the page that is the
 of a page gives it another token and the register another row, and the register is committed
 and never rewritten. The page is made, and compared with the one on disk less what is its own
 (`bundle.same_page`: its identifier, its token and when it was built), so that evidence that
-changed counts, though it is no part of an item's digest; the lines its sentences and its code
-are on do not, which an edit above moves. One the register does not hold is written again,
+changed counts, though it is no part of an item's digest; the line a sentence of the manuscript
+is on, and the lines a step's code is listed at, do not, which an edit above moves. One the register does not hold is written again,
 since its answers would name no page, and one it holds for another person is left, with that
 author's page said. A page in `checks/` made with `--title` or `--to` keeps the one given, and
 follows the project for the other: the page says which (`chosen`), since one that kept both went
-on naming the corresponding author and the title of the day it was made (round 1 of #885). The
-answers already filed are not touched.
+on naming the corresponding author and the title of the day it was made (round 1 of #885). A page
+an earlier release built does not say, and follows the project for both. One page that cannot be
+written keeps back that one, said, and the others are written. The answers already filed are not
+touched.
 
 A build writes none where it is unchecked, its items asking perhaps about a number the next
 check fails on; where the document is not to be sent, for a name in a blind review or text its

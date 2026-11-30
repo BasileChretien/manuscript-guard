@@ -219,6 +219,85 @@ def test_a_picture_that_changed_writes_its_page_again_and_one_moved_does_not(
     assert len(rows(project)) == 2 * len(recorded)
 
 
+@pytest.mark.parametrize("change", ["the line marked", "the excerpt's own lines", "its words"])
+def test_an_excerpt_of_a_source_that_changed_writes_its_page_again(
+    project: Path, change: str
+) -> None:
+    """Round 2 of #885: every line number was set aside, a source's own among them, and a page
+    went on marking the wrong row."""
+    from test_checking import write_items
+
+    path = write_items(project)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    (block,) = [one for item in record["items"] for one in item.get("evidence") or ()
+                if one["kind"] == "text"]  # fmt: skip
+    block["lines"] = [[211, "another row (12.1%)"], *block["lines"]]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    write_pages(project)
+    recorded = rows(project)
+    if change == "the line marked":
+        block["line"] = 211
+    elif change == "its words":
+        block["lines"][0][1] = "another row (12.2%)"
+    else:
+        block["lines"] = [[n + 100, words] for n, words in block["lines"]]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    write_pages(project)
+    assert len(rows(project)) == 2 * len(recorded)
+
+
+def test_a_page_of_an_earlier_release_follows_the_project(project: Path) -> None:
+    """It does not say which of its title and its address the author gave."""
+    assert main(["checker", "build", str(project), "--all", "--title", "Round two"]) == 0
+    for page in pages(project):
+        page.write_bytes(page.read_bytes().replace(b'"chosen": ["title"], ', b""))
+        assert standing_page(page).title is None
+    write_pages(project)
+    assert all("<title>Round two</title>" not in page.read_text(encoding="utf-8")
+               for page in pages(project))  # fmt: skip
+
+
+def test_a_page_held_open_keeps_back_that_one_alone(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    import os
+
+    write_pages(project)
+    first, *others = pages(project)
+    before = {page: page.read_bytes() for page in pages(project)}
+    a_number_more(project)
+    real = os.replace
+
+    def held(source, target):
+        if Path(target) == first:
+            raise PermissionError("held open")
+        return real(source, target)
+
+    monkeypatch.setattr(os, "replace", held)
+    write_pages(project)
+    assert first.read_bytes() == before[first]
+    assert all(page.read_bytes() != before[page] for page in others)
+    assert "could not be written" in capsys.readouterr().err
+
+
+def test_a_picture_is_read_once_for_the_items_that_show_it(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_checking import write_items
+
+    from manuscript_guard.checking import bundle
+
+    path = write_items(project)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["items"].append({**record["items"][0], "id": "lit-2"})
+    path.write_text(json.dumps(record), encoding="utf-8")
+    read: list[Path] = []
+    real = bundle._data_uri
+    monkeypatch.setattr(bundle, "_data_uri", lambda one: (read.append(one), real(one))[1])
+    assert main(["checker", "build", str(project), "--for", authors(project)[0]]) == 0
+    assert len(read) == 1
+
+
 @pytest.mark.parametrize("record", ["decisions.csv", "bundles.csv"])
 def test_a_record_that_does_not_read_stops_neither_the_stage_nor_a_build(
     project: Path, capsys, record: str
@@ -228,10 +307,14 @@ def test_a_record_that_does_not_read_stops_neither_the_stage_nor_a_build(
     (project / "checks" / record).write_bytes(b"when,by,id\n2026-11-26,Andr\xe9,a\n")
     capsys.readouterr()
     assert _moved(project, "internal-review") == 0
-    assert "no co-author's checker page is written" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "no co-author's checker page is written" in said and record in said
 
 
-def test_authors_of_another_shape_stop_nothing(project: Path, capsys) -> None:
+def test_authors_of_another_shape_stop_nothing(
+    project: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
     (project / "authors.yaml").write_text(
         "schema: manuscript-guard/authors/1\nauthors: [Jane Doe]\n", encoding="utf-8")
     assert _moved(project, "internal-review") == 0
@@ -275,7 +358,7 @@ def test_the_title_and_the_address_the_author_gave_a_page_are_kept(project: Path
     broken = pages(project)[0]
     broken.write_text(broken.read_text(encoding="utf-8").replace('"to": "A ', '"to": "\\q '),
                       encoding="utf-8")  # fmt: skip
-    assert standing_page(broken) is None
+    assert standing_page(broken) is None, "an escape JSON has none of"
 
 
 def test_a_page_of_evidence_that_changed_is_written_again(project: Path) -> None:
@@ -319,7 +402,8 @@ def test_the_round_begins_at_internal_review_or_with_a_checks_folder(
     assert cli._round_begun(load_project(project)[0], stage) is begun
 
 
-@pytest.mark.parametrize(("ci", "written"), [("true", False), ("1", False), ("false", True)])
+@pytest.mark.parametrize(("ci", "written"), [
+    ("true", False), ("1", False), ("woodpecker", False), ("false", True), ("", True)])
 def test_none_is_written_in_ci(
     project: Path, monkeypatch: pytest.MonkeyPatch, ci: str, written: bool
 ) -> None:
@@ -360,7 +444,23 @@ def test_an_annotated_copy_writes_none(project: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(cli, "_run_gates",
                         lambda *a, **k: (Report(), *real(*a, **k)[1:]))  # fmt: skip
     (project / "checks").mkdir(exist_ok=True)
-    main(["build", str(project), "--offline", "--annotated"])
+    assert main(["build", str(project), "--offline", "--annotated"]) == 0
+    assert pages(project) == []
+
+
+@needs_pandoc
+def test_a_document_that_is_not_to_be_sent_goes_without_its_pages(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manuscript_guard.build import hidden_text
+    from manuscript_guard.findings import Report
+
+    real = cli._run_gates
+    monkeypatch.setattr(cli, "_run_gates",
+                        lambda *a, **k: (Report(), *real(*a, **k)[1:]))  # fmt: skip
+    monkeypatch.setattr(hidden_text, "hides", lambda _report: True)
+    (project / "checks").mkdir(exist_ok=True)
+    assert main(["build", str(project), "--offline"]) == 1
     assert pages(project) == []
 
 

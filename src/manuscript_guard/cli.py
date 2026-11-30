@@ -6456,23 +6456,43 @@ def _round_pages(project) -> None:
     in CI, where the register of the pages built is not kept, nor for a LaTeX manuscript, which
     the checker does not read yet.
     """
+    import os
+
     from manuscript_guard.checking import ItemsError
     from manuscript_guard.diagnostics import crashes
 
-    if crashes.under_ci() or manuscript_format(project.path("manuscript")) == LATEX:
+    # Whatever a runner sets it to: GitHub's is `true`, Woodpecker's its own name.
+    in_ci = os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no", "off")
+    if in_ci or manuscript_format(project.path("manuscript")) == LATEX:
         return
     asked = argparse.Namespace(name="", every=True, leave_out=[], to="", title=None, output=None)
     try:
         items = _checking_items(project, None, build=True)
         _checker_build(project, items, asked, changed_only=True)
-    except (ItemsError, ContractError, OSError, UnicodeDecodeError) as exc:
+    except UnicodeDecodeError as exc:
+        print(f"manuscript-guard: no co-author's checker page is written: {_unread(project, exc)}",
+              file=sys.stderr)  # fmt: skip
+    except (ItemsError, ContractError, OSError) as exc:
         print(f"manuscript-guard: no co-author's checker page is written: {exc}",
               file=sys.stderr)  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - the document is built, and the stage is set
+        if crashes.debugging():
+            raise
         crashes.record(exc, kind=crashes.COMMAND, name="the co-authors' checker pages")
         print(f"manuscript-guard: the co-authors' checker pages could not be written "
               f"({type(exc).__name__}: {exc}); `manuscript-guard checker build --all` says more",
               file=sys.stderr)  # fmt: skip
+
+
+def _unread(project, exc: UnicodeDecodeError) -> str:
+    """Which record of the round is not UTF-8, as a spreadsheet saves one."""
+    for path in sorted((project.root / "checks").glob("*.csv")):
+        try:
+            path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return (f"{path} is not UTF-8 text: a spreadsheet may have saved it; restore it from "
+                    "version control, or save it as UTF-8")  # fmt: skip
+    return str(exc)
 
 
 def _page_kept(project, out: Path, person: str):
@@ -6531,7 +6551,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     standing = status(project.root, items)
     asked = items.outstanding
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
-    as_it_was = 0
+    as_it_was = unwritten = 0
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -6541,6 +6561,9 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         written = _write_page(project, items, out, person=key, shown=name, orcid=orcid,
                               title=given.get("title", title), to=given.get("to", to),
                               chosen=tuple(given), replaces=out if kept else None)  # fmt: skip
+        if written is None and changed_only:  # said, and the others are the paper's
+            unwritten += 1
+            continue
         if written is None:
             return 2
         if written == 0:
@@ -6557,7 +6580,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
             f"{len(asked)} item(s) for {name} to check, {answered} of them already "
             f"answered by someone else."
         )
-    if not targets:
+    if len(targets) == unwritten:
         return 0
     if as_it_was == len(targets):
         print(f"the co-authors' checker pages are as they were ({as_it_was} in "

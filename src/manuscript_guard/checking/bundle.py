@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 from manuscript_guard.checking import register
-from manuscript_guard.checking.items import Items, as_payload
+from manuscript_guard.checking.items import CODE_BY_DIGEST, Items, as_payload
 from manuscript_guard.checking.register import state_of
 
 TEMPLATE = Path(__file__).with_name("checker.html")
@@ -134,6 +134,7 @@ def build_page(
     # on it, so in a real queue one page can be named by twenty-five items; inlined per item it
     # would be carried twenty-five times and the file would not fit in an email.
     images: dict[str, str] = {}
+    pictures: dict[Path, str] = {}
     for item in payload["items"]:
         evidence = []
         for one in item.get("evidence") or ():
@@ -144,10 +145,11 @@ def build_page(
                     path = (items.path.parent / str(named)).resolve()
                     # By the picture itself, so that the same page is the same on another
                     # computer, and a picture filed twice is carried once.
-                    picture = _data_uri(path)
-                    key = hashlib.sha256(picture.encode("utf-8")).hexdigest()[:12]
-                    images[key] = picture
-                    copy["img"] = key
+                    if path not in pictures:
+                        picture = _data_uri(path)
+                        pictures[path] = hashlib.sha256(picture.encode("utf-8")).hexdigest()[:12]
+                        images[pictures[path]] = picture
+                    copy["img"] = pictures[path]
             evidence.append(copy)
         if evidence:
             item["evidence"] = evidence
@@ -214,15 +216,22 @@ def build_page(
                  state=state, items=len(digests), built_on=built_on)  # fmt: skip
 
 
-#: What a page built again has another of though it asks the same: its identifier, its token,
-#: when it was built, and the line a sentence is on or code is listed at, which an edit above
-#: moves and which no digest holds (`items.digest_of`). A quote inside a text of the page is
-#: escaped, so none is matched there.
-_OF_ITS_OWN = re.compile(r'"(?:bundle|token|built_on)": "[^"]*"|"line": (?:\d+|null)|'
-                         r'(?<=\[)\d+(?=, ")')  # fmt: skip
-_BUNDLE = re.compile(r'"bundle": "([0-9a-f]{12})"')
-_SENT_TO = re.compile(r'"to": ("(?:[^"\\]|\\.)*"), "chosen": (\[[^\]]*\]), "built_on": "')
+#: What a page built again has another of though it asks the same.
+_OF_ITS_OWN = ("bundle", "token", "built_on")
+#: The page's data, on its one line of the template.
+_DATA = re.compile(r"(?m)^const BUNDLE = (.*);\r?$")
 _TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
+
+
+def _read_page(path: Path) -> tuple[str, dict] | None:
+    """The page at `path` and its data, or None where there is none there that reads as one."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        found = _DATA.search(text)
+        data = json.loads(found.group(1)) if found is not None else None
+    except (OSError, ValueError, RecursionError):  # ValueError: no text, or no JSON
+        return None
+    return (text, data) if isinstance(data, dict) else None
 
 
 @dataclass(frozen=True)
@@ -237,34 +246,51 @@ class Standing:
 
 def standing_page(path: Path) -> Standing | None:
     """The page at `path`, or None where there is none there, or none that reads as a page."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    read = _read_page(path)
+    if read is None:
         return None
-    bundle, title = _BUNDLE.search(text), _TITLE.search(text)
-    if bundle is None or title is None:
+    text, data = read
+    title = _TITLE.search(text)
+    if title is None or not isinstance(data.get("bundle"), str):
         return None
-    # A page built before it said which the author gave follows the project for both.
-    to, chosen = None, []
-    if (found := _SENT_TO.search(text)) is not None:
-        try:
-            to, chosen = json.loads(found.group(1)), json.loads(found.group(2))
-        except ValueError:
-            return None
-    return Standing(bundle.group(1), html.unescape(title.group(1)) if "title" in chosen else None,
-                    to if "to" in chosen else None)  # fmt: skip
+    # A page an earlier release built does not say which the author gave, and follows the
+    # project for both.
+    chosen = data.get("chosen") if isinstance(data.get("chosen"), list) else []
+    to = data.get("to")
+    return Standing(data["bundle"], html.unescape(title.group(1)) if "title" in chosen else None,
+                    to if "to" in chosen and isinstance(to, str) else None)  # fmt: skip
+
+
+def _asked(data: dict) -> dict:
+    """What a page asks and shows: its data less what is its own, and less the line a sentence
+    is on and the lines the toolkit lists a step's code at, which an edit above moves. A source's
+    own lines, in an excerpt, stay: no edit of the manuscript moves them."""
+    kept = {name: value for name, value in data.items() if name not in _OF_ITS_OWN}
+    items = []
+    for item in kept.get("items") or []:
+        item = dict(item)
+        if item.get("sentences"):
+            item["sentences"] = [{name: value for name, value in sentence.items()
+                                  if name != "line"} for sentence in item["sentences"]]  # fmt: skip
+        if item.get("evidence") and item.get("group") == CODE_BY_DIGEST:
+            item["evidence"] = [
+                {**block, "lines": [line[1:] for line in block.get("lines") or []]}
+                if block.get("kind") == "code" else block
+                for block in item["evidence"]
+            ]
+        items.append(item)
+    return {**kept, "items": items}
 
 
 def same_page(one: Path, other: Path) -> bool:
     """Whether two pages ask the same, with the same evidence, of the same person: the same
-    file but for what each build of it has of its own."""
-    def read(path: Path) -> str:
-        return _OF_ITS_OWN.sub("", path.read_text(encoding="utf-8"))
-
-    try:
-        return read(one) == read(other)
-    except (OSError, UnicodeDecodeError):
+    file but for what each build of it has of its own, and where in a file a text stands."""
+    pages = [_read_page(path) for path in (one, other)]
+    if None in pages:
         return False
+    (first, asked), (second, also) = pages
+    return (_DATA.sub("", first) == _DATA.sub("", second)
+            and _asked(asked) == _asked(also))  # fmt: skip
 
 
 def _escape(text: str) -> str:

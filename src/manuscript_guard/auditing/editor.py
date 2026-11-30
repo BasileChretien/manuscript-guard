@@ -52,9 +52,9 @@ SCOPE = ("This check reads the paper's numbers, its words and its reference list
          "the journal's profile, the journal's rules. It does not judge the science.")  # fmt: skip
 
 #: The records of `tools/corpus.py counts`, a kind's findings judged right on the corpus of
-#: published papers. A record is the findings the report gives as a warning or a failure, or,
-#: for a kind the audit gives only as notes, its notes; a note or a question accuses nothing,
-#: but how often it was right is the same question.
+#: published papers. A record is of the kind's warnings and failures, where the audit gives any
+#: of them, or else of its notes, since a note or a question accuses nothing but how often it
+#: was right is the same question.
 RECORDS = Path(__file__).resolve().parent.parent / "data" / "finding_records.json"
 #: How many judged findings, from how many papers, a record needs before it is shown as a
 #: rate: the bar of the false-alarm page (Basile, 2026-11-25). One of fewer is shown as too
@@ -72,7 +72,7 @@ _TRACKS = ("insertions", "deletions", "moves", "comments")
 class Record:
     """How often a kind's findings were right on the corpus: of which findings (`basis`,
     warnings or notes), in how many papers, how many were judged and judged right, and the
-    share right, each paper's judged findings standing for all it gave of the kind."""
+    share right, each paper's judged findings standing for all it gave of their code."""
 
     basis: str
     papers: int

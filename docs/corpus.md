@@ -570,9 +570,10 @@ is counted in each of its kinds: the rule and severity of the run's finding a ju
 is matched to say which. A judged finding counts only under its own code, since a question of
 another code that names the same form says nothing of the first. A finding given as a warning
 or a failure counts in the kind's warnings; a note or a question, in its notes, a question
-that lists forms as many times as it lists. A kind that has judged warnings is counted in
-those alone, and any other in its notes, which the page leaves out. `--records FILE` says
-where to write it; with `--out` it goes beside that file, and never into the checkout.
+that lists forms as many times as it lists. A kind the audit warns of, in any paper, is counted
+in its warnings alone, and one it only notes or asks in its notes, whatever `check` says of it;
+the page leaves the notes out. `--records FILE` says where to write it; with `--out` it goes
+beside that file, and the tool refuses one inside the checkout that is not the package's.
 `tests/test_false_alarms.py` holds the committed records to the page's counts wherever a kind
 is one code's, the same run included, and to counts only.
 

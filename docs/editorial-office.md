@@ -107,8 +107,9 @@ a paper clean: a paper with no findings may still be wrong in ways the check can
 Its findings are measured on real papers, where a person judged each one true or false
 ([how the measuring works](corpus.md)). The editor's report gives the result beside each
 kind of finding, as *Right about 85% of the time on published papers*, with the number judged
-and of papers, wherever ten or more were judged from three papers, says *too few to rate it*
-where fewer were, and *Not yet measured on published papers* where none were. A kind that is
+and of papers, wherever ten or more were judged from three papers (as counts where all or none
+were right), says *too few to rate it* where fewer were, and *Not yet measured on published
+papers* where none were. A kind that is
 often wrong is marked as a note rather than a warning.
 
 ## Versions, licences and help

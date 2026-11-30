@@ -132,11 +132,11 @@
    "right": 0.5
   },
   "code-name": {
-   "basis": "warnings",
-   "papers": 9,
-   "judged": 43,
-   "true": 39,
-   "right": 0.907
+   "basis": "notes",
+   "papers": 10,
+   "judged": 49,
+   "true": 23,
+   "right": 0.1137
   },
   "stock-phrase": {
    "basis": "warnings",

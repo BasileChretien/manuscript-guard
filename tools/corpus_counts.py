@@ -20,7 +20,7 @@ report (`auditing.editor.KINDS`), how many judged findings of it were right, in 
 papers, and the share right, weighted as the page's shares are. A kind is a finding's, not a
 code's, so that a code the report parts between kinds is counted in each apart, and the
 notes, which the page leaves out since they accuse nothing, count for a kind that the audit
-gives only as notes.
+gives only as notes: `check` may warn of what the audit only asks.
 """
 
 from __future__ import annotations
@@ -109,8 +109,11 @@ def strata(run, rows: list[dict]) -> tuple[dict, list[list]]:
 
 # --- the editor's records ---------------------------------------------------------------
 
-#: A record counts the warnings and failures of a kind, or where none was judged its notes.
+#: A record counts the warnings and failures of a kind, or, where the audit gives it only as
+#: notes, its notes.
 WARNINGS, NOTES = "warnings", "notes"
+#: The reports that are the audit's own, which the editor's report is.
+AUDITS = ("audit", "audit-pdf")
 
 
 def editor():
@@ -155,14 +158,19 @@ def editor_records(run, rows: list[dict]) -> tuple[dict, int]:
     has its own code: a verdict on one code says nothing of a finding of another at its place.
     A finding judged a warning counts with the warnings; one the run gives as a note or a
     question, with the notes, under the forms a question lists. Each paper's judged findings
-    stand for all that the run gave there of the kind and basis (Basile, 2026-11-25)."""
+    stand for all that the run gave there of the code and basis, as the page's rows do (Basile,
+    2026-11-25). A kind the audit gives a warning of, in any paper, is counted in its
+    warnings, whatever was judged; one the audit never warns of, in its notes."""
     given: collections.Counter = collections.Counter()
+    warned: set[str] = set()
     for slug, report, found in run.all_reports():
         for f in found:
             kind = about_the_paper(f, report) and kind_of(f)
             if kind:
                 basis, n = (WARNINGS, 1) if accuses(f, report) else (NOTES, _units(f))
-                given[(kind, basis, slug, report)] += n
+                given[(kind, basis, slug, report, code_of(f))] += n
+                if basis == WARNINGS and report in AUDITS:
+                    warned.add(kind)
     judged: dict[tuple, list[int]] = collections.defaultdict(lambda: [0, 0])
     left = 0
     for row in rows:
@@ -178,25 +186,28 @@ def editor_records(run, rows: list[dict]) -> tuple[dict, int]:
         if len(chosen) != 1:
             left += len(chosen) > 1
             continue
-        where = (next(iter(chosen)), WARNINGS if reported else NOTES, row["slug"], row["report"])
+        where = (next(iter(chosen)), WARNINGS if reported else NOTES, row["slug"],
+                 row["report"], row["code"])  # fmt: skip
         judged[where][row["verdict"] == "false"] += 1
     by_kind: dict[str, dict[str, list[tuple]]] = collections.defaultdict(
         lambda: {WARNINGS: [], NOTES: []})
     for where in sorted(judged):
-        kind, basis, slug, report = where
+        kind, basis, slug, _report, _code = where
         true, false = judged[where]
-        n = given[where]
+        # A question's list holds each form once, and may be judged by its form and as a whole:
+        # the notes have no page to hold them to, so it weighs as much as was judged.
+        n = given[where] if basis == WARNINGS else max(given[where], true + false)
         if true + false > n:
             raise CorpusError(f"{' '.join(where)}: {true + false} judged {basis}, more than "
                               f"the {n} the run gave there")  # fmt: skip
         by_kind[kind][basis].append((slug, n, true, false))
     out = {}
     for kind in (k.name for k in editor().KINDS):
-        said = by_kind.get(kind)
-        if said is None:
+        basis = WARNINGS if kind in warned else NOTES
+        rows_of = by_kind[kind][basis] if kind in by_kind else []
+        if not rows_of:
             continue
-        basis = WARNINGS if said[WARNINGS] else NOTES
-        measured = share(said[basis])
+        measured = share(rows_of)
         out[kind] = {"basis": basis, "papers": measured.papers, "judged": measured.judged,
                      "true": measured.true, "right": round(1 - measured.share, 4)}  # fmt: skip
     return out, left

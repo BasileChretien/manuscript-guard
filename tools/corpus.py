@@ -1016,7 +1016,13 @@ def counts(root: Path, run_name: str, out: Path = COUNTS,
     one."""
     if (heldout is None) != (milestone is None):
         raise CorpusError("count the held-out set with both --heldout and --milestone")
-    records = records or (RECORDS if out == COUNTS else out.with_name(RECORDS.name))
+    records = records or (RECORDS if out.resolve() == COUNTS.resolve()
+                          else out.with_name(RECORDS.name))  # fmt: skip
+    if records.resolve() == out.resolve():
+        raise CorpusError(f"{out}: the counts and the editor's records would be the same file")
+    if records.resolve() != RECORDS.resolve() and in_a_checkout(records):
+        raise CorpusError(f"{records} is inside the manuscript-guard checkout, where only the "
+                          "package's records go: name another file with --records")  # fmt: skip
     run = open_run(root, run_name)
     measured = measure(root, run_name, run=run)
     document = {"tuning": corpus_counts.tuning(root, run, measured)}

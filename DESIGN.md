@@ -32168,11 +32168,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     from the counts the false-alarm page is drawn from (the author's, 2026-11-25): a fix that
     moves a kind's precision leaves the old figures shown until they are counted again, as it
     does on that page. Accepted.
-  - A kind with judged warnings is rated by them alone, its notes left out, so a kind that is
-    a warning in a Word file and a note in a PDF's shows the warnings' record in both.
-    Accepted.
-  - A record is of every report of the corpus run, `check`'s and `compare`'s with `audit`'s,
-    as the page's shares are, and not of the editor's report alone. Accepted.
+  - A kind the audit warns of is rated by its warnings alone, its notes left out, so a kind that
+    is a warning in a Word file and a note in a PDF's shows the warnings' record in both, and a
+    warning of `check`'s counts beside `audit`'s, as the page's shares do. One the audit only
+    notes is rated by the notes, of whichever report. Accepted.
   - A kind that asks what the Word file holds, `document-holds`, has no record, since a run's
     finding does not say which of them it is of. Pinned by
     `tests/test_false_alarms.py::test_what_a_word_file_holds_has_no_record_of_its_own`.

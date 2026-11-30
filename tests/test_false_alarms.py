@@ -422,6 +422,32 @@ def test_counts_of_the_held_out_set_need_its_milestone(tmp_path: Path, capsys) -
     assert not out.exists()
 
 
+def test_the_records_go_where_the_counts_do_and_never_into_the_checkout(
+        tmp_path: Path, monkeypatch) -> None:  # fmt: skip
+    """Round 1 of #904. The page's own counts, however their path is written, take the
+    package's records; any other --out takes records beside it, which the checkout refuses, as
+    it does a --records inside it that is not the package's."""
+    root = mini_corpus(tmp_path / "corpus")
+    page_counts, package = tmp_path / "docs" / "false-alarms.yaml", tmp_path / "package.json"
+    page_counts.parent.mkdir()
+    monkeypatch.setattr(tool, "COUNTS", page_counts)
+    monkeypatch.setattr(tool, "RECORDS", package)
+    monkeypatch.chdir(tmp_path)
+    tool.counts(root, RUN_NAME, Path("docs") / "false-alarms.yaml")
+    assert package.is_file() and not (page_counts.parent / package.name).exists()
+    (tmp_path / "elsewhere").mkdir()
+    tool.counts(root, RUN_NAME, tmp_path / "elsewhere" / "counts.yaml")
+    assert (tmp_path / "elsewhere" / package.name).is_file()
+    monkeypatch.setattr(tool, "in_a_checkout", lambda path: "docs" in path.parts)
+    with pytest.raises(tool.CorpusError, match="inside the manuscript-guard checkout"):
+        tool.counts(root, RUN_NAME, tmp_path / "docs" / "other.yaml")
+    with pytest.raises(tool.CorpusError, match="inside the manuscript-guard checkout"):
+        tool.counts(root, RUN_NAME, tmp_path / "counts.yaml",
+                    records=tmp_path / "docs" / "records.json")  # fmt: skip
+    with pytest.raises(tool.CorpusError, match="the same file"):
+        tool.counts(root, RUN_NAME, tmp_path / "x.json", records=tmp_path / "x.json")
+
+
 def test_counts_that_would_hold_more_than_counts_are_not_written(tmp_path: Path,
                                                                  capsys) -> None:  # fmt: skip
     root, out = mini_corpus(tmp_path / "corpus"), tmp_path / "false-alarms.yaml"
@@ -449,11 +475,15 @@ def test_the_committed_records_hold_counts_only_and_were_counted_on_the_page_s_r
 
 
 def test_the_committed_records_agree_with_the_page_s_counts(counts: dict) -> None:
-    """A kind of one code, with nothing parting it, has the page's own counts of that code's
-    warnings and failures: the same judged findings, in the same papers, and the same share."""
+    """A kind of codes nothing parts has the page's own counts of those codes' warnings and
+    failures: the same judged findings, in the same papers, and the same share, its codes'
+    rows apart as the page's are. One the audit gives as no warning is of its notes, whatever
+    the page counts of `check`'s."""
     table = tool.corpus_counts.editor()
     document = json.loads(records_path.read_text("utf-8"))["kinds"]
     measured = page.Counts(counts)
+    given = counts["tuning"]["given"]
+    in_audit = {code for report in ("audit", "audit-pdf") for code in given.get(report, {})}
     codes_of = {kind.name: {f"{g}/{c}" for g, c in kind.codes} for kind in table.KINDS
                 if kind.part not in (table.READ, table.SUMMARY)}
     whole = [name for name, codes in codes_of.items()
@@ -463,8 +493,8 @@ def test_the_committed_records_agree_with_the_page_s_counts(counts: dict) -> Non
     for name in whole:
         rows = measured.rows(lambda r, codes=codes_of[name]: r[2] in codes)
         said = document.get(name)
-        if not rows:
-            # Only notes: the page counts warnings and failures.
+        if not rows or not codes_of[name] & in_audit:
+            # Only notes: the page counts warnings and failures, and not `audit`'s.
             assert said is None or said["basis"] == "notes", name
             continue
         share = page.share(rows)
@@ -474,6 +504,9 @@ def test_the_committed_records_agree_with_the_page_s_counts(counts: dict) -> Non
         assert said["right"] == round(1 - share.share, 4), name
         held += 1
     assert held >= 15
+    # Names from the code: `check` warns of them, the audit only asks.
+    assert "code-name" in whole and document.get("code-name", {"basis": "notes"})["basis"] == (
+        "notes")
 
 
 def test_the_report_rates_a_kind_from_the_bar_the_page_gives_a_code() -> None:
@@ -606,9 +639,73 @@ def test_what_the_check_read_and_a_reading_notice_have_no_record() -> None:
     assert tool.corpus_counts.editor_records(run, rows) == ({}, 0)
 
 
+def test_a_kind_the_audit_only_asks_is_counted_in_its_notes_though_check_warns_of_it() -> None:
+    """Round 1 of #904: `check` warns of a name from the code, judged right every time, and the
+    audit, which gives it as a note because it was wrong in most, is judged wrong in both. The
+    report says it under the note, so its record is the note's."""
+    run = MadeUp({("a", "check"): [warn("G14/code-name-in-prose", "x", 3)],
+                  ("a", "audit"): [note("G14/code-name-in-prose"),
+                                   note("G14/code-name-in-prose")]})  # fmt: skip
+    rows = [judged_at("a", "G14/code-name-in-prose", "true", [0], "reported", "check"),
+            judged_at("a", "G14/code-name-in-prose", "false", [0]),
+            judged_at("a", "G14/code-name-in-prose", "false", [1])]  # fmt: skip
+    records, _left = tool.corpus_counts.editor_records(run, rows)
+    assert records["code-name"] == {
+        "basis": "notes", "papers": 1, "judged": 2, "true": 0, "right": 0.0}
+
+
+def test_a_warning_the_audit_gives_of_a_pdf_alone_is_the_audit_s() -> None:
+    """The audit of a paper's PDF is the audit: a kind it warns of there is counted in its
+    warnings, though a Word paper's audit only notes it."""
+    run = MadeUp({("a", "audit"): [note("G14/abbreviation-unused")],
+                  ("b", "audit-pdf"): [warn("G14/abbreviation-unused", "x", 3)]})  # fmt: skip
+    rows = [judged_at("a", "G14/abbreviation-unused", "false", [0]),
+            judged_at("b", "G14/abbreviation-unused", "true", [0], "reported",
+                      "audit-pdf")]  # fmt: skip
+    records, _left = tool.corpus_counts.editor_records(run, rows)
+    assert records["abbreviation-unused"] == {
+        "basis": "warnings", "papers": 1, "judged": 1, "true": 1, "right": 1.0}
+
+
+def test_a_kind_the_audit_warns_of_has_no_record_from_notes_alone() -> None:
+    """The basis is what the audit gives, not what was judged: three warnings with no verdict
+    and one judged note are no record of the notes."""
+    run = MadeUp({("a", "audit"): [*(warn("G14/abbreviation-unused", "x", n) for n in (3, 4, 5)),
+                                    note("G14/abbreviation-unused")]})  # fmt: skip
+    rows = [judged_at("a", "G14/abbreviation-unused", "false", [3])]
+    assert tool.corpus_counts.editor_records(run, rows) == ({}, 0)
+
+
+def test_a_kind_of_several_codes_is_weighted_code_by_code_as_the_page_is() -> None:
+    """Verdicts were capped at ten a code a report: a hundred warnings of one code, ten judged
+    and all false, and one of another, judged right. The page counts them apart; pooled, the
+    one would weigh as the ten."""
+    run = MadeUp({("a", "audit"): [*(warn("G7/citation-beyond-list", "x", n) for n in range(100)),
+                                    warn("G7/citation-not-listed", "y", 200)]})  # fmt: skip
+    rows = [*(judged_at("a", "G7/citation-beyond-list", "false", [n], "reported")
+              for n in range(10)),
+            judged_at("a", "G7/citation-not-listed", "true", [100], "reported")]  # fmt: skip
+    (record,) = tool.corpus_counts.editor_records(run, rows)[0].values()
+    by_page = page.share([("a", 100, 0, 10), ("a", 1, 1, 0)])
+    assert record["right"] == round(1 - by_page.share, 4) and record["right"] < 0.02
+
+
+def test_more_judged_notes_than_the_run_lists_weigh_as_many_and_stop_nothing() -> None:
+    """A list with one form, judged once by its form's key and once as a whole: two judged of
+    one. The false-alarm page counts none of it, so nothing here may keep it from being
+    written."""
+    said = note("G14/abbreviation-undefined", question=True, forms=[{"form": "AB"}])
+    run = MadeUp({("a", "audit"): [said]})
+    rows = [judged_at("a", "G14/abbreviation-undefined", "true", [0]),
+            judged_at("a", "G14/abbreviation-undefined", "false", [0])]  # fmt: skip
+    records, _left = tool.corpus_counts.editor_records(run, rows)
+    assert records["abbreviation-undefined"] == {
+        "basis": "notes", "papers": 1, "judged": 2, "true": 1, "right": 0.5}
+
+
 def test_a_kind_of_notes_alone_is_counted_in_its_notes_and_a_kind_of_warnings_in_those() -> None:
-    """A kind with a judged warning is counted in its warnings, as the page counts the code,
-    its notes left out; a kind with none, in its notes."""
+    """A kind the audit warns of is counted in its warnings, as the page counts the code, its
+    notes left out; a kind it only asks, in its notes."""
     run = MadeUp({("a", "audit"): [warn("G14/abbreviation-used-before-defined", "x", 3),
                                     note("G14/abbreviation-used-before-defined"),
                                     note("audit/abstract-not-found")]})  # fmt: skip
@@ -623,6 +720,7 @@ def test_a_kind_of_notes_alone_is_counted_in_its_notes_and_a_kind_of_warnings_in
 
 
 def test_more_judged_than_the_run_gave_is_refused() -> None:
+    """Of warnings, as the page's own rows are refused: a warning in the run's list is one."""
     run = MadeUp({("a", "audit"): [warn("G14/abbreviation-unused", "x", 3)]})
     rows = [judged_at("a", "G14/abbreviation-unused", "true", [0], "reported"),
             judged_at("a", "G14/abbreviation-unused", "false", [0], "reported")]  # fmt: skip

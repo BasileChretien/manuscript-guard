@@ -81,12 +81,15 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "written shares": 40,
                                             "plan sections asked": 100,
                                             "case series comparison": 100,
+                                            # A hundred papers in each input, every kind.
+                                            "abstracts read apart": 40,
                                             # A PDF typeset and read by pdftotext, twice.
                                             "pdf paragraphs": 20}
 #: And how many when the two sides are this same source under two hash seeds.
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
                                           "plan sections asked": 20,
-                                          "case series comparison": 20, "pdf paragraphs": 4}
+                                          "case series comparison": 20, "pdf paragraphs": 4,
+                                          "abstracts read apart": 6}
 
 
 # ------------------------------------------------------------------------- the two sides

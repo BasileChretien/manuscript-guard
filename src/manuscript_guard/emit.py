@@ -399,9 +399,10 @@ def _taken(path: Path, suffixes: frozenset[str]) -> tuple[str, ...] | None:
     if run is None:
         return None
     stat = path.stat()
-    # A file read as an input apart from the same one read as a script, whose digest says what
-    # the code is, and which is never answered from the cache (round 1 of #882).
-    as_input = suffixes is _TEXT_SUFFIXES
+    # Where the run answers from the cache, a file read as an input apart from the same one
+    # read as a script, whose digest says what the code is and is never answered from it
+    # (round 1 of #882). Otherwise the one reading is both's.
+    as_input = run.kept is not None and suffixes is _TEXT_SUFFIXES
     key = (os.path.normcase(os.path.abspath(path)), path.suffix.lower() in suffixes, as_input,
            stat.st_size, stat.st_mtime_ns)  # fmt: skip
     if key not in run.taken:

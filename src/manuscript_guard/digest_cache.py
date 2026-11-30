@@ -13,8 +13,9 @@ print. Everything a paper is sent on reads its inputs whole: `check` at submissi
 it is made again; one that does not read, or that another release wrote, is as none.
 
 What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in
-and a site's receipt of one, held-out data the plan names. Three are not, because reading them
-again costs little or their size and time do not tell them apart:
+and a site's receipt of one, held-out data the plan names, a file of a related paper's snapshot.
+Three are not, because reading them again costs little or their size and time do not tell them
+apart:
 
 * a file smaller than `SMALLEST`, whose reading costs less than the bookkeeping saves;
 * a file written less than `SETTLED` before it was read: rewritten to the same size within one
@@ -31,6 +32,7 @@ import contextlib
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -45,6 +47,8 @@ PLACE = Path(".cache") / "digests.json"
 SMALLEST = 1 << 20
 #: In nanoseconds: the widest tick a file system stamps a file with, FAT's two seconds.
 SETTLED = 2_000_000_000
+#: In seconds: how often, at most, a run writes what it has read so far.
+EVERY = 1.0
 
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
@@ -83,6 +87,8 @@ class DigestCache:
     file: Path
     before: dict[str, list] = field(default_factory=dict)
     now: dict[str, list] = field(default_factory=dict)
+    #: When this run last wrote what it had read so far.
+    wrote: float = float("-inf")
 
     @classmethod
     def at(cls, build: Path) -> DigestCache:
@@ -118,9 +124,12 @@ class DigestCache:
         if began - found.st_mtime_ns < SETTLED:
             return
         self.now[self._name(path)] = [found.st_size, found.st_mtime_ns, list(digests)]
-        # As each is taken, since a hook is stopped at its limit: what it read in that time is
-        # kept, and the next run reads the rest.
-        self._write({**self.before, **self.now})
+        # As they are taken, since a hook is stopped at its limit: what it read in that time is
+        # kept, and the next run reads the rest. Once a second, so that thousands of files are
+        # not thousands of writings; and beside what another run wrote meanwhile.
+        if time.monotonic() - self.wrote >= EVERY:
+            self._write({**_read(self.file), **self.before, **self.now})
+            self.wrote = time.monotonic()
 
     def save(self) -> None:
         """Keep the files this run asked about and no other, where that is another cache."""
@@ -138,8 +147,11 @@ class DigestCache:
                                encoding="utf-8", newline="\n")  # fmt: skip
             os.replace(partial, self.file)
         except OSError:
-            # Taking it away can fail for the same reason: a read-only disk, a `build` that is
-            # a file, a scanner that holds it (round 1 of #882).
+            pass
+        finally:
+            # Not there, once it is put in place. Taking away what a stop left can fail for
+            # the reason writing did: a read-only disk, a `build` that is a file, a scanner
+            # that holds it (round 1 of #882).
             with contextlib.suppress(OSError):
                 partial.unlink()
 
@@ -147,4 +159,6 @@ class DigestCache:
 def wanted(*, at_submission: bool) -> bool:
     """Whether a run may answer from the cache: not at submission, nor in CI, where `build/`
     may be restored from another run."""
-    return not at_submission and not os.environ.get("CI")
+    from manuscript_guard.diagnostics.crashes import under_ci
+
+    return not at_submission and not under_ci()

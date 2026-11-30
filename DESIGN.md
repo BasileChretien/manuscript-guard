@@ -12844,14 +12844,15 @@ set, where a workflow may restore `build/`
 from another run. What a paper is sent on never rests on a digest kept from before.
 
 What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in and
-a site's receipt of one, held-out data the plan names. A script, a lockfile and a results file
-never are: their digests say what the code is and what was emitted, and reading them costs
-nothing. Nor is a small input, which is why most projects keep no cache at all. A file written less than two seconds before it
+a site's receipt of one, held-out data the plan names, a file of a related paper's snapshot. What
+it reads as a script, a lockfile or a results file never is: those digests say what the code is
+and what was emitted, and reading them costs nothing. Nor is a small input, which is why most projects keep no cache at all. A file written less than two seconds before it
 was read is not kept, nor one dated ahead of the clock or changed while it was read: one
 rewritten to the same size within a tick of the clock that stamps it would look unchanged, as
 git's index has it, and two seconds is FAT's tick. The cache is dropped by another release,
-whose digests may be taken another way, is written whole and then put in place as each digest is
-taken, since a hook is stopped at its limit and reads the rest the next time, and holds at the
+whose digests may be taken another way, is written whole and then put in place, at most once a
+second while a run reads, since a hook is stopped at its limit and finds the next time what it
+had read (one file that takes longer than the limit alone waits for a `check`), and holds at the
 end of a run the files it asked about and no other. A file that does not read, or a folder that cannot be
 written to, is as no cache. The write hook refuses an edit of it, as of anything in `build/`.
 

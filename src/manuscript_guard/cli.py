@@ -194,7 +194,8 @@ def _gate_run(
     which names the gates that did not run; the others report as usual.
 
     Each file whose digest a gate takes is read once in the run, however many records name
-    it (`digests_once`). `cached` lets the run answer for a large input from the digests kept
+    it (`digests_once`), or twice where the run answers from the digests kept and one is both
+    an input and a script. `cached` lets the run answer for a large input from the digests kept
     between runs, which a run at submission or in CI never does (`digest_cache`): `check`,
     `next` and the line the hooks print ask for it, and nothing that writes a document, a
     pack or a deposit does.
@@ -7920,7 +7921,7 @@ def build_parser() -> argparse.ArgumentParser:
     next_ = sub.add_parser(
         "next",
         help="say what to do now: the first thing to put right, or the choice that is due, "
-        "with the skill and the exact command; writes nothing",
+        "with the skill and the exact command; changes nothing of the project",
         description="Runs every gate once, as check does, and decides in a fixed order: what "
         "stops a gate, stale results, the plan, the choices due (journal, English, reporting "
         "guideline, study design), the numbers' sources, the other failures, the co-authors' "

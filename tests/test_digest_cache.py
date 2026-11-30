@@ -384,6 +384,72 @@ def test_what_a_run_read_before_it_was_stopped_is_kept(tmp_path: Path) -> None:
     assert len(digest_cache.DigestCache.at(tmp_path / "build").before) == 2
 
 
+def test_a_run_stopped_keeps_what_another_wrote_meanwhile(tmp_path: Path) -> None:
+    """Round 2 of #882: it put its own view of the cache in place of a complete one."""
+    files = [tmp_path / f"{name}.parquet" for name in "abc"]
+    for path in files:
+        path.write_bytes(b"\0" * LARGE)
+        os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    stopped, finished = (digest_cache.DigestCache.at(tmp_path) for _ in range(2))
+    for cache, of in ((finished, files), (stopped, files[:1])):
+        for path in of:
+            cache.keep(path, path.stat(), LONG_AGO + 10**12, ("0" * 64,))
+        if cache is finished:
+            cache.save()
+    assert len(digest_cache.DigestCache.at(tmp_path).before) == 3
+
+
+def test_many_files_are_not_as_many_writings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 2 of #882: each digest kept wrote every one before it again."""
+    path = tmp_path / "a.parquet"
+    path.write_bytes(b"\0" * LARGE)
+    os.utime(path, ns=(LONG_AGO, LONG_AGO))
+    written: list[int] = []
+    real = digest_cache.DigestCache._write
+    monkeypatch.setattr(digest_cache.DigestCache, "_write",
+                        lambda self, files: (written.append(len(files)), real(self, files)))
+    monkeypatch.setattr(digest_cache, "EVERY", 3600.0)
+    cache = digest_cache.DigestCache.at(tmp_path)
+    monkeypatch.setattr(digest_cache.DigestCache, "_name", staticmethod(lambda _p: str(len(
+        cache.now))))  # fmt: skip
+    for _ in range(50):
+        cache.keep(path, path.stat(), LONG_AGO + 10**12, ("0" * 64,))
+    cache.save()
+    assert written == [1, 50]
+
+
+def test_a_stop_while_the_cache_is_put_in_place_leaves_nothing_beside_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def stop(*_args):
+        raise KeyboardInterrupt
+
+    cache = digest_cache.DigestCache.at(tmp_path)
+    cache.now["a"] = [1, 2, ["0" * 64]]
+    monkeypatch.setattr(digest_cache.os, "replace", stop)
+    with pytest.raises(KeyboardInterrupt):
+        cache.save()
+    assert list((tmp_path / ".cache").iterdir()) == []
+
+
+def test_a_file_read_as_both_is_read_once_where_the_cache_is_not_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manuscript_guard import emit
+
+    path = tmp_path / "helpers.py"
+    path.write_text("x = 1\n", encoding="utf-8")
+    read: list[Path] = []
+    real = emit._spellings
+    monkeypatch.setattr(emit, "_spellings",
+                        lambda one, suffixes: (read.append(one), real(one, suffixes))[1])
+    with digests_once():
+        input_digest(path), emit.source_digest(path)
+    assert len(read) == 1
+
+
 def test_the_cache_is_where_paths_puts_the_build_folder(project: Path) -> None:
     declared(project)
     paper = project / "paper.yaml"

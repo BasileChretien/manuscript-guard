@@ -593,7 +593,9 @@ _SUFFIX = re.compile(r"\b(?:Jr|Sr)\b")
 #: An initial that its stop tells from a short name, "K." or "C.-Y.", not "US".
 _STOPPED = re.compile(r"(?:[A-Z]\.-?)+")
 #: A state's initials, which a body's name ends with, "Diabetes UK".
-_OF_A_STATE = frozenset({"UK", "US", "EU", "UN"})
+_OF_A_STATE = frozenset({"UK", "GB", "US", "USA", "EU", "UN"})
+#: A word of a name: a capital and a small letter after it, and no initials, "J-h" or "\u00c9".
+_WORD = re.compile(r"(?=.*[a-z\u00df-\u00ff])[^\W\d_](?:[^\W\d_]|['\u2019.-](?=[^\W\d_]{2})){1,}")
 #: A journal, its volume and pages, where the title was to stand: an entry with no title.
 _VOLUME = r"\d{1,4}\s*(?:\([^)]*\)\s*)?[:;,]"
 _JOURNAL_ALONE = re.compile(
@@ -621,10 +623,19 @@ def _listed(authors: str) -> tuple[list[str], list[bool]]:
     return names, [between.strip() == "," for between in pieces[1::2]] + [False]
 
 
-def _one_name(words: list[str]) -> bool:
-    """Whether `words` is one family name: its particles and one word, "van der Berg"."""
-    return bool(words) and not _INITIAL.fullmatch(words[-1]) and all(
-        word.casefold() in _PARTICLES for word in words[:-1])  # fmt: skip
+def _one_name(words: list[str], small: bool = False) -> bool:
+    """Whether `words` is one family name: its particles and one word, "van der Berg"; with
+    `small`, where a given name stands before it, its particles in small letters, as "Van" of
+    "Kiet Van Nguyen" is a given name."""
+    return (bool(words) and _word(words[-1])
+            and all(word.casefold() in _PARTICLES and (word.islower() or not small)
+                    for word in words[:-1]))  # fmt: skip
+
+
+def _word(word: str) -> bool:
+    """Whether `word` is a name's, and neither a particle nor initials."""
+    return (_WORD.fullmatch(word) is not None and word.casefold() not in _PARTICLES
+            and not _INITIAL.fullmatch(word))  # fmt: skip
 
 
 def _after_initials(words: list[str], given: int) -> str:
@@ -633,7 +644,8 @@ def _after_initials(words: list[str], given: int) -> str:
     at = given
     while at < len(words) and _STOPPED.fullmatch(words[at]):
         at += 1
-    return " ".join(words[at:]) if at > given and _one_name(words[at:]) else ""
+    found = at > given and all(map(_word, words[:given]))
+    return " ".join(words[at:]) if found and _one_name(words[at:], small=given > 0) else ""
 
 
 @dataclass(frozen=True)
@@ -664,22 +676,25 @@ def _first_before_year(authors: str, quoted: bool, conference: bool) -> _First |
     if len(tail) < len(words) and words[: len(tail)] == tail and _one_name(tail):
         known = words[len(tail):] != [words[-1]] or words[-1] not in _OF_A_STATE
         return _First(" ".join(tail), 1, plain=True) if known else None
-    if tail == words and commas[0] and given and all(
-            _INITIAL.fullmatch(word) or word.casefold() in _PARTICLES for word in given[1:]):
-        # "Garcia Lopez, K.", "Breiman, Leo", "Buuren, Stef van".
+    inverted = commas[0] and bool(given)
+    whole = all(_word(word) or word.casefold() in _PARTICLES for word in words) and _word(words[-1])
+    initials = given[1:] if given and _word(given[0]) else given
+    if inverted and whole and all(map(_INITIAL.fullmatch, initials)):
+        # "Garcia Lopez, K.", "Garcia Lopez, Maria J.", "Breiman, Leo".
         return _First(names[0], 2, plain=True)
-    if quoted and commas[0] and given and _one_name(words):
-        # "Raileanu, Laura Elena".
+    if inverted and _one_name(words) and (quoted or all(
+            _INITIAL.fullmatch(word) or word.islower() for word in given[1:])):  # fmt: skip
+        # "Buuren, Stef van", and "Raileanu, Laura Elena".
         return _First(names[0], 2, plain=True)
     family = _after_initials(words, 0)
     if family:
         return _First(family, 1, plain=True)
-    if len(names) == 1 and _with_others(authors) and _one_name(words):
+    if len(names) == 1 and _with_others(authors) and _one_name(words, small=True):
         return _First(names[0], 1, plain=True)
     family = _after_initials(words, 1)
     if family:
         return _First(family, 1, plain=False)
-    if conference and len(words) > 1 and tail == words and _one_name(words[1:]):
+    if conference and len(words) > 1 and _word(words[0]) and _one_name(words[1:], small=True):
         return _First(" ".join(words[1:]), 1, plain=False)
     return None
 
@@ -818,7 +833,8 @@ def _with_bare_year(text: str) -> _Styled | None:
     names, commas = _listed(authors)
     one = _authors_stop(authors + ".") in (None, len(authors) + 1)
     people = first.plain and one and _people_after(names[first.names:], commas[first.names:])
-    if not people and not conference:
+    # A title of two words may be the place of a meeting, "Rigor. 2014. Tokyo. In Proceedings".
+    if not people and not (conference and len(titles[0].split()) > 2):
         return None
     return _Styled(first.family, titles, found.end() + parts[0][0], year)
 

@@ -465,8 +465,13 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
      ("Why ask of records", "Garcia Lopez", 2010)),
     ("van der Berg, Ann J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
      ("Why ask of records", "van der Berg", 2010)),
-    ("De Vries et al. 2016. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
-     ("Data stewardship of things", "De Vries", 2016)),
+    ("van der Berg et al. 2016. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
+     ("Data stewardship of things", "van der Berg", 2016)),
+    ("Denny Britz, Quoc Le, and Reid Pryzant. 2017. Domain mixing for things. In Proceedings of "
+     "the Second Conference on Things, pages 118-126.",
+     ("Domain mixing for things", "Britz", 2017)),
+    ("K. Van Dyke, \u201cThe way of things,\u201d J. Things, vol. 3, 2019.",
+     ("The way of things", "Van Dyke", 2019)),
     ("van der Berg J, Ross K. 2016. Data stewardship of things. Sci Data 3(1): 1-9.",
      ("Data stewardship of things", "van der Berg", 2016)),
     ("De Vries, Anna Maria, and Kim Lee. 2016. \u201cData stewardship.\u201d Sci Data 3(1): 1-9.",
@@ -532,6 +537,21 @@ def test_a_title_is_read_in_ieee_s_and_acl_s_styles(
     "Maria Garcia Lopez and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
     "Ann B. Garcia Lopez and Kim Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
     "Alcohol, Drug Use and Crime Trends. 2019. A report of records. London: Example Press.",
+    # Round 3 of #918: a second author's family name that is a particle, an initial with an
+    # accent or a small letter, a middle name that is a particle, and a place for a title.
+    "Denny Britz, Quoc Le, and Reid Pryzant. 2017. Domain mixing for things. J Things 3(1): 1-9.",
+    "Dumont \u00c9, Martin P. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "Dumont \u00c9 and Martin P. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
+    "Kim J-h, Lee S. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "Kiet Van Nguyen, Vu Nguyen, and Anh Nguyen. 2020. A dataset for things. In Proceedings of "
+    "ACL, pages 1-9.",
+    "De Vries et al. 2016. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
+    "Di Jin et al. 2020. Data stewardship of things. Sci Data 3(1): 1-9.",
+    "Berg J. van der, Lee K. 2019. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
+    "Smith; Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
+    "Oxfam GB. 2019. Report of things. Oxford: Example Press.",
+    "Smith J. Rigor and Open Science. 2014. Tokyo. In Proceedings of the 5th Conference on "
+    "Records, pages 1-9.",
     "Vamathevan J, Clark D. 2019. Nat Rev Drug Discov 18, pp. 41-58.",
     "Vamathevan J, Clark D. 2019. Nat Rev Drug Discov 18: S41-S58.",
     # Entries that open with their title, editors, and a year with more than a year.

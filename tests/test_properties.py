@@ -15156,6 +15156,24 @@ def _any_meeting_s_word_makes_a_conference_paper(patch: pytest.MonkeyPatch) -> N
          else pattern) for why, pattern in by_title_module._CONFERENCE))  # fmt: skip
 
 
+def _any_part_of_an_entry_stands_for_its_title(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #899: a conference paper's words read after each longer title."""
+
+    def after(text: str) -> list[str]:
+        said = by_title_module.cited(text)
+        return [text[text.find(title) + len(title):].lstrip(" .,") for title in said.titles
+                if title in text] if said else []  # fmt: skip
+
+    patch.setattr(by_title_module, "_after_titles", after)
+
+
+def _proceedings_of_anything_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_CONFERENCE", tuple(
+        (why, re.compile(r"[Ii]n:?\s+(?:[A-Z][\w-]*\s+){0,3}Proceedings\b")
+         if why == 'it is "In" proceedings' else pattern)
+        for why, pattern in by_title_module._CONFERENCE))  # fmt: skip
+
+
 def _initials_and_a_year_make_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_INITIALS_AND_YEAR", re.compile("(?!)"))
 
@@ -36928,6 +36946,14 @@ BROKEN = {
     ),
     "any meeting's word in a book's name makes a conference paper": (
         _any_meeting_s_word_makes_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "any part of an entry stands for its title": (
+        _any_part_of_an_entry_stands_for_its_title,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "proceedings of anything make a conference paper": (
+        _proceedings_of_anything_make_a_conference_paper,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "initials and a year alone make nothing": (

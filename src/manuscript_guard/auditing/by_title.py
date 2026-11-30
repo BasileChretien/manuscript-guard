@@ -129,14 +129,20 @@ _A_MEETING_S = (r"(?:(?:19|20)\d{2}|\d{1,3}(?:st|nd|rd|th)(?!\s+[Cc]entury)|Annu
 #: The words of a venue: no stop but an abbreviation's, and no bracket.
 _VENUE_WORDS = r"(?:[^().]|\b(?:Int|Intl|Nat|Natl|Annu|Ann|Eur|Conf|Symp)\.)"
 #: A venue's words up to the meeting's own: no colon, and no word that makes the meeting
-#: another name's part, "Annual Review of ...: Meeting in Geneva".
-_UP_TO_IT = rf"(?:(?![:;]|\s(?:of|in|to|for|with|from)\s){_VENUE_WORDS})"
+#: another name's part, "Annual Review of ...: Meeting in Geneva", "International Perspectives
+#: on Congress".
+_UP_TO_IT = (r"(?:(?![:;]|\s(?:of|in|on|at|to|for|with|from|by|about|over|between)\s)"
+             rf"{_VENUE_WORDS})")  # fmt: skip
+#: No journal's name after "Proceedings of", "Proceedings of the IEEE, 86(11), ...".
+_NO_JOURNAL = (r"(?!(?:the\s+)?(?:IEEE\s*[,.;(]|(?:Royal\s+Society|Roy\.|R\.\s+Soc|National\s+Acad|"
+               r"Nat(?:l|\.)|London\s+Math)))")  # fmt: skip
 #: A meeting's initials in brackets, "(EMBC)" or "(ICDEBA 2024)".
 _ITS_INITIALS = r"\((?=[^()]*[A-Z][^()]*[A-Z])[A-Z][\w -]{2,15}\)"
 #: What says a conference paper, right after its title (`_conference`).
 _CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ('it is "In" proceedings', re.compile(
-        r"[Ii]n:?\s+(?:the\s+)?(?:[A-Z][\w-]*\s+){0,3}(?:Proceedings\b|PROCEEDINGS\b|Procs?\.|"
+        r"[Ii]n:?\s+(?:the\s+)?(?:(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
+        rf"(?:Proceedings|PROCEEDINGS)\s+(?:of|OF)\s+{_NO_JOURNAL}|Procs?\.\s+(?:of\s+)?{_NO_JOURNAL}|"
         r"Advances in Neural Information Processing Systems\b)")),
     ('it is "In" a meeting', re.compile(
         rf"[Ii]n:?\s+{_VENUE_WORDS}{{0,60}}?(?<![\w-]){_A_MEETING_S}{_UP_TO_IT}{{0,120}}?"
@@ -145,13 +151,18 @@ _CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("it names a meeting's proceedings", re.compile(
         rf"Proceedings of\s{_VENUE_WORDS}{{0,160}}?(?<!\w){_MEETING}{_MEETING_ENDS}")),
 )  # fmt: skip
-#: Initials and a year alone, "ACL 2024", "RecSys '22" or "SIGIR 2009, 758-759", at an
-#: entry's end: two capitals at least, and no degree's, "PhD 2019".
+#: Initials: three capitals or more and nothing else, "ACL" or "EMNLP-IJCNLP", or three among
+#: small letters, "NeurIPS", or a venue of two that is known, "RecSys"; no name with a capital
+#: inside, "McGill" or "Addison-Wesley" (round 1 of #899), and no degree's, "MBA".
+_INITIALS = (r"(?!(?:MBA|MSC|BSC|PHD)\b)(?:[A-Z]{3,12}(?:-[A-Z]{2,12})?|"
+             r"(?=[A-Z][a-z]*[A-Z][a-z]*[A-Z])[A-Z][A-Za-z]{2,14}|"
+             r"(?:Rec|Euro|Sen|Mobi|Inter)Sys|Mobi(?:Com|Hoc)|UbiComp|InterSpeech)")  # fmt: skip
+#: Initials and a year alone at an entry's end, "ACL 2024", "RecSys '22" or "SIGIR 2009,
+#: 758-759"; `pages` the pages.
 _INITIALS_AND_YEAR = re.compile(
-    r"(?:[Ii]n\s+)?(?!(?:Ph\.?D|DPhil|MPhil|MSc|BSc|MBA|EdD|PsyD)\b)"
-    r"(?=[A-Za-z-]*[A-Z][A-Za-z-]*[A-Z])[A-Z][A-Za-z-]{2,14}\s*"
-    rf"(?:{_YEAR}|['\u2019]\d{{2}})"
-    r"(?:\s*[,:]\s*(?:pp?\.\s*|pages\s+)?[eE]?\d{1,6}(?:\s*[-\u2013]\s*\d{1,6})?)?\s*\.?\s*$"
+    rf"(?:[Ii]n\s+)?{_INITIALS}\s*(?:{_YEAR}|['\u2019]\d{{2}})"
+    r"(?P<pages>\s*[,:]\s*(?:pp?\.\s*|pages\s+)?[eE]?\d{1,6}(?:\s*[-\u2013]\s*\d{1,6})?)?"
+    r"\s*\.?\s*$"
 )
 _LEGAL_OPENING = re.compile(
     r"^(arr[\u00eae]t[\u00e9e]|d[\u00e9e]cret|loi|ordonnance|circulaire|directive|"
@@ -251,7 +262,7 @@ def sort(text: str) -> Sorted:
     for why, pattern in _BOOK:
         if pattern.search(after):
             return Sorted(BOOK, why)
-    if any(_INITIALS_AND_YEAR.match(_URL.sub(" ", after)) for after in _after_titles(text)):
+    if any(_initials_and_year(after) for after in _after_titles(text)):
         return Sorted(VENUE, "it gives initials and a year alone after its title")
     found = _legal_or_web(text)
     if found is not None:
@@ -271,17 +282,29 @@ def _conference(text: str) -> Sorted | None:
     return None
 
 
+def _initials_and_year(after: str) -> bool:
+    """Whether initials and a year are all that stands after a title, an address left out; with
+    an address, only where pages stand too: an agency's page, "WHO 2019. https://...", gives
+    none (round 1 of #899)."""
+    found = _INITIALS_AND_YEAR.match(_URL.sub(" ", after))
+    return found is not None and bool(found["pages"] or not _URL.search(after))
+
+
 def _after_titles(text: str) -> list[str]:
-    """What stands after the title `cited` reads in `text`, and after each longer title it may
-    be, the marks that close a title left out; none where no title is read."""
+    """What stands after the title `cited` reads in `text`, the marks that close a title left
+    out, and after each longer title it may be where the shorter one ends in "?" or "!", which
+    a subtitle follows; none where no title is read, or where what is read is no title but a
+    year, "Ross K. 2019.", or brackets, "(Eds.). (2019)." (round 1 of #899)."""
     said = cited(text)
-    if said is None:
+    if said is None or not re.search(r"[^\W\d_]", re.sub(r"\([^)]*\)", " ", said.title)):
         return []
     start, found = _authors_end(text), []
     for title in said.titles:
         at = text.find(title, start)
         if at >= 0:
             found.append(text[at + len(title):].lstrip(" .,?!'\"\u2019\u201d*_"))
+        if title[-1] not in "?!":
+            break
     return found
 
 

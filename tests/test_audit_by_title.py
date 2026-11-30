@@ -196,7 +196,16 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
      by_title.ARTICLE),
     (f"{CHEN} ACL 2024.", by_title.VENUE),
     (f"{CORMACK} SIGIR 2009, 758\u2013759.", by_title.VENUE),
-    (f"{CORMACK} RecSys '22. https://example.org/a", by_title.VENUE),
+    (f"{CORMACK} RecSys '22.", by_title.VENUE),
+    (f"{CORMACK} EMNLP-IJCNLP 2019, 1-10. https://example.org/a", by_title.VENUE),
+    # With an address and no pages it may be an agency's page (round 1 of #899).
+    (f"{CORMACK} WHO 2019. https://example.org/a", by_title.WEB),
+    ("World Health Organization. Depression and other common disorders. WHO 2019. "
+     "https://example.org/x", by_title.WEB),
+    # A publisher's or a university's name with a capital inside is no initials.
+    ("Ross K. The practice of programming computers. Addison-Wesley 1999.", by_title.OTHER),
+    ("Ross K. Ghosts in the classroom. Thesis. Aix-Marseille 2019.", by_title.OTHER),
+    ("Ross K. Ghosts in the classroom. McGill 2019.", by_title.OTHER),
     (f"{CORMACK} In NeurIPS 2020, pages 1-10.", by_title.VENUE),
     # A journal's initials and an agency's have the same shape (DESIGN.md, Known gaps).
     (f"{CORMACK} BMJ 2019.", by_title.VENUE),
@@ -247,9 +256,25 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
      "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
      by_title.OTHER),
-    # ACL's style, whose year before its title is read as the title: known, and not looked up.
     ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
-     "4171-4186.", by_title.CONFERENCE),
+     "4171-4186.", by_title.OTHER),
+    # A book whose own title is a meeting's, where the year or "(Eds.)" is read as the title,
+    # proceedings of a court, a journal of that name and a meeting that is a book's matter are
+    # none (round 1 of #899).
+    ("Smith, J., & Jones, K. (Eds.). (2019). Proceedings of the 5th International Conference on "
+     "Ghosts. Springer.", by_title.BOOK),
+    ("Ross K. 2019. Proceedings of the Bretton Woods Conference: a history. London: Example "
+     "Press.", by_title.BOOK),
+    ("Bond A. Expert evidence in court. In: Care Proceedings and Learning Disabled Parents. "
+     "Bristol: Jordan Publishing; 2014.", by_title.CHAPTER),
+    (f"{CORMACK} In Criminal Proceedings in Europe (pp. 1-9). Oxford University Press.",
+     by_title.BOOK),
+    (f"{CORMACK} In Proceedings of the IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In International Perspectives on Congress and the Presidency (pp. 1-9). Oxford "
+     "University Press.", by_title.BOOK),
+    # A subtitle after a question mark is the title's.
+    ("Ross, K. (2019). Is it under-reported? A review of reports. In Proceedings of the 5th "
+     "Conference on Reports (pp. 1-9).", by_title.CONFERENCE),
 ])  # fmt: skip
 def test_each_shape_is_sorted(text: str, kind: str) -> None:
     assert by_title.sort(text).kind == kind

@@ -17651,6 +17651,18 @@ UNIDENTIFIED_ENTRIES = {
         "Press.",
         "book",
     ),
+    # Round 1 of #899: proceedings of a court, an edited volume of a meeting, and a name with a
+    # capital inside, are no conference paper.
+    "a chapter of a book on proceedings": (
+        "{a} {i}. {t}. In: Care Proceedings and Learning Disabled Parents. {place}: {publisher}; "
+        "{year}.",
+        "chapter",
+    ),
+    "an edited volume of a meeting": (
+        "{a}, {d}., & {b}, {k}. (Eds.). ({year}). Proceedings of the {day}th International "
+        "{meeting} on Records. Springer.",
+        "book",
+    ),
     "an article in a journal named Proceedings": (
         "{a} {i}. {t}. Proceedings of the Example Academy. {year};{vol}:{page}-{end}.",
         "article",
@@ -17727,7 +17739,8 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
         }  # fmt: skip
         fill["law_name"] = laws[lawed % len(laws)].format(year=year, vol=fill["vol"],
                                                           n=draw(st.integers(90, 120)))
-        searched = kind not in ("web page", "legal text")
+        # What an edited volume is read to give is "(Eds.)", which is no title and not looked up.
+        searched = kind not in ("web page", "legal text") and "(Eds.)" not in shape
         named += searched and "{a}" in shape
         titled += searched and "{t}" in shape
         lawed += "{law_name}" in shape

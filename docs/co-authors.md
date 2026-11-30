@@ -87,8 +87,9 @@ internal-review stage on (or at any stage once the project has a `checks/` folde
 where it would ask, or show, something else than the one that is there, and the answers already
 filed are kept. An unchecked build writes none, nor does one whose document is not to be sent,
 one in CI or one of a LaTeX manuscript. Each page holds a token of its own, and pages of the
-works you cite: a project `init` made leaves `checks/check-*.html` out of git, and in an earlier
-one `checker build` says to add that line to `.gitignore`.
+works you cite: a project `init` made leaves `checks/check-*.html` out of git; in an earlier one
+others read, add that line to `.gitignore`, which `checker build` says where a page it wrote holds
+copies git would take in.
 
 `checker build` writes **one file**. It carries every item, the sentences each value appears in, and the
 evidence rendered into the file itself: images as data URIs, tables and excerpts as data. It

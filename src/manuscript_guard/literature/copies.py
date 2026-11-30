@@ -122,8 +122,6 @@ UNCHANGED = "unchanged"
 KEPT = "kept"
 STORED = "stored"
 NO_COPY = "no copy"
-#: Why several files of one kind give none.
-DIFFER = "files that differ, and which is the work's is not guessed"
 #: Another item of the same work in Zotero, for the author to merge with the one cited.
 TWIN = "another item"
 #: A name the record holds, as its schema says.
@@ -312,8 +310,8 @@ def candidates(key: str, held: list[Attachment]) -> tuple[list[Candidate], list[
             chosen.extend(versions.values())
         else:
             why.append(
-                f"{len(versions)} {Path(name).suffix} {DIFFER}: save it as "
-                f"literature/sources/{name}"
+                f"{len(versions)} {Path(name).suffix} files that differ, and which is the "
+                f"work's is not guessed: save it as literature/sources/{name}"
             )
     return chosen, why
 
@@ -327,16 +325,26 @@ def _letters(text: str) -> str:
     return "".join(ch for ch in plain if ch.isalnum())
 
 
-#: What a piece after a title's head numbers: a part of the work, which is another work.
-_PART = re.compile(r"\s*(?:part|chapter|section|volume|vol|no|number|abstract|supplement|appendix|"
-                   r"[ivx]+|\d+)\b", re.IGNORECASE)  # fmt: skip
+#: A piece after a title's head that numbers a part of the work, or is its supplement: another
+#: work. A number a subtitle only opens with ("10-year follow-up", "no association") is none.
+_PART = re.compile(
+    r"\s*[(\[]?\s*(?:(?:part|chapter|section|volume|vol|no|number|abstract|study)\.?\s+"
+    r"(?:\d+|[ivx]+)\b"
+    r"|suppl\w*|appendix|(?:\d+|[ivx]+)[\W_]*\Z)", re.IGNORECASE)  # fmt: skip
 
 
 def _heads(title: str) -> set[str]:
     """A title as it may be written without its subtitle: each start of it that ends where a
-    subtitle begins, unless what follows numbers a part."""
+    subtitle begins, unless a piece of what follows numbers a part."""
     return {_letters(title[:found.start()]) for found in _SUBTITLE.finditer(title)
-            if not _PART.match(title[found.end():])}  # fmt: skip
+            if not any(_PART.match(piece) for piece in _SUBTITLE.split(title[found.end():]))
+            }  # fmt: skip
+
+
+def _pdfs(held: list[Attachment] | None) -> int:
+    """How many PDFs an item holds, here or not: with two, which is the work's is not guessed."""
+    return sum(1 for one in held or () if one.path
+               and Path(one.path).suffix.lower() in PDF_SUFFIXES)  # fmt: skip
 
 
 def _same_title(one: str, other: str) -> bool:
@@ -396,7 +404,7 @@ def _of_the_same_doi(
               and _same_title(one.title, title)]  # fmt: skip
     if not others:
         return [], [], None
-    gave: dict[str, str] = {}
+    gave: dict[Path, str] = {}
     attached: list[Attachment] = []
     why: list[str] = []
     for one in others:
@@ -405,13 +413,13 @@ def _of_the_same_doi(
                 continue
             if Path(each.path).is_file():
                 attached.append(each)
-                gave[each.path] = one.citekey
+                gave[Path(each.path)] = one.citekey
             else:
-                why.append(f"the PDF of @{one.citekey}, of the same DOI, is not on this computer: "
-                           "open it once in Zotero, which downloads it")  # fmt: skip
+                why.append(f"the PDF of @{one.citekey}, of the same DOI, is not on this computer "
+                           "(where Zotero syncs its files, open it there once)")  # fmt: skip
     chosen, refused = candidates(key, attached)
-    why += refused
-    chosen = [replace(one, about=f"from Zotero's item @{gave[str(one.origin)]}, of the same DOI")
+    why = list(dict.fromkeys([*why, *refused]))
+    chosen = [replace(one, about=f"from Zotero's item @{gave[one.origin]}, of the same DOI")
               for one in chosen]  # fmt: skip
     named = ", ".join(f"@{one.citekey}" for one in others)
     if held:
@@ -615,8 +623,7 @@ def sync(
             work = works.get(key)
             if (others is not None and work is not None and work.doi and not theirs
                     and not _full_text_in(chosen) and not _full_text_stored(folder, key)
-                    and not any(f"{kind} {DIFFER}" in one for one in why
-                                for kind in (".pdf", ".txt"))):  # fmt: skip
+                    and _pdfs(held) < 2):  # fmt: skip
                 more, other_why, said_of = _of_the_same_doi(
                     key, work, held is not None, frozenset(keys), others)
                 chosen, why = chosen + more, why + other_why

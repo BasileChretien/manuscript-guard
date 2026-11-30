@@ -1345,14 +1345,15 @@ def test_a_second_item_s_pdf_that_is_not_here_is_said_so(paper, tmp_path, monkey
     fake = FakeBBT({1: {"smith2020": None, "b2020": [storage.absent("a.pdf")]}},
                    [item("smith2020"), item("b2020")])  # fmt: skip
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0
-    said = "the PDF of @b2020, of the same DOI, is not on this computer: open it once in Zotero"
-    assert said in capsys.readouterr().out
+    said = "the PDF of @b2020, of the same DOI, is not on this computer (where Zotero syncs"
+    # In the work's own line and in the list of works with no copy, once in each.
+    assert capsys.readouterr().out.count(said) == 2
     # Its text here is not it, and two of them refuse nothing (round 3 of #903).
     held = [storage.text_only("a.pdf", "x"), storage.text_only("s.pdf", "y")]
     fake = FakeBBT({1: {"smith2020": None, "b2020": held}}, [item("smith2020"), item("b2020")])
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0
     out = capsys.readouterr().out
-    assert said in out and "files that differ" not in out
+    assert out.count(said) == 2 and "files that differ" not in out
     assert list(sources(paper).glob("smith2020*")) == []
 
 
@@ -1390,13 +1391,28 @@ def test_two_of_the_work_s_own_pdfs_not_downloaded_take_none_of_another(
     assert not (sources(paper) / "smith2020.pdf").exists()
 
 
+def test_a_path_written_another_way_is_the_same_file(paper, tmp_path, monkeypatch):
+    """Round 4 of #903: a doubled separator, as of a linked file, stopped the run."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    held = storage.file("a.pdf", PDF)
+    held["path"] = held["path"].replace("a.pdf", "./a.pdf").replace("storage", "storage/")
+    fake = FakeBBT({1: {"smith2020": None, "b2020": [held]}}, [item("smith2020"), item("b2020")])
+    sync(paper, monkeypatch, fake)
+    assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["here", "not downloaded"])
 def test_two_saved_pages_of_the_work_keep_no_second_item_from_being_asked(
-    paper, tmp_path, monkeypatch
+    paper, tmp_path, monkeypatch, here: bool
 ):
     storage = Storage(tmp_path)
     cite(paper, "smith2020")
     with_doi(paper, "smith2020")
     own = [storage.file("a.html", b"<html>a</html>"), storage.file("b.html", b"<html>b</html>")]
+    if not here:
+        own = [storage.text_only("a.html", "x"), storage.text_only("b.html", "y")]
     fake = FakeBBT({1: {"smith2020": own, "b2020": [storage.file("c.pdf", PDF)]}},
                    [item("smith2020"), item("b2020")])  # fmt: skip
     sync(paper, monkeypatch, fake)
@@ -1457,6 +1473,15 @@ def test_an_item_the_search_gives_alone_is_none_of_a_work_zotero_holds(
     (("E. coli in cattle", "E. coli in cattle: a survey"), True),
     (("Adverse events", "Adverse events: chapter 3"), False), (("A: B", "A: B: C"), True),
     (("Aspirin vs. placebo", "Aspirin vs. placebo: a trial"), True),
+    (("Adverse events", "Adverse events: supplementary appendix"), False),
+    (("Adverse events", "Adverse events: (Part II)"), False),
+    (("Adverse events", "Adverse events. Study 2"), False),
+    (("Adverse events", "Adverse events: a review. Part II"), False),
+    (("Adverse events", "Adverse events: II"), False),
+    (("Aspirin", "Aspirin: 10-year follow-up"), True),
+    (("Aspirin", "Aspirin: X-ray findings"), True),
+    (("Aspirin", "Aspirin: no association with age"), True),
+    (("Aspirin", "Aspirin: number needed to treat"), True),
 ])
 def test_an_item_of_the_same_doi_is_the_same_work_by_its_title(
     paper, tmp_path, monkeypatch, titles, same: bool

@@ -84,6 +84,7 @@ particular thing, and the tool tells you which when you reach it.
 | **poppler** (`pdftotext`) or **pypdf** | reading PDF sources and PDF figures | Those sources are reported as unverifiable rather than passed |
 | **poppler** or **Xpdf** (`pdftotext`, `pdfinfo`) | `audit` and `compare` reading a PDF manuscript; `pdfinfo` reads its Author field for `--journal` | A PDF manuscript is refused with a sentence (pypdf is not used for it); without `pdfinfo` the Author field is said not to be read |
 | **poppler**'s `pdftotext` (not Xpdf's) | `audit` rebuilding a PDF manuscript's lines into paragraphs for G6 and G14, from where each word is set (below) | G6 and G14 read the PDF's lines as `pdftotext` gives them, and the report says why |
+| **poppler** (`pdftoppm`, `pdftotext`) | the co-authors' pages showing the cited page of a stored PDF, the passage outlined | The PDF itself is in the file, opened at that page, and the item says why |
 | **R** (+ `jsonlite`, `digest`) | emitting results from R | Only if your analysis is in R; the Python emitter needs nothing extra |
 | **matplotlib** | the worked example's figure | Only for the example |
 | **A model provider's API key, or Ollama** | `review --run` | The panel is read by people or an agent, and each reading filed with `review --record` |
@@ -110,7 +111,8 @@ export MANUSCRIPT_GUARD_POPPLER="/path/to/poppler/bin/pdftotext"
 ```
 
 The variable is read before `PATH`, so it also picks one poppler over another. The program it
-names is used for the paragraphs alone. Every other reading of a PDF's text,
+names is used for the paragraphs, and, with the `pdftoppm` beside it, for the pages of cited works
+in a co-author's file. Every other reading of a PDF's text,
 its numbers, its Abstract against its Results, its reference list, and all of `compare`, uses
 the `pdftotext` on `PATH` as before. Where neither gives each word's place, the report says
 that G6 and G14 read the PDF's lines as `pdftotext` gives them, and why.
@@ -124,6 +126,11 @@ An analysis in R publishes its results through a small package that lives in thi
 install.packages("remotes")    # if you do not have it
 remotes::install_github("BasileChretien/manuscript-guard", subdir = "r/manuscriptguard")
 ```
+
+The same command installs a newer one over it. The package has a version of its own, the
+release in which it last changed (`packageVersion("manuscriptguard")`), and it changes less
+often than the tool: `check` warns, and the session start says, when the copy installed, or the
+one that wrote a results file, is older than the tool's release has.
 
 `install_github` also installs `jsonlite` and `digest`. From a clone,
 `R CMD INSTALL r/manuscriptguard` does the same once those two are installed. Checking data

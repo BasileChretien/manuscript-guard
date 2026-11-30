@@ -1,15 +1,16 @@
 """The entries of a paper's reference list the audit could not sort, said in one note.
 
-An entry with no DOI and no PMID is sorted by its shape (`auditing.by_title`), and one that is
-neither an article, a book, a web page nor a legal text is not looked up: a note said so for
-each, `reference-not-sorted`. Run on 52 real preprints, the audit gave 1,405 of them on 22
-papers, 598 on one and 579 on another, most from a list that runs on into tables. So the
-audit says them in one note for the paper (the author's decision 16, 2026-11-14), as it says
-the short forms left undefined (#640, `auditing.undefined`) and the names from the code
-(#673, `auditing.code_names`): the entries in the list's order, at the place of the first,
-each reason said once with its entries. Each entry keeps the note it had and its place,
-which `--json` gives under the note. The References line still counts the entries
-(`summary`), and the section still lists each one with what it is (`report._unlooked`).
+An entry with no DOI and no PMID is sorted by its shape (`auditing.by_title`), and one that
+is neither an article, a book, a conference paper, a web page nor a legal text is not looked
+up: a note said so for each, `reference-not-sorted`. Run on 52 real preprints, the audit gave
+1,405 of them on 22 papers, 598 on one and 579 on another, most from a list that runs on into
+tables. So the audit says them in one note for the paper (the author's decision 16,
+2026-11-14), as it says the short forms left undefined (#640, `auditing.undefined`) and the
+names from the code (#673, `auditing.code_names`): the entries in the list's order, at the
+place of the first, each reason said once with its entries. Each entry keeps the note it had
+and its place, which `--json` gives under the note. The References line still counts the
+entries (`summary`), and the section still lists each one with what it is
+(`report._unlooked`).
 
 `check` sorts no entry: nothing here is a project's.
 """

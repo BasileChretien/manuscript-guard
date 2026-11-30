@@ -16,6 +16,7 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from manuscript_guard.r_package import INSTALL
 from manuscript_guard.verify import RSCRIPT_VARIABLE
 
 #: Seconds R is given to say which packages it has.
@@ -25,8 +26,6 @@ _ASK_R = (
     "cat(R.version$major, R.version$minor, "
     "sapply(c('jsonlite', 'digest', 'manuscriptguard'), requireNamespace, quietly = TRUE))"
 )
-INSTALL_EMITTER = ('remotes::install_github("BasileChretien/manuscript-guard", '
-                   'subdir = "r/manuscriptguard")')  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -62,7 +61,7 @@ def _r(run: Callable, which: Callable, env: Mapping[str, str]) -> Tool:
     if plain:
         advice.append(f"install.packages(c({', '.join(repr(name) for name in plain)}))")
     if "manuscriptguard" in missing:
-        advice.append(INSTALL_EMITTER)
+        advice.append(INSTALL)
     return Tool("R", False, f"R {version} at {rscript} lacks {', '.join(missing)}: in R, "
                 f"{'; then '.join(advice)}")  # fmt: skip
 

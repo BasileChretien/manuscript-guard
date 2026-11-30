@@ -83,13 +83,16 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "case series comparison": 100,
                                             # A hundred papers in each input, every kind.
                                             "abstracts read apart": 40,
+                                            # Every shape of a name and of a value.
+                                            "numbers against outputs": 40,
                                             # A PDF typeset and read by pdftotext, twice.
                                             "pdf paragraphs": 20}
 #: And how many when the two sides are this same source under two hash seeds.
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
                                           "plan sections asked": 20,
                                           "case series comparison": 20, "pdf paragraphs": 4,
-                                          "abstracts read apart": 6}
+                                          "abstracts read apart": 6,
+                                          "numbers against outputs": 6}
 
 
 # ------------------------------------------------------------------------- the two sides
@@ -319,6 +322,14 @@ CHANGED = {
         "  # fmt: skip\n",
         "                    if re.search(pattern, s.title)]  # fmt: skip\n",
         "plan sections asked",
+    ),
+    # A bold pointer a sentence goes on from is a citation (issue #889): every drawn paper
+    # opens a paragraph with one of each form.
+    "the end of any bold sets a caption off": (
+        "gates/pointers.py",
+        '(?!(?!,?(?i:" + _AFTER + "))" + _GOES_ON + ")"',
+        '"',
+        "bold pointers",
     ),
     "a glossary a sentence opens is not read": (
         "gates/glossary.py",

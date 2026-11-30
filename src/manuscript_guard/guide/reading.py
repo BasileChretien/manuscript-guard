@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from manuscript_guard.author_questions import open_in
 from manuscript_guard.findings import FAIL
 from manuscript_guard.guide.model import (
     AUTHORS_ONLY,
@@ -41,7 +42,8 @@ def inspect(start: Path, *, stage: str | None = None, cwd: Path | None = None) -
     from manuscript_guard.cli import _gate_run
 
     try:
-        report, project, chosen, deferred, namespace = _gate_run(root, stage=stage)
+        report, project, chosen, deferred, namespace = _gate_run(root, stage=stage,
+                                                                 cached=True)  # fmt: skip
     except ContractError as exc:
         return State(kind=UNREADABLE, root=root, cwd=here, format=None, error=str(exc),
                      stage=None)  # fmt: skip
@@ -64,7 +66,7 @@ def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
 
     def read(bindable: bool, checker: bool) -> State:
         return _project_state(project, report.findings, stage, deferred, namespace, here,
-                              bindable=bindable, checker=checker)  # fmt: skip
+                              bindable=bindable, checker=checker, sources=False)  # fmt: skip
 
     return read
 
@@ -106,10 +108,12 @@ def _candidates(folder: Path) -> tuple[str, ...]:
 
 
 def _project_state(project, findings, chosen, deferred, namespace, here: Path, *,
-                   bindable: bool = True, checker: bool = True) -> State:
+                   bindable: bool = True, checker: bool = True,
+                   sources: bool = True) -> State:  # fmt: skip
     """The state `decide` reads. Without `bindable`, no number is asked which published value
     it reads as (a second classification of every number), and without `checker` the
-    co-authors' round is not read: `rules.first_action` asks for each only where it counts."""
+    co-authors' round is not read: `rules.first_action` asks for each only where it counts. Nor,
+    without `sources`, which works the pages lack a source of: that step is never the first."""
     from manuscript_guard.gates.design import study_types
     from manuscript_guard.paper_edit import journals
     from manuscript_guard.policy import DRAFTING, STAGES
@@ -120,8 +124,13 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
                 lambda: manuscript_format(project.path("manuscript")), "markdown")
     failing = bindable and any(
         f.severity == FAIL and f.code == "unclassified-number" for f in findings)
+    read: list = []  # the items, once read: taken out of the whole manuscript
     standing = _kept(notes, "where the co-authors' checks stand",
-                     lambda: _checker(project, fmt, notes), None) if checker else None
+                     lambda: _checker(project, fmt, notes, read), None) if checker else None
+    settled = not any(f.severity == FAIL for f in findings)
+    wanted = _kept(notes, "which cited works have no stored source",
+                   lambda: _sources_wanted(project, fmt, chosen, read), ()
+                   ) if sources and settled else ()  # fmt: skip
     paper = project.paper if isinstance(project.paper, dict) else {}
     journal = paper.get("target_journal") if isinstance(paper.get("target_journal"), str) else None
     declared = paper.get("stage") if paper.get("stage") in STAGES else DRAFTING
@@ -136,7 +145,7 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         declared_stage=declared, findings=tuple(findings), deferred=dict(deferred),
         bindable=_kept(notes, "which numbers read as one published value",
                        lambda: _bindable(project, namespace), {}) if failing else {},
-        checker=standing, target_journal=journal,
+        checker=standing, sources_wanted=wanted, target_journal=journal,
         english_variant=_kept(notes, "paper.yaml's English",
                               lambda: project.english_variant, None),
         reporting_guidelines=_kept(notes, "paper.yaml's reporting guidelines", lambda: tuple(
@@ -147,6 +156,7 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         journal_english=_kept(notes, "the journal's English",
                               lambda: _journal_english(project, journal), None),
         study_types=designs, notes=tuple(notes),
+        author_questions=tuple(open_in(findings, project.authors)),
     )  # fmt: skip
 
 
@@ -165,9 +175,10 @@ def _bindable(project, namespace) -> dict[str, str]:
     }
 
 
-def _checker(project, fmt: str, notes: list[str]) -> Checker | None:
+def _checker(project, fmt: str, notes: list[str], read: list) -> Checker | None:
     """Where a round of co-authors' checks stands, once one has begun; what reading the items
-    would print goes to `notes`. Anything that cannot be read is `_kept`'s to say."""
+    would print goes to `notes`, and the items to `read`. Anything that cannot be read is
+    `_kept`'s to say."""
     from manuscript_guard.checking.store import DECISIONS
     from manuscript_guard.text.reader import LATEX
 
@@ -180,9 +191,32 @@ def _checker(project, fmt: str, notes: list[str]) -> Checker | None:
     from manuscript_guard.cli import _checking_items
 
     items = _checking_items(project, None, told=notes)
+    read.append(items)
     standing = status(project.root, items)
     return Checker(len(items.items), standing.outstanding, len(standing.stale),
                    len(standing.disagreements))  # fmt: skip
+
+
+def _sources_wanted(project, fmt: str, stage: str, read: list) -> tuple[tuple[str, str], ...]:
+    """Each cited work the co-authors' pages would name of which no full copy is stored, with its
+    DOI's link: from internal review on, where the pages are written. Not one whose copy is
+    recorded, kept out of git and on another computer, as on a fresh clone. The items are those
+    `_checker` read, where it did, and what reading them prints is its to note."""
+    from manuscript_guard.policy import INTERNAL_REVIEW, stage_index
+    from manuscript_guard.text.reader import LATEX
+
+    if fmt == LATEX or stage_index(stage) < stage_index(INTERNAL_REVIEW):
+        return ()
+    from manuscript_guard.checking import ItemsError
+    from manuscript_guard.checking.produce import KEPT_AWAY, missing_sources
+    from manuscript_guard.cli import _checking_items
+
+    try:
+        items = read[0] if read else _checking_items(project, None, told=[])
+    except ItemsError:
+        return ()  # nothing to check yet, or an items file the checker commands refuse and say
+    return tuple((one.key, one.link) for one in missing_sources(items)
+                 if one.state != KEPT_AWAY)  # fmt: skip
 
 
 def _journal_english(project, journal: str | None) -> str | None:

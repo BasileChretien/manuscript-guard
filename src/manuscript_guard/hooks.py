@@ -2572,7 +2572,7 @@ def _status_of(root: Path) -> str:
     from manuscript_guard.policy import DESCRIPTIONS
 
     try:
-        report, project, stage, deferred, namespace = _gate_run(root)
+        report, project, stage, deferred, namespace = _gate_run(root, cached=True)
     except ContractError as error:
         # Silence here read as "no project", and the author met the file at submission.
         return (
@@ -2592,9 +2592,20 @@ def _status_of(root: Path) -> str:
         parts.append(f"{sum(deferred.values())} more become due at '{upcoming}'.")
     if failing:
         parts.append("Run `manuscript-guard check`.")
+    if (asked := _asked_of_the_authors(report, project)):
+        many = f"{len(asked)} questions for the authors are open"
+        parts.append(f"{'1 question for the authors is open' if len(asked) == 1 else many}: "
+                     f"{', '.join(asked)}. Ask them; none is yours to answer.")  # fmt: skip
     if (first := _first_action(project, report, stage, deferred, namespace)) is not None:
         parts.append(f"Next: {first} (`manuscript-guard next`).")
     return " ".join(parts)
+
+
+def _asked_of_the_authors(report, project) -> list[str]:
+    """The open questions `next` asks the authors, as a list of them says each."""
+    from manuscript_guard.author_questions import open_in
+
+    return [question.name for question, _finding in open_in(report.findings, project.authors)]
 
 
 def _first_action(project, report, stage: str, deferred: dict, namespace) -> str | None:
@@ -2725,6 +2736,30 @@ def stale_plugin_notice() -> str | None:
     )
 
 
+def stale_r_notice(payload: dict) -> str | None:
+    """A sentence, when the R package installed on this computer is older than the one this
+    tool was released with, in a project an R script of which names it; otherwise None.
+
+    A script that calls what the installed copy lacks stops, and says only that there is no
+    such function (#807). The gates say it too, as `r-package-older`, and a check that does
+    not finish in time says nothing. It only says so: nothing is blocked.
+    """
+    root = _project_root(payload)
+    if root is None:
+        return None
+    from manuscript_guard import r_package
+
+    # The copy first, which is a few files: where the analysis is takes a project's schemas.
+    clause = r_package.older_copy(root)
+    if clause is None:
+        return None
+    analysis = _watched_folders(root, {})[WATCHED_FOLDERS.index("analysis")]
+    if not r_package.in_r(analysis, []):
+        return None
+    return (f"manuscript-guard: {clause}, so a script may call a function it lacks. Install "
+            f"it again, in R: {r_package.INSTALL}.")  # fmt: skip
+
+
 def _hooks_failed() -> str | None:
     """Once, the hooks' failures recorded since this was last said (`diagnostics.crashes`)."""
     try:
@@ -2739,8 +2774,10 @@ def session_start(payload: dict) -> int:
     """One line on where the manuscript stands, so nobody has to remember.
 
     Also, once at the start of a session, the notice that the installed command line tool is
-    older than the plugin, or the plugin older than the tool. It is said here, where it is
-    heard once, and not by the hooks that fire on every edit and every shell command.
+    older than the plugin, or the plugin older than the tool, and, where an R script names the
+    R package, that the one installed is older than the one this tool was released with. They are
+    said here, where they are heard once, and not by the hooks that fire on every edit and
+    every shell command.
 
     And, where a vault is registered on this machine, whether this session can read it: the
     agent is told, and where it can, the person too (`_vault_line`).
@@ -2754,6 +2791,12 @@ def session_start(payload: dict) -> int:
         notice = None if source in QUIET_SOURCES else stale_cli_notice() or stale_plugin_notice()
     except Exception:  # noqa: BLE001 - a hook must never break the session
         notice = None
+    try:
+        stale_r = None if source in QUIET_SOURCES else stale_r_notice(payload)
+    except Exception as exc:  # noqa: BLE001 - a hook must never break the session
+        _recorded(exc, "session-start: the R package")
+        stale_r = None
+    notice = " ".join(part for part in (notice, stale_r) if part) or None
     # The vault's probe first, on a thread of its own, while the gates run: a few file opens,
     # and a volume that is not mounted is waited for no longer than `VAULT_LIMIT` from here.
     began = time.monotonic()

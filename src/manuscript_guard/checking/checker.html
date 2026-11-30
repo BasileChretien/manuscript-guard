@@ -49,6 +49,10 @@
             color: var(--quiet); }
   .evbody { padding: 12px; overflow: auto; max-height: 62vh; }
   .evbody img { max-width: 100%; height: auto; border: 1px solid var(--line); }
+  .sheet { position: relative; display: inline-block; }
+  .sheet img { display: block; }
+  .sheet i { position: absolute; background: var(--mark); mix-blend-mode: multiply;
+             outline: 2px solid var(--bad); outline-offset: 1px; }
   table.grid { border-collapse: collapse; font-size: 13px; }
   table.grid td { border: 1px solid #e6e4dd; padding: 2px 6px; white-space: nowrap; }
   table.grid td.rn { background: #f4f3ee; color: var(--quiet); text-align: right; }
@@ -85,6 +89,8 @@
   <h1>__TITLE__</h1>
   <div class="who">Made for <b id="who"></b>. Your answers will carry this name. ·
     <span id="progress"></span></div>
+  <div class="who" id="private" hidden>This file holds pages of the works the paper cites, for your
+    own checking. Please do not post it or forward it.</div>
 </header>
 
 <div class="wrap">
@@ -210,6 +216,20 @@ function evidence(e) {
     body = src
       ? `<img src="${esc(src)}" alt="${esc(e.caption || "source page")}">`
       : `<p class="warn">This page's image did not travel with the file. Answer "not sure".</p>`;
+  } else if (e.kind === "page") {
+    const src = (BUNDLE.files || {})[e.img] || "";
+    const boxes = (e.boxes || []).map((b) => b.map(Number)).filter((b) => b.every(isFinite))
+      .map(([l, t, w, h]) =>
+        `<i style="left:${l}%;top:${t}%;width:${w}%;height:${h}%"></i>`).join("");
+    body = src
+      ? `<span class="sheet"><img src="${esc(src)}" alt="${esc(e.caption || "source page")}"
+           data-lit="${esc((e.boxes || []).length && e.boxes[0][1])}">${boxes}</span>`
+      : `<p class="warn">This page's picture did not travel with the file. Answer "not sure".</p>`;
+  } else if (e.kind === "pdf") {
+    body = (BUNDLE.files || {})[e.pdf]
+      ? `<p><button data-pdf="${esc(e.pdf)}" data-page="${esc(Number(e.page) || "")}">Open the
+         paper${Number(e.page) ? ` at page ${esc(Number(e.page))}` : ""}</button></p>`
+      : `<p class="warn">This paper did not travel with the file. Answer "not sure".</p>`;
   } else if (e.kind === "table") {
     const labels = e.row_labels || [];
     body = `<table class="grid">` + (e.grid || []).map((row, r) =>
@@ -277,10 +297,33 @@ function render() {
     // what the co-author can do without it.
     (it.unstored || []).map((u) =>
       `<div class="ev"><div class="evhead">@${esc(u.key)} · ${esc(u.state)}</div>` +
-      `<div class="evbody"><p class="warn">${esc(u.says)}</p></div></div>`).join("") +
+      `<div class="evbody"><p class="warn">${esc(u.says)}</p>` +
+      (String(u.link || "").startsWith("https://doi.org/")
+        ? `<p><a href="${esc(u.link)}" target="_blank" rel="noopener">${esc(u.link)}</a></p>` : "") +
+      `</div></div>`).join("") +
     (a.status ? `<p class="note">You answered: <b>${esc(labelOf(g, a.status))}</b>${a.note ? " — " + esc(a.note) : ""}</p>` : "");
+  $("item").querySelectorAll("[data-pdf]").forEach((b) =>
+    b.onclick = pressed(() => openPaper(b.dataset.pdf, b.dataset.page)));
+  // A whole page is longer than its frame: the frame opens where the passage is.
+  $("item").querySelectorAll("img[data-lit]").forEach((img) => {
+    const frame = img.closest(".evbody");
+    const down = () => { frame.scrollTop = img.height * Number(img.dataset.lit) / 100 - 60; };
+    if (img.complete) down(); else img.onload = down;
+  });
   $("note").value = a.note || "";
   $("why").hidden = true;
+}
+
+// The paper in a tab of its own, from the bytes this file carries: a browser does not open a
+// data address in a tab, so it is given one for a copy of the bytes it holds.
+const papers = {};
+function openPaper(name, page) {
+  if (!papers[name]) {
+    const [head, data] = BUNDLE.files[name].split(",");
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    papers[name] = URL.createObjectURL(new Blob([bytes], { type: head.slice(5).split(";")[0] }));
+  }
+  window.open(papers[name] + (page ? `#page=${page}` : ""), "_blank");
 }
 
 // "Does not match" and "not sure" wait for the reason, in this item's box, before moving on. A
@@ -363,6 +406,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 $("who").textContent = (BUNDLE.person || {}).name || BUNDLE.by;
+$("private").hidden = !Object.keys(BUNDLE.files || {}).length;
 rebuild(true);
 render();
 </script>

@@ -51,10 +51,15 @@ The word-roundtrip skill has every case `import` refuses, and why.
 ## Each author's declarations
 
 `authors.yaml` is the record of what each author declares: their grants under `funding`,
-their interests under `competing_interests` ("None declared." where there are none; an
-empty field is not a declaration of none), their CRediT roles under `credit`, and, under
-`roles: ethics_lead:`, the ethics approval's reference as `approval`. Ask each co-author for
-their own entries rather than copying the last paper's.
+(`["None"]` where there were none), their interests under `competing_interests` ("None
+declared." where there are none; an empty field is not a declaration of none), their CRediT
+roles under `credit`, and, under `roles: ethics_lead:`, the ethics approval's reference as
+`approval`. Ask each co-author for their own entries rather than copying the last paper's.
+
+While one of these is empty or a placeholder, `check` asks for it in the question's exact
+words (`author-question-open`: a note before drafting, a warning while the paper is drafted, a
+failure from internal review), and `manuscript-guard next` puts the open questions before
+everything else, for an agent to ask you rather than fill in.
 
 G4 holds the manuscript's statements to the record. The funding statement gives each grant's
 identifier, or the funder's name where the entry has no number; the competing interests
@@ -106,8 +111,19 @@ A number transcribed from a table in a source document is not among them and can
 the project knows which row it came from — so a project that traces its own numbers adds them in
 `checks/items.json`.
 
-The page shows the quotes and passages the author recorded, never the stored copy of a cited
-work itself. Where the computer building the page holds no full copy of a work (nothing at all,
+Where a cited work's PDF is stored, each value quoted from it and each sentence citing it shows
+the page the recorded passage is on, as a picture with the passage outlined; where no passage is
+recorded, or its words are not in the text the PDF gives (a scan's, a table's), the first page,
+saying why. Poppler draws them ([installation](install.md)); without it the PDF itself is in the
+file, opened at that page, and the item says why. A file is kept under 24 MB: the pages are drawn
+smaller where they would pass it, those that still do not fit are left out and say so, and
+`build` lists those works. The file holds only the works its own items cite, but it holds copies
+of them, paywalled papers among them: it is for the co-authors only, as `build` and the page both
+say, and it is kept out of git (a new project's `.gitignore` leaves `checks/check-*.html` out;
+where a repository would take one in, `build` says so). What a page shows of a work is not in the
+item's digest, so an answer stands whatever drew it.
+
+Where the computer building the page holds no full copy of a work (nothing at all,
 only its abstract, or a copy kept out of git on another computer), each sentence citing it and
 each value quoted from it says so on its own item, and says whether any of the work's words are
 shown: a co-author shown none of them has to find the work to answer. A copy counts where it is
@@ -119,11 +135,13 @@ a file with no suffix, HTML, a PDF), and never as a table or a citation file (`.
 `check` reads it and holds a quote to it. A file every ledger entry naming it reads at
 `depth: abstract-only` is the work's abstract, whatever its name and whatever it now holds:
 the depth is the ledger's.
-`build` lists the works with none by group and citation key, with how many items cite each and
-the name to save its PDF under (the key, each character other than an ASCII letter, a digit,
+`build` lists the works with none by group and citation key, each with its DOI link (as `next`
+does, from internal review on, right before the step that writes the pages), with how many items
+cite each and the name to save its PDF under (the key, each character other than an ASCII letter, a digit,
 `_`, `.` or `-` written `_`, then `.pdf`: `müller2020` is saved as `m_ller2020.pdf`), so that
 the author can store them first (`manuscript-guard sync-sources`, or the PDF saved under that
-name) and build again. What the page says of a missing copy is not in the item's digest, so
+name) and build again. A paywalled one is saved through the author's own browser, with the
+Zotero Connector, and `sync-sources` copies it from Zotero. What the page says of a missing copy is not in the item's digest, so
 storing the copy afterwards asks nobody again.
 
 A group the project fills, it fills alone: one contributed item in a group means none of the

@@ -97,7 +97,7 @@ jobs:
             # before the runner's own programs for the steps after this one.
             found="$prefix/bin/pdftotext"
             mkdir -p "$RUNNER_TEMP/poppler-bin"
-            for program in pdftotext pdfinfo; do
+            for program in pdftotext pdftoppm pdfinfo; do
               printf '#!/bin/sh\nexec "%s" "$@"\n' "$prefix/bin/$program" > "$RUNNER_TEMP/poppler-bin/$program"
               chmod +x "$RUNNER_TEMP/poppler-bin/$program"
             done
@@ -268,7 +268,7 @@ jobs:
             # before the runner's own programs for the steps after this one.
             found="$prefix/bin/pdftotext"
             mkdir -p "$RUNNER_TEMP/poppler-bin"
-            for program in pdftotext pdfinfo; do
+            for program in pdftotext pdftoppm pdfinfo; do
               printf '#!/bin/sh\nexec "%s" "$@"\n' "$prefix/bin/$program" > "$RUNNER_TEMP/poppler-bin/$program"
               chmod +x "$RUNNER_TEMP/poppler-bin/$program"
             done
@@ -304,9 +304,9 @@ jobs:
     # push to main the base is main as it was before the push.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    # About twelve minutes for main, and up to twenty for a change that adds readings, on a
-    # busy runner (2026-11-12: five runs of three pull requests stopped at twenty); a reading
-    # that never answers is stopped by the test itself long before this.
+    # On one worker it came to thirty minutes (2026-11-30: seven runs stopped there, one of them
+    # with 97% done), and a reading added makes it longer, so it runs on the runner's cores. A
+    # reading that never answers is stopped by the test itself long before this.
     timeout-minutes: 30
     env:
       MANUSCRIPT_GUARD_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
@@ -329,7 +329,9 @@ jobs:
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pip install -e ".[dev]"
-      - run: pytest -q -rs tests/test_differential.py
+      - run: pytest -q -rs -n auto tests/test_differential.py
+      # Where the base is here to read: a release leaves no change of the R package waiting.
+      - run: pytest -q -rs tests/test_r_package.py
 
   plugin-manifests:
     # Validation reads JSON only: no model and no credentials are involved. Two versions,

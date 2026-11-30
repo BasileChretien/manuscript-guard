@@ -158,16 +158,29 @@ def citation_uses(project, *, whole: bool = False) -> list:
             _refuse_unread(folder, read_document)
 
         every = tuple(sorted(bib_keys(project)))
-        return [use for found in files(folder) for use in citations(found.source, found.path,
-                                                                     every)]  # fmt: skip
+        return [use for found in files(folder) for use in (
+            *citations(found.source, found.path, every),
+            *_statement_cites(found.placeholders, found.path))]  # fmt: skip
     from manuscript_guard.contracts._schema import read_text
     from manuscript_guard.gates.numbers import source_files
+    from manuscript_guard.text.placeholders import parse
     from manuscript_guard.zotero import find_citations
 
     uses = []
     for path in source_files(folder):
-        uses.extend(find_citations(read_text(path), path))
+        text = read_text(path)
+        uses.extend(find_citations(text, path))
+        uses.extend(_statement_cites(parse(text)[0], path))
     return uses
+
+
+def _statement_cites(placeholders, path) -> list:
+    """The toolkit, cited by each AI-use statement the build writes (`statement.py`)."""
+    from manuscript_guard.statement import REF, SOFTWARE
+    from manuscript_guard.zotero import CitationUse
+
+    return [CitationUse(citekey=SOFTWARE, path=path, line=found.line, narrative=False,
+                        raw=found.raw) for found in placeholders if found.ref == REF]  # fmt: skip
 
 
 def _refuse_unread(folder: Path, read_document) -> None:

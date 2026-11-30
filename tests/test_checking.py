@@ -717,6 +717,27 @@ def test_build_lists_the_items_whose_work_has_no_copy_by_group_and_key(
     assert f"Numbers from the literature: @{SIGNAL}, 1 item (nothing stored; {pdf})" in said, said
     assert COHORT not in said.split("cite a work with no copy stored")[1]
     assert "manuscript-guard sync-sources" in said
+    assert f"  @{SIGNAL}: no DOI in literature/references.bib" in said.splitlines()
+    assert all("link" not in entry
+               for entry in _unstored_of(only(produced(project), "claim"), SIGNAL))  # fmt: skip
+
+
+def test_build_lists_the_link_of_each_work_with_no_copy_once(project: Path, capsys) -> None:
+    from manuscript_guard.cli import main
+
+    (_sources(project) / f"{SIGNAL}.txt").unlink()
+    bib = project / "literature" / "references.bib"
+    text = bib.read_text(encoding="utf-8")
+    for key in (SIGNAL, COHORT):
+        text = text.replace(f"{{{key},\n", f"{{{key},\n  doi = {{10.5555/{key}}},\n")
+    bib.write_text(text, encoding="utf-8")
+    assert main(["checker", "build", str(project), "--for", "Ada Example"]) == 0
+    said = capsys.readouterr().out
+    link = f"https://doi.org/10.5555/{SIGNAL.lower()}"
+    assert f"  @{SIGNAL}: {link}" in said.splitlines() and said.count("https://doi.org/") == 1
+    entries = [entry for group in ("claim", "literature")
+               for entry in _unstored_of(only(produced(project), group), SIGNAL)]  # fmt: skip
+    assert len(entries) == 3 and {entry["link"] for entry in entries} == {link}
 
 
 def test_a_copy_the_ledger_names_under_a_name_of_its_own_is_held(project: Path) -> None:

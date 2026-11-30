@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import shutil
 from datetime import date
 from pathlib import Path
 
@@ -77,11 +78,15 @@ class Storage:
 class FakeBBT:
     """Answers `rpc(method, params, timeout)` for `item.attachments` and `user.groups`.
 
-    `held` maps a library id (1 is the user's own) to the keys it holds and their answer.
+    `held` maps a library id (1 is the user's own) to the keys it holds and their answer;
+    `dois`, for `item.search`, each key of the user's own library to the DOI its item has, or
+    to the item.
     """
 
-    def __init__(self, held: dict[int, dict[str, list | None]]) -> None:
+    def __init__(self, held: dict[int, dict[str, list | None]],
+                 dois: dict[str, str | dict] | None = None) -> None:  # fmt: skip
         self.held = held
+        self.dois = dois or {}
         self.calls: list[tuple[str, object]] = []
 
     def __call__(self, method: str, params, timeout: int = 20):
@@ -95,6 +100,12 @@ class FakeBBT:
                 error = {"code": -32602, "message": f"{key} not found"}
                 raise ZoteroRefused(f"Better BibTeX refused {method}: {error}", error)
             return self.held[library][key]
+        if method == "item.search":
+            ((_field, _contains, wanted),) = params[0]
+            items = {key: doi if isinstance(doi, dict) else {"DOI": doi}
+                     for key, doi in self.dois.items()}  # fmt: skip
+            return [{"citation-key": key, "type": "article-journal", **item}
+                    for key, item in items.items() if wanted.lower() in item["DOI"].lower()]
         raise AssertionError(f"unexpected call {method}")
 
 
@@ -1195,3 +1206,300 @@ def test_a_ledger_that_cannot_be_read_stops_no_copy(paper, monkeypatch):
     (paper / "literature" / "ledger.yaml").write_text("entries: [unclosed", "utf-8")
     sync(paper, monkeypatch, FakeBBT({1: {"printed2010": None}}))
     assert record(paper)["files"]["printed2010.txt"]["from"] == "author"
+
+
+# ------------------------------------------------- the second item the Zotero Connector makes
+
+DOI = "10.1000/abc.1"
+#: A PDF that says in its metadata which work it is, as a publisher's does.
+WORK = b"%PDF-1.4\n1 0 obj << /Title (A paper) /doi (10.1000/abc.1) >> endobj\n%%EOF\n"
+
+
+def entry(root: Path, key: str, doi: str = DOI, kind: str = "article") -> None:
+    bib = root / "literature" / "references.bib"
+    held = bib.read_text("utf-8") if bib.is_file() else ""
+    bib.write_text(held + f"@{kind}{{{key},\n  title = {{A paper}},\n  doi = {{{doi}}},\n}}\n",
+                   "utf-8")  # fmt: skip
+
+
+@pytest.fixture
+def cited(paper: Path) -> Path:
+    cite(paper, "smith2020")
+    entry(paper, "smith2020")
+    return paper
+
+
+def twice(tmp_path: Path, data: bytes = WORK) -> FakeBBT:
+    """The cited item with no file, and another with its DOI and a PDF."""
+    return FakeBBT({1: {"smith2020": None, "again2020": [Storage(tmp_path).file("a.pdf", data)]}},
+                   {"smith2020": DOI, "again2020": DOI})  # fmt: skip
+
+
+def stored(root: Path) -> bytes | None:
+    path = sources(root) / "smith2020.pdf"
+    return path.read_bytes() if path.is_file() else None
+
+
+def test_the_pdf_of_a_second_item_is_copied_and_both_are_named(
+    paper: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """The Connector, asked to save a work the library holds with no file, makes another item,
+    and the cited one still has none (#806)."""
+    cite(paper, "smith2020")
+    entry(paper, "smith2020", "10.1000/ABC.1")
+    fake = twice(tmp_path)
+    fake.dois |= {"again2020": "https://doi.org/10.1000/Abc.1", "other2021": "10.1000/abc.12"}
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert stored(paper) == WORK
+    assert record(paper)["files"]["smith2020.pdf"]["key"] == "smith2020"
+    assert "@smith2020 and @again2020 are items of Zotero's for one DOI" in said
+    assert "keep the citation key smith2020" in said
+    assert "other2021" not in said, "its DOI only begins as the work's does"
+    # Merged, the cited item has the file: the same bytes, and nothing more to say.
+    fake.held[1] = {"smith2020": fake.held[1]["again2020"]}
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert "1 unchanged" in said and "for one DOI" not in said
+
+
+@pytest.mark.parametrize(("data", "why"), [
+    (b"%PDF-1.4\n1 0 obj << /doi (10.1000/other.2) >> endobj\n%%EOF\n", "names another DOI"),
+    (b"<html>Sign in</html>", "does not begin with %PDF-"),
+])  # fmt: skip
+def test_a_second_item_s_pdf_that_does_not_show_the_work_is_not_taken(
+    cited: Path, tmp_path: Path, monkeypatch, capsys, data: bytes, why: str
+) -> None:
+    """Rounds 1 to 4 of #900: a DOI two works share gave another work's file, and comparing the
+    two records' titles did not tell the two apart. The PDF itself is asked, as the inbox's."""
+    assert run(cited, monkeypatch, twice(tmp_path, data), "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert stored(cited) is None
+    assert "the PDF a.pdf of @again2020, another item with its DOI, was not taken" in said
+    assert why in said and "Merge Items" not in said
+
+
+def test_a_second_item_s_pdf_that_shows_two_cited_works_is_not_taken(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Round 5 of #900: a chapter's PDF, which prints its book's DOI too, was taken for the book;
+    the inbox refuses it."""
+    cite(cited, "smith2020", "other2021")
+    entry(cited, "other2021", "10.1000/abc.2")
+    data = (b"%PDF-1.4\n1 0 obj << /doi (10.1000/abc.1) /X << /doi (10.1000/abc.2) >> >> endobj\n"
+            b"%%EOF\n")
+    fake = twice(tmp_path, data)
+    fake.held[1]["other2021"] = None
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    assert stored(cited) is None
+    assert "it shows several cited works (smith2020, other2021)" in capsys.readouterr().out
+
+
+def test_each_pdf_of_a_second_item_that_is_not_taken_is_said(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Round 5 of #900: the last one's reason stood for all."""
+    fake, storage = twice(tmp_path, b"<html>Sign in</html>"), Storage(tmp_path / "other")
+    fake.held[1]["again2020"].append(storage.file(
+        "b.pdf", b"%PDF-1.4\n1 0 obj << /doi (10.1000/other.2) >> endobj\n%%EOF\n"))
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert "the PDF a.pdf of @again2020" in said and "the PDF b.pdf of @again2020" in said
+
+
+def test_an_item_whose_files_zotero_does_not_list_is_not_said_to_have_none(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Round 5 of #900."""
+
+    class Refusing(FakeBBT):
+        def __call__(self, method, params, timeout=20):
+            if method == "item.attachments" and params[0] == "again2020":
+                raise ZoteroRefused("Better BibTeX refused item.attachments")
+            return super().__call__(method, params, timeout)
+
+    fake = twice(tmp_path)
+    assert run(cited, monkeypatch, Refusing(fake.held, fake.dois), "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert "Zotero does not list the files of @again2020" in said and "has no PDF" not in said
+
+
+def test_the_advice_for_a_wanted_work_says_what_a_second_item_s_pdf_has_to_show() -> None:
+    """Round 5 of #900: it said that such a PDF is copied, whatever it shows."""
+    from manuscript_guard.literature import fetching
+
+    (advice, *_rest) = fetching.asked([fetching.Wanted("a", None, "A paper", False, ())])
+    assert "its PDF is copied if it shows the work's DOI or title" in advice
+
+
+def test_a_second_item_s_pdf_is_known_by_its_first_page(
+    cited: Path, tmp_path: Path, monkeypatch
+) -> None:
+    from proof_pdf import typeset
+
+    if shutil.which("pdftotext") is None:
+        pytest.importorskip("pypdf")
+    data = typeset(["A paper", "https://doi.org/10.1000/abc.1", "Methods", "We did it."], columns=1)
+    assert run(cited, monkeypatch, twice(tmp_path, data), "--no-fetch") == 0
+    assert stored(cited) == data
+
+
+@pytest.mark.parametrize("attached", [None, [], "saved page"])
+def test_a_second_item_with_no_pdf_is_not_one_to_merge(
+    cited: Path, tmp_path: Path, monkeypatch, capsys, attached
+) -> None:
+    fake = twice(tmp_path)
+    fake.held[1]["again2020"] = (
+        [Storage(tmp_path / "other").file("a.html", b"<p>A paper</p>")] if attached else attached)
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert stored(cited) is None and not list(sources(cited).glob("smith2020*"))
+    assert "@again2020, another item with its DOI, has no PDF on this computer" in said
+    assert "Merge Items" not in said
+
+
+def test_a_second_item_is_not_looked_for_where_the_cited_one_has_its_file(
+    cited: Path, tmp_path: Path, monkeypatch
+) -> None:
+    fake = FakeBBT({1: {"smith2020": [Storage(tmp_path).file("a.pdf", PDF)]}})
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    assert "item.search" not in [method for method, _ in fake.calls]
+
+
+def test_a_cited_item_s_files_that_differ_are_not_settled_by_a_second_item(
+    cited: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Round 1 of #900: which file is the article and which the supplement is not guessed, and a
+    second item's was taken for it."""
+    fake = twice(tmp_path)
+    storage = Storage(tmp_path / "other")
+    fake.held[1]["smith2020"] = [storage.file("a.pdf", PDF), storage.file("s.pdf", PDF * 2)]
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    assert stored(cited) is None
+
+
+@pytest.mark.parametrize("gone", ["absent", "no attachment"])
+def test_a_stored_copy_is_not_replaced_from_a_second_item(
+    cited: Path, tmp_path: Path, monkeypatch, gone: str
+) -> None:
+    """Round 1 of #900: the copy taken from the cited item was replaced by the second item's once
+    Zotero no longer had the file, and its quotes were then held to another PDF."""
+    fake, storage = twice(tmp_path), Storage(tmp_path / "other")
+    fake.held[1]["smith2020"] = [storage.file("a.pdf", PDF)]
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    fake.held[1]["smith2020"] = [storage.absent("a.pdf")] if gone == "absent" else None
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    assert stored(cited) == PDF
+
+
+@pytest.mark.parametrize("case", ["two cited", "a part", "part in Zotero"])
+def test_a_doi_of_another_work_s_gives_no_second_item(
+    paper: Path, tmp_path: Path, monkeypatch, capsys, case: str
+) -> None:
+    """Round 1 of #900: the chapters of a book can carry its DOI, and are works of their own."""
+    cite(paper, "smith2020")
+    entry(paper, "smith2020", kind="incollection" if case == "a part" else "book")
+    if case == "two cited":
+        entry(paper, "again2020", kind="incollection")
+    fake = twice(tmp_path)
+    if case == "part in Zotero":
+        fake.dois["again2020"] = {"DOI": DOI, "type": "chapter"}
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert stored(paper) is None
+    assert "Merge Items" not in said and "@again2020" not in said
+    # The same item, where the DOI is one work's: it is its second item.
+    (paper / "literature" / "references.bib").unlink()
+    entry(paper, "smith2020", kind="book")
+    fake.dois["again2020"] = {"DOI": DOI, "type": "book"}
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert stored(paper) == WORK
+
+
+def test_a_work_zotero_holds_under_another_key_alone_is_copied_and_said(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    fake = twice(tmp_path)
+    del fake.held[1]["smith2020"], fake.dois["smith2020"]
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    assert stored(cited) == WORK
+    assert "@smith2020 is not in Zotero, which holds its DOI as @again2020" in (
+        capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("library", [1, 2])
+def test_two_items_are_said_to_be_mergeable_where_they_are_in_one_library(
+    cited: Path, tmp_path: Path, monkeypatch, capsys, library: int
+) -> None:
+    """Rounds 1 and 2 of #900: Zotero merges the items of one library, whether or not the cited
+    one holds its DOI there."""
+    fake = twice(tmp_path)
+    del fake.held[1]["smith2020"], fake.dois["smith2020"]
+    fake.held.setdefault(library, {})["smith2020"] = None
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    assert stored(cited) == WORK
+    assert "where they are in one library, merge them there" in capsys.readouterr().out
+
+
+def test_two_second_items_whose_files_differ_are_not_guessed_between(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    fake = twice(tmp_path)
+    fake.held[1]["more2020"] = [Storage(tmp_path / "other").file("c.pdf", WORK + b"% reprint")]
+    fake.dois["more2020"] = DOI
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert stored(cited) is None
+    assert "@again2020, @more2020: 2 .pdf files that differ" in said
+    assert "Merge Items" not in said
+
+
+def test_an_abstract_recorded_on_another_computer_stops_no_second_item(
+    cited: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Round 2 of #900: an abstract is not the work."""
+    abstract = sources(cited) / "smith2020.abstract.txt"
+    abstract.parent.mkdir(parents=True, exist_ok=True)
+    abstract.write_text("The abstract.", "utf-8")
+    assert run(cited, monkeypatch, FakeBBT({1: {"smith2020": None}}), "--no-fetch") == 0
+    assert record(cited)["files"][abstract.name]["from"] == "author"
+    abstract.unlink()
+    assert run(cited, monkeypatch, twice(tmp_path), "--no-fetch") == 0
+    assert stored(cited) == WORK
+
+
+@pytest.mark.parametrize("error", ["busy", "refused"])
+def test_a_search_zotero_does_not_answer_stops_nothing(
+    paper: Path, tmp_path: Path, monkeypatch, error: str
+) -> None:
+    """Round 1 of #900: a later work's file was not copied. Round 2: each later work waited for it
+    again."""
+    from manuscript_guard.zotero.client import ZoteroBusy
+
+    cite(paper, "smith2020", "jones2020", "late2021")
+    entry(paper, "smith2020")
+    entry(paper, "jones2020", "10.1000/abc.2")
+    asked = []
+
+    class Deaf(FakeBBT):
+        def __call__(self, method, params, timeout=20):
+            if method == "item.search":
+                asked.append(method)
+                raise (ZoteroBusy if error == "busy" else ZoteroRefused)(f"no {method}")
+            return super().__call__(method, params, timeout)
+
+    fake = Deaf({1: {"smith2020": None, "jones2020": None,
+                     "late2021": [Storage(tmp_path).file("a.pdf", PDF)]}})  # fmt: skip
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert (sources(paper) / "late2021.pdf").is_file()
+    assert asked == ["item.search"]
+
+
+def test_the_folder_and_the_inbox_do_not_ask_zotero_for_a_second_item(
+    cited: Path, tmp_path: Path, monkeypatch
+) -> None:
+    folder = tmp_path / "downloads"
+    folder.mkdir()
+    fake = FakeBBT({1: {"smith2020": None}})
+    assert run(cited, monkeypatch, fake, "--no-fetch", "--inbox", str(folder)) == 0
+    assert fake.calls == []

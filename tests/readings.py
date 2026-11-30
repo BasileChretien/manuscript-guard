@@ -347,6 +347,19 @@ def _audit_displays() -> Reading:
     return said
 
 
+@reading("bold pointers")
+def _bold_pointers() -> Reading:
+    """Each pointer of a text with whether it cites, and what `audit` says of the text's
+    tables and figures: pointers set in bold that open their paragraphs (issue #889)."""
+    from manuscript_guard.gates.pointers import pointers_in
+
+    displays = _audit_displays()
+    return lambda text: {
+        "cites": [[p.line, p.shown, p.cites] for p in pointers_in(text, Path("main.md"))],
+        "audit": displays(text),
+    }
+
+
 @reading("latex displays cited")
 def _latex_displays_cited() -> Reading:
     """What G2 says of a LaTeX document's pointers to the tables and figures it numbers, and
@@ -1904,6 +1917,31 @@ def _code_name_passages(prose: Any, given: dict[str, Any]) -> dict[str, list[Any
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     return {"markdown": [made(file.path, file)], "latex": latex}
+
+
+@reading("numbers against outputs")
+def _numbers_against_outputs() -> Reading:
+    """What `audit --against` reports of a Markdown paper's numbers: each one's code, whether
+    `--strict` counts it, its text and its line. The outputs hold one number, and `known` is
+    what `--known` names, which a base older than #887 reads no number by."""
+    from inspect import signature
+
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.report import MEMBERSHIP, items
+
+    takes_known = "known" in signature(audit).parameters
+
+    def read(given: dict[str, Any]) -> list[list[Any]]:
+        with tempfile.TemporaryDirectory() as folder:
+            paper, outputs = Path(folder) / "paper.md", Path(folder) / "out.json"
+            paper.write_text(given["paper"], encoding="utf-8")
+            outputs.write_text(json.dumps({"n": given["held"]}), encoding="utf-8")
+            known = {"known": tuple(given["known"])} if takes_known else {}
+            return [[i.code, i.counted, i.message.split(" is in no output")[0], i.line]
+                    for i in items(audit([paper], [outputs], **known))
+                    if i.section == MEMBERSHIP]  # fmt: skip
+
+    return read
 
 
 @reading("audit code names")

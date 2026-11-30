@@ -155,6 +155,14 @@ class AuditReport:
     backing_files: tuple[Path, ...] = ()
     backing_values: set[str] = field(default_factory=set)
     matched: list[Candidate] = field(default_factory=list)
+    #: Each number found in the outputs only as a rounding of one there: the outputs carry it
+    #: at more places than the paper prints it, "3.8" for 3.84. Listed apart from `matched`
+    #: and not counted by --strict, as the Abstract against Results lists its own roundings:
+    #: a paper that prints fewer places than its analysis stores is printing, not a defect.
+    rounded: list[Candidate] = field(default_factory=list)
+    #: The outputs' numbers a number of the paper is looked for among as a rounding
+    #: (`auditing.roundings.Roundings`), None where nothing was compared.
+    roundings: object = None
     unmatched: list[Candidate] = field(default_factory=list)
     classified: int = 0
     unreadable: list[str] = field(default_factory=list)
@@ -173,6 +181,9 @@ class AuditReport:
     #: apart from `unmatched`, where volumes and pages would bury the findings, but listed:
     #: four review rounds each found a caption some shape accepted.
     reference_like: list[Candidate] = field(default_factory=list)
+    #: Each name with a digit in it that is in no output, "GPT-4": listed apart as well, since
+    #: a name is no quantity, and not counted by --strict (`auditing.names`, #887).
+    names: list[Candidate] = field(default_factory=list)
     #: Each test whose P does not follow from its statistic. No backing set is needed for
     #: these, and they are listed apart: --strict does not count them.
     disagreements: list[Disagreement] = field(default_factory=list)
@@ -292,8 +303,8 @@ class AuditReport:
     @property
     def examined(self) -> int:
         return (
-            len(self.matched) + len(self.unmatched) + len(self.reference_like)
-            + self.classified + self.uncompared
+            len(self.matched) + len(self.rounded) + len(self.unmatched)
+            + len(self.reference_like) + len(self.names) + self.classified + self.uncompared
         )
 
 
@@ -341,9 +352,10 @@ def normalise_number(text: str) -> str:
 
 
 #: An atom made of numbers and the characters that join them: "0.72–0.82", "2000-3999",
-#: "77/412", "1.2 ± 0.3". Deliberately not general — an atom carrying any letter is left
-#: alone, because splitting one would let an email address or a model name match on whatever
-#: digit it happens to contain, and a false match is worse than an unexplained number.
+#: "77/412", "1.2 ± 0.3". Deliberately not general — an atom carrying any letter but those of
+#: `_FOLD` and `_TO` is left alone, because splitting one would let an email address or a
+#: model name match on whatever digit it happens to contain, and a false match is
+#: worse than an unexplained number.
 #:
 #: A short statistical label closed up against its own number — "n=8,393", "p=0.03", "df=2" —
 #: is stripped first. Written with spaces it is already two tokens and reads correctly;
@@ -363,6 +375,20 @@ _COMPOUND = re.compile(
     r"(?:[-–—/\xb1:x\xd7][-−]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*)+$"
 )
 
+#: What a paper writes around a value and is no part of it (#888): the sign of a half-width
+#: or of an approximation in front, "±0.51" and "≈3.42", and behind it the times sign of a
+#: ratio, "3.4×", or a footnote's mark, "**3.42**†", with the emphasis, the bracket, "(3.4)†",
+#: or the comma of two marks between. Taken off only where a number is looked for in the
+#: outputs. Trimmed from every atom (`text.tokens`) they moved `check`: the "3×" of "in grade
+#: 3× more often" was filed as the label "grade 3".
+_MARK_BEFORE = "±≈≃*_(["
+_MARK_AFTER = "×†‡§¶*_^)],"
+#: "a 3.4-fold rise": the unit a ratio is expressed in, as `%` is a share's.
+_FOLD = re.compile(r"(?i)[-\u2010\u2011–]?folds?$")
+#: "0.27-to-1.00": the bounds of a range, its word hyphened to both. Closed up without the
+#: hyphens, "2to3" is a name as often as a range.
+_TO = re.compile(r"(?i)(?<=[\d%])[-\u2010\u2011–](?:to|through)[-\u2010\u2011–](?=[-−]?\.?\d)")
+
 
 def parts_of(text: str) -> list[str]:
     """The numbers an atom carries, normalised. One for a plain number, two for an interval.
@@ -373,11 +399,18 @@ def parts_of(text: str) -> list[str]:
     are the paper's actual results rather than incidental numbers: the ones an audit exists
     to check are the ones it was worst at.
     """
-    stripped = _LABELLED.sub("", text.strip().strip("()[]"), count=1)
+    return [normalise_number(part) for part in _as_printed(text)]
+
+
+def _as_printed(text: str) -> list[str]:
+    """`parts_of` before it normalises them: a printed zero is a place of the number's, which
+    a rounding of the outputs is held to."""
+    stripped = _FOLD.sub("", _LABELLED.sub("", text.strip().strip("()[]"), count=1))
+    stripped = stripped.lstrip(_MARK_BEFORE).rstrip(_MARK_AFTER)
+    stripped = _TO.sub("–", _FOLD.sub("", stripped))
     if not _COMPOUND.match(stripped):
-        return [normalise_number(stripped)]
-    found = [normalise_number(part.group(0)) for part in _NUMBER.finditer(stripped)]
-    return found or [normalise_number(stripped)]
+        return [stripped]
+    return [part.group(0) for part in _NUMBER.finditer(stripped)] or [stripped]
 
 
 def _numbers_in(text: str) -> set[str]:
@@ -1669,6 +1702,7 @@ def audit(
     design: str | None = None,
     cited: bool = False,
     answers=None,
+    known: tuple[str, ...] = (),
 ) -> AuditReport:
     """`whole_numbers` names the rows of the papers' tables whose cells are means of whole
     numbers, which are held to their column's n (`stats/granularity.py`), and `binary` those
@@ -1682,7 +1716,8 @@ def audit(
     words are read (`auditing.causal`), and a trial's tables of baseline characteristics
     (`auditing.baseline`); `cited` asks for each citation beside its sentence
     (`auditing.cited`). `answers` are the author's to the Abstract against Results'
-    questions (`auditing.abstract.Answers`), None where none was given."""
+    questions (`auditing.abstract.Answers`), None where none was given. `known` are
+    the reader's own words: a number printed exactly as one is a name (`auditing.names`)."""
     from manuscript_guard.auditing.progress import step
 
     step("read")
@@ -1740,10 +1775,15 @@ def audit(
     for source in sources[:read]:
         report.registered += named_in(source.path, source.hidden, source.text)
     pieces = []
+    if report.compared:
+        from manuscript_guard.auditing.roundings import Roundings
+
+        report.roundings = Roundings.of(values)
     for source in sources:
         report.read["tables"] = report.read.get("tables", 0) + len(source.tables)
         report.read["headings"] = report.read.get("headings", 0) + len(source.heading_lines)
-        atoms = _read_numbers(report, source, classifier, values, adjusted.get(source.path))
+        atoms = _read_numbers(report, source, classifier, values, adjusted.get(source.path),
+                              known)  # fmt: skip
         _flows(report, source)
         pieces.append(_piece(source, atoms))
     from manuscript_guard.auditing.abstract import against_results
@@ -1982,11 +2022,15 @@ def _flows(report: AuditReport, source: _Source) -> None:
 
 def _read_numbers(
     report: AuditReport, source: _Source, classifier: Classifier, values: set[str],
-    adjusted: object = None,
+    adjusted: object = None, known: tuple[str, ...] = (),
 ) -> list[Atom]:
     """Every number of one source, classified and, where outputs were given, compared; the
     numbers the classifier left unexplained are returned, for the Abstract against Results.
-    `adjusted` is where its paper says its P values are adjusted, None where it does not."""
+    `adjusted` is where its paper says its P values are adjusted, None where it does not.
+    A number not found that is a name with a digit in it, one of `known` among them, is listed
+    apart (`auditing.names`)."""
+    from manuscript_guard.auditing.names import is_name
+
     rendered_only = {
         rule.id for rule in (*classifier.structural, *classifier.conventions) if rule.audit_only
     }
@@ -2049,10 +2093,20 @@ def _read_numbers(
         # Every number the atom carries has to be in the outputs, not just one of them:
         # an interval is accounted for when both its bounds are, and "0.72-0.99" with
         # only 0.72 published is exactly the discrepancy this command is for.
-        matched = all(part in values for part in parts_of(atom.text))
+        parts = _as_printed(atom.text)
+        stored = [normalise_number(part) in values for part in parts]
+        matched = all(stored)
+        # A number found only as a rounding counts apart from a match and outside --strict, as
+        # the Abstract against Results counts the same relation (#839): each part that is not
+        # in the outputs as it stands is a rounding of a number there.
+        rounded = not matched and all(
+            found or report.roundings.holds(part)
+            for part, found in zip(parts, stored, strict=True)
+        )
         # A line shaped like a reference entry is compared like any other. Its numbers
         # are most likely a volume, a page and a year, so a miss is listed apart from
-        # the findings rather than among them; a hit counts as a reference. The shape
+        # the findings rather than among them, and so is a rounding, which a volume and a
+        # page nearly always are of some number; a hit counts as a reference. The shape
         # used to decide instead, and a caption it accepted hid every number it held.
         if source.by_shape and looks_like_reference(atom.line_text):
             if matched:
@@ -2061,6 +2115,11 @@ def _read_numbers(
                 report.reference_like.append(candidate)
         elif matched:
             report.matched.append(candidate)
+        elif is_name(atom.text, known):
+            # Before a rounding: no digit of a name is a quantity the outputs could round.
+            report.names.append(candidate)
+        elif rounded:
+            report.rounded.append(candidate)
         else:
             report.unmatched.append(candidate)
     return unexplained
@@ -2287,18 +2346,25 @@ class Discrimination:
         return "Matches carry real information in this project."
 
 
-def measure_discrimination(values: set[str]) -> Discrimination:
-    """What fraction of arbitrary numbers would match this backing set by chance.
+def measure_discrimination(values: set[str], roundings: object = None) -> Discrimination:
+    """What fraction of arbitrary numbers would match this backing set by chance, or be a
+    rounding of a number there where `roundings` is given.
 
     Reported alongside every audit because the alternative is a clean report that means
     nothing. The predecessor project measured 100% of integers up to 100 as already
     "backed"; a check with that property will tell you a paper is fine no matter what is
     in it.
     """
-    small = sum(1 for n in range(1, 101) if str(n) in values) / 100
-    medium = sum(1 for n in range(1, 1001) if str(n) in values) / 1000
+
+    def found(printed: str) -> bool:
+        return normalise_number(printed) in values or (
+            roundings is not None and roundings.holds(printed)
+        )
+
+    small = sum(1 for n in range(1, 101) if found(str(n))) / 100
+    medium = sum(1 for n in range(1, 1001) if found(str(n))) / 1000
     sample = [f"{n / 100:.2f}" for n in range(100, 1000, 7)]
-    decimals = sum(1 for s in sample if normalise_number(s) in values) / len(sample)
+    decimals = sum(1 for s in sample if found(s)) / len(sample)
     return Discrimination(small_integers=small, medium_integers=medium, two_decimals=decimals)
 
 

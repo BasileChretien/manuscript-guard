@@ -54,8 +54,9 @@ class Registries:
     DOI with a record, and a retraction on those `retracted` names."""
 
     def __init__(self, items: list[dict] | None = None, *, search_status: int = 200,
-                 retracted: tuple[str, ...] = ()) -> None:  # fmt: skip
+                 retracted: tuple[str, ...] = (), alex: list[dict] | None = None) -> None:
         self.items = [GHOSTS] if items is None else items
+        self.alex, self.alex_status, self.alex_headers = alex or [], 200, {}
         self.search_status = search_status
         self.retracted = retracted
         self.seen: list[str] = []
@@ -67,6 +68,10 @@ class Registries:
                 return _json(self.search_status, {})
             return _json(200, {"status": "ok", "message-type": "work-list",
                                "message": {"items": self.items}})  # fmt: skip
+        if "search" in request.params and "openalex" in request.base:
+            answer = _json(self.alex_status, {"meta": {"count": len(self.alex)},
+                                              "results": self.alex})  # fmt: skip
+            return Response(answer.status, {**answer.headers, **self.alex_headers}, answer.body)
         if "/works/doi:" in request.base:
             doi = request.base.rsplit("doi:", 1)[1].lower()
             return _json(200, {"id": "W1", "is_retracted": doi in self.retracted})
@@ -83,6 +88,10 @@ class Registries:
     @property
     def searched(self) -> list[str]:
         return [shown for shown in self.seen if "query.bibliographic" in shown]
+
+    @property
+    def searched_alex(self) -> list[str]:
+        return [shown for shown in self.seen if "openalex" in shown and "search=" in shown]
 
 
 _PACER = lookup.Pacer
@@ -108,6 +117,12 @@ def _section(out: str) -> str:
 
 
 # ------------------------------------------------------------------------------ sorting
+
+#: The second and third entries of issue #890, as they open.
+CHEN = ("Chen, J., Xiao, S., & Liu, Z. (2024). M3-Embedding: Multi-linguality through "
+        "self-knowledge distillation.")  # fmt: skip
+CORMACK = ("Cormack, G. V., Clarke, C. L. A., & Buettcher, S. (2009). Reciprocal rank fusion "
+           "outperforms Condorcet.")  # fmt: skip
 
 
 def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) -> None:
@@ -183,6 +198,163 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
      by_title.LEGAL),
     ("Parliament of the UK. Mental Health Act 1983. London: The Stationery Office; 1983.",
      by_title.LEGAL),
+    # Conference papers (issue #890): the issue's three entries, the venue "In" proceedings or
+    # a meeting named as one, whatever publisher, volume or address the entry gives too.
+    ("Bruch, S., Gai, S., & Ingber, A. (2024). An analysis of fusion functions for hybrid "
+     "retrieval. ACM Transactions on Information Systems, 42(1), 20:1-20:35.",
+     by_title.ARTICLE),
+    (f"{CHEN} ACL 2024.", by_title.VENUE),
+    (f"{CORMACK} SIGIR 2009, 758\u2013759.", by_title.VENUE),
+    (f"{CORMACK} RecSys '22.", by_title.VENUE),
+    (f"{CORMACK} EMNLP-IJCNLP 2019, 1-10. https://example.org/a", by_title.VENUE),
+    # With an address and no pages it may be an agency's page (round 1 of #899).
+    (f"{CORMACK} WHO 2019. https://example.org/a", by_title.WEB),
+    ("World Health Organization. Depression and other common disorders. WHO 2019. "
+     "https://example.org/x", by_title.WEB),
+    # A publisher's or a university's name with a capital inside is no initials.
+    ("Ross K. The practice of programming computers. Addison-Wesley 1999.", by_title.OTHER),
+    ("Ross K. Ghosts in the classroom. Thesis. Aix-Marseille 2019.", by_title.OTHER),
+    ("Ross K. Ghosts in the classroom. McGill 2019.", by_title.OTHER),
+    (f"{CORMACK} In NeurIPS 2020, pages 1-10.", by_title.VENUE),
+    # A journal's initials and an agency's have the same shape (DESIGN.md, Known gaps).
+    (f"{CORMACK} BMJ 2019.", by_title.VENUE),
+    (f"{CORMACK} WHO 2019.", by_title.VENUE),
+    (f"{CORMACK} PhD 2019.", by_title.OTHER),
+    (f"{CORMACK} TALIS 2024 Australian Report.", by_title.OTHER),
+    (f"{CORMACK} In Proceedings of the 18th Example Meeting (pp. 1-9). Springer.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the 37th ICML, volume 119, pages 1-10, 2020.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In Proc. of SIGIR, pages 758-759, Boston, MA, 2009.", by_title.CONFERENCE),
+    (f"{CORMACK} In Companion Proceedings of the Web Conference 2018. https://example.org/a",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In Advances in Neural Information Processing Systems (pp. 1-9).",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In 2024 32nd European Signal Processing Conference (EUSIPCO) (pp. 561-565). "
+     "IEEE.", by_title.CONFERENCE),
+    (f"{CORMACK} In: 2nd international conference on energy (ICECE). [s.n.], 2018. p. 66-71.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In International Workshop on Ghosts (pp. 89-100). Cham: Springer; 2009.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In 24th Annual Meeting of the Example Association. Boston, MA: EA.",
+     by_title.CONFERENCE),
+    (f"{CORMACK} [Conference paper]. SIGCHI, New Orleans, Louisiana.", by_title.CONFERENCE),
+    # With no "In", a title and a subtitle open with it too: sorted as before #899.
+    (f"{CORMACK} Proceedings of the 2021 CHI Conference on Human Factors, 1-15.",
+     by_title.OTHER),
+    ("Lewiecki, E.M. and Bilezikian, J.P. Proceedings of the 2017 Santa Fe Bone Symposium: "
+     "insights. Journal of Clinical Densitometry, 21(1):3-21, 2018.", by_title.ARTICLE),
+    ("Ross, K. and Smith, J., editors (2019). Proceedings of the 5th International Conference "
+     "on Ghosts. Springer.", by_title.BOOK),
+    ("Jones K, editor. Hepatology today. Proceedings of the 5th International Conference on "
+     "Hepatology. Amsterdam: Elsevier; 1990.", by_title.BOOK),
+    ("Lewiecki EM. Bone disease in 2017. Proceedings of the Santa Fe Bone Symposium. J Clin "
+     "Densitom. 2018;21(1):3-21.", by_title.ARTICLE),
+    ("Smith J. Osteoporosis: where are we now? Proceedings of the 2017 Santa Fe Bone Symposium. "
+     "J Clin Densitom. 2018;21(1):3-21.", by_title.ARTICLE),
+    # A journal's initials after "In Proceedings of", and a legislature (round 4 of #899).
+    (f"{CORMACK} In Proceedings of the IMechE, 223(4), 1-9.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the VLDB Endowment, 12(3), 45-67.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of SIGIR '09, pp. 758-759.", by_title.CONFERENCE),
+    # An article by its volume is one where initials alone would make it a conference paper, and
+    # a legal text always (round 5 of #899).
+    ("Smith J, Lee K. Wear of joints. In Proceedings of the IMechE 2009;223(4):1-9.",
+     by_title.ARTICLE),
+    (f"{CORMACK} In Proc. ICE, 2009, 162(1), 3-12.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the IMechE, volume 223(4), 1-9.", by_title.ARTICLE),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress of the United "
+     "States. Public Law 116-136.", by_title.LEGAL),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress 1st Session. "
+     "Public Law 116-136.", by_title.LEGAL),
+    (f"{CORMACK} In Proc. SIGIR, 2009.", by_title.CONFERENCE),
+    (f"{CORMACK} In 3rd Congress on Records (pp. 1-9). IEEE.", by_title.CONFERENCE),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress (2019-2020). "
+     "Public Law 116-136.", by_title.LEGAL),
+    # The rules read nothing but what stands right after the title; a journal's proceedings, a
+    # book or a chapter about meetings and a thesis are none.
+    (f"{CORMACK} Proceedings of the National Academy of Sciences, 122(26), e24.",
+     by_title.ARTICLE),
+    (f"{CORMACK} Proceedings of the National Academy of Sciences USA, 104:2785-2790, 2007.",
+     by_title.OTHER),
+    (f"{CORMACK} In Meeting the needs of pupils (pp. 1-9). Example Press.", by_title.BOOK),
+    (f"{CORMACK} In The Congress of Vienna (pp. 1-9). Example Press.", by_title.BOOK),
+    (f"{CORMACK} In 21st Century Conference Planning (pp. 1-9). Example Press.", by_title.BOOK),
+    (f"{CORMACK} In International Conference Interpreting (pp. 1-9). Benjamins.",
+     by_title.OTHER),
+    (f"{CORMACK} In Annual Review of Ghosts: Meeting in Geneva (pp. 1-9). Benjamins.",
+     by_title.OTHER),
+    (f"{CORMACK} In J. Ross (Ed.), The International Conference on ghosts (pp. 1-9). Wiley.",
+     by_title.CHAPTER),
+    (f"{CORMACK} (Doctoral dissertation, University of Example).", by_title.OTHER),
+    ("Smith J. In Proceedings of the 5th Conference on Ghosts explained. London: Example "
+     "Press; 2019.", by_title.BOOK),
+    # A personal paper's venue with no year, number, "Annual" or "International" is not known,
+    # and the styles whose title is not read have none (DESIGN.md, Known gaps).
+    (f"{CORMACK} In Learning on graphs conference (pp. 2-1). PMLR.", by_title.OTHER),
+    ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
+     "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
+     by_title.OTHER),
+    # ACL's and ACM's, whose year before the title is read as the title (DESIGN.md, Known gaps).
+    ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
+     "4171-4186.", by_title.OTHER),
+    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. In Proceedings of the 5th Workshop "
+     "on Things. ACM, New York, NY, USA, 1-10.", by_title.BOOK),
+    # Authors or a title that hold a stop, so that the title is not read to its end: sorted as
+    # before #899.
+    ("Vaswani, A. et al. Attention is all you need. In Advances in Neural Information "
+     "Processing Systems 5998-6008 (Curran, 2017).", by_title.OTHER),
+    ("Kalchbrenner, N. & van den Oord, A. A model of text. In Proceedings of the 5th Workshop "
+     "on Text, pp. 1-9.", by_title.OTHER),
+    ("Ross, K. (2019). Ghosts. A review. In Proceedings of the 5th Workshop on Ghosts.",
+     by_title.OTHER),
+    # A title that opens with "In", one with a stop inside its brackets, and books and chapters
+    # of a meeting's matter (round 3 of #899).
+    ("Ross K. 2019. In search of the 1919 Paris Peace Conference. London: Example Press.",
+     by_title.BOOK),
+    ("Smith J. 2018. In vivo imaging: report of the 2017 annual meeting of the society. J Nucl "
+     "Med. 59(3):45-47.", by_title.ARTICLE),
+    ("Dupont J. [Depression in adolescents. A review]. Ugeskr Laeger. 2019;181:100-5.",
+     by_title.ARTICLE),
+    ("Dupont J. [Depression in adolescents? A review]. Ugeskr Laeger. 2019;181:100-5.",
+     by_title.ARTICLE),
+    (f"{CORMACK} In International Diplomacy at the Congress of Vienna (pp. 1-9). Oxford "
+     "University Press.", by_title.BOOK),
+    (f"{CORMACK} In Proc. IEEE 2012 Int. Conf. Robot. Autom., pp. 1-9.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the IEEE 2004 INFOCOM (pp. 1-9).", by_title.OTHER),
+    (f"{CORMACK} In Proc. Natl Acad Sci USA, 104(3), 2785-2790.", by_title.ARTICLE),
+    (f"{CORMACK} In PROCEEDINGS OF IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the Royal Society B, 285(3), 1-9.", by_title.ARTICLE),
+    # Proceedings named last, or by IEEE, and a national conference's.
+    (f"{CORMACK} In AMIA Annual Symposium Proceedings (Vol. 2017, p. 979). American Medical "
+     "Informatics Association.", by_title.CONFERENCE),
+    (f"{CORMACK} In: AMIA Annual Symposium Proceedings. 2017.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings IEEE INFOCOM 2004 (pp. 1-9).", by_title.CONFERENCE),
+    (f"{CORMACK} In: Proc. Natl. Conf. Artif. Intell., 2008, pp. 1-6.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the National Academic Conference (pp. 1-6).",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In 2016 ACM Learning at Scale Conference, pages 1-9.", by_title.OTHER),
+    (f"{CORMACK} In Proc. of the IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the IEEE 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proc. Natl. Acad. Sci. USA, 104(3), 2785-2790.", by_title.ARTICLE),
+    ("Ross K. 2019a. Proceedings of the Bretton Woods Conference: a history. London: Example "
+     "Press.", by_title.BOOK),
+    # A book whose own title is a meeting's, where the year or "(Eds.)" is read as the title,
+    # proceedings of a court, a journal of that name and a meeting that is a book's matter are
+    # none (round 1 of #899).
+    ("Smith, J., & Jones, K. (Eds.). (2019). Proceedings of the 5th International Conference on "
+     "Ghosts. Springer.", by_title.BOOK),
+    ("Ross K. 2019. Proceedings of the Bretton Woods Conference: a history. London: Example "
+     "Press.", by_title.BOOK),
+    ("Bond A. Expert evidence in court. In: Care Proceedings and Learning Disabled Parents. "
+     "Bristol: Jordan Publishing; 2014.", by_title.CHAPTER),
+    (f"{CORMACK} In Criminal Proceedings in Europe (pp. 1-9). Oxford University Press.",
+     by_title.BOOK),
+    (f"{CORMACK} In Proceedings of the IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In International Perspectives on Congress and the Presidency (pp. 1-9). Oxford "
+     "University Press.", by_title.BOOK),
+    # A subtitle after a question mark is the title's.
+    ("Ross, K. (2019). Is it under-reported? A review of reports. In Proceedings of the 5th "
+     "Conference on Reports (pp. 1-9).", by_title.CONFERENCE),
 ])  # fmt: skip
 def test_each_shape_is_sorted(text: str, kind: str) -> None:
     assert by_title.sort(text).kind == kind
@@ -312,6 +484,288 @@ def test_a_notice_of_the_title_is_no_work(tmp_path: Path, registries, capsys) ->
     assert "entry 1: Ross KL" in section
 
 
+CONFERENCES = (
+    "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+    f"{CORMACK} *SIGIR 2009*, 758\u2013759.\n\n"
+    "Han, X., & Yeh, T. (2021). Designing effective interview chatbots. In *Proceedings of the "
+    "2021 CHI Conference on Human Factors in Computing Systems* (pp. 1-15).\n"
+)
+FUSION = {"DOI": "10.1145/1571941.1572114", "type": "proceedings-article",
+          "title": ["Reciprocal rank fusion outperforms condorcet"],
+          "author": [{"family": "Cormack", "given": "Gordon V."}],
+          "issued": {"date-parts": [[2009, 7, 19]]}}  # fmt: skip
+
+
+def test_a_conference_paper_is_looked_up_by_its_title(tmp_path: Path, registries,
+                                                      capsys) -> None:  # fmt: skip
+    """Issue #890: the entry found is asked about as any other, its retraction said; the one
+    Crossref does not have is said so with what that is worth, a note and no warning."""
+    registries.items, registries.retracted = [FUSION], (FUSION["DOI"],)
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--details"]) == 0
+    section = _section(capsys.readouterr().out)
+    assert len(registries.searched) == 2, registries.searched
+    assert (f"an article or a conference paper, found by its title: DOI {FUSION['DOI']}, then "
+            "looked up as the others") in section  # fmt: skip
+    assert "entry 1 of the list is retracted" in section
+    assert ("a conference paper with no DOI given, and none found by its title in Crossref or "
+            "OpenAlex, which do not hold every conference's proceedings: check it by hand"
+            ) in section  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--json"]) == 0
+    said = [f for f in json.loads(capsys.readouterr().out)["findings"]
+            if f["code"] == "not-found-by-title"]  # fmt: skip
+    assert [(f["severity"], f["counted"], f["line"]) for f in said] == [("info", False, 9)], said
+
+
+#: OpenAlex's record of the second of `CONFERENCES`, with no DOI.
+CHATBOTS = {"id": "https://openalex.org/W9", "title": "Designing Effective Interview Chatbots",
+            "publication_year": 2021, "type": "article", "is_retracted": False, "doi": None,
+            "authorships": [{"author": {"display_name": "Xu Han"}},
+                            {"author": {"display_name": "Tom Yeh"}}]}  # fmt: skip
+#: Its DOI in the proceedings, and the preprint's.
+CHI, ARXIV = "10.1145/3411764.3445569", "10.48550/arxiv.2101.00001"
+ONLY_CHI = ("# Results\n\nIt rose (Han, 2021).\n\n# References\n\n"
+            + CONFERENCES.rsplit("\n\n", 1)[1])  # fmt: skip
+
+
+def _of(doi: str, **changed) -> dict:
+    return {**CHATBOTS, "id": f"https://openalex.org/{doi[-4:]}", "doi": f"https://doi.org/{doi}",
+            **changed}  # fmt: skip
+
+
+@pytest.mark.parametrize(("alex", "said"), [
+    # With a DOI: taken, and looked up; a copy with none beside it is the same work.
+    ([_of(CHI)], f"found by its title in OpenAlex: DOI {CHI}, then looked up as the others"),
+    ([CHATBOTS, _of(CHI)], f"found by its title in OpenAlex: DOI {CHI}, then looked up"),
+    ([_of(ARXIV)], f"found by its title in OpenAlex: DOI {ARXIV}, then looked up"),
+    ([CHATBOTS], "a conference paper, found by its title in OpenAlex, which gives it no DOI"),
+    # Two DOIs, or two works with none, are neither taken.
+    ([_of(CHI), _of(ARXIV)], "OpenAlex has 2 works of its title, first author and year "
+     f"(doi:{CHI}, doi:{ARXIV}): check it by hand"),
+    ([CHATBOTS, {**CHATBOTS, "id": "https://openalex.org/W8"}],
+     "OpenAlex has 2 works of its title, first author and year, none with a DOI: check it by hand"),
+    # Another year, another first author and another title are another work's.
+    ([_of(CHI, publication_year=2019)], "none found by its title in Crossref or OpenAlex, which"),
+    ([_of(CHI, authorships=CHATBOTS["authorships"][::-1])],
+     "none found by its title in Crossref or OpenAlex, which"),
+    ([_of(CHI, title="Designing effective interview chatbots again")],
+     "none found by its title in Crossref or OpenAlex, which"),
+    ([_of(CHI, title="Correction: Designing effective interview chatbots")],
+     "none found by its title in Crossref or OpenAlex, which"),
+])  # fmt: skip
+def test_openalex_s_works_are_taken_as_crossref_s_are(
+    tmp_path: Path, registries, capsys, alex: list[dict], said: str
+) -> None:
+    """A conference paper Crossref does not have is asked of OpenAlex by its title's words
+    alone, and held to the title, the first author and the year (Basile, 2026-11-30)."""
+    registries.items, registries.alex = [], alex
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--details"]) == 0
+    section = _section(capsys.readouterr().out)
+    assert said in section, section
+    (asked,) = registries.searched_alex
+    assert "search=designing+effective+interview+chatbots&" in asked, asked
+
+
+def test_openalex_s_retraction_of_a_work_with_no_doi_is_said(tmp_path: Path, registries,
+                                                             capsys) -> None:  # fmt: skip
+    registries.items, registries.alex = [], [{**CHATBOTS, "is_retracted": True}]
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert [f["message"] for f in found if f["code"] == "reference-retracted"] == [
+        "entry 1 of the list is retracted, by what OpenAlex say"]
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup"]) == 0
+    assert "1 work looked up, 1 of them found by title" in capsys.readouterr().out
+
+
+def test_openalex_is_asked_of_no_other_entry(tmp_path: Path, registries, capsys) -> None:
+    """Not of an article or a book Crossref does not have, nor of a conference paper it has,
+    nor where Crossref did not answer."""
+    registries.items = []
+    assert main(["audit", str(_paper(tmp_path)), "--lookup"]) == 0
+    registries.items = [FUSION]
+    first = CONFERENCES.rsplit("\n\n", 1)[0] + "\n"
+    assert main(["audit", str(_paper(tmp_path, first)), "--lookup"]) == 0
+    registries.search_status = 503
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup"]) == 0
+    assert registries.searched_alex == [], registries.searched_alex
+
+
+def test_openalex_s_silence_is_said_and_not_kept(tmp_path: Path, registries, capsys) -> None:
+    """OpenAlex's answer that did not come, and its daily allowance spent, are each said;
+    neither is kept, so it is asked again, and Crossref's answer kept is not."""
+    registries.items, registries.alex_status = [], 503
+    kept = tmp_path / "kept"
+    given = ["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--details", "--lookup-cache",
+             str(kept)]  # fmt: skip
+    assert main(given) == 0
+    assert ("none found by its title in Crossref, which does not hold every conference's "
+            "proceedings; OpenAlex did not answer (HTTP 503): check it by hand"
+            ) in _section(capsys.readouterr().out)  # fmt: skip
+    registries.alex_status = 429
+    assert main(given) == 0
+    assert "proceedings; OpenAlex did not answer (HTTP 429): check it by hand" in _section(
+        capsys.readouterr().out)
+    registries.alex_status, registries.alex = 200, [CHATBOTS]
+    assert main(given) == 0
+    assert len(registries.searched) == 1 and len(registries.searched_alex) == 3
+    assert main(given) == 0
+    assert len(registries.searched_alex) == 3, "the answer is read from the record kept"
+    assert "found by its title in OpenAlex, which gives it no DOI" in _section(
+        capsys.readouterr().out)
+
+
+def test_openalex_s_allowance_is_read_from_its_answers(tmp_path: Path, registries,
+                                                       capsys) -> None:  # fmt: skip
+    """The second conference paper is not asked about once the first answer says little is
+    left of the allowance."""
+    registries.items = []
+    registries.alex_headers = {"X-RateLimit-Remaining-USD": "0.001",
+                               "X-RateLimit-Cost-USD": "0.001"}  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--details"]) == 0
+    assert len(registries.searched_alex) == 1
+    assert ("OpenAlex was not asked: its free daily allowance is spent, or it refused an earlier "
+            "search (HTTP 429): check it by hand") in _section(capsys.readouterr().out)
+
+
+def test_openalex_is_not_asked_again_after_it_refused(tmp_path: Path, registries,
+                                                      capsys) -> None:  # fmt: skip
+    registries.items, registries.alex_status = [], 429
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--details"]) == 0
+    section = _section(capsys.readouterr().out)
+    assert len(registries.searched_alex) == 1
+    assert "OpenAlex did not answer (HTTP 429): check it by hand" in section
+    assert "or it refused an earlier search (HTTP 429): check it by hand" in section
+
+
+def test_without_a_lookup_a_conference_paper_s_line_names_openalex(tmp_path: Path,
+                                                                   capsys) -> None:  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--details"]) == 0
+    assert ("a conference paper: looked up in Crossref, and in OpenAlex where Crossref has none, "
+            "by its title only when the references are looked up (--lookup)"
+            ) in capsys.readouterr().out  # fmt: skip
+
+
+@pytest.mark.parametrize(("family", "shown", "found"), [
+    ("van der Berg, J.", "Jan van der Berg", True),
+    ("Garcia Lopez, M.", "Maria Garcia Lopez", True),
+    ("Lopez, M.", "Maria Garcia Lopez", True),
+    ("B\u00f8rte, K.", "Kari Borte", True),
+    ("Han, X.", "Han, Xu", True),
+    ("van der Berg, J.", "van der Berg, Jan", True),
+    ("Xu, H.", "Han, Xu", False),
+    # A hyphen or an apostrophe on one side, and given names in full.
+    ("Garcia Lopez, M.", "Maria Garcia-Lopez", True),
+    ("Garcia-Lopez, M.", "Maria Garcia Lopez", True),
+    ("Ben-David, S.", "Shai Ben David", True),
+    ("O'Brien, K.", "Kate O Brien", True),
+    ("Han, X.", "Xu Han, PhD", True),
+    ("Xu Han", "Xu Han", True),
+    ("Lopez, M.", "Garcia Lopez, Maria", True),
+    ("Han, X.", "Han Xu", False),
+    ("Berg, J.", "Jan van der Bergen", False),
+    ("Han, X.", "", False),
+])  # fmt: skip
+def test_openalex_s_one_name_is_held_to_the_family_name(
+    tmp_path: Path, registries, capsys, family: str, shown: str, found: bool
+) -> None:
+    text = ONLY_CHI.replace("Han, X., & Yeh, T.", f"{family}, & Yeh, T.")
+    registries.items = []
+    registries.alex = [_of(CHI, authorships=[{"author": {"display_name": shown}}])]
+    assert main(["audit", str(_paper(tmp_path, text)), "--lookup", "--details"]) == 0
+    assert (f"found by its title in OpenAlex: DOI {CHI}" in _section(
+        capsys.readouterr().out)) is found
+
+
+@pytest.mark.parametrize(("typed", "shown"), [
+    ("Han, X., & Yeh, T.", "Xu Han"), ("Han, X., & Yeh, T.", "Han, Xu"),
+    ("Xu Han, & Tom Yeh", "Xu Han"),
+])  # fmt: skip
+def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
+    tmp_path: Path, registries, capsys, typed: str, shown: str
+) -> None:
+    """The self-citation count reads OpenAlex's author list of such a work as OpenAlex gives it,
+    a name written family first with its comma too, and no "Hong Xu" in "Han, Xu" (rounds 2
+    and 3 of #906), however the entry types the name."""
+    registries.items = []
+    registries.alex = [{**CHATBOTS, "authorships": [{"author": {"display_name": shown}},
+                                                    {"author": {"display_name": "Yeh, Tom"}}]}]
+    authors = tmp_path / "authors.yaml"
+    authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
+                       "  - given: Hong\n    family: Xu\n"
+                       "  - given: Tom\n    family: Yeh\n", encoding="utf-8")  # fmt: skip
+    journal = tmp_path / "journal.yaml"
+    journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
+                       "source_url: https://example.org/authors\nretrieved_on: 2026-10-01\n",
+                       encoding="utf-8")  # fmt: skip
+    text = ONLY_CHI.replace("Han, X., & Yeh, T.", typed)
+    assert main(["audit", str(_paper(tmp_path, text)), "--lookup", "--journal", str(journal),
+                 "--authors", str(authors), "--json"]) in (0, 1)  # fmt: skip
+    found = json.loads(capsys.readouterr().out)["findings"]
+    (read,) = [f["message"] for f in found if f["code"] == "self-citation-read"]
+    assert "1 entry looked up, 0 of them with no author list" in read
+    counted = [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"]
+    assert counted == ["Xu Han: 1 reference (entry 1 of the list)", "Hong Xu: 0 references",
+                       "Tom Yeh: 1 reference (entry 1 of the list)"], counted  # fmt: skip
+
+
+@pytest.mark.parametrize(("shown", "family", "given"), [
+    ("Han, Xu", "Han", "Xu"), ("Han, Md", "Han", "Md"), ("Han, MD", "Han", "MD"),
+    ("Han, M. D.", "Han", "M. D."), ("Han, M.D.", "Han", "M.D."),
+    ("van der Berg, Jan", "van der Berg", "Jan"), ("Xu Han", "Han", "Xu"),
+    ("Xu Han, Jr.", "Han", "Xu"),
+    # No degree is known, so what follows several words is no given name (DESIGN.md).
+    ("Xu Han, PhD", "Xu Han", ""), ("Xu Han, Ph.D.", "Xu Han", ""),
+    ("Garcia Lopez, M. D.", "Garcia Lopez", ""), ("Garcia Lopez, Maria", "Garcia Lopez", ""),
+])  # fmt: skip
+def test_openalex_s_one_name_is_turned_round_at_its_comma(
+    shown: str, family: str, given: str
+) -> None:
+    """Rounds 4 and 5 of #906: what stands after one family name's comma is a given name."""
+    from manuscript_guard.literature import names
+
+    read = by_title._uninverted(names.displayed(shown).record())
+    assert (read.get("family"), read.get("given", "")) == (family, given)
+
+
+def test_a_name_with_a_degree_is_counted_for_nobody(tmp_path: Path, registries,
+                                                    capsys) -> None:  # fmt: skip
+    """The paper is found; neither Xu Han nor Ping Han has it counted (DESIGN.md, Known gaps)."""
+    registries.items = []
+    registries.alex = [{**CHATBOTS, "authorships": [{"author": {"display_name": "Xu Han, PhD"}}]}]
+    authors = tmp_path / "authors.yaml"
+    authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
+                       "  - given: Ping\n    family: Han\n", encoding="utf-8")  # fmt: skip
+    journal = tmp_path / "journal.yaml"
+    journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
+                       "source_url: https://example.org/authors\nretrieved_on: 2026-10-01\n",
+                       encoding="utf-8")  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--journal", str(journal),
+                 "--authors", str(authors), "--json"]) in (0, 1)  # fmt: skip
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert any("found by its title" in f["message"] or f["code"] == "looked-up" for f in found)
+    assert [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"] == [
+        "Xu Han: 0 references", "Ping Han: 0 references"]
+
+
+def test_the_draft_says_how_many_titles_went_to_openalex(tmp_path: Path, registries,
+                                                         capsys) -> None:  # fmt: skip
+    registries.items, registries.alex_status = [], 503
+    draft = tmp_path / "draft.md"
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--report-draft",
+                 str(draft)]) == 0  # fmt: skip
+    capsys.readouterr()
+    assert "1 title sent to Crossref (1 to OpenAlex too) none was taken" in draft.read_text(
+        encoding="utf-8")
+
+
+def test_a_dry_run_says_openalex_would_be_asked(tmp_path: Path, registries, capsys) -> None:
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--dry-run",
+                 "--details"]) == 0  # fmt: skip
+    assert registries.seen == []
+    assert ("would ask Crossref for the title \"Designing effective interview chatbots\", first "
+            "author Han, 2021, and OpenAlex for the title where Crossref has none"
+            ) in capsys.readouterr().out  # fmt: skip
+
+
 def test_a_search_that_did_not_answer_is_said_and_not_kept(tmp_path: Path, registries,
                                                            capsys) -> None:  # fmt: skip
     registries.search_status = 503
@@ -345,7 +799,8 @@ def test_without_lookup_nothing_is_asked_and_the_reader_is_told_plainly(
             "looked up (--lookup)")  # fmt: skip
     assert line in out
     assert for_a_reader(line).endswith("only when the references are looked up")
-    assert "Crossref for the title of an article or a book that gives neither" in out
+    assert ("Crossref for the title of an article, a book or a conference paper that gives "
+            "neither") in out  # fmt: skip
 
 
 def test_a_title_kept_is_not_asked_again(tmp_path: Path, registries, capsys) -> None:

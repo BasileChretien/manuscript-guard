@@ -915,9 +915,9 @@ def _run_on(stripped: str) -> list[str] | None:
 
 
 def printed_parts(text: str) -> list[str]:
-    """The numbers an atom carries, as printed: `audit.parts_of` without normalising them,
-    and the numbers of an atom a space was left out of (`_run_on`); none for a rank typed
-    against its word."""
+    """The numbers an atom carries, as printed: `audit.parts_of` without normalising them and
+    with the marks around them, "±0.51" (`audit._MARK_BEFORE`), and the numbers of an atom a
+    space was left out of (`_run_on`); none for a rank typed against its word."""
     from manuscript_guard.audit import _COMPOUND, _LABELLED, _NUMBER
 
     stripped = _LABELLED.sub("", text.strip().strip("()[]"), count=1)

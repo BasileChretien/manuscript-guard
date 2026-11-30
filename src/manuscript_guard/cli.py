@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
-from manuscript_guard import __version__
+from manuscript_guard import __version__, digest_cache
 from manuscript_guard.assurance import assurance, record_verified
 from manuscript_guard.build import (
     LIVE,
@@ -46,7 +46,7 @@ from manuscript_guard.contracts import (
     load_project,
     read_text,
 )
-from manuscript_guard.emit import digests_once
+from manuscript_guard.emit import digests_once, keep_digests
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.gates import (
     check_ai_use,
@@ -88,6 +88,7 @@ from manuscript_guard.gates import (
     sync_bib,
 )
 from manuscript_guard.gates.analyses_named import check_analyses_named
+from manuscript_guard.gates.author_questions import check_author_questions
 from manuscript_guard.gates.baseline import check_baseline
 from manuscript_guard.gates.caption_marks import check_caption_marks
 from manuscript_guard.gates.controls import check_controls
@@ -153,17 +154,17 @@ from manuscript_guard.text.tokens import find_atoms
 
 
 def _run_gates(
-    start: Path, *, submission: bool = False, stage: str | None = None
+    start: Path, *, submission: bool = False, stage: str | None = None, cached: bool = False
 ) -> tuple[Report, object, str, dict]:
     """Run every gate, then apply the stage policy: `_gate_run` without the namespace."""
     report, project, chosen, deferred, _namespace = _gate_run(
-        start, submission=submission, stage=stage
+        start, submission=submission, stage=stage, cached=cached
     )
     return report, project, chosen, deferred
 
 
 def _gate_run(
-    start: Path, *, submission: bool = False, stage: str | None = None
+    start: Path, *, submission: bool = False, stage: str | None = None, cached: bool = False
 ) -> tuple[Report, object, str, dict, dict]:
     """Run every gate, then apply the stage policy; with the namespace the gates read too,
     which `next` asks which unbound number one published value reads as.
@@ -196,7 +197,11 @@ def _gate_run(
     which names the gates that did not run; the others report as usual.
 
     Each file whose digest a gate takes is read once in the run, however many records name
-    it (`digests_once`).
+    it (`digests_once`), or twice where the run answers from the digests kept and one is both
+    an input and a script. `cached` lets the run answer for a large input from the digests kept
+    between runs, which a run at submission or in CI never does (`digest_cache`): `check`,
+    `next` and the line the hooks print ask for it, and nothing that writes a document, a
+    pack or a deposit does.
     """
     with digests_once():
         project, contract_report = load_project(start)
@@ -204,6 +209,8 @@ def _gate_run(
 
         chosen = resolve_stage(project, stage, submission)
         at_submission = chosen == SUBMISSION
+        if cached and digest_cache.wanted(at_submission=at_submission):
+            keep_digests(project.path("build"))
 
         unreadable = _unreadable_sources(project)
         stopped: list[str] = []
@@ -248,6 +255,8 @@ def _gate_run(
             # Its own too: the declarations are held to authors.yaml whether or not a journal is
             # chosen, and a journal that asks for them has G4's required statements as well.
             ("G4", lambda: check_disclosures(project, chosen)),
+            # Whether the authors were asked what only they can answer.
+            ("G4", lambda: check_author_questions(project, chosen)),
             # The statements every paper makes where no profile lists the journal's, and no
             # heading with nothing under it.
             ("G4", lambda: check_statements(project, chosen)),
@@ -2361,7 +2370,7 @@ def _keep_submitted(project, number: int) -> Path:
 
 def cmd_check(args: argparse.Namespace) -> int:
     report, project, stage, deferred = _run_gates(
-        args.path, submission=args.submission, stage=args.stage
+        args.path, submission=args.submission, stage=args.stage, cached=True
     )
     if args.json:
         print(report.to_json(stage=stage, assurance=assurance(report, project)))
@@ -2965,7 +2974,8 @@ def _audit(args: argparse.Namespace, package) -> int:
                    found_tex=found_tex, minimum=args.minimum_cell_count,
                    design=args.design, cited=args.cited is not None,
                    answers=Answers(args.no_abstract, args.no_results,
-                                   tuple(args.results)))  # fmt: skip
+                                   tuple(args.results)),
+                   known=known)  # fmt: skip
     report.passed_over += [Notice(said, subject) for said, subject in aside.values()]
     report.passed_over += pdfs_said
     report.package = package
@@ -3601,8 +3611,9 @@ def cmd_set(args: argparse.Namespace) -> int:
 
 
 def cmd_next(args: argparse.Namespace) -> int:
-    """What to do now, from one run of every gate; writes nothing, and exits 0 once it has
-    decided, whatever it found: `check` is the command whose exit says pass or fail."""
+    """What to do now, from one run of every gate; writes nothing but the digests of large
+    inputs (`digest_cache`), and exits 0 once it has decided, whatever it found: `check` is
+    the command whose exit says pass or fail."""
     from manuscript_guard import guide
 
     state = guide.inspect(args.path, stage=args.stage)
@@ -5602,6 +5613,26 @@ def cmd_sync_bib(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cite(args: argparse.Namespace) -> int:
+    """How to cite the toolkit in the version that runs: its entry, for Zotero or a `.bib`."""
+    import json
+
+    from manuscript_guard import software
+
+    entries = {"bibtex": software.bibtex(),
+               "csl-json": json.dumps([software.csl()], indent=2, ensure_ascii=False) + "\n"}
+    if args.format:
+        print(entries[args.format], end="")
+        return 0
+    for name, entry in entries.items():
+        print(f"{name}:\n\n{entry}")
+    if software.released() is None:
+        print("This copy records no release day for its version, so the entry gives none.")
+    print(f"Add one to Zotero under the citation key {software.KEY}, or the BibTeX to "
+          "literature/references.bib. `manuscript-guard cite --format bibtex` prints it alone.")
+    return 0
+
+
 def cmd_sync_sources(args: argparse.Namespace) -> int:
     """Copy each cited work's PDF, saved page or text from Zotero into literature/sources/, or
     each PDF of a folder named by DOI with `--from`, or of a folder of downloads matched by what
@@ -5628,7 +5659,8 @@ def _synced(project, args: argparse.Namespace, offered, web) -> int:
     from manuscript_guard.zotero import ZoteroUnavailable
 
     try:
-        outcomes = copies.sync(project, dry_run=args.dry_run, offered=offered, web=web)
+        outcomes = copies.sync(project, dry_run=args.dry_run, offered=offered, web=web,
+                               second=fetching.second_items(project))  # fmt: skip
     except ZoteroUnavailable as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
@@ -6519,6 +6551,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     author gave that one."""
     from manuscript_guard.approvals import authors_of, name_of
     from manuscript_guard.checking import status
+    from manuscript_guard.checking.pages import SourcePages
     from manuscript_guard.checking.register import REGISTER
 
     people = _checker_people(project, args)
@@ -6558,6 +6591,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     asked = items.outstanding
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
     as_it_was = unwritten = 0
+    sources = SourcePages(project, say=print)
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -6566,7 +6600,8 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
                      if value is not None}  # fmt: skip
         written = _write_page(project, items, out, person=key, shown=name, orcid=orcid,
                               title=given.get("title", title), to=given.get("to", to),
-                              chosen=tuple(given), replaces=out if kept else None)  # fmt: skip
+                              chosen=tuple(given), replaces=out if kept else None,
+                              sources=sources)  # fmt: skip
         if written is None and changed_only:  # said, and the others are the paper's
             unwritten += 1
             continue
@@ -6602,6 +6637,8 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
 
     for line in unstored_lines(items):
         print(line)
+    for line in _pages_of_works(project, sources, [out for *_, out in targets]):
+        print(line)
     print(f"Each page is recorded in {REGISTER}, with the digest of its token.")
     print(
         "Send each person their one file. It opens by double-clicking, needs nothing installed "
@@ -6610,9 +6647,66 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     return 0
 
 
+def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
+    """What `checker build` says of the cited works' pages the files it wrote carry: how many,
+    that the files are the co-authors' alone, which works show a first page or travel whole and
+    why, those that did not fit, and, in a git repository that keeps the copies out, a file git
+    would take in."""
+    if not any(one.files or one.left_out for one in sources.carried):
+        return []
+    most = max(sources.carried, key=lambda one: len(one.files) + len(one.left_out))
+    held = [f"{most.pictures} page(s) drawn" if most.pictures else "",
+            f"{most.pdfs} PDF(s) whole" if most.pdfs else ""]  # fmt: skip
+    lines = []
+    if most.files:
+        lines.append(f"Each file holds copies of cited works ({', '.join(filter(None, held))}): it "
+                     "is for the co-authors only. Do not post it or forward it.")  # fmt: skip
+    for why, names in sorted(most.reasons.items()):
+        lines.append(f"  {', '.join(sorted(names))}: {why}.")
+    if most.left_out:
+        works = ", ".join(f"@{key} ({count} item{'' if count == 1 else 's'})"
+                          for key, count in sorted(most.left_out.items()))  # fmt: skip
+        lines.append("Left out, since the file would have been too large to send, and said on "
+                     f"each item: {works}. Send those PDFs apart if they are wanted.")  # fmt: skip
+    taken = _pages_git_takes(project, written)
+    if taken:
+        where = ("`checks/check-*.html` to .gitignore"
+                 if all(one.startswith("checks/") for one in taken) else
+                 "them to the .gitignore at the repository's root")  # fmt: skip
+        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add {where}, and "
+                     "take a page it holds already out with `git rm --cached`.")
+    return lines
+
+
+def _pages_git_takes(project, written: list[Path]) -> list[str]:
+    """The pages written that git does not ignore, in the repository the project is in, where the
+    project keeps the copies of cited works out of git; none where git cannot say or there is
+    no repository, or where the copies are committed. Each from the project's folder where it is in
+    `checks/`, and otherwise from the repository's root, as its .gitignore names it."""
+    import os
+
+    from manuscript_guard.literature.away import asked_of_git
+
+    root = project.root.resolve()
+    repository = next((folder for folder in (root, *root.parents)
+                       if (folder / ".git").exists()), None)  # fmt: skip
+    if repository is None or project.sources_in_git:
+        return []
+    inside = [Path(os.path.relpath(path.resolve(), root)).as_posix() for path in written
+              if path.resolve().is_relative_to(repository) and path.is_file()]  # fmt: skip
+
+    def named(path: str) -> str:
+        if path.startswith("checks/"):
+            return path
+        return Path(os.path.normpath(root / path)).relative_to(repository).as_posix()
+
+    ignored = asked_of_git(project, inside)
+    return [] if ignored is None else [named(path) for path in inside if path not in ignored]
+
+
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,
-                to: str, chosen: tuple[str, ...] = (),
-                replaces: Path | None = None) -> int | None:  # fmt: skip
+                to: str, chosen: tuple[str, ...] = (), replaces: Path | None = None,
+                sources=None) -> int | None:  # fmt: skip
     """Write one page and its row, and return its size; None, said, where either fails. Nothing
     is written, and 0 returned, where the page it `replaces` asks what it would.
 
@@ -6629,10 +6723,14 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
     part = out.with_name(out.name + ".part")
     try:
         part.unlink(missing_ok=True)
+        if replaces is not None:
+            # Compared before a page of any work is drawn, which is what takes the time.
+            build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
+                       shown=shown, chosen=chosen, sources=sources, drawn=False)  # fmt: skip
+            if same_page(replaces, part):
+                return 0
         built = build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
-                           shown=shown, chosen=chosen)  # fmt: skip
-        if replaces is not None and same_page(replaces, part):
-            return 0
+                           shown=shown, chosen=chosen, sources=sources)  # fmt: skip
         registered.append_row(project.root, Row(
             built_on=built.built_on, person=built.person, orcid=built.orcid,
             bundle=built.bundle, token_sha256=token_sha256(built.token),
@@ -7354,7 +7452,8 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Analysis & Data",
      ("verify", "harvest", "vault", "values", "models", "dictionary", "palettes",
       "related")),  # fmt: skip
-    ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "references")),
+    ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "references",
+                    "cite")),  # fmt: skip
     ("Co-Authors & Review", ("review", "checker", "import", "respond", "approve", "sign")),
     ("Build, Release & Communicate",
      ("render", "build", "submit", "package", "deposit", "proof", "communicate")),  # fmt: skip
@@ -7471,7 +7570,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="WORD",
         help="words the paper's readers know, which G14 neither asks to be defined, reports "
         "the spelling of, nor reads as names from code: names, an author's initials, an "
-        "institution's acronym, the field's terms (--known CHU QR licence)",
+        "institution's acronym, the field's terms (--known CHU QR licence); a name with a digit "
+        "in it, a letter first and exactly as printed (--known e5 top-50), is listed apart from "
+        "the numbers in no output",
     )
     audit.add_argument(
         "--no-abstract",
@@ -7507,7 +7608,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="ask Crossref and OpenAlex about each DOI of the reference list, DataCite and "
         "then doi.org about one Crossref has no record of, and PubMed about each PMID, "
         "whether the work was retracted, withdrawn or put under concern, or is not "
-        "registered, Crossref about the title of an entry with neither, ClinicalTrials.gov "
+        "registered, Crossref about the title of an entry with neither, and OpenAlex about the "
+        "title of what is or may be a conference paper where Crossref has none, "
+        "ClinicalTrials.gov "
         "or ISRCTN about each of their numbers the paper names outside its reference list, "
         "and with --cited "
         "Europe PMC about each cited work's abstract; nothing is sent without it",
@@ -8042,7 +8145,7 @@ def build_parser() -> argparse.ArgumentParser:
     next_ = sub.add_parser(
         "next",
         help="say what to do now: the first thing to put right, or the choice that is due, "
-        "with the skill and the exact command; writes nothing",
+        "with the skill and the exact command; changes nothing of the project",
         description="Runs every gate once, as check does, and decides in a fixed order: what "
         "stops a gate, stale results, the plan, the choices due (journal, English, reporting "
         "guideline, study design), the numbers' sources, the other failures, the co-authors' "
@@ -8052,7 +8155,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     next_.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     next_.add_argument("--json", action="store_true",
-                       help="the decision as JSON (schema manuscript-guard/next/1)")
+                       help="the decision as JSON (schema manuscript-guard/next/2)")
     next_.add_argument("--all", action="store_true",
                        help="show every action in full, not the first three")
     next_.add_argument("--stage", choices=STAGES,
@@ -8710,6 +8813,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --marked-up: show the changes highlighted and struck through, not tracked",
     )
     build.set_defaults(func=cmd_build)
+
+    cite = sub.add_parser(
+        "cite", help="print how to cite manuscript-guard in the version that runs, as BibTeX and "
+        "CSL-JSON; writes nothing",
+    )  # fmt: skip
+    cite.add_argument(
+        "--format", choices=["bibtex", "csl-json"], help="print that one entry and nothing else"
+    )
+    cite.set_defaults(func=cmd_cite)
 
     syncbib = sub.add_parser("sync-bib", help="rewrite references.bib from Zotero")
     syncbib.add_argument("path", nargs="?", type=Path, default=Path.cwd())

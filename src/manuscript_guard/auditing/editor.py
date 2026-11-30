@@ -254,7 +254,8 @@ KINDS: tuple[Kind, ...] = (
          "does not exist as cited, or, most often on published papers, a title given in "
          "translation.", _codes("G7", "reference-title-differs"), elsewhere=(1, 6)),
     Kind("not-found-by-title", ASK,
-         "An article with no DOI that Crossref could not find by its title and first author.",
+         "A reference with no DOI that was not found by its title and first author in Crossref, "
+         "nor in OpenAlex where it was asked.",
          _codes("G7", "not-found-by-title")),
     Kind("preprint-published", ASK,
          "A cited preprint that has since been published in a journal.",
@@ -355,12 +356,16 @@ KINDS: tuple[Kind, ...] = (
     Kind("abstract-rounded", COPYEDIT,
          "A number in the Abstract found in the Results only rounded another way.",
          _codes("audit", "abstract-rounded")),
+    Kind("in-outputs-rounded", COPYEDIT,
+         "A number in the paper that the outputs hold, at more places than the paper prints "
+         "it.", _codes("audit", "found-only-as-a-rounding")),
     # ---------------------------------------------------------- what the check read
     Kind("unread", READ, "What could not be read.",
          _codes("audit", "unreadable", "output-not-read", "nothing-read")),
     Kind("reading", READ, "What was read, and how.",
          _codes("audit", "not-audited", "headings-read", "passed-over",
-                "not-found-on-a-reference-line") | _codes("G14", "abbreviations-passed-over")),
+                "not-found-on-a-reference-line", "not-found-in-a-name")
+         | _codes("G14", "abbreviations-passed-over")),
     Kind("abstract-unplaced", READ,
          "Where the check could not tell the Abstract or the Results, and the answers given.",
          _codes("audit", "question-no-abstract", "question-no-results", "abstract-not-compared",

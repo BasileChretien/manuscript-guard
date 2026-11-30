@@ -99,6 +99,28 @@ def test_a_citation_that_opens_its_paragraph_is_no_legend(opening: str) -> None:
     assert codes(read) == [("cited-out-of-order", 1)] and read.notes == (), read
 
 
+@pytest.mark.parametrize(("opening", "codes_said", "notes"), [
+    # Issue #889: a pointer in bold a sentence goes on from is a citation.
+    ("**Table 1** lists the count.", [], 0),
+    ("**Tables 1** list the count.", [], 0),
+    ("**Table 1**, which lists the count, is short.", [], 0),
+    ("**Table 1**\\'s rows are the count.", [], 0),
+    # A colon after it is a caption's, and a second legend of Table 1.
+    ("**Table 1**: lists the count.", [], 1),
+    # A caption, no legend and no citation.
+    ("**Table 1** continued", [("display-not-cited", 1)], 0),
+    ("**Table 1** [PEO]{.mark} counts", [("display-not-cited", 1)], 0),
+    # DESIGN.md, Known gaps: the number alone in bold is no pointer.
+    ("Table **1** lists the count.", [("display-not-cited", 1)], 0),
+    ("As Table **1** shows, few did.", [("display-not-cited", 1)], 0),
+])  # fmt: skip
+def test_a_pointer_in_bold_opening_a_sentence_cites_the_table_its_legend_numbers(
+    opening: str, codes_said: list[tuple[str, int]], notes: int
+) -> None:
+    read = said(f"**Table 1.** Legend of the table.\n\n{opening}\n")
+    assert codes(read) == codes_said and len(read.notes) == notes, read
+
+
 def test_the_supplement_s_legends_in_the_file_count_against_the_tables_it_holds() -> None:
     """Round 1 of #837: a file holding the main text's tables and the supplement's, each
     with its legend, has its main tables counted."""

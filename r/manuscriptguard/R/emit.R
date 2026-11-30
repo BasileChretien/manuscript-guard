@@ -1,3 +1,8 @@
+# This package's version, as DESCRIPTION gives it, written into each fragment: the release
+# in which the package last changed. Raised by `python tools/r_version.py raise`, at a
+# release, and by nothing else.
+mg_package_version <- "0.2.520"
+
 #' Find the project root
 #'
 #' Walks upwards looking for paper.yaml, the way git looks for .git.
@@ -2344,7 +2349,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
       # differently.
       generated_by_sha256 = mg_source_digest(script_path),
       generated_at = stamp,
-      tool = list(name = "manuscriptguard", version = "0.1.0"),
+      tool = list(name = "manuscriptguard", version = mg_package_version),
       inputs = input_records,
       environment = environment,
       session = session

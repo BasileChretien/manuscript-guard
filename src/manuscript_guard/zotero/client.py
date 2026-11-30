@@ -461,6 +461,24 @@ def attachments(citekey: str, timeout: int = LONG_TIMEOUT) -> list[Attachment] |
     return None
 
 
+def same_doi(doi: str, timeout: int = GATE_TIMEOUT) -> list[Reference]:
+    """The items of the user's own library that carry this DOI, in the order Better BibTeX gives
+    them. Raises `ZoteroUnavailable` where it takes no such search, or does not answer it.
+
+    Asked by a search that contains it, since Zotero's "is" minds the case and an item may hold
+    the DOI as a link, then compared as a DOI is (probed on Better BibTeX 9.0.77, 2026-11-30:
+    0.4 s). Not the group libraries, whose items cannot be merged with the user's."""
+    from manuscript_guard.gates.identifiers import doi_of
+
+    found = rpc("item.search", [[["DOI", "contains", doi]]], timeout=timeout)
+    if not isinstance(found, list):
+        return []
+    held = {str(item["citation-key"]): Reference(str(item["citation-key"]), item)
+            for item in found if isinstance(item, dict) and item.get("citation-key")
+            and doi_of({"doi": str(item.get("DOI") or "")}) == doi.lower()}  # fmt: skip
+    return list(held.values())
+
+
 def _libraries(timeout: int) -> Iterator[int | None]:
     """The user's own library (None: Better BibTeX's default), then the group libraries,
     which are asked for only once a key is not in the user's own."""

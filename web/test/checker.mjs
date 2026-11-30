@@ -5,8 +5,9 @@
 // Save and Copy each open the dialog with the answers file in its box, and Close shuts it;
 // Copy puts that file on the clipboard, and with the clipboard refused or absent the box still
 // holds it; each status key records its answer, an arrow moves between items, a key held with
-// Ctrl, Alt or Meta records nothing, and a key typed into the note box is the note's. The page
-// asks no host for anything.
+// Ctrl, Alt or Meta records nothing, and a key typed into the note box is the note's. A cited
+// work's page is drawn with its passage outlined, its frame opened there, and a work carried as
+// its PDF opens from the bytes the page holds, at its page. The page asks no host for anything.
 //
 //   node web/test/checker.mjs <page.html> chrome|firefox [executable]
 //
@@ -50,13 +51,37 @@ if (BUNDLE.items.length < 4 || coded < 3) {
   process.exit(2);
 }
 
-// The page at /, and nothing else.
+// The same page with the pages of cited works on its first item, as a build with poppler and one
+// without it carry them: a picture, and a PDF.
+const PAPER = "%PDF-1.4 the bytes of a paper";
+const PICTURE = "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='2000'>" +
+  "<rect width='600' height='2000' fill='white'/></svg>";
+const CITED = structuredClone(BUNDLE);
+CITED.files = {
+  drawn: "data:image/svg+xml;base64," + Buffer.from(PICTURE).toString("base64"),
+  paper: "data:application/pdf;base64," + Buffer.from(PAPER).toString("base64"),
+};
+CITED.items[0].evidence = [
+  { kind: "page", of: "a", img: "drawn", caption: "@a, a.pdf, page 2 of the PDF",
+    note: "the passage is outlined", boxes: [[10, 80, 50, 1], [10, 81, 20, 1], ["x", 1, 1, 1]] },
+  { kind: "page", of: "b", img: "gone", caption: "@b", boxes: [] },
+  { kind: "pdf", of: "c", pdf: "paper", page: 4, caption: "@c", note: "No page was drawn." },
+];
+CITED.items[0].unstored = [
+  { key: "d", state: "nothing stored", says: "None.", link: "https://doi.org/10.1/d" },
+  { key: "e", state: "nothing stored", says: "None.", link: "javascript:alert(1)" },
+];
+const cited = text.slice(0, start) + JSON.stringify(CITED).replaceAll("<", "\\u003c") + ";" +
+  text.slice(text.indexOf("\n", start));
+
+// The page at /, the other at /cited, and nothing else.
 const server = createServer((request, response) => {
-  if (new URL(request.url, "http://x").pathname !== "/") {
+  const served = { "/": html, "/cited": cited }[new URL(request.url, "http://x").pathname];
+  if (!served) {
     response.writeHead(404).end();
     return;
   }
-  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
+  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(served);
 });
 await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -75,7 +100,7 @@ const browser = await puppeteer.launch({ browser: browserName, executablePath: e
 
 // A page of its own context, where downloads go to a folder of their own; `before` runs
 // ahead of the page's script. `what` names the case in a failure.
-async function open(what, before) {
+async function open(what, before, at = "/") {
   const downloads = folder();
   const context = await browser.createBrowserContext(
     { downloadBehavior: { policy: "allow", downloadPath: downloads } });
@@ -86,7 +111,7 @@ async function open(what, before) {
   page.on("pageerror", (error) => errors.push(String(error.message || error)));
   page.on("request", (request) => asked.push(request.url()));
   if (before) await page.evaluateOnNewDocument(before);
-  await page.goto(origin + "/", { waitUntil: "load" });
+  await page.goto(origin + at, { waitUntil: "load" });
   check(await drawn(page), `${what}: the page draws no item`);
   return { context, page, downloads, errors, asked };
 }
@@ -170,6 +195,8 @@ try {
       ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]);
   }
   let now = await state(page);
+  check(await page.evaluate(() => document.getElementById("private").hidden),
+    "a page that holds no work says it holds pages of works");
   check(now.id === items[0].id && now.shown === items[0].title && same(now.answers, {}),
     `the page opened on ${now.id} with ${JSON.stringify(now.answers)}`);
 
@@ -287,6 +314,36 @@ try {
     console.log(`C on a literature item: ${Object.keys(now.answers).length} answers recorded`);
     await other.context.close();
   }
+
+  // The pages of cited works: the passage outlined and its frame opened there; a picture that did
+  // not travel said; the PDF opened from the bytes the page holds, at its page.
+  const works = await open("the pages of cited works", () => {
+    window.opened = [];
+    window.open = (url) => { window.opened.push(url); };
+  }, "/cited");
+  const seen = await works.page.waitForFunction(() => {
+    const frame = document.querySelector(".sheet")?.closest(".evbody");
+    return frame && frame.scrollTop > 0 && {
+      boxes: [...document.querySelectorAll(".sheet i")].map((box) => [box.style.left, box.style.top]),
+      inside: frame.scrollHeight > frame.clientHeight,
+      links: [...document.querySelectorAll("#item a")].map((link) => link.href),
+      warned: document.querySelector("#item .warn")?.textContent,
+      private: !document.getElementById("private").hidden,
+    };
+  }).then((handle) => handle.jsonValue(), (error) => ({ failed: String(error) }));
+  check(same(seen.links, ["https://doi.org/10.1/d"]), `the links: ${JSON.stringify(seen.links)}`);
+  check(same(seen.boxes, [["10%", "80%"], ["10%", "81%"]]) && seen.inside && seen.private &&
+    /did not travel/.test(seen.warned || ""), `a cited work's page: ${JSON.stringify(seen)}`);
+  await works.page.click("[data-pdf]");
+  const opened = await works.page.evaluate(async () => ({
+    urls: window.opened,
+    bytes: window.opened.length ? await (await fetch(window.opened[0].split("#")[0])).text() : "",
+  }));
+  check(opened.urls.length === 1 && /^blob:.*#page=4$/.test(opened.urls[0]) &&
+    opened.bytes === PAPER, `the PDF opened: ${JSON.stringify(opened)}`);
+  check(!works.errors.length, `the page's script failed: ${works.errors.join("; ")}`);
+  console.log(`cited works: ${seen.boxes?.length} boxes, ${opened.urls.length} PDF opened`);
+  await works.context.close();
 
   // The clipboard refused, and absent: the box holds the file all the same. Chrome refuses it
   // by its permission; Firefox writes on a click whatever its permissions say, so there a

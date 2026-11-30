@@ -36,7 +36,7 @@ The first is the editor's: the paper held to the journal's profile, which the ed
 The second also looks for the authors' names where the journal reviews blind. The third is
 a referee's: everything else this skill describes, and the registries asked about each
 reference, which sends their DOIs and PMIDs, the title, first author and year of each that
-gives neither, and each ClinicalTrials.gov or ISRCTN number the text names to that
+gives neither (to Crossref, and its title's words to OpenAlex, as below), and each ClinicalTrials.gov or ISRCTN number the text names to that
 registry, but no sentence of the paper. The fourth sets a
 revision beside the version before it, with the authors' letter. The hook asks the
 person before an agent runs `audit` with `--journal`, `--authors`, `--design` or
@@ -58,10 +58,9 @@ reported missing, because raw rows contain no derived statistics. Raw data there
 twice: every count passes and every estimate fails.
 
 **Match what the paper prints.** Separators, a trailing `%` and trailing zeros are removed,
-and non-integers are compared to 10 decimal places. `3.84` in the paper does not match
-`3.843972469205093` in a log,
-and `36.4%` does not match `0.364`. Point it at rounded tables and formatted output where
-they exist.
+and non-integers are compared to 10 decimal places. `3.84` in the paper is found for
+`3.843972469205093` in a log only as a rounding, listed apart and not counted, and `36.4%`
+does not match `0.364`. Point it at rounded tables and formatted output where they exist.
 
 **Include every source of quoted values.** Literature values, numbers from a collaborator's
 analysis, figures taken from a protocol: anything not in `--against` comes back unmatched.
@@ -151,8 +150,9 @@ definition at its first use of each other. `--json` gives each form's first use.
 list is counted and its numbered citations held to it; nothing is sent to a registry
 unless you pass `--lookup`, and then ask the author first: run `--lookup --dry-run`, show
 what would be sent (each DOI to Crossref and OpenAlex, and to DataCite and doi.org where
-Crossref has no record; each PMID to PubMed; the title, first author and year of an article
-or a book with neither to Crossref; each ClinicalTrials.gov or ISRCTN number the paper
+Crossref has no record; each PMID to PubMed; the title, first author and year of an article,
+a book or a conference paper with neither to Crossref, and the title's words to OpenAlex where
+it is or may be a conference paper Crossref lacks; each ClinicalTrials.gov or ISRCTN number the paper
 names outside its reference list to that registry), and keep the answers with `--lookup-cache DIR`
 if they will audit again.
 
@@ -181,10 +181,12 @@ their first places, each kind's hint once where its places share it (at each pla
 they do not); `--details` gives every section and every
 place in full, and `--json` everything for a script. A place in a .docx is its heading and
 its paragraph under it, "Methods, paragraph 3". Numbers in the outputs lists the
-unmatched numbers by file, up to 40 per file and then only a count, followed
-by `What a match is worth here`: the
+unmatched numbers by file, up to 40 per file and then only a count, then those `FOUND ONLY AS
+A ROUNDING`, weaker than a match, those on lines read as reference entries, then the names with a digit in them ("GPT-4", or a word
+given to `--known`), not counted, followed by `What a match is worth here`: the
 share of integers 1–100, of integers 1–1000, and of two-decimal values that would match by
-chance against this backing set, with a verdict. Arithmetic lists the numbers that do not
+chance against this backing set, with a verdict, and again with the roundings counted in
+where one is listed: tell the author both. Arithmetic lists the numbers that do not
 fit the ones beside them, a P and its statistic or an n (%) and its denominator, which
 needs no outputs, and apart a table's total its counts do not add up to and a flow printed
 as a nested list that does not add up, with notes on what it read as overlapping or did not

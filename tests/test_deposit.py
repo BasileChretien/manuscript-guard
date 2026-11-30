@@ -734,7 +734,7 @@ def test_the_medrxiv_bundle_and_its_sheet(project: Path, monkeypatch) -> None:
     assert "figures/forest.py" not in held
     sheet = (root / "medrxiv_submission_sheet.md").read_text(encoding="utf-8")
     assert "## Competing interests\n\n- Ada Example: None declared." in sheet
-    assert "## Funding\n\n- Ada Example: not recorded" in sheet
+    assert "## Funding\n\n- Ada Example: None\n- Blaise Sample: None" in sheet
     assert "not recorded: the project keeps no record of ethics approval" in sheet
     assert "not recorded: paper.yaml lists no registration" in sheet
     assert "DEMO-OBS; the completed checklist(s): checklist-DEMO-OBS.md" in sheet
@@ -744,6 +744,22 @@ def test_the_medrxiv_bundle_and_its_sheet(project: Path, monkeypatch) -> None:
     # That an address is recorded is said, and the address is never printed.
     assert "ada.example@invalid.example" not in sheet
     assert (project / "build" / "deposit" / "medrxiv-preprint.zip").is_file()
+
+
+def test_the_sheet_says_what_an_author_records_of_their_funding(project: Path) -> None:
+    """`None` is what the author said, and no entry is nothing said (#803)."""
+    from dataclasses import replace
+
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.deposit import sheets
+
+    loaded, _ = load_project(project)
+    ada, blaise = loaded.authors["authors"]
+    authors = [{**ada, "funding": ["ANR-20-CE17-0001"]},
+               {key: said for key, said in blaise.items() if key != "funding"}]  # fmt: skip
+    told = sheets._declared(replace(loaded, authors={**loaded.authors, "authors": authors}),
+                            "funding")  # fmt: skip
+    assert told == ["- Ada Example: ANR-20-CE17-0001", "- Blaise Sample: not recorded"]
 
 
 @PANDOC

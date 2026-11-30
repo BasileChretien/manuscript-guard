@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://manuscript-guard.org/schemas/next/1",
+  "$id": "https://manuscript-guard.org/schemas/next/2",
   "title": "manuscript-guard next --json",
-  "description": "What `manuscript-guard next --json` prints: where the project stands and what to do, in order. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2. Rule ids are stable. docs/next.md describes each field.",
+  "description": "What `manuscript-guard next --json` prints: where the project stands and what to do, in order. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it. Rule ids are stable. docs/next.md describes each field.",
   "type": "object",
   "required": ["schema", "tool_version", "root", "project", "stage", "counts", "checker", "notes", "actions"],
   "additionalProperties": false,
@@ -59,6 +59,18 @@
         "who": { "$ref": "#/$defs/who" }
       }
     },
+    "asked": {
+      "description": "A question to put to the authors, in its exact words.",
+      "type": "object",
+      "required": ["id", "question", "why", "answered_in"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "question": { "$ref": "#/$defs/text" },
+        "why": { "$ref": "#/$defs/text" },
+        "answered_in": { "$ref": "#/$defs/text" }
+      }
+    },
     "choice": {
       "type": "object",
       "required": ["question", "recommended", "options"],
@@ -72,12 +84,12 @@
     "action": {
       "type": "object",
       "required": ["id", "rule", "tier", "title", "why", "codes", "count", "skill", "who",
-                   "command", "argv", "findings", "choice"],
+                   "command", "argv", "findings", "choice", "asked"],
       "additionalProperties": false,
       "properties": {
         "id": { "$ref": "#/$defs/text" },
         "rule": {
-          "enum": ["cannot-check", "start", "stale-results", "plan", "choose-journal",
+          "enum": ["cannot-check", "start", "ask-authors", "stale-results", "plan", "choose-journal",
                    "choose-english", "choose-guideline", "choose-study-type", "provenance",
                    "failures", "co-author-checks", "warnings", "questions", "advance", "optional"]
         },
@@ -91,12 +103,13 @@
         "command": { "type": ["string", "null"] },
         "argv": { "oneOf": [{ "$ref": "#/$defs/argv" }, { "type": "null" }] },
         "findings": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/finding" } },
-        "choice": { "oneOf": [{ "$ref": "#/$defs/choice" }, { "type": "null" }] }
+        "choice": { "oneOf": [{ "$ref": "#/$defs/choice" }, { "type": "null" }] },
+        "asked": { "type": "array", "items": { "$ref": "#/$defs/asked" } }
       }
     }
   },
   "properties": {
-    "schema": { "const": "manuscript-guard/next/1" },
+    "schema": { "const": "manuscript-guard/next/2" },
     "tool_version": { "$ref": "#/$defs/text" },
     "root": { "$ref": "#/$defs/text" },
     "project": {

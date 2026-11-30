@@ -99,6 +99,7 @@ authors:
     # email: you@institution.example
     # credit: [Conceptualization, Formal analysis, Writing – original draft]
     # competing_interests: "None declared."
+    # funding: ["Grant or funder, with its number"]      # or ["None"], where there was none
 
 # The AI use no record shows, in your words, for the AI-use statement: help with drafting or
 # editing, analysis code, translation. A model's readings the records show already. Leave it
@@ -211,6 +212,9 @@ __pycache__/
 # below; to commit them all in a private repository, delete this line and see
 # `literature:` in paper.yaml.
 literature/sources/*
+
+# The co-authors' pages, which hold pages of those copies. What they answered is kept.
+checks/check-*.html
 """
 
 # Not cosmetic. Several of this toolkit's guarantees are byte-level: the .sha256 beside every
@@ -291,6 +295,10 @@ a person and for any agent tool.
 
 Working with the author in conversation, run `manuscript-guard next --json` at the start of
 each turn: it says where the paper stands, what to do first, and the command that does it.
+Where an action holds questions for the authors, under "asked", put each to them in its exact
+words, with your question tool where you have one, before drafting what rests on the answers,
+and write each answer where it says. Never fill one from a guess, a placeholder, or the authors'
+other papers.
 Where it offers a choice, give the author every option, with what it changes and its
 command, and let them choose. Say a command before running it. An action it gives to the
 author is theirs to take, and one it says to ask the author about waits for a clear yes to

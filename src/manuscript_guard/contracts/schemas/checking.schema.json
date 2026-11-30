@@ -247,6 +247,20 @@
             "type": "string",
             "description": "Why this item needs no checking, where someone has already done it: the sentence is shown instead of asking again."
           },
+          "sources": {
+            "type": "array",
+            "description": "Each passage the item quotes of a cited work whose PDF is stored, or an empty one for a work it cites and quotes nothing of: the toolkit writes it for a cited sentence and a value quoted from the literature, and `checker build` shows the page of the PDF the passage is on, or its first page. Outside the item's digest, and left out of the page: a picture changes nothing a person is asked.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "file", "passage"],
+              "properties": {
+                "key": { "type": "string", "minLength": 1 },
+                "file": { "type": "string", "minLength": 1, "description": "The PDF, from the project's folder, under its literature/." },
+                "passage": { "type": "string" }
+              }
+            }
+          },
           "unstored": {
             "type": "array",
             "description": "Each work the item cites of which the computer that built the page holds no full copy under literature/sources/, with what the page says of it. The toolkit writes it for a cited sentence and a value quoted from the literature, and `checker build` lists them. Outside the item's digest: a copy stored later asks nothing again of a person who answered.",
@@ -257,7 +271,8 @@
               "properties": {
                 "key": { "type": "string", "minLength": 1 },
                 "state": { "enum": ["nothing stored", "only its abstract", "kept out of git, not on this computer"] },
-                "says": { "type": "string", "minLength": 1 }
+                "says": { "type": "string", "minLength": 1 },
+                "link": { "type": "string", "pattern": "^https://doi\\.org/", "description": "Where the work is had, by the DOI references.bib gives it." }
               }
             }
           }

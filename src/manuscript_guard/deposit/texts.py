@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Fragment, Results
 
@@ -172,7 +173,10 @@ def _session_line(fragment: Fragment, document: dict) -> str:
     if session.get("platform"):
         parts.append(f"on {session['platform']}")
     if tool.get("version"):
-        parts.append(f"with manuscript-guard {tool['version']}")
+        # R's emitter has a number of its own, the release it last changed in (#807).
+        emitter = f"the R package {r_package.NAME}" if tool.get("name") == r_package.NAME \
+            else "manuscript-guard"  # fmt: skip
+        parts.append(f"with {emitter} {tool['version']}")
     line = f"- `{fragment.generated_by}`: " + ", ".join(parts)
     packages = session.get("packages")
     if isinstance(packages, dict) and packages:
@@ -240,10 +244,13 @@ def readme(project: Project, results: Results, inputs: list[Input], entries: lis
     sessions = [_session_line(f, documents[f.path])
                 for f in sorted(results.fragments, key=lambda f: f.generated_by)]  # fmt: skip
     tools = [(d.get("provenance") or {}).get("tool") or {} for d in documents.values()]
-    versions = sorted({str(tool["version"]) for tool in tools if tool.get("version")})
+    by_r = {str(tool["version"]) for tool in tools
+            if tool.get("version") and tool.get("name") == r_package.NAME}  # fmt: skip
+    versions = {str(tool["version"]) for tool in tools
+                if tool.get("version") and tool.get("name") != r_package.NAME}  # fmt: skip
     return readme_text(project, results, inputs, entries, with_manuscript,
-                       contents=_contents(entries, added), sessions=sessions, versions=versions,
-                       in_git=in_git)
+                       contents=_contents(entries, added), sessions=sessions,
+                       versions=sorted(versions), r_versions=sorted(by_r), in_git=in_git)
 
 
 def added_files(results: Results, kind: str) -> tuple[str, ...]:

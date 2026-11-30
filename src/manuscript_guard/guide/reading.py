@@ -41,7 +41,8 @@ def inspect(start: Path, *, stage: str | None = None, cwd: Path | None = None) -
     from manuscript_guard.cli import _gate_run
 
     try:
-        report, project, chosen, deferred, namespace = _gate_run(root, stage=stage)
+        report, project, chosen, deferred, namespace = _gate_run(root, stage=stage,
+                                                                 cached=True)  # fmt: skip
     except ContractError as exc:
         return State(kind=UNREADABLE, root=root, cwd=here, format=None, error=str(exc),
                      stage=None)  # fmt: skip

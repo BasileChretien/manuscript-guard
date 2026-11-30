@@ -12956,6 +12956,37 @@ before `raw_sha256`, is a warning that the input is not fetched (`input-not-fetc
 `input-missing` had failed. A file over 1024 bytes, or one that reads as neither, is the
 data, hashed as before.
 
+## A large input that has not changed is not read again before submission (#809)
+
+`check` took over two minutes on a real study (VigiBase, 25 and 26 November 2026): its fragments
+declare about 7 GB of parquet files on another drive, and G1 read every one on every run, beside
+the analyses reading them. #816 made that once a run, in blocks; it was still 7 GB each time.
+Basile chose, on 2026-11-26, among a cache by size and time, the same for inputs outside the
+project only, and none: the cache, with everything read again at submission.
+
+`build/.cache/digests.json` holds the digests of each declared input of a mebibyte or more, under
+its path, with its size and the time it was last written in nanoseconds (`digest_cache.py`). A
+run that may answer from it reads such a file only where one of the three differs. Those are
+`check` before submission, `next` and the line the hooks print, and each asks for it
+(`_gate_run(cached=True)`): a caller that does not ask reads everything, so that `build`,
+`submit`, `package`, `deposit` and `verify` do, and so does any run held to the submission stage,
+by `--submission`, by `--stage` or by `paper.yaml` where neither is given, and any run with `CI`
+set, where a workflow may restore `build/`
+from another run. What a paper is sent on never rests on a digest kept from before.
+
+What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in and
+a site's receipt of one, held-out data the plan names, a file of a related paper's snapshot. What
+it reads as a script, a lockfile or a results file never is: those digests say what the code is
+and what was emitted, and reading them costs nothing. Nor is a small input, which is why most projects keep no cache at all. A file written less than two seconds before it
+was read is not kept, nor one dated ahead of the clock or changed while it was read: one
+rewritten to the same size within a tick of the clock that stamps it would look unchanged, as
+git's index has it, and two seconds is FAT's tick. The cache is dropped by another release,
+whose digests may be taken another way, is written whole and then put in place, at most once a
+second while a run reads, since a hook is stopped at its limit and finds the next time what it
+had read, its last second aside (one file that takes longer than the limit alone waits for a
+`check`), and holds at the end of a run that read one the files it asked about and no other. A file that does not read, or a folder that cannot be
+written to, is as no cache. The write hook refuses an edit of it, as of anything in `build/`.
+
 ## The R package has a version of its own, raised when it changes (#807)
 
 The R emitter is installed apart from the command line tool and updates when somebody installs
@@ -19420,11 +19451,20 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_hidden.py::test_a_fallback_copy_is_not_read_as_the_text`,
     `tests/test_hidden.py::test_the_parts_past_what_is_read_are_named`
     and `tests/test_hidden.py::test_a_paragraph_past_what_is_read_whole_is_named`.
-- **Checking a declared input reads the whole file into memory.** Before input digests
+- **Checking a declared text input reads the whole file into memory.** Before input digests
   normalised line endings they were streamed; a 300 MB CSV now peaks at about 1.2 GB while G1
-  checks it. The R emitter peaks at about twenty times the file (600 MB for a 28 MB CSV), since
-  its line-ending masks are logical vectors of four bytes a byte. Large binary inputs are
-  affected too, because the file is read before its suffix is tested. Accepted.
+  checks it. A binary one is read in blocks (#816). The R emitter peaks at about twenty times
+  the file (600 MB for a 28 MB CSV), since its line-ending masks are logical vectors of four
+  bytes a byte. Accepted.
+- **A large input rewritten with its size and its time kept is found at submission.** Until
+  then `check`, `next` and the hooks' line answer for it from the digest kept in
+  `build/.cache/digests.json` (#809), so one put back to its old time after it was edited, by a
+  copy that keeps times or by hand, to the same number of bytes, is said to be unchanged; so is
+  one on a drive whose clock runs behind this computer's, rewritten within a tick after it was
+  read. An edit of the cache itself is the same, and the write hook keeps an agent from it.
+  `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI read the
+  file. Pinned by
+  `tests/test_digest_cache.py::test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_only`.
 - **An older copy of the R package is found where R usually keeps one.** `check` and the
   session start look for DESCRIPTION in the project's `renv` library, in the libraries
   `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and

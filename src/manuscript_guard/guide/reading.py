@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from manuscript_guard.author_questions import open_in
 from manuscript_guard.findings import FAIL
 from manuscript_guard.guide.model import (
     AUTHORS_ONLY,
@@ -41,7 +42,8 @@ def inspect(start: Path, *, stage: str | None = None, cwd: Path | None = None) -
     from manuscript_guard.cli import _gate_run
 
     try:
-        report, project, chosen, deferred, namespace = _gate_run(root, stage=stage)
+        report, project, chosen, deferred, namespace = _gate_run(root, stage=stage,
+                                                                 cached=True)  # fmt: skip
     except ContractError as exc:
         return State(kind=UNREADABLE, root=root, cwd=here, format=None, error=str(exc),
                      stage=None)  # fmt: skip
@@ -154,6 +156,7 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         journal_english=_kept(notes, "the journal's English",
                               lambda: _journal_english(project, journal), None),
         study_types=designs, notes=tuple(notes),
+        author_questions=tuple(open_in(findings, project.authors)),
     )  # fmt: skip
 
 

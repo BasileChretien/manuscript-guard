@@ -244,6 +244,9 @@ ROUTES: dict[str, Route] = {
     # The AI-use statement, drafted from what the records show; the skill asks the author
     # for what no record can (`authors.yaml`, `ai_use`). Before `ai-`, the writing's.
     **_all("submission-pack", ("review", "--ai-use"), "ai-use-"),
+    # The toolkit's own reference, which the author adds where they keep theirs.
+    **_all("submission-pack", ("cite",), "toolkit-entry-missing", who="author"),
+    **_all("submission-pack", ("sync-bib",), "toolkit-entry-outdated"),
     # The declarations held to authors.yaml: the statement is written, or the record put
     # right, each author's own entries asked of them, as the setup skill has the author fill
     # authors.yaml. No command fixes either.
@@ -251,6 +254,8 @@ ROUTES: dict[str, Route] = {
     # A statement every paper makes, missing: drafted from authors.yaml, what it lacks asked of
     # the authors; and a heading with nothing under it, written or taken out.
     **_all("submission-pack", None, "declaration-missing"),
+    # What only the authors can answer, put to them in its exact words (`ask-authors`).
+    **_all("project-setup", None, "author-question-open", who="author"),
     **_all("manuscript-writing", ("check",), "section-empty"),
     # -- what is said of the paper outside it ---------------------------------------------
     # `communicate check` says these, never `check`: the text, the brief or the graphical
@@ -308,6 +313,8 @@ LITERATURE_ROUTES = {
 #: Codes that are only ever said as a note and ask nothing: no action is built for them,
 #: and the test that every code is routed takes them as answered.
 NO_ACTION = frozenset({"plan-complete", "reference-found", "pointers-unchecked",
+                       # The build's note that it added the toolkit's own reference.
+                       "toolkit-entry-added",
                        "tex-not-judged", "tex-words-not-read",
                        # What `audit` passed over for its list of journals' style guides
                        # (`auditing.undefined`): a note in its own report, never `check`'s.

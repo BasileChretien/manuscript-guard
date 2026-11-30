@@ -1,7 +1,8 @@
 """The binding syntax: `{{results.key}}`, `{{lit.key}}`, `{{table.key}}`, `{{figure.key}}`,
-`{{method.step}}`, the anchor that points a Methods claim at the code step it describes, and
+`{{method.step}}`, the anchor that points a Methods claim at the code step it describes,
 `{{ref.table.key}}` and `{{num.table.key}}`, which print the number the document gives a
-table or a figure (`crossref.py`).
+table or a figure (`crossref.py`), and `{{statement.ai_use}}`, which prints the AI-use
+statement the project's records make (`statement.py`).
 
 There is deliberately no formatting option. How a value is written is decided once, at emit
 time, by the script that computed it, and every place that quotes the value gets the same
@@ -18,6 +19,9 @@ from dataclasses import dataclass
 from manuscript_guard.text.masking import blank_comments
 
 VALUE_NAMESPACES = ("results", "lit")
+#: What prints a statement the build writes from the project's records: a value to what binds and
+#: prints one, and neither a number of the paper's nor a word of a communication's.
+STATEMENT_NAMESPACE = "statement"
 BLOCK_NAMESPACES = ("table", "figure")
 #: An anchor prints nothing. It says which step of the analysis the text before it describes,
 #: back to the anchor before it or the start of its paragraph (`gates/methods.py`).
@@ -26,9 +30,10 @@ ANCHOR_NAMESPACE = "method"
 #: list the author writes ("Tables {{num.table.a}} and {{num.table.b}}"). The key is the
 #: kind, then the display's own key.
 REF_NAMESPACES = ("ref", "num")
-NAMESPACES = VALUE_NAMESPACES + BLOCK_NAMESPACES + (ANCHOR_NAMESPACE,) + REF_NAMESPACES
+NAMESPACES = (VALUE_NAMESPACES + (STATEMENT_NAMESPACE,) + BLOCK_NAMESPACES
+              + (ANCHOR_NAMESPACE,) + REF_NAMESPACES)  # fmt: skip
 #: What prints text into its paragraph, a number or a pointer, rather than a block.
-INLINE_NAMESPACES = VALUE_NAMESPACES + REF_NAMESPACES
+INLINE_NAMESPACES = VALUE_NAMESPACES + (STATEMENT_NAMESPACE,) + REF_NAMESPACES
 
 PLACEHOLDER = re.compile(
     r"\{\{\s*(?P<ns>[a-z]+)\.(?P<key>[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)\s*\}\}"
@@ -80,7 +85,7 @@ class Placeholder:
 
     @property
     def is_value(self) -> bool:
-        return self.namespace in VALUE_NAMESPACES
+        return self.namespace in VALUE_NAMESPACES or self.namespace == STATEMENT_NAMESPACE
 
     @property
     def is_anchor(self) -> bool:

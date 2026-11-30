@@ -214,6 +214,37 @@ def is_none_statement(text: str) -> bool:
     return _whole(text, _data()["none"])
 
 
+#: What stands before and after a denial in a sentence that is one and no more: "This work
+#: received no funding", "No funding was received for this study".
+_OF = r"(?:work|study|research|paper|project)"
+#: Whom none came from, all of them, in words that name no one: not "any source other than the
+#: Wellcome Trust", nor "public agencies", which is funding of one kind (rounds 2 and 3 of #902).
+_SECTORS = r" in the public, commercial,? (?:or|and) not-for-profit sectors"
+_FROM = (rf"(?:any (?:source|funder|sponsor|funding (?:source|agency|agencies|body|bodies))s?"
+         rf"(?:{_SECTORS})?|(?:funders|funding (?:sources|agencies|bodies)){_SECTORS})"
+         )  # fmt: skip
+_DENIES = (rf"(?:(?:(?:this|the|our) (?:{_OF}|author(?:s|\(s\))?)|there (?:was|is)|i|we|"
+           r"has|have) )*"
+           r"(?:{0})(?: (?:was|were|is|has been) (?:received|obtained|provided|used|available))?"
+           rf"(?: for (?:conducting |carrying out )?(?:this|the) {_OF})?(?: from {_FROM})?")
+#: Springer Nature's own sentence.
+_NO_SUPPORT = (rf"no funds?, grants?,? or other support (?:was|were) received"
+               rf"(?: for (?:conducting )?(?:this|the) {_OF})?")  # fmt: skip
+
+
+def is_no_funding(text: str) -> bool:
+    """Whether an entry of an author's `funding` says there was none, and nothing else: "None",
+    "No specific funding", "This work received no funding", in the words the statement's own
+    denials are read by."""
+    denials = (_DENIES.replace("{0}", one) for one in _data()["no_funding"])
+    return _whole(text, [*_data()["none_funding"], *denials, _NO_SUPPORT])
+
+
+def grants(author: dict) -> list[str]:
+    """The funding an author records, an entry that says there was none left out."""
+    return [entry for entry in _texts(author.get("funding")) if not is_no_funding(entry)]
+
+
 def _first(patterns: Iterable[str], text: str) -> bool:
     folded = fold(text)
     return any(_pattern(p).search(folded) for p in patterns)
@@ -455,7 +486,7 @@ def something_to_check(authors: object) -> bool:
         return False
     people = _people(authors)
     return bool(_approval(authors)) or any(
-        _texts(a.get("funding")) or _texts(a.get("credit"))
+        grants(a) or _texts(a.get("credit"))
         or _field(a, "competing_interests") for a in people)  # fmt: skip
 
 
@@ -485,7 +516,7 @@ def _finding(code: str, severity: str, path: Path | None, message: str, hint: st
 def _funding(authors: dict, found: list[Place], _whole_text: str, severity: str,
              path: Path | None) -> Iterator[Finding]:  # fmt: skip
     entries = [(author, entry) for author in _people(authors)
-               for entry in _texts(author.get("funding"))]  # fmt: skip
+               for entry in grants(author)]  # fmt: skip
     if not entries:
         return
     stated = _of(found, FUNDING)
@@ -513,8 +544,8 @@ def _funding(authors: dict, found: list[Place], _whole_text: str, severity: str,
             "the funding statement says the work received no funding, and authors.yaml "
             f"records funding: {recorded}",
             "name each grant in the funding statement as authors.yaml records it; if the "
-            "work had no funding, the record is what is wrong: take the entries out of "
-            "`funding` in authors.yaml", denial)  # fmt: skip
+            "work had no funding, the record is what is wrong: write [\"None\"] in the place "
+            "of the entries under `funding` in authors.yaml", denial)  # fmt: skip
         return
     for author, entry in entries:
         if entry_named(statement, entry):

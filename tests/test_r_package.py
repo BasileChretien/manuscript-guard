@@ -75,6 +75,68 @@ def test_a_release_raises_the_package_s_version_where_it_changed(tool) -> None:
     )
 
 
+def day_of_another_release(before: str, held_before: dict, now: str, held: dict) -> bool:
+    """Whether the change raises the toolkit's version from `before`, and records the day of
+    another release, or none (#805): `manuscript-guard cite` would give none. Or it raises
+    nothing and moves the record, its version or its day: a branch that put the four lines back
+    and not the record, whose day the release itself would then have kept (round 4 of #893), or
+    one that gives a release that is out its own day (round 5). A branch behind its base has the
+    base's older record, and one may take back a record the toolkit has not reached."""
+
+    def ahead(record: dict) -> bool:
+        version = record.get("version")
+        return version is not None and r_package.number(version) > r_package.number(now)
+
+    if r_package.number(before) < r_package.number(now):
+        return held.get("version") != now or held == held_before
+    if before == now and not ahead(held_before):
+        return held != held_before
+    return ahead(held)
+
+
+def test_a_release_records_its_day(tool) -> None:
+    before = tool.toolkit_at_base()
+    if before is None:
+        pytest.skip("the commit this change is made on is not here")
+    assert not day_of_another_release(
+        before, tool.release_at_base(), __version__, tool.release_record()
+    ), (
+        "src/manuscript_guard/data/release.json is not this release's: where this change raises "
+        "the toolkit's version, run `python tools/r_version.py raise`; where it does not, take "
+        "the file back as the base has it, or away where the base has none"
+    )
+
+
+def _day(version: str, day: str = "2026-12-01") -> dict:
+    return {"version": version, "released": day}
+
+
+@pytest.mark.parametrize(("before", "held_before", "held", "caught"), [
+    ("0.2.518", {}, _day("0.2.519"), False),  # a release
+    ("0.2.518", _day("0.2.518"), _day("0.2.519"), False),
+    ("0.2.518", _day("0.2.518"), _day("0.2.518"), True),  # one that records no day
+    ("0.2.518", {}, {}, True),
+    ("0.2.518", _day("0.2.519"), _day("0.2.519"), True),  # or keeps the one left for it
+    ("0.2.518", _day("0.2.519"), _day("0.2.519", "2026-12-05"), False),
+    ("0.2.519", {}, {}, False),  # a pull request
+    ("0.2.519", _day("0.2.519"), _day("0.2.519"), False),
+    ("0.2.519", _day("0.2.518"), _day("0.2.518"), False),
+    ("0.2.519", _day("0.2.519"), _day("0.2.520"), True),  # one that put the lines back alone
+    ("0.2.519", {}, _day("0.2.520"), True),
+    ("0.2.519", _day("0.2.519"), {}, True),
+    ("0.2.519", _day("0.2.519"), _day("0.2.519", "2026-12-05"), True),  # or kept its own day
+    ("0.2.519", _day("0.2.520"), _day("0.2.519"), False),  # one that takes such a record back
+    ("0.2.519", _day("0.2.520"), _day("0.2.520"), True),
+    ("0.2.520", _day("0.2.520"), _day("0.2.519"), False),  # a branch behind its base
+    ("0.2.520", _day("0.2.520"), {}, False),
+    ("0.2.520", _day("0.2.520"), _day("0.2.520"), True),
+])
+def test_only_a_release_moves_the_day_and_to_its_own(
+    before: str, held_before: dict, held: dict, caught: bool
+) -> None:
+    assert day_of_another_release(before, held_before, "0.2.519", held) is caught
+
+
 def raised_to_a_release_that_is_out(before: str, held_before: str, now: str, held: str) -> bool:
     """Whether the package's number was moved to one the toolkit had already, or has not
     reached: a raise run before the toolkit's lines were written (round 2 of #884). A range of
@@ -146,8 +208,14 @@ def copied(tool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(tool, "PACKAGE", package)
     monkeypatch.setattr(tool, "REPO", tmp_path)
     monkeypatch.setattr(tool, "RECORD", record)
+    monkeypatch.setattr(tool, "RELEASE", tmp_path / "release.json")
+    monkeypatch.setattr(tool, "today", lambda: "2026-12-01")
     monkeypatch.setattr(tool, "toolkit", lambda: "9.9.9")
     monkeypatch.setattr(tool, "toolkit_at_base", lambda: "9.9.8")
+    # The number the tests expect, whatever the last release gave the package.
+    for path, pattern in places.items():
+        numbered = pattern.sub(lambda found: f"{found[1]}0.1.0{found[3]}", tool._text(path))
+        path.write_text(numbered, encoding="utf-8", newline="")
     tool._write({"schema": "manuscript-guard/r-package/1", "version": "0.1.0",
                  "sha256": tool.digest()})  # fmt: skip
     return tool
@@ -175,6 +243,56 @@ def test_a_release_moves_nothing_where_the_package_did_not_change(copied) -> Non
     assert "its version stays" in copied.raise_version()
     assert copied.RECORD.read_bytes() == before
     assert set(copied.written().values()) == {"0.1.0"}
+
+
+def test_a_release_records_its_day_once_whether_the_package_changed_or_not(
+    copied, monkeypatch
+) -> None:
+    """`manuscript-guard cite` gives a citation the day the version's own release recorded
+    (Basile, 2026-11-30), and none otherwise."""
+    from manuscript_guard import software
+
+    assert copied.release_record() == {}
+    assert "gives 9.9.9 the day 2026-12-01" in copied.raise_version()
+    assert copied.release_record() == {"schema": software.SCHEMA, "version": "9.9.9",
+                                       "released": "2026-12-01"}  # fmt: skip
+    # Run again another day, for a change that came in with main, the release keeps its day.
+    monkeypatch.setattr(copied, "today", lambda: "2026-12-02")
+    _changed(copied)
+    assert "has 9.9.9 already" in copied.raise_version()
+    assert copied.release_record()["released"] == "2026-12-01"
+    # The lines written again for another number: that release's day.
+    monkeypatch.setattr(copied, "toolkit", lambda: "9.9.10")
+    monkeypatch.setattr(copied, "at_base", lambda _path: '{"version": "0.1.0"}')
+    copied.raise_version()
+    assert copied.release_record()["version"] == "9.9.10"
+    assert copied.release_record()["released"] == "2026-12-02"
+    copied.RELEASE.write_text("[", encoding="utf-8")
+    assert copied.release_record() == {}
+
+
+def test_a_day_left_for_the_number_by_a_branch_that_released_nothing_is_not_kept(
+    copied, monkeypatch
+) -> None:
+    """Round 4 of #893: the branch put the four lines back and not the record, and the release
+    kept its earlier day."""
+    left = json.dumps({"schema": "manuscript-guard/release/1", "version": "9.9.9",
+                       "released": "2026-11-30"})  # fmt: skip
+    copied.RELEASE.write_text(left, encoding="utf-8")
+    monkeypatch.setattr(copied, "at_base", lambda path: left if path == "release.json" else None)
+    assert "gives 9.9.9 the day 2026-12-01" in copied.raise_version()
+    monkeypatch.setattr(copied, "today", lambda: "2026-12-02")
+    assert "has 9.9.9 already" in copied.raise_version()
+    assert copied.release_record()["released"] == "2026-12-01"
+
+
+@pytest.mark.parametrize("release", ["9.9.8", "9.9.7"])
+def test_no_day_is_recorded_of_a_release_that_is_out(copied, monkeypatch, capsys, release) -> None:
+    """Run before the four lines are written, with nothing of the package to raise."""
+    monkeypatch.setattr(copied, "toolkit", lambda: release)
+    assert copied.main(["raise"]) == 1
+    assert "write the four version lines first" in capsys.readouterr().err
+    assert not copied.RELEASE.exists()
 
 
 def test_a_change_taken_back_is_no_longer_waiting(copied) -> None:

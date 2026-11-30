@@ -24,6 +24,15 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: numbers against outputs
+    why: >-
+      a name with a digit in it that is in no output is listed apart, not counted by
+      `--strict`, where the base reports it as a number in no output (#887; Basile,
+      2026-11-30): two or more capitals, a hyphen and a whole number, "GPT-4"; a capital
+      inside the word, "LLaMA-2", "ResNet50"; a code and words after it, "BM25-only", and
+      "F1-score"; two or more capitals and one digit, "TREM2"; and a token `--known` names
+      exactly, "e5", "top-50". A statistic's label, a decimal, one capital and a digit, a
+      word and digits closed up, and anything with "=" are reported as before
   - reading: bold pointers
     why: >-
       a pointer in bold that opens its paragraph is a citation where a word all in small
@@ -154,10 +163,16 @@ expected:
       2026-11-15, decision 26: docx-psych-B2 of the real-paper corpus)
   - reading: audit references not sorted
     why: >-
-      the note on a paper's entries not looked up says the cause, that the type of work could
-      not be read from the entry, where the base said "not sorted", which read as a list in
-      the wrong order (issue #890); its code, its place and the entries it lists are as they
-      were. The entry it replaces, for one note a paper (decision 16), is spent
+      a conference paper is sorted (issue #890; Basile, 2026-11-30), and the note on the
+      entries whose type of work is not read names it among the types. The entry it replaces,
+      for the note's words (#894), is spent
+  - reading: reference sorting
+    why: >-
+      an entry is a conference paper by what stands right after its title, "In Proceedings
+      of ...", "In 2018 IEEE ... Conference on ..." or "[Conference paper]", where the base sorted it as nothing, a book, a chapter, an article or
+      a web page; and initials and a year alone, "ACL 2024.", are an article or a conference
+      paper, where the base sorted them as nothing (issue #890; Basile, 2026-11-30). The
+      inputs now hold each shape, and what holds a meeting's words and is none
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or
@@ -262,17 +277,21 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G4 says each heading with nothing under it but a comment (`section-empty`), and, where
-      no journal's profile lists the statements the journal asks for, each statement every
-      paper makes that the main text lacks: data availability, ethics, funding, competing
-      interests, author contributions, and AI use where a model was at work
-      (`declaration-missing`; Basile, 2026-11-26). Each is a note at the design stage, a
-      warning while drafting and a failure from internal review, so the report gains those
-      findings and its counts with them, and at submission its exit code is 1 where one
-      fails; where it asks for the funding, competing interests or AI-use statement, the note
-      `funding-not-stated`, `interests-not-stated` or `ai-use-not-stated` is not raised (one
-      gap, one finding: round 1 of #819); nothing else of it changes. The entry it replaces,
-      the keys' of 2026-11-19, is spent
+      G4 says each question only the authors can answer that authors.yaml leaves open
+      (`author-question-open`, #803; Basile, 2026-11-26): the byline with its affiliations, the
+      corresponding author, and each author's credit, funding and competing interests, where
+      the field is absent, empty or a placeholder, and the statement of ethics or of data the
+      manuscript has only a heading or a label of. Each is a note at design and analysis, a
+      warning from drafting and a failure from internal review, so the report gains those
+      findings and its counts with them, and its exit code is 1 where one fails; nothing else
+      of it changes. The entry it replaces, of 2026-11-26, is spent
+  - reading: disclosures
+    why: >-
+      the hint of `funding-denied` says to write `["None"]` in the place of the entries
+      under `funding`, where it said to take them out: an author with no funding says so
+      (#803; Basile, 2026-11-30), and a field left empty is an open question. An entry that
+      says there was none is no grant to look for; no input here has one, and of the entries
+      they have, what is found and where does not change
   - reading: data dates
     why: >-
       the finding says the date was emitted as a string rather than typed, and its hint adds

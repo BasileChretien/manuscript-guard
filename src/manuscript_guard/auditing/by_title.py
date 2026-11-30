@@ -4,6 +4,10 @@ replaced his choice of 2026-11-11 to make no title search).
 
 **Sorting** reads an entry's text, in this order, and the first rule that holds sorts it:
 
+* a conference paper, where its marks say no legal text, by what stands right after its title
+  (`_conference`; Basile, 2026-11-30, issue #890): "In" and proceedings, "In Proceedings of
+  ...", or a meeting named as one, "In 2018 IEEE ... Conference on ...", "In International
+  Workshop on ..."; or "[Conference paper]";
 * a chapter of a book: "In:" after its title, or "In" and its editors, "(Eds.)";
 * a journal article: a year then a volume, "2019;393:100-10", a volume and its issue before
   its pages, "12(3):45" or "12(3), 45-67", a volume and pages after a comma, ", 12, 45-67.",
@@ -16,12 +20,16 @@ replaced his choice of 2026-11-11 to make no title search).
 * a book: a place and a publisher before a year, "London: Example Press; 2019", an edition,
   an ISBN, a city in the United States, "Englewood Cliffs, NJ", a publisher named, or its
   editors;
+* an article or a conference paper, by a name of initials and a year alone after its title,
+  "ACL 2024." or "SIGIR 2009, 758-759.": a journal's initials and year, "BMJ 2019.", have the
+  same shape;
 * a web page again: one that gives a web address and nothing a journal or a publisher adds;
 * anything else is not sorted, and is to be checked by hand.
 
-The article comes before the web page, so that an article that also gives its address is an
-article; the web page's own marks come before the book's, so that a page "[Internet].
-Geneva: Example Agency; 2020" is a page.
+The conference paper comes before all but a legal text, so that one that also gives a
+publisher, a volume or its address is one still. The article comes before the web page, so
+that an article that also gives its address is an article; the web page's own marks come
+before the book's, so that a page "[Internet]. Geneva: Example Agency; 2020" is a page.
 
 **What an article or a book is looked up by** is read from it (`cited`): its title, its
 first author's family name and its year. The title is the part after the authors, which end
@@ -36,6 +44,11 @@ author's family name the first word or words of the entry, folded the same way; 
 the entry gives a year, one of the work's years that year. Crossref's search keeps no
 notice, review or part of a work (`gates.searched._a_work`). Two works that match, with two
 DOIs, are neither taken: the entry is then for a person to check.
+
+**A conference paper, or what may be one, that Crossref does not have is asked of OpenAlex
+too** (Basile, 2026-11-30), by its title's words alone, and held to the same title, first author
+and year. A work OpenAlex has with a DOI is taken as one of Crossref's is; one it has with no
+DOI is said to be found, with whether OpenAlex marks it retracted.
 """
 
 from __future__ import annotations
@@ -48,22 +61,31 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ARTICLE = "article"
 BOOK = "book"
 CHAPTER = "chapter"
+CONFERENCE = "conference paper"
+#: By its venue's initials and a year alone, which an article may print too.
+VENUE = "article or conference paper"
 WEB = "web page"
 LEGAL = "legal text"
 OTHER = "not sorted"
+#: The kinds OpenAlex is asked for where Crossref has none.
+CONFERENCES = frozenset({CONFERENCE, VENUE})
 #: The kinds looked up by their title, and those no DOI is expected of.
-SEARCHED = frozenset({ARTICLE, BOOK, CHAPTER})
+SEARCHED = frozenset({ARTICLE, BOOK, CHAPTER, CONFERENCE, VENUE})
 NO_DOI_EXPECTED = frozenset({WEB, LEGAL})
 #: Each kind as the report names it.
 NOUN = {ARTICLE: "an article", BOOK: "a book", CHAPTER: "a chapter of a book",
+        CONFERENCE: "a conference paper", VENUE: "an article or a conference paper",
         WEB: "a web page", LEGAL: "a legal or official text"}  # fmt: skip
 
 #: What a search came to, by what the report says of it.
 FOUND = "found"
+#: Found in OpenAlex, which gives it no DOI.
+FOUND_WITH_NO_DOI = "found by its title, with no DOI"
 TO_CHECK = "to check by hand"
 EXPECTED = "no DOI expected"
 PENDING = "not yet looked up"
@@ -82,7 +104,13 @@ CODES = {NOT_FOUND: "not-found-by-title", AMBIGUOUS: "found-twice-by-title",
 #: and as the one note on a paper's entries not sorted says it once (`auditing.unsorted`).
 #: "Not sorted" read as a list in the wrong order (issue #890): the cause is said, the type.
 UNSORTED_SAID = ("not looked up: the type of work could not be read from the entry (by its shape "
-                 "neither an article, a book, a web page nor a legal text)")  # fmt: skip
+                 "neither an article, a book, a conference paper, a web page nor a legal "
+                 "text)")  # fmt: skip
+#: What OpenAlex came to, where a conference paper was to be asked of it: its answer read, or
+#: its free daily allowance spent, or an earlier search refused, so that it was not asked; any
+#: other words are why it did not answer.
+ANSWERED = "answered"
+SPENT = "spent"
 
 _URL = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 _YEAR = r"(?:1[5-9]\d{2}|20\d{2})"
@@ -101,6 +129,67 @@ _ARTICLE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("it gives a volume", re.compile(r"\bvol\.?\s*\d+", re.IGNORECASE)),
     ("it is in press", re.compile(r"\bin press\b", re.IGNORECASE)),
 )  # fmt: skip
+#: The conference paper's grammar is closed (Basile, 2026-11-30: "Rewrite it strict", after
+#: three rounds on #899 in which each patch of a wider one opened a hole).
+#: A meeting's word.
+_MEETING = (r"(?:[Cc]onference|CONFERENCE|[Cc]onf\.|[Ss]ymposium|SYMPOSIUM|[Ss]ymp\.|[Ww]orkshop|"
+            r"WORKSHOP|[Cc]ongress|CONGRESS|[Mm]eeting|MEETING)")  # fmt: skip
+#: What follows a meeting's word where it ends the meeting's name: not "Conference Interpreting"
+#: nor "Congress and the Presidency".
+_MEETING_ENDS = (r"(?=\s*(?:[,;:(\u2013\u2014-]|\.(?!\w)|$)|\s+(?:on|of|for|in|\d|"
+                 r"Proceedings\b))")  # fmt: skip
+#: A word of a meeting's name before its own: capitalised, a number, or one of five.
+_NAME = (r"(?:[A-Z][\w'\u2019/-]*\.?|\d{1,4}(?:st|nd|rd|th)?|and|&|international|annual|"
+         r"national)\s+")  # fmt: skip
+#: What a meeting is told from a book's words by, before its word: a year, its number, or
+#: "Annual" or "International".
+_A_MEETING_S = (r"(?:(?:19|20)\d{2}|\d{1,3}(?:st|nd|rd|th)(?!\s+[Cc]entury)|[Aa]nnual|ANNUAL|"
+                r"[Ii]nternational|INTERNATIONAL|Int\.|Intl\.)\s+")  # fmt: skip
+#: The words after "Proceedings of": no bracket, comma or colon, and no stop but an
+#: abbreviation's.
+_OF_WORDS = r"(?:[^().,:;]|\b(?:Int|Intl|Nat|Natl|Annu|Ann|Eur|Am|Conf|Symp)\.)"
+#: A meeting's initials in brackets, "(EMBC)" or "(ICDEBA 2024)".
+_ITS_INITIALS = r"\((?=[^()]*[A-Z][^()]*[A-Z])[A-Z][\w -]{2,15}\)"
+#: Initials: three capitals or more and nothing else, "ACL" or "EMNLP-IJCNLP", or three among
+#: small letters, "NeurIPS", or a venue of two that is known, "RecSys"; no name with a capital
+#: inside, "McGill" or "Addison-Wesley" (round 1 of #899), and no degree's, "MBA".
+_INITIALS = (r"(?!(?:MBA|MSC|BSC|PHD)\b)(?:[A-Z]{3,12}(?:-[A-Z]{2,12})?|"
+             r"(?=[A-Z][a-z]*[A-Z][a-z]*[A-Z])[A-Z][A-Za-z]{2,14}|"
+             r"(?:Rec|Euro|Sen|Mobi|Inter)Sys|Mobi(?:Com|Hoc)|UbiComp|InterSpeech)")  # fmt: skip
+#: "In" and proceedings, up to whose they are.
+_IN_PROCEEDINGS = (
+    r"[Ii]n:?\s+(?:the\s+)?(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
+    r"(?:Proceedings|PROCEEDINGS|Procs?\.)\s+(?:(?:of|OF)\s+)?(?:(?:the|THE)\s+)?"
+)
+#: Why a conference paper known by its proceedings' initials alone is one.
+_BY_INITIALS = 'it is "In" proceedings named by initials'
+#: What says a conference paper, right after its title (`_conference`). "Proceedings of" needs a
+#: meeting's word, or initials with a year, pages, "volume" or the entry's end after them; with
+#: no "In" it is read nowhere: a title and a subtitle open with it too (round 4 of #899).
+_CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ('it is "In" proceedings', re.compile(
+        # An abbreviated meeting's word has its field right after it, "Conf. Robot. Autom.".
+        rf"{_IN_PROCEEDINGS}{_OF_WORDS}{{0,160}}?(?<![\w-])"
+        rf"(?:{_MEETING}{_MEETING_ENDS}|Conf\.|Symp\.)")),
+    (_BY_INITIALS, re.compile(
+        rf"{_IN_PROCEEDINGS}(?:(?:19|20)\d{{2}}\s+|\d{{1,3}}(?:st|nd|rd|th)\s+)?"
+        rf"(?:(?:IEEE|ACM)(?:/[A-Z]+)?\s+)?(?!(?:IEEE|ACM|USA|UK|US)\b){_INITIALS}"
+        r"(?=\s*(?:,\s*)?(?:(?:19|20)\d{2}\b|['\u2019]\d{2}\b|\(?pp?\.|pages\b|volume\s)|"
+        r"\s*\.?\s*$)")),
+    ('it is "In" proceedings', re.compile(
+        r"[Ii]n:?\s+Advances in Neural Information Processing Systems\b")),
+    ('it is "In" a meeting', re.compile(
+        rf"[Ii]n:?\s+(?:the\s+)?(?:{_NAME}){{0,6}}?{_A_MEETING_S}(?:{_NAME}){{0,8}}?"
+        rf"(?:[A-Z]\w*-)?{_MEETING}(?:{_MEETING_ENDS}|[^().]{{0,120}}?\s{_ITS_INITIALS})")),
+    ("it is marked as a conference paper", re.compile(r"\[conference paper\]", re.IGNORECASE)),
+)  # fmt: skip
+#: Initials and a year alone at an entry's end, "ACL 2024", "RecSys '22" or "SIGIR 2009,
+#: 758-759"; `pages` the pages.
+_INITIALS_AND_YEAR = re.compile(
+    rf"(?:[Ii]n\s+)?{_INITIALS}\s*(?:{_YEAR}|['\u2019]\d{{2}})"
+    r"(?P<pages>\s*[,:]\s*(?:pp?\.\s*|pages\s+)?[eE]?\d{1,6}(?:\s*[-\u2013]\s*\d{1,6})?)?"
+    r"\s*\.?\s*$"
+)
 _LEGAL_OPENING = re.compile(
     r"^(arr[\u00eae]t[\u00e9e]|d[\u00e9e]cret|loi|ordonnance|circulaire|directive|"
     r"r[\u00e8e]glement|regulation|gesetz|verordnung|decreto|ley)(?![\w-])"
@@ -162,7 +251,21 @@ class Sorted:
 
 
 def sort(text: str) -> Sorted:
-    """The kind of the entry `text`, typed with no number before it (`_text`)."""
+    """The kind of the entry `text`, typed with no number before it (`_text`): a conference
+    paper, or what its other marks say. A legal text is one whatever else it says, "In 116th
+    Congress. Public Law 116-136.", and so is an article by a volume where a conference paper
+    would be known by its proceedings' initials alone, "In Proceedings of the IMechE
+    2009;223(4):1-9" (Basile, 2026-11-30, round 5 of #899)."""
+    conference, otherwise = _conference(text), _by_its_marks(text)
+    if conference is None or otherwise.kind == LEGAL:
+        return otherwise
+    if conference.why == _BY_INITIALS and otherwise.kind == ARTICLE:
+        return otherwise
+    return conference
+
+
+def _by_its_marks(text: str) -> Sorted:
+    """The kind of the entry `text` by its other marks than a conference paper's."""
     if _CHAPTER.search(text):
         return Sorted(CHAPTER, 'it is "In" a book')
     for why, pattern in _ARTICLE:
@@ -196,12 +299,53 @@ def sort(text: str) -> Sorted:
     for why, pattern in _BOOK:
         if pattern.search(after):
             return Sorted(BOOK, why)
+    if any(_initials_and_year(after) for after in _after_titles(text)):
+        return Sorted(VENUE, "it gives initials and a year alone after its title")
     found = _legal_or_web(text)
     if found is not None:
         return found
     if _URL.search(text):
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     return Sorted(OTHER)
+
+
+def _conference(text: str) -> Sorted | None:
+    """A conference paper by what stands right after its title, or None. Nothing in the title
+    is read, so that an article or a book about a conference is none."""
+    for after in _after_titles(text):
+        for why, pattern in _CONFERENCE:
+            if pattern.match(after):
+                return Sorted(CONFERENCE, why)
+    return None
+
+
+def _initials_and_year(after: str) -> bool:
+    """Whether initials and a year are all that stands after a title, an address left out; with
+    an address, only where pages stand too: an agency's page, "WHO 2019. https://...", gives
+    none (round 1 of #899)."""
+    found = _INITIALS_AND_YEAR.match(_URL.sub(" ", after))
+    return found is not None and bool(found["pages"] or not _URL.search(after))
+
+
+def _after_titles(text: str) -> list[str]:
+    """What stands after the title `cited` reads in `text`, the marks that close a title left
+    out, and after the title with its subtitle where the title ends in "?" or "!"; none where no
+    title is read, or where what is read is no title but a year, "Ross K. 2019a.", or brackets,
+    "(Eds.). (2019)." (round 1 of #899)."""
+    said = cited(text)
+    if said is None:
+        return []
+    bare = re.sub(r"\([^)]*\)", " ", said.title)
+    if not re.search(r"[^\W\d_]", bare) or re.fullmatch(rf"\W*{_YEAR}[a-z]?\W*", bare):
+        return []
+    start, found = _authors_end(text), []
+    for title in said.titles:
+        at = text.find(title, start) if title else -1
+        if at >= 0:
+            found.append(text[at + len(title):].lstrip(" .,?!'\"\u2019\u201d*_"))
+        if not title.endswith(("?", "!")):
+            break
+    return found
 
 
 def _ends_with_law(title: str) -> str:
@@ -508,6 +652,50 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
+def _uninverted(author: Any) -> Any:
+    """One of OpenAlex's authors as its record gives it, or, where its one name holds a comma,
+    by the family name before it, "Han, Xu" or "van der Berg, Jan". After several capitalised
+    words, "Xu Han, PhD" or "Garcia Lopez, Maria", what follows may be a degree, and is kept as
+    no given name: the self-citation count then counts the author for nobody."""
+    if not isinstance(author, dict) or "group" in author:
+        return author
+    whole = f"{author.get('given', '')} {author.get('family', '')}".strip()
+    before, comma, after = (part.strip() for part in whole.partition(","))
+    if not comma or not before:
+        return author
+    alone = sum(word[0].isupper() for word in before.split()) < 2
+    return {**author, "family": before, "given": after if alone else ""}
+
+
+def _by_the_name_read(said: Cited, authors: list[Any]) -> list[Any]:
+    """`authors` for the match alone: the first by the family name read, where the whole name
+    OpenAlex gives, given names first, ends with it, "Jan van der Berg", each folded."""
+    first = authors[0] if authors and isinstance(authors[0], dict) else {}
+    whole = fold(f"{first.get('given', '')} {first.get('family', '')}").split()
+    family = fold(said.family).split()
+    if family and whole[-len(family):] == family:
+        return [{**first, "family": said.family}, *authors[1:]]
+    return authors
+
+
+def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each work of OpenAlex's search `answer` that is the entry's, its one year held as
+    Crossref's years are. Its authors are OpenAlex's (`_uninverted`), not the entry's."""
+    from manuscript_guard.gates import searched
+
+    found = []
+    for item in answer.get("candidates") or []:
+        if not isinstance(item, dict):
+            continue
+        listed = item.get("authors")
+        authors = [_uninverted(one) for one in listed] if isinstance(listed, list) else []
+        work = {**item, "years": {"published": item.get("year")},
+                "authors": _by_the_name_read(said, authors)}  # fmt: skip
+        if searched._a_work(searched._openalex(item), said.title) and near_exact(said, work):
+            found.append({**item, "authors": authors})
+    return found
+
+
 # ------------------------------------------------------------------------ the search
 
 
@@ -524,16 +712,26 @@ class Searched:
     asked: str = ""
     #: "asked", "kept" (the cache), or "" where nothing was sent.
     came: str = ""
-    #: The DOI of each near-exact work Crossref has.
+    #: The DOI of each near-exact work Crossref has, or, where it has none, OpenAlex.
     dois: tuple[str, ...] = ()
     #: Why an article or a book was not looked up, where it was not.
     unsearched: str = ""
     #: Why Crossref gave no answer, where it gave none.
     unanswered: str = ""
+    #: What OpenAlex came to, for a conference paper Crossref answered it does not have:
+    #: `ANSWERED`, `SPENT` or why it did not answer; "" where it was not to be asked.
+    openalex: str = ""
+    #: The near-exact works OpenAlex has with no DOI, where none it has gives one.
+    undoied: tuple[dict[str, Any], ...] = ()
 
     @property
     def doi(self) -> str | None:
         return self.dois[0] if len(self.dois) == 1 else None
+
+    @property
+    def registry(self) -> str:
+        """Who has the works that match."""
+        return "OpenAlex" if self.openalex else "Crossref"
 
 
 def _text(entry: Any, style: str) -> str:
@@ -584,10 +782,13 @@ def _kept_name(said: Cited) -> str:
     return f"title_{digest[:24]}.json"
 
 
-def asked_said(said: Cited) -> str:
-    """What is asked of Crossref for an entry, as the report says it."""
+def asked_said(said: Cited, kind: str = ARTICLE) -> str:
+    """What is asked of Crossref for an entry, and of OpenAlex for what is or may be a conference
+    paper (`CONFERENCES`), as the report says it."""
     by = f", first author {said.family}" if said.family else ""
-    return f'Crossref for the title "{said.title}"{by}' + (f", {said.year}" if said.year else "")
+    return (f'Crossref for the title "{said.title}"{by}' + (f", {said.year}" if said.year else "")
+            + (", and OpenAlex for the title where Crossref has none" if kind in CONFERENCES
+               else ""))  # fmt: skip
 
 
 def search(
@@ -596,11 +797,11 @@ def search(
 ) -> list[Searched]:  # fmt: skip
     """Each entry with no DOI and no PMID, sorted, and each article and book looked up in
     Crossref by its title (`lookup.unidentified.crossref`), or with `dry_run` only what
-    would be asked. A record is read from and written to `cache` only."""
+    would be asked; and what is or may be a conference paper (`CONFERENCES`) that Crossref does
+    not have, in OpenAlex (`lookup.unidentified.openalex`). A record is read from and written
+    to `cache` only."""
     from manuscript_guard.auditing.references import _read_kept
-    from manuscript_guard.gates.searched import search_words
-    from manuscript_guard.literature.names import Authors, Name
-    from manuscript_guard.lookup import run, unidentified
+    from manuscript_guard.lookup import unidentified
     from manuscript_guard.lookup.sources import UNRESOLVABLE
 
     found: list[Searched] = []
@@ -610,7 +811,7 @@ def search(
             if one.sorted.kind not in SEARCHED or said is None or one.unsearched:
                 found.append(one)
                 continue
-            one = replace(one, asked=asked_said(said))
+            one = replace(one, asked=asked_said(said, one.sorted.kind))
             if dry_run:
                 found.append(one)
                 continue
@@ -620,25 +821,77 @@ def search(
             came = "kept"
             if record is None:
                 came = "asked"
-                query = unidentified.Query(
-                    said.title, tuple(search_words(said.title)),
-                    Authors((Name(family=said.family),) if said.family else ()), said.year,
-                )  # fmt: skip
-                record = {"identifiers": wanted,
-                          "sources": {"crossref_search": unidentified.crossref(query, ask, where)}}
-                run._never_kept(record, credentials)
-                answer = record["sources"]["crossref_search"]
-                if kept is not None and answer.get("status") != UNRESOLVABLE:
-                    kept.parent.mkdir(parents=True, exist_ok=True)
-                    kept.write_text(json.dumps(record, indent=2, ensure_ascii=True) + "\n",
-                                    encoding="utf-8")  # fmt: skip
+                record = {"identifiers": wanted, "sources": {
+                    "crossref_search": unidentified.crossref(_query(said), ask, where)}}
+                _keep(record, kept, credentials)
             answer = record["sources"].get("crossref_search") or {}
             if answer.get("status") == UNRESOLVABLE:
                 found.append(replace(one, came=came,
                                      unanswered=str(answer.get("why") or "no reason given")))
                 continue
-            found.append(replace(one, came=came, dois=matches(said, answer)))
+            one = replace(one, came=came, dois=matches(said, answer))
+            if one.sorted.kind in CONFERENCES and not one.dois:
+                one = _in_openalex(one, record, kept, ask, where, credentials)
+            found.append(one)
     return found
+
+
+def _query(said: Cited) -> Any:
+    from manuscript_guard.gates.searched import search_words
+    from manuscript_guard.literature.names import Authors, Name
+    from manuscript_guard.lookup import unidentified
+
+    return unidentified.Query(
+        said.title, tuple(search_words(said.title)),
+        Authors((Name(family=said.family),) if said.family else ()), said.year,
+    )  # fmt: skip
+
+
+def _keep(record: dict[str, Any], kept: Path | None, credentials: Any) -> None:
+    """Write `record` to `kept`, without an answer that did not come."""
+    from manuscript_guard.lookup import run
+    from manuscript_guard.lookup.sources import UNRESOLVABLE
+
+    run._never_kept(record, credentials)
+    if kept is None or any(answer.get("status") == UNRESOLVABLE
+                           for answer in record["sources"].values()):  # fmt: skip
+        return
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(record, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+
+
+def _in_openalex(one: Searched, record: dict[str, Any], kept: Path | None, ask: Any, where: Any,
+                 credentials: Any) -> Searched:  # fmt: skip
+    """`one`, a conference paper Crossref does not have, asked of OpenAlex by its title's words,
+    or read from the record kept."""
+    from manuscript_guard.lookup import unidentified
+    from manuscript_guard.lookup.sources import UNRESOLVABLE
+
+    answer = record["sources"].get("openalex_search")
+    if not isinstance(answer, dict):
+        if not where.allowance.lets(bool(where.credentials.openalex_key)):
+            return replace(one, openalex=SPENT)
+        answer = unidentified.openalex(_query(one.cited), ask, where)
+        if answer is None:
+            # Asked, and refused: the allowance it had not told of, or too many at once.
+            return replace(one, came="asked", openalex="HTTP 429")
+        one = replace(one, came="asked")
+        _keep({**record, "sources": {**record["sources"], "openalex_search": answer}}, kept,
+              credentials)  # fmt: skip
+    if answer.get("status") == UNRESOLVABLE:
+        return replace(one, openalex=str(answer.get("why") or "no reason given"))
+    works = openalex_matches(one.cited, answer)
+    dois = tuple(dict.fromkeys(work["doi"] for work in works if work.get("doi")))
+    return replace(one, openalex=ANSWERED, dois=dois,
+                   undoied=() if dois else tuple(works))  # fmt: skip
+
+
+def _asked_before(one: Searched) -> str:
+    """What was asked that gave the DOI asked about, as the report says it."""
+    if one.openalex:
+        return ("Crossref for its title, which had none, then OpenAlex for its title, which gave "
+                f"doi:{one.doi}; then ")  # fmt: skip
+    return f"Crossref for its title, which gave doi:{one.doi}; then "
 
 
 def look_up_all(
@@ -670,9 +923,13 @@ def look_up_all(
                                 services=services, credentials=credentials, today=today,
                                 pacer=pacer)  # fmt: skip
     ask = run._asker(transport or default_transport, pacer, credentials)
+    allowance = unidentified.Allowance()
+    # OpenAlex's answers say what is left of its free daily allowance.
+    ask = unidentified.listening(ask, allowance,
+                                 urlsplit(services.openalex_search).hostname or "")  # fmt: skip
     where = unidentified.Where(
         esearch=services.esearch, esummary=services.pubmed, crossref=services.crossref_search,
-        openalex=services.openalex_search, credentials=credentials,
+        openalex=services.openalex_search, credentials=credentials, allowance=allowance,
     )  # fmt: skip
     titles = search(censuses, ask, where, cache=cache, dry_run=dry_run, credentials=credentials)
     asking = references._Asking(ask, services, credentials, today or date.today(), cache,
@@ -682,7 +939,10 @@ def look_up_all(
             entry = replace(one.entry, dois=(one.doi,))
             looked.append(references._looked_up(
                 one.path, entry, asking, by_title=True,
-                asked=f"Crossref for its title, which gave doi:{one.doi}; then "))  # fmt: skip
+                asked=_asked_before(one)))  # fmt: skip
+        elif len(one.undoied) == 1:
+            looked.append(references.looked_up_by_title(one.path, one.entry, one.undoied[0],
+                                                        one.asked, one.came))  # fmt: skip
     # In the lists' order: a LaTeX paper's entries stand in several files, whose lines are
     # not one count.
     order = {(census.path, entry.path, entry.line, entry.label): (at, place)
@@ -720,7 +980,9 @@ def reason(one: Searched, looked_up: bool) -> str:
         return UNANSWERED
     if one.doi:
         return FOUND
-    return AMBIGUOUS if one.dois else NOT_FOUND
+    if len(one.undoied) == 1:
+        return FOUND_WITH_NO_DOI
+    return AMBIGUOUS if one.dois or one.undoied else NOT_FOUND
 
 
 def without_identifier(report: Any) -> list[Searched]:
@@ -743,7 +1005,8 @@ def said(one: Searched, looked_up: bool) -> str:
         return f"{noun} with no DOI given, not looked up by its title, as {one.unsearched}: " \
                "check it by hand"
     if not looked_up:
-        return (f"{noun}: looked up in Crossref by its title only when the references are "
+        also = ", and in OpenAlex where Crossref has none," if kind in CONFERENCES else ""
+        return (f"{noun}: looked up in Crossref{also} by its title only when the references are "
                 "looked up (--lookup)")  # fmt: skip
     if not one.came:
         return f"{noun}: would ask {one.asked}"
@@ -751,16 +1014,39 @@ def said(one: Searched, looked_up: bool) -> str:
         return (f"{noun} with no DOI given; Crossref did not answer ({one.unanswered}), so it "
                 "was not looked up by its title: check it by hand")  # fmt: skip
     if one.doi:
-        return f"{noun}, found by its title: DOI {one.doi}, then looked up as the others"
+        return (f"{noun}, found by its title{' in OpenAlex' if one.openalex else ''}: DOI "
+                f"{one.doi}, then looked up as the others")  # fmt: skip
+    if len(one.undoied) == 1:
+        return f"{noun}, found by its title in OpenAlex, which gives it no DOI"
     if one.dois:
-        return (f"{noun} with no DOI given; Crossref has {len(one.dois)} works of its title, "
-                f"first author and year ({', '.join('doi:' + d for d in one.dois)}): check it "
-                "by hand")  # fmt: skip
-    return f"{noun} with no DOI given, and none found by its title: check it by hand"
+        return (f"{noun} with no DOI given; {one.registry} has {len(one.dois)} works of its "
+                f"title, first author and year ({', '.join('doi:' + d for d in one.dois)}): "
+                "check it by hand")  # fmt: skip
+    if one.undoied:
+        return (f"{noun} with no DOI given; OpenAlex has {len(one.undoied)} works of its title, "
+                "first author and year, none with a DOI: check it by hand")  # fmt: skip
+    return (f"{noun} with no DOI given, and none found by its title{_where_none(one)}: check it "
+            "by hand")  # fmt: skip
 
 
-__all__ = ["AMBIGUOUS", "ARTICLE", "BOOK", "CHAPTER", "CODES", "EXPECTED", "FOUND", "LEGAL",
-           "NOT_FOUND", "NO_DOI_EXPECTED", "OTHER", "PENDING", "REASONS", "SEARCHED", "TO_CHECK",
-           "UNANSWERED", "UNSEARCHED", "UNSORTED", "UNSORTED_SAID", "WEB", "Cited", "Searched",
-           "Sorted", "cited", "fold", "look_up_all", "matches", "near_exact", "outcome",
-           "reason", "said", "search", "sort", "unasked", "without_identifier"]  # fmt: skip
+def _where_none(one: Searched) -> str:
+    """Where a conference paper was not found, and what that is worth: no word against it
+    (Basile, 2026-11-30)."""
+    if one.sorted.kind not in CONFERENCES:
+        return ""
+    if one.openalex == ANSWERED:
+        return " in Crossref or OpenAlex, which do not hold every conference's proceedings"
+    only = " in Crossref, which does not hold every conference's proceedings"
+    if one.openalex == SPENT:
+        return only + ("; OpenAlex was not asked: its free daily allowance is spent, or it refused "
+                       "an earlier search (HTTP 429)")  # fmt: skip
+    return only + (f"; OpenAlex did not answer ({one.openalex})" if one.openalex else "")
+
+
+__all__ = ["AMBIGUOUS", "ARTICLE", "BOOK", "CHAPTER", "CODES", "CONFERENCE", "EXPECTED", "FOUND",
+           "FOUND_WITH_NO_DOI",
+           "LEGAL", "NOT_FOUND", "NO_DOI_EXPECTED", "OTHER", "PENDING", "REASONS", "SEARCHED",
+           "TO_CHECK", "UNANSWERED", "UNSEARCHED", "UNSORTED", "UNSORTED_SAID", "VENUE", "WEB",
+           "Cited", "Searched", "Sorted", "cited", "fold", "look_up_all", "matches",
+           "near_exact", "outcome", "reason", "said", "search", "sort", "unasked",
+           "without_identifier"]  # fmt: skip

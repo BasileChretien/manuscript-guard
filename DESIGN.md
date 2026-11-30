@@ -18596,7 +18596,9 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`.
   - A passage that is not the PDF's words in one run or two (a footnote's mark or a table set
     through it, a glyph the PDF maps to no letter) is not found, and the PDF travels in the
-    page's place. A dash before a letter is not compared ("a score of -log p"). Accepted.
+    page's place. A dash before a letter is not compared ("a score of -log p"), nor is one that
+    stands before the passage ("0.5 a year" quoted from "-0.5 a year" is outlined, and the page
+    shows the sign), nor one set as a block of its own. Accepted.
   - The second part of a passage may start any later block of its page, or any of the next,
     since a figure, a note or a column may stand between: where a table gives its labels as one
     block and its values as another, the last label and the first value read as one passage.

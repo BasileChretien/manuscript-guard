@@ -140,13 +140,12 @@ def test_what_stands_before_a_passage_is_no_part_of_it() -> None:
 
 
 def test_a_sign_set_apart_is_outlined_with_its_number() -> None:
-    read = source_pages._pages(_markup(["the slope was \N{MINUS SIGN} 0.5 per year"]))
+    """Round 5 of #895; the sign ends its line, where nothing else of the line is past it."""
+    read = source_pages._pages(_markup(["the slope was \N{MINUS SIGN}", "0.5 per year"]))
     ((page, start, end),) = source_pages.stands(read, "the slope was \N{MINUS SIGN} 0.5 per year")
-    assert [at for at, (_line, _box) in enumerate(page.words)] == list(range(7))
-    ((left, _top, width, _height),) = page.boxes(start, end)
-    right = page.words[-1][1][2]
-    assert left == round(100 * 50 / 600, 2)
-    assert round(left + width, 1) == round(100 * right / 600, 1)
+    (first, _second) = page.boxes(start, end)
+    sign = page.words[3][1]
+    assert round(first[0] + first[2], 1) == round(100 * sign[2] / 600, 1)
 
 
 @pytest.mark.parametrize(("quote", "printed"), [
@@ -162,6 +161,8 @@ def test_a_sign_set_apart_is_outlined_with_its_number() -> None:
     ("1015 patients were treated", "10\N{EN DASH} 15 patients were treated"),
     ("the correlation was r = \N{MINUS SIGN}.45 in all", "the correlation was r = .45 in all"),
     ("a change of \N{MINUS SIGN}(0.5) in all of them", "a change of (0.5) in all of them"),
+    ("\N{MINUS SIGN}0.5 points a year in all of them", "0.5 points a year in all of them"),
+    ("\N{MINUS SIGN}0.5 points a year in all", "the slope was 0.5 points a year in all of them"),
 ])
 def test_a_number_that_is_another_is_not_found(quote: str, printed: str) -> None:
     """Round 1 of #895: by its letters and digits alone, "1.4" stood where "14" is printed."""

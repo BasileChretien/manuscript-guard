@@ -6,15 +6,6 @@
 # so here:
 #
 #   expected:
-  - reading: numbers against outputs
-    why: >-
-      a name with a digit in it that is in no output is listed apart, not counted by
-      `--strict`, where the base reports it as a number in no output (#887; Basile,
-      2026-11-30): two or more capitals, a hyphen and a whole number, "GPT-4"; a capital
-      inside the word, "LLaMA-2", "ResNet50"; a code and words after it, "BM25-only", and
-      "F1-score"; two or more capitals and one digit, "TREM2"; and a token `--known` names
-      exactly, "e5", "top-50". A statistic's label, a decimal, one capital and a digit, a
-      word and digits closed up, and anything with "=" are reported as before
 #     - reading: vocabulary
 #       why: >-
 #         a `>` line under the rule of a simple table is a row of it again, so the terms
@@ -33,6 +24,15 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: numbers against outputs
+    why: >-
+      a name with a digit in it that is in no output is listed apart, not counted by
+      `--strict`, where the base reports it as a number in no output (#887; Basile,
+      2026-11-30): two or more capitals, a hyphen and a whole number, "GPT-4"; a capital
+      inside the word, "LLaMA-2", "ResNet50"; a code and words after it, "BM25-only", and
+      "F1-score"; two or more capitals and one digit, "TREM2"; and a token `--known` names
+      exactly, "e5", "top-50". A statistic's label, a decimal, one capital and a digit, a
+      word and digits closed up, and anything with "=" are reported as before
   - reading: guideline claims
     why: >-
       G5 reads a claim to have followed PROCESS or CARE, as it reads one of every guideline

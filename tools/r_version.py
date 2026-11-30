@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -110,11 +112,36 @@ def note() -> str:
 
 
 class NotARelease(Exception):
-    """The toolkit's number is not past the package's: nothing is raised to it."""
+    """The toolkit's number is not a new one: nothing is raised to it."""
 
 
 def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split("."))
+
+
+def base() -> str:
+    """The commit a change is made on: the one named, as for the comparison of old with new, or
+    where this branch left `origin/main`."""
+    named = os.environ.get("MANUSCRIPT_GUARD_BASE")
+    return named or (_git("merge-base", "HEAD", "origin/main") or "").strip()
+
+
+def _git(*args: str) -> str | None:
+    done = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True,
+                          encoding="utf-8", timeout=60)  # fmt: skip
+    return done.stdout if done.returncode == 0 else None
+
+
+def at_base(path: str) -> str | None:
+    """A file as the commit a change is made on has it; None where that cannot be read."""
+    commit = base()
+    return _git("show", f"{commit}:{path}") if commit else None
+
+
+def toolkit_at_base() -> str | None:
+    text = at_base("src/manuscript_guard/__init__.py")
+    found = TOOLKIT.search(text.replace("\r\n", "\n")) if text is not None else None
+    return found.group(1) if found else None
 
 
 def raise_version() -> str:
@@ -123,9 +150,15 @@ def raise_version() -> str:
     if now == held["sha256"]:
         note()
         return f"r/manuscriptguard has not changed since {held['version']}: its version stays"
-    if _numbers(release) <= _numbers(held["version"]):
-        raise NotARelease(f"the toolkit is at {release}, which is not past the R package's "
-                          f"{held['version']}: write the four version lines first")  # fmt: skip
+    # The release before this one, and not the package's own number, which is often several
+    # releases back: a raise run first would stamp a release that is out, without the change.
+    before = toolkit_at_base()
+    if before is None:
+        raise NotARelease("the commit this branch left origin/main at is not here to compare "
+                          "with: run `git fetch origin`")  # fmt: skip
+    if _numbers(release) <= max(_numbers(before), _numbers(held["version"])):
+        raise NotARelease(f"the toolkit is at {release}, as it was before this branch "
+                          f"({before}): write the four version lines first")  # fmt: skip
     for path, pattern in PLACES.items():
         text = pattern.sub(lambda found: found.group(1) + release + found.group(3), _text(path))
         path.write_text(text, encoding="utf-8", newline="\n")

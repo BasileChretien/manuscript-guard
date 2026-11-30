@@ -2727,7 +2727,7 @@ def stale_plugin_notice() -> str | None:
 
 def stale_r_notice(payload: dict) -> str | None:
     """A sentence, when the R package installed on this computer is older than the one this
-    tool was released with, in a project whose analysis is R's; otherwise None.
+    tool was released with, in a project an R script of which names it; otherwise None.
 
     A script that calls what the installed copy lacks stops, and says only that there is no
     such function (#807). The gates say it too, as `r-package-older`, and a check that does
@@ -2763,8 +2763,8 @@ def session_start(payload: dict) -> int:
     """One line on where the manuscript stands, so nobody has to remember.
 
     Also, once at the start of a session, the notice that the installed command line tool is
-    older than the plugin, or the plugin older than the tool, and, in a project analysed in R,
-    that the R package installed is older than the one this tool was released with. They are
+    older than the plugin, or the plugin older than the tool, and, where an R script names the
+    R package, that the one installed is older than the one this tool was released with. They are
     said here, where they are heard once, and not by the hooks that fire on every edit and
     every shell command.
 

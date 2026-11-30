@@ -70,16 +70,24 @@ def _rerun(
            *sessions, ""]  # fmt: skip
     steps = [
         "Install the language versions above.",
-        "Install manuscript-guard, which the scripts write their results with: "
+        ("Install manuscript-guard, which checks the results and runs the analysis again: "
+         if r_versions and not versions else
+         "Install manuscript-guard, which the scripts write their results with: ")
         + (", ".join(f"`pip install manuscript-guard=={v}`" for v in versions) or
            "`pip install manuscript-guard`") + ".",
     ]
-    if r_versions:
-        # The release the R package last changed in is a tag of the repository; one that says
-        # 0.1.0 is from before it had a number of its own (#807), and its release is not known.
+    # The release the R package last changed in is a tag of the repository, where that release
+    # was published; one that says 0.1.0 is from before it had a number of its own (#807).
+    numbered = [v for v in r_versions if r_package.installed_at(v) != r_package.INSTALL]
+    if numbered:
         steps.append("In R, install the package the R scripts write their results with: "
-                     + ", ".join(f"`{r_package.installed_at(v)}`" for v in r_versions)
-                     + ".")  # fmt: skip
+                     + ", ".join(f"`{r_package.installed_at(v)}`" for v in numbered)
+                     + ", or the next tag after it where the repository has none of that "
+                     "number.")  # fmt: skip
+    if len(numbered) < len(r_versions):
+        steps.append("In R, install the package the R scripts write their results with. The "
+                     "version they used had no number of its own, so which release it was is "
+                     f"not known; the current one: `{r_package.INSTALL}`.")  # fmt: skip
     if pins:
         restored = "; ".join(f"{_restore(name)} for `{name}`" for name in pins)
         steps.append(f"Install the packages the analysis was pinned to: {restored}.")

@@ -12,7 +12,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -57,20 +56,6 @@ def test_the_package_is_the_one_released_or_is_recorded_as_waiting(tool) -> None
     assert held.get("waiting") != held["sha256"]
 
 
-def _git(*args: str) -> str | None:
-    done = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True,
-                          encoding="utf-8")  # fmt: skip
-    return done.stdout.strip() if done.returncode == 0 else None
-
-
-def _at_base(path: str) -> str | None:
-    """A file as the commit a change is made on has it, or None where that commit is not here:
-    the one CI names for the comparison of old with new, or where this branch left main."""
-    named = os.environ.get("MANUSCRIPT_GUARD_BASE")
-    base = named or _git("merge-base", "HEAD", "origin/main")
-    return _git("show", f"{base}:{path}") if base else None
-
-
 def released_with_a_change_waiting(before: str | None, now: str, held: dict) -> bool:
     """Whether the change raises the toolkit's version from `before`, and leaves one waiting. A
     branch behind its base has the older number, and releases nothing (round 1 of #884)."""
@@ -81,14 +66,43 @@ def released_with_a_change_waiting(before: str | None, now: str, held: dict) -> 
 def test_a_release_raises_the_package_s_version_where_it_changed(tool) -> None:
     """A change that raises the toolkit's version leaves no change of the R package waiting:
     `python tools/r_version.py raise`, once the four version lines are written."""
-    init = _at_base("src/manuscript_guard/__init__.py")
-    if init is None:
+    before = tool.toolkit_at_base()
+    if before is None:
         pytest.skip("the commit this change is made on is not here")
-    (before,) = tool.TOOLKIT.finditer(init)
-    assert not released_with_a_change_waiting(before.group(1), __version__, tool.record()), (
+    assert not released_with_a_change_waiting(before, __version__, tool.record()), (
         "this release leaves a change of r/manuscriptguard waiting: run "
         "`python tools/r_version.py raise`"
     )
+
+
+def raised_to_a_release_that_is_out(before: str, held_before: str, now: str, held: str) -> bool:
+    """Whether the package's number moved to one that is not this change's release: a raise run
+    before the toolkit's lines were written (round 2 of #884)."""
+    moved = r_package.number(held) != r_package.number(held_before)
+    return moved and not (r_package.number(before) < r_package.number(now)
+                          and r_package.number(held) == r_package.number(now))  # fmt: skip
+
+
+def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
+    before = tool.toolkit_at_base()
+    record = tool.at_base(tool.RECORD.relative_to(tool.REPO).as_posix())
+    if before is None or record is None:
+        pytest.skip("the commit this change is made on, or its record, is not here")
+    assert not raised_to_a_release_that_is_out(before, json.loads(record)["version"], __version__,
+                                               tool.record()["version"])  # fmt: skip
+
+
+@pytest.mark.parametrize(("before", "held_before", "now", "held", "caught"), [
+    ("0.2.518", "0.1.0", "0.2.518", "0.1.0", False),  # a pull request
+    ("0.2.518", "0.1.0", "0.2.519", "0.2.519", False),  # a release that raises it
+    ("0.2.518", "0.2.400", "0.2.519", "0.2.400", False),  # a release that does not
+    ("0.2.518", "0.1.0", "0.2.518", "0.2.518", True),  # raised before the lines were written
+    ("0.2.518", "0.1.0", "0.2.519", "0.2.518", True),  # and then the lines
+])
+def test_only_this_release_s_number_is_one_to_raise_to(
+    before, held_before, now, held, caught: bool
+) -> None:
+    assert raised_to_a_release_that_is_out(before, held_before, now, held) is caught
 
 
 @pytest.mark.parametrize(("before", "held", "caught"), [
@@ -118,6 +132,7 @@ def copied(tool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(tool, "REPO", tmp_path)
     monkeypatch.setattr(tool, "RECORD", record)
     monkeypatch.setattr(tool, "toolkit", lambda: "9.9.9")
+    monkeypatch.setattr(tool, "toolkit_at_base", lambda: "9.9.8")
     tool._write({"schema": "manuscript-guard/r-package/1", "version": "0.1.0",
                  "sha256": tool.digest()})  # fmt: skip
     return tool
@@ -182,22 +197,31 @@ def test_the_digest_is_of_the_package_and_of_nothing_else_in_its_folder(copied) 
 
 def test_every_file_of_the_package_is_in_the_digest(tool) -> None:
     """A folder of a kind the tool does not list would change unseen."""
-    tracked = _git("ls-files", "r/manuscriptguard")
-    if tracked is None:
-        pytest.skip("not a git checkout")
+    tracked = tool._git("ls-files", "r/manuscriptguard")
+    if not tracked:
+        pytest.skip("not a git checkout of this repository")
     held = {path.relative_to(tool.REPO).as_posix() for path in tool._files()}
     assert held == set(tracked.splitlines())
 
 
-@pytest.mark.parametrize("release", ["0.1.0", "0.0.9"])
+@pytest.mark.parametrize("release", ["9.9.8", "9.9.7", "0.1.0", "0.0.9"])
 def test_a_raise_to_a_number_already_past_is_refused(copied, monkeypatch, capsys, release) -> None:
-    """Run before the four version lines are written, it would stamp a release that is out."""
+    """Run before the four version lines are written, it would stamp a release that is out: the
+    toolkit's own last one, which the package's number is often far behind."""
     _changed(copied)
     before = {path: path.read_bytes() for path in copied.PLACES}
     monkeypatch.setattr(copied, "toolkit", lambda: release)
     assert copied.main(["raise"]) == 1
     assert "write the four version lines first" in capsys.readouterr().err
     assert {path: path.read_bytes() for path in copied.PLACES} == before
+
+
+def test_a_raise_that_cannot_tell_what_is_out_is_refused(copied, monkeypatch, capsys) -> None:
+    _changed(copied)
+    monkeypatch.setattr(copied, "toolkit_at_base", lambda: None)
+    assert copied.main(["raise"]) == 1
+    assert "git fetch origin" in capsys.readouterr().err
+    assert set(copied.written().values()) == {"0.1.0"}
 
 
 def test_the_tool_refuses_what_it_does_not_know(tool, capsys) -> None:
@@ -453,20 +477,50 @@ def test_the_notice_is_in_the_session_start_s_output(
 # ------------------------------------------------------------------- the package's README
 
 
-@pytest.mark.usefixtures("shipped_0_2_518")
+def _readme(project: Path) -> str:
+    from manuscript_guard.deposit import texts
+
+    loaded, _ = load_project(project)
+    _namespace, results, _literature, _ = load_namespace(loaded)
+    return texts.readme(loaded, results, [], [], False, False)
+
+
 @pytest.mark.parametrize(("version", "ref"), [("0.2.400", 'ref = "v0.2.400"'), ("0.1.0", None)])
 def test_a_package_s_readme_installs_the_r_emitter_by_its_own_number(
     project: Path, version: str, ref: str | None
 ) -> None:
     """Round 1 of #884: every fragment's number went into `pip install manuscript-guard==`, and
-    the R package's is no release of the toolkit the results were written with."""
-    from manuscript_guard.deposit import texts
-
+    the R package's is no release of the toolkit the results were written with. A number whose
+    release was passed over has no tag, and one from before the package had its own is no
+    release (round 2)."""
     _written_by(project, "manuscriptguard", version)
-    loaded, _ = load_project(project)
-    _namespace, results, _literature, _ = load_namespace(loaded)
-    said = texts.readme(loaded, results, [], [], False, False)
+    said = _readme(project)
     assert f"manuscript-guard=={version}" not in said
     assert f"the R package manuscriptguard {version}" in said
     assert "remotes::install_github(" in said
-    assert (f", {ref})" in said) if ref else ("ref =" not in said)
+    if ref:
+        assert f", {ref})" in said and "or the next tag after it" in said
+    else:
+        assert "ref =" not in said and "had no number of its own" in said
+
+
+def test_a_readme_says_what_the_toolkit_is_for_where_r_alone_wrote_the_results(
+    project: Path,
+) -> None:
+    assert "which the scripts write their results with: `pip install" in _readme(project)
+    for path in (project / "results").glob("*.json"):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["provenance"]["tool"] = {"name": "manuscriptguard", "version": "0.2.400"}
+        path.write_text(json.dumps(document), encoding="utf-8")
+    said = _readme(project)
+    assert "which the scripts write their results with: `pip install" not in said
+    assert "Install manuscript-guard, which checks the results and runs the analysis again" in said
+
+
+def test_a_library_a_link_leads_to_is_named_where_it_is_looked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 2 of #884: renv links a package from its cache, and a home library may be a link."""
+    monkeypatch.setattr(r_package.Path, "home", lambda: tmp_path / "ada")
+    monkeypatch.setattr(r_package.Path, "resolve", lambda self: Path(tmp_path / "elsewhere"))
+    assert r_package._shown(tmp_path / "ada" / "R" / "lib") == "~/R/lib"

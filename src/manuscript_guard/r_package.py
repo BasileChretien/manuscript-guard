@@ -59,8 +59,8 @@ def shipped() -> str:
 
 
 def installed_at(version: str) -> str:
-    """The R command that installs the package as it was at this version, which is a release
-    of the repository; or the current one, where the version is from before it had its own."""
+    """The R command that installs the package as it was at this version, which is a release's,
+    by its tag; or the current one, where the version is from before it had its own."""
     if version == UNNUMBERED or number(version) is None:
         return INSTALL
     return INSTALL[:-1] + f', ref = "v{version}")'
@@ -183,11 +183,14 @@ def in_r(analysis: Path, tools: Iterable[object]) -> bool:
 
 def _shown(folder: Path) -> str:
     """A library's folder as a finding names it: the person's home folder as `~`, since it is
-    read by an agent and copied into reports."""
-    try:
-        return (Path("~") / folder.resolve().relative_to(Path.home().resolve())).as_posix()
-    except (OSError, RuntimeError, ValueError):
-        return folder.as_posix()
+    read by an agent and copied into reports. Where it is looked for, and not where a link of
+    it leads; that only where the first is not under the home folder."""
+    for read in (lambda path: path, Path.resolve):
+        try:
+            return (Path("~") / read(folder).relative_to(read(Path.home()))).as_posix()
+        except (OSError, RuntimeError, ValueError):
+            continue
+    return folder.as_posix()
 
 
 def older_copy(root: Path, env: Mapping[str, str] | None = None) -> str | None:

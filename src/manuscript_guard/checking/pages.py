@@ -29,43 +29,39 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from manuscript_guard.literature.sources import normalise
+
 #: A journal's smallest type is read at this, and a page of text comes to some 200 kB.
 DPI, QUALITY = 110, 80
 #: How long one page may take to draw.
 SECONDS = 60
-#: Fewer letters than this stand in too many places to say where a passage is.
+#: Fewer characters than this stand in too many places to say where a passage is.
 SHORTEST = 12
-#: The part of a passage that runs on from one column, page or block to another is at least this.
+#: The part of a passage that runs on from one block of a page to another is at least this.
 PART = 16
+#: Less room than this holds no page of text.
+A_PAGE = 32 * 1024
+
+_DASHES = frozenset("-\N{SOFT HYPHEN}\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}"
+                    "\N{EM DASH}\N{HORIZONTAL BAR}\N{MINUS SIGN}")  # fmt: skip
 
 
-@dataclass(frozen=True)
-class Drawn:
-    """A page drawn: the picture, and the passage's words as boxes, in hundredths of its width
-    and height (left, top, width, height)."""
-
-    number: int
-    picture: bytes
-    boxes: tuple[tuple[float, float, float, float], ...] = ()
-
-
-@dataclass(frozen=True)
-class Shown:
-    """What an item shows of one quoted work: pages drawn, or the PDF with why none is."""
-
-    key: str
-    path: Path
-    pages: tuple[Drawn, ...] = ()
-    pdf: bytes | None = None
-    at: int | None = None
-    why: str = ""
+def _word(text: str) -> str:
+    """A word with its dashes left out, but for a sign: one before a digit, with nothing before
+    it. A line's end breaks a word after a dash of its own or of the typesetter's, and which is
+    not told apart."""
+    sign = "-" if len(text) > 1 and text[0] in _DASHES and text[1].isdigit() else ""
+    return sign + "".join(ch for ch in text if ch not in _DASHES
+                          and unicodedata.category(ch) != "Cf")  # fmt: skip
 
 
-def letters(text: str) -> str:
-    """The letters and digits of a text, folded: what a passage and a page's words share whatever
-    the hyphens, the ligatures, the quotation marks and the ends of lines."""
-    folded = unicodedata.normalize("NFKC", text).casefold()
-    return "".join(ch for ch in folded if ch.isalnum())
+def folded(text: str) -> str:
+    """A text as a passage is looked for: what a typed quote and a typeset page write otherwise
+    folded (quotation marks, ligatures, case), the spaces and the dashes left out. A decimal
+    point, a sign and a comparison stay: "1.4" is not "14", nor "p<0.05" "p>0.05" (round 1 of
+    #895)."""
+    plain = unicodedata.normalize("NFKC", normalise(text)).casefold()
+    return "".join(_word(word) for word in plain.split())
 
 
 def renderer() -> str | None:
@@ -94,20 +90,25 @@ def word_reader(drawer: str) -> str | None:
 
 # ----------------------------------------------------------------- where the passage stands
 
+Box = tuple[float, float, float, float]
+
 
 @dataclass
 class _Page:
     number: int
     width: float
     height: float
-    #: The page's letters in reading order, and for each the word it is of.
+    #: The page's words in reading order, folded, and for each character the word it is of.
     text: str = ""
     owner: list[int] = field(default_factory=list)
-    words: list[tuple[int, tuple[float, float, float, float]]] = field(default_factory=list)
+    words: list[tuple[int, Box]] = field(default_factory=list)
+    #: Where each block of the page starts and ends in `text`.
+    starts: list[int] = field(default_factory=list)
+    ends: list[int] = field(default_factory=list)
 
-    def boxes(self, start: int, end: int) -> tuple[tuple[float, float, float, float], ...]:
-        """The words of these letters, one box a line, in hundredths of the page."""
-        lines: dict[int, list[tuple[float, float, float, float]]] = {}
+    def boxes(self, start: int, end: int) -> tuple[Box, ...]:
+        """The words of these characters, one box a line, in hundredths of the page."""
+        lines: dict[int, list[Box]] = {}
         for at in sorted(set(self.owner[start:end])):
             line, box = self.words[at]
             lines.setdefault(line, []).append(box)
@@ -130,39 +131,43 @@ def _pages(markup: str) -> list[_Page]:
     for read in parse(markup):
         page = _Page(read.number, read.width, read.height)
         pieces: list[str] = []
-        line_number = 0
+        size = line_number = 0
         for block in read.blocks:
+            started = size
             for line in block.lines:
                 line_number += 1
                 for word in line.words:
-                    said = letters(word.text)
+                    said = folded(word.text)
                     if not said:
                         continue
                     page.owner += [len(page.words)] * len(said)
                     page.words.append((line_number, (word.x0, word.y0, word.x1, word.y1)))
                     pieces.append(said)
+                    size += len(said)
+            if size > started:
+                page.starts.append(started)
+                page.ends.append(size)
         page.text = "".join(pieces)
         pages.append(page)
     return pages
 
 
-def _longest_start(text: str, wanted: str) -> tuple[int, int]:
-    """The longest start of `wanted` that stands in `text`: where, and how many letters."""
-    low, high, where = 0, len(wanted), -1
-    while low < high:
-        middle = (low + high + 1) // 2
-        found = text.find(wanted[:middle])
-        if found >= 0:
-            low, where = middle, found
-        else:
-            high = middle - 1
-    return where, low
+def _opened(page: _Page, wanted: str) -> Iterator[tuple[int, int]]:
+    """Each end of a block of the page that a start of `wanted` runs up to: where that start
+    begins, and how much of `wanted` it is, the longest first."""
+    for end in page.ends:
+        for size in range(min(end, len(wanted) - PART), PART - 1, -1):
+            if page.text.startswith(wanted[:size], end - size):
+                yield end - size, size
+                break
 
 
 def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
-    """Where a passage's letters stand: a page with the first and last of them, or two places
-    where it runs on past a column's end, a figure or a page's; none where it is not found."""
-    wanted = letters(passage)
+    """Where a passage stands: a page with the first and last of its characters, or two places
+    where it runs on from a block's end to another block's start, past a column's end, a figure
+    or a page's; none where it is not found. Two parts with no such end between them are two
+    sentences of the page, and no passage of it (round 1 of #895)."""
+    wanted = folded(passage)
     if len(wanted) < SHORTEST:
         return []
     for page in pages:
@@ -170,18 +175,28 @@ def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
         if at >= 0:
             return [(page, at, at + len(wanted))]
     for index, page in enumerate(pages):
-        at, size = _longest_start(page.text, wanted)
-        rest = wanted[size:]
-        if size < PART or len(rest) < PART:
-            continue
-        for other in pages[index : index + 2]:
-            then = other.text.find(rest, at + size if other is page else 0)
-            if then >= 0:
-                return [(page, at, at + size), (other, then, then + len(rest))]
+        for at, size in _opened(page, wanted):
+            rest = wanted[size:]
+            for other in pages[index : index + 2]:
+                for start in other.starts:
+                    after = other is not page or start >= at + size
+                    if after and other.text.startswith(rest, start):
+                        return [(page, at, at + size), (other, start, start + len(rest))]
     return []
 
 
 # --------------------------------------------------------------------------- what is drawn
+
+
+@dataclass(frozen=True)
+class Shown:
+    """Where a passage of a work is: the PDF, and each page of it the passage stands on with its
+    outline; or the PDF alone, at a page where one is known, with why for the co-author."""
+
+    path: Path
+    pages: tuple[tuple[_Page, tuple[Box, ...]], ...] = ()
+    at: int | None = None
+    why: str = ""
 
 
 def _drawn(program: str, path: Path, number: int) -> bytes | None:
@@ -226,7 +241,7 @@ def _page_of_text(path: Path, passage: str) -> int | None:
     """The page a passage is found on by the text alone, for the PDF to open at."""
     from manuscript_guard.literature.sources import UnreadableSource, read_in_reading_order
 
-    wanted = letters(passage)
+    wanted = folded(passage)
     if len(wanted) < SHORTEST:
         return None
     try:
@@ -234,45 +249,61 @@ def _page_of_text(path: Path, passage: str) -> int | None:
     except (OSError, UnreadableSource):
         return None
     for number, text in enumerate(pages, 1):
-        if wanted in letters(text):
+        if wanted in folded(text):
             return number
     return None
+
+
+#: What an item says where no page of a work is shown; `SourcePages.not_drawn` has why, for the
+#: author, with what is of this computer.
+NOT_DRAWN = "no page of it could be drawn where this was built"
+TOO_SHORT = "the passage is too short to say where in the PDF it is"
+NOT_FOUND = "the passage was not found in the text of this PDF"
+NOT_PLACED = "the passage is on this page of the PDF, and could not be outlined"
+ON_A_PAGE_NOT_DRAWN = "the page the passage is on could not be drawn where this was built"
 
 
 class SourcePages:
     """What each item of a round shows of the works it quotes, drawn once for all its pages."""
 
     def __init__(self, project) -> None:
-        self._folder = project.path("literature").resolve()
-        self._root = Path(project.root)
+        self._folder = Path(os.path.abspath(project.path("literature")))
+        self._root = Path(os.path.abspath(project.root))
         self._program = renderer()
         self._read: dict[Path, list[_Page] | str] = {}
         self._pictures: dict[tuple[Path, int], bytes | None] = {}
-        self._shown: dict[tuple[Path, str], Shown] = {}
+        self._shown: dict[tuple[tuple[Path, ...], str], Shown] = {}
         self._digests: dict[Path, str] = {}
         #: What each page written carries of the works, in the order they were written.
         self.carried: list[Carried] = []
         #: Why a page was not drawn, for each work that travels as its PDF.
         self.not_drawn: dict[str, set[str]] = {}
 
-    def identity(self, path: Path, passage: str) -> str:
-        """What a page shows of a work, whatever drew it: the file's bytes and the passage. Two
-        builds on two computers show the same where this is the same. Empty for a file that
-        cannot be read."""
+    def digest(self, path: Path) -> str:
+        """The SHA-256 of a PDF, and an empty string for one that cannot be read."""
         if path not in self._digests:
             try:
                 self._digests[path] = hashlib.sha256(path.read_bytes()).hexdigest()
             except OSError:
                 self._digests[path] = ""
-        held = self._digests[path]
-        said = f"{held} {letters(passage)}"
-        return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16] if held else ""
+        return self._digests[path]
 
-    def file(self, named: str) -> Path | None:
-        """A file an item names, under `literature/`, and there; nothing outside it is sent."""
-        path = (self._root / named).resolve()
-        inside = path.is_relative_to(self._folder)
-        return path if inside and path.suffix.lower() == ".pdf" and path.is_file() else None
+    def identity(self, paths: Iterable[Path], passage: str) -> str:
+        """What a page shows of a work, whatever drew it: the files' bytes and the passage. Two
+        builds on two computers show the same where this is the same."""
+        said = " ".join([*(self.digest(path) for path in paths), folded(passage)])
+        return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
+
+    def files(self, named: Iterable[str]) -> tuple[Path, ...]:
+        """The PDFs an item names that are here, under the project's literature folder as it is
+        written: nothing named outside it is sent."""
+        found = []
+        for name in named:
+            path = Path(os.path.abspath(self._root / name))
+            if (path.is_relative_to(self._folder) and path.suffix.lower() == ".pdf"
+                    and path.is_file() and self.digest(path)):  # fmt: skip
+                found.append(path)
+        return tuple(dict.fromkeys(found))
 
     def _placed(self, path: Path) -> list[_Page] | str:
         """The PDF's pages with each word's place, or why there are none."""
@@ -288,54 +319,56 @@ class SourcePages:
                     self._read[path] = str(why)
         return self._read[path]
 
-    def _picture(self, path: Path, number: int) -> bytes | None:
+    def picture(self, path: Path, number: int, *, draw: bool = True) -> bytes | None:
+        """The page drawn, once; without `draw`, only where it was drawn already."""
         at = (path, number)
         if at not in self._pictures:
+            if not draw:
+                return None
             self._pictures[at] = _drawn(self._program, path, number) if self._program else None
         return self._pictures[at]
 
-    def shown(self, key: str, path: Path, passage: str) -> Shown:
-        """What to show of the work at `path` for a passage of it."""
-        at = (path, letters(passage))
+    def shown(self, paths: tuple[Path, ...], passage: str) -> Shown:
+        """Where a passage of a work is, in the first of its PDFs that holds it."""
+        at = (paths, folded(passage))
         if at not in self._shown:
-            self._shown[at] = self._show(key, path, passage)
+            self._shown[at] = self._show(paths, passage)
         return self._shown[at]
 
-    def _show(self, key: str, path: Path, passage: str) -> Shown:
-        placed = self._placed(path)
-        if isinstance(placed, str):
-            why = f"no page of it could be drawn where this was built: {placed}"
-        else:
-            found = stands(placed, passage)
-            pages = [drawn for drawn in (self._page(path, *one) for one in found) if drawn]
-            if pages and len(pages) == len(found):
-                return Shown(key, path, pages=_merged(pages))
-            why = "the page the passage is on could not be drawn where this was built"
-            if not found:
-                why = "the passage was not found in the text of this PDF"
+    def _show(self, paths: tuple[Path, ...], passage: str) -> Shown:
+        if len(folded(passage)) < SHORTEST:
+            return self._whole(paths[0], TOO_SHORT)
+        whole: Shown | None = None
+        for path in paths:
+            placed = self._placed(path)
+            if isinstance(placed, str):
+                found = Shown(path, at=_page_of_text(path, passage), why=NOT_DRAWN)
+                self.not_drawn.setdefault(f"{NOT_DRAWN}: {placed}", set()).add(path.name)
+            else:
+                stood = stands(placed, passage)
+                if stood:
+                    return Shown(path, pages=_merged(stood))
+                number = _page_of_text(path, passage)
+                found = Shown(path, at=number, why=NOT_PLACED if number else NOT_FOUND)
+            # The first that has the passage in its text, else the work's first.
+            if whole is None or (whole.at is None and found.at is not None):
+                whole = found
+        if whole.why != NOT_DRAWN:
+            self.not_drawn.setdefault(whole.why, set()).add(whole.path.name)
+        return whole
+
+    def _whole(self, path: Path, why: str) -> Shown:
         self.not_drawn.setdefault(why, set()).add(path.name)
-        try:
-            data = path.read_bytes()
-        except OSError:
-            return Shown(key, path, why=f"{path.name} could not be read where this was built")
-        return Shown(key, path, pdf=data, at=_page_of_text(path, passage), why=why)
-
-    def _page(self, path: Path, page: _Page, start: int, end: int) -> Drawn | None:
-        picture = self._picture(path, page.number)
-        if picture is None:
-            return None
-        boxes = page.boxes(start, end) if _as_laid_out(picture, page) else ()
-        return Drawn(page.number, picture, boxes)
+        return Shown(path, why=why)
 
 
-def _merged(pages: Iterable[Drawn]) -> tuple[Drawn, ...]:
-    """A page once, with both parts of a passage that runs on within it."""
-    by_number: dict[int, Drawn] = {}
-    for one in pages:
-        held = by_number.get(one.number)
-        boxes = (held.boxes if held else ()) + one.boxes
-        by_number[one.number] = Drawn(one.number, one.picture, boxes)
-    return tuple(by_number.values())
+def _merged(stood: list[tuple[_Page, int, int]]) -> tuple[tuple[_Page, tuple[Box, ...]], ...]:
+    """Each page once, with both parts of a passage that runs on within it."""
+    pages: dict[int, tuple[_Page, tuple[Box, ...]]] = {}
+    for page, start, end in stood:
+        held = pages.get(page.number, (page, ()))[1]
+        pages[page.number] = (page, held + page.boxes(start, end))
+    return tuple(pages.values())
 
 
 # --------------------------------------------------------------------- as the page reads it
@@ -356,67 +389,99 @@ class Carried:
     pdfs: int = 0
     left_out: int = 0
 
-    def add(self, kind: str, data: bytes) -> str | None:
-        name = hashlib.sha256(data).hexdigest()[:12]
-        if name not in self.files:
-            uri = _uri(kind, data)
-            if len(uri) > self.room:
+    def add_pictures(self, pictures: list[bytes]) -> list[str] | None:
+        """The names the pictures are carried under: all of them, or none where one does not
+        fit, since a passage's second page without its first says nothing."""
+        named = {hashlib.sha256(one).hexdigest()[:12]: one for one in pictures}
+        new = {name: _uri("image/jpeg", one) for name, one in named.items()
+               if name not in self.files}  # fmt: skip
+        if sum(len(uri) for uri in new.values()) > self.room:
+            return None
+        self.room -= sum(len(uri) for uri in new.values())
+        self.files |= new
+        self.pictures += len(new)
+        return [hashlib.sha256(one).hexdigest()[:12] for one in pictures]
+
+    def add_pdf(self, path: Path, digest: str) -> str | None:
+        """The name the PDF is carried under, or None where it does not fit or cannot be read."""
+        name = digest[:12]
+        if name in self.files:
+            return name
+        try:
+            if 4 * path.stat().st_size // 3 > self.room:
                 return None
-            self.room -= len(uri)
-            self.files[name] = uri
-            if kind == "application/pdf":
-                self.pdfs += 1
-            else:
-                self.pictures += 1
+            uri = _uri("application/pdf", path.read_bytes())
+        except OSError:
+            return None
+        if len(uri) > self.room:
+            return None
+        self.room -= len(uri)
+        self.files[name] = uri
+        self.pdfs += 1
         return name
 
 
-def _quoted(sources: Iterable[dict], pages: SourcePages) -> Iterator[tuple[str, Path, str, str]]:
-    """Each work and passage an item's `sources` name that is here, once: its key, its file, the
+def _quoted(
+    sources: Iterable[dict], pages: SourcePages
+) -> Iterator[tuple[str, tuple[Path, ...], str, str]]:
+    """Each work and passage an item's `sources` name that is here, once: its key, its files, the
     passage, and what a page of it is known by."""
     seen: set[str] = set()
     for source in sources:
-        path, passage = pages.file(str(source.get("file") or "")), str(source.get("passage") or "")
-        of = pages.identity(path, passage) if path is not None else ""
+        paths = pages.files(str(one) for one in source.get("files") or ())
+        passage = str(source.get("passage") or "")
+        of = pages.identity(paths, passage) if paths else ""
         if of and of not in seen:
             seen.add(of)
-            yield str(source.get("key") or ""), path, passage, of
+            yield str(source.get("key") or ""), paths, passage, of
 
 
 def blocks(sources: Iterable[dict], pages: SourcePages, carried: Carried) -> list[dict]:
     """The evidence an item's `sources` come to, in the order it names them."""
-    return [block for key, path, passage, of in _quoted(sources, pages)
-            for block in _blocks_of(pages.shown(key, path, passage), of, carried)]  # fmt: skip
+    return [block for key, paths, passage, of in _quoted(sources, pages)
+            for block in _blocks_of(key, pages.shown(paths, passage), of, pages, carried)
+            ]  # fmt: skip
 
 
 def named_only(sources: Iterable[dict], pages: SourcePages) -> list[dict]:
     """As `blocks`, drawing nothing: which works and passages would be shown."""
-    return [{"kind": "page", "of": of} for _key, _path, _passage, of in _quoted(sources, pages)]
+    return [{"kind": "page", "of": of} for _key, _paths, _passage, of in _quoted(sources, pages)]
 
 
-def _blocks_of(shown: Shown, of: str, carried: Carried) -> list[dict]:
-    named = f"@{shown.key}, {shown.path.name}" if shown.key else shown.path.name
+def _blocks_of(key: str, shown: Shown, of: str, pages: SourcePages,
+               carried: Carried) -> list[dict]:  # fmt: skip
+    named = f"@{key}, {shown.path.name}" if key else shown.path.name
+    why = shown.why
     if shown.pages:
-        drawn = []
-        for one in shown.pages:
-            name = carried.add("image/jpeg", one.picture)
-            if name is None:
-                carried.left_out += 1
-                return [_left_out(named, of, "page", one.number)]
-            drawn.append({
-                "kind": "page", "of": of, "img": name, "boxes": [list(box) for box in one.boxes],
-                "caption": f"{named}, page {one.number} of the PDF",
-                "note": "the passage is outlined" if one.boxes else "the passage is on this page",
-            })  # fmt: skip
-        return drawn
-    if shown.pdf is None:
-        return [{"kind": "none", "of": of, "caption": named, "note": shown.why}]
-    name = carried.add("application/pdf", shown.pdf)
+        # Nothing is drawn that cannot be carried: a large round has many pages, and a page a
+        # second each to draw.
+        room = carried.room >= A_PAGE
+        drawn = [pages.picture(shown.path, page.number, draw=room) for page, _ in shown.pages]
+        if None not in drawn:
+            names = carried.add_pictures(drawn)
+            if names is not None:
+                return [_page_block(named, of, name, picture, page, boxes) for name, picture,
+                        (page, boxes) in zip(names, drawn, shown.pages, strict=True)]  # fmt: skip
+        if None not in drawn or not room:
+            carried.left_out += 1
+            return [_left_out(named, of, "page", shown.pages[0][0].number)]
+        why = ON_A_PAGE_NOT_DRAWN
+        pages.not_drawn.setdefault(why, set()).add(shown.path.name)
+    at = shown.pages[0][0].number if shown.pages else shown.at
+    name = carried.add_pdf(shown.path, pages.digest(shown.path))
     if name is None:
         carried.left_out += 1
-        return [_left_out(named, of, "PDF", shown.at)]
-    return [{"kind": "pdf", "of": of, "pdf": name, "page": shown.at, "caption": named,
-             "note": shown.why}]  # fmt: skip
+        return [_left_out(named, of, "PDF", at)]
+    return [{"kind": "pdf", "of": of, "pdf": name, "page": at, "caption": named, "note": why}]
+
+
+def _page_block(named: str, of: str, name: str, picture: bytes, page: _Page,
+                boxes: tuple[Box, ...]) -> dict:  # fmt: skip
+    outlined = boxes if _as_laid_out(picture, page) else ()
+    return {"kind": "page", "of": of, "img": name, "boxes": [list(box) for box in outlined],
+            "caption": f"{named}, page {page.number} of the PDF",
+            "note": "the passage is outlined" if outlined else "the passage is on this page",
+            }  # fmt: skip
 
 
 def _left_out(named: str, of: str, what: str, page: int | None) -> dict:
@@ -426,5 +491,5 @@ def _left_out(named: str, of: str, what: str, page: int | None) -> dict:
             "send. Read the work itself, or ask the author for it."}  # fmt: skip
 
 
-__all__ = ["DPI", "Carried", "Drawn", "Shown", "SourcePages", "blocks", "letters", "named_only",
+__all__ = ["DPI", "Carried", "Shown", "SourcePages", "blocks", "folded", "named_only",
            "renderer", "stands", "word_reader"]  # fmt: skip

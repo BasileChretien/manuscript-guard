@@ -6619,29 +6619,34 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
     """What `checker build` says of the cited works' pages the files it wrote carry: how many,
     why a work travels as its PDF, that the files are the co-authors' alone, and, in a git
     repository that keeps the copies out, a file git would take in."""
-    if not any(one.files for one in sources.carried):
+    if not sources.carried:
         return []
-    most = max(sources.carried, key=lambda one: len(one.files))
+    most = max(sources.carried, key=lambda one: (len(one.files), one.left_out))
     held = [f"{most.pictures} page(s) drawn" if most.pictures else "",
             f"{most.pdfs} PDF(s) whole" if most.pdfs else ""]  # fmt: skip
-    lines = [f"Each file holds copies of cited works ({', '.join(one for one in held if one)}) and "
-             "is for the co-author it is made for: do not post it or forward it."]  # fmt: skip
+    lines = []
+    if most.files:
+        lines.append(f"Each file holds copies of cited works ({', '.join(filter(None, held))}) "
+                     "and is for the co-author it is made for: do not post it or forward it.")
     for why, names in sorted(sources.not_drawn.items()):
         lines.append(f"  {', '.join(sorted(names))}: {why}.")
     if most.left_out:
         lines.append(f"  {most.left_out} passage(s) have no page in the file, which would have "
                      "been too large to send; each says so.")  # fmt: skip
-    taken = _pages_git_takes(project, written)
+    taken = _pages_git_takes(project, written) if most.files else []
     if taken:
-        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add "
-                     "`checks/check-*.html` to .gitignore.")  # fmt: skip
+        folders = dict.fromkeys(path.rpartition("/")[0] for path in taken)
+        rules = " and ".join(f"`{folder}/check-*.html`" if folder else "`/check-*.html`"
+                             for folder in folders)  # fmt: skip
+        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add {rules} to "
+                     ".gitignore.")  # fmt: skip
     return lines
 
 
 def _pages_git_takes(project, written: list[Path]) -> list[str]:
     """The pages written that git does not ignore, where the project keeps the copies of cited
     works out of git; none where git cannot be asked, or where the copies are committed."""
-    from manuscript_guard.literature.away import ignored_by_git
+    from manuscript_guard.literature.away import asked_of_git
 
     root = project.root.resolve()
     in_git = any((folder / ".git").exists() for folder in (root, *root.parents))
@@ -6649,8 +6654,8 @@ def _pages_git_takes(project, written: list[Path]) -> list[str]:
               if path.resolve().is_relative_to(root) and path.is_file()]  # fmt: skip
     if not inside or not in_git or project.sources_in_git:
         return []
-    ignored = ignored_by_git(project, inside)
-    return [path for path in inside if path not in ignored]
+    ignored = asked_of_git(project, inside)
+    return [path for path in inside if path not in ignored] if ignored is not None else []
 
 
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,

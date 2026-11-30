@@ -15762,21 +15762,29 @@ draws where it is installed, and a project with none has the PDF.
   passage recorded for a sentence. `produce` names the file and the passage in the item's
   `sources`, which `checker build` reads and leaves out of the page (`checking/pages.py`). Only
   a PDF under the project's literature folder is read, whatever an items file says.
-- **Where the passage stands** is found by its letters and digits alone, folded, in the words
-  `pdftotext -bbox-layout` places: hyphens at a line's end, ligatures, quotation marks and dashes
-  differ between a typed quote and a typeset page. A passage that runs on past a column, a figure
-  or a page is found in two parts, each of 16 letters at least. Under 12 letters it is not
-  looked for: too little says where.
+- **Where the passage stands** is found in the words `pdftotext -bbox-layout` places, with the
+  spaces and the dashes left out and case, ligatures and quotation marks folded: what a line's end
+  and a typesetter write otherwise than a person copying. A decimal point, a comparison and a
+  minus before a digit stay, so that "1.4" is not outlined where "14" is printed. A passage that
+  runs on past a column, a figure or a page is found in two parts of 16 characters at least, the
+  first to the end of a block poppler gives and the second from the start of one: two halves of
+  two sentences are no passage. Under 12 characters it is not looked for. Of a work's several
+  PDFs, the first that holds it is shown.
 - **The picture** is `pdftoppm`'s, a JPEG at 110 dots an inch, some 200 kB, and the passage's
   words are boxes laid over it by the page itself, one a line, so that no image library is
   needed and the picture is the work's page untouched. A page turned on its side is shown with
   no box, since its words are placed on it as it is stored.
 - **The PDF itself** travels where there is no poppler, where the `pdftotext` found is another
-  program's, and where the passage is not in the PDF's text (a scan): a button opens it in a tab
-  of its own, at the page the text is found on where one is. The item says why.
+  program's, where the passage is too short to place, and where it is not in the PDF's text (a
+  scan): a button opens it in a tab of its own, at the page the text is found on where one is.
+  The item says why, and the author is told the rest of it, which may name a path of this
+  computer.
 - **Each picture and PDF is carried once**, however many items show it, up to the size a mail
-  server carries (24 MB a file). What does not fit is left out, in the order of the items, and
-  its item says so; `checker build` counts them.
+  server carries (24 MB a file), a passage's two pages together or not at all. What does not fit
+  is left out, in the order of the items, undrawn, and its item says so; `checker build` counts
+  them.
+- **An abstract's page is said to be the abstract's**, beside what the item says of a work only
+  the abstract of which is stored.
 - **None of it is in the digest.** A picture is how the page is shown: drawn larger, on another
   computer, or not at all, it asks the same, and answers given keep. For the same reason the
   round's pages that `build` compares (#885) are compared by the file and the passage shown, not
@@ -18560,12 +18568,12 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_source_pages.py::test_a_work_cited_with_no_passage_shows_no_page`.
   - A stored copy that is no PDF (text, HTML) is not shown: the quote is its words.
     Pinned by `tests/test_source_pages.py::test_an_item_names_the_pdf_its_quote_is_from`.
-  - A passage is shown where its letters first stand. A passage a PDF prints twice, in the
+  - A passage is shown where it first stands. A passage a PDF prints twice, in the
     Abstract and the Results, is outlined in the Abstract.
     Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`.
-  - A passage whose letters are not the PDF's in one run or two (a footnote or a table set
+  - A passage that is not the PDF's words in one run or two (a footnote's mark or a table set
     through it, a glyph the PDF maps to no letter) is not found, and the PDF travels in the
-    page's place. Accepted.
+    page's place. A dash anywhere but before a digit is not compared. Accepted.
   - The outline is laid over the page by the PDF's own word places, so a PDF whose hidden text
     layer is off its picture (a poor scan's) is outlined beside the words. Accepted.
   - The PDF a browser opens is in a tab of its own; a browser or a reader that blocks one shows

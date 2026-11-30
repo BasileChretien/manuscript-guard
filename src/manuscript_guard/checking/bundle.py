@@ -228,9 +228,9 @@ def build_page(
                  state=state, items=len(digests), built_on=built_on)  # fmt: skip
 
 
-#: What a page of a cited work, and the PDF, may take of a page: what is left beside its items
-#: and the images a project gave, and a little over for the blocks that show them.
-_SPARE = 256 * 1024
+#: What is kept of a page beside its items and the images a project gave, before a work's page
+#: or PDF is carried: the page's own head, and the block of each passage, outline and all.
+_SPARE, _A_BLOCK = 256 * 1024, 1024
 
 
 def _with_sources(payload: dict, sources: SourcePages | None, images: dict[str, str], *,
@@ -241,7 +241,8 @@ def _with_sources(payload: dict, sources: SourcePages | None, images: dict[str, 
 
     named = [(item, item.pop("sources", None)) for item in payload["items"]]
     taken = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + TEMPLATE.stat().st_size
-    held = Carried(room=MAX_BUNDLE_BYTES - _SPARE - taken
+    blocks_taken = _A_BLOCK * sum(len(quoted or ()) for _item, quoted in named)
+    held = Carried(room=MAX_BUNDLE_BYTES - _SPARE - taken - blocks_taken
                    - sum(len(picture) for picture in images.values()))  # fmt: skip
     for item, quoted in named:
         if sources is None or not quoted:

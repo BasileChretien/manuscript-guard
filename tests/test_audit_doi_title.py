@@ -247,7 +247,7 @@ def test_the_editor_s_report_asks_it_of_the_authors_with_its_record() -> None:
     from manuscript_guard.auditing import editor, letter
 
     (kind,) = [kind for kind in editor.KINDS if ("G7", "reference-title-differs") in kind.codes]
-    assert kind.part == editor.ASK and kind.record == (1, 6)
+    assert kind.part == editor.ASK and kind.record is None and kind.elsewhere == (1, 6)
     assert editor.record_said(kind) == ("Right in 1 of 6 judged on published papers: too few "
                                         "to rate it.")  # fmt: skip
     assert "translation" in letter.sentences().kinds[kind.name]

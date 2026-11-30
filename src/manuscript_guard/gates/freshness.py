@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import HOW_TO_EMIT, Results
 from manuscript_guard.datasets import slug
@@ -41,8 +42,48 @@ GATE = "G1"
 __all__ = ["SOURCE_SUFFIXES", "check_freshness"]
 
 
-def check_freshness(project: Project, results: Results) -> Report:
+def check_r_emitter(project: Project, results: Results) -> Report:
+    """The results an older R emitter wrote, and an older one installed (#807).
+
+    The R package updates when somebody installs it again, and the tool and its skills name
+    what the copy of their own release has. An older one is a warning at every stage: what it
+    wrote is what the analysis found, and an analysis that stops for what it lacks says so.
+    """
     report = Report()
+    by_r = [f for f in results.fragments if f.tool.get("name") == r_package.NAME]
+    old = [f for f in by_r if r_package.older(f.tool.get("version"))]
+    if old:
+        listed = ", ".join(f"{f.path.name} ({f.tool['version']})" for f in old[:5])
+        more = f" and {len(old) - 5} more" if len(old) > 5 else ""
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="r-emitter-older",
+                severity=WARN,
+                message=f"results written by an older R emitter than the one this "
+                f"manuscript-guard was released with ({r_package.shipped()}): {listed}{more}",
+                path=old[0].path if len(old) == 1 else project.path("results"),
+                hint=f"install it again in R, {r_package.INSTALL}, and run the scripts again",
+            )
+        )
+    clause = r_package.older_copy(project.root)
+    if clause is not None and r_package.in_r(project.path("analysis"),
+                                             [f.tool.get("name") for f in by_r]):  # fmt: skip
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="r-package-older",
+                severity=WARN,
+                message=clause,
+                path=project.path("analysis"),
+                hint=f"install it again in R: {r_package.INSTALL}",
+            )
+        )
+    return report
+
+
+def check_freshness(project: Project, results: Results) -> Report:
+    report = check_r_emitter(project, results)
     analysis_dir = project.path("analysis")
     checked_inputs = 0
 

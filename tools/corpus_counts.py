@@ -2,30 +2,45 @@
 the corpus and its verdicts.
 
 `python tools/corpus.py counts <run>` writes them; `tools/false_alarms.py` draws
-`docs/false-alarms.md` from them, with no corpus. This is the one file the corpus tool
-writes inside the checkout, and it holds counts only: for each paper, report and code of the
-run, the warnings the run gave and, among them, the judged ones that were true and false. A
-paper is named by its slug, its format and its field, never by its title or its text, and no
-finding's message, context or sentence is read into it. The verdicts quote the papers, and
-the papers are not this repository's to publish (docs/corpus.md).
+`docs/false-alarms.md` from them, with no corpus. It is one of the two files the corpus tool
+writes inside the checkout (the other is the editor's records, below), and it holds counts
+only: for each paper, report and code of the run, the warnings the run gave and, among them,
+the judged ones that were true and false. A paper is named by its slug, its format and its
+field, never by its title or its text, and no finding's message, context or sentence is read
+into it. The verdicts quote the papers, and the papers are not this repository's to publish
+(docs/corpus.md).
 
 The held-out set is counted at a milestone only (Basile, 2026-11-23), and its section is
 kept as it stands when the tuning corpus is counted again. Its papers are numbered, not named,
 and its rows name no code: builders never see its papers, and a row by code would point them
 at the codes it fails on (Basile, 2026-11-25).
+
+`counts` writes the editor's records too, `src/manuscript_guard/data/finding_records.json`
+(Basile, 2026-11-25, "Merge, then one source"): for each kind of finding of the editor's
+report (`auditing.editor.KINDS`), how many judged findings of it were right, in how many
+papers, and the share right, weighted as the page's shares are. A kind is a finding's, not a
+code's, so that a code the report parts between kinds is counted in each apart. The notes,
+which the page leaves out since they accuse nothing, count for a kind that the audit gives
+only as notes, whatever `check` warns of; and a kind the run's audits give in no form counts
+its judged warnings, or with none its judged notes.
 """
 
 from __future__ import annotations
 
 import collections
 import datetime
+import json
 import re
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import yaml
 from corpus_judging import EXPECTED_IN_NEW_PROJECT, NOTICES, code_of
+from corpus_keys import parts
 from corpus_match import loud
 from corpus_run import CorpusError, load_json
+from false_alarms import share
 
 #: What a stratum is counted by: its paper, its report and its code.
 REPORTS = ("audit", "audit-pdf", "check", "compare")
@@ -51,14 +66,22 @@ HEADER = """\
 """
 
 
+def about_the_paper(finding: dict, report: str) -> bool:
+    """Whether a finding is about the paper: not a reading notice, nor in `check` one of the
+    codes every new project gives before anyone writes in it."""
+    return finding.get("code") not in NOTICES and not (
+        report == "check" and finding.get("code") in EXPECTED_IN_NEW_PROJECT)
+
+
+def accuses(finding: dict, report: str) -> bool:
+    """Whether a finding is a warning or a failure about the paper: a note or a question
+    accuses nothing."""
+    return loud(finding) and not finding.get("question") and about_the_paper(finding, report)
+
+
 def warnings(found: list[dict], report: str) -> collections.Counter:
-    """The warnings and failures about the paper in a report, by code: a note, a question or
-    a reading notice accuses nothing, and in `check` the codes every new project gives
-    before anyone writes in it say nothing of the paper."""
-    return collections.Counter(code_of(f) for f in found if loud(f) and not f.get("question")
-                               and f.get("code") not in NOTICES and not (
-                                   report == "check"
-                                   and f.get("code") in EXPECTED_IN_NEW_PROJECT))  # fmt: skip
+    """The warnings and failures about the paper in a report, by code."""
+    return collections.Counter(code_of(f) for f in found if accuses(f, report))
 
 
 def strata(run, rows: list[dict]) -> tuple[dict, list[list]]:
@@ -84,6 +107,161 @@ def strata(run, rows: list[dict]) -> tuple[dict, list[list]]:
         out.append([*where, at[where], true, false])
     return {report: dict(sorted(given[report].items())) for report in REPORTS
             if given.get(report)}, out
+
+
+# --- the editor's records ---------------------------------------------------------------
+
+#: A record counts the warnings and failures of a kind where the audit gives any, or its notes
+#: where it gives only those; where it gives neither, its judged warnings, else judged notes.
+WARNINGS, NOTES = "warnings", "notes"
+#: The reports that are the audit's own, which the editor's report is.
+AUDITS = ("audit", "audit-pdf")
+
+
+def editor():
+    """The editor's table, from the source beside this tool and not from an installed copy."""
+    source = str(Path(__file__).resolve().parent.parent / "src")
+    if source not in sys.path:
+        sys.path.insert(0, source)
+    from manuscript_guard.auditing import editor as table
+
+    return table
+
+
+def kind_of(finding: dict) -> str | None:
+    """The kind of the editor's report a run's finding is of, by its gate, code, severity,
+    question and subject, the last from its key (`G6|model-artefact|placeholder-word: todo|…`);
+    None where the report puts it in what the check read or in the summary line, or names no
+    kind for it. A kind that asks what the Word file holds is not told from a finding alone."""
+    table = editor()
+    key = finding.get("key")
+    item = SimpleNamespace(
+        gate=finding.get("gate"), code=finding.get("code"),
+        severity=str(finding.get("severity")).lower(), question=bool(finding.get("question")),
+        subject=parts(key)[2] if isinstance(key, str) else None, path=None)  # fmt: skip
+    kind = table.kind_of(item, None)
+    if kind.part in (table.READ, table.SUMMARY) or kind is table.FURTHER:
+        return None
+    return kind.name
+
+
+def _units(finding: dict) -> int:
+    """How many things a finding says: the forms of a question that lists several, else one."""
+    forms = finding.get("forms")
+    return len(forms) if isinstance(forms, list) and forms else 1
+
+
+def editor_records(run, rows: list[dict]) -> tuple[dict, int]:
+    """Each kind's judged findings in a run, the judged of it weighted as a page's share, and
+    how many judged findings were left out because they are of more kinds than one (those of
+    no kind, `check`'s and `compare`'s own say, are not counted among them).
+
+    A judged finding counts under the kind of the run's finding it is matched to, where that
+    has its own code: a verdict on one code says nothing of a finding of another at its place.
+    A finding judged a warning counts with the warnings; one the run gives as a note or a
+    question, with the notes, under the forms a question lists. Each paper's judged findings
+    stand for all that the run gave there of the code and basis, as the page's rows do (Basile,
+    2026-11-25). A kind the audit gives a warning of, in any paper, is counted in its
+    warnings, whatever was judged; one the audit only notes, in its notes; and one the run's
+    audits give in no form, in what was judged of it, the warnings first."""
+    given: collections.Counter = collections.Counter()
+    warned: set[str] = set()
+    noted: set[str] = set()
+    for slug, report, found in run.all_reports():
+        for f in found:
+            kind = about_the_paper(f, report) and kind_of(f)
+            if kind:
+                basis, n = (WARNINGS, 1) if accuses(f, report) else (NOTES, _units(f))
+                given[(kind, basis, slug, report, code_of(f))] += n
+                if report in AUDITS:
+                    (warned if basis == WARNINGS else noted).add(kind)
+    judged: dict[tuple, list[int]] = collections.defaultdict(lambda: [0, 0])
+    left = 0
+    for row in rows:
+        if row["notice"] or row["state"] not in ("reported", "asked"):
+            continue
+        found = run.findings(row["slug"], row["report"]) or []
+        kinds = {(kind_of(found[i]), accuses(found[i], row["report"]))
+                 for i in row["used"] if code_of(found[i]) == row["code"]}
+        loud_kinds = {k for k, accusing in kinds if k and accusing}
+        quiet_kinds = {k for k, accusing in kinds if k and not accusing}
+        reported = row["state"] == "reported"
+        chosen = loud_kinds if reported else quiet_kinds
+        if len(chosen) != 1:
+            left += len(chosen) > 1
+            continue
+        where = (next(iter(chosen)), WARNINGS if reported else NOTES, row["slug"],
+                 row["report"], row["code"])  # fmt: skip
+        judged[where][row["verdict"] == "false"] += 1
+    by_kind: dict[str, dict[str, list[tuple]]] = collections.defaultdict(
+        lambda: {WARNINGS: [], NOTES: []})
+    for where in sorted(judged):
+        kind, basis, slug, _report, _code = where
+        true, false = judged[where]
+        # A question's list holds each form once, and may be judged by its form and as a whole:
+        # the notes have no page to hold them to, so it weighs as much as was judged.
+        n = given[where] if basis == WARNINGS else max(given[where], true + false)
+        if true + false > n:
+            raise CorpusError(f"{' '.join(where)}: {true + false} judged {basis}, more than "
+                              f"the {n} the run gave there")  # fmt: skip
+        by_kind[kind][basis].append((slug, n, true, false))
+    out = {}
+    for kind in (k.name for k in editor().KINDS):
+        if kind not in by_kind:
+            continue
+        judged_of = by_kind[kind]
+        if kind in warned:
+            basis = WARNINGS
+        elif kind in noted:
+            basis = NOTES
+        else:
+            basis = WARNINGS if judged_of[WARNINGS] else NOTES
+        rows_of = judged_of[basis]
+        if not rows_of:
+            continue
+        measured = share(rows_of)
+        out[kind] = {"basis": basis, "papers": measured.papers, "judged": measured.judged,
+                     "true": measured.true, "right": round(1 - measured.share, 4)}  # fmt: skip
+    return out, left
+
+
+def records_document(run, rows: list[dict]) -> tuple[dict, int]:
+    """The records file's content: what it was counted on, and the kinds."""
+    kinds, left = editor_records(run, rows)
+    made_of = made(run)
+    return {"measured": {k: made_of[k] for k in ("run", "commit", "version")},
+            "kinds": kinds}, left
+
+
+def check_records(document: object, names: frozenset[str]) -> None:
+    """Refuse a records file that holds anything but the counts and the names they are counted
+    by, the report's kinds."""
+    if not isinstance(document, dict) or set(document) != {"measured", "kinds"}:
+        raise CorpusError("the records hold `measured` and `kinds`, and nothing else")
+    measured, kinds = document["measured"], document["kinds"]
+    if not isinstance(measured, dict) or set(measured) != {"run", "commit", "version"} or not (
+            all(isinstance(v, str) for v in measured.values())
+            and re.fullmatch(r"[0-9a-f]{40}", measured["commit"])
+            and re.fullmatch(rf"(main-)?{measured['commit'][:9]}", measured["run"])
+            and re.fullmatch(r"\d+\.\d+\.\d+", measured["version"])):  # fmt: skip
+        raise CorpusError("the records' `measured` is a main run, its commit and its version")
+    if not isinstance(kinds, dict):
+        raise CorpusError("the records' `kinds` is a mapping of each kind to its counts")
+    for name, said in kinds.items():
+        if name not in names:
+            raise CorpusError(f"the records' {name!r} is no kind of the editor's report")
+        if not isinstance(said, dict) or set(said) != {"basis", "papers", "judged", "true",
+                                                       "right"}:  # fmt: skip
+            raise CorpusError(f"the records' {name}: basis, papers, judged, true and right")
+        whole = [said[k] for k in ("papers", "judged", "true")]
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in whole):
+            raise CorpusError(f"the records' {name}: whole numbers of papers and judged")
+        papers, judged, true = whole
+        if said["basis"] not in (WARNINGS, NOTES) or not 0 <= true <= judged or papers < 1:
+            raise CorpusError(f"the records' {name}: {said!r} is no record")
+        right = said["right"]
+        if isinstance(right, bool) or not isinstance(right, (int, float)) or not 0 <= right <= 1:
+            raise CorpusError(f"the records' {name}: a share right from 0 to 1")
 
 
 def papers(root: Path, run) -> dict[str, list[str]]:
@@ -162,6 +340,11 @@ def write(path: Path, document: dict) -> None:
     Rows.add_representer(list, row)
     text = yaml.dump(document, Dumper=Rows, sort_keys=False, allow_unicode=False, width=100)
     path.write_text(HEADER + text, "utf-8", newline="\n")
+
+
+def write_records(path: Path, document: dict) -> None:
+    path.write_text(json.dumps(document, indent=1, ensure_ascii=True) + "\n", "utf-8",
+                    newline="\n")  # fmt: skip
 
 
 def read(path: Path) -> dict:

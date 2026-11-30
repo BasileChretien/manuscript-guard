@@ -1,3 +1,8 @@
+# This package's version, as DESCRIPTION gives it, written into each fragment: the release
+# in which the package last changed. Raised by `python tools/r_version.py raise`, at a
+# release, and by nothing else.
+mg_package_version <- "0.1.0"
+
 #' Find the project root
 #'
 #' Walks upwards looking for paper.yaml, the way git looks for .git.
@@ -1206,6 +1211,15 @@ mg_declare <- function(name, extracted, covers, version, dates) {
   list(extracted = when, from = from, to = to, version = version, observed = observed)
 }
 
+# Whether a fragment holds counts of what the data hold and no other result, as
+# `counts_only` in Python: each value it emits is under `feasibility.` or `quality.`, and it
+# holds no table and no model. Its write does not freeze the plan (#808).
+mg_counts_only <- function(document) {
+  keys <- as.character(names(document$values))
+  all(startsWith(keys, "feasibility.") | startsWith(keys, "quality.")) &&
+    length(document$tables) == 0 && length(document$models) == 0
+}
+
 # Keep the plan as it stands the first time the analysis writes results, and never again,
 # mirroring the Python emitter's `freeze_plan`: design/plan.frozen.yaml holds the plan's
 # text, its digest, the day and the script, written as JSON, which is YAML too. `synthetic`
@@ -2335,7 +2349,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
       # differently.
       generated_by_sha256 = mg_source_digest(script_path),
       generated_at = stamp,
-      tool = list(name = "manuscriptguard", version = "0.1.0"),
+      tool = list(name = "manuscriptguard", version = mg_package_version),
       inputs = input_records,
       environment = environment,
       session = session
@@ -2390,7 +2404,8 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     document <- list(
       schema = "manuscript-guard/results/1",
       provenance = provenance(),
-      values = state$values
+      # An unnamed empty list would be written `[]`, which the results schema refuses.
+      values = if (length(state$values) > 0) state$values else structure(list(), names = character())
     )
     if (length(state$tables) > 0) {
       document$tables <- lapply(names(state$tables), function(key) {
@@ -2431,8 +2446,10 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     # you just wrote, so a later hand-edit cannot pass unnoticed.
     checksum <- digest::digest(file = path, algo = "sha256")
     mg_write_lf(paste0(checksum, "  ", basename(path)), paste0(path, ".sha256"))
-    every <- length(state$inputs) > 0 && all(state$inputs %in% state$synthetic)
-    mg_freeze_plan(project_root, relative(script_path), every)
+    if (!mg_counts_only(document)) {
+      every <- length(state$inputs) > 0 && all(state$inputs %in% state$synthetic)
+      mg_freeze_plan(project_root, relative(script_path), every)
+    }
     mg_record_first_reads(project_root, relative(script_path), document$provenance$inputs)
     invisible(path)
   }

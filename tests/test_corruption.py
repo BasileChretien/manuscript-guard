@@ -13727,23 +13727,85 @@ def test_a_caption_typed_with_only_a_space_after_its_number_is_a_sentence(
 @pytest.mark.parametrize(
     ("sentence", "cites"),
     [
-        ("**Table 2** shows the counts.", False),
         ("Table 2 - the counts by group - confirms it.", False),
+        # Words in small letters a caption is taken to have, which a sentence may too.
+        ("**Table 2** re-states the counts.", False),
+        ("**Table 2** *shows* the counts.", False),
+        ("**Table 2** (left) shows the counts.", False),
+        ("**Table 2**\nshows the counts.", False),
+        ("Table **2** shows the counts.", False),
         # the other side: a pointer in an ordinary sentence cites the table
         ("Table 2 shows the counts.", True),
+        ("**Table 2** shows the counts.", True),
     ],
 )
 def test_a_caption_s_set_off_opening_any_paragraph_is_taken_for_a_caption(
     project: Path, sentence: str, cites: bool
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
-    sentence"): a paragraph opening "**Table 2**" or "Table 2 - ", away from any table, is
-    read as a caption and cites nothing, so Table 2 is `display-not-cited`."""
+    sentence"): a paragraph opening "Table 2 - ", or "**Table 2**" and what is no word all in
+    small letters on its line, away from any table, is read as a caption and cites nothing, so
+    Table 2 is `display-not-cited`; and so it is where the number alone is bold, which G2
+    does not read as a pointer."""
     _rewrite(
         project, ("in Table 2, so", "below, so"), ("# Discussion", f"{sentence}\n\n# Discussion")
     )
     said = [code for code, _ in _ref_findings(project)]
     assert said == ([] if cites else ["display-not-cited"]), said
+
+
+@pytest.mark.parametrize(
+    ("opening", "cites"),
+    [
+        ("**Table 2** lists the counts.", True),
+        ("**Table 2** and **Table 1** list the counts.", True),
+        ("**Tables 1 and 2** list the counts.", True),
+        ("**Table 2**, which lists the counts, is short.", True),
+        ("**Table 2**'s rows are the counts.", True),
+        ("**Table 2** shows, for each arm, the counts.", True),
+        ("**Table 2**, however, lists the counts.", True),
+        # A true caption is still no citation, so the table is still said to be cited nowhere.
+        ("**Table 2** Counts by group", False),
+        ("**Table 2.** Counts by group", False),
+        ("**Table 2**. Counts by group", False),
+        ("**Table 2**: lists the counts by group", False),
+        ("**Table 2**", False),
+        ("**Table 2** a) Counts (b) Rates", False),
+        ("**Table 2** mRNA counts by group", False),
+        ("**Table 2** continued", False),
+        ("**Table 2** about here", False),
+        ("**Table 2** to be inserted here", False),
+        ("**Table 2**, in the Supplement, lists the counts.", False),
+        ("**Table 2** in the Supplement lists the counts.", False),
+    ],
+)
+def test_a_pointer_in_bold_opening_a_sentence_cites_the_table_and_a_caption_does_not(
+    project: Path, opening: str, cites: bool
+) -> None:
+    """Issue #889: a pointer in bold that opens its paragraph was taken for a caption
+    whatever followed it, so a table cited only in such a sentence was `display-not-cited`.
+    Where a word in small letters follows, or a possessive, it is a citation; where a caption
+    does, it is none, and a table cited nowhere is still said to be."""
+    _rewrite(
+        project, ("in Table 2, so", "below, so"), ("# Discussion", f"{opening}\n\n# Discussion")
+    )
+    said = [code for code, _ in _ref_findings(project)]
+    assert said == ([] if cites else ["display-not-cited"]), said
+
+
+def test_a_bold_caption_titled_in_small_letters_is_read_as_a_sentence(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
+    sentence"): above its table, "**Table 2** counts by group" is a citation, so the build
+    numbers the emitted caption too, and a table cited nowhere else passes; with a capital,
+    it is the caption."""
+    _rewrite(project, ("in Table 2, so", "below, so"),
+             ("{{table.two_by_two}}",
+              "**Table 2** counts by group\n\n{{table.two_by_two}}"))  # fmt: skip
+    assert "\n: Table 2. Contingency table underlying" in _assembled_raw(project)["main.md"]
+    assert _ref_findings(project) == []
+    _rewrite(project, ("**Table 2** counts", "**Table 2** Counts"))
+    assert "\n: Contingency table underlying" in _assembled_raw(project)["main.md"]
+    assert [code for code, _ in _ref_findings(project)] == ["display-not-cited"]
 
 
 def test_two_tables_in_one_block_are_read_as_the_last_by_the_caption_check(
@@ -14102,13 +14164,95 @@ def test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was(
     assert _plan_said(project) == []
 
 
+def _feasibility_run(root: Path, **more: int) -> None:
+    """The results a feasibility script wrote, and no other: the emitter's own write."""
+    from manuscript_guard.emit import Emitter
+
+    for path in (root / "results").glob("*"):
+        path.unlink()
+    script = root / "analysis" / "00_feasibility.py"
+    script.write_text("# counts\n", encoding="utf-8")
+    em = Emitter(script, root=root)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    for key, value in more.items():
+        em.value(key.replace("__", "."), value, quoted=False)
+    em.write()
+
+
+def test_a_plan_settled_on_the_feasibility_counts_is_not_a_changed_plan(project: Path) -> None:
+    """#808, on the bisphosphonates paper: the analysis-plan skill asks for a feasibility
+    script first and for its counts in the plan as bindings, and the plan froze at that
+    script's write, so doing as it says was `plan-changed-after-results`. The counts freeze
+    nothing, and the analysis's first write keeps the plan settled on them."""
+    from conftest import run_analysis
+
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    _feasibility_run(project)
+    assert not frozen.exists()
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome",
+                 "## Outcome\n\nAbout {{results.feasibility.n_reports}} reports.\n")  # fmt: skip
+    run_analysis(project)
+    record = yaml.safe_load(frozen.read_text(encoding="utf-8"))
+    assert "{{results.feasibility.n_reports}}" in record["plan"]
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    assert _plan_said(project) == [("plan-changed-after-results", "warn")]
+
+
+def test_results_with_no_frozen_plan_are_noted_where_one_is_outside_the_counts(
+    project: Path,
+) -> None:
+    """The note is for results the emitters would have frozen the plan on, and only those; a
+    results file that does not read is taken for one of them, as it was before #808."""
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    noted = [("plan-not-frozen", "info")]
+    _feasibility_run(project, quality__rows=4000)
+    frozen.unlink(missing_ok=True)
+    assert _plan_said(project) == []
+    fragment = project / "results" / "00_feasibility.json"
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    result = {"values": {**document["values"], "ror.point": {"value": 3.2, "display": "3.2"}}}
+    for more in (
+        result,
+        {"tables": {"main": {"columns": ["A"], "rows": [["b"]]}}},
+        {"models": {"main": {"engine": "glm"}}},
+    ):
+        fragment.write_text(json.dumps({**document, **more}), encoding="utf-8")
+        assert _plan_said(project) == noted, more
+    for broken in ("{", "[]", "{}", '{"values": 3}', '{"values": ["a"]}'):
+        fragment.write_text(broken, encoding="utf-8")
+        assert _plan_said(project) == noted, broken
+    # No value at all, as R wrote an empty list until #883.
+    fragment.write_text('{"values": []}', encoding="utf-8")
+    assert _plan_said(project) == []
+
+
+def test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A count named as the data's is taken at its
+    word"): what a key under `feasibility.` holds is not read, so a comparison of groups
+    emitted there leaves the plan open to change, and dates no first results for a
+    registration."""
+    from manuscript_guard.gates.registration import _first_results
+
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    _feasibility_run(project, feasibility__ror_exposed=3)
+    assert not frozen.exists()
+    assert _first_results(load_project(project)[0]) == (None, False)
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    assert _plan_said(project) == []
+
+
 def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen
     until it is put right; one saved in UTF-16 with no byte-order mark decodes as UTF-8
     where its text is ASCII, so G12 does not say it is not UTF-8, and the `plan-not-frozen`
-    hint, that the emitter keeps it on the next write, is not true of it. The 2026-11-09
-    triage planned a fix (F14), which will change this test."""
+    hint, that the emitter keeps it on the next write of a result, is not true of it. The
+    2026-11-09 triage planned a fix (F14), which will change this test."""
     from manuscript_guard.emit import freeze_plan
     from manuscript_guard.gates import check_design
 
@@ -14129,9 +14273,9 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") not in said, said
     [hint] = [f.hint for f in check_design(load_project(project)[0]).findings
               if f.code == "plan-not-frozen"]  # fmt: skip
-    assert hint.startswith("the emitter keeps it on the next write")
+    assert hint.startswith("the emitter keeps it on the next write of a result")
     assert freeze_plan(project, script) is None and not frozen.exists()
-    # Put right, it is frozen on the next write.
+    # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
     assert freeze_plan(project, script) == frozen
 
@@ -14397,6 +14541,30 @@ def test_what_the_record_of_first_reads_cannot_tell_is_said(project: Path) -> No
     _plan_edited(project, "    model: models/model.txt\n", "")
     assert _held_out_said(project) == [("G12", "held-out-changed", "warn"),
                                        ("G12", "held-out-order-unknown", "info")]  # fmt: skip
+
+
+def test_held_out_data_read_by_a_counting_script_that_dropped_them_leave_no_trace(
+    project: Path,
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A count named as the data's is taken at its
+    word"): a script that emits counts alone freezes no plan, so held-out data it read before
+    the plan declared them, and no longer lists, are not said to be declared late."""
+    from manuscript_guard.emit import Emitter
+
+    (project / "design" / "plan.frozen.yaml").unlink()
+    _hold_out(project, frozen=False)
+    plan = project / "design" / "plan.md"
+    declared = plan.read_text(encoding="utf-8")
+    plan.write_text(declared.replace(_HELD_OUT.format(extra=""), ""), encoding="utf-8")
+    script = project / "analysis" / "00_feasibility.py"
+    script.write_text("# counts\n", encoding="utf-8")
+    for inputs in (["data/validation.csv"], []):
+        em = Emitter(script, inputs=inputs, root=project)
+        em.value("feasibility.n_validation", 2, quoted=False)
+        em.write()
+    plan.write_text(declared, encoding="utf-8")
+    _run_held(project, "03_validate", "data/validation.csv", "models/model.txt")
+    assert _held_out_said(project) == []
 
 
 def test_held_out_data_declared_late_or_dropped_since_the_first_results_are_said(
@@ -33705,11 +33873,11 @@ def test_audit_reads_nothing_for_a_deleted_line_break(
 
 def test_audit_does_not_read_text_moved_away(tmp_path: Path) -> None:
     """A tracked move leaves the text at its old place as well as its new one, and the old
-    one ran into its neighbours: "-0.5" beside a "1" moved elsewhere read as -0.51."""
+    one ran into its neighbours: "-0.5" beside a "6" moved elsewhere read as -0.56."""
     from manuscript_guard.audit import audit
 
-    outputs = _outputs(tmp_path, '{"est": -0.51}')
-    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>1</w:t></w:r></w:moveFrom>'
+    outputs = _outputs(tmp_path, '{"est": -0.56}')
+    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>6</w:t></w:r></w:moveFrom>'
     body = f"<w:p><w:r><w:t>The estimate was -0.5</w:t></w:r>{moved}<w:r><w:t>.</w:t></w:r></w:p>"
     paper = _docx(tmp_path / "paper.docx", body)
     assert [c.text.rstrip(".") for c in audit([paper], [outputs]).unmatched] == ["-0.5"]
@@ -39643,6 +39811,79 @@ def test_a_definition_pasted_a_second_time_is_caught(project: Path) -> None:
     assert language_findings(project) == [
         ("abbreviation-redefined", line_of(again, "ratio (ROR) observed"))
     ]
+
+
+def test_a_definition_beside_an_organisation_s_citation_is_still_held(project: Path) -> None:
+    """An author cited by a short form, "(Elm, 2010; QUAX, 2019)", owes no definition, and ROR
+    given again in a sentence that cites one is still given twice (Basile, 2026-11-29). The
+    year cut, QUAX is undefined; and a second meaning of ROR whose words name it, cited with a
+    year, is still found."""
+    mended = with_ror_defined(project)
+    cited = mended.replace(ABBREVIATED, "It was read (Elm, 2010; QUAX, 2019). " + ABBREVIATED)
+    main_md(project).write_text(cited, encoding="utf-8")
+    assert language_findings(project) == []
+    again = cited.replace("The reporting odds ratio observed here",
+                          "The reporting odds ratio (ROR) observed here (QUAX, 2019)")  # fmt: skip
+    main_md(project).write_text(again, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(again, "ratio (ROR) observed"))
+    ]
+    uncited = cited.replace("QUAX, 2019)", "QUAX)")
+    main_md(project).write_text(uncited, encoding="utf-8")
+    assert language_findings(project) == [("abbreviation-undefined", line_of(uncited, "QUAX)"))]
+    other = cited.replace("The reporting odds ratio observed here",
+                          "The rate of returns (ROR, 2019) observed here")  # fmt: skip
+    main_md(project).write_text(other, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(other, "returns (ROR, 2019)"))
+    ]
+
+
+def test_a_slip_in_an_abstract_beside_the_paper_s_own_is_caught(project: Path) -> None:
+    """A Translational Abstract is added, and defines ROR as the Abstract and the Introduction
+    do: nothing is found (Basile, 2026-11-29, "All three"). The definition pasted a second time
+    in it is found, and so is one pasted into the Discussion, and a use it does not define."""
+    mended = with_ror_defined(project)
+    beside = ("# Translational abstract\n\nThe reporting odds ratio (ROR) was raised. The ROR is "
+              "no risk.\n\n# Introduction")  # fmt: skip
+    assert mended.count("# Introduction") == 1
+    clean = mended.replace("# Introduction", beside)
+    main_md(project).write_text(clean, encoding="utf-8")
+    assert language_findings(project) == []
+    twice = clean.replace("The ROR is no risk.", "The reporting odds ratio (ROR) is no risk.")
+    main_md(project).write_text(twice, encoding="utf-8")
+    assert ("abbreviation-redefined", line_of(twice, "The reporting odds ratio (ROR) was raised")
+            ) in language_findings(project)  # fmt: skip
+    pasted = clean.replace("The reporting odds ratio observed here",
+                           "The reporting odds ratio (ROR) observed here")  # fmt: skip
+    main_md(project).write_text(pasted, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(pasted, "ratio (ROR) observed"))
+    ]
+    undefined = clean.replace("The reporting odds ratio (ROR) was raised.", "It was raised.")
+    main_md(project).write_text(undefined, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-undefined", line_of(undefined, "The ROR is no risk"))
+    ]
+
+
+def test_a_definition_given_twice_under_a_pdf_s_unnamed_abstract_is_caught(
+    tmp_path: Path,
+) -> None:
+    """The Abstract of a PDF with no heading over it is read apart (Basile, 2026-11-29): its
+    definition is not the Introduction's given again, and the Introduction's given twice is."""
+    from manuscript_guard.gates.language import _file, _judge, _Known
+
+    def found(text: str) -> list[tuple[str, int]]:
+        read = _file(0, Path("main.md"), text, [], False, from_pdf=True)
+        report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+        return [(f.code, f.line) for f in report.findings]
+
+    clean = ("The reporting odds ratio (ROR) was read, and the ROR rose.\n\nKeywords: odds\n\n"
+             "# Introduction\n\nThe reporting odds ratio (ROR) was used. The ROR fell.\n")
+    assert found(clean) == []
+    again = clean.replace("The ROR fell.", "The reporting odds ratio (ROR) fell, and ROR held.")
+    assert found(again) == [("abbreviation-redefined", 7)]
 
 
 def test_a_definition_whose_only_use_was_cut_is_caught(project: Path) -> None:
@@ -46997,3 +47238,80 @@ def test_an_audit_says_a_reference_whose_doi_is_another_work_s(
     said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
             if f["code"] == "reference-title-differs"]  # fmt: skip
     assert len(said) == 1 and GIVEN in said[0] and "Mitochondrial dynamics" in said[0], said
+
+
+# ------------------------------------------------- a number printed at fewer places than stored
+#
+# A paper prints fewer digits than the analysis stored — "3.4" for 3.38, "52%" for 51.6 — and
+# that is what printing is, not a defect. `audit --against` held every number to the outputs as
+# an exact string, so every rounded number was reported as in no output and `--strict` failed on
+# it, while the same run's Abstract against Results called the same difference a rounding and a
+# match. The relation is `auditing.abstract.coarser`, which the Abstract's check already used
+# (issue #839).
+
+_ROUNDED_PAPER = (
+    "The gain was 3.4 points, an odds ratio of 1.2, and 52% of cases, with R-squared -4.1.\n"
+)
+
+
+def test_a_number_printed_at_fewer_places_is_found_as_a_rounding(tmp_path: Path) -> None:
+    """Corrupted: nothing. The paper prints each value at fewer places than the outputs hold,
+    which is what a paper does. The four numbers are found, listed apart as roundings, and
+    `--strict` does not fail on them (issue #839)."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"gain": 3.38, "or": 1.22, "share": 51.6, "r2": -4.08}')
+    paper = tmp_path / "paper.md"
+    paper.write_text(_ROUNDED_PAPER, encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert report.unmatched == [], report.unmatched
+    assert report.matched == [], report.matched
+    assert sorted(c.normalised for c in report.rounded) == ["-4.1", "1.2", "3.4", "52"]
+    assert _strictly(paper, outputs) == 0
+
+
+def test_a_rounding_is_said_apart_from_a_match(tmp_path: Path) -> None:
+    """The report has to say which of the two happened: a reader who is told only "4 found in
+    the outputs" cannot tell a number the paper prints exactly from one it rounded."""
+    from manuscript_guard.audit import audit, measure_discrimination, render
+
+    outputs = _outputs(tmp_path, '{"gain": 3.38, "share": 51.6}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The gain was 3.4 points in 51.6% of cases.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert [c.normalised for c in report.matched] == ["51.6"], report.matched
+    assert [c.normalised for c in report.rounded] == ["3.4"], report.rounded
+    shown = render(report, measure_discrimination(report.backing_values))
+    assert ("1 found in the outputs, 1 found only as a rounding of a number there, "
+            "0 not found.") in shown, shown  # fmt: skip
+    assert "FOUND ONLY AS A ROUNDING" in shown, shown
+
+
+def test_a_number_between_two_stored_values_is_still_not_found(tmp_path: Path) -> None:
+    """A rounding is a rounding, not a tolerance: 3.84 rounds to 3.8 and not to 3.9, 1.22 to
+    1.2 and not to 1.3, 51.6 to 52 and not to 53. A check that accepted any number near one in
+    the outputs would wave through the stale numbers this command exists to catch."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"gain": 3.84, "or": 1.22, "share": 51.6}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The gain was 3.9 points, an odds ratio of 1.3, and 53% of cases.\n",
+                     encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert sorted(c.normalised for c in report.unmatched) == ["1.3", "3.9", "53"], \
+        report.unmatched
+    assert report.rounded == [], report.rounded
+    assert _strictly(paper, outputs) == 1
+
+
+def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path: Path) -> None:
+    """The relation runs one way: the paper rounds the stored value, it does not invent places
+    the outputs never had. "1.204" for a stored 1.2 is a discrepancy, and is reported."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"or": 1.2}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The odds ratio was 1.204.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
+    assert report.rounded == [], report.rounded

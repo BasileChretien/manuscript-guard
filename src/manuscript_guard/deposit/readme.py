@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pathlib import PurePosixPath
 
+from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.paths import LOCKFILES
@@ -59,7 +60,8 @@ def _top(project: Project) -> list[str]:
 
 
 def _rerun(
-    results: Results, entries: list[Entry], sessions: list[str], versions: list[str]
+    results: Results, entries: list[Entry], sessions: list[str], versions: list[str],
+    r_versions: list[str],
 ) -> list[str]:
     scripts = sorted({fragment.generated_by for fragment in results.fragments})
     pins = sorted(e.path for e in entries if "/" not in e.path and any(
@@ -68,10 +70,31 @@ def _rerun(
            *sessions, ""]  # fmt: skip
     steps = [
         "Install the language versions above.",
-        "Install manuscript-guard, which the scripts write their results with: "
+        ("Install manuscript-guard, which checks the results and runs the analysis again: "
+         if r_versions and not versions else
+         "Install manuscript-guard, which the scripts write their results with: ")
         + (", ".join(f"`pip install manuscript-guard=={v}`" for v in versions) or
            "`pip install manuscript-guard`") + ".",
     ]
+    # The release the R package last changed in is a tag of the repository, where that release
+    # was published; one that says 0.1.0 is from before it had a number of its own (#807).
+    numbered = [v for v in r_versions if r_package.installed_at(v) != r_package.INSTALL]
+    if r_versions:
+        unnumbered = " or ".join(v for v in r_versions if v not in numbered)
+        step = "In R, install the package the R scripts write their results with"
+        if numbered:
+            # One command: a second would replace what the first installed (round 4 of #884).
+            newest = max(numbered, key=r_package.number)
+            step += (f": `{r_package.installed_at(newest)}`, or the next tag after it where the "
+                     "repository has none of that number"
+                     + (f" ({newest} is the newest of those the sessions above name)"
+                        if len(numbered) > 1 else "")
+                     + (f". The release of a script whose session names {unnumbered} is not "
+                        "known: that version says none" if unnumbered else ""))  # fmt: skip
+        else:
+            step += (": the version it used says no release, so which release that was is not "
+                     f"known; the current one is `{r_package.INSTALL}`")  # fmt: skip
+        steps.append(step + ".")
     if pins:
         restored = "; ".join(f"{_restore(name)} for `{name}`" for name in pins)
         steps.append(f"Install the packages the analysis was pinned to: {restored}.")
@@ -148,7 +171,7 @@ def _withheld(
 
 def readme_text(project: Project, results: Results, inputs: list[Input], entries: list[Entry],
                 with_manuscript: bool, *, contents: list[str], sessions: list[str],
-                versions: list[str], in_git: bool) -> str:  # fmt: skip
+                versions: list[str], r_versions: list[str], in_git: bool) -> str:  # fmt: skip
     from .texts import _licence_name
 
     found = settings(project).get("licence")
@@ -156,7 +179,7 @@ def readme_text(project: Project, results: Results, inputs: list[Input], entries
     out = [
         *_top(project), "",
         "## What is here", "", *contents, "", SUPPLEMENT, "",
-        *_rerun(results, entries, sessions, versions), "",
+        *_rerun(results, entries, sessions, versions, r_versions), "",
         *VERIFY, "",
         *_withheld(project, inputs, with_manuscript, in_git), "",
         "## Licence and citation", "",

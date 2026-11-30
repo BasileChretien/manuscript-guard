@@ -5544,6 +5544,35 @@ the paper, so it inherits the main text's definitions and nothing else. Files ar
 the order the build prints them, and a file that opens without a heading continues the
 section the one before it ended in.
 
+**An Abstract is found where no heading says "Abstract" alone** (the author, 2026-11-29, "All
+three": 19 definitions judged given twice in the real-paper corpus, which a reader would
+not call so). G14 alone reads these: the audit's Abstract against the Results, G4 and the
+journal's profile keep to the section named "Abstract" (`names_abstract`).
+
+- A heading with the word in it, or its name in another language (`names_other_abstract`):
+  "Translational Abstract", "Graphical abstract", "Resumen", "Résumé (French)", the word with
+  one to three words before it and nothing after. "Title and abstract screening" is a
+  section of the Methods, and "Summary" stays the main text's. Each is a text of its own,
+  read apart from the paper's Abstract as well, so a definition is owed and given once in
+  each, and one short form stands for the long form of each language. A finding there says
+  "in the abstract", and its key names the heading, "EAP@translational abstract". In a PDF's
+  text, which has only the headings the audit knows, a line alone that is such a name opens
+  one, to the end of its keywords' line in any of the languages, within 600 words and with
+  no heading between: a "Visual Abstract" that labels a figure opens none. The word under
+  a heading that names a section, "## Generated abstract" under "# Methods", is a part of it.
+- In LaTeX, a line that is only a bold or a centred "Abstract" before the first heading, to
+  the Introduction's title, a heading or typed the same way, within 600 words, where that is
+  the next title (the author, 2026-11-30, "Strict rule"). Where another heading or a file
+  input comes first, or words set as a title's are, in bold, in small capitals, underlined or
+  centred, "{\bf Background}" or a sentence's first words, nothing says where the Abstract
+  ends, and the paper is read as before.
+- In a PDF in which no heading names an Abstract, the text before the Introduction, its
+  keywords among it, or, where no heading names the Introduction, the text before the
+  keywords. Headings an Abstract has as its own parts may stand before either. Where the
+  Abstract's first line is, nothing says, so the title page's lines are read with it: there
+  are short forms of institutions among them, so a form the main text defines or uses is
+  not unused there, and no definition or use of it there counts for the main text.
+
 **What is not a sentence is not read.** Listings, comments, bindings, citation keys and
 link targets go with `mask`, and inline code, equations, image captions, front matter and
 headings go after them: a heading in capitals is not an abbreviation. Nor is one typed as
@@ -26605,12 +26634,19 @@ Open, recorded as each change landed:
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.
     Pinned by `tests/test_language.py::test_the_capitals_g14_reads_and_the_names_it_exempts_are_as_design_md_says`.
-  - Only a section titled "Abstract" is read apart. A `Summary` and a `Key points` box are
-    main text, so a definition repeated in the Introduction after one of them is reported
-    as `abbreviation-redefined`. A legend is a caption only where it opens with the display
-    and a stop, a colon or a dash: "Figure 1 The odds by year" is text, and a definition it
-    repeats is reported.
+  - Only a section whose heading names an Abstract is read apart. A `Summary` and a `Key
+    points` box are main text, so a definition repeated in the Introduction after one of
+    them is reported as `abbreviation-redefined`. A legend is a caption only where it opens
+    with the display and a stop, a colon or a dash: "Figure 1 The odds by year" is text, and
+    a definition it repeats is reported.
     Pinned by `tests/test_language.py::test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop`.
+  - An Abstract no heading names is found in a PDF and in LaTeX by what ends it, and not
+    otherwise: not in a PDF with neither keywords nor an Introduction's heading after it,
+    not under a LaTeX title whose next title is not the Introduction's, or with a file input
+    or words in bold before that, and not under a bold line in Markdown.
+    A line of a PDF that names one in another language, with no keywords under it, opens none.
+    A definition its text and the main text both give is reported as given twice, as before.
+    Pinned by `tests/test_language.py::test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says`.
   - A glossary is found under a heading, or after a paragraph that opens with its name
     and has an entry after it: a bold line, "**Abbreviations**", in a manuscript with no
     heading, is read as such a paragraph. In a LaTeX file only a heading opens one. A

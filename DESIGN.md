@@ -29903,7 +29903,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - In LaTeX, one is found so only in plain text: after a word of two letters or more and a
     space, in a bracket after a word or a number, or in a table's cell. After a command, a
     brace, a formula's sign, a digit or a minus it is reported, since it may print closed up
-    to it, "3{,}8\%" and "$- 8\%$", and so are "$38\%$", "  extbf{38\%}", "a 38\%" and
+    to it, "3{,}8\%" and "$- 8\%$", and so are "$38\%$", "\textbf{38\%}", "a 38\%" and
     "n=12, 38\%" (Basile, 2026-12-01). Of 554 percentages of the corpus's LaTeX papers, 396
     stand in plain text.
     Pinned by `tests/test_audit_percentages.py::test_a_latex_percentage_not_in_plain_text_is_reported`.

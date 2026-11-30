@@ -1410,7 +1410,9 @@ def test_a_second_item_of_two_pdfs_gives_neither(paper, tmp_path, monkeypatch, c
             fake = FakeBBT({1: {"smith2020": None, **held}},
                            [item("smith2020"), *(item(key) for key in held)])  # fmt: skip
             assert run(paper, monkeypatch, fake, "--no-fetch") == 0
-            assert "a PDF of @b2020, of the same DOI, is not on" in capsys.readouterr().out
+            out = capsys.readouterr().out
+            assert "a PDF of @b2020, of the same DOI, is not on" in out
+            assert f"the PDF of @{list(held)[-1]} that is here is not taken" in out
             assert not (sources(paper) / "smith2020.pdf").exists()
 
 
@@ -1448,10 +1450,15 @@ def test_a_path_written_another_way_is_the_same_file(paper, tmp_path, monkeypatc
     cite(paper, "smith2020")
     with_doi(paper, "smith2020")
     held = storage.file("a.pdf", PDF)
+    plain = dict(held)
     held["path"] = held["path"].replace("a.pdf", "./a.pdf").replace("storage", "storage/")
-    fake = FakeBBT({1: {"smith2020": None, "b2020": [held]}}, [item("smith2020"), item("b2020")])
-    sync(paper, monkeypatch, fake)
-    assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
+    # And the same file under two items, spelled two ways (round 8).
+    for both in ({"b2020": [held]}, {"b2020": [held], "c2020": [plain]}):
+        (sources(paper) / "smith2020.pdf").unlink(missing_ok=True)
+        fake = FakeBBT({1: {"smith2020": None, **both}},
+                       [item("smith2020"), *(item(key) for key in both)])  # fmt: skip
+        sync(paper, monkeypatch, fake)
+        assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
 
 
 @pytest.mark.parametrize("here", [True, False], ids=["here", "not downloaded"])

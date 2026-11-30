@@ -406,7 +406,11 @@ def _of_the_same_doi(
                 why.append(f"a PDF of @{one.citekey}, of the same DOI, is not on this computer, or "
                            "cannot be read (where Zotero syncs its files, open it there once)")
     # Each is held to the others: with one that is not here, which is the work's is a guess.
-    guessed = len(gave) < len({each.path for each in attached})
+    guessed = len(gave) < len({Path(each.path) for each in attached if each.path})
+    if guessed and gave:
+        here = ", ".join(f"@{one}" for one in dict.fromkeys(gave.values()))
+        why.append(f"the PDF of {here} that is here is not taken: which of them is the work's is "
+                   "not guessed")  # fmt: skip
     chosen, refused = candidates(key, [] if guessed else attached)
     why = list(dict.fromkeys([*why, *refused]))
     chosen = [replace(one, about=f"from Zotero's item @{gave[one.origin]}, of the same DOI")

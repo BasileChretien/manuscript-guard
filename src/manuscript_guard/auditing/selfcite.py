@@ -2,7 +2,8 @@
 paper, and those the journal itself published.
 
 With `--authors` and `--lookup`, each author of the paper is looked for in the author list
-each registry asked keeps for each reference (Crossref's, PubMed's): a person of the same
+each registry asked keeps for each reference (Crossref's, PubMed's, and OpenAlex's of a
+conference paper it found by its title and gives no DOI): a person of the same
 family name, folded as G7 folds one when it compares a reference's authors with a registry's
 (`gates.authors.same`: accents, case, apostrophes and particles), and the same first initial.
 With `--journal` and `--lookup`, each record's journal (Crossref's `container`, PubMed's full

@@ -107,8 +107,8 @@ UNSORTED_SAID = ("not looked up: the type of work could not be read from the ent
                  "neither an article, a book, a conference paper, a web page nor a legal "
                  "text)")  # fmt: skip
 #: What OpenAlex came to, where a conference paper was to be asked of it: its answer read, or
-#: its free daily allowance spent, so that it was not asked; any other words are why it did
-#: not answer.
+#: its free daily allowance spent, or an earlier search refused, so that it was not asked; any
+#: other words are why it did not answer.
 ANSWERED = "answered"
 SPENT = "spent"
 
@@ -652,16 +652,26 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
+def _uninverted(author: Any) -> Any:
+    """One of OpenAlex's authors, whose one name may be family first and a comma, "Han, Xu"."""
+    if not isinstance(author, dict) or "group" in author:
+        return author
+    whole = f"{author.get('given', '')} {author.get('family', '')}".strip()
+    family, comma, given = whole.partition(",")
+    return {**author, "family": family.strip(), "given": given.strip()} if comma else author
+
+
 def _leading(said: Cited, authors: Any) -> list[Any]:
-    """OpenAlex's authors, the first named by the family name read where that name, which
-    OpenAlex gives whole, "Jan van der Berg" or "Han, Xu", ends with it, or opens with it before
-    a comma."""
-    authors = list(authors) if isinstance(authors, list) else []
+    """OpenAlex's authors, the first by the family name read where that name, which OpenAlex
+    gives whole, "Jan van der Berg", ends with it, or opens with it before a comma."""
+    authors = [_uninverted(one) for one in authors] if isinstance(authors, list) else []
     first = authors[0] if authors and isinstance(authors[0], dict) else {}
-    whole = f"{first.get('given', '')} {first.get('family', '')}".strip()
-    words, family = fold(whole.split(",")[0] if "," in whole else whole).split(), fold(said.family)
-    if family and words[-len(family.split()):] == family.split():
-        return [{**first, "family": said.family}, *authors[1:]]
+    family = fold(said.family).split()
+    # Before a comma the family name stands alone; else it is the whole name's last words.
+    words = f"{first.get('given', '')} {first.get('family', '')}".split()
+    if family and fold(" ".join(words[-len(said.family.split()):])).split() == family:
+        given = " ".join(words[: -len(said.family.split())])
+        return [{**first, "family": said.family, "given": given}, *authors[1:]]
     return authors
 
 
@@ -674,8 +684,8 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict):
             continue
-        work = {**item, "years": {"published": item.get("year")},
-                "authors": _leading(said, item.get("authors"))}  # fmt: skip
+        item = {**item, "authors": _leading(said, item.get("authors"))}
+        work = {**item, "years": {"published": item.get("year")}}
         if searched._a_work(searched._openalex(item), said.title) and near_exact(said, work):
             found.append(item)
     return found
@@ -768,8 +778,8 @@ def _kept_name(said: Cited) -> str:
 
 
 def asked_said(said: Cited, kind: str = ARTICLE) -> str:
-    """What is asked of Crossref for an entry, and of OpenAlex for a conference paper, as the
-    report says it."""
+    """What is asked of Crossref for an entry, and of OpenAlex for what is or may be a conference
+    paper (`CONFERENCES`), as the report says it."""
     by = f", first author {said.family}" if said.family else ""
     return (f'Crossref for the title "{said.title}"{by}' + (f", {said.year}" if said.year else "")
             + (", and OpenAlex for the title where Crossref has none" if kind in CONFERENCES
@@ -782,8 +792,9 @@ def search(
 ) -> list[Searched]:  # fmt: skip
     """Each entry with no DOI and no PMID, sorted, and each article and book looked up in
     Crossref by its title (`lookup.unidentified.crossref`), or with `dry_run` only what
-    would be asked; and each conference paper Crossref does not have in OpenAlex
-    (`lookup.unidentified.openalex`). A record is read from and written to `cache` only."""
+    would be asked; and what is or may be a conference paper (`CONFERENCES`) that Crossref does
+    not have, in OpenAlex (`lookup.unidentified.openalex`). A record is read from and written
+    to `cache` only."""
     from manuscript_guard.auditing.references import _read_kept
     from manuscript_guard.lookup import unidentified
     from manuscript_guard.lookup.sources import UNRESOLVABLE
@@ -989,7 +1000,8 @@ def said(one: Searched, looked_up: bool) -> str:
         return f"{noun} with no DOI given, not looked up by its title, as {one.unsearched}: " \
                "check it by hand"
     if not looked_up:
-        return (f"{noun}: looked up in Crossref by its title only when the references are "
+        also = ", and in OpenAlex where Crossref has none," if kind in CONFERENCES else ""
+        return (f"{noun}: looked up in Crossref{also} by its title only when the references are "
                 "looked up (--lookup)")  # fmt: skip
     if not one.came:
         return f"{noun}: would ask {one.asked}"
@@ -1021,7 +1033,8 @@ def _where_none(one: Searched) -> str:
         return " in Crossref or OpenAlex, which do not hold every conference's proceedings"
     only = " in Crossref, which does not hold every conference's proceedings"
     if one.openalex == SPENT:
-        return only + "; OpenAlex was not asked, its free daily allowance being spent"
+        return only + ("; OpenAlex was not asked: its free daily allowance is spent, or it refused "
+                       "an earlier search (HTTP 429)")  # fmt: skip
     return only + (f"; OpenAlex did not answer ({one.openalex})" if one.openalex else "")
 
 

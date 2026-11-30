@@ -11819,7 +11819,8 @@ its suffix, never one already there (it may hold the referee's judgements), and 
 counts only, since the file quotes the manuscript.
 
 **Self-citation** (`auditing.selfcite`), with `--journal` and `--authors` or `--lookup`. For
-each author, the references whose Crossref or PubMed record lists a person of the same family
+each author, the references whose Crossref or PubMed record, or OpenAlex's of a conference paper
+it found by its title with no DOI, lists a person of the same family
 name, folded as G7 folds one (`gates.authors.same`), and the same first initial; and the
 references whose record's journal is the profile's `name`, both folded (case, accents,
 punctuation, "&", a leading "The"). Counts and the entries, never a ratio or a verdict. With

@@ -127,6 +127,11 @@ install.packages("remotes")    # if you do not have it
 remotes::install_github("BasileChretien/manuscript-guard", subdir = "r/manuscriptguard")
 ```
 
+The same command installs a newer one over it. The package has a version of its own, the
+release in which it last changed (`packageVersion("manuscriptguard")`), and it changes less
+often than the tool: `check` warns, and the session start says, when the copy installed, or the
+one that wrote a results file, is older than the tool's release has.
+
 `install_github` also installs `jsonlite` and `digest`. From a clone,
 `R CMD INSTALL r/manuscriptguard` does the same once those two are installed. Checking data
 against the data dictionary (`em$check_data()`) also needs `yaml`, which it asks for when it

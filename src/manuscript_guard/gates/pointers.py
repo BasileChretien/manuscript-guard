@@ -247,10 +247,29 @@ def pointers_at(
     return found
 
 
+#: The words that may stand before a placeholder's "here": "to be inserted here".
+_PLACING = r"(?:about|around|approximately|near|to|should|be|goes?|appears?|insert(?:ed)?|placed?)"
+#: What a sentence goes on with after a pointer in bold that opens its paragraph: a word all
+#: in small letters, after a comma or not, or a possessive ("**Table 1** lists the count").
+#: A caption has anything else there: a title's capital, a panel's letter, "continued", a
+#: placeholder's "here", a word with a capital, a hyphen or a mark in it ("mRNA", "p-values",
+#: "left:"). In the corpus, all 41 bold pointers that open a paragraph are captions and none
+#: has such a word after it, and of 459 captions with a stop or a colon none has a title that
+#: opens on one (issue #889; Basile, 2026-11-30).
+_GOES_ON = (
+    r"(?:\\?['\N{RIGHT SINGLE QUOTATION MARK}]s\b"
+    r"|,?[^\S\n]+(?!(?:continued|contd?|(?:" + _PLACING + r"[^\S\n]+)*here)\b)"
+    r"[a-z]{2,}(?=,|\s|\Z))"
+)
 #: What sets a caption's number off from its title: a stop or a colon, the end of the bold it
 #: is set in ("**Table 2** Counts"), or a dash between spaces ("Table 2 - Counts"). A space
-#: alone does not: "Table 2 shows" is a sentence.
-_SET_OFF = re.compile(r"[.:]|\*\*|__|[^\S\n]+[" + _DASHES + r"][^\S\n]")
+#: alone does not, "Table 2 shows" being a sentence, nor the end of bold a sentence goes on
+#: from; one followed by the words that put a pointer in the supplement, which `_POINTER` does
+#: not read past the bold, is no citation of the main text's.
+_SET_OFF = re.compile(
+    r"[.:]|(?:\*\*|__)(?!(?!,?(?i:" + _AFTER + "))" + _GOES_ON + ")"
+    r"|[^\S\n]+[" + _DASHES + r"][^\S\n]"
+)
 
 
 def _is_caption(shown: str, match: re.Match) -> bool:

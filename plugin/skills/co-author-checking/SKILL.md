@@ -38,7 +38,12 @@ manuscript-guard checker status
 manuscript-guard checker recap                     # checks/recap.md, who checked what
 ```
 
-`build` writes **one file**: a page carrying every item, the sentences each value appears in, and
+From the internal-review stage on, `manuscript-guard build` writes the pages with the paper, and
+`set stage internal-review` writes them at once: each where what it asks has changed, the answers
+already filed kept. Run `checker build` yourself for a page for somebody who is no author, for a
+title or an address of its own, or after an unchecked build, which writes none.
+
+`checker build` writes **one file**: a page carrying every item, the sentences each value appears in, and
 the evidence rendered into the file itself — images as data URIs, tables and text excerpts as
 data. It opens by double-clicking, in any current browser, offline. Nothing is installed, no
 account is

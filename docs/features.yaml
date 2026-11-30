@@ -165,6 +165,7 @@ features:
     tests:
       - tests/test_corruption.py::test_a_plan_changed_after_the_results_with_nothing_said_is_a_warning
       - tests/test_corruption.py::test_the_kept_plan_is_never_written_again
+      - tests/test_corruption.py::test_a_plan_settled_on_the_feasibility_counts_is_not_a_changed_plan
       - tests/test_study_types.py
       - tests/test_differential.py::test_every_plan_sections_asked_input_holds_each_kind_of_section
       - tests/test_corruption.py::test_a_heading_names_its_section_exactly_whatever_its_words
@@ -780,11 +781,12 @@ features:
     title: Questions for co-authors
     says: >-
       Sends each co-author one page of things only a person can confirm, such as whether a
-      sentence says what its source says, and records the answers.
+      sentence says what its source says, and records the answers. The pages are written with
+      the paper from internal review on.
     status: works
     commands: [checker]
     skills: [co-author-checking]
-    tests: [tests/test_checking.py]
+    tests: [tests/test_checking.py, tests/test_checker_pages.py]
     docs: docs/co-authors.md
     limits: >-
       The page shows the quotes and passages the author recorded, never the stored copy of a

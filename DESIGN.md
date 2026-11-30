@@ -11149,6 +11149,14 @@ a match is worth is measured a second time with the roundings in, since outputs 
 precision hold a rounding of most small whole numbers. `auditing/roundings.py` looks a
 printed number up among the sorted outputs rather than writing out each output's forms.
 
+A mark a paper writes around a value is no part of it there: "±0.51", "≈3.42", "3.4×",
+"**3.42**†", "3.4-fold", and the hyphened "to" of "0.27-to-1.00" (#888, reported and first
+written by LUgABeEEE in #891). The marks come off in `audit._as_printed`, after the
+classifier has judged the atom as typed, and not in `text/tokens.py`, which `check` reads:
+trimmed there, the "3×" of "grade 3× more often" was the label "grade 3" and a ratio typed
+in the text passed G2 (Basile, 2026-11-30). `check`'s atoms and the findings' keys are
+therefore what they were.
+
 Making it usable on real documents needed four things, three of them lessons from the
 predecessor:
 
@@ -29645,6 +29653,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
     Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
     and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
+  - A mark is taken off the ends of what is typed and not from between two bounds: "3×–4×"
+    and "0.72†–0.82†" are reported where the outputs hold each bound (#891).
+    Pinned by `tests/test_audit.py::test_a_mark_between_two_bounds_is_part_of_them`.
+  - A suffix or a sign that is no value's is taken off as one that is: the "10-fold" of a
+    cross-validation is looked for as 10, "1-to-1" as 1, and the "3.4×" of "3.4× 10⁻⁵" as 3.4
+    (#891).
+    Pinned by `tests/test_audit.py::test_a_mark_that_is_no_value_s_leaves_its_number_to_be_found`.
   - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
     "51.6%".
     Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.

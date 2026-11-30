@@ -92,6 +92,14 @@ expected:
       and proteins beside their names, and 6 were): the base warns of it. Every other
       finding on it, and on a form without a digit, is as it was. The entry it replaces, for
       "Hide them", is spent
+  - reading: organisations cited
+    why: >-
+      a bracket that opens on a short form and gives a citation's year, "(AERA, 2024)", is an
+      author's citation (Basile, 2026-11-29, "Organisation citations"): where its words hold
+      the form's letters and do not name it, and the paper defines the form otherwise, it
+      gives no second meaning, "and/or data files whenever feasible (AERA, 2024)"; and an
+      organisation's proper name, or a surname, that only citations give is not unused. Every
+      other bracket is read as the base reads it. The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       in a PDF's text with no heading that names the Abstract, what stands before its keywords

@@ -15763,9 +15763,10 @@ draws where it is installed, and a project with none has the PDF.
   `sources`, which `checker build` reads and leaves out of the page (`checking/pages.py`). Only
   a PDF under the project's literature folder is read, whatever an items file says.
 - **Where the passage stands** is found in the words `pdftotext -bbox-layout` places, with the
-  spaces and the dashes left out and case, ligatures and quotation marks folded: what a line's end
-  and a typesetter write otherwise than a person copying. A decimal point, a comparison and a
-  minus before a digit stay, so that "1.4" is not outlined where "14" is printed. A passage that
+  spaces left out, and each dash a letter follows, and case, ligatures and quotation marks
+  folded: what a line's end and a typesetter write otherwise than a person copying. A decimal
+  point, a comparison, a minus and a range's dash stay, so that "1.4" is not outlined where "14"
+  is printed, nor "10-15" where "1015" is. A passage that
   runs on past a column, a figure or a page is found in two parts of 16 characters at least, the
   first to the end of a block poppler gives and the second from the start of one: two halves of
   two sentences are no passage. Under 12 characters it is not looked for. Of a work's several
@@ -15783,8 +15784,8 @@ draws where it is installed, and a project with none has the PDF.
   server carries (24 MB a file), a passage's two pages together or not at all. What does not fit
   is left out, in the order of the items, undrawn, and its item says so; `checker build` counts
   them.
-- **An abstract's page is said to be the abstract's**, beside what the item says of a work only
-  the abstract of which is stored.
+- **An abstract's page holds nothing to the work**, and what the item says of a work only the
+  abstract of which is stored says so, whether a page of it comes to be shown or not.
 - **None of it is in the digest.** A picture is how the page is shown: drawn larger, on another
   computer, or not at all, it asks the same, and answers given keep. For the same reason the
   round's pages that `build` compares (#885) are compared by the file and the passage shown, not
@@ -18590,7 +18591,11 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`.
   - A passage that is not the PDF's words in one run or two (a footnote's mark or a table set
     through it, a glyph the PDF maps to no letter) is not found, and the PDF travels in the
-    page's place. A dash anywhere but before a digit is not compared. Accepted.
+    page's place. Accepted.
+  - The second part of a passage may start any later block of its page, or any of the next,
+    since a figure, a note or a column may stand between: where a table gives its labels as one
+    block and its values as another, the last label and the first value read as one passage.
+    Accepted.
   - The outline is laid over the page by the PDF's own word places, so a PDF whose hidden text
     layer is off its picture (a poor scan's) is outlined beside the words. Accepted.
   - The PDF a browser opens is in a tab of its own; a browser or a reader that blocks one shows

@@ -6635,11 +6635,14 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
                      "been too large to send; each says so.")  # fmt: skip
     taken = _pages_git_takes(project, written) if most.files else []
     if taken:
-        folders = dict.fromkeys(path.rpartition("/")[0] for path in taken)
-        rules = " and ".join(f"`{folder}/check-*.html`" if folder else "`/check-*.html`"
-                             for folder in folders)  # fmt: skip
-        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add {rules} to "
-                     ".gitignore.")  # fmt: skip
+        # A file the author named (`-o`) by its own name, the rest by what pages are called.
+        rules = dict.fromkeys(
+            f"`{folder}/check-*.html`" if name.startswith("check-") and name.endswith(".html")
+            else "`" + re.sub(r"([\\*?\[\]])", r"\\\1", f"{folder}/{name}") + "`"
+            for folder, _, name in (path.rpartition("/") for path in taken)
+        )  # fmt: skip
+        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add "
+                     f"{' and '.join(rules)} to .gitignore.")  # fmt: skip
     return lines
 
 

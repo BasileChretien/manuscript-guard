@@ -609,8 +609,9 @@ def _unstored(held: Holdings, keys, shown: set[str], paged: set[str] = frozenset
 
     `shown` holds the works some of whose words the item quotes (a ledger quote, a passage
     recorded): those words are the author's copy, and nothing on the page holds them to the
-    work. `paged` holds those a page of a PDF is shown of, which is then an abstract's. A work
-    none of whose words are shown leaves the co-author the reference alone.
+    work. `paged` holds those a PDF of which may be shown, an abstract's, which holds none of
+    them to the full text (said so that it is true whether a page comes to be shown or not). A
+    work none of whose words are shown leaves the co-author the reference alone.
     Outside the item's digest (`items.digest_of`), as how to read an item is: a copy stored
     afterwards changes nothing a person was asked."""
     from manuscript_guard.literature.sources import filed_name
@@ -621,10 +622,10 @@ def _unstored(held: Holdings, keys, shown: set[str], paged: set[str] = frozenset
         if found is None:
             continue
         state, words = found
-        then = (". The page shown of it is the abstract's own, and not the work's."
-                if key in paged else
-                ", so the words quoted above are as the author copied them, and nothing here "
-                "holds them to the work." if key in shown else
+        then = (", so the words quoted above are as the author copied them, and nothing here "
+                "holds them to the work" + (": a page of the abstract, where one is shown, is "
+                                            "not the full text." if key in paged else ".")
+                if key in shown else
                 ", and this page shows none of its words: to answer, read the work itself, or "
                 'answer "not sure".')  # fmt: skip
         how = (" The author can build the page on the computer that holds it, or store it again "

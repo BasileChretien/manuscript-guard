@@ -39,29 +39,38 @@ SECONDS = 60
 SHORTEST = 12
 #: The part of a passage that runs on from one block of a page to another is at least this.
 PART = 16
-#: Less room than this holds no page of text.
-A_PAGE = 32 * 1024
+#: Less room than this holds no page of text, as a page carries one.
+A_PAGE = 288 * 1024
 
-_DASHES = frozenset("-\N{SOFT HYPHEN}\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}"
+_DASHES = frozenset("-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}"
                     "\N{EM DASH}\N{HORIZONTAL BAR}\N{MINUS SIGN}")  # fmt: skip
 
 
-def _word(text: str) -> str:
-    """A word with its dashes left out, but for a sign: one before a digit, with nothing before
-    it. A line's end breaks a word after a dash of its own or of the typesetter's, and which is
-    not told apart."""
-    sign = "-" if len(text) > 1 and text[0] in _DASHES and text[1].isdigit() else ""
-    return sign + "".join(ch for ch in text if ch not in _DASHES
-                          and unicodedata.category(ch) != "Cf")  # fmt: skip
+def _characters(text: str) -> list[str]:
+    """A text's characters as a passage is looked for by them: quotation marks, ligatures and case
+    folded, every dash one, and no space nor character that only formats."""
+    plain = unicodedata.normalize("NFKC", normalise(text)).casefold()
+    return ["-" if ch in _DASHES else ch for ch in plain
+            if not ch.isspace() and unicodedata.category(ch) != "Cf"]  # fmt: skip
+
+
+def _compared(characters: list[str]) -> list[bool]:
+    """Which of them are compared: all but a dash with a letter after it, or nothing. A line's end
+    breaks a word after a dash of its own or of the typesetter's, and which is not told apart;
+    one before a digit, a point or a bracket is a sign or a range's."""
+    kept, following = [], ""
+    for ch in reversed(characters):
+        kept.append(ch != "-" or (bool(following) and not following.isalpha()))
+        following = ch if ch != "-" else following
+    return kept[::-1]
 
 
 def folded(text: str) -> str:
-    """A text as a passage is looked for: what a typed quote and a typeset page write otherwise
-    folded (quotation marks, ligatures, case), the spaces and the dashes left out. A decimal
-    point, a sign and a comparison stay: "1.4" is not "14", nor "p<0.05" "p>0.05" (round 1 of
-    #895)."""
-    plain = unicodedata.normalize("NFKC", normalise(text)).casefold()
-    return "".join(_word(word) for word in plain.split())
+    """A text as a passage is looked for: without its spaces, and without a dash that a letter
+    follows. A decimal point, a sign and a comparison stay: "1.4" is not "14", nor "p<0.05"
+    "p>0.05", nor "10-15" "1015" (rounds 1 to 3 of #895)."""
+    characters = _characters(text)
+    return "".join(ch for ch, kept in zip(characters, _compared(characters), strict=True) if kept)
 
 
 def renderer() -> str | None:
@@ -130,24 +139,30 @@ def _pages(markup: str) -> list[_Page]:
     pages = []
     for read in parse(markup):
         page = _Page(read.number, read.width, read.height)
-        pieces: list[str] = []
-        size = line_number = 0
+        characters: list[str] = []
+        owner: list[int] = []
+        ends: list[int] = []
+        line_number = 0
         for block in read.blocks:
-            started = size
             for line in block.lines:
                 line_number += 1
                 for word in line.words:
-                    said = folded(word.text)
-                    if not said:
-                        continue
-                    page.owner += [len(page.words)] * len(said)
+                    said = _characters(word.text)
+                    characters += said
+                    owner += [len(page.words)] * len(said)
                     page.words.append((line_number, (word.x0, word.y0, word.x1, word.y1)))
-                    pieces.append(said)
-                    size += len(said)
-            if size > started:
+            ends.append(len(characters))
+        # A dash is judged by what follows it on the page, past a line's end.
+        kept = _compared(characters)
+        page.text = "".join(ch for ch, one in zip(characters, kept, strict=True) if one)
+        page.owner = [word for word, one in zip(owner, kept, strict=True) if one]
+        started = 0
+        for end in ends:
+            until = sum(kept[:end])
+            if until > started:
                 page.starts.append(started)
-                page.ends.append(size)
-        page.text = "".join(pieces)
+                page.ends.append(until)
+            started = until
         pages.append(page)
     return pages
 
@@ -258,7 +273,8 @@ def _page_of_text(path: Path, passage: str) -> int | None:
 #: author, with what is of this computer.
 NOT_DRAWN = "no page of it could be drawn where this was built"
 TOO_SHORT = "the passage is too short to say where in the PDF it is"
-NOT_FOUND = "the passage was not found in the text of this PDF"
+NOT_FOUND = ("the passage was not found in the text of this PDF in one piece or in two: it may run "
+             "over a table, a note's mark or the end of a page")  # fmt: skip
 NOT_PLACED = "the passage is on this page of the PDF, and could not be outlined"
 ON_A_PAGE_NOT_DRAWN = "the page the passage is on could not be drawn where this was built"
 
@@ -455,7 +471,7 @@ def _blocks_of(key: str, shown: Shown, of: str, pages: SourcePages,
     if shown.pages:
         # Nothing is drawn that cannot be carried: a large round has many pages, and a page a
         # second each to draw.
-        room = carried.room >= A_PAGE
+        room = carried.room >= A_PAGE * len(shown.pages)
         drawn = [pages.picture(shown.path, page.number, draw=room) for page, _ in shown.pages]
         if None not in drawn:
             names = carried.add_pictures(drawn)

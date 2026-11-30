@@ -114,6 +114,7 @@ def test_an_affiliation_that_holds_a_place_is_open(text: str) -> None:
     "Pending publication, the data are kept by the hospital that collected them",
     "To complete a training course, Acme paid a fee", "Pending patent with Acme",
     "Pending grant ANR-26", "<https://osf.io/abcd>", "Pending CPP decision",
+    "<ftp://ftp.pride.ebi.ac.uk/PXD012345>",
     "To be provided by the corresponding author on reasonable request",
 ])
 def test_an_answer_is_one_whatever_it_resembles(text: str) -> None:
@@ -135,6 +136,7 @@ def test_words_outside_the_placeholder_list_are_an_answer(text: str) -> None:
     "TBD by the authors", "- TBD", "_TBD_", "[Repository]", "[Insert DOI]", "CPP: TBD",
     "IRB 2026-XXX", "ANR (TBC)", "tbd by the authors", "<Affiliation: department, city>",
     "to be provided by the authors", "To do: ask the sponsor",
+    "To be confirmed by the sponsor.\n\nFees from Acme",
 ])
 def test_a_field_that_marks_a_gap_is_no_answer(text: str) -> None:
     assert not author_questions.filled(text)
@@ -244,7 +246,7 @@ def test_a_project_with_its_answers_says_nothing(project: Path) -> None:
     ("The author(s) received no specific funding for this work.", True),
     ("No funds, grants, or other support was received.", True),
     ("No funding from public bodies, only from the commercial sector", False),
-    ("No funding from public agencies", False),
+    ("No funding from public agencies", False), ("No funding from sponsors", False),
     ("This research received no specific grant from any funding agency in the public, commercial, "
      "or not-for-profit sectors.", True),
 ])

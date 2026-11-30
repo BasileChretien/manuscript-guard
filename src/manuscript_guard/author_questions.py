@@ -60,7 +60,7 @@ _MARKED = re.compile(
 #: What says nothing: no letter and no digit, or a comment, a bracket or a slot alone. A link in
 #: angle brackets says where.
 _NOTHING = re.compile(
-    r"\s*(?:[\W_]*|<!--.*-->|<(?!https?:|mailto:|doi:)[^<>]*>|\[[^\[\]]*\])\s*",
+    r"\s*(?:[\W_]*|<!--.*-->|<(?!https?:|ftps?:|mailto:|doi:)[^<>]*>|\[[^\[\]]*\])\s*",
     re.DOTALL | re.IGNORECASE)  # fmt: skip
 #: What parts two paragraphs.
 _BLANK = re.compile(r"\n[ \t]*\n")
@@ -109,7 +109,7 @@ def only_a_mark(text: str) -> bool:
 def filled(value: object) -> bool:
     """Whether a field holds an answer: text that is no placeholder, or a list of such."""
     if isinstance(value, str):
-        return not (only_a_mark(value) or _MARKED.search(value))
+        return not (_NOTHING.fullmatch(value) or _ONLY.fullmatch(value) or _MARKED.search(value))
     if isinstance(value, list):
         return bool(value) and all(filled(one) for one in value)
     return False

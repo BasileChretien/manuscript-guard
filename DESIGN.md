@@ -32458,6 +32458,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A placeholder is one of a fixed list of words; "as discussed", "Pending CPP decision" or "ANR,
     the number to be confirmed" is an answer.
     Pinned by `tests/test_author_questions.py::test_words_outside_the_placeholder_list_are_an_answer`.
+  - A subheading or a label beside a mark, "### Code" between two, counts as words. Accepted.
   - A mark inside a Declarations section's list or sentence, or a Methods sentence, is read as
     words of its kind ("- Ethics approval: TBD" in a list is an ethics statement). Accepted.
   - The ethics and data questions are asked through G4's findings, so they share the limits of

@@ -14189,8 +14189,8 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen
     until it is put right; one saved in UTF-16 with no byte-order mark decodes as UTF-8
     where its text is ASCII, so G12 does not say it is not UTF-8, and the `plan-not-frozen`
-    hint, that the emitter keeps it on the next write, is not true of it. The 2026-11-09
-    triage planned a fix (F14), which will change this test."""
+    hint, that the emitter keeps it on the next write of a result, is not true of it. The
+    2026-11-09 triage planned a fix (F14), which will change this test."""
     from manuscript_guard.emit import freeze_plan
     from manuscript_guard.gates import check_design
 
@@ -14213,7 +14213,7 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
               if f.code == "plan-not-frozen"]  # fmt: skip
     assert hint.startswith("the emitter keeps it on the next write of a result")
     assert freeze_plan(project, script) is None and not frozen.exists()
-    # Put right, it is frozen on the next write.
+    # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
     assert freeze_plan(project, script) == frozen
 

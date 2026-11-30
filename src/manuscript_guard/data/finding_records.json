@@ -1,22 +1,22 @@
 {
  "measured": {
-  "run": "main-27b5cfba4",
-  "commit": "27b5cfba437d9c0698f9793b18129023421691f9",
-  "version": "0.2.503"
+  "run": "main-cbd6acacb",
+  "commit": "cbd6acacb2bb7ad1eaba0a73d9282c7a14770574",
+  "version": "0.2.519"
  },
  "kinds": {
   "numbers-disagree": {
    "basis": "warnings",
-   "papers": 7,
-   "judged": 13,
-   "true": 13,
+   "papers": 8,
+   "judged": 16,
+   "true": 16,
    "right": 1.0
   },
   "total-off": {
    "basis": "warnings",
-   "papers": 1,
-   "judged": 1,
-   "true": 1,
+   "papers": 2,
+   "judged": 3,
+   "true": 3,
    "right": 1.0
   },
   "abstract-not-found": {
@@ -28,10 +28,10 @@
   },
   "never-cited": {
    "basis": "warnings",
-   "papers": 4,
-   "judged": 17,
-   "true": 15,
-   "right": 0.8824
+   "papers": 5,
+   "judged": 24,
+   "true": 19,
+   "right": 0.7917
   },
   "beyond-list": {
    "basis": "warnings",
@@ -41,74 +41,81 @@
    "right": 0.0
   },
   "left-in": {
-   "basis": "warnings",
-   "papers": 2,
-   "judged": 2,
+   "basis": "notes",
+   "papers": 6,
+   "judged": 27,
    "true": 0,
    "right": 0.0
   },
-  "display-order": {
-   "basis": "notes",
-   "papers": 5,
-   "judged": 16,
-   "true": 13,
-   "right": 0.8125
-  },
   "abbreviation-redefined": {
    "basis": "warnings",
-   "papers": 61,
-   "judged": 483,
-   "true": 412,
-   "right": 0.8547
+   "papers": 72,
+   "judged": 536,
+   "true": 477,
+   "right": 0.8918
   },
   "abbreviation-unused": {
    "basis": "warnings",
-   "papers": 70,
-   "judged": 278,
-   "true": 238,
-   "right": 0.8652
+   "papers": 97,
+   "judged": 352,
+   "true": 299,
+   "right": 0.8566
+  },
+  "abbreviation-name": {
+   "basis": "notes",
+   "papers": 10,
+   "judged": 21,
+   "true": 6,
+   "right": 0.2857
   },
   "abbreviation-early": {
    "basis": "warnings",
-   "papers": 33,
-   "judged": 166,
-   "true": 111,
-   "right": 0.6686
+   "papers": 36,
+   "judged": 155,
+   "true": 127,
+   "right": 0.8228
   },
   "abbreviation-undefined": {
    "basis": "notes",
-   "papers": 50,
-   "judged": 362,
-   "true": 71,
-   "right": 0.1557
+   "papers": 49,
+   "judged": 334,
+   "true": 70,
+   "right": 0.1626
   },
   "spelling-variant": {
    "basis": "warnings",
-   "papers": 40,
-   "judged": 147,
-   "true": 133,
-   "right": 0.9085
+   "papers": 54,
+   "judged": 174,
+   "true": 154,
+   "right": 0.8889
   },
   "spelling-mixed": {
    "basis": "warnings",
-   "papers": 10,
-   "judged": 10,
-   "true": 9,
-   "right": 0.9
+   "papers": 14,
+   "judged": 14,
+   "true": 11,
+   "right": 0.7857
   },
   "p-symbol": {
    "basis": "warnings",
-   "papers": 10,
-   "judged": 20,
-   "true": 18,
-   "right": 0.9
+   "papers": 12,
+   "judged": 23,
+   "true": 21,
+   "right": 0.913
   },
   "sign-spacing": {
    "basis": "warnings",
-   "papers": 19,
-   "judged": 37,
-   "true": 35,
-   "right": 0.9474
+   "papers": 23,
+   "judged": 44,
+   "true": 42,
+   "right": 0.9556
+  },
+  "interval-form": {
+   "basis": "warnings",
+   "papers": 1,
+   "judged": 1,
+   "true": 1,
+   "right": 1.0
   },
   "percent-form": {
    "basis": "warnings",
@@ -119,45 +126,45 @@
   },
   "unit-spacing": {
    "basis": "warnings",
-   "papers": 17,
-   "judged": 18,
-   "true": 12,
+   "papers": 23,
+   "judged": 24,
+   "true": 16,
    "right": 0.6667
   },
   "space-missing": {
    "basis": "warnings",
-   "papers": 2,
-   "judged": 2,
+   "papers": 6,
+   "judged": 6,
    "true": 1,
-   "right": 0.5
+   "right": 0.1667
   },
   "code-name": {
    "basis": "notes",
    "papers": 10,
-   "judged": 49,
-   "true": 23,
-   "right": 0.1137
+   "judged": 41,
+   "true": 21,
+   "right": 0.4896
   },
   "stock-phrase": {
    "basis": "warnings",
-   "papers": 41,
-   "judged": 130,
-   "true": 104,
-   "right": 0.8
+   "papers": 53,
+   "judged": 156,
+   "true": 122,
+   "right": 0.7821
   },
   "cadence": {
    "basis": "warnings",
-   "papers": 19,
-   "judged": 28,
-   "true": 25,
-   "right": 0.8929
+   "papers": 27,
+   "judged": 39,
+   "true": 36,
+   "right": 0.9231
   },
   "vague-attribution": {
    "basis": "warnings",
    "papers": 9,
-   "judged": 14,
-   "true": 5,
-   "right": 0.3571
+   "judged": 12,
+   "true": 7,
+   "right": 0.5833
   },
   "revision-words": {
    "basis": "warnings",

@@ -349,7 +349,7 @@ def _one_blank_line(text: str) -> str:
     return _BLANK_LINES.sub("\n\n", text)
 
 
-def _said_words(text: str) -> str:
+def _said_words(text: str, marks: bool = True) -> str:
     """The words `text` prints as sentences: each paragraph without the label it opens with,
     as G4's reading of the declarations takes one ("**Funding:**", "Data availability:",
     "**Funding.**"), whose words name a kind and state nothing."""
@@ -359,7 +359,7 @@ def _said_words(text: str) -> str:
     for paragraph in paragraphs(_one_blank_line(text)):
         labelled = _label(paragraph)
         kept.append(labelled[1] if labelled is not None else paragraph)
-    return "\n\n".join(piece for piece in kept if _says(piece))
+    return "\n\n".join(piece for piece in kept if _says(piece, marks))
 
 
 def _without_roles(folded: str) -> str:
@@ -427,7 +427,7 @@ def stated(text: str, *, abstract: str | None = None, data_heading: str | None =
             if kind == DECLARATIONS:
                 # Its own sentences, before a heading of its parts, which are read as headings,
                 # and each without its label, which is read as a label.
-                words = _said_words(section.body)
+                words = _said_words(section.body, marks)
                 for named in KINDS:
                     if _words_of(named, words):
                         found(named, STATED)
@@ -437,7 +437,7 @@ def stated(text: str, *, abstract: str | None = None, data_heading: str | None =
                 found(kind, HEADED_EMPTY)
     for section in methods_sections(sections, abstract):
         parts = subsections(sections, sections.index(section))
-        if _words_of(ETHICS, _said_words("\n\n".join(part.body for part in parts))):
+        if _words_of(ETHICS, _said_words("\n\n".join(part.body for part in parts), marks)):
             found(ETHICS, STATED)
     # A sentence that says no approval was needed is an ethics statement where it stands: in
     # the Data availability statement, say, as G4 reads a denial (`ethics-approval-denied`).
@@ -662,9 +662,9 @@ def _read(project: Project, *, marks: bool = True) -> _Reading:
 
 
 def unanswered(project: Project) -> set[str]:
-    """The kinds this check asks for that the manuscript has only a heading of, over nothing or
-    over a placeholder, G6's among them: `declaration-missing` is said of none of them, and the
-    authors have not answered (`gates/author_questions.py`)."""
+    """The kinds this check asks for that the manuscript has only a heading or a label of, over
+    nothing or over what only marks a gap (`author_questions.only_a_mark`): `declaration-missing`
+    is said of none of them, and the authors have not answered (`gates/author_questions.py`)."""
     if not project.path("manuscript").is_dir():
         return set()
     reading, strictly = _read(project), _read(project, marks=False)

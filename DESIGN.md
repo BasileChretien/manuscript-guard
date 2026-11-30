@@ -8572,13 +8572,13 @@ what a file never filled holds.
   LaTeX manuscript too. The severity is the statements'
   (`statements.severity_at`), and the policy lists the code at internal review.
 - **A placeholder** is, strictly, a field that opens with words no answer opens with (to be
-  confirmed, placeholder, TBC, TBD, XXX, with whatever is said after); that is as a whole one of
-  the others (to confirm, to do, pending); that holds a mark in capitals ("CPP: TBD", "Fees from
+  confirmed, placeholder, TBC, TBD, XXX, "to do:", with whatever is said after); that is as a
+  whole one of the others (to confirm, to be provided by the authors, to do, pending); that holds a mark in capitals ("CPP: TBD", "Fees from
   Acme (TO CONFIRM)"); or that is a comment, a bracket, dots or a dash alone. Everything else is
   an answer, "None" and the name Todo among them: wider guesses took "fees that have nothing to do
-  with this work" and "Pending patent with Acme" for marks (rounds 1 to 3 of #902). What stands
-  under a heading or after a label is read by the first, second and fourth, as G4 reads what a
-  heading or a label holds, and never a mark in a sentence.
+  with this work" and "Pending patent with Acme" for marks (rounds 1 to 4 of #902). What stands
+  under a heading or after a label is read by the first, second and fourth, each paragraph of it,
+  as G4 reads what a heading or a label holds, and never a mark in a sentence.
 - **`funding: ["None"]`** is read by the words the funding statement's own denials are
   (`disclosures.is_no_funding`), so "No specific funding" and "This work received no funding" are
   too. Such an entry is no

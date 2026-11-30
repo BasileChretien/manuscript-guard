@@ -113,7 +113,8 @@ def test_an_affiliation_that_holds_a_place_is_open(text: str) -> None:
     "Fees, the amount to be confirmed by the sponsor every year", "NOTHING TO ADD",
     "Pending publication, the data are kept by the hospital that collected them",
     "To complete a training course, Acme paid a fee", "Pending patent with Acme",
-    "Pending grant ANR-26", "<https://osf.io/abcd>", "<ada@hosp.example>", "Pending CPP decision",
+    "Pending grant ANR-26", "<https://osf.io/abcd>", "Pending CPP decision",
+    "To be provided by the corresponding author on reasonable request",
 ])
 def test_an_answer_is_one_whatever_it_resembles(text: str) -> None:
     assert author_questions.filled(text)
@@ -132,7 +133,8 @@ def test_words_outside_the_placeholder_list_are_an_answer(text: str) -> None:
     "Placeholder: affiliation", "To be confirmed by the CPP", "To be confirmed (ANR)",
     "To be confirmed with co-authors", "Todo: ask the sponsor", "TO DO: ask the sponsor",
     "TBD by the authors", "- TBD", "_TBD_", "[Repository]", "[Insert DOI]", "CPP: TBD",
-    "IRB 2026-XXX", "ANR (TBC)", "tbd by the authors",
+    "IRB 2026-XXX", "ANR (TBC)", "tbd by the authors", "<Affiliation: department, city>",
+    "to be provided by the authors", "To do: ask the sponsor",
 ])
 def test_a_field_that_marks_a_gap_is_no_answer(text: str) -> None:
     assert not author_questions.filled(text)
@@ -142,6 +144,7 @@ def test_a_name_and_an_address_that_look_like_a_mark_are_answers() -> None:
     """Round 1 of #902: a family name hid every other question."""
     assert opened(answered(family="Todo")) == []
     assert opened(answered(email="todo@hosp.example")) == []
+    assert opened(answered(email="<your.email@institution.org>")) == ["corresponding"]
     for family in ("TODO", "<Surname>", "[Surname]", "Placeholder", "To Be Confirmed"):
         assert opened(answered(family=family)) == ["authors"], family
     for email in ("to be given", "[email@institution.org]", "TBD@institution.org",
@@ -242,6 +245,8 @@ def test_a_project_with_its_answers_says_nothing(project: Path) -> None:
     ("No funds, grants, or other support was received.", True),
     ("No funding from public bodies, only from the commercial sector", False),
     ("No funding from public agencies", False),
+    ("This research received no specific grant from any funding agency in the public, commercial, "
+     "or not-for-profit sectors.", True),
 ])
 def test_an_entry_that_says_there_was_none_is_no_grant(entry: str, none: bool) -> None:
     assert is_no_funding(entry) is none
@@ -386,7 +391,8 @@ def test_a_label_over_a_gap_does_not_answer_the_question_and_a_comment_hides_not
         (first, *_rest) = next_actions(project, capsys)
         assert "data" in [one["id"] for one in first["asked"]], label
     for said in ("<https://osf.io/abcd>", "On Zenodo, the number TBD.", "Pending publication, the "
-                 "data are kept by the hospital."):  # fmt: skip
+                 "data are kept by the hospital.", "TODO: add the DOI once minted.\n\nOn Zenodo, "
+                 "under CC BY.", "To be provided by the corresponding author on request."):
         path.write_text(f"{text}\n\n## Data availability\n\n{said}\n", encoding="utf-8")
         (first, *_rest) = next_actions(project, capsys)
         assert "data" not in [one["id"] for one in first.get("asked", [])], said
@@ -394,6 +400,20 @@ def test_a_label_over_a_gap_does_not_answer_the_question_and_a_comment_hides_not
                     "<!-- end -->\n", encoding="utf-8")  # fmt: skip
     (first, *_rest) = next_actions(project, capsys)
     assert "data" not in [one["id"] for one in first.get("asked", [])]
+
+
+@pytest.mark.parametrize(("text", "stated_"), [
+    ("# Methods\n\n## Ethics\n\nTo be confirmed by the ethics committee.", False),
+    ("## Declarations\n\n**Ethics approval:** To be confirmed by the ethics committee.", False),
+    ("# Methods\n\n## Ethics\n\nApproved by the ethics committee, 2026-12.", True),
+    ("## Ethics\n\nTODO: check it.\n\nApproved by CPP Nord-Ouest III (2026-A00123).", True),
+    ("# Methods\n\nThe ethics committee approved it; PROSPERO number TBD.", True),
+])
+def test_a_mark_is_no_statement_wherever_g4_reads_one(text: str, stated_: bool) -> None:
+    """Round 4 of #902: the Methods and the Declarations section were read for the word alone."""
+    from manuscript_guard.gates.statements import STATED, stated
+
+    assert (stated(f"{text}\n", marks=False).get("ethics") == STATED) is stated_
 
 
 def test_a_profile_that_lists_the_statements_asks_neither_question(project: Path, capsys) -> None:

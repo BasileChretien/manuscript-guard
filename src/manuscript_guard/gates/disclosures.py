@@ -219,8 +219,8 @@ def is_none_statement(text: str) -> bool:
 _OF = r"(?:work|study|research|paper|project)"
 #: Whom none came from, all of them, in words that name no one: not "any source other than the
 #: Wellcome Trust", nor "public agencies", which is funding of one kind (rounds 2 and 3 of #902).
-_FROM = (r"(?:any (?:source|funder|sponsor)|funding agencies in the public, commercial,? "
-         r"(?:or|and) not-for-profit sectors)")  # fmt: skip
+_FROM = (r"(?:any )?(?:source|funder|sponsor|funding (?:source|agency|agencies|body|bodies))s?"
+         r"(?: in the public, commercial,? (?:or|and) not-for-profit sectors)?")  # fmt: skip
 _DENIES = (rf"(?:(?:(?:this|the|our) (?:{_OF}|author(?:s|\(s\))?)|there (?:was|is)|i|we|"
            r"has|have) )*"
            r"(?:{0})(?: (?:was|were|is|has been) (?:received|obtained|provided|used|available))?"

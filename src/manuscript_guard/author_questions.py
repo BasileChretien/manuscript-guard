@@ -37,17 +37,17 @@ STATED = {ETHICS: "ethics", DATA: "data"}
 #: What G4 calls a question open in authors.yaml, and a statement the manuscript lacks.
 OPEN_CODE, MISSING_CODE = "author-question-open", "declaration-missing"
 
-_DONE = (r"(?:confirmed|checked|completed|written|filled|added|given|decided|determined|provided|"
-         r"supplied|announced)")  # fmt: skip
+_DONE = r"(?:confirmed|checked|completed|written|filled|added|decided|determined|announced)"
 _DO = r"(?:confirm|check|complete|write|fill(?: in)?|add|decide|determine|provide|supply)"
+_WHOM = r"(?: (?:with|by|from) (?:the )?(?:co-?)?authors?)?"
 #: A text that is only a mark of a gap, strictly: the words that open no answer, with whatever is
 #: said after them ("To be confirmed by the CPP", "Placeholder: affiliation", "TBD by the
-#: authors"), and the others as the whole of it ("pending", "to confirm with the authors"). What
-#: says more first, or says it otherwise, is an answer: guesses at the rest took real answers for
-#: marks, one after another (rounds 1 to 3 of #902).
+#: authors", "To do: ask"), and the others as the whole of it ("pending", "to be provided by the
+#: authors"). What says more first, or says it otherwise, is an answer: guesses at the rest took
+#: real answers for marks, one after another (rounds 1 to 4 of #902).
 _ONLY = re.compile(
     rf"[\W_]*(?:(?:to be {_DONE}|place ?holder|tbc|tbd|tba|fixme|xxx+)(?![^\W_]).*"
-    rf"|(?:to {_DO}(?: (?:with|by|from) (?:the )?(?:co-?)?authors?)?|to ?do|pending)[\W_]*"
+    rf"|(?:to {_DO}|to be (?:given|provided|supplied)){_WHOM}[\W_]*|(?:to ?do|pending)[\W_]*"
     r"|to ?do[ \t]*:.*)",
     re.IGNORECASE | re.DOTALL,
 )
@@ -57,10 +57,13 @@ _MARKED = re.compile(
     r"\b(?:PLACE ?HOLDER|TBC|TBD|TBA|TODO|FIXME|XXX+|TO CONFIRM|TO COMPLETE|"
     r"TO BE (?:CONFIRMED|COMPLETED))(?![^\W_])"
 )
-#: What says nothing: no letter and no digit, or a comment, a bracket or a slot alone; an address
-#: in angle brackets says it.
+#: What says nothing: no letter and no digit, or a comment, a bracket or a slot alone. A link in
+#: angle brackets says where.
 _NOTHING = re.compile(
-    r"\s*(?:[\W_]*|<!--.*-->|<(?![a-z]+:)[^<>@]*>|\[[^\[\]]*\])\s*", re.DOTALL | re.IGNORECASE)
+    r"\s*(?:[\W_]*|<!--.*-->|<(?!https?:|mailto:|doi:)[^<>]*>|\[[^\[\]]*\])\s*",
+    re.DOTALL | re.IGNORECASE)  # fmt: skip
+#: What parts two paragraphs.
+_BLANK = re.compile(r"\n[ \t]*\n")
 #: A name the marks read as one, which people have.
 _NAMES = frozenset({"Todo", "Tba", "Pending"})
 #: The local part of an address that marks a gap, in capitals as a mark is written.
@@ -97,9 +100,10 @@ def table() -> dict[str, Question]:
 
 
 def only_a_mark(text: str) -> bool:
-    """Whether a text says only that its answer is to come, or nothing: what stands under a
-    heading or after a label is read so (`gates.statements.unanswered`)."""
-    return _NOTHING.fullmatch(text) is not None or _ONLY.fullmatch(text) is not None
+    """Whether a text says only that its answer is to come, or nothing, each paragraph of it:
+    what stands under a heading or after a label is read so (`gates.statements.unanswered`)."""
+    return _NOTHING.fullmatch(text) is not None or all(
+        _NOTHING.fullmatch(one) or _ONLY.fullmatch(one) for one in _BLANK.split(text))
 
 
 def filled(value: object) -> bool:

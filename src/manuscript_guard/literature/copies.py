@@ -44,8 +44,8 @@ downloaded twice can differ in its bytes, and each run would put its own back.
 Where the item of a cited work has no file in Zotero, and no full text of it is stored, another
 item of the user's library for the same work is looked for by its DOI (`fetching.second_items`):
 the Zotero Connector makes one when a work already in the library is saved again from its
-publisher's page (#806, Basile, 2026-11-26). Its file is copied under the cited key, and both
-items are named, for the author to merge in Zotero.
+publisher's page (#806, Basile, 2026-11-26). Its PDF, where it shows that it is the work, is
+copied under the cited key, and both items are named, for the author to merge in Zotero.
 
 A work none of these gave a full text for is then looked for on the web (`fetching`): its open
 copy, its publisher's PDF through this computer's access, else its abstract. What is fetched
@@ -178,7 +178,7 @@ class Outcome:
     status: str
     said: str
     name: str | None = None
-    #: The keys of other items of Zotero's for the work, where its own has no file.
+    #: The keys of Zotero's other items for the work that its file was taken from.
     second: tuple[str, ...] = ()
     #: Whether Zotero holds the cited key itself.
     in_zotero: bool = True
@@ -468,11 +468,11 @@ def sync(
     fetch: Callable[[str], list[Attachment] | None] | None = None,
     offered: Offer | None = None,
     web: Callable[[str], tuple[list[Candidate], list[str]]] | None = None,
-    second: Callable[[str], tuple[str, ...]] | None = None,
+    second: Callable[..., tuple[list[Candidate], list[str], tuple[str, ...]]] | None = None,
 ) -> list[Outcome]:
     """Copy each cited work's files from Zotero, or from the folder `offered` was read from,
-    with, where its own item has no file and no full text is stored, the files of the `second`
-    items of the work; and, where `web` is given, look on the web for each work none of them
+    with, where its own item has no file and no full text is stored, the PDF of a `second` item
+    of the work; and, where `web` is given, look on the web for each work none of them
     gave a full text for; record them, and say what became of each."""
     keys = wanted_keys(project)
     if not keys:
@@ -507,9 +507,8 @@ def sync(
             if (offered is None and second is not None and not has_file
                     and not any(not _is_abstract(name) for name in away)
                     and not _full_text_stored(folder, key)):  # fmt: skip
-                others = second(key)
-                chosen, more = candidates(key, _held_by(others, fetch))
-                why = why + [f"another item with its DOI: {one}" for one in more]
+                chosen, more, others = second(key, fetch)
+                why = why + more
             # A full text the author saved, recorded and not on this computer (a fresh clone),
             # is the work's copy: one from the web would be refused in its name, or filed
             # beside it under another suffix (round 1 of #565).
@@ -541,18 +540,6 @@ def sync(
         if not dry_run and files != on_disk:
             write_record(project, files)
     return outcomes
-
-
-def _held_by(keys: tuple[str, ...], fetch: Callable[[str], list[Attachment] | None]
-             ) -> list[Attachment]:  # fmt: skip
-    """The attachments of the items of these keys, less one Zotero refuses to list."""
-    held: list[Attachment] = []
-    for key in keys:
-        try:
-            held += fetch(key) or ()
-        except client.ZoteroRefused:
-            continue
-    return held
 
 
 def _named_by_the_ledger(project: Project) -> list[tuple[str, str]]:

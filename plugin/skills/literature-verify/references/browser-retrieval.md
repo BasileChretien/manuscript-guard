@@ -43,7 +43,7 @@ manuscript-guard sync-sources --no-fetch
 
 It copies each PDF from Zotero into `literature/sources/<key>.pdf`. The Connector makes a second
 item of a work the library holds already, under another citation key: the file is copied under
-the cited key all the same, and both items are named. Read that line to the user, who merges the
+the cited key all the same, where it shows the work's DOI or title, and both items are named. Read that line to the user, who merges the
 two in Zotero and keeps the cited key; never merge them, or change a key, yourself.
 
 What the browser saved in its downloads folder:

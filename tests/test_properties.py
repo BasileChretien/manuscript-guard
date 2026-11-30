@@ -29097,9 +29097,76 @@ def _a_registration_number_s_line_counted_in_the_masked_text(patch: pytest.Monke
     patch.setattr(registration, "named_in", counted)
 
 
+from generated import long_decimals  # noqa: E402
+
+
+@holds(60, long_decimals())
+def test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is(
+    drawn: tuple[list[tuple[str, float]], list[str]],
+) -> None:
+    """A number the outputs print at 16 decimals or more is read, wherever it stands alone,
+    and no run of digits or of hexadecimal as long that is an identifier's: after a
+    version's points, against a word, with a point before it, or alone (`_numbers_in`)."""
+    numbers, identifiers = drawn
+    for text, value in numbers:
+        read = {float(one) for one in audit_module._numbers_in(text)}
+        assert len(read) == 1 and abs(read.pop() - value) <= 1e-9, text
+    for text in identifiers:
+        assert all(len(one) < 6 for one in audit_module._numbers_in(text)), text
+
+
+def _a_long_decimal_is_an_identifier(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_module, "_IDENTIFIER_OR_DECIMAL",
+                  re.compile(f"(?P<decimal>(?!))|{audit_module._OPAQUE.pattern}"))  # fmt: skip
+
+
+def _a_version_s_last_digits_are_a_decimal_s(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?<![\w.])")
+
+
+def _digits_a_word_goes_on_from_are_a_decimal_s(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?!\.?\w)")
+
+
+def _digits_a_point_goes_on_from_are_a_decimal_s(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?!\.?\w)", r"(?!\w)")
+
+
+def _a_long_decimal_s_exponent_is_not_its_own(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?:[eE][-+]?\d{1,3})?")
+
+
+def _a_long_decimal_needs_a_digit_before_its_point(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"\d{0,15}", r"\d{1,15}")
+
+
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
+    "a long decimal is an identifier": (
+        _a_long_decimal_is_an_identifier,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "a version's last digits are a decimal's": (
+        _a_version_s_last_digits_are_a_decimal_s,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "digits a word goes on from are a decimal's": (
+        _digits_a_word_goes_on_from_are_a_decimal_s,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "digits a point goes on from are a decimal's": (
+        _digits_a_point_goes_on_from_are_a_decimal_s,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "a long decimal's exponent is not its own": (
+        _a_long_decimal_s_exponent_is_not_its_own,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "a long decimal needs a digit before its point": (
+        _a_long_decimal_needs_a_digit_before_its_point,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
     "a DOI's title is said to differ at half its words or more": (
         _a_title_is_said_to_differ_at_half_its_words,
         test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,

@@ -29592,11 +29592,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_roundings.py::test_a_count_is_found_as_a_rounding_of_a_decimal_near_it`.
   - So is a stale number that rounds another: "3.9" for 3.84, where the outputs hold 3.92 too.
     Pinned by `tests/test_audit_roundings.py::test_a_stale_number_that_rounds_another_is_found`.
-  - A stored number is read at ten places at most (`audit.normalise_number`), so a paper
-    printing more has no rounding there, and one of less than 1e-9, whose exponent that form
-    does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
-    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
+  - A number, stored or printed, is read at ten places at most (`audit.normalise_number`): a
+    paper printing more has no rounding there, and is found where the first ten agree. Of one
+    stored below 1e-9, what ten places make decides. 4e-11 is the number 0, 9.6e-10 is 1e-09
+    and is rounded as any other, and 1e-10 to 9e-10, whose exponent the form does not keep, is
+    rounded by nothing: "0.000" for 7.3e-10 is reported.
+    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`,
+    `tests/test_audit_roundings.py::test_a_stored_number_near_1e_9_is_rounded_where_its_exponent_is_kept`
     and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
+  - A stored decimal of 16 digits or more is read where it stands alone, and is an
+    identifier's where a letter, a digit, an underscore or a point touches it: the estimate in
+    `run_5.5161290322580645` is not read, nor one closed up with its unit and a hexadecimal
+    letter.
+    Pinned by `tests/test_audit.py::test_a_stored_decimal_of_sixteen_digits_or_more_is_read`.
   - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
     "51.6%".
     Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.

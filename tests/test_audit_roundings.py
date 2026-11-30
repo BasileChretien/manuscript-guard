@@ -137,9 +137,21 @@ def test_a_count_is_found_as_a_rounding_of_a_decimal_near_it(
 
 
 def test_a_number_printed_to_more_than_ten_places_rounds_nothing(tmp_path: Path) -> None:
-    """A known gap: the outputs' numbers are read at ten places."""
-    report = _audited(tmp_path, "The gain was 0.12345678912.\n", {"value": 0.1234567891234567})
-    assert report.rounded == []
+    """A known gap: the outputs' numbers are read at ten places, and so is the paper's, so one
+    of more is found or not by its first ten, the 4 of "14" too where "12" is stored."""
+    prose = "The gain was 0.12345678912, 0.12345678914, 0.1234567891 or 0.123456789.\n"
+    report = _audited(tmp_path, prose, {"value": 0.1234567891234567})
+    assert [c.text for c in report.matched] == ["0.12345678912", "0.12345678914", "0.1234567891"]
+    assert [c.text for c in report.rounded] == ["0.123456789"]
+    assert report.unmatched == []
+
+
+def test_a_stored_number_near_1e_9_is_rounded_where_its_exponent_is_kept(tmp_path: Path) -> None:
+    """A known gap: ten places make 9.6e-10 the number 1e-09, whose exponent the normal form
+    keeps, 7.3e-10 the text "7e-1", which no number is, and 4e-11 the number 0."""
+    for stored, said in ((9.6e-10, "rounded"), (7.3e-10, "unmatched"), (4e-11, "matched")):
+        report = _audited(tmp_path, "The P was 0.000.\n", {"p": stored})
+        assert len(getattr(report, said)) == 1, stored
 
 
 def test_a_percentage_is_no_rounding_of_a_proportion(tmp_path: Path) -> None:

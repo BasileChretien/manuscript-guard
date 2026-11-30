@@ -153,8 +153,7 @@ expected:
   - reading: reference sorting
     why: >-
       an entry is a conference paper by what stands right after its title, "In Proceedings
-      of ...", "In 2018 IEEE ... Conference on ...", "[Conference paper]" or "Proceedings of
-      ... Conference", where the base sorted it as nothing, a book, a chapter, an article or
+      of ...", "In 2018 IEEE ... Conference on ..." or "[Conference paper]", where the base sorted it as nothing, a book, a chapter, an article or
       a web page; and initials and a year alone, "ACL 2024.", are an article or a conference
       paper, where the base sorted them as nothing (issue #890; Basile, 2026-11-30). The
       inputs now hold each shape, and what holds a meeting's words and is none

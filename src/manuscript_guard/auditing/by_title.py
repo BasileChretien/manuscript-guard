@@ -7,7 +7,7 @@ replaced his choice of 2026-11-11 to make no title search).
 * a conference paper, by what stands right after its title (`_conference`; Basile,
   2026-11-30, issue #890): "In" and proceedings, "In Proceedings of ...", or a meeting named
   as one, "In 2018 IEEE ... Conference on ...", "In International Workshop on ..."; or
-  "[Conference paper]", or "Proceedings of ... Conference" with no "In";
+  "[Conference paper]";
 * a chapter of a book: "In:" after its title, or "In" and its editors, "(Eds.)";
 * a journal article: a year then a volume, "2019;393:100-10", a volume and its issue before
   its pages, "12(3):45" or "12(3), 45-67", a volume and pages after a comma, ", 12, 45-67.",
@@ -145,23 +145,26 @@ _INITIALS = (r"(?!(?:MBA|MSC|BSC|PHD)\b)(?:[A-Z]{3,12}(?:-[A-Z]{2,12})?|"
              r"(?=[A-Z][a-z]*[A-Z][a-z]*[A-Z])[A-Z][A-Za-z]{2,14}|"
              r"(?:Rec|Euro|Sen|Mobi|Inter)Sys|Mobi(?:Com|Hoc)|UbiComp|InterSpeech)")  # fmt: skip
 #: What says a conference paper, right after its title (`_conference`). "Proceedings of" needs a
-#: meeting's word or initials, so that no journal's proceedings are meant.
+#: meeting's word, or initials with a year, pages or the entry's end after them, not a journal's
+#: volume ("In Proceedings of the IMechE, 223(4)"). With no "In" it is read nowhere: a title and
+#: a subtitle open with it too (round 4 of #899).
 _CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ('it is "In" proceedings', re.compile(
         r"[Ii]n:?\s+(?:the\s+)?(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
         r"(?:Proceedings|PROCEEDINGS|Procs?\.)\s+(?:(?:of|OF)\s+)?(?:(?:the|THE)\s+)?(?:"
         r"(?:(?:19|20)\d{2}\s+|\d{1,3}(?:st|nd|rd|th)\s+)?(?:(?:IEEE|ACM)(?:/[A-Z]+)?\s+)?"
-        rf"(?!(?:IEEE|ACM|USA|UK|US)\b){_INITIALS}(?=[\s,.(:'\u2019-]|$)|"
+        rf"(?!(?:IEEE|ACM|USA|UK|US)\b){_INITIALS}(?=\s*(?:,\s*)?(?:(?:19|20)\d{{2}}\b|"
+        r"['\u2019]\d{2}\b|\(?pp?\.|pages\b|volume\s)|\s*\.?\s*$)|"
         # An abbreviated meeting's word has its field right after it, "Conf. Robot. Autom.".
         rf"{_OF_WORDS}{{0,160}}?(?<![\w-])(?:{_MEETING}{_MEETING_ENDS}|Conf\.|Symp\.))")),
     ('it is "In" proceedings', re.compile(
         r"[Ii]n:?\s+Advances in Neural Information Processing Systems\b")),
     ('it is "In" a meeting', re.compile(
-        rf"[Ii]n:?\s+(?:the\s+)?(?:{_NAME}){{0,6}}?{_A_MEETING_S}(?:{_NAME}){{0,8}}?"
+        # "116th Congress (2019-2020)" is a legislature's, "3rd Congress on Records" a meeting.
+        r"[Ii]n:?\s+(?:the\s+)?(?!\d{1,3}(?:st|nd|rd|th)\s+(?:(?:US|U\.S\.|United\s+States)\s+)?"
+        rf"[Cc]ongress\s*(?:[,;.(]|$))(?:{_NAME}){{0,6}}?{_A_MEETING_S}(?:{_NAME}){{0,8}}?"
         rf"(?:[A-Z]\w*-)?{_MEETING}(?:{_MEETING_ENDS}|[^().]{{0,120}}?\s{_ITS_INITIALS})")),
     ("it is marked as a conference paper", re.compile(r"\[conference paper\]", re.IGNORECASE)),
-    ("it names a meeting's proceedings", re.compile(
-        rf"Proceedings of\s{_OF_WORDS}{{0,160}}?(?<![\w-]){_MEETING}{_MEETING_ENDS}")),
 )  # fmt: skip
 #: Initials and a year alone at an entry's end, "ACL 2024", "RecSys '22" or "SIGIR 2009,
 #: 758-759"; `pages` the pages.

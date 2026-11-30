@@ -11542,11 +11542,12 @@ meeting or of its initials ("In Proceedings of the 5th Workshop on ...", "In Pro
 Advances in Neural Information Processing Systems"); "In" and a meeting's name, capitalised words
 with a year, a number, "Annual" or "International" among them, to its word (Conference, Symposium,
 Workshop, Congress, Meeting), which ends the name or is followed by "on", "of", "for" or "in", or
-has the meeting's initials in brackets after it; "[Conference paper]"; and "Proceedings of ...
-Conference" with no "In". The grammar is closed (Basile, 2026-11-30, "Rewrite it strict"): three
-review rounds of #899 found books, chapters, court proceedings and journals that a wider one,
-with words refused, took for conference papers. "Proceedings of" needs a meeting's word or
-initials, so no list of journals is refused. It comes first, so that its publisher, its volume or its address makes it no book,
+has the meeting's initials in brackets after it; and "[Conference paper]". The grammar is closed
+(Basile, 2026-11-30, "Rewrite it strict"): three review rounds of #899 found books, chapters,
+court proceedings and journals that a wider one, with words refused, took for conference papers.
+"Proceedings of" needs a meeting's word, or initials with a year, pages or the entry's end after
+them, so no list of journals is refused; and with no "In" it is not read, since a title and a
+subtitle open with it too (the same day, "Drop that shape"). It comes first, so that its publisher, its volume or its address makes it no book,
 article or web page: one that gave its address alone was "no DOI expected". Initials and a year
 alone after the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come
 after a book's marks and are said "an article
@@ -11554,7 +11555,7 @@ or a conference paper", since "BMJ 2019." has the same shape. Both are held to t
 first author and the year as an article is; one Crossref does not have is said as an article not
 found is, with the words that Crossref does not hold every conference's proceedings, a note and
 never a warning. On the corpus's 146 papers, 731 entries were of a type not read and about 24 of
-them conference papers; 15 are now read, and 5 more that were sorted as a chapter, a book or an
+them conference papers; 14 are now read, and 5 more that were sorted as a chapter, a book or an
 article are said as what they are.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
@@ -31801,11 +31802,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     page, and is not looked up. Accepted.
   - A conference paper is known only where the title before it is read: not in IEEE's style,
     whose title stands in quotation marks between commas; nor after authors joined by "&" or
-    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands before
-    the title with no brackets; nor where the title holds a full stop. Each is sorted as it was
-    before the rule, by its other marks or as a type not read. A meeting with no year, number,
-    "Annual" or "International" among its name's words, "In Learning on graphs conference", or
-    whose name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
+    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands
+    before the title with no brackets; nor where the title holds a full stop; nor by
+    "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
+    by its other marks or as a type not read. A meeting with no year, number, "Annual" or
+    "International" among its name's words, "In Learning on graphs conference", or whose
+    name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a

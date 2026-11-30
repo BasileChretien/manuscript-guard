@@ -17891,18 +17891,19 @@ UNIDENTIFIED_ENTRIES = {
         "{a}, {d}. ({year}). {t} [Conference paper]. Example Society, Paris.",
         "conference paper",
     ),
-    "a conference paper in proceedings with no In": (
-        "{a} {i}. {t}. Proceedings of the {day}th {meeting} on Records. {year}:{page}-{end}.",
-        "conference paper",
-    ),
     "initials and a year": (
         "{a}, {d}., & {b}, {k}. ({year}). {t}. {venue} {year}, {page}-{end}.",
         "article or conference paper",
     ),
-    "a book whose title holds a meeting's proceedings": (
-        "{a} {i}. A history of the Proceedings of the 5th Conference on Records. {place}: "
+    "a book whose title holds a meeting's name": (
+        "{a} {i}. A history made in the 5th International Conference on Records. {place}: "
         "Example Press; {year}.",
         "book",
+    ),
+    "an article whose subtitle names a meeting's proceedings": (
+        "{a} {i}. {t}. Proceedings of the {day}th {meeting} on Records. {journal}. "
+        "{year};{vol}({issue}):{page}-{end}.",
+        "article",
     ),
     "a chapter of a book whose name holds a meeting's word": (
         "{a}, {d}. ({year}). {t}. In Handbook of {meeting} Records (pp. {page}-{end}). Example "
@@ -17922,7 +17923,8 @@ UNIDENTIFIED_ENTRIES = {
         "book",
     ),
     "a book whose title opens with In": (
-        "{a} {i}. {year}. In search of the 1919 Paris {meeting}. {place}: Example Press.",
+        "{a} {i}. {year}. In the 5th International {meeting} on Records: a memoir. {place}: "
+        "Example Press.",
         "book",
     ),
     "a chapter of a book of a meeting's matter": (
@@ -18020,8 +18022,8 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
         gazetted += "{gazette}" in shape
         title = (fill["w"] if "{w}" in shape else f"The {fill['law_name']} explained"
                  if "{law_name} explained" in shape else f"A practical guide to the "
-                 f"{fill['law_name']}" if "guide to the" in shape else "A history of the "
-                 "Proceedings of the 5th Conference on Records" if "A history of" in shape
+                 f"{fill['law_name']}" if "guide to the" in shape else "A history made in "
+                 "the 5th International Conference on Records" if "A history" in shape
                  else fill["t"])  # fmt: skip
         # That book's author, whose name opens with a law's word and a hyphen.
         family = ("Ley-Cooper" if shape.startswith("Ley-Cooper") else fill["country"]

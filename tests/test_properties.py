@@ -15296,7 +15296,7 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
     drawn: list[tuple[str, str, str | None, str | None, int | None]],
 ) -> None:
     """An article in three styles, one that gives its address too, a book in two, a chapter,
-    a conference paper in five shapes, initials and a year alone, what holds a meeting's words
+    a conference paper in four shapes, initials and a year alone, what holds a meeting's words
     and is no conference paper (issue #890), a web page with its access date, a legal text by
     its opening word or by its journal and a bare address are each sorted as what they are
     (`by_title.sort`); and of one that is looked up its title, first author and year are
@@ -15468,6 +15468,14 @@ def _proceedings_of_anything_make_a_conference_paper(patch: pytest.MonkeyPatch) 
         (why, re.compile(r"[Ii]n:?\s+(?:[A-Z][\w-]*\s+){0,3}Proceedings\b")
          if why == 'it is "In" proceedings' else pattern)
         for why, pattern in by_title_module._CONFERENCE))  # fmt: skip
+
+
+def _proceedings_with_no_in_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    """Round 4 of #899: a subtitle that names a meeting's proceedings read as the venue."""
+    patch.setattr(by_title_module, "_CONFERENCE", (
+        *by_title_module._CONFERENCE,
+        ("it names a meeting's proceedings",
+         re.compile(rf"Proceedings of\s[^().]*?{by_title_module._MEETING}"))))  # fmt: skip
 
 
 def _initials_and_a_year_make_nothing(patch: pytest.MonkeyPatch) -> None:
@@ -37382,8 +37390,8 @@ BROKEN = {
         _each_conference_rule_but("it is marked as a conference paper"),
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
-    "a conference paper in proceedings with no In is not known": (
-        _each_conference_rule_but("it names a meeting's proceedings"),
+    "proceedings with no In make a conference paper": (
+        _proceedings_with_no_in_make_a_conference_paper,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "a meeting's words in a title make a conference paper": (

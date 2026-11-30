@@ -230,8 +230,27 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     (f"{CORMACK} In 24th Annual Meeting of the Example Association. Boston, MA: EA.",
      by_title.CONFERENCE),
     (f"{CORMACK} [Conference paper]. SIGCHI, New Orleans, Louisiana.", by_title.CONFERENCE),
+    # With no "In", a title and a subtitle open with it too: sorted as before #899.
     (f"{CORMACK} Proceedings of the 2021 CHI Conference on Human Factors, 1-15.",
-     by_title.CONFERENCE),
+     by_title.OTHER),
+    ("Lewiecki, E.M. and Bilezikian, J.P. Proceedings of the 2017 Santa Fe Bone Symposium: "
+     "insights. Journal of Clinical Densitometry, 21(1):3-21, 2018.", by_title.ARTICLE),
+    ("Ross, K. and Smith, J., editors (2019). Proceedings of the 5th International Conference "
+     "on Ghosts. Springer.", by_title.BOOK),
+    ("Jones K, editor. Hepatology today. Proceedings of the 5th International Conference on "
+     "Hepatology. Amsterdam: Elsevier; 1990.", by_title.BOOK),
+    ("Lewiecki EM. Bone disease in 2017. Proceedings of the Santa Fe Bone Symposium. J Clin "
+     "Densitom. 2018;21(1):3-21.", by_title.ARTICLE),
+    ("Smith J. Osteoporosis: where are we now? Proceedings of the 2017 Santa Fe Bone Symposium. "
+     "J Clin Densitom. 2018;21(1):3-21.", by_title.ARTICLE),
+    # A journal's initials after "In Proceedings of", and a legislature (round 4 of #899).
+    (f"{CORMACK} In Proceedings of the IMechE, 223(4), 1-9.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the VLDB Endowment, 12(3), 45-67.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of SIGIR '09, pp. 758-759.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proc. SIGIR, 2009.", by_title.CONFERENCE),
+    (f"{CORMACK} In 3rd Congress on Records (pp. 1-9). IEEE.", by_title.CONFERENCE),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress (2019-2020). "
+     "Public Law 116-136.", by_title.LEGAL),
     # The rules read nothing but what stands right after the title; a journal's proceedings, a
     # book or a chapter about meetings and a thesis are none.
     (f"{CORMACK} Proceedings of the National Academy of Sciences, 122(26), e24.",

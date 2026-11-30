@@ -26864,6 +26864,13 @@ Open, recorded as each change landed:
     A line of a PDF that names one in another language, with no keywords under it, opens none.
     A definition its text and the main text both give is reported as given twice, as before.
     Pinned by `tests/test_language.py::test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says`.
+  - What stands beside an Abstract no heading names in a PDF is read with it: a journal's side
+    column, so an editor's institution, "Quiet Elm Institute (QEI)", is unused there, and the
+    keywords, so "quiet ember field (QEF)" among them is given again. And a form only an
+    Abstract beside the paper's own defines is used before it is defined where a row of a table
+    of abbreviations, "EAP | Expected a posteriori", stands before the text's own definition.
+    Four of the corpus's, in two papers (the author, 2026-11-30, "Leave, pin both limits").
+    Pinned by `tests/test_language.py::test_what_g14_reads_beside_an_abstract_no_heading_names`.
   - A glossary is found under a heading, or after a paragraph that opens with its name
     and has an entry after it: a bold line, "**Abbreviations**", in a manuscript with no
     heading, is read as such a paragraph. In a LaTeX file only a heading opens one. A

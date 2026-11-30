@@ -246,6 +246,15 @@ def test_r_fragment_matches_the_schema(r_project: Path) -> None:
     assert report.ok, report.render()
 
 
+def test_r_fragment_names_the_version_of_the_package(r_project: Path) -> None:
+    """#807: every copy wrote 0.1.0, whatever it held."""
+    from manuscript_guard import r_package
+
+    document = json.loads((r_project / "results" / "01_r.json").read_text(encoding="utf-8"))
+    assert document["provenance"]["tool"] == {"name": r_package.NAME,
+                                              "version": r_package.shipped()}  # fmt: skip
+
+
 def test_r_fragment_loads_and_formats_like_python(r_project: Path) -> None:
     results, report = load_results(r_project / "results")
     assert report.ok, report.render()

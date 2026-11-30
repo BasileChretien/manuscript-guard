@@ -53,20 +53,31 @@ def written() -> dict[str, str]:
     return found
 
 
+#: What a package is made of: its files at the top, its code, and what it installs and documents.
+TOP = ("DESCRIPTION", "LICENSE", "NAMESPACE")
+FOLDERS = {"R": ("*.R", "*.r"), "inst": ("*",), "man": ("*.Rd",), "data": ("*",), "src": ("*.*",)}
+
+
+def _files() -> list[Path]:
+    found = [PACKAGE / name for name in TOP if (PACKAGE / name).is_file()]
+    for folder, patterns in FOLDERS.items():
+        found += {path for pattern in patterns for path in (PACKAGE / folder).rglob(pattern)
+                  if path.is_file() and not path.name.startswith(".")
+                  and path.suffix not in (".o", ".so", ".dll")}  # fmt: skip
+    return sorted(found, key=lambda one: one.relative_to(PACKAGE).as_posix())
+
+
 def digest() -> str:
-    """The package's digest: every file's name and content, its line endings and its own
-    version left out. Hidden files, and what R writes when it builds, are no part of it."""
+    """The package's digest: the name and the content of each file it is made of, line endings
+    and its own version left out. What else is in the folder, a plot R left there, is no part
+    of it."""
     whole = hashlib.sha256()
-    for path in sorted(PACKAGE.rglob("*"), key=lambda one: one.relative_to(PACKAGE).as_posix()):
-        name = path.relative_to(PACKAGE).as_posix()
-        if not path.is_file() or any(part.startswith(".") for part in name.split("/")):
-            continue
-        if path.suffix in (".o", ".so", ".dll", ".Rhistory"):
-            continue
-        text = _text(path)
+    for path in _files():
+        data = path.read_bytes().replace(b"\r\n", b"\n")
         if path in PLACES:
-            text = PLACES[path].sub(r"\1\3", text)
-        whole.update(name.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
+            data = PLACES[path].sub(r"\1\3", data.decode("utf-8")).encode("utf-8")
+        name = path.relative_to(PACKAGE).as_posix()
+        whole.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
     return whole.hexdigest()
 
 
@@ -98,12 +109,23 @@ def note() -> str:
     return f"r/manuscriptguard is what {held['version']} was released with"
 
 
+class NotARelease(Exception):
+    """The toolkit's number is not past the package's: nothing is raised to it."""
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
 def raise_version() -> str:
     """Give the package this release's number, where it has changed since its own."""
     held, now, release = record(), digest(), toolkit()
     if now == held["sha256"]:
         note()
         return f"r/manuscriptguard has not changed since {held['version']}: its version stays"
+    if _numbers(release) <= _numbers(held["version"]):
+        raise NotARelease(f"the toolkit is at {release}, which is not past the R package's "
+                          f"{held['version']}: write the four version lines first")  # fmt: skip
     for path, pattern in PLACES.items():
         text = pattern.sub(lambda found: found.group(1) + release + found.group(3), _text(path))
         path.write_text(text, encoding="utf-8", newline="\n")
@@ -115,7 +137,11 @@ def main(arguments: list[str]) -> int:
     if arguments not in ([], ["raise"]):
         print(__doc__, file=sys.stderr)
         return 2
-    print(raise_version() if arguments else note())
+    try:
+        print(raise_version() if arguments else note())
+    except NotARelease as exc:
+        print(f"nothing is raised: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

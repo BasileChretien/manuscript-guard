@@ -12851,9 +12851,12 @@ G1 warns at every stage, and never fails, of results an older R emitter wrote th
 release has (`r-emitter-older`, one finding that names them) and of an older copy installed
 (`r-package-older`), with the command that installs it again; the session-start hook says the
 second once (`stale_r_notice`). A copy is found by its DESCRIPTION, in the project's `renv`
-library where that holds one and otherwise where R keeps its packages, and R is not run: the
-check that runs at the end of every turn would start one each time. It is looked for only where
-the analysis is R's, by a `.R` or `.Rmd` script or a fragment the R emitter wrote.
+library alone where it uses renv and otherwise where R keeps its packages, and R is not run: the
+check that runs at the end of every turn would start one each time. It is said only where the
+analysis writes results with the package: a script R may run names it, or a fragment is its.
+Its folder is named from the person's home folder. A package's README installs the toolkit by
+the number of the Python fragments and the R package by its own, at the tag of that release
+(round 1 of #884: the R package's number was given as the toolkit's).
 
 ## Outputs a script writes are harvested, and a site's run is a receipt (Task 3, PR 4)
 
@@ -19173,8 +19176,11 @@ to fix is pinned until the fix lands, and the fix changes its test.
   run no R: a library a `.Rprofile`, an `.Renviron` or a pattern names (`%V`) is not looked in,
   and `MANUSCRIPT_GUARD_R_LIBRARIES` names others. Which R runs the analysis is not known, so
   an older copy beside a newer one, for another version of R, is not said until it writes
-  results. A copy installed from a clone between two releases says the number of the last one
-  the package changed in. Pinned by
+  results. Under renv, a library kept elsewhere (`RENV_PATHS_LIBRARY`) is not looked in either,
+  and nothing is said. A copy installed from a clone between two releases says the number of the
+  last one the package changed in. Whether a release left a change waiting is read from the two
+  ends of what was pushed: a fork that syncs several releases at once may be told of one that
+  raised nothing. Pinned by
   `tests/test_r_package.py::test_a_copy_as_new_as_the_one_shipped_is_not_said` and
   `tests/test_r_package.py::test_a_library_r_names_by_a_pattern_is_left_out`.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version

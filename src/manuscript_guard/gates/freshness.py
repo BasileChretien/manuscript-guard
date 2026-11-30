@@ -66,9 +66,9 @@ def check_r_emitter(project: Project, results: Results) -> Report:
                 hint=f"install it again in R, {r_package.INSTALL}, and run the scripts again",
             )
         )
-    said = r_package.in_r(project.path("analysis"), [f.tool.get("name") for f in by_r])
-    clause = r_package.older_copy(project.root) if said else None
-    if clause is not None:
+    clause = r_package.older_copy(project.root)
+    if clause is not None and r_package.in_r(project.path("analysis"),
+                                             [f.tool.get("name") for f in by_r]):  # fmt: skip
         report = report.with_findings(
             Finding(
                 gate=GATE,

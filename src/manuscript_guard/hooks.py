@@ -2738,12 +2738,12 @@ def stale_r_notice(payload: dict) -> str | None:
         return None
     from manuscript_guard import r_package
 
-    folders = _watched_folders(root, {})
-    analysis = folders[WATCHED_FOLDERS.index("analysis")]
-    if not r_package.in_r(analysis, []):
-        return None
+    # The copy first, which is a few files: where the analysis is takes a project's schemas.
     clause = r_package.older_copy(root)
     if clause is None:
+        return None
+    analysis = _watched_folders(root, {})[WATCHED_FOLDERS.index("analysis")]
+    if not r_package.in_r(analysis, []):
         return None
     return (f"manuscript-guard: {clause}, so a script may call a function it lacks. Install "
             f"it again, in R: {r_package.INSTALL}.")  # fmt: skip
@@ -2780,9 +2780,12 @@ def session_start(payload: dict) -> int:
         notice = None if source in QUIET_SOURCES else stale_cli_notice() or stale_plugin_notice()
     except Exception:  # noqa: BLE001 - a hook must never break the session
         notice = None
-    with contextlib.suppress(Exception):
+    try:
         stale_r = None if source in QUIET_SOURCES else stale_r_notice(payload)
-        notice = " ".join(part for part in (notice, stale_r) if part) or None
+    except Exception as exc:  # noqa: BLE001 - a hook must never break the session
+        _recorded(exc, "session-start: the R package")
+        stale_r = None
+    notice = " ".join(part for part in (notice, stale_r) if part) or None
     # The vault's probe first, on a thread of its own, while the gates run: a few file opens,
     # and a volume that is not mounted is waited for no longer than `VAULT_LIMIT` from here.
     began = time.monotonic()

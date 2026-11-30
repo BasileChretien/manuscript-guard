@@ -15,11 +15,12 @@ of it. Where none is found, nothing is said.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
@@ -31,10 +32,15 @@ NAME = "manuscriptguard"
 LIBRARIES = "MANUSCRIPT_GUARD_R_LIBRARIES"
 INSTALL = ('remotes::install_github("BasileChretien/manuscript-guard", '
            'subdir = "r/manuscriptguard")')  # fmt: skip
+#: What every copy said before the package had a number of its own.
+UNNUMBERED = "0.1.0"
 
 _VERSION_LINE = re.compile(r"(?m)^Version:[ \t]*(\S+)[ \t]*\r?$")
-#: Scripts R runs. A `.qmd` may be Python's too, and counts where an R fragment says so.
-_R_SUFFIXES = frozenset({".r", ".rmd"})
+#: Scripts R may run, and what one that writes results with the package holds.
+_R_SUFFIXES = frozenset({".r", ".rmd", ".qmd"})
+_USES_IT = re.compile(r"\b(?:manuscriptguard|mg_emitter)\b")
+#: Folders of an analysis that hold other people's scripts.
+_NOT_THE_ANALYSIS = frozenset({"renv", "packrat", "node_modules", "__pycache__"})
 
 
 @dataclass(frozen=True)
@@ -52,11 +58,24 @@ def shipped() -> str:
     return str(json.loads(record.read_text(encoding="utf-8"))["version"])
 
 
+def installed_at(version: str) -> str:
+    """The R command that installs the package as it was at this version, which is a release
+    of the repository; or the current one, where the version is from before it had its own."""
+    if version == UNNUMBERED or number(version) is None:
+        return INSTALL
+    return INSTALL[:-1] + f', ref = "v{version}")'
+
+
 def number(version: object) -> tuple[int, ...] | None:
-    """A version as numbers to order, or None for one that is not plain dotted digits."""
-    if not isinstance(version, str) or not re.fullmatch(r"\d+(?:\.\d+)*", version.strip()):
+    """A version as numbers to order, or None for one that is not plain dotted digits. The
+    zeros a version may end in or leave out, 0.3 and 0.3.0, say the same."""
+    if not isinstance(version, str) or \
+            not re.fullmatch(r"\d{1,9}(?:\.\d{1,9}){0,7}", version.strip()):  # fmt: skip
         return None
-    return tuple(int(part) for part in version.strip().split("."))
+    parts = [int(part) for part in version.strip().split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
 
 
 def older(version: object) -> bool:
@@ -70,8 +89,11 @@ def _named(env: Mapping[str, str]) -> list[Path]:
     """The libraries the environment names. A pattern R fills in (`%V`) is left out."""
     folders: list[Path] = []
     for variable in ("R_LIBS", "R_LIBS_USER", "R_LIBS_SITE"):
-        folders += [Path(one).expanduser() for one in env.get(variable, "").split(os.pathsep)
-                    if one.strip() and "%" not in one]  # fmt: skip
+        for one in env.get(variable, "").split(os.pathsep):
+            if not one.strip() or "%" in one:
+                continue
+            with contextlib.suppress(RuntimeError):  # ~ of nobody this computer knows
+                folders.append(Path(one).expanduser())
     return folders
 
 
@@ -85,29 +107,37 @@ def _usual(env: Mapping[str, str], home: Path) -> Iterator[Path]:
             if base:
                 yield from sorted(Path(base).glob("R/R-*/library"))
                 yield Path(base) / "library"
+        if env.get("LOCALAPPDATA"):
+            yield from sorted(Path(env["LOCALAPPDATA"]).glob("Programs/R/R-*/library"))
         return
     if sys.platform == "darwin":
         yield from sorted(home.glob("Library/R/*/library"))
         yield from sorted(home.glob("Library/R/*/*/library"))
         yield from sorted(Path("/Library/Frameworks/R.framework/Versions").glob(
             "*/Resources/library"))  # fmt: skip
+        for brew in ("/opt/homebrew/lib/R", "/usr/local/lib/R"):
+            yield from sorted(Path(brew).glob("*/site-library"))
         return
     yield from sorted(home.glob("R/*-library/*"))
+    yield from sorted(Path("/opt/R").glob("*/lib/R/library"))
     for folder in ("/usr/local/lib/R/site-library", "/usr/lib/R/site-library",
-                   "/usr/local/lib/R/library", "/usr/lib/R/library"):  # fmt: skip
+                   "/usr/local/lib/R/library", "/usr/lib/R/library", "/usr/lib64/R/library",
+                   "/usr/share/R/library"):  # fmt: skip
         yield Path(folder)
 
 
 def libraries(root: Path, env: Mapping[str, str] | None = None) -> list[Path]:
     """The folders a copy of the package may be in, for the project at `root`: its own `renv`
-    library alone where that holds one, and otherwise the libraries R looks in."""
+    library where it uses renv, which looks in no other, and otherwise the libraries R looks
+    in. An renv library is two or three folders under `renv/library`, by its platform, R's
+    version and the machine, and is looked for there: the folders of a hundred packages are
+    not walked at the end of every turn."""
     env = os.environ if env is None else env
     if LIBRARIES in env:
         return [Path(one) for one in env[LIBRARIES].split(os.pathsep) if one.strip()]
-    renv = [found.parent.parent for found in
-            sorted((root / "renv" / "library").glob(f"**/{NAME}/DESCRIPTION"))]  # fmt: skip
-    if renv:
-        return renv
+    if (root / "renv.lock").is_file() or (root / "renv" / "activate.R").is_file():
+        kept = root / "renv" / "library"
+        return sorted([*kept.glob("R-*/*"), *kept.glob("*/R-*/*")])
     return [*_named(env), *_usual(env, Path.home())]
 
 
@@ -115,7 +145,7 @@ def _copy_in(library: Path) -> Copy | None:
     folder = library / NAME
     try:
         text = (folder / "DESCRIPTION").read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    except (OSError, ValueError):  # ValueError: a library named with a NUL
         return None
     found = _VERSION_LINE.search(text)
     return Copy(found.group(1), folder) if found and number(found.group(1)) else None
@@ -128,21 +158,47 @@ def newest(root: Path, env: Mapping[str, str] | None = None) -> Copy | None:
     return max(copies, key=lambda copy: number(copy.version) or (), default=None)
 
 
-def in_r(analysis: Path, tools: Iterator[object] | list[object]) -> bool:
-    """Whether the analysis is R's, some of it at least: a script R runs, or a fragment the R
-    emitter wrote (`tools`, each fragment's name of the tool that wrote it)."""
+def _scripts(folder: Path) -> Iterator[Path]:
+    """The scripts R may run under `folder`, hidden folders and other people's left out."""
+    for here, inside, names in os.walk(folder):
+        inside[:] = sorted(name for name in inside if not name.startswith(".")
+                           and name not in _NOT_THE_ANALYSIS)  # fmt: skip
+        yield from (Path(here) / name for name in sorted(names)
+                    if os.path.splitext(name)[1].lower() in _R_SUFFIXES)  # fmt: skip
+
+
+def in_r(analysis: Path, tools: Iterable[object]) -> bool:
+    """Whether the analysis writes results with the R package, some of them at least: a script
+    R may run names it, or it wrote a fragment (`tools`, the name each fragment gives)."""
     if any(tool == NAME for tool in tools):
         return True
-    return analysis.is_dir() and any(
-        path.suffix.lower() in _R_SUFFIXES for path in analysis.rglob("*") if path.is_file()
-    )
+    for script in _scripts(analysis):
+        try:
+            if _USES_IT.search(script.read_text(encoding="utf-8", errors="replace")):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _shown(folder: Path) -> str:
+    """A library's folder as a finding names it: the person's home folder as `~`, since it is
+    read by an agent and copied into reports."""
+    try:
+        return (Path("~") / folder.resolve().relative_to(Path.home().resolve())).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        return folder.as_posix()
 
 
 def older_copy(root: Path, env: Mapping[str, str] | None = None) -> str | None:
-    """A clause saying the installed package is older than the one shipped, or None."""
-    copy = newest(root, env)
+    """A clause saying the installed package is older than the one shipped, or None. A library
+    that cannot be looked in is one with no copy: what is installed is not known."""
+    try:
+        copy = newest(root, env)
+    except (OSError, RuntimeError):  # no home folder, a share that does not answer
+        return None
     if copy is None or not older(copy.version):
         return None
     return (f"the R package {NAME} installed on this computer is {copy.version} "
-            f"({copy.folder.as_posix()}), and this manuscript-guard was released with "
+            f"({_shown(copy.folder)}), and this manuscript-guard was released with "
             f"{shipped()}")  # fmt: skip

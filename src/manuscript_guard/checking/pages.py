@@ -39,27 +39,31 @@ SECONDS = 60
 SHORTEST = 12
 #: The part of a passage that runs on from one block of a page to another is at least this.
 PART = 16
-#: Less room than this holds no page of text.
-A_PAGE = 32 * 1024
+#: Less room than this holds no page of text, as a page carries one.
+A_PAGE = 288 * 1024
 
-_DASHES = frozenset("-\N{SOFT HYPHEN}\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}"
+_DASHES = frozenset("-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}"
                     "\N{EM DASH}\N{HORIZONTAL BAR}\N{MINUS SIGN}")  # fmt: skip
 
 
 def _word(text: str) -> str:
-    """A word with its dashes left out, but for a sign: one before a digit, with nothing before
-    it. A line's end breaks a word after a dash of its own or of the typesetter's, and which is
-    not told apart."""
-    sign = "-" if len(text) > 1 and text[0] in _DASHES and text[1].isdigit() else ""
-    return sign + "".join(ch for ch in text if ch not in _DASHES
-                          and unicodedata.category(ch) != "Cf")  # fmt: skip
+    """A word with its dashes left out, but for one before a digit, a sign or a range's, and one
+    that is the whole of it. A line's end breaks a word after a dash of its own or of the
+    typesetter's, and which is not told apart."""
+    plain = [ch for ch in text if unicodedata.category(ch) != "Cf"]
+    if plain and all(ch in _DASHES for ch in plain):
+        return "-"
+    return "".join(
+        ch if ch not in _DASHES else "-" if after[:1].isdigit() else ""
+        for ch, after in zip(plain, [*plain[1:], ""], strict=True)
+    )
 
 
 def folded(text: str) -> str:
     """A text as a passage is looked for: what a typed quote and a typeset page write otherwise
-    folded (quotation marks, ligatures, case), the spaces and the dashes left out. A decimal
-    point, a sign and a comparison stay: "1.4" is not "14", nor "p<0.05" "p>0.05" (round 1 of
-    #895)."""
+    folded (quotation marks, ligatures, case), the spaces left out, and the dashes but for one
+    before a digit. A decimal point, a sign and a comparison stay: "1.4" is not "14", nor
+    "p<0.05" "p>0.05", nor "10-15" "1015" (rounds 1 and 2 of #895)."""
     plain = unicodedata.normalize("NFKC", normalise(text)).casefold()
     return "".join(_word(word) for word in plain.split())
 
@@ -258,7 +262,8 @@ def _page_of_text(path: Path, passage: str) -> int | None:
 #: author, with what is of this computer.
 NOT_DRAWN = "no page of it could be drawn where this was built"
 TOO_SHORT = "the passage is too short to say where in the PDF it is"
-NOT_FOUND = "the passage was not found in the text of this PDF"
+NOT_FOUND = ("the passage was not found in the text of this PDF in one piece or in two: it may run "
+             "over a table, a note's mark or the end of a page")  # fmt: skip
 NOT_PLACED = "the passage is on this page of the PDF, and could not be outlined"
 ON_A_PAGE_NOT_DRAWN = "the page the passage is on could not be drawn where this was built"
 

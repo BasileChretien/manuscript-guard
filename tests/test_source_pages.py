@@ -113,10 +113,24 @@ def test_a_passage_is_found_over_line_ends_hyphens_and_ligatures() -> None:
     ("was 1.4 per 100 000 person-years", "was 14 per 100 000 person-years"),
     ("a difference with p<0.05 was found", "a difference with p>0.05 was found"),
     ("the slope of the line was \N{MINUS SIGN}0.5 a year", "the slope of the line was 0.5 a year"),
+    ("the slope of the line was \N{MINUS SIGN} 0.5 a year", "the slope of the line was 0.5 a year"),
+    ("95% CI (\N{MINUS SIGN}0.5 to 0.3) for it", "95% CI (0.5 to 0.3) for it"),
+    ("with a slope of β=\N{MINUS SIGN}0.5 a year", "with a slope of β=0.5 a year"),
+    ("at 5×10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT EIGHT} in all of them",
+     "at 5×10\N{SUPERSCRIPT EIGHT} in all of them"),
+    ("10\N{EN DASH}15 patients were treated", "1015 patients were treated"),
 ])
 def test_a_number_that_is_another_is_not_found(quote: str, printed: str) -> None:
     """Round 1 of #895: by its letters and digits alone, "1.4" stood where "14" is printed."""
     assert _stands(quote, [printed]) == [] and _stands(quote, [quote]) != []
+
+
+def test_a_range_is_found_however_its_dash_is_written_and_set() -> None:
+    assert _stands("10-15 patients were treated", ["10 \N{EN DASH}15 patients were treated"]) != []
+    assert _stands("the drug-induced injury of COVID-19 patients",
+                   ["the drug-", "induced in-", "jury of COVID\N{EN DASH}19 patients"]) != []
+    assert _stands("cases \N{EM DASH} all of them \N{EM DASH} recovered",
+                   ["cases \N{EN DASH} all of them \N{EN DASH} recovered"]) != []  # fmt: skip
 
 
 #: Two blocks of a page are parted by "|".
@@ -214,8 +228,23 @@ def test_an_abstract_s_page_is_said_to_be_the_abstract_s(stored: Path) -> None:
     document, _unread = produce(load_project(stored)[0])
     item = next(one for one in document["items"] if one.get("sources"))
     (entry,) = item["unstored"]
-    assert "The page shown of it is the abstract's own, and not the work's." in entry["says"]
-    assert "nothing here holds them" not in entry["says"]
+    assert "nothing here holds them to the work: a page of the abstract" in entry["says"]
+    assert "is not the full text." in entry["says"]
+
+
+def test_words_no_page_is_shown_of_keep_their_warning(stored: Path) -> None:
+    """Round 2 of #895: a ledger quote from an abstract's PDF took it from a passage of the same
+    work, which no page is shown of."""
+    from manuscript_guard.checking.produce import ONLY_ABSTRACT, _unstored
+
+    for paged in (set(), {"k"}):
+        (entry,) = _unstored(lambda _key: (ONLY_ABSTRACT, "Only the abstract of @k is stored"),
+                             ["k"], {"k"}, paged)  # fmt: skip
+        assert "nothing here holds them to the work" in entry["says"]
+        assert "page shown of it is" not in entry["says"], "none may be"
+    (entry,) = _unstored(lambda _key: (ONLY_ABSTRACT, "Only the abstract of @k is stored"),
+                         ["k"], set(), set())  # fmt: skip
+    assert "this page shows none of its words" in entry["says"]
 
 
 def test_the_first_of_a_work_s_pdfs_that_holds_the_passage_is_shown(tmp_path: Path) -> None:
@@ -327,7 +356,7 @@ def _shown_on(*numbers: int) -> source_pages.Shown:
 
 
 class _Pictures:
-    """Pages drawn of 3000 bytes each, and which were asked for."""
+    """Pages drawn of 200 kB each, as a page is, and which were asked for."""
 
     def __init__(self) -> None:
         self.asked: list[int] = []
@@ -337,7 +366,7 @@ class _Pictures:
         if not draw:
             return None
         self.asked.append(number)
-        return bytes([number]) * 3000
+        return bytes([number]) * 200_000
 
     def digest(self, path: Path) -> str:
         return "0" * 64
@@ -345,19 +374,19 @@ class _Pictures:
 
 def test_a_passage_on_two_pages_is_carried_whole_or_not_at_all() -> None:
     """Round 1 of #895: the first page was carried, and shown by nothing."""
-    carried = source_pages.Carried(room=source_pages.A_PAGE)
+    carried = source_pages.Carried(room=600_000)
     pictures = _Pictures()
     (_, _) = source_pages._blocks_of("k", _shown_on(1, 2), "a", pictures, carried)
     assert (carried.pictures, carried.left_out) == (2, 0)
-    carried = source_pages.Carried(room=5000)
-    carried.room = 5000
+    carried = source_pages.Carried(room=400_000)
     (left,) = source_pages._blocks_of("k", _shown_on(1, 2), "a", pictures, carried)
     assert left["kind"] == "none" and carried.files == {} and carried.left_out == 1
 
 
 def test_no_page_is_drawn_that_there_is_no_room_for() -> None:
+    """Round 2 of #895: there was room for 32 kB, and a page takes some 270."""
     pictures = _Pictures()
-    carried = source_pages.Carried(room=100)
+    carried = source_pages.Carried(room=150_000)
     (left,) = source_pages._blocks_of("k", _shown_on(7), "a", pictures, carried)
     assert pictures.asked == [] and "too large" in left["note"] and "(page 7)" in left["note"]
 
@@ -375,31 +404,33 @@ def test_a_round_of_very_many_passages_is_written(
     stored: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Round 1 of #895: the blocks of 2500 items passed what was kept for them, and no page was
-    written."""
+    written. Each passage is of a page of its own here, so that the room is spent (round 2)."""
     from manuscript_guard.checking import build_page
     from manuscript_guard.checking.items import items_from
 
-    count = iter(range(10**6))
     monkeypatch.setattr(source_pages, "renderer", lambda: "pdftoppm")
-    monkeypatch.setattr(source_pages, "_drawn",
-                        lambda *_: b"\xff\xd8" + str(next(count)).encode() * 30_000)
-    long = [f"a line {number} of a passage set over many lines of it" for number in range(12)]
-    page = source_pages._pages(_markup(long))
-    monkeypatch.setattr(source_pages.SourcePages, "_placed", lambda self, path: [
-        source_pages._Page(number, one.width, one.height, one.text, one.owner, one.words)
-        for number in range(1, 400) for one in page])  # fmt: skip
+    monkeypatch.setattr(source_pages, "_drawn", lambda _program, _path, number: (
+        b"\xff\xd8" + number.to_bytes(4, "big") * 50_000))  # fmt: skip
+    count = 2500
+    said = [[f"passage {at} of the work, line {line} of it here" for line in range(12)]
+            for at in range(count)]  # fmt: skip
+    placed = source_pages._pages(_markup(*said))
+    monkeypatch.setattr(source_pages.SourcePages, "_placed", lambda self, path: placed)
     document = {
         "schema": "manuscript-guard/checking/1", "title": "t",
         "groups": [{"id": "claim", "title": "t", "ask": "?", "seconds": 1}],
         "items": [{"id": f"i{at}", "group": "claim", "title": f"t{at}", "sources": [
             {"key": "k", "files": [f"literature/sources/{KEY}.pdf"],
-             "passage": " ".join(long)[: 400 - at % 300]}]} for at in range(2500)],
+             "passage": " ".join(said[at])}]} for at in range(count)],
     }  # fmt: skip
     project = load_project(stored)[0]
     items = items_from(document, stored / "checks" / "items.json")
+    sources = source_pages.SourcePages(project)
     built = build_page(items, person="Ada", title="t", out=tmp_path / "page.html",
-                       sources=source_pages.SourcePages(project))  # fmt: skip
-    assert built.size < MAX_BUNDLE_BYTES
+                       sources=sources)  # fmt: skip
+    assert MAX_BUNDLE_BYTES * 0.9 < built.size < MAX_BUNDLE_BYTES
+    (held,) = sources.carried
+    assert held.left_out > 2000 and held.pictures + held.left_out == count
 
 
 def test_a_file_outside_the_literature_is_never_sent(stored: Path) -> None:
@@ -514,6 +545,9 @@ def test_the_rule_for_git_names_the_folder_the_pages_are_in(
     wanted = ["checker", "build", str(stored), "--all", "-o", str(stored / "drafts")]
     assert main(wanted) == 0
     assert "add `drafts/check-*.html` to .gitignore" in capsys.readouterr().out
+    one = ["checker", "build", str(stored), "--for", "Ada Example", "-o"]
+    assert main([*one, str(stored / "drafts" / "ada.html")]) == 0
+    assert "add `drafts/ada.html` to .gitignore" in capsys.readouterr().out
     monkeypatch.setattr(away, "asked_of_git", lambda project, paths: None)
     assert main(wanted) == 0
     assert "git would take" not in capsys.readouterr().out
@@ -556,6 +590,6 @@ def test_a_passage_the_pdf_does_not_give_travels_with_the_pdf(stored: Path, caps
         typeset(["Another paper altogether."], columns=1))
     assert main(["checker", "build", str(stored), "--all"]) == 0
     (first, *_rest) = blocks(stored, "pdf")
-    assert first["note"] == "the passage was not found in the text of this PDF"
+    assert first["note"] == source_pages.NOT_FOUND
     assert first["page"] is None
-    assert "was not found in the text of this PDF" in capsys.readouterr().out
+    assert source_pages.NOT_FOUND in capsys.readouterr().out

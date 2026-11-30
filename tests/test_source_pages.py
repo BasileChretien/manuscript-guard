@@ -240,6 +240,16 @@ def test_a_sign_of_a_page_s_foot_is_no_sign_of_its_text() -> None:
                            [">0.05 was found", "", foot])  # fmt: skip
 
 
+def test_a_running_head_s_comparison_is_compared() -> None:
+    """Round 2 of #908: a passage that stands in a head was outlined whatever its sign says."""
+    head = "^Statins in patients aged ≥75 years"
+    pages = ([head, "", "Some text."], [head, "", "More words."])
+    assert _stands("Statins in patients aged <75 years", *pages) == []
+    assert _stands("Statins in patients aged >75 years", *pages)
+    assert [number for number, _ in _stands("Statins in patients aged <75 years", *pages, [
+        "Statins in patients aged <75 years"])] == [3]  # fmt: skip
+
+
 def test_two_passages_of_opposite_comparisons_are_two(project: Path, drawn, monkeypatch) -> None:
     """Round 1 of #908: the second was taken for the first, and its page was not shown."""
     less, more = (f"The risk was higher in patients aged {one} 65 years" for one in ("<", ">="))

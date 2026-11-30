@@ -154,27 +154,35 @@ class _Page:
     #: foot's and its number's, which the PDF's other pages repeat.
     body_start: int = 0
     body_end: int = 0
-    #: Where in the letters each sign of a comparison of the page's own text stands, and the ways
-    #: those there point.
+    #: Where in the letters each sign of a comparison stands, and the ways those there point: the
+    #: page's own text's, and those of its running head and foot.
     points: dict[int, set[int]] = field(default_factory=dict)
+    repeated: dict[int, set[int]] = field(default_factory=dict)
 
     def add(self, word: str, line: int, box: tuple[float, float, float, float],
             own: bool = True) -> None:  # fmt: skip
         """A word of the page, by its letters; `own` unless it is of what its pages repeat."""
         said = letters(word)
-        for at, ways in (comparisons(word) if own else {}).items():
-            self.points.setdefault(len(self.text) + at, set()).update(ways)
+        there = self.points if own else self.repeated
+        for at, ways in comparisons(word).items():
+            there.setdefault(len(self.text) + at, set()).update(ways)
         if not said:
             return
         self.owner += [len(self.words)] * len(said)
         self.words.append((line, box))
         self.text += said
 
-    def denies(self, asked: dict[int, set[int]], at: int) -> bool:
+    def denies(self, asked: dict[int, set[int]], at: int, over: bool = False) -> bool:
         """Whether the signs of the page, where a piece standing at `at` has one, point the other
-        way: p > 0.05 for p < 0.05."""
-        there = ((self.points.get(at + offset), ways) for offset, ways in asked.items())
-        return any(printed is not None and printed.isdisjoint(ways) for printed, ways in there)
+        way: p > 0.05 for p < 0.05. Not those of its running head or foot for a piece that runs
+        `over` the page's end, past them."""
+        for offset, ways in asked.items():
+            printed = self.points.get(at + offset, set())
+            if not over:
+                printed = printed | self.repeated.get(at + offset, set())
+            if printed and printed.isdisjoint(ways):
+                return True
+        return False
 
     def joined(self, at: int) -> bool:
         """Whether the letters either side of a place are one word's letters, or one number's,
@@ -313,7 +321,8 @@ def _over_the_end(page: _Page, after: _Page, piece: _Piece) -> list[tuple[_Page,
     end = after.body_start + len(wanted) - size
     if first < 0 or not 0 < size < len(wanted) or page.joined(first) or after.joined(end):
         return []
-    if page.denies(piece.asked, first) or after.denies(piece.asked, after.body_start - size):
+    before = after.body_start - size
+    if page.denies(piece.asked, first, over=True) or after.denies(piece.asked, before, over=True):
         return []
     return [(page, first, page.body_end), (after, after.body_start, end)]
 

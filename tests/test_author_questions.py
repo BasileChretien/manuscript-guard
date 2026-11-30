@@ -110,7 +110,9 @@ def test_an_affiliation_that_holds_a_place_is_open(text: str) -> None:
     "None declared.", "Employee of Tobacco Data Inc.", "Wellcome 203139/Z/16/Z",
     "Consulting fees from Acme that have nothing to do with this work.",
     "Travel grant from Acme to complete a training course.", "Todo Foundation, grant 12",
-    "Fees, the amount to be confirmed by the sponsor every year",
+    "Fees, the amount to be confirmed by the sponsor every year", "NOTHING TO ADD",
+    "Pending publication, the data are kept by the hospital that collected them",
+    "To complete a training course, Acme paid a fee",
 ])
 def test_an_answer_is_one_whatever_it_resembles(text: str) -> None:
     assert author_questions.filled(text)
@@ -125,7 +127,10 @@ def test_words_outside_the_placeholder_list_are_an_answer(text: str) -> None:
 @pytest.mark.parametrize("text", [
     "Pending", "To be provided by the authors", "to check", "TO BE DECIDED.", "\N{EM DASH}", "..",
     "___", "PLACEHOLDER: affiliation to be given by the author", "xxx", "<!-- TO CONFIRM -->",
-    "TO CONFIRM WITH THE AUTHORS", "Fees from Acme (TO CONFIRM)",
+    "TO CONFIRM WITH THE AUTHORS", "Fees from Acme (TO CONFIRM)", "Placeholder affiliation",
+    "Placeholder: affiliation", "To be confirmed by the CPP", "To be confirmed (ANR)",
+    "To be confirmed with co-authors", "Todo: ask the sponsor", "TO DO: ask the sponsor",
+    "Pending CPP decision", "TBD by the authors", "- TBD", "_TBD_", "[Repository]", "[Insert DOI]",
 ])
 def test_a_field_that_marks_a_gap_is_no_answer(text: str) -> None:
     assert not author_questions.filled(text)
@@ -135,8 +140,11 @@ def test_a_name_and_an_address_that_look_like_a_mark_are_answers() -> None:
     """Round 1 of #902: a family name hid every other question."""
     assert opened(answered(family="Todo")) == []
     assert opened(answered(email="todo@hosp.example")) == []
-    assert opened(answered(family="TODO")) == ["authors"]
-    assert opened(answered(email="to be given")) == ["corresponding"]
+    for family in ("TODO", "<Surname>", "[Surname]", "Placeholder", "To Be Confirmed"):
+        assert opened(answered(family=family)) == ["authors"], family
+    for email in ("to be given", "[email@institution.org]", "TBD@institution.org",
+                  "you@institution.example", ""):  # fmt: skip
+        assert opened(answered(email=email)) == ["corresponding"], email
 
 
 def test_an_ethics_approval_marked_as_to_come_is_open() -> None:
@@ -223,6 +231,11 @@ def test_a_project_with_its_answers_says_nothing(project: Path) -> None:
     ("Acme Foundation, 4412; no funding from industry", False),
     ("No funding number: internal budget of the hospital", False),
     ("Acme, with no funding from any other source 12", False),
+    ("No funding from any source other than the Wellcome Trust", False),
+    ("The authors received no funding from any company except Pfizer", False),
+    ("This research did not receive any specific grant from funding agencies in the public, "
+     "commercial, or not-for-profit sectors.", True),
+    ("No funding was received for conducting this study.", True),
 ])
 def test_an_entry_that_says_there_was_none_is_no_grant(entry: str, none: bool) -> None:
     assert is_no_funding(entry) is none
@@ -328,8 +341,11 @@ def test_next_asks_for_what_the_manuscript_answers_where_it_does_not(
     assert [one["id"] for one in first["asked"]] == ["data"], "the approval is on record"
 
 
-@pytest.mark.parametrize("under", ["<!-- to confirm -->", "TO CONFIRM", "TBD", "[TO BE COMPLETED]",
-                                   ""])  # fmt: skip
+@pytest.mark.parametrize("under", [
+    "<!-- to confirm -->", "TO CONFIRM", "TBD", "[TO BE COMPLETED]", "", "TODO: name the archive",
+    "TBD by the authors", "- TBD", "_TBD_", "[TO BE COMPLETED BY THE AUTHORS]", "[PENDING]",
+    "[Repository]", "To be confirmed with the hospital that holds them, and its committee.",
+])
 def test_a_heading_over_nothing_does_not_answer_the_question(
     project: Path, capsys, under: str
 ) -> None:
@@ -345,6 +361,22 @@ def test_a_heading_over_nothing_does_not_answer_the_question(
     assert "data sharing" in line
     path.write_text(path.read_text(encoding="utf-8").replace(
         f"## Data availability\n\n{under}", "## Data availability\n\nOn Zenodo."), encoding="utf-8")
+    (first, *_rest) = next_actions(project, capsys)
+    assert "data" not in [one["id"] for one in first.get("asked", [])]
+
+
+def test_a_label_over_a_gap_does_not_answer_the_question_and_a_comment_hides_nothing(
+    project: Path, capsys
+) -> None:
+    """Round 2 of #902: the mark was looked for in the raw text, and took a comment's end."""
+    without_statements(project)
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(f"{text}\n\n**Data availability:** TBD\n", encoding="utf-8")
+    (first, *_rest) = next_actions(project, capsys)
+    assert "data" in [one["id"] for one in first["asked"]]
+    path.write_text(f"{text}\n\n<!-- dose table\nTODO -->\n\n## Data availability\n\nOn Zenodo.\n\n"
+                    "<!-- end -->\n", encoding="utf-8")  # fmt: skip
     (first, *_rest) = next_actions(project, capsys)
     assert "data" not in [one["id"] for one in first.get("asked", [])]
 

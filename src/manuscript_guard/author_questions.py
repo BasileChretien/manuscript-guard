@@ -11,9 +11,10 @@ of `authors.yaml` is absent, empty or a placeholder (Basile, 2026-11-26). Two ar
 manuscript, the Data availability statement and an ethics statement that says no approval was
 needed, and G4 says those missing already (`gates/statements.py`, `declaration-missing`).
 
-`check` says each that is open in authors.yaml (`gates/author_questions.py`), `next` puts them
-first, and the session start lists them. An agent asks them with its question tool, and never
-fills one from a guess or from the authors' other papers.
+`check` says each that is open in authors.yaml, and each of the two the manuscript has only a
+heading of (`gates/author_questions.py`), `next` puts them first, and the session start lists
+them. An agent asks them with its question tool, and never fills one from a guess or from the
+authors' other papers.
 """
 
 from __future__ import annotations
@@ -36,21 +37,34 @@ STATED = {ETHICS: "ethics", DATA: "data"}
 #: What G4 calls a question open in authors.yaml, and a statement the manuscript lacks.
 OPEN_CODE, MISSING_CODE = "author-question-open", "declaration-missing"
 
-_TO = (r"to (?:be )?(?:confirm(?:ed)?|check(?:ed)?|complet(?:e|ed)|writ(?:e|ten)|"
-       r"fill(?:ed)?(?: in)?|add(?:ed)?|given|decided?|determined|provided|supplied)")  # fmt: skip
-#: A field that only marks a gap, its marks left out: in any case, as the whole of it. The words
-#: in a field that says more ("which have nothing to do with it") mark none (round 1 of #902).
-_WHOLE = re.compile(
-    rf"(?:{_TO}(?: (?:with|by|from) (?:the )?authors?)?|place ?holder|pending|tbc|tbd|tba|to ?do|"
-    r"fixme|xxx+)", re.IGNORECASE)  # fmt: skip
-#: A mark of a gap in capitals, with whatever is said of it: "PLACEHOLDER: the affiliation, to
-#: be given by the author", "TO CONFIRM WITH THE AUTHORS".
+#: What a draft marks a gap by, each where it opens a field: with whatever is said of it ("To be
+#: confirmed by the CPP", "Placeholder: affiliation", "TBD by the authors"); as the whole of it, or
+#: with whom it waits on ("To confirm with the authors"); and as the whole of it or before a mark
+#: of punctuation ("Todo: ask"), since a name and a foundation open with the word too. In a field
+#: that says more first they mark nothing: "which have nothing to do with this work" (rounds 1
+#: and 2 of #902).
+_DONE = (r"(?:confirmed|checked|completed|written|filled|added|given|decided|determined|provided|"
+         r"supplied|announced)")  # fmt: skip
+_DO = r"(?:confirm|check|complete|write|fill(?: in)?|add|decide|determine|provide|supply)"
+_OPENS = re.compile(
+    rf"[\W_]*(?:(?:to be {_DONE}|place ?holder|tbc|tbd|tba|fixme|xxx+)(?![^\W_])"
+    rf"|to {_DO}(?: (?:with|by|from) (?:the )?(?:co-?)?authors?)?[\W_]*\Z"
+    r"|to ?do(?:[\W_]*\Z|[ \t]*[:(\[,;\u2013\u2014-])"
+    r"|pending(?:\W+\w+){0,3}[\W_]*\Z)",
+    re.IGNORECASE,
+)
+#: A mark in capitals, anywhere in a field that is not all in capitals: "Fees from Acme (TO
+#: CONFIRM)", "Cohort of 2020, TODO: the number".
 _MARKED = re.compile(
-    r"\b(?:PLACE ?HOLDER|TBC|TBD|TBA|TODO|FIXME|XXX+|TO (?:BE )?(?:CONFIRM(?:ED)?|CHECK(?:ED)?|"
-    r"COMPLET(?:E|ED)|WRIT(?:E|TEN)|FILL(?:ED)?|ADD(?:ED)?|GIVEN|DECIDED?|DETERMINED|PROVIDED|"
-    r"SUPPLIED))\b")  # fmt: skip
+    rf"\b(?:PLACE ?HOLDER|TBC|TBD|TBA|TODO|FIXME|XXX+|TO BE {_DONE.upper()}"
+    r"|TO (?:CONFIRM|CHECK|COMPLETE|WRITE|FILL|ADD|DECIDE|DETERMINE|PROVIDE|SUPPLY))(?![^\W_])"
+)
 #: What says nothing: no letter and no digit, or a comment or a bracket alone.
 _NOTHING = re.compile(r"\s*(?:[\W_]*|<!--.*-->|<[^<>]*>|\[[^\[\]]*\])\s*", re.DOTALL)
+#: A name the marks read as one, which people have.
+_NAMES = frozenset({"Todo", "Tba", "Pending"})
+#: The local part of an address that marks a gap, in capitals as a mark is written.
+_NO_ADDRESS = re.compile(r"(?:TBC|TBD|TBA|TODO|XXX+|PLACEHOLDER)@|you@institution\.example")
 #: The affiliation `init` writes for the author to replace.
 _SCAFFOLDED = "Department, Institution, City, Country"
 
@@ -85,20 +99,20 @@ def table() -> dict[str, Question]:
 def filled(value: object) -> bool:
     """Whether a field holds an answer: text that is no placeholder, or a list of such."""
     if isinstance(value, str):
-        return not (_NOTHING.fullmatch(value) or _MARKED.search(value)
-                    or _WHOLE.fullmatch(" ".join(re.findall(r"[^\W_]+", value))))  # fmt: skip
+        marked = _MARKED.search(value) and value != value.upper()
+        return not (_NOTHING.fullmatch(value) or _OPENS.match(value) or marked)
     if isinstance(value, list):
         return bool(value) and all(filled(one) for one in value)
     return False
 
 
 def _name_given(value: object) -> bool:
-    """Whether a name is one: "Todo" and "Pending" are, as a name is written."""
-    return filled(value) or isinstance(value, str) and value.strip().istitle()
+    return filled(value) or isinstance(value, str) and value.strip() in _NAMES
 
 
 def _address_given(value: object) -> bool:
-    return isinstance(value, str) and ("@" in value or filled(value))
+    return (isinstance(value, str) and "@" in value and not _NOTHING.fullmatch(value)
+            and _NO_ADDRESS.search(value) is None)  # fmt: skip
 
 
 def _people(authors: object) -> list[dict]:

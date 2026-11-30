@@ -217,9 +217,15 @@ def is_none_statement(text: str) -> bool:
 #: What stands before and after a denial in a sentence that is one and no more: "This work
 #: received no funding", "No funding was received for this study".
 _OF = r"(?:work|study|research|paper|project)"
+#: Whom none came from, all of them: not "any source other than the Wellcome Trust" (round 2 of
+#: #902).
+_FROM = (r"(?:any )?(?:source|funder|sponsor|funding (?:source|agency|agencies|body|bodies)|"
+         r"(?:public|commercial)[a-z, -]{0,60}(?:sectors?|agencies))s?")  # fmt: skip
 _DENIES = (rf"(?:(?:(?:this|the|our) (?:{_OF}|authors?)|there (?:was|is)|i|we|has|have) )*(?:{{0}})"
            r"(?: (?:was|were|is|has been) (?:received|obtained|provided|used|available))?"
-           rf"(?: for (?:this|the) {_OF})?(?: from any [^\d;,]*)?")  # fmt: skip
+           rf"(?: for (?:conducting |carrying out )?(?:this|the) {_OF})?"
+           rf"(?: from {_FROM}(?: in the public, commercial,? (?:or|and) not-for-profit sectors)?)?"
+           )  # fmt: skip
 
 
 def is_no_funding(text: str) -> bool:

@@ -69,7 +69,13 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.text.blocks import find_headings, scannable
-from manuscript_guard.text.masking import blank, front_matter_end, html_comments, metadata_blocks
+from manuscript_guard.text.masking import (
+    blank,
+    blank_comments,
+    front_matter_end,
+    html_comments,
+    metadata_blocks,
+)
 from manuscript_guard.text.sections import Section, split_sections
 
 GATE = "G4"
@@ -629,9 +635,9 @@ class _Reading:
         return missing(self.said, self.wanted, empty_said=self.markdown)
 
 
-def _read(project: Project, gaps: re.Pattern[str] | None = None) -> _Reading:
-    """The statements the manuscript holds, and those this check asks for; with `gaps`, read
-    without what it matches."""
+def _read(project: Project, *, gaps: bool = True) -> _Reading:
+    """The statements the manuscript holds, and those this check asks for; without `gaps`, read
+    without the paragraphs that only mark one."""
     from manuscript_guard.gates.ai_use import supplement_text, wanted
     from manuscript_guard.gates.data_statement import _profile_heading
     from manuscript_guard.gates.journal import _profile, abstract_title, main_text
@@ -643,7 +649,7 @@ def _read(project: Project, gaps: re.Pattern[str] | None = None) -> _Reading:
     markdown = manuscript_format(folder) != LATEX
 
     def text(whole: str) -> str:
-        return gaps.sub("", whole) if gaps is not None else whole
+        return whole if gaps else _without_gaps(whole)
 
     said = merged(stated(text(main_text(project)), abstract=abstract, data_heading=data_heading,
                          headings_said=markdown),
@@ -656,11 +662,26 @@ def _read(project: Project, gaps: re.Pattern[str] | None = None) -> _Reading:
     return _Reading(said, asked, markdown, data_heading)
 
 
-#: A line that is only a mark of a gap, G6's among them, which the check above leaves to G6.
-_GAP = re.compile(
-    r"(?im)^[ \t]*[\[(*_<]*[ ]?(?:tb[acd]|to ?do|fixme|xxx+|placeholder|"
-    r"to (?:be )?(?:confirm(?:ed)?|complet(?:e|ed)|add(?:ed)?|writ(?:e|ten)|provided))"
-    r"[^\n\w]*$")  # fmt: skip
+#: A label that opens a paragraph, in bold or in emphasis, and the words after it.
+_LABEL = re.compile(r"(?s)\A([ \t]*(\*\*|__|\*|_)[^\n]+?\2[:.]?\s+)(.+)\Z")
+
+
+def _without_gaps(text: str) -> str:
+    """`text` without its comments, and without each paragraph that only marks a gap, a list's
+    item or the words after a label among them, as a field of authors.yaml is read (`filled`):
+    G6's placeholders too, which the check above leaves to it."""
+    from manuscript_guard.author_questions import filled
+
+    def kept(piece: str) -> str:
+        if piece.lstrip().startswith("#"):
+            head, _, rest = piece.partition("\n")
+            return f"{head}\n{kept(rest)}" if rest.strip() else piece
+        label = _LABEL.match(piece)
+        if label is not None:
+            return piece if filled(label.group(3)) else label.group(1)
+        return piece if not piece.strip() or filled(piece) else ""
+
+    return "\n\n".join(kept(piece) for piece in re.split(r"\n[ \t]*\n", blank_comments(text)))
 
 
 def unanswered(project: Project) -> set[str]:
@@ -669,7 +690,7 @@ def unanswered(project: Project) -> set[str]:
     authors have not answered (`gates/author_questions.py`)."""
     if not project.path("manuscript").is_dir():
         return set()
-    reading, blanked = _read(project), _read(project, _GAP)
+    reading, blanked = _read(project), _read(project, gaps=False)
     return {kind for kind in reading.wanted if kind not in reading.lacking
             and blanked.said.get(kind) != STATED}  # fmt: skip
 

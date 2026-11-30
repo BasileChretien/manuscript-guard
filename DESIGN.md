@@ -8563,18 +8563,21 @@ what a file never filled holds.
   placeholder, G6's among them, G4 says the heading or the placeholder and not the statement,
   and this check asks (round 1 of #902: the headings an agent writes silenced both questions).
   An approval under `roles: ethics_lead` is an answer: the statement is then only to be
-  written; and one marked as to come is open whatever the manuscript says.
+  written; and one marked as to come is asked whatever the manuscript says, beside
+  `declaration-missing` where it says nothing.
 - **What the issue listed beyond the six kinds is asked elsewhere**: the design, the journal,
   the English, the guideline, the format, the registration and the statistician by `setup
   questions` and by `next`'s own choices, and the AI use by G4's check of it.
 - **`check`** says each as `author-question-open` under G4 (`gates/author_questions.py`), on a
   LaTeX manuscript too. The severity is the statements'
   (`statements.severity_at`), and the policy lists the code at internal review.
-- **A placeholder** is the words a draft marks a gap by (placeholder, pending, to confirm, TBC,
-  TBD, TODO, XXX) as the whole of the field, or in capitals with what is said of them ("TO
-  CONFIRM WITH THE AUTHORS"), or a comment, an angle or square bracket, dots or a dash as the
-  whole of it. The same words in a field that says more mark nothing ("fees that have nothing to
-  do with this work"), nor do they in a name written as one or an address. "None" is an answer.
+- **A placeholder** is a field that opens with the words a draft marks a gap by (placeholder, to
+  be confirmed, TBC, TBD, XXX, with whatever is said after; to confirm, to do, pending, as the
+  whole of it), or holds one in capitals ("Fees from Acme (TO CONFIRM)"), or is a comment, an
+  angle or square bracket, dots or a dash. The same words after others mark nothing ("fees that
+  have nothing to do with this work"), nor does a name people have, Todo. "None" is an answer. A
+  paragraph of the manuscript is read by the same rule for the two questions it answers, a
+  list's item and the words after a label among them.
 - **`funding: ["None"]`** is read by the words the funding statement's own denials are
   (`disclosures.is_no_funding`), so "No specific funding" and "This work received no funding" are
   too. Such an entry is no
@@ -32451,12 +32454,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     holds the statement to the grants on record, and there is none. Accepted.
   - Whom the answer came from is not recorded: there is no date and no name beside a field of
     authors.yaml. Accepted.
-  - A placeholder is one of a fixed list of words; "as discussed" or "same as last time" is
-    an answer.
+  - A placeholder is one of a fixed list of words, where a field opens with one; "as discussed"
+    or "same as last time" is an answer, and so is "ANR, the number to be confirmed".
     Pinned by `tests/test_author_questions.py::test_words_outside_the_placeholder_list_are_an_answer`.
   - The ethics and data questions are asked through G4's findings, so they share the limits of
     "The statements every paper makes are found by their headings and labels": where a
-    journal's profile lists required statements, neither is asked here.
+    journal's profile lists required statements, neither is asked here, but for an approval
+    authors.yaml marks as to come.
     Pinned by `tests/test_author_questions.py::test_a_profile_that_lists_the_statements_asks_neither_question`.
 
 - **A `\providecommand` of `\tag` or `\shortintertext` makes it the author's command.** LaTeX

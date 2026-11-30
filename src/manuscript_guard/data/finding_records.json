@@ -1,0 +1,177 @@
+{
+ "measured": {
+  "run": "main-27b5cfba4",
+  "commit": "27b5cfba437d9c0698f9793b18129023421691f9",
+  "version": "0.2.503"
+ },
+ "kinds": {
+  "numbers-disagree": {
+   "basis": "warnings",
+   "papers": 7,
+   "judged": 13,
+   "true": 13,
+   "right": 1.0
+  },
+  "total-off": {
+   "basis": "warnings",
+   "papers": 1,
+   "judged": 1,
+   "true": 1,
+   "right": 1.0
+  },
+  "abstract-not-found": {
+   "basis": "notes",
+   "papers": 8,
+   "judged": 20,
+   "true": 8,
+   "right": 0.4
+  },
+  "never-cited": {
+   "basis": "warnings",
+   "papers": 4,
+   "judged": 17,
+   "true": 15,
+   "right": 0.8824
+  },
+  "beyond-list": {
+   "basis": "warnings",
+   "papers": 1,
+   "judged": 1,
+   "true": 0,
+   "right": 0.0
+  },
+  "left-in": {
+   "basis": "warnings",
+   "papers": 2,
+   "judged": 2,
+   "true": 0,
+   "right": 0.0
+  },
+  "display-order": {
+   "basis": "notes",
+   "papers": 5,
+   "judged": 16,
+   "true": 13,
+   "right": 0.8125
+  },
+  "abbreviation-redefined": {
+   "basis": "warnings",
+   "papers": 61,
+   "judged": 483,
+   "true": 412,
+   "right": 0.8547
+  },
+  "abbreviation-unused": {
+   "basis": "warnings",
+   "papers": 70,
+   "judged": 278,
+   "true": 238,
+   "right": 0.8652
+  },
+  "abbreviation-early": {
+   "basis": "warnings",
+   "papers": 33,
+   "judged": 166,
+   "true": 111,
+   "right": 0.6686
+  },
+  "abbreviation-undefined": {
+   "basis": "notes",
+   "papers": 50,
+   "judged": 362,
+   "true": 71,
+   "right": 0.1557
+  },
+  "spelling-variant": {
+   "basis": "warnings",
+   "papers": 40,
+   "judged": 147,
+   "true": 133,
+   "right": 0.9085
+  },
+  "spelling-mixed": {
+   "basis": "warnings",
+   "papers": 10,
+   "judged": 10,
+   "true": 9,
+   "right": 0.9
+  },
+  "p-symbol": {
+   "basis": "warnings",
+   "papers": 10,
+   "judged": 20,
+   "true": 18,
+   "right": 0.9
+  },
+  "sign-spacing": {
+   "basis": "warnings",
+   "papers": 19,
+   "judged": 37,
+   "true": 35,
+   "right": 0.9474
+  },
+  "percent-form": {
+   "basis": "warnings",
+   "papers": 8,
+   "judged": 8,
+   "true": 8,
+   "right": 1.0
+  },
+  "unit-spacing": {
+   "basis": "warnings",
+   "papers": 17,
+   "judged": 18,
+   "true": 12,
+   "right": 0.6667
+  },
+  "space-missing": {
+   "basis": "warnings",
+   "papers": 2,
+   "judged": 2,
+   "true": 1,
+   "right": 0.5
+  },
+  "code-name": {
+   "basis": "notes",
+   "papers": 10,
+   "judged": 49,
+   "true": 23,
+   "right": 0.1137
+  },
+  "stock-phrase": {
+   "basis": "warnings",
+   "papers": 41,
+   "judged": 130,
+   "true": 104,
+   "right": 0.8
+  },
+  "cadence": {
+   "basis": "warnings",
+   "papers": 19,
+   "judged": 28,
+   "true": 25,
+   "right": 0.8929
+  },
+  "vague-attribution": {
+   "basis": "warnings",
+   "papers": 9,
+   "judged": 14,
+   "true": 5,
+   "right": 0.3571
+  },
+  "revision-words": {
+   "basis": "warnings",
+   "papers": 2,
+   "judged": 3,
+   "true": 1,
+   "right": 0.3333
+  },
+  "placeholder": {
+   "basis": "notes",
+   "papers": 5,
+   "judged": 19,
+   "true": 1,
+   "right": 0.05
+  }
+ }
+}

@@ -58,7 +58,8 @@ def _all(skill: str | None, argv: tuple[str, ...] | None, *keys: str, who: str =
 
 #: The codes no command answers and whose finding's hint says what to do, which `next` then
 #: gives with the action.
-HINT_IS_THE_STEP = frozenset({"reference-uncited", "bib-entries-uncited"})
+HINT_IS_THE_STEP = frozenset({"reference-uncited", "bib-entries-uncited", "r-emitter-older",
+                              "r-package-older"})  # fmt: skip
 
 _VERIFY = ("verify",)
 _BIND = ("bind",)
@@ -84,6 +85,8 @@ ROUTES: dict[str, Route] = {
            "analysis-newer", "environment-changed", "no-digest", "no-results",
            "no-results-dir", "rerun-", "dataset-", "data-date-not-declared",
            "synthetic-input-quoted"),
+    # R's emitter is installed by the person, in R; the hint has the command.
+    **_all("results-binding", None, "r-emitter-older", "r-package-older", who="author"),
     # An output harvested is taken in again from the file; what the script writes is shown by
     # `verify`, and a site's receipt is the site's to write again (`verify --receipt SITE`).
     **_all("results-binding", ("harvest",), "harvested-output-"),

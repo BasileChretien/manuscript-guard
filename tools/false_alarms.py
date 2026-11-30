@@ -47,17 +47,24 @@ COMMANDS = {"audit": "audit", "audit-pdf": "audit", "check": "check", "compare":
 #: A field's name, by the label the corpus gives it (arXiv's category, for a LaTeX paper).
 FIELDS = {
     "agri": "agriculture", "astro-ga": "astrophysics of galaxies", "biol": "biology",
-    "chem": "chemistry", "cs": "computer science", "cs-lg": "machine learning",
-    "ecol": "ecology", "econ-em": "econometrics", "educ": "education", "med": "medicine",
+    "chem": "chemistry", "cond-mat-stat-mech": "statistical mechanics",
+    "cs": "computer science", "cs-it": "information theory", "cs-lg": "machine learning",
+    "ecol": "ecology", "econ-em": "econometrics", "econ-gn": "general economics",
+    "econ-th": "theoretical economics", "educ": "education",
+    "hep-th": "high-energy physics, theory", "math-nt": "number theory", "med": "medicine",
     "meta": "research on research", "multi": "multidisciplinary", "nurs": "nursing",
     "nutr": "nutrition", "pharm": "pharmacology", "pharm-epi": "pharmacoepidemiology",
+    "physics-ins-det": "instrumentation and detectors", "physics-soc-ph": "physics and society",
     "psych": "psychology", "pubh": "public health", "qbio-pe": "populations and evolution",
-    "socio": "sociology", "sport": "sport science", "stat-ap": "applied statistics",
+    "qbio-to": "tissues and organs", "socio": "sociology", "sport": "sport science",
+    "stat-ap": "applied statistics", "stat-me": "statistical methodology",
+    "sw": "research software",
 }  # fmt: skip
 
 #: Where a paper was found, by the label the corpus gives it.
 SOURCES = {
-    "arxiv": "arXiv", "pmc": "PubMed Central", "zenodo": "Zenodo", "osf:edarxiv": "EdArXiv",
+    "arxiv": "arXiv", "joss": "the Journal of Open Source Software", "pmc": "PubMed Central",
+    "zenodo": "Zenodo", "osf:edarxiv": "EdArXiv",
     "osf:metaarxiv": "MetaArXiv", "osf:osf": "OSF Preprints", "osf:psyarxiv": "PsyArXiv",
     "osf:socarxiv": "SocArXiv", "osf:sportrxiv": "SportRxiv",
 }  # fmt: skip
@@ -104,7 +111,8 @@ def _made(said: dict, where: str) -> None:
     _word(said["version"], re.compile(r"\d+\.\d+\.\d+"), f"{where} version")
 
 
-#: A slug as the corpus names a paper: its format, its field, and a letter and a number.
+#: A slug as the corpus names a paper: its format, its field, and a letter and a number, or a
+#: number alone, as the first held-out set's 48 are, which joined the tuning papers.
 PREFIX = {"docx": "docx", "pdf": "pdf", "latex": "tex", "markdown": "md"}
 
 
@@ -121,7 +129,7 @@ def _papers(said: object) -> dict:
             raise CountsError(f"tuning papers {name!r}: a format of {sorted(FORMATS)}, a field "
                               "of FIELDS and a source of SOURCES in tools/false_alarms.py; a "
                               "new one is named there first")  # fmt: skip
-        slug = rf"{PREFIX[value[0]]}-{re.escape(value[1])}-[A-Z]\d+"
+        slug = rf"{PREFIX[value[0]]}-{re.escape(value[1])}-[A-Z]?\d+"
         _word(name, re.compile(slug), "tuning papers, a slug of format, field and tag,")
     return said
 

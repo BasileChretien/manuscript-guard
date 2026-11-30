@@ -81,12 +81,15 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "written shares": 40,
                                             "plan sections asked": 100,
                                             "case series comparison": 100,
+                                            # A hundred papers in each input, every kind.
+                                            "abstracts read apart": 40,
                                             # A PDF typeset and read by pdftotext, twice.
                                             "pdf paragraphs": 20}
 #: And how many when the two sides are this same source under two hash seeds.
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
                                           "plan sections asked": 20,
-                                          "case series comparison": 20, "pdf paragraphs": 4}
+                                          "case series comparison": 20, "pdf paragraphs": 4,
+                                          "abstracts read apart": 6}
 
 
 # ------------------------------------------------------------------------- the two sides
@@ -216,6 +219,42 @@ CHANGED = {
     # The seven sections every plan has are read from the table since the first plan pull
     # request (DESIGN.md, "One set of plan questions"): its drawn plans are what hold that
     # reading them there changed nothing.
+    "any words name an organisation cited": (
+        "gates/organisations.py",
+        "            return a_proper_name(long)\n",
+        "            return True\n",
+        "organisations cited",
+    ),
+    "a citation's form may stand anywhere in its bracket": (
+        "gates/organisations.py",
+        '    return (before >= 0 and prose[before] in "(["\n',
+        "    return (before >= 0\n",
+        "organisations cited",
+    ),
+    "an author cited is unused": (
+        "gates/organisations.py",
+        "    return a_proper_name(long) or _SURNAME.fullmatch(short) is not None\n",
+        "    return False\n",
+        "organisations cited",
+    ),
+    "the Abstract in another language is the main text's": (
+        "text/section_names.py",
+        "    return all(part in ABSTRACTS_ELSEWHERE or _qualified(part)\n",
+        "    return all(_qualified(part)\n",
+        "abstracts read apart",
+    ),
+    "a PDF's Abstract ends at no keywords": (
+        "gates/abstracts.py",
+        "    return None if openings or keywords is None or titled[0][0] < keywords else",
+        "    return None if True else",
+        "abstracts read apart",
+    ),
+    "a centred line titles no LaTeX Abstract": (
+        "gates/abstracts.py",
+        '    return bool(_SET_AS_A_TITLE.search(line[0])) or (\n',
+        '    return "bf" in line[0] and (\n',
+        "abstracts read apart",
+    ),
     "a plan's population heading read by its first word": (
         "data/study_types.yaml",
         "    heading: '(?i)\\bpopulation|participants|data source\\b"
@@ -274,6 +313,14 @@ CHANGED = {
         "  # fmt: skip\n",
         "                    if re.search(pattern, s.title)]  # fmt: skip\n",
         "plan sections asked",
+    ),
+    # A bold pointer a sentence goes on from is a citation (issue #889): every drawn paper
+    # opens a paragraph with one of each form.
+    "the end of any bold sets a caption off": (
+        "gates/pointers.py",
+        '(?!(?!,?(?i:" + _AFTER + "))" + _GOES_ON + ")"',
+        '"',
+        "bold pointers",
     ),
     "a glossary a sentence opens is not read": (
         "gates/glossary.py",
@@ -555,7 +602,7 @@ def test_a_rule_changed_in_a_copy_is_a_difference_in_its_reading(
         # played is the simplest there is, three paragraphs with the first reworded, and
         # its rewording lands. More of them could not change the result. What the drawn
         # sessions are is held in `tests/test_generated_sessions.py`.
-        examples = 1 if reading == "import" else 120
+        examples = {"import": 1, "abstracts read apart": 20}.get(reading, 120)
         assert differences(reading, here, changed, examples), f"{reading!r} did not notice"
         untouched = "title" if reading != "tex outside maths" else "quotation"
         assert not differences(untouched, here, changed, 30)
@@ -680,7 +727,7 @@ def test_a_base_that_cannot_make_a_reading_fails_unless_the_change_says_so(
     here: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The base here is a copy whose `_file` takes an argument this suite's readings do
-    not give. It cannot make the twelve readings that go through it, and that is not the
+    not give. It cannot make the fourteen readings that go through it, and that is not the
     base lacking them: nothing was compared, so the run fails, unless the pull request
     says in `differential_expected.yaml` that it changed what those readings go through.
     A reading that does not go through `_file` is compared as ever."""
@@ -689,7 +736,8 @@ def test_a_base_that_cannot_make_a_reading_fails_unless_the_change_says_so(
         through_it = {"vocabulary", "spelling", "notation", "code names", "audit code names",
                       "abbreviations", "audit abbreviations", "notation edits",
                       "spelling edits", "abbreviation edits",
-                      "notation of a PDF's text", "abbreviations of a PDF's text"}  # fmt: skip
+                      "notation of a PDF's text", "abbreviations of a PDF's text",
+                      "organisations cited", "abstracts read apart"}  # fmt: skip
         assert set(base.broken) == through_it, base.broken
         assert all(why.startswith("TypeError: ") for why in base.broken.values()), base.broken
         assert not [why for why in base.absent.values() if not _unavailable(why)], base.absent

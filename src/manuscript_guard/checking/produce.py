@@ -21,10 +21,12 @@ A cited sentence and a value quoted from the literature say, in `unstored`, each
 that this computer holds no full copy of, and whether any of its words are on the page; `checker
 build` lists those works (`unstored_lines`) so that the author can store them before sending.
 
-Nothing here renders a picture. A page image needs a PDF renderer, which this toolkit does not
-depend on and will not start depending on for this; what a checker reads is the quote, and the
-quote is text the ledger already holds. A project that can render a page of a PDF puts those
-items in its own file.
+What those two kinds quote of a work whose PDF is stored is in `sources`, the file and the
+passage, for `checker build` to show the page the passage is on (`checking/pages.py`); a cited
+sentence with no passage of the work names the file alone. Nothing here draws it: a picture is
+how the page is shown and not what it asks, and poppler draws it where it is installed. A
+project that can render a page of something else, a scanned table, puts those items in its own
+file.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ from __future__ import annotations
 import os
 import re
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -453,6 +455,43 @@ def _bib_records(project) -> dict[str, dict[str, str]]:
 Holdings = Callable[[str], "tuple[str, str] | None"]
 
 
+def stored_pdfs(project, literature=None) -> Callable[[str], list[Path]]:
+    """The PDFs on this computer that are a cited work's full text, by its citation key, its
+    filed copy first: the copies `holdings` counts, of that kind."""
+    from manuscript_guard.literature.sources import PDF_SUFFIXES, is_abstract, stored_files
+
+    folder = project.path("literature") / "sources"
+    named, read_as_abstract = _named_copies(project, literature)
+
+    def stored(key: str) -> list[Path]:
+        filed = stored_files(folder, key) if folder.is_dir() else []
+        found = {}
+        for path in [*filed, *named.get(key, [])]:
+            if (path.suffix.lower() in PDF_SUFFIXES and not is_abstract(path)
+                    and _same(path) not in read_as_abstract):  # fmt: skip
+                found.setdefault(_same(path), path)
+        return list(found.values())
+
+    return stored
+
+
+def _source(project, key: str, path: Path, passage: str) -> dict | None:
+    """What an item says of a passage it quotes from the PDF at `path`, "" where it quotes
+    none, for `checker build` to show the page; None for a file outside the project's folder."""
+    try:
+        file = Path(os.path.abspath(path)).relative_to(os.path.abspath(project.root)).as_posix()
+    except ValueError:
+        return None
+    return {"key": key, "file": file, "passage": passage}
+
+
+def _sources(project, quoted: Iterable[tuple[str, list[Path], str]]) -> list[dict]:
+    """One entry for each passage quoted, from the first file of its work."""
+    found = (_source(project, key, paths[0], passage) for key, paths, passage in quoted
+             if key and paths)  # fmt: skip
+    return [one for one in found if one is not None]
+
+
 def holdings(project, literature=None) -> Holdings:
     """What this computer holds of each cited work, by its citation key: None where its full
     text is stored, and otherwise its state and what is to be said of it.
@@ -627,8 +666,19 @@ def unstored_lines(items) -> list[str]:
     return lines
 
 
+def _quoted_pdf(project, detail: dict, stored: Callable[[str], list[Path]]) -> list[Path]:
+    """The PDF a ledger entry's quote is looked for in: the file it names, where that is a PDF,
+    else the work's own copy, a quote taken from its saved page or its abstract being in the
+    paper too."""
+    path = project.path("literature") / str(detail.get("source_file") or "").strip()
+    if path.suffix.lower() == ".pdf" and path.is_file():
+        return [path]
+    return stored(str(detail.get("citekey") or ""))
+
+
 def _literature_items(project, literature, documents) -> list[dict]:
     held = holdings(project, literature)
+    stored = stored_pdfs(project, literature)
     items = []
     for key, value in sorted(literature.values.items()):
         detail = value.detail or {}
@@ -694,6 +744,10 @@ def _literature_items(project, literature, documents) -> list[dict]:
                     if cited and not detail.get("statement") else [])  # fmt: skip
         if unstored:
             item["unstored"] = unstored
+        pdf = _quoted_pdf(project, detail, stored) if quote else []
+        sources = _sources(project, [(cited, pdf, quote)])
+        if sources:
+            item["sources"] = sources
         items.append(item)
     return items
 
@@ -702,13 +756,15 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
     from manuscript_guard.literature.passages import Belonging
 
     belonging = Belonging(passages)
+    stored = stored_pdfs(project, literature)
     quoted: dict[str, list[dict]] = {}
     for value in literature.values.values():
         detail = value.detail or {}
         if detail.get("citekey") and detail.get("quote"):
             quoted.setdefault(str(detail["citekey"]), []).append(
                 {"quote": str(detail["quote"]), "locator": str(detail.get("locator") or ""),
-                 "value": str(value.display or value.value)}
+                 "value": str(value.display or value.value),
+                 "pdf": _quoted_pdf(project, detail, stored)}
             )
 
     records = _bib_records(project)
@@ -730,16 +786,22 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
         facts = [["Cites", ", ".join("@" + k for k in keys)]]
         evidence: list[dict] = []
         shown: set[str] = set()
+        read: list[tuple[str, list[Path], str]] = []
         for key in keys:
             record = records.get(key, {})
             rows = _rows_for(record, CITED_FIELDS)
             if rows:
                 evidence.append({"kind": "facts", "caption": f"@{key}", "rows": rows})
-            passages = [_passage_evidence(key, one) for one in belonging.of(cited, key)]
+            belong = list(belonging.of(cited, key))
+            passages = [_passage_evidence(key, one) for one in belong]
             evidence += passages
+            read += [(key, stored(key), one.passage) for one in belong]
             if passages or quoted.get(key):
                 shown.add(key)
+            else:
+                read.append((key, stored(key), ""))
             for one in quoted.get(key, [])[:4]:
+                read.append((key, one["pdf"], one["quote"]))
                 evidence.append(
                     {
                         "kind": "quote",
@@ -774,6 +836,9 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
         unstored = _unstored(held, keys, shown)
         if unstored:
             item["unstored"] = unstored
+        sources = _sources(project, read)
+        if sources:
+            item["sources"] = sources
         items.append(item)
     return items
 

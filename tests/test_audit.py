@@ -651,10 +651,47 @@ def test_a_dense_backing_set_earns_advice_about_raw_data(tmp_path: Path) -> None
         ("df=2", ["2"]),
         # Three letters at most, so a label is stripped and a word never is.
         ("beta=0.4", ["beta=0.4"]),
+        # A range joined by "to", as a prose paper writes one, and the unit a value is
+        # expressed in, "-fold", are not part of the value either.
+        ("0.27-to-1.00", ["0.27", "1"]),
+        ("3.4-fold", ["3.4"]),
     ],
 )
 def test_the_numbers_an_atom_carries(atom: str, expected: list[str]) -> None:
     assert parts_of(atom) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "values"),
+    [
+        ("The value was ±0.51 overall.", {"v": 0.51}),
+        ("The value was ≈3.42 overall.", {"v": 3.42}),
+        ("It grew 3.4× over time.", {"v": 3.4}),
+        ("The value was **3.42**† overall.", {"v": 3.42}),
+        ("The range was 0.27-to-1.00 on scifact.", {"a": 0.27, "b": 1.0}),
+        ("It grew 3.4-fold over time.", {"v": 3.4}),
+    ],
+)
+def test_a_value_written_with_a_mark_is_still_that_value(
+    tmp_path: Path, source: str, values: dict[str, float]
+) -> None:
+    """A mark around a value is not part of it: ±, ≈, ×, a footnote's dagger, the "to" of a
+    range, the "-fold" a ratio is expressed in. Each was reported as in no output, though
+    the number it was written for was in the outputs (issue #888)."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text(json.dumps(values), encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text(source + "\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).unmatched] == []
+
+
+def test_a_mark_does_not_make_a_wrong_value_match(tmp_path: Path) -> None:
+    """Reading the mark must not mean accepting whatever number follows it."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text('{"v": 0.52}', encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text("The value was ±0.51 overall.\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).unmatched] == ["0.51"]
 
 
 def test_a_count_written_closed_up_is_found(tmp_path: Path) -> None:

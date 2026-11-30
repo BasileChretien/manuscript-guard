@@ -360,8 +360,13 @@ def normalise_number(text: str) -> str:
 _LABELLED = re.compile(r"^[A-Za-z]{1,3}\s*=\s*")
 _COMPOUND = re.compile(
     r"^[-−–]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*"
-    r"(?:[-–—/\xb1:x\xd7][-−]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*)+$"
+    r"(?:[-–—/\xb1:x\xd7][-−]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*"
+    r"|[-–—]?(?i:to|through)[-–—]?[.,%\s\xa0]*\d[\d.,%\s\xa0]*)+$"
 )
+
+#: `3.4-fold`, "a 3.4-fold rise": the suffix is the unit the value is expressed in, not part
+#: of it, as `%` is not. Read on the paper's side only (`parts_of`), never on an output's.
+_FOLD = re.compile(r"(?i)[-\u2010\u2011]?fold(?:s)?$")
 
 
 def parts_of(text: str) -> list[str]:
@@ -373,7 +378,7 @@ def parts_of(text: str) -> list[str]:
     are the paper's actual results rather than incidental numbers: the ones an audit exists
     to check are the ones it was worst at.
     """
-    stripped = _LABELLED.sub("", text.strip().strip("()[]"), count=1)
+    stripped = _FOLD.sub("", _LABELLED.sub("", text.strip().strip("()[]"), count=1))
     if not _COMPOUND.match(stripped):
         return [normalise_number(stripped)]
     found = [normalise_number(part.group(0)) for part in _NUMBER.finditer(stripped)]

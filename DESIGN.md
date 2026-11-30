@@ -11500,9 +11500,15 @@ article or web page: one that gave its address alone was "no DOI expected". Init
 alone after the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come
 after a book's marks and are said "an article
 or a conference paper", since "BMJ 2019." has the same shape. Both are held to the title, the
-first author and the year as an article is; one Crossref does not have is said as an article not
-found is, with the words that Crossref does not hold every conference's proceedings, a note and
-never a warning. On the corpus's 146 papers, 731 entries were of a type not read and about 24 of
+first author and the year as an article is; one Crossref does not have is asked of
+OpenAlex (Basile, 2026-11-30), the searched words of its title alone, where its free daily
+allowance, read from its answers, lets it, and held to the same title, first author and year. A
+work with a DOI is taken as one of Crossref's is, and those with none are then left out of the
+count; one work with no DOI is found, and its retraction, where OpenAlex marks it, is said from
+the same answer. One neither has is said as an article not found is, with the words that they do
+not hold every conference's proceedings, a note and never a warning; where OpenAlex did not
+answer or was not asked, that is said and not kept. OpenAlex's host is already in the page's
+Content-Security-Policy. On the corpus's 146 papers, 731 entries were of a type not read and about 24 of
 them conference papers; 15 are now read, and 6 more that were sorted as a chapter, a book or an
 article are said as what they are.
 
@@ -31745,8 +31751,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Accepted.
   - Two works that match, as a book and its new edition under two DOIs, are neither taken.
     Pinned by `tests/test_audit_by_title.py::test_two_works_of_the_title_are_neither_taken`.
-  - Only Crossref is searched, not PubMed or OpenAlex as `lookup` searches for a reference
-    of a project; a work Crossref does not hold is "none found". Accepted.
+  - Only Crossref is searched for an article, a book or a chapter, not PubMed or OpenAlex as
+    `lookup` searches for a reference of a project; one Crossref does not hold is "none
+    found". Accepted.
+  - A conference paper OpenAlex has only as a preprint, under the preprint's DOI, is found by
+    it, where the preprint's year is the one cited; one it has twice, under two DOIs, is for a
+    person to check, as a preprint and its proceedings often are. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_works_are_taken_as_crossref_s_are`.
   - A title of fewer than three searched words is not looked up, and is to be checked by
     hand. Pinned by
     `tests/test_audit_sections.py::test_each_entry_not_looked_up_is_named_with_why`.

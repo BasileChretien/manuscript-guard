@@ -23,7 +23,8 @@ know it and then to doi.org where DataCite does not either, and each PMID to Pub
 the transport `lookup` uses; nothing is sent without `--lookup`. What they answer is read as
 G7 reads a record (`gates.lookups._standing`): retracted, withdrawn, under concern, published
 since, and a DOI or a PMID no registry knows. An entry with neither is sorted, and an article
-or a book among them is looked up in Crossref by its title (`auditing.by_title`); the DOI of a
+or a book among them is looked up in Crossref by its title (`auditing.by_title`), and a
+conference paper in OpenAlex too where Crossref has none; the DOI of a
 near-exact match is then asked about as an entry's own (`by_title.look_up_all`). A record is
 kept only in the folder `--lookup-cache` names, and read from there the next time instead of
 asking again.
@@ -833,8 +834,8 @@ class Looked:
     #: title, the year, the authors and the journal the cited-sentences table and the
     #: self-citation count read. Empty for a dry run.
     answers: Mapping[str, Any] = field(default_factory=dict, compare=False)
-    #: Whether the entry gave no DOI, and Crossref's search by its title found the one asked
-    #: about (`auditing.by_title`).
+    #: Whether the entry gave no DOI, and a search by its title found the one asked about, or
+    #: a work with none (`auditing.by_title`).
     by_title: bool = False
 
 
@@ -1165,6 +1166,22 @@ def _looked_up(path: Path, entry: Entry, asking: _Asking, *, asked: str = "",
     known = any(isinstance(answer, dict) and answer.get("status") == "found"
                 for answer in answers.values())  # fmt: skip
     return Looked(path, entry, asked, problems, came, known, answers, by_title)
+
+
+def looked_up_by_title(path: Path, entry: Entry, work: dict[str, Any], asked: str,
+                       came: str) -> Looked:  # fmt: skip
+    """A conference paper OpenAlex found by its title and gives no DOI (`auditing.by_title`):
+    what OpenAlex's search says of its standing, with nobody asked again."""
+    from manuscript_guard.gates.lookups import _standing
+    from manuscript_guard.lookup.sources import FOUND
+
+    answers = {"openalex": {**work, "status": FOUND}}
+    where = entry.path or path
+    problems = tuple(
+        Problem(f.code, f.message.removeprefix("@"), entry.line, where, entry.label)
+        for f in _standing(entry.label, {}, answers, where, None)
+    )  # fmt: skip
+    return Looked(path, entry, asked, problems, came, True, answers, True)
 
 
 def _unanswered(record: dict[str, Any]) -> list[tuple[str, str]]:

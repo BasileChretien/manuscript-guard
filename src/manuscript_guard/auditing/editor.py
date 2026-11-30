@@ -211,7 +211,8 @@ KINDS: tuple[Kind, ...] = (
          "does not exist as cited, or, most often on published papers, a title given in "
          "translation.", _codes("G7", "reference-title-differs"), record=(1, 6)),
     Kind("not-found-by-title", ASK,
-         "A reference with no DOI that Crossref could not find by its title and first author.",
+         "A reference with no DOI that Crossref, and for a conference paper OpenAlex, could not "
+         "find by its title and first author.",
          _codes("G7", "not-found-by-title")),
     Kind("preprint-published", ASK,
          "A cited preprint that has since been published in a journal.",

@@ -24,6 +24,13 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: bold pointers
+    why: >-
+      a pointer in bold that opens its paragraph is a citation where a word all in small
+      letters, a comma and one or a possessive follows the bold, "**Table 1** lists the
+      count", and no caption (issue #889; Basile, 2026-11-30): the table it points at is no
+      longer said to be cited nowhere. The reading is new, as are its papers; "audit
+      displays" and "pointers", whose captions in bold have their stop in it, do not differ
   - reading: guideline claims
     why: >-
       G5 reads a claim to have followed PROCESS or CARE, as it reads one of every guideline

@@ -187,7 +187,39 @@ def test_a_passage_ends_before_a_reference_s_number_and_starts_inside_a_line_of_
 def test_a_sign_is_no_letter() -> None:
     """A limit (DESIGN.md, Known gaps)."""
     assert _stands("the mean change was 14 points", ["the mean change was -14 points"])
-    assert _stands("a difference with p<0.05 was found", ["a difference with p>0.05 was found"])
+
+
+LESS = "a difference with p{}0.05 was found"
+
+
+@pytest.mark.parametrize("more", [">", " > ", ">=", " > = ", "≥",
+                                  " ≧ ",
+                                  "⩾"])  # fmt: skip
+@pytest.mark.parametrize("less", ["<", " < ", "<=", "≤",
+                                  "≦",
+                                  " ⩽ "])  # fmt: skip
+def test_a_passage_is_not_outlined_where_a_comparison_says_the_opposite(
+    less: str, more: str
+) -> None:
+    """Found by holding #898 to #895: p < 0.05 was outlined on p > 0.05."""
+    less, more = LESS.format(less), LESS.format(more)
+    for one, other in ((less, more), (more, less)):
+        assert _stands(one, [other]) == []
+        assert _stands(one, [one]) and _stands(one, [other, "", one])
+        assert [number for number, _ in _stands(one, [other], [one])] == [2]
+        cut = one.index("p")
+        assert _stands(one, [one[:cut]], [one[cut:]])
+        assert _stands(one, [other[:cut]], [other[cut:]]) == []
+        assert _stands(one, [other[: cut + 4]], [other[cut + 4 :]]) == []
+
+
+@pytest.mark.parametrize("printed", ["=", "", " , ", " ≤ ", "<=", " < = "])
+def test_a_comparison_the_page_does_not_contradict_loses_no_passage(printed: str) -> None:
+    """Taken as written, a sign lost a passage found before (round 1 of #907): a font can give
+    another character for one, or none. A limit (DESIGN.md, Known gaps): less is not told from
+    less or equal, nor from equal."""
+    assert _stands(LESS.format("<"), [LESS.format(printed)])
+    assert _stands("0.05 was the level that was set", ["p>0.05 was the level that was set"])
 
 
 def test_of_two_pdfs_of_a_work_the_first_is_looked_in(stored: Path) -> None:

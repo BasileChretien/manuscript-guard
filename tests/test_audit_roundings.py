@@ -155,9 +155,9 @@ def test_a_stored_number_near_1e_9_is_rounded_where_its_exponent_is_kept(tmp_pat
 
 
 def test_a_percentage_is_no_rounding_of_a_proportion(tmp_path: Path) -> None:
-    """A known gap: a share is compared as it is stored."""
+    """It is found apart, as a percentage (`tests/test_audit_percentages.py`)."""
     report = _audited(tmp_path, "It was 52% of cases.\n", {"value": 0.516})
-    assert report.rounded == [] and len(report.unmatched) == 1
+    assert report.rounded == [] and [of for _c, of in report.as_percentage] == ["0.516"]
 
 
 def _by_coarser(printed: str, stored: list[str]) -> bool:

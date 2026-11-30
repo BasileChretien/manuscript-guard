@@ -1,0 +1,87 @@
+"""The proportions of the outputs a percentage the paper prints may be one of (#888).
+
+An analysis stores a proportion, 0.382, and its paper prints "38%". The outputs carry no unit,
+so 0.382 may as well be 0.382%: what is found so is found apart, named for what it is and not
+counted by `--strict` (the author, 2026-11-30). Only where the paper types the percent sign
+against the number or a space from it, and only among the numbers stored from 0 to 1.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+
+from manuscript_guard.auditing.abstract import _decimal
+from manuscript_guard.auditing.roundings import _STORED, Roundings
+
+#: A percent sign closing a number's text, before what a paper sets behind a value.
+_CLOSES = re.compile(r"%[^0-9A-Za-z%]*$")
+#: One a space from it, as ISO 80000 sets it: an ordinary, no-break, thin or narrow space, or
+#: TeX's, whose backslashes the masked text writes as NULs, few of them. A mask's are more.
+_SPACED = re.compile("\x00{0,2}[ \u00a0\u2009\u202f]?\x00{0,2}%(?![0-9A-Za-z])")
+
+
+def typed_after(text: str, hidden: str, end: int) -> bool:
+    """Whether a percent sign closes the number `text`, which ends at `end` of the masked
+    text: a LaTeX comment's is blank there."""
+    return bool(_CLOSES.search(text) or _SPACED.match(hidden, end))
+
+
+@dataclass(frozen=True)
+class Percentages:
+    """Each number of the outputs from 0 to 1 a hundred times over, with the number stored."""
+
+    stored: dict[str, str] = field(default_factory=dict)
+    roundings: Roundings = field(default_factory=Roundings)
+
+    @classmethod
+    def of(cls, values: Iterable[str]) -> Percentages:
+        """From the outputs' numbers as `audit.normalise_number` writes them."""
+        stored: dict[str, str] = {}
+        for value in sorted(values):
+            if value not in ("0", "1") and not _STORED.fullmatch(value):
+                continue
+            read = _decimal(value)
+            if read is not None and 0 <= read[0] <= 1:
+                stored[format((read[0] * 100).normalize(), "f")] = value
+        return cls(stored, Roundings.of(stored))
+
+    def proportion(self, printed: str) -> str | None:
+        """The stored number a percentage the paper prints is a hundred times, as it stands
+        or as a rounding; None where there is none."""
+        read = _decimal(printed)
+        if read is None or not 0 <= read[0] <= 100:
+            return None
+        if read[1] > 20:
+            return None  # no output's number has as many places, a hundred times over
+        found = format(abs(read[0]).normalize(), "f")
+        if found not in self.stored:
+            nearest = self.roundings.nearest(printed)
+            return None if nearest is None else self.stored[nearest]
+        return self.stored[found]
+
+
+@dataclass(frozen=True)
+class Worth:
+    """How much a percentage found so is worth: the share of all of them that would be."""
+
+    whole: float
+    one_decimal: float
+
+    def verdict(self) -> str:
+        if self.whole > 0.5:
+            return "A whole percentage found so means almost nothing here. Check those by hand."
+        if self.whole > 0.2:
+            return "A whole percentage found so is weak evidence."
+        return "Percentages found so carry real information in this project."
+
+
+def measure(percentages: Percentages) -> Worth:
+    """Over every whole percentage from 1% and every one of one decimal from 0.1%."""
+
+    def share(printed: list[str]) -> float:
+        return sum(percentages.proportion(one) is not None for one in printed) / len(printed)
+
+    return Worth(share([str(n) for n in range(1, 101)]),
+                 share([f"{n / 10:.1f}" for n in range(1, 1000)]))  # fmt: skip

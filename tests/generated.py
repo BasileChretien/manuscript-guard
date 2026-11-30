@@ -18184,6 +18184,46 @@ def long_decimals(draw: st.DrawFn) -> tuple[list[tuple[str, float]], list[str]]:
     return numbers, [way.format(d=decimals(), h=hexadecimal) for way in LONG_IDENTIFIERS]
 
 
+@st.composite
+def printed_proportions(
+    draw: st.DrawFn,
+) -> tuple[dict[str, float], str, dict[str, str], set[str]]:
+    """Outputs, a paper, each percentage of it they hold as a proportion with the proportion,
+    and each number of it they do not hold at all. Every proportion is some percents from
+    the next, so that none printed is of two."""
+    tens = draw(st.permutations(range(1, 10)))
+    # 0.1234, whose percentage is 12.34%: two digits apart of any other and of every whole.
+    stored = [f"0.{ten}{draw(st.integers(1, 3))}{draw(st.integers(1, 4))}"
+              f"{draw(st.integers(1, 4))}" for ten in tens]  # fmt: skip
+    shares = [f"{one[2:4]}.{one[4:]}" for one in stored]
+    held, lost, said = {}, set(), []
+
+    def keep(printed: str, *of: str) -> None:
+        held[printed] = " and ".join(of)
+        said.append(printed)
+
+    keep(f"{shares[0]}%", stored[0])
+    keep(f"{shares[1][:2]}%", stored[1])
+    keep(f"{shares[2][:4]}%†", stored[2])
+    keep(f"{shares[3][:2]}-{shares[4][:4]}%", stored[3], stored[4])
+    space = draw(st.sampled_from((" ", "\N{NO-BREAK SPACE}", "\N{THIN SPACE}")))
+    held[shares[5]] = stored[5]
+    said.append(f"{shares[5]}{space}%")
+    for printed in (
+        f"{int(shares[6][:2]) + 5}%",  # of none
+        f"{shares[6]}1%",  # to more places than it has
+        f"{shares[7][:2]}",  # no percent sign
+        f"{shares[7]}‰",
+        f"{shares[8][:2]}-{int(shares[8][:2]) + 5}%",  # one bound alone
+        "140%",  # of 1.4, which is no proportion
+    ):
+        lost.add(printed)
+        said.append(printed)
+    outputs = {f"v{n}": float(one) for n, one in enumerate(stored)} | {"ratio": 1.4}
+    prose = " then ".join(draw(st.permutations(said)))
+    return outputs, f"It was {prose} there.\n", held, lost
+
+
 #: Paragraphs of a .docx or text of a figure with HTML's comment markers printed as typed,
 #: `{n}` and `{m}` numbers each listed, `{u}` one in an address, which is masked.
 PRINTED_MARKERS = {

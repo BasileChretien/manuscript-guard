@@ -80,14 +80,39 @@ def test_a_latex_paper_s_percentage_is_found_so(tmp_path: Path) -> None:
     assert [c.text for c in report.unmatched] == ["23"]
 
 
-@pytest.mark.parametrize("typed", ["3{,}8\\%", "$3{,}8\\,\\%$", "$3{,}8$\\%", "3{.}8\\%"])
-def test_a_latex_decimal_comma_leaves_no_percentage_behind_it(tmp_path: Path, typed: str) -> None:
-    """Its braces cut the number in two, 3 and 8%, and 8% was found as 0.08 (round 2 of #914)."""
-    tex = (f"\\documentclass{{article}}\\begin{{document}}\nIt was {typed} then.\n"
-           "\\end{document}\n")  # fmt: skip
-    report = _audited(tmp_path, tex, {"k": 3, "p": 0.08, "q": 0.038}, "paper.tex")
+def _latex(body: str) -> str:
+    return f"\\documentclass{{article}}\\begin{{document}}\n{body}\n\\end{{document}}\n"
+
+
+@pytest.mark.parametrize("typed", [
+    "3{,}8\\%", "$3{,}8\\,\\%$", "$3{,}8$\\%", "3{.}8\\%", "$3\\cdot8\\%$", "3$\\cdot$8\\%",
+    "$3\\mathord{,}8\\%$", "3\\mbox{,}8\\%", "3\\textbf{8}\\%", "from $-$8\\%", "x$-$8\\%",
+    "(n=3,$8\\%$)", "about3$\\cdot$8\\,\\%", "$3 \\cdot 8\\%$", "$3\\cdot 8\\%$", "3 $\\cdot$ 8\\%",
+    "3$\\cdot$ 8\\%", "$-$ 8\\%", "${-}$8\\%",
+])  # fmt: skip
+def test_a_percentage_cut_from_what_it_is_closed_up_to_is_not_found_so(
+    tmp_path: Path, typed: str
+) -> None:
+    """A LaTeX number is cut in two by what its markup blanks, 3 and 8%, and 8% was found as
+    0.08, by one spelling after another (rounds 2 and 3 of #914; Basile, 2026-12-01)."""
+    paper = _latex(f"It was {typed} then.")
+    report = _audited(tmp_path, paper, {"k": 3, "p": 0.08, "q": 0.038}, "paper.tex")
     assert report.as_percentage == []
-    assert [c.text.rstrip("%") for c in report.unmatched] == ["8"]
+    assert "8" in [c.text.rstrip("%") for c in report.unmatched]
+
+
+@pytest.mark.parametrize("typed", [
+    "\\textbf{38\\%}", "$\\sim$38\\%", "($38\\%$)", "(\\textbf{38}\\%)", "=$38\\%$",
+    "share:$38\\%$", "12 \\textbf{38\\%}", "12 & 38\\%", "12 & \\textbf{38\\%}",
+    "of 12\n\\noindent 38\\%", "\\emph{only} 38\\%", "well-$\\sim$ 38\\%",
+    "12 \\emph{x} 38\\%", "\\\\ 38\\%",
+    "\\emph{38}~\\%", "[\\emph{38\\%}]",
+])  # fmt: skip
+def test_a_percentage_in_markup_that_stands_alone_is_found_so(
+    tmp_path: Path, typed: str
+) -> None:
+    report = _audited(tmp_path, _latex(f"It was {typed} then."), {"p": 0.382}, "paper.tex")
+    assert [of for _c, of in report.as_percentage] == ["0.382"]
 
 
 def test_a_decimal_comma_is_no_bound_of_an_interval_found_so(tmp_path: Path) -> None:
@@ -191,6 +216,8 @@ def test_few_proportions_say_that_a_percentage_carries_information() -> None:
     half = Worth(whole=0.99, one_decimal=0.39).verdict()
     assert half.endswith("One of one decimal is weak evidence."), half
     assert "one decimal" not in Worth(whole=0.6, one_decimal=0.1).verdict()
+    assert "one decimal" in Worth(whole=0.4, one_decimal=0.39).verdict()
+    assert "one decimal" not in Worth(whole=0.4, one_decimal=0.1).verdict()
     weak = Percentages.of({f"0.{n}01" for n in range(10, 40)})
     assert measure(weak).verdict() == "A whole percentage found so is weak evidence."
 

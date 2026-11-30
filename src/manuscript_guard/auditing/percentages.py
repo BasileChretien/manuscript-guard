@@ -17,9 +17,19 @@ from manuscript_guard.auditing.roundings import _STORED, Roundings
 
 #: A percent sign closing a number's text, before what a paper sets behind a value.
 _CLOSES = re.compile(r"%[^0-9A-Za-z%]*$")
-#: A decimal's whole part and its mark, before a number its braces cut it from: LaTeX's "3{,}8"
-#: is the atoms 3 and 8, its braces NULs in the masked text.
-_CUT_FROM = re.compile(r"[0-9]\x00{0,4}[.,]\x00{0,4}\Z")
+#: What a number in markup may stand after, so that nothing was cut from it. LaTeX's markup is
+#: NULs in the masked text, at which the number is cut from what it is closed up to: the "3" of
+#: "3{,}8" and of "$3\cdot8$", the minus of "$-$8". Naming each spelling did not converge
+#: (rounds 2 and 3 of #914; the author, 2026-12-01).
+#:
+#: TeX prints no space of a formula, so a lone command after a digit cuts too with spaces about
+#: it, "$3 \cdot 8$", and so does a minus in a formula of its own, "$-$ 8". A table's `&`, a
+#: command that opens a group and a line's end do not.
+_LONE_COMMAND = re.compile(r"[0-9][ \t]*\$?[ \t]*\\[A-Za-z]+[ \t]*\$?[ \t]*")
+_LONE_MINUS = re.compile(r"[-\u2212\u2013][ \t]*[\$}][ \t]*")
+#: How far back a lone command is looked for: the longest of one, with its spaces.
+_WITHIN = 40
+_ALONE_AFTER = " \t\n\r\u00a0\u2009\u202f([{=:"
 #: One a space from it, as ISO 80000 sets it: an ordinary, no-break, thin or narrow space, or
 #: TeX's, whose backslashes the masked text writes as NULs, few of them. A mask's are more.
 #: The emphasis of the number may close before it.
@@ -32,9 +42,17 @@ def typed_after(text: str, hidden: str, end: int) -> bool:
     return bool(_CLOSES.search(text) or _SPACED.match(hidden, end))
 
 
-def cut_short(hidden: str, start: int) -> bool:
-    """Whether the number that starts at `start` is the decimals of one cut before it."""
-    return bool(_CUT_FROM.search(hidden[max(0, start - 10) : start]))
+def cut_short(text: str, hidden: str, start: int) -> bool:
+    """Whether markup may have cut the number that starts at `start` from what it is closed up
+    to. One with none against it stands alone: what it is closed up to is in its own text."""
+    before = text[max(0, start - _WITHIN) : start]
+    if any(match.end() == len(before) for pattern in (_LONE_COMMAND, _LONE_MINUS)
+           for match in pattern.finditer(before)):  # fmt: skip
+        return True
+    at = start - 1
+    while at >= 0 and hidden[at] == "\x00":
+        at -= 1
+    return 0 <= at < start - 1 and hidden[at] not in _ALONE_AFTER
 
 
 @dataclass(frozen=True)
@@ -87,7 +105,8 @@ class Worth:
             weak = " One of one decimal is weak evidence." if self.one_decimal > 0.2 else ""
             return said + weak
         if self.whole > 0.2:
-            return "A whole percentage found so is weak evidence."
+            also = ", and so is one of one decimal" if self.one_decimal > 0.2 else ""
+            return f"A whole percentage found so is weak evidence{also}."
         return "Percentages found so carry real information in this project."
 
 

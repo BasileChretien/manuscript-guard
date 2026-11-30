@@ -29898,10 +29898,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     names the number stored and says what such a percentage is worth there.
     Pinned by `tests/test_audit_percentages.py::test_a_stale_percentage_that_is_another_proportion_s_is_found_so`
     and `tests/test_audit_percentages.py::test_a_stored_number_s_own_percent_sign_is_not_read`.
-  - One typed with a decimal comma is not found so, "3,8%" for 0.038, nor the decimals LaTeX's
-    braces cut from theirs, "3{,}8\%".
-    Pinned by `tests/test_audit_percentages.py::test_a_decimal_comma_is_no_bound_of_an_interval_found_so`
-    and `tests/test_audit_percentages.py::test_a_latex_decimal_comma_leaves_no_percentage_behind_it`.
+  - One typed with a decimal comma is not found so, "3,8%" for 0.038.
+    Pinned by `tests/test_audit_percentages.py::test_a_decimal_comma_is_no_bound_of_an_interval_found_so`.
+  - In LaTeX, one in markup is found so only after a space, an opening bracket, `=` or `:`, or
+    at the text's start. Markup may cut a number from what it is closed up to, "3{,}8\%" and
+    "$-$8\%", spaces in the formula or not, and one closed up to a list's comma, "(n=3,$8\%$)", is
+    reported too (Basile, 2026-12-01).
+    Pinned by `tests/test_audit_percentages.py::test_a_percentage_cut_from_what_it_is_closed_up_to_is_not_found_so`.
   - Only a percent sign typed at the number says it is a percentage: one in a column's
     header, or the word "percent", leaves it reported.
     Pinned by `tests/test_audit_percentages.py::test_a_percentage_under_a_column_s_percent_sign_or_in_words_is_not_found_so`.

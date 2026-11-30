@@ -18368,6 +18368,33 @@ def long_decimals(draw: st.DrawFn) -> tuple[list[tuple[str, float]], list[str]]:
     return numbers, [way.format(d=decimals(), h=hexadecimal) for way in LONG_IDENTIFIERS]
 
 
+#: A LaTeX percentage in markup that stands alone, and one its markup cuts from what it is
+#: closed up to: `{n}` the number, `{w}` the whole part before its mark.
+TEX_PERCENTAGES = ("{n}\\%", "\\textbf{{{n}\\%}}", "$\\sim${n}\\%", "($ {n}\\%$)",
+                   "\\emph{{{n}}}~\\%", "=${n}\\%$", "12 & {n}\\%")  # fmt: skip
+TEX_CUT = ("{w}{{,}}{n}\\%", "${w}\\cdot {n}\\%$", "${w} \\cdot{n}\\%$",
+           "${w}\\mathord{{,}}{n}\\%$", "{w}\\mbox{{,}}{n}\\%", "$-${n}\\%",
+           "x\\textbf{{{n}}}\\%")  # fmt: skip
+
+
+@st.composite
+def tex_proportions(draw: st.DrawFn) -> tuple[dict[str, Any], str, set[str], set[str]]:
+    """Outputs, a LaTeX paper, each number of it found as a percentage of one of them and
+    each cut from what it is closed up to, whatever its markup."""
+    digits = draw(st.permutations(range(11, 99)))[: len(TEX_PERCENTAGES) + len(TEX_CUT)]
+    whole = draw(st.sampled_from(("3", "5", "7")))
+    held, cut, said = set(), set(), []
+    for way, number in zip((*TEX_PERCENTAGES, *TEX_CUT), map(str, digits), strict=True):
+        said.append(way.format(n=number, w=whole))
+        (held if way in TEX_PERCENTAGES else cut).add(number)
+    # In a list: a digit of a key is one of the outputs' numbers.
+    outputs = {"shares": [float(f"0.{n}") for n in digits], "whole": int(whole)}
+    body = " then ".join(draw(st.permutations(said)))
+    paper = ("\\documentclass{article}\\begin{document}\n" + f"It was {body} there.\n"
+             + "\\end{document}\n")  # fmt: skip
+    return outputs, paper, held, cut
+
+
 @st.composite
 def printed_proportions(
     draw: st.DrawFn,
@@ -18389,6 +18416,8 @@ def printed_proportions(
     keep(f"{shares[0]}%", stored[0])
     keep(f"{shares[1][:2]}%", stored[1])
     keep(f"{shares[2][:4]}%†", stored[2])
+    held[f"{shares[0][:4]}**%"] = stored[0]
+    said.append(f"**{shares[0][:4]}**%")
     keep(f"{shares[3][:2]}-{shares[4][:4]}%", stored[3], stored[4])
     space = draw(st.sampled_from((" ", "\N{NO-BREAK SPACE}", "\N{THIN SPACE}")))
     held[shares[5]] = stored[5]

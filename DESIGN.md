@@ -32436,9 +32436,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     "GRCh38"), words after a hyphen and a number ("BMP-7-induced"), an "@" ("recall@5"), and
     a name whose letters are or end in a label ("ALT-803", "QwikMD54"). Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
-  - A value typed against capitals that are no label listed, a score's say, "KPS-80", has a
-    name's shape: it is listed apart and `--strict` passes it. Pinned by
-    `tests/test_audit.py::test_a_value_against_capitals_no_label_names_is_listed_apart`.
+  - A value typed against a label, a word or a unit the lists lack (`LABELS`, `_MEASURED`,
+    `_UNITS`) has a name's shape where that is two or more capitals ("KPS-80") or holds a
+    capital after a small letter ("inGermany412", a space lost): it is listed apart, with its
+    words, and `--strict` passes it (round 1 of #897). Pinned by
+    `tests/test_audit.py::test_a_value_against_a_label_the_lists_lack_is_listed_apart`.
+  - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
+    `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A word given to `--known` is the reader's own word that it is a name, for every place it
     is printed in that run: a depth printed as given and wrong passes. Accepted.
 

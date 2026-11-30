@@ -1400,7 +1400,9 @@ def test_a_name_with_a_digit_is_told_by_its_shape(name: str) -> None:
     # Values, and what is no name.
     "n=412", "p=0.03", "beta2.5", "B8", "B8-point", "412", "0.27", "Smith1", "i-1", "OR-2",
     "BMI7", "eGFR60", "meanAge65", "XY2-fold", "MAY-2019", "GPT\N{EN DASH}4",
-    "GPT\N{MINUS SIGN}4", "GPT-4=5", "F1", "F1-point",
+    "GPT\N{MINUS SIGN}4", "GPT-4=5", "F1", "F1-point", "5-HT2A", "3-core",
+    # A measure with a capital inside, a lost space, a unit (round 1 of #897).
+    "proBNP300", "PaO280", "SpO295", "mIoU82", "mAP-82", "TotalCohort412", "XY2-mmol",
 ])  # fmt: skip
 def test_what_the_shapes_of_a_name_leave_is_a_number(text: str) -> None:
     from manuscript_guard.auditing.names import is_name
@@ -1409,19 +1411,30 @@ def test_what_the_shapes_of_a_name_leave_is_a_number(text: str) -> None:
     assert is_name(text, (text,)) is (text[0].isalpha() and "=" not in text)
 
 
-def test_a_value_against_capitals_no_label_names_is_listed_apart(tmp_path: Path) -> None:
+def test_a_known_word_is_known_with_its_possessive_or_without() -> None:
+    from manuscript_guard.auditing.names import is_name
+
+    assert is_name("e5's", ("e5",)) and is_name("e5's", ("e5's",))
+    assert not is_name("e5s", ("e5",))
+
+
+@pytest.mark.parametrize("value", ["KPS-80", "inGermany412"])
+def test_a_value_against_a_label_the_lists_lack_is_listed_apart(
+    tmp_path: Path, value: str
+) -> None:
     outputs, paper = tmp_path / "out.json", tmp_path / "paper.md"
     outputs.write_text('{"n": 77}', encoding="utf-8")
-    paper.write_text("The index was KPS-80 at entry.\n", encoding="utf-8")
+    paper.write_text(f"The index was {value} at entry.\n", encoding="utf-8")
     report = audit([paper], [outputs])
-    assert (report.unmatched, [c.text for c in report.names]) == ([], ["KPS-80"])
+    assert (report.unmatched, [c.text for c in report.names]) == ([], [value])
 
 
 def test_the_names_with_a_digit_are_listed_once_each_and_not_counted(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Each name once with its places, the first five of them; the numbers read add up, and
-    the JSON gives each place (#887)."""
+    """Each name once with its places and its first place's words; the numbers read add up,
+    the summary says the names, no flag is named to a reader, and the JSON gives each place
+    (#887, round 1 of #897)."""
     from manuscript_guard.cli import main
 
     outputs, paper = tmp_path / "out.json", tmp_path / "paper.md"
@@ -1431,8 +1444,11 @@ def test_the_names_with_a_digit_are_listed_once_each_and_not_counted(
     assert main(argv) == 0
     said = capsys.readouterr().out
     assert "0 not found, and 8 not found, read as names with a digit in them." in said
-    assert "    GPT-4: line 1, line 3, line 5, line 7, line 9 (+2 more)\n" in said
-    assert "    top-50: line 1\n" in said
+    assert ("    GPT-4: line 1, line 3, line 5, line 7, line 9, line 11, line 13\n"
+            "      GPT-4 and 77, at top-50.\n    top-50: line 1\n") in said  # fmt: skip
+    assert "0 not found, 8 more read as names with a digit" in said
+    heading = next(line for line in said.splitlines() if "READ AS NAMES" in line)
+    assert "--known" not in heading
     main([*argv, "--json"])
     given = json.loads(capsys.readouterr().out)
     assert (given["ok"], given["counts"]["not_found"], given["counts"]["not_found_names"]) == (

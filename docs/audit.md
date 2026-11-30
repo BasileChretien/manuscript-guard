@@ -302,7 +302,8 @@ other. `--known` lists
 the words the paper's readers know, names, an author's initials, an institution's acronym
 and the field's terms (`--known CHU QR licence`): G14 neither asks for them to be defined,
 reports their spelling, nor reads them as names from code, and a number printed exactly as
-one of them is a name (above). A G14 hint that tells a project
+one of them, a letter first and no "=" in it, is a name ("A name with a digit in it",
+below). A G14 hint that tells a project
 to set something in `paper.yaml` names these instead, which a paper audited alone sets them
 with.
 The short forms the paper uses and does not define are one question to the author, not a
@@ -534,18 +535,20 @@ That measurement is the point. This audit can only ask whether a number appears 
 in the outputs, and in a previous project that question was measured as near-vacuous: 100%
 of integers up to 100 already matched, and of fifteen deliberately corrupted headline
 numbers it caught none. A clean audit report is not a clean paper, and the report says so
-every time. Use `--strict` to exit non-zero on anything unmatched.
+every time. Use `--strict` to exit non-zero on anything unmatched, names (below) apart.
 
 A name with a digit in it, "GPT-4", is in no output and is no number. Not found, it is listed
-apart under "NOT FOUND, READ AS NAMES WITH A DIGIT IN THEM", each name once with its places,
-and `--strict` does not count it. A name is one of four shapes: two or more capitals, a hyphen
+apart under "NOT FOUND, READ AS NAMES WITH A DIGIT IN THEM", each name once with its places and
+its first place's words, and `--strict` does not count it. A name is one of four shapes: two or more capitals, a hyphen
 and a whole number ("GPT-4", "ZSM-5"); a capital inside the word and a whole number
 ("LLaMA-2", "ResNet50"); a code and words after it ("BM25-only", and "F1-score"); two or more
 capitals and one digit ("TREM2"). A letter first is not enough, since "n=412", "beta2.5" and
 the "B8" a PDF's broken font prints for "≤8" are values: those are reported, as are a
 statistic's or a measure's label against a number ("BMI-27", "eGFR60") and a number against
-its unit ("XY2-fold"). Any other name ("e5", "Robust04", "top-50", "recall@5") is reported
-until you give it to `--known`, exactly as printed: `--known e5 Robust04 top-50 recall@5`. A
+a unit ("XY2-fold"), where the audit's lists hold the label or the unit: one they lack,
+"KPS-80" or "inGermany412" with a space lost, is listed as a name, so look the list over. Any other name ("e5", "Robust04", "top-50", "recall@5") is reported
+until you give it to `--known`, exactly as printed, if it starts with a letter and holds no
+"=": `--known e5 Robust04 top-50 recall@5`. A
 depth printed wrong, "top-500", is another token and still reported. `check` reads its
 numbers as before: there a name is listed under `terms:` in paper.yaml.
 

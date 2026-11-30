@@ -121,7 +121,8 @@ def _membership(report) -> str:
         return "not run: no outputs were given to compare the numbers with (--against)"
     said = (f"{_n(len(report.matched), 'number')} found in the outputs, "
             f"{len(report.unmatched)} not found")  # fmt: skip
-    return said + (" (counted by --strict)" if report.unmatched else "")
+    said += " (counted by --strict)" if report.unmatched else ""
+    return said + (f", {len(report.names)} more read as names with a digit" if report.names else "")
 
 
 def _arithmetic(report) -> str:

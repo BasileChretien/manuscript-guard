@@ -53,17 +53,25 @@ LABELS = _words(
     JAN FEB MAR APR MAY JUN JUL AUG SEP SEPT OCT NOV DEC JANUARY FEBRUARY MARCH APRIL JUNE JULY
     AUGUST SEPTEMBER OCTOBER NOVEMBER DECEMBER
     MEN WOMEN MALE MALES FEMALE FEMALES PATIENTS CASES CONTROLS EVENTS DEATHS PARTICIPANTS
-    SUBJECTS REPORTS GROUP GROUPS ARM TABLE TABLES FIGURE FIGURES FIG FIGS PAGE PAGES
+    SUBJECTS REPORTS COHORT COHORTS SAMPLE SAMPLES POPULATION PATIENT CASE CONTROL
+    GROUP GROUPS ARM TABLE TABLES FIGURE FIGURES FIG FIGS PAGE PAGES
     TO BY FROM OF IN AT AND FOR WITH THAN VS UP DOWN OVER UNDER ABOUT ONLY WAS WERE IS ARE
     PLUS MINUS LESS MORE LEAST MOST ALL BOTH THE
     USD EUR GBP JPY
     """
 )
 #: Labels a capital stands inside of, as printed.
-_MEASURED = frozenset(("eGFR", "mmHg", "kPa", "MPa", "GPa", "kHz", "MHz", "GHz", "LDLc", "HDLc"))
+_MEASURED = _words(
+    """
+    eGFR mmHg kPa MPa GPa kHz MHz GHz LDLc HDLc hsCRP proBNP NTproBNP PaO PaCO SpO SaO SvO FiO
+    PvO PtO EtCO mIoU IoU mAP nDCG pCO pCR tPSA fPSA cTnI cTnT hsTnT hsTnI
+    """
+)
 #: What a number is counted in: "QZ2-fold" is a number, whatever stands before it.
 _UNITS = _words(
     """
+    mmol nmol umol pmol mol ng pg ug nm um ppm ppb kcal cal kj kb bp wk wks yr yrs
+    person persons people cell cells bed beds centre centres center centers site sites
     fold folds point points year years month months week weeks day days hour hours hr hrs min
     mins minute minutes second seconds sec times time item items percent mg kg g ml l mm cm m
     km unit units degree degrees dose doses patient patients case cases
@@ -77,10 +85,10 @@ def is_name(text: str, known: Iterable[str] = ()) -> bool:
     """Whether a number's `text`, as the audit reads it, is a name with a digit in it: one of
     the shapes above, or one of `known` exactly. `known` is the reader's, for what no shape
     can tell from a value: "e5", "Robust04", "top-50", "recall@5"."""
-    plain = _POSSESSIVE.sub("", text.translate(_HYPHENS))
-    if plain[:1].isalpha() and "=" not in plain and plain in {
-        word.translate(_HYPHENS) for word in known
-    }:  # fmt: skip
+    printed = text.translate(_HYPHENS)
+    plain = _POSSESSIVE.sub("", printed)
+    named = {word.translate(_HYPHENS) for word in known}
+    if plain[:1].isalpha() and "=" not in plain and not named.isdisjoint((printed, plain)):
         return True
     return any(
         _named(shape.fullmatch(plain))

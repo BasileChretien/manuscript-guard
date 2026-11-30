@@ -231,6 +231,7 @@ from manuscript_guard.classify import CONVENTION, STRUCTURAL, TERM, UNCLASSIFIED
 from manuscript_guard.contracts.project import outside_maths
 from manuscript_guard.contracts.values import RESULTS, Value, number_in
 from manuscript_guard.deposit import counts as deposit_counts
+from manuscript_guard.gates import abstracts as abstract_places
 from manuscript_guard.gates import analyses_named as analyses_gate
 from manuscript_guard.gates import bound_comparisons as bound_comparisons_gate
 from manuscript_guard.gates import bound_units as bound_units_gate
@@ -3094,6 +3095,227 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert [f.message for f in report.findings] == [
             "QAB is used once in the abstract as G14 reads it, and not defined there"], text
         assert sections_module.measure(text).abstract_words == words, text
+
+
+from generated import (  # noqa: E402
+    abstract_lines,
+    abstracts_beside,
+    typed_abstracts,
+    unnamed_abstracts,
+)
+
+
+def _told_by_form(file) -> list[tuple[str, str]]:
+    """G14's findings on a file, each by its code and the short form it is on."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([file], nothing, Path("."))
+    return sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings if f.message.startswith("Q"))  # fmt: skip
+
+
+@holds(20, abstracts_beside())
+def test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text(
+    drawn: list[tuple[str, list[tuple[str, str]]]],
+) -> None:
+    """Basile, 2026-11-29, "All three": a section titled with the Abstract's word and words
+    before it, or with its name in another language, is read apart, from the main text and
+    from the paper's own Abstract, wherever it stands; one whose title only holds the name is
+    the main text's."""
+    for text, expected in drawn:
+        assert _told_by_form(_file(0, Path("main.md"), text, [], False)) == expected, text
+
+
+@holds(20, unnamed_abstracts())
+def test_the_abstract_of_a_pdf_with_no_heading_over_it_is_read_apart(
+    drawn: list[tuple[str, list[tuple[str, str]]]],
+) -> None:
+    """Basile, 2026-11-29, "All three": in a PDF's text where no heading names the Abstract, the
+    text before its Introduction, or before its keywords where no heading names one, is read
+    apart, its title page with it, so a form the main text defines or uses is not unused
+    there; the same text typed in Markdown is the main text's, as it was."""
+    for text, expected in drawn:
+        read = _file(0, Path("main.md"), text, [], False, from_pdf=True)
+        assert _told_by_form(read) == expected, text
+        typed = _told_by_form(_file(0, Path("main.md"), text, [], False))
+        if not any(line == "# Abstract" for line in text.split("\n")):
+            assert ("redefined", "QAB") in typed, text
+
+
+@holds(20, abstract_lines())
+def test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it(
+    drawn: list[tuple[str, list[tuple[str, str]]]],
+) -> None:
+    """Basile, 2026-11-29, "All three" (pdf-pubh-1, pdf-nurs-C1): in a PDF's text a line that is
+    the Abstract's name in another language, or its word with capitals before it, opens an
+    Abstract read apart, to its keywords in any of the languages; not where a heading comes
+    first, nor where no keywords come within the words an Abstract holds (round 1 of #875)."""
+    for text, expected in drawn:
+        read = _file(0, Path("main.md"), text, [], False, from_pdf=True)
+        told = [each for each in _told_by_form(read) if each[1] in ("QAB", "QAD", "QAG")]
+        assert told == expected, text
+
+
+@holds(20, typed_abstracts())
+def test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart(
+    drawn: list[tuple[str, bool]],
+) -> None:
+    """Basile, 2026-11-29, "All three" (tex-stat-me-1): a LaTeX line that is only a bold or a
+    centred "Abstract" opens the Abstract, to the Introduction's title, where that is the next
+    one; not where another heading, a file input or nothing comes next, nor past the words an
+    Abstract holds, nor where anything set as a title is stands between, nor under a heading,
+    nor beside the reader's own Abstract (Basile, 2026-11-30, "Strict rule")."""
+    for text, abstract in drawn:
+        source = latex_structure.Source("main.tex", text, latex_mask.read(text))
+        regions = language_gate._latex_regions(source, supplementary=False)
+        scopes = {}
+        for region in regions:
+            scopes[region.start] = region.scope
+
+        def scope(word: str, scopes=scopes, text=text) -> str | None:
+            at = text.index(word)
+            return scopes[max(start for start in scopes if start <= at)]
+
+        assert (scope("MARKED") == language_gate.ABSTRACT) is abstract, text
+        assert scope("AFTER") == language_gate.BODY, text
+
+
+def _no_title_names_an_abstract_beside(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "names_other_abstract", lambda title: False)
+
+
+def _any_title_with_the_word_names_one(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate.names_other_abstract
+    patch.setattr(language_gate, "names_other_abstract",
+                  lambda title: kept(title) or "abstract" in title.lower())  # fmt: skip
+
+
+def _no_language_but_english_names_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import section_names
+
+    patch.setattr(section_names, "ABSTRACTS_ELSEWHERE", frozenset())
+
+
+def _the_abstracts_are_one_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate._Region, "text", property(lambda self: self.scope))
+
+
+def _a_pdf_s_unnamed_abstract_is_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "unnamed_end",
+                  lambda hidden, headings, abstract_title: None)
+
+
+def _the_first_introduction_ends_a_pdf_s_abstract(patch: pytest.MonkeyPatch) -> None:
+    kept = abstract_places._ends_before
+    patch.setattr(abstract_places, "_ends_before",
+                  lambda headings, keywords: kept(headings, None))  # fmt: skip
+
+
+def _any_section_may_stand_before_a_pdf_s_introduction(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_PARTS", abstract_places._PARTS | {"funding"})  # fmt: skip
+
+
+def _a_sentence_on_keywords_is_their_label(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_KEYWORDS_LABEL", re.compile("^Keyword", re.MULTILINE))
+
+
+def _what_an_unnamed_abstract_defines_is_warned_of(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate._collect
+
+    def named(files, known):
+        scopes = kept(files, known)
+        scopes[language_gate.ABSTRACT].unnamed = False
+        return scopes
+
+    patch.setattr(language_gate, "_collect", named)
+
+
+def _nothing_an_unnamed_abstract_defines_is_unused(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate._leaned_on
+    patch.setattr(language_gate, "_leaned_on", lambda scopes, name, short:
+                  scopes[name].unnamed or kept(scopes, name, short))  # fmt: skip
+
+
+def _no_line_of_a_pdf_names_an_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "beside_lines", lambda hidden, headings: [])
+
+
+def _a_line_of_text_may_name_an_abstract(patch: pytest.MonkeyPatch) -> None:
+    kept = abstract_places.names_other_abstract
+    patch.setattr(abstract_places, "_titles_an_abstract",
+                  lambda line: bool(line.strip()) and kept(line))  # fmt: skip
+
+
+def _no_keywords_end_a_second_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_labels_keywords", lambda line: False)
+
+
+def _a_second_abstract_is_as_long_as_it_runs(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_LONGEST", 10_000)
+
+
+def _no_line_titles_a_latex_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "typed", lambda source: [])
+
+
+def _any_latex_line_that_names_it_is_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_SET_AS_A_TITLE", re.compile("bstract", re.IGNORECASE))
+
+
+def _a_latex_comment_s_line_is_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_a_title_line", lambda source, line:
+                  abstract_places._SET_AS_A_TITLE.search(line[0]) is not None)
+
+
+def _only_a_heading_ends_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_TYPED_INTRODUCTION", re.compile(r"(?!)"))
+
+
+def _a_bold_line_may_stand_in_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_SET_APART", re.compile(r"(?!)"))
+
+
+def _only_a_line_s_first_command_sets_it_apart(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_SET_APART", re.compile(
+        r"^(?:[ \t{]|\\[A-Za-z]+\*?(?:\{[^{}\n]*\})?)*?"
+        + abstract_places._SET_APART.pattern, re.IGNORECASE | re.MULTILINE))  # fmt: skip
+
+
+def _any_heading_ends_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_titles_the_introduction", lambda title: True)
+
+
+def _a_file_input_may_stand_in_a_typed_abstract(patch: pytest.MonkeyPatch) -> None:
+    real = abstract_places.typed
+
+    def typed(source):
+        bare = latex_structure.Source(
+            "main.tex", source.text, dataclasses.replace(source.reading, inputs=()))
+        return real(bare)
+
+    patch.setattr(abstract_places, "typed", typed)
+
+
+def _keywords_are_labelled_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_labels_keywords", lambda line: re.match(
+        r"\s*(?:key[ -]?words|palabras clave)", line, re.IGNORECASE) is not None)  # fmt: skip
+
+
+def _a_heading_may_stand_in_a_second_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "bisect_right", lambda stops, at: len(stops))
+
+
+def _a_part_of_a_section_is_an_abstract(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_a_part", lambda section, above: False)
+
+
+def _an_abstract_in_another_language_may_be_a_part(patch: pytest.MonkeyPatch) -> None:
+    kept, plain = language_gate.section_name_alone, language_gate.plain_title
+    patch.setattr(language_gate, "_a_part", lambda section, above:
+                  any(kept(plain(one.title)) is not None for one in above))  # fmt: skip
+
+
+def _a_typed_abstract_is_as_long_as_it_runs(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abstract_places, "_LONGEST", 10_000)
 
 
 @holds(10, apa_layouts())
@@ -15188,8 +15410,8 @@ def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
-_NOT_SORTED = ("not sorted: neither an article, a book, a web page nor a legal text by its "
-               "shape, so not looked up")  # fmt: skip
+_NOT_SORTED = ("not looked up: the type of work could not be read from the entry (by its shape "
+               "neither an article, a book, a web page nor a legal text)")  # fmt: skip
 
 
 @holds(60, unsorted_references())
@@ -32292,6 +32514,115 @@ BROKEN = {
     "a shortcut reference is never a link, in the property of edits": (
         _a_shortcut_reference_is_never_a_link,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "All three": the Abstract recognised.
+    "no title names an Abstract beside the paper's own": (
+        _no_title_names_an_abstract_beside,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "any title with the Abstract's word names one": (
+        _any_title_with_the_word_names_one,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "no language but English names an Abstract": (
+        _no_language_but_english_names_one,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "the Abstracts are one text": (
+        _the_abstracts_are_one_text,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "a PDF's unnamed Abstract is the main text's": (
+        _a_pdf_s_unnamed_abstract_is_the_main_text_s,
+        test_the_abstract_of_a_pdf_with_no_heading_over_it_is_read_apart,
+    ),
+    "the first Introduction ends a PDF's unnamed Abstract": (
+        _the_first_introduction_ends_a_pdf_s_abstract,
+        test_the_abstract_of_a_pdf_with_no_heading_over_it_is_read_apart,
+    ),
+    "any section may stand before a PDF's Introduction": (
+        _any_section_may_stand_before_a_pdf_s_introduction,
+        test_the_abstract_of_a_pdf_with_no_heading_over_it_is_read_apart,
+    ),
+    "a sentence on keywords is their label": (
+        _a_sentence_on_keywords_is_their_label,
+        test_the_abstract_of_a_pdf_with_no_heading_over_it_is_read_apart,
+    ),
+    "what a PDF's unnamed Abstract defines is warned of": (
+        _what_an_unnamed_abstract_defines_is_warned_of,
+        test_the_abstract_of_a_pdf_with_no_heading_over_it_is_read_apart,
+    ),
+    "nothing a PDF's unnamed Abstract defines is unused": (
+        _nothing_an_unnamed_abstract_defines_is_unused,
+        test_the_abstract_of_a_pdf_with_no_heading_over_it_is_read_apart,
+    ),
+    "no line of a PDF names an Abstract": (
+        _no_line_of_a_pdf_names_an_abstract,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "a line of a PDF's text may name an Abstract": (
+        _a_line_of_text_may_name_an_abstract,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "no keywords end a second Abstract": (
+        _no_keywords_end_a_second_abstract,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "a heading may stand in a second Abstract": (
+        _a_heading_may_stand_in_a_second_abstract,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "a part of a section is an Abstract": (
+        _a_part_of_a_section_is_an_abstract,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "an Abstract in another language may be a part": (
+        _an_abstract_in_another_language_may_be_a_part,
+        test_an_abstract_beside_the_paper_s_own_is_read_apart_from_every_other_text,
+    ),
+    "a bold line may stand in a typed Abstract": (
+        _a_bold_line_may_stand_in_a_typed_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "only a line's first command sets its words apart": (
+        _only_a_line_s_first_command_sets_it_apart,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "any heading ends a typed Abstract": (
+        _any_heading_ends_a_typed_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "a file input may stand in a typed Abstract": (
+        _a_file_input_may_stand_in_a_typed_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "keywords are labelled in any case": (
+        _keywords_are_labelled_in_any_case,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "a typed Abstract is as long as it runs": (
+        _a_typed_abstract_is_as_long_as_it_runs,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "a second Abstract is as long as it runs": (
+        _a_second_abstract_is_as_long_as_it_runs,
+        test_a_line_of_a_pdf_that_names_an_abstract_beside_its_own_opens_it,
+    ),
+    "no line titles a LaTeX Abstract": (
+        _no_line_titles_a_latex_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "any LaTeX line that names the Abstract is a title": (
+        _any_latex_line_that_names_it_is_a_title,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "a LaTeX comment's line titles an Abstract": (
+        _a_latex_comment_s_line_is_a_title,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
+    ),
+    "only a heading ends a typed Abstract": (
+        _only_a_heading_ends_a_typed_abstract,
+        test_a_latex_abstract_titled_by_a_bold_or_centred_line_is_read_apart,
     ),
     # Basile, 2026-11-29, "Report as a question".
     "no short form holds a digit": (

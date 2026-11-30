@@ -55,6 +55,97 @@ def test_a_plan_frozen_on_synthetic_inputs_only_says_so(scratch: Path, real: boo
     assert kept.get("synthetic") is (None if real else True)
 
 
+def _planned(scratch: Path) -> Path:
+    (scratch / "design").mkdir()
+    (scratch / "design" / "plan.md").write_text("# Analysis plan\n", encoding="utf-8")
+    return scratch / "design" / "plan.frozen.yaml"
+
+
+def test_a_write_of_what_the_data_hold_does_not_freeze_the_plan(scratch: Path) -> None:
+    """#808: the feasibility script the analysis-plan skill asks for wrote the first results,
+    so the plan froze before the counts it was to be settled on were in it, and writing them
+    in was `plan-changed-after-results`. A write of `feasibility.` and `quality.` keys only
+    keeps no copy; the first write of any other key keeps the plan as it stands then."""
+    frozen = _planned(scratch)
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    em.value("quality.age.missing", 12, quoted=False)
+    em.write()
+    assert not frozen.exists()
+    settled = "# Analysis plan\n\nSettled on the counts.\n"
+    (scratch / "design" / "plan.md").write_bytes(settled.encode())
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    em.value("ror.n", 412)
+    em.write()
+    assert json.loads(frozen.read_text(encoding="utf-8"))["plan"] == settled
+
+
+def test_the_data_checks_emit_under_the_prefix_that_freezes_nothing() -> None:
+    from manuscript_guard import quality
+    from manuscript_guard.emit import QUALITY
+
+    assert quality.PREFIX == QUALITY
+
+
+def test_a_write_of_no_key_does_not_freeze_the_plan(scratch: Path) -> None:
+    """A fragment that declares a variable and emits nothing holds no result either."""
+    frozen = _planned(scratch)
+    em = emitter(scratch)
+    em.variable("age", "continuous", label="Age")
+    em.write()
+    assert not frozen.exists()
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["feasibility", "feasibility_n", "qualityx.rows", "cohort.n", "cohort.feasibility.n"],
+)
+def test_a_key_outside_the_counts_freezes_the_plan(scratch: Path, key: str) -> None:
+    frozen = _planned(scratch)
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    em.value(key, 1, quoted=False)
+    em.write()
+    assert frozen.exists()
+
+
+def test_a_model_beside_the_counts_freezes_the_plan(scratch: Path) -> None:
+    """A model holds estimates, and emits none of them as a value."""
+    pandas = pytest.importorskip("pandas")
+    smf = pytest.importorskip("statsmodels.formula.api")
+    frozen = _planned(scratch)
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    data = pandas.DataFrame({"x": range(9), "y": [n * n for n in range(9)]})
+    em.model("fit", smf.ols("y ~ x", data).fit(), name="Fit")
+    em.write()
+    assert frozen.exists()
+
+
+def test_a_dataset_declared_beside_the_counts_freezes_the_plan(scratch: Path) -> None:
+    """It is emitted as values under `dataset.`, a key outside the two (round 1 of #883)."""
+    frozen = _planned(scratch)
+    (scratch / "extract.csv").write_text("x\n1\n", encoding="utf-8")
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    em.dataset("extract", "extract.csv", extracted="2026-11-01",
+               fingerprint=sha256_of(scratch / "extract.csv")[:12])  # fmt: skip
+    em.write()
+    assert frozen.exists()
+
+
+def test_a_table_beside_the_counts_freezes_the_plan(scratch: Path) -> None:
+    """A table's key has no dot, so none is a feasibility one, as the design round reads them
+    (`panel.prompt`)."""
+    frozen = _planned(scratch)
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    em.table("reports", ["Reports"], [[em.cell("{}", "feasibility.n_reports")]])
+    em.write()
+    assert frozen.exists()
+
+
 # ---------------------------------------------------------------- display
 
 

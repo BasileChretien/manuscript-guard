@@ -94,9 +94,21 @@ expected:
       "Hide them", is spent
   - reading: abbreviations of a PDF's text
     why: >-
-      the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Report
-      as a question"): the message and the hint of a short form with a digit, "a score (SCE)
-      at 15 minutes (SCE1)", ask; the entry it replaces, for "Hide them", is spent
+      in a PDF's text with no heading that names the Abstract, what stands before its keywords
+      is read apart (the entry for "abstracts read apart"), so a form defined above a line of
+      keywords, "Key words: QXE, ROR", and one used in its first section are in two texts; the
+      entry it replaces, for "Report as a question", is spent
+  - reading: abstracts read apart
+    why: >-
+      G14 reads apart an Abstract no heading names alone (Basile, 2026-11-29, "All three":
+      19 definitions judged given twice in the real-paper corpus): one beside the paper's
+      own, "Translational Abstract" or its name in another language, each a text of its own;
+      a LaTeX line that is only a bold or centred "Abstract", to the Introduction's title
+      where that is the next one ("Strict rule", 2026-11-30); and in a PDF's text in which no
+      heading names one, what stands before the Introduction, its keywords among it, or before
+      its keywords, and a line that names it in another language. The base read each in the
+      main text, so a definition the Introduction gives again was given twice. The reading is
+      new
   - reading: abbreviation edits
     why: >-
       the same (the entry for `abbreviations`, "Hide them"): a title in a link's definition
@@ -127,10 +139,10 @@ expected:
       2026-11-15, decision 26: docx-psych-B2 of the real-paper corpus)
   - reading: audit references not sorted
     why: >-
-      a paper's entries the audit cannot sort are one note, at the first of them, naming
-      each entry and its reason once and listing each with its line, where the base gave a
-      note for each entry; the other notes on an entry with no DOI and no PMID are as they
-      were (Basile, 2026-11-14, decision 16: 1,405 such notes on 22 real preprints)
+      the note on a paper's entries not looked up says the cause, that the type of work could
+      not be read from the entry, where the base said "not sorted", which read as a list in
+      the wrong order (issue #890); its code, its place and the entries it lists are as they
+      were. The entry it replaces, for one note a paper (decision 16), is spent
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

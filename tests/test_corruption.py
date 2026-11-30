@@ -14101,13 +14101,95 @@ def test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was(
     assert _plan_said(project) == []
 
 
+def _feasibility_run(root: Path, **more: int) -> None:
+    """The results a feasibility script wrote, and no other: the emitter's own write."""
+    from manuscript_guard.emit import Emitter
+
+    for path in (root / "results").glob("*"):
+        path.unlink()
+    script = root / "analysis" / "00_feasibility.py"
+    script.write_text("# counts\n", encoding="utf-8")
+    em = Emitter(script, root=root)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    for key, value in more.items():
+        em.value(key.replace("__", "."), value, quoted=False)
+    em.write()
+
+
+def test_a_plan_settled_on_the_feasibility_counts_is_not_a_changed_plan(project: Path) -> None:
+    """#808, on the bisphosphonates paper: the analysis-plan skill asks for a feasibility
+    script first and for its counts in the plan as bindings, and the plan froze at that
+    script's write, so doing as it says was `plan-changed-after-results`. The counts freeze
+    nothing, and the analysis's first write keeps the plan settled on them."""
+    from conftest import run_analysis
+
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    _feasibility_run(project)
+    assert not frozen.exists()
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome",
+                 "## Outcome\n\nAbout {{results.feasibility.n_reports}} reports.\n")  # fmt: skip
+    run_analysis(project)
+    record = yaml.safe_load(frozen.read_text(encoding="utf-8"))
+    assert "{{results.feasibility.n_reports}}" in record["plan"]
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    assert _plan_said(project) == [("plan-changed-after-results", "warn")]
+
+
+def test_results_with_no_frozen_plan_are_noted_where_one_is_outside_the_counts(
+    project: Path,
+) -> None:
+    """The note is for results the emitters would have frozen the plan on, and only those; a
+    results file that does not read is taken for one of them, as it was before #808."""
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    noted = [("plan-not-frozen", "info")]
+    _feasibility_run(project, quality__rows=4000)
+    frozen.unlink(missing_ok=True)
+    assert _plan_said(project) == []
+    fragment = project / "results" / "00_feasibility.json"
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    result = {"values": {**document["values"], "ror.point": {"value": 3.2, "display": "3.2"}}}
+    for more in (
+        result,
+        {"tables": {"main": {"columns": ["A"], "rows": [["b"]]}}},
+        {"models": {"main": {"engine": "glm"}}},
+    ):
+        fragment.write_text(json.dumps({**document, **more}), encoding="utf-8")
+        assert _plan_said(project) == noted, more
+    for broken in ("{", "[]", "{}", '{"values": 3}', '{"values": ["a"]}'):
+        fragment.write_text(broken, encoding="utf-8")
+        assert _plan_said(project) == noted, broken
+    # No value at all, as R wrote an empty list until #883.
+    fragment.write_text('{"values": []}', encoding="utf-8")
+    assert _plan_said(project) == []
+
+
+def test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A count named as the data's is taken at its
+    word"): what a key under `feasibility.` holds is not read, so a comparison of groups
+    emitted there leaves the plan open to change, and dates no first results for a
+    registration."""
+    from manuscript_guard.gates.registration import _first_results
+
+    frozen = project / "design" / "plan.frozen.yaml"
+    frozen.unlink()
+    _feasibility_run(project, feasibility__ror_exposed=3)
+    assert not frozen.exists()
+    assert _first_results(load_project(project)[0]) == (None, False)
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    assert _plan_said(project) == []
+
+
 def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen
     until it is put right; one saved in UTF-16 with no byte-order mark decodes as UTF-8
     where its text is ASCII, so G12 does not say it is not UTF-8, and the `plan-not-frozen`
-    hint, that the emitter keeps it on the next write, is not true of it. The 2026-11-09
-    triage planned a fix (F14), which will change this test."""
+    hint, that the emitter keeps it on the next write of a result, is not true of it. The
+    2026-11-09 triage planned a fix (F14), which will change this test."""
     from manuscript_guard.emit import freeze_plan
     from manuscript_guard.gates import check_design
 
@@ -14128,9 +14210,9 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") not in said, said
     [hint] = [f.hint for f in check_design(load_project(project)[0]).findings
               if f.code == "plan-not-frozen"]  # fmt: skip
-    assert hint.startswith("the emitter keeps it on the next write")
+    assert hint.startswith("the emitter keeps it on the next write of a result")
     assert freeze_plan(project, script) is None and not frozen.exists()
-    # Put right, it is frozen on the next write.
+    # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
     assert freeze_plan(project, script) == frozen
 
@@ -14396,6 +14478,30 @@ def test_what_the_record_of_first_reads_cannot_tell_is_said(project: Path) -> No
     _plan_edited(project, "    model: models/model.txt\n", "")
     assert _held_out_said(project) == [("G12", "held-out-changed", "warn"),
                                        ("G12", "held-out-order-unknown", "info")]  # fmt: skip
+
+
+def test_held_out_data_read_by_a_counting_script_that_dropped_them_leave_no_trace(
+    project: Path,
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A count named as the data's is taken at its
+    word"): a script that emits counts alone freezes no plan, so held-out data it read before
+    the plan declared them, and no longer lists, are not said to be declared late."""
+    from manuscript_guard.emit import Emitter
+
+    (project / "design" / "plan.frozen.yaml").unlink()
+    _hold_out(project, frozen=False)
+    plan = project / "design" / "plan.md"
+    declared = plan.read_text(encoding="utf-8")
+    plan.write_text(declared.replace(_HELD_OUT.format(extra=""), ""), encoding="utf-8")
+    script = project / "analysis" / "00_feasibility.py"
+    script.write_text("# counts\n", encoding="utf-8")
+    for inputs in (["data/validation.csv"], []):
+        em = Emitter(script, inputs=inputs, root=project)
+        em.value("feasibility.n_validation", 2, quoted=False)
+        em.write()
+    plan.write_text(declared, encoding="utf-8")
+    _run_held(project, "03_validate", "data/validation.csv", "models/model.txt")
+    assert _held_out_said(project) == []
 
 
 def test_held_out_data_declared_late_or_dropped_since_the_first_results_are_said(
@@ -39644,6 +39750,53 @@ def test_a_definition_pasted_a_second_time_is_caught(project: Path) -> None:
     assert language_findings(project) == [
         ("abbreviation-redefined", line_of(again, "ratio (ROR) observed"))
     ]
+
+
+def test_a_slip_in_an_abstract_beside_the_paper_s_own_is_caught(project: Path) -> None:
+    """A Translational Abstract is added, and defines ROR as the Abstract and the Introduction
+    do: nothing is found (Basile, 2026-11-29, "All three"). The definition pasted a second time
+    in it is found, and so is one pasted into the Discussion, and a use it does not define."""
+    mended = with_ror_defined(project)
+    beside = ("# Translational abstract\n\nThe reporting odds ratio (ROR) was raised. The ROR is "
+              "no risk.\n\n# Introduction")  # fmt: skip
+    assert mended.count("# Introduction") == 1
+    clean = mended.replace("# Introduction", beside)
+    main_md(project).write_text(clean, encoding="utf-8")
+    assert language_findings(project) == []
+    twice = clean.replace("The ROR is no risk.", "The reporting odds ratio (ROR) is no risk.")
+    main_md(project).write_text(twice, encoding="utf-8")
+    assert ("abbreviation-redefined", line_of(twice, "The reporting odds ratio (ROR) was raised")
+            ) in language_findings(project)  # fmt: skip
+    pasted = clean.replace("The reporting odds ratio observed here",
+                           "The reporting odds ratio (ROR) observed here")  # fmt: skip
+    main_md(project).write_text(pasted, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(pasted, "ratio (ROR) observed"))
+    ]
+    undefined = clean.replace("The reporting odds ratio (ROR) was raised.", "It was raised.")
+    main_md(project).write_text(undefined, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-undefined", line_of(undefined, "The ROR is no risk"))
+    ]
+
+
+def test_a_definition_given_twice_under_a_pdf_s_unnamed_abstract_is_caught(
+    tmp_path: Path,
+) -> None:
+    """The Abstract of a PDF with no heading over it is read apart (Basile, 2026-11-29): its
+    definition is not the Introduction's given again, and the Introduction's given twice is."""
+    from manuscript_guard.gates.language import _file, _judge, _Known
+
+    def found(text: str) -> list[tuple[str, int]]:
+        read = _file(0, Path("main.md"), text, [], False, from_pdf=True)
+        report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+        return [(f.code, f.line) for f in report.findings]
+
+    clean = ("The reporting odds ratio (ROR) was read, and the ROR rose.\n\nKeywords: odds\n\n"
+             "# Introduction\n\nThe reporting odds ratio (ROR) was used. The ROR fell.\n")
+    assert found(clean) == []
+    again = clean.replace("The ROR fell.", "The reporting odds ratio (ROR) fell, and ROR held.")
+    assert found(again) == [("abbreviation-redefined", 7)]
 
 
 def test_a_definition_whose_only_use_was_cut_is_caught(project: Path) -> None:

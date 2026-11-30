@@ -381,12 +381,12 @@ def test_each_reason_to_check_by_hand_is_counted_as_it_is(tmp_path: Path, regist
     registries.items = [GHOSTS, {**GHOSTS, "DOI": "10.1080/other"}]
     assert main(["audit", str(_paper(tmp_path, GIVEN_FIRST)), "--lookup"]) == 0
     assert ("2 entries read, 0 with a DOI; 0 works looked up; 1 entry to check by hand (more "
-            "than one work of its title found) and 1 entry to check by hand (not sorted): see "
-            "below") in capsys.readouterr().out  # fmt: skip
+            "than one work of its title found) and 1 entry to check by hand (type of work not "
+            "read): see below") in capsys.readouterr().out  # fmt: skip
     registries.search_status = 503
     assert main(["audit", str(_paper(tmp_path, GIVEN_FIRST)), "--lookup"]) == 0
     assert ("1 entry to check by hand (Crossref did not answer) and 1 entry to check by hand "
-            "(not sorted): see below") in capsys.readouterr().out  # fmt: skip
+            "(type of work not read): see below") in capsys.readouterr().out  # fmt: skip
 
 
 @pytest.mark.parametrize("lookup", [False, True])

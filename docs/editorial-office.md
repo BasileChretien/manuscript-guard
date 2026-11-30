@@ -17,7 +17,8 @@ editor then does with it is in [For editors and reviewers](refereeing.md).
   the public registries (Crossref, OpenAlex, DataCite, doi.org and PubMed) whether each cited
   work exists and whether it was retracted. They are sent each DOI and PubMed ID the list
   gives, and, for an article, book, chapter or conference paper that gives neither, the words of
-  its title, its first author's family name and its year, which go to Crossref. Each
+  its title, its first author's family name and its year, which go to Crossref, and the words of
+  its title to OpenAlex where it is or may be a conference paper Crossref does not have. Each
   ClinicalTrials.gov (NCT) or ISRCTN number the paper names outside its reference list is sent to that
   registry, to show what the trial registered; an EU PAS or PROSPERO number is not sent.
   No sentence of the paper is sent.

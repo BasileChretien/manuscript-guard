@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from manuscript_guard.author_questions import open_in
 from manuscript_guard.findings import FAIL
 from manuscript_guard.guide.model import (
     AUTHORS_ONLY,
@@ -155,6 +156,7 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         journal_english=_kept(notes, "the journal's English",
                               lambda: _journal_english(project, journal), None),
         study_types=designs, notes=tuple(notes),
+        author_questions=tuple(open_in(findings, project.authors)),
     )  # fmt: skip
 
 

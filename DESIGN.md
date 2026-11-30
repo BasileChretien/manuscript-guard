@@ -8623,6 +8623,60 @@ own release recorded in `data/release.json` (Basile, 2026-11-30), which each bum
 tools/r_version.py raise` writes, in UTC, and none is given otherwise.
 CITATION.cff keeps no version.
 
+## The questions only the authors can answer
+
+Found on a real study (issue #803; 25 and 26 November 2026): an agent drafted a whole
+manuscript without asking who the authors were in which order, their CRediT roles, their
+funding and interests, or the ethics approval. It wrote placeholders, and `check` passed at
+drafting. The project-setup skill names these questions, and nothing in the tool made them
+come first. Basile's answers (question boxes, 2026-11-26 and 2026-11-30): an answer stays in
+the field that uses it, and a question is open while that field is absent, empty or a
+placeholder; a note at design and analysis, a warning from drafting, a failure from internal
+review; and an author with no funding says so, `funding: ["None"]`, since an empty list is
+what a file never filled holds.
+
+- **The table** is `data/author_questions.yaml`: seven questions, each with its `id`, the
+  words it is asked in, why, and where its answer goes. Five are read in authors.yaml
+  (`author_questions.open_in_record`): the authors with their affiliations, the corresponding
+  author with an e-mail address, and, for each author, `credit`, `funding` and
+  `competing_interests`. Those of each author wait for the byline: until every author has a
+  name and an affiliation that is not the one `init` writes, the one question is who they are.
+- **Two are answered in the manuscript**: where the data and the code are, and which ethics
+  approval, or why none. G4 already says their statements missing, on the same ladder
+  (`declaration-missing`), so this check says neither again, and `next` takes G4's finding as
+  the question. Where all the manuscript has is a heading over nothing, a comment or a
+  placeholder, G6's among them, G4 says the heading or the placeholder and not the statement,
+  and this check asks (round 1 of #902: the headings an agent writes silenced both questions).
+  An approval under `roles: ethics_lead` is an answer: the statement is then only to be
+  written; and one marked as to come is asked whatever the manuscript says, beside
+  `declaration-missing` where it says nothing.
+- **What the issue listed beyond the six kinds is asked elsewhere**: the design, the journal,
+  the English, the guideline, the format, the registration and the statistician by `setup
+  questions` and by `next`'s own choices, and the AI use by G4's check of it.
+- **`check`** says each as `author-question-open` under G4 (`gates/author_questions.py`), on a
+  LaTeX manuscript too. The severity is the statements'
+  (`statements.severity_at`), and the policy lists the code at internal review.
+- **A placeholder** is, strictly, a field that opens with words no answer opens with (to be
+  confirmed, placeholder, TBC, TBD, XXX, "to do:", with whatever is said after); that is as a
+  whole one of the others (to confirm, to be provided by the authors, to do, pending); that holds a mark in capitals ("CPP: TBD", "Fees from
+  Acme (TO CONFIRM)"); or that is a comment, a bracket, dots or a dash alone, or so in each of its
+  paragraphs ("Pending", and "[Insert DOI]" under it). Everything else is
+  an answer, "None" and the name Todo among them: wider guesses took "fees that have nothing to do
+  with this work" and "Pending patent with Acme" for marks (rounds 1 to 4 of #902). What stands
+  under a heading or after a label is read by the first, second and fourth, each paragraph of it,
+  as G4 reads what a heading or a label holds, and never a mark in a sentence.
+- **`funding: ["None"]`** is read by the words the funding statement's own denials are
+  (`disclosures.is_no_funding`), so "No specific funding" and "This work received no funding" are
+  too. Such an entry is no
+  grant: G4 does not look for it in the statement and does not read a statement of none as
+  denying it, and `submit`'s declarations say the paper had none only where every author says
+  so (an empty list is still "No funding is recorded.").
+- **`next`** puts them first as one action, `ask-authors` (tier 1), with each question in its
+  exact words (`asked`), for an agent's question tool; the session's line counts and names
+  them; and AGENTS.md and the skills say to ask them in those words and never to fill one from
+  a guess or from the authors' other papers. The action is the author's (`who: author`): an
+  agent asks and writes the answer down, and does not give it.
+
 ## The declarations are held to authors.yaml
 
 `authors.yaml` records, per author, the grants (`funding`), the competing interests
@@ -10392,9 +10446,10 @@ command an action or an option offers, its placeholders filled, parses with `bui
 
 Each command is given twice: as it is written at a prompt, and as `argv`, its words after the
 program's name, so that an agent runs the words given and not its reading of a sentence. A
-placeholder is a word `<NAME>` the option explains. The JSON is `manuscript-guard/next/1`
-(`contracts/schemas/next.schema.json`, docs/next.md); a field added keeps `/1`, a field
-renamed or removed or a fixed list extended makes it `/2`, and rule ids are not renamed.
+placeholder is a word `<NAME>` the option explains. The JSON is `manuscript-guard/next/2`
+(`contracts/schemas/next.schema.json`, docs/next.md); a field added keeps the number, a field
+renamed or removed or a fixed list extended raises it, and rule ids are not renamed. `/2` is
+the rule `ask-authors` ("The questions only the authors can answer").
 
 There is no cache. Each call runs every gate again, 5 to 10 seconds on the example: a cache
 keyed by the files the hooks watch would miss `design/`, `review/`, `profiles/`, `journals/`
@@ -11654,11 +11709,17 @@ page: one that gave its address alone was "no DOI expected". Initials and a year
 the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come after a
 book's marks and are said "an article or a conference paper", since "BMJ 2019." has the same
 shape. Both are held to the title, the first author and the year as an article is; one
-Crossref does not have is said as an article not found is, with the words that Crossref does
-not hold every conference's proceedings, a note and never a warning. On the corpus's 146
-papers, 731 entries were of a type not read and about 24 of them conference papers; 14 are
-now read, and 5 more that were sorted as a chapter, a book or an article are said as what
-they are.
+Crossref does not have is asked of OpenAlex (Basile, 2026-11-30), the searched words of its
+title alone, where its free daily allowance, read from its answers, lets it, and held to the
+same title, first author and year. A work with a DOI is taken as one of Crossref's is, and
+those with none are then left out of the count; one work with no DOI is found, and its
+retraction, where OpenAlex marks it, is said from the same answer. One neither has is said
+as an article not found is, with the words that they do not hold every conference's
+proceedings, a note and never a warning; where OpenAlex did not answer or was not asked,
+that is said and not kept. OpenAlex's host is already in the page's Content-Security-Policy.
+On the corpus's 146 papers, 731 entries were of a type not read and about 24 of them
+conference papers; 14 are now read, and 5 more that were sorted as a chapter, a book or an
+article are said as what they are.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
@@ -11930,7 +11991,8 @@ its suffix, never one already there (it may hold the referee's judgements), and 
 counts only, since the file quotes the manuscript.
 
 **Self-citation** (`auditing.selfcite`), with `--journal` and `--authors` or `--lookup`. For
-each author, the references whose Crossref or PubMed record lists a person of the same family
+each author, the references whose Crossref or PubMed record, or OpenAlex's of a conference paper
+it found by its title with no DOI, lists a person of the same family
 name, folded as G7 folds one (`gates.authors.same`), and the same first initial; and the
 references whose record's journal is the profile's `name`, both folded (case, accents,
 punctuation, "&", a leading "The"). Counts and the entries, never a ratio or a verdict. With
@@ -32223,8 +32285,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Accepted.
   - Two works that match, as a book and its new edition under two DOIs, are neither taken.
     Pinned by `tests/test_audit_by_title.py::test_two_works_of_the_title_are_neither_taken`.
-  - Only Crossref is searched, not PubMed or OpenAlex as `lookup` searches for a reference
-    of a project; a work Crossref does not hold is "none found". Accepted.
+  - Only Crossref is searched for an article known as one, a book or a chapter, not PubMed or
+    OpenAlex as `lookup` searches for a reference of a project; one Crossref does not hold is
+    "none found". Accepted.
+  - OpenAlex gives an author one name, whose last words are held to the family name read, so
+    that "Maria Garcia Lopez" is taken for the entry's "Lopez" as for its "Garcia Lopez"; a name
+    it gives family first with no comma, "Han Xu", is no match. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_held_to_the_family_name`.
+  - No degree is known in OpenAlex's one name (Basile, 2026-11-30, "No degrees at all"): after
+    several capitalised words and a comma, "Xu Han, PhD" or "Garcia Lopez, Maria", what follows
+    is kept as no given name. The paper is found, and the self-citation count counts that
+    author for nobody. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_turned_round_at_its_comma` and
+    `tests/test_audit_by_title.py::test_a_name_with_a_degree_is_counted_for_nobody`.
+  - A conference paper OpenAlex has only as a preprint, under the preprint's DOI, is found by
+    it, where the preprint's year is the one cited; one it has twice, under two DOIs, is for a
+    person to check, as a preprint and its proceedings often are. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_works_are_taken_as_crossref_s_are`.
   - A title of fewer than three searched words is not looked up, and is to be checked by
     hand. Pinned by
     `tests/test_audit_sections.py::test_each_entry_not_looked_up_is_named_with_why`.
@@ -32849,6 +32926,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     denial wherever it stands and whatever its emphasis, so "*Ethical approval was not
     required.*" alone is an ethics statement.
     Pinned by `tests/test_statements.py::test_a_short_sentence_wholly_in_emphasis_reads_as_a_label`.
+
+- **An author question is closed by any answer in its field.** G4's `author-question-open`
+  (`author_questions.py`, built 2026-11-30 for issue #803) reads whether a field is filled, and
+  cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
+  question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
+  skills say not to). Accepted.
+  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+    holds the statement to the grants on record, and there is none. Accepted.
+  - Whom the answer came from is not recorded: there is no date and no name beside a field of
+    authors.yaml. Accepted.
+  - A placeholder is one of a fixed list of words; "as discussed", "Pending CPP decision" or "ANR,
+    the number to be confirmed" is an answer.
+    Pinned by `tests/test_author_questions.py::test_words_outside_the_placeholder_list_are_an_answer`.
+  - A subheading or a label beside a mark, "### Code" between two, counts as words. Accepted.
+  - A mark inside a Declarations section's list or sentence, or a Methods sentence, is read as
+    words of its kind ("- Ethics approval: TBD" in a list is an ethics statement). Accepted.
+  - The ethics and data questions are asked through G4's findings, so they share the limits of
+    "The statements every paper makes are found by their headings and labels": where a
+    journal's profile lists required statements, neither is asked here, but for an approval
+    authors.yaml marks as to come.
+    Pinned by `tests/test_author_questions.py::test_a_profile_that_lists_the_statements_asks_neither_question`.
 
 - **A `\providecommand` of `\tag` or `\shortintertext` makes it the author's command.** LaTeX
   defines nothing where amsmath or mathtools already gives the command, but the reader takes

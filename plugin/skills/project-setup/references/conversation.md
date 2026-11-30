@@ -73,7 +73,8 @@ authors:
 
 `later` is a full answer: nothing is asked or written now. Where the author gives them now
 (`given`), write in each author's entry their `funding`, each grant with its identifier
-("Agence Nationale de la Recherche (ANR-20-CE17-0001)"), their `competing_interests` ("None
+("Agence Nationale de la Recherche (ANR-20-CE17-0001)", or `["None"]` where they say there was
+none), their `competing_interests` ("None
 declared." where there are none; an empty one is not a declaration of none) and their `credit`
 roles, as the CRediT taxonomy writes them ("Writing – original draft", with its dash). Once
 filled, G4 holds the manuscript's statements to them, so an entry guessed is one the paper is

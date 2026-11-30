@@ -5291,6 +5291,85 @@ def _code_tag(index: int) -> str:
     return "q" + chr(ord("a") + index // 26) + chr(ord("a") + index % 26)
 
 
+#: Letters no statistic, unit or shipped term is written in.
+_CAPITALS = st.text("QZXWJ", min_size=2, max_size=5)
+_SMALL = st.text("qzxwj", min_size=2, max_size=5)
+#: A name with a digit in it, by its shape: what the audit lists apart (`auditing.names`).
+NAME_SHAPES = ("hyphen", "hyphen printed another way", "possessive", "inside", "inside hyphen",
+               "word after", "f1", "one digit")  # fmt: skip
+#: What starts with a letter and is a number: each is a finding, whatever it resembles.
+VALUE_SHAPES = ("label =", "capitals =", "decimal after capitals", "decimal after small",
+                "one capital", "one capital word", "capitalised word", "small letters",
+                "small hyphen", "at", "statistic", "statistic hyphen", "words ending in a label",
+                "measure", "unit after", "dash", "minus", "month", "a longer known word",
+                "a known word in capitals", "a known value")  # fmt: skip
+#: What only `--known` can name, each with a number drawn.
+KNOWN_SHAPES = ("{s}{n}", "{s}-{n}", "{s}@{n}", "{S}{n}", "{s}{n}-{s}-v2", "{C}-{n}.5")
+
+
+@st.composite
+def name_papers(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[tuple[str, int]]]]:
+    """A Markdown paper with a name of every shape, a value of every shape and a word of every
+    shape `--known` names, each in a paragraph of its own beside a plain number, in an order
+    drawn; and what the audit against outputs lists apart, reports and finds, as `(text,
+    line)`. Every kind is in every example, so that a rule broken for one is seen whatever
+    the seed."""
+    number = st.integers(11, 98)
+    digit = st.integers(2, 9)
+    caps, small = draw(_CAPITALS), draw(_SMALL)
+    n, d = draw(number), draw(digit)
+    camel = f"{caps[0]}{small}{caps[:1]}{small[0]}"
+    label = draw(st.sampled_from(("BMI", "PPV", "MAE")))
+    unit = draw(st.sampled_from(("fold", "point", "year", "day")))
+    names = {
+        "hyphen": f"{caps}-{n}",
+        "hyphen printed another way":
+            f"{caps}{draw(st.sampled_from((chr(0x2010), chr(0x2011))))}{n}",
+        "possessive": f"{caps}-{n}{draw(st.sampled_from((chr(39), chr(0x2019))))}s",
+        "inside": f"{camel}{n}",
+        "inside hyphen": f"{camel}-{n}",
+        "word after": f"{caps}{n}-{small}",
+        "f1": draw(st.sampled_from(("F1-score", "F1-scores", "F1-Score"))),
+        "one digit": f"{caps}{d}",
+    }
+    known = [shape.format(s=small, S=small.capitalize(), C=caps, n=n) for shape in KNOWN_SHAPES]
+    values = {
+        "label =": f"n={n}",
+        "capitals =": f"{caps}={n}",
+        "decimal after capitals": f"{caps}-{d}.{n}",
+        "decimal after small": f"{small}{d}.{n}",
+        "one capital": f"Y{d}",
+        "one capital word": f"Y{d}-{small}",
+        "capitalised word": f"{small.capitalize()}{n + 1}",
+        "small letters": f"{small}{n + 1}",
+        "small hyphen": f"{small}-{n + 1}",
+        "at": f"{small}@{n + 1}",
+        "statistic": f"{label}{d}",
+        "statistic hyphen": f"{label}-{n}",
+        "words ending in a label": f"{small}{draw(st.sampled_from(('Age', 'OR', 'Mean')))}{n}",
+        "measure": f"eGFR{n}",
+        "unit after": f"{caps}{d}-{unit}",
+        "dash": f"{caps}{chr(0x2013)}{n}",
+        "minus": f"{caps}{chr(0x2212)}{n}",
+        "month": draw(st.sampled_from(("MAY", "DEC", "FY"))) + f"-{n}",
+        "a longer known word": known[1] + "0",
+        "a known word in capitals": known[2].upper(),
+        "a known value": f"k={n}",
+    }
+    texts = [("apart", text) for text in (*(names[k] for k in NAME_SHAPES), *known)]
+    texts += [("found", text) for text in (values[k] for k in VALUE_SHAPES)]
+    said: dict[str, list[tuple[str, int]]] = {"apart": [], "reported": []}
+    paper = ""
+    for place, (where, text) in enumerate(draw(st.permutations(texts))):
+        beside, line = f"{700 + place}.{n}{d}1", paper.count("\n") + 1
+        sentence = draw(st.sampled_from(("Here {t} gave {b} again.", "We saw {b} for {t}, then.",
+                                         "Both ({t}) and {b} stood.")))  # fmt: skip
+        paper += sentence.format(t=text, b=beside) + "\n\n"
+        said["apart" if where == "apart" else "reported"].append((text, line))
+        said["reported"].append((beside, line))
+    return {"paper": paper, "held": 98765432.125, "known": [*known, values["a known value"]]}, said
+
+
 @st.composite
 def code_names(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[list[Any]]]]:
     """A Markdown file and a LaTeX file with a name in every place of `CODE_NAME_PLACES`, in
@@ -22644,6 +22723,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             "stage": None}),
     ),  # fmt: skip
     "audit code names": code_names().map(lambda drawn: drawn[0]),
+    "numbers against outputs": name_papers().map(lambda drawn: drawn[0]),
     "model names": model_statements().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
     "quoted": texts(),

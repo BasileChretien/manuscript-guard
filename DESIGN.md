@@ -11543,6 +11543,24 @@ reading "reference sorting"); the one note for each paper over two papers audite
 one with an entry not sorted and one with several, one list numbered and one not
 (`tests/generated.py::unsorted_references`, the reading "audit references not sorted").
 
+### A name with a digit in it is listed apart, by its exact shape
+
+`audit --against` reported "GPT-4", "LLaMA-2" and "top-50" as numbers in no output, so
+`--strict` could pass no paper that names one (#887). The rule the issue proposed, a letter
+first is a name, hides values: on 146 real papers 8,205 of the 71,724 unexplained numbers
+start with a letter, 1,853 of them hold an "=", and one PDF's "≤8" is printed "B8". So a name
+is one of four shapes, whose every token on those papers was read and none was a value, 876
+tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. Left out, for
+the values, labels or citation marks found in them: one capital and a digit, a capitalised
+word and digits ("Smith1"), small letters ("i-1", "post-2018"), a decimal, anything with "=".
+A shape's letters may not be, or end in, a statistic's, a measure's, a month's or a common
+word's (`LABELS`), so that "BMI-27" or "meanAge65", a space lost, stays a number.
+
+A name is still compared, and one not found is listed apart and not counted, as a number on
+a line read as a reference entry is: nothing is hidden. It is the audit's alone (the author,
+2026-11-30): in `check` a name passed is a number nobody binds, and `terms:` in paper.yaml
+names one there. The Abstract against Results reads its numbers as before.
+
 ## The audit page runs in the reader's browser
 
 A clinician, an editor or a referee who will not open a terminal can still run `audit`, on a
@@ -32373,6 +32391,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A metadata block in the body counts though it stands in an HTML comment, which pandoc
     reads as raw HTML and not as metadata, so such a paper keeps the warnings (round 2 of
     #835). Accepted.
+
+- **The audit tells a name with a digit in it by four shapes** (`auditing/names.py`, #887).
+  Accepted.
+  - A name of another shape is reported as a number in no output until it is given to
+    `--known`: a word in small letters or with one capital ("e5", "top-50", "Robust04",
+    "PM2.5"), a decimal ("GPT-4.1"), a name of letters and digits in turn ("H3K27ac",
+    "GRCh38"), words after a hyphen and a number ("BMP-7-induced"), an "@" ("recall@5"), and
+    a name whose letters are or end in a label ("ALT-803", "QwikMD54"). Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - A value typed against capitals that are no label listed, a score's say, "KPS-80", has a
+    name's shape: it is listed apart and `--strict` passes it. Pinned by
+    `tests/test_audit.py::test_a_value_against_capitals_no_label_names_is_listed_apart`.
+  - A word given to `--known` is the reader's own word that it is a name, for every place it
+    is printed in that run: a depth printed as given and wrong passes. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

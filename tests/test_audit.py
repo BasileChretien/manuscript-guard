@@ -1381,6 +1381,70 @@ def test_an_unmarked_hash_heading_cuts_nothing_and_its_entries_are_read_by_shape
         ("not-found", True), ("not-found-on-a-reference-line", False)]  # fmt: skip
 
 
+@pytest.mark.parametrize("name", [
+    "GPT-4", "ZSM-5", "BMS-754807", "GPT\N{NON-BREAKING HYPHEN}4",
+    "DSM-5\N{RIGHT SINGLE QUOTATION MARK}s",
+    "LLaMA-2", "ResNet50", "MgCl2", "BM25-only", "ADAM12-positive", "F1-score", "F1-Scores",
+    "TREM2", "PGE2",
+])  # fmt: skip
+def test_a_name_with_a_digit_is_told_by_its_shape(name: str) -> None:
+    from manuscript_guard.auditing.names import is_name
+
+    assert is_name(name)
+
+
+@pytest.mark.parametrize("text", [
+    # Names of another shape, for `--known`.
+    "e5", "top-50", "Robust04", "PM2.5", "GPT-4.1", "H3K27ac", "GRCh38", "BMP-7-induced",
+    "recall@5", "ALT-803", "QwikMD54", "e5-large-v2", "BMP-2/7",
+    # Values, and what is no name.
+    "n=412", "p=0.03", "beta2.5", "B8", "B8-point", "412", "0.27", "Smith1", "i-1", "OR-2",
+    "BMI7", "eGFR60", "meanAge65", "XY2-fold", "MAY-2019", "GPT\N{EN DASH}4",
+    "GPT\N{MINUS SIGN}4", "GPT-4=5", "F1", "F1-point",
+])  # fmt: skip
+def test_what_the_shapes_of_a_name_leave_is_a_number(text: str) -> None:
+    from manuscript_guard.auditing.names import is_name
+
+    assert not is_name(text)
+    assert is_name(text, (text,)) is (text[0].isalpha() and "=" not in text)
+
+
+def test_a_value_against_capitals_no_label_names_is_listed_apart(tmp_path: Path) -> None:
+    outputs, paper = tmp_path / "out.json", tmp_path / "paper.md"
+    outputs.write_text('{"n": 77}', encoding="utf-8")
+    paper.write_text("The index was KPS-80 at entry.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert (report.unmatched, [c.text for c in report.names]) == ([], ["KPS-80"])
+
+
+def test_the_names_with_a_digit_are_listed_once_each_and_not_counted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Each name once with its places, the first five of them; the numbers read add up, and
+    the JSON gives each place (#887)."""
+    from manuscript_guard.cli import main
+
+    outputs, paper = tmp_path / "out.json", tmp_path / "paper.md"
+    outputs.write_text('{"n": 77}', encoding="utf-8")
+    paper.write_text("GPT-4 and 77, at top-50.\n\n" + "Then GPT-4 ran.\n\n" * 6, encoding="utf-8")
+    argv = ["audit", str(paper), "--against", str(outputs), "--known", "top-50", "--strict"]
+    assert main(argv) == 0
+    said = capsys.readouterr().out
+    assert "0 not found, and 8 not found, read as names with a digit in them." in said
+    assert "    GPT-4: line 1, line 3, line 5, line 7, line 9 (+2 more)\n" in said
+    assert "    top-50: line 1\n" in said
+    main([*argv, "--json"])
+    given = json.loads(capsys.readouterr().out)
+    assert (given["ok"], given["counts"]["not_found"], given["counts"]["not_found_names"]) == (
+        True, 0, 8)  # fmt: skip
+    assert given["counts"]["numbers"] == 9
+    assert [(f["severity"], f["counted"]) for f in given["findings"]
+            if f["code"] == "not-found-in-a-name"] == [("warn", False)] * 8  # fmt: skip
+    # A longer word than the one known is a number.
+    paper.write_text("It was at top-500.\n", encoding="utf-8")
+    assert main(argv) == 1
+
+
 @pytest.mark.parametrize(("under", "cut"), [("# Appendix", "lines 3-5"),
                                             ("#Appendix", "lines 3-7"),
                                             ("  # Appendix", "lines 3-7")])  # fmt: skip

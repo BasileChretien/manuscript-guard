@@ -435,7 +435,8 @@ def standings(report) -> dict[str, str]:
         return LOOK if numbers and unread and said == CLEAR else said
 
     out = {MEMBERSHIP: NOT_RUN if not report.compared else of(
-               bool(report.unmatched), bool(report.reference_like), numbers=True),
+               bool(report.unmatched), bool(report.reference_like or report.names),
+               numbers=True),
            "Arithmetic": of(bool(report.sums_off or report.over_n or report.flows_broken),
                             bool(report.over_n_rounding or report.disagreements
                                  or report.sds_off or report.binary_off), numbers=True),

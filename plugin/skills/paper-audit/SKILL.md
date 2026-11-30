@@ -181,7 +181,8 @@ their first places, each kind's hint once where its places share it (at each pla
 they do not); `--details` gives every section and every
 place in full, and `--json` everything for a script. A place in a .docx is its heading and
 its paragraph under it, "Methods, paragraph 3". Numbers in the outputs lists the
-unmatched numbers by file, up to 40 per file and then only a count, followed
+unmatched numbers by file, up to 40 per file and then only a count, then apart the names
+with a digit in them ("GPT-4", or a word given to `--known`), not counted, followed
 by `What a match is worth here`: the
 share of integers 1–100, of integers 1–1000, and of two-decimal values that would match by
 chance against this backing set, with a verdict. Arithmetic lists the numbers that do not

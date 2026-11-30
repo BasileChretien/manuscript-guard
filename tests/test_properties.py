@@ -171,6 +171,7 @@ from generated import (
     mean_tables,
     method_claims,
     methods_titled,
+    name_papers,
     named_claims,
     named_numbers,
     numbered_displays,
@@ -14458,6 +14459,111 @@ def _a_quote_left_open_closes_on_the_next_line(patch: pytest.MonkeyPatch) -> Non
     patch.setattr(gate, "_closed", lambda lines, at: at + 1 if at + 1 < len(lines) else None)
 
 
+@holds(30, name_papers())
+def test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported(
+    drawn: tuple[dict[str, Any], dict[str, list[tuple[str, int]]]],
+) -> None:
+    """The audit against outputs lists a name with a digit apart, not counted by `--strict`:
+    one of four shapes, or a token `--known` names exactly. A number beside a name is
+    reported, and so is what only resembles one: a value after its label, a decimal, a
+    capital a PDF printed for a sign, a word and a number closed up, a longer known word."""
+    given, said = drawn
+    answered = answer(READINGS["numbers against outputs"](), given)
+    assert "raised" not in answered, answered
+    listed = answered["answer"]
+    assert sorted((text, line) for code, counted, text, line in listed
+                  if (code, counted) == ("not-found-in-a-name", False)) == sorted(said["apart"])
+    assert sorted((text, line) for code, counted, text, line in listed
+                  if (code, counted) == ("not-found", True)) == sorted(said["reported"])
+    assert len(listed) == len(said["apart"]) + len(said["reported"])
+
+
+def _a_name_s_label_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_labelled", lambda letters: False)
+
+
+def _a_label_is_read_only_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_labelled", lambda letters: letters in names.LABELS)
+
+
+def _a_unit_after_a_code_makes_it_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_UNITS", frozenset())
+
+
+def _a_decimal_after_capitals_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_HYPHENATED", re.compile(r"(?P<letters>[A-Z]{2,10})-[0-9]+(?:\.[0-9]+)?"))
+
+
+def _one_capital_and_a_digit_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_DIGIT", re.compile(r"(?P<letters>[A-Z]{1,10})[0-9]"))
+
+
+def _a_word_after_one_capital_and_a_digit_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_WORD_AFTER", re.compile(
+        r"(?P<letters>[A-Z]{1,10})[0-9]+-(?P<word>[A-Za-z]+)"))  # fmt: skip
+
+
+def _any_word_and_digits_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_CAPITAL_INSIDE", re.compile(r"(?P<letters>[A-Za-z]{2,30})-?[0-9]+"))
+
+
+def _a_dash_is_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_HYPHENS", str.maketrans({
+        "\N{HYPHEN}": "-", "\N{NON-BREAKING HYPHEN}": "-", "\N{EN DASH}": "-",
+        "\N{MINUS SIGN}": "-"}))  # fmt: skip
+
+
+def _a_known_word_opens_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names.is_name
+    patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or any(
+        text.startswith(word) and word[:1].isalpha() and "=" not in word for word in known))
+
+
+def _a_known_word_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names.is_name
+    patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or (
+        "=" not in text and text.lower() in {word.lower() for word in known}))
+
+
+def _a_known_value_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names.is_name
+    patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or text in known)
+
+
+def _what_starts_with_a_letter_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "is_name", lambda text, known=(): text[:1].isalpha())
+
+
+def _no_number_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "is_name", lambda text, known=(): False)
+
+
 @holds(40, code_names())
 def test_the_audit_says_the_names_from_the_code_in_one_finding(
     planted: tuple[dict[str, Any], dict[str, list[list[Any]]]],
@@ -28700,6 +28806,58 @@ def _a_registration_number_s_line_counted_in_the_masked_text(patch: pytest.Monke
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
+    "a label before a number with a digit makes a name": (
+        _a_name_s_label_is_not_read,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a label is read only where it stands alone": (
+        _a_label_is_read_only_alone,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a unit after a code makes it a name": (
+        _a_unit_after_a_code_makes_it_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a decimal after capitals is a name": (
+        _a_decimal_after_capitals_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "one capital and a digit is a name": (
+        _one_capital_and_a_digit_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a word after one capital and a digit is a name": (
+        _a_word_after_one_capital_and_a_digit_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "any word and digits is a name": (
+        _any_word_and_digits_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a dash is a name's hyphen": (
+        _a_dash_is_a_hyphen,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known word opens a name": (
+        _a_known_word_opens_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known word is a name in any case": (
+        _a_known_word_is_read_in_any_case,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known value is a name": (
+        _a_known_value_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "what starts with a letter is a name": (
+        _what_starts_with_a_letter_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "no number is a name": (
+        _no_number_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
     "a DOI's title is said to differ at half its words or more": (
         _a_title_is_said_to_differ_at_half_its_words,
         test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,

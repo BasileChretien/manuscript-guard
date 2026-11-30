@@ -2963,7 +2963,8 @@ def _audit(args: argparse.Namespace, package) -> int:
                    found_tex=found_tex, minimum=args.minimum_cell_count,
                    design=args.design, cited=args.cited is not None,
                    answers=Answers(args.no_abstract, args.no_results,
-                                   tuple(args.results)))  # fmt: skip
+                                   tuple(args.results)),
+                   known=known)  # fmt: skip
     report.passed_over += [Notice(said, subject) for said, subject in aside.values()]
     report.passed_over += pdfs_said
     report.package = package
@@ -7343,7 +7344,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="WORD",
         help="words the paper's readers know, which G14 neither asks to be defined, reports "
         "the spelling of, nor reads as names from code: names, an author's initials, an "
-        "institution's acronym, the field's terms (--known CHU QR licence)",
+        "institution's acronym, the field's terms (--known CHU QR licence); a name with a digit "
+        "in it, exactly as printed (--known e5 top-50), is listed apart from the numbers in no "
+        "output",
     )
     audit.add_argument(
         "--no-abstract",

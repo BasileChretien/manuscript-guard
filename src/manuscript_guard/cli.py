@@ -6452,7 +6452,8 @@ def _round_pages(project) -> None:
     pages older than it is (#804).
 
     Never the reason a build or a `set` fails: what keeps a page from being written is said,
-    whatever it is, the document or the setting being done. None is written, and nothing said,
+    whatever it is, the document or the setting being done (an error the tool did not expect
+    is raised under MANUSCRIPT_GUARD_DEBUG, as everywhere). None is written, and nothing said,
     in CI, where the register of the pages built is not kept, nor for a LaTeX manuscript, which
     the checker does not read yet.
     """
@@ -6486,10 +6487,15 @@ def _round_pages(project) -> None:
 
 def _unread(project, exc: UnicodeDecodeError) -> str:
     """Which record of the round is not UTF-8, as a spreadsheet saves one."""
-    for path in sorted((project.root / "checks").glob("*.csv")):
+    from manuscript_guard.checking.register import register_path
+    from manuscript_guard.checking.store import DECISIONS
+
+    for path in (project.root / DECISIONS, register_path(project.root)):
         try:
             path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        except OSError:
+            continue
+        except UnicodeDecodeError:
             return (f"{path} is not UTF-8 text: a spreadsheet may have saved it; restore it from "
                     "version control, or save it as UTF-8")  # fmt: skip
     return str(exc)
@@ -6582,8 +6588,9 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         )
     if len(targets) == unwritten:
         return 0
-    if as_it_was == len(targets):
-        print(f"the co-authors' checker pages are as they were ({as_it_was} in "
+    if as_it_was + unwritten == len(targets):
+        others = "the other co-authors'" if unwritten else "the co-authors'"
+        print(f"{others} checker pages are as they were ({as_it_was} in "
               f"{targets[0][3].parent})")  # fmt: skip
         return 0
     if as_it_was:

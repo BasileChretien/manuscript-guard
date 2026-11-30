@@ -278,6 +278,10 @@ def test_a_page_held_open_keeps_back_that_one_alone(
     assert first.read_bytes() == before[first]
     assert all(page.read_bytes() != before[page] for page in others)
     assert "could not be written" in capsys.readouterr().err
+    write_pages(project)
+    said = capsys.readouterr().out
+    assert "the other co-authors' checker pages are as they were" in said
+    assert "Send each person" not in said
 
 
 def test_a_picture_is_read_once_for_the_items_that_show_it(
@@ -305,6 +309,7 @@ def test_a_record_that_does_not_read_stops_neither_the_stage_nor_a_build(
     """Round 1 of #885: one a spreadsheet saved in the computer's own encoding."""
     write_pages(project)
     (project / "checks" / record).write_bytes(b"when,by,id\n2026-11-26,Andr\xe9,a\n")
+    (project / "checks" / "a.csv").write_bytes(b"of the author's own, Andr\xe9\n")
     capsys.readouterr()
     assert _moved(project, "internal-review") == 0
     said = capsys.readouterr().err
@@ -319,6 +324,9 @@ def test_authors_of_another_shape_stop_nothing(
         "schema: manuscript-guard/authors/1\nauthors: [Jane Doe]\n", encoding="utf-8")
     assert _moved(project, "internal-review") == 0
     assert "checker page" in capsys.readouterr().err
+    monkeypatch.setenv("MANUSCRIPT_GUARD_DEBUG", "1")
+    with pytest.raises(AttributeError):
+        write_pages(project)
 
 
 def test_a_page_registered_to_another_keeps_back_that_one_alone(project: Path, capsys) -> None:
@@ -372,9 +380,58 @@ def test_a_page_of_evidence_that_changed_is_written_again(project: Path) -> None
     assert same_page(first, other)
     other.write_text(text.replace('"bundle": "', '"bundle": "x'), encoding="utf-8")
     assert same_page(first, other), "its own identifier is not what it asks"
-    assert '"images": {' in text
-    other.write_text(text.replace('"images": {', '"images": {"a": "b", ', 1), encoding="utf-8")
+    _edited(first, other, lambda data: data["images"].update(a="b"))
     assert not same_page(first, other)
+
+
+def _edited(page: Path, other: Path, edit) -> None:
+    """`other`, the page with its data edited, and nothing else of it."""
+    text = page.read_text(encoding="utf-8")
+    (line,) = [one for one in text.splitlines() if one.startswith("const BUNDLE = ")]
+    data = _payload(page)
+    edit(data)
+    written = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    other.write_text(text.replace(line, f"const BUNDLE = {written};"), encoding="utf-8")
+
+
+def test_a_step_s_code_moved_down_its_script_is_no_change_and_code_that_changed_is(
+    project: Path,
+) -> None:
+    write_pages(project)
+    page, other = pages(project)[0], project / "checks" / "other.html"
+
+    def code(data: dict) -> list:
+        return [block for item in data["items"] if item["group"] == "methods"
+                for block in item.get("evidence") or () if block.get("lines")]  # fmt: skip
+
+    def moved(data: dict) -> None:
+        for block in code(data):
+            block["lines"] = [[n + 3, *rest] for n, *rest in block["lines"]]
+
+    def changed(data: dict) -> None:
+        code(data)[0]["lines"][0][1] += "  # another"
+
+    assert code(_payload(page)), "the example points its Methods at steps of its code"
+    _edited(page, other, lambda _data: None)
+    assert same_page(page, other)
+    _edited(page, other, moved)
+    assert same_page(page, other)
+    _edited(page, other, changed)
+    assert not same_page(page, other)
+
+
+@pytest.mark.parametrize("items", [["x"], [{"sentences": ["x"]}], "x", [{
+    "group": "methods", "evidence": [{"kind": "code", "lines": [1]}]}]], ids=str)  # fmt: skip
+def test_a_page_edited_by_hand_into_another_shape_is_written_again(
+    project: Path, items: object
+) -> None:
+    """Round 3 of #885."""
+    write_pages(project)
+    page = pages(project)[0]
+    _edited(page, page, lambda data: data.update(items=items))
+    broken = page.read_bytes()
+    write_pages(project)
+    assert page.read_bytes() != broken and _payload(page)["items"] != items
 
 
 @pytest.mark.parametrize("written", [None, b"", b"not a page", b"\xff\xfe\x00"])

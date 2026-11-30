@@ -289,8 +289,11 @@ def same_page(one: Path, other: Path) -> bool:
     if None in pages:
         return False
     (first, asked), (second, also) = pages
-    return (_DATA.sub("", first) == _DATA.sub("", second)
-            and _asked(asked) == _asked(also))  # fmt: skip
+    try:
+        return (_DATA.sub("", first) == _DATA.sub("", second)
+                and _asked(asked) == _asked(also))  # fmt: skip
+    except (AttributeError, TypeError, ValueError, KeyError):  # edited by hand into another shape
+        return False
 
 
 def _escape(text: str) -> str:

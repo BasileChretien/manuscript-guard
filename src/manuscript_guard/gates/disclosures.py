@@ -214,10 +214,20 @@ def is_none_statement(text: str) -> bool:
     return _whole(text, _data()["none"])
 
 
+#: What stands before and after a denial in a sentence that is one and no more: "This work
+#: received no funding", "No funding was received for this study".
+_OF = r"(?:work|study|research|paper|project)"
+_DENIES = (rf"(?:(?:(?:this|the|our) (?:{_OF}|authors?)|there (?:was|is)|i|we|has|have) )*(?:{{0}})"
+           r"(?: (?:was|were|is|has been) (?:received|obtained|provided|used|available))?"
+           rf"(?: for (?:this|the) {_OF})?(?: from any [^\d;,]*)?")  # fmt: skip
+
+
 def is_no_funding(text: str) -> bool:
-    """Whether an entry of an author's `funding` says there was none: "None", "No specific
-    funding", in the words the statement's own denials are read by."""
-    return _whole(text, [*_data()["none_funding"], *_data()["no_funding"]])
+    """Whether an entry of an author's `funding` says there was none, and nothing else: "None",
+    "No specific funding", "This work received no funding", in the words the statement's own
+    denials are read by."""
+    denials = (_DENIES.replace("{0}", one) for one in _data()["no_funding"])
+    return _whole(text, [*_data()["none_funding"], *denials])
 
 
 def grants(author: dict) -> list[str]:
@@ -524,8 +534,8 @@ def _funding(authors: dict, found: list[Place], _whole_text: str, severity: str,
             "the funding statement says the work received no funding, and authors.yaml "
             f"records funding: {recorded}",
             "name each grant in the funding statement as authors.yaml records it; if the "
-            "work had no funding, the record is what is wrong: take the entries out of "
-            "`funding` in authors.yaml", denial)  # fmt: skip
+            "work had no funding, the record is what is wrong: write [\"None\"] in the place "
+            "of the entries under `funding` in authors.yaml", denial)  # fmt: skip
         return
     for author, entry in entries:
         if entry_named(statement, entry):

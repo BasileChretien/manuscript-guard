@@ -17696,8 +17696,6 @@ _NOT_THE_MANUSCRIPT = (
     "check_main_document",
     # G1's of the vault: it reads the results, design/vault.yaml and the release records.
     "check_vault_results",
-    # G4's of the questions to the authors: it reads authors.yaml alone.
-    "check_author_questions",
     "check_datasets", "check_declared_datasets",
     "check_method_passages", "check_methods_review",
     # G12's of the plan's Software section: it reads the plan and the analysis scripts.
@@ -17738,6 +17736,8 @@ _READS_LATEX = (
     # The statements every paper makes, read in G4's `main_text`; a LaTeX manuscript's
     # headings are not held to having something under them (DESIGN.md, Known gaps).
     "check_statements",
+    # G4's of the questions to the authors: authors.yaml, and the two the manuscript answers.
+    "check_author_questions",
     # It reads the Results and the Discussion in each document's printed view, as
     # `check_reported` does (item 10 of the borrowed checks).
     "check_interpretation",

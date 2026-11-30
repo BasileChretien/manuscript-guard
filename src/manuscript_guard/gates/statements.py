@@ -629,8 +629,9 @@ class _Reading:
         return missing(self.said, self.wanted, empty_said=self.markdown)
 
 
-def _read(project: Project) -> _Reading:
-    """The statements the manuscript holds, and those this check asks for."""
+def _read(project: Project, gaps: re.Pattern[str] | None = None) -> _Reading:
+    """The statements the manuscript holds, and those this check asks for; with `gaps`, read
+    without what it matches."""
     from manuscript_guard.gates.ai_use import supplement_text, wanted
     from manuscript_guard.gates.data_statement import _profile_heading
     from manuscript_guard.gates.journal import _profile, abstract_title, main_text
@@ -640,15 +641,37 @@ def _read(project: Project) -> _Reading:
     data_heading = _profile_heading(project)
     abstract = abstract_title(project)
     markdown = manuscript_format(folder) != LATEX
-    said = merged(stated(main_text(project), abstract=abstract, data_heading=data_heading,
+
+    def text(whole: str) -> str:
+        return gaps.sub("", whole) if gaps is not None else whole
+
+    said = merged(stated(text(main_text(project)), abstract=abstract, data_heading=data_heading,
                          headings_said=markdown),
-                  stated(supplement_text(project), data_heading=data_heading,
+                  stated(text(supplement_text(project)), data_heading=data_heading,
                          headings_said=markdown))  # fmt: skip
     profile = _profile(project) or {}
     # The journal's list, where its profile has one, is `missing-required-statement`'s.
     asked = [] if profile.get("required_statements") else [
         kind for kind in KINDS if kind != AI_USE or wanted(project)]  # fmt: skip
     return _Reading(said, asked, markdown, data_heading)
+
+
+#: A line that is only a mark of a gap, G6's among them, which the check above leaves to G6.
+_GAP = re.compile(
+    r"(?im)^[ \t]*[\[(*_<]*[ ]?(?:tb[acd]|to ?do|fixme|xxx+|placeholder|"
+    r"to (?:be )?(?:confirm(?:ed)?|complet(?:e|ed)|add(?:ed)?|writ(?:e|ten)|provided))"
+    r"[^\n\w]*$")  # fmt: skip
+
+
+def unanswered(project: Project) -> set[str]:
+    """The kinds this check asks for that the manuscript has only a heading of, over nothing or
+    over a placeholder, G6's among them: `declaration-missing` is said of none of them, and the
+    authors have not answered (`gates/author_questions.py`)."""
+    if not project.path("manuscript").is_dir():
+        return set()
+    reading, blanked = _read(project), _read(project, _GAP)
+    return {kind for kind in reading.wanted if kind not in reading.lacking
+            and blanked.said.get(kind) != STATED}  # fmt: skip
 
 
 def asked_for(project: Project) -> set[str]:
@@ -698,4 +721,4 @@ def _main_file(folder: Path) -> Path | None:
 
 
 __all__ = ["EMPTY", "KINDS", "MISSING", "asked_for", "check_statements", "empty_headings",
-           "kinds_of", "merged", "missing", "severity_at", "stated"]  # fmt: skip
+           "kinds_of", "merged", "missing", "severity_at", "stated", "unanswered"]  # fmt: skip

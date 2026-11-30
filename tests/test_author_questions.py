@@ -108,6 +108,9 @@ def test_an_affiliation_that_holds_a_place_is_open(text: str) -> None:
     "Grant 12-TBX-4, Agence Nationale de la Recherche", "None", "JSPS KAKENHI JP25K12345",
     "The Todorov Foundation", "Placebo supplied by Acme, who had no other role",
     "None declared.", "Employee of Tobacco Data Inc.", "Wellcome 203139/Z/16/Z",
+    "Consulting fees from Acme that have nothing to do with this work.",
+    "Travel grant from Acme to complete a training course.", "Todo Foundation, grant 12",
+    "Fees, the amount to be confirmed by the sponsor every year",
 ])
 def test_an_answer_is_one_whatever_it_resembles(text: str) -> None:
     assert author_questions.filled(text)
@@ -117,6 +120,30 @@ def test_an_answer_is_one_whatever_it_resembles(text: str) -> None:
 def test_words_outside_the_placeholder_list_are_an_answer(text: str) -> None:
     """A limit (DESIGN.md, Known gaps): the list of words is fixed."""
     assert author_questions.filled(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Pending", "To be provided by the authors", "to check", "TO BE DECIDED.", "\N{EM DASH}", "..",
+    "___", "PLACEHOLDER: affiliation to be given by the author", "xxx", "<!-- TO CONFIRM -->",
+    "TO CONFIRM WITH THE AUTHORS", "Fees from Acme (TO CONFIRM)",
+])
+def test_a_field_that_marks_a_gap_is_no_answer(text: str) -> None:
+    assert not author_questions.filled(text)
+
+
+def test_a_name_and_an_address_that_look_like_a_mark_are_answers() -> None:
+    """Round 1 of #902: a family name hid every other question."""
+    assert opened(answered(family="Todo")) == []
+    assert opened(answered(email="todo@hosp.example")) == []
+    assert opened(answered(family="TODO")) == ["authors"]
+    assert opened(answered(email="to be given")) == ["corresponding"]
+
+
+def test_an_ethics_approval_marked_as_to_come_is_open() -> None:
+    """Whatever the manuscript says: the field named for the answer holds none."""
+    for approval, left in (("TBD", ["ethics"]), ("CPP 2026-12", []), (None, [])):
+        lead = {"author": "Example"} | ({"approval": approval} if approval else {})
+        assert opened({**ANSWERED, "roles": {"ethics_lead": lead}}) == left
 
 
 def test_a_question_names_the_authors_it_is_open_for() -> None:
@@ -189,11 +216,30 @@ def test_a_project_with_its_answers_says_nothing(project: Path) -> None:
 @pytest.mark.parametrize(("entry", "none"), [
     ("None", True), ("none.", True), ("No specific funding", True), ("No funding", True),
     ("None declared", True), ("Nonesuch Foundation", False), ("NIH R01 HL123456", False),
-    ("No-cost extension of grant 4412", False),
+    ("No-cost extension of grant 4412", False), ("No funding was received", True),
+    ("This work received no specific funding.", True),
+    ("There was no funding for this study", True),
+    ("The authors received no funding from any source.", True),
+    ("Acme Foundation, 4412; no funding from industry", False),
+    ("No funding number: internal budget of the hospital", False),
+    ("Acme, with no funding from any other source 12", False),
 ])
 def test_an_entry_that_says_there_was_none_is_no_grant(entry: str, none: bool) -> None:
     assert is_no_funding(entry) is none
     assert grants({"funding": [entry]}) == ([] if none else [entry])
+
+
+def test_the_hint_of_a_statement_that_denies_a_grant_says_what_to_write(project: Path) -> None:
+    """Round 1 of #902: it said to empty the field, which opens the question."""
+    from manuscript_guard.gates.disclosures import check_disclosures
+
+    write(project, answered(funding=["Agence Nationale de la Recherche (ANR-20-CE17-0001)"]))
+    path = project / "manuscript" / "main.md"
+    path.write_text(path.read_text(encoding="utf-8")
+                    + "\n\n## Funding\n\nThis work received no funding.\n", encoding="utf-8")
+    (found,) = [one for one in check_disclosures(load_project(project)[0]).findings
+                if one.code == "funding-denied"]  # fmt: skip
+    assert '["None"]' in found.hint
 
 
 def test_g4_asks_no_statement_to_name_the_word_none(project: Path) -> None:
@@ -280,6 +326,27 @@ def test_next_asks_for_what_the_manuscript_answers_where_it_does_not(
     write(project, {**ANSWERED, "roles": {"ethics_lead": lead}})
     (first, *_rest) = next_actions(project, capsys)
     assert [one["id"] for one in first["asked"]] == ["data"], "the approval is on record"
+
+
+@pytest.mark.parametrize("under", ["<!-- to confirm -->", "TO CONFIRM", "TBD", "[TO BE COMPLETED]",
+                                   ""])  # fmt: skip
+def test_a_heading_over_nothing_does_not_answer_the_question(
+    project: Path, capsys, under: str
+) -> None:
+    """Round 1 of #902: G4 says the heading or the placeholder, and the questions were silent."""
+    without_statements(project)
+    path = project / "manuscript" / "main.md"
+    path.write_text(path.read_text(encoding="utf-8") + f"\n\n## Data availability\n\n{under}\n",
+                    encoding="utf-8")  # fmt: skip
+    (first, *_rest) = next_actions(project, capsys)
+    asked = [one["id"] for one in first["asked"]]
+    assert asked.count("data") == 1, "once, whichever gate says it"
+    line = hooks._status_of(project)
+    assert "data sharing" in line
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        f"## Data availability\n\n{under}", "## Data availability\n\nOn Zenodo."), encoding="utf-8")
+    (first, *_rest) = next_actions(project, capsys)
+    assert "data" not in [one["id"] for one in first.get("asked", [])]
 
 
 def test_a_profile_that_lists_the_statements_asks_neither_question(project: Path, capsys) -> None:

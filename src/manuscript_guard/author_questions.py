@@ -28,7 +28,7 @@ import yaml
 
 AUTHORS, CORRESPONDING, CONTRIBUTIONS = "authors", "corresponding", "contributions"
 FUNDING, INTERESTS, ETHICS, DATA = "funding", "interests", "ethics", "data"
-#: The questions `authors.yaml` alone answers.
+#: The questions `authors.yaml` alone answers; an ethics approval it marks as to come is one too.
 RECORDED = (AUTHORS, CORRESPONDING, CONTRIBUTIONS, FUNDING, INTERESTS)
 #: Those the manuscript answers, by the kind of statement G4 calls each.
 STATED = {ETHICS: "ethics", DATA: "data"}
@@ -36,12 +36,21 @@ STATED = {ETHICS: "ethics", DATA: "data"}
 #: What G4 calls a question open in authors.yaml, and a statement the manuscript lacks.
 OPEN_CODE, MISSING_CODE = "author-question-open", "declaration-missing"
 
-#: What stands where an answer is to come: the words a draft marks a gap by, or a comment alone.
-_PLACEHOLDER = re.compile(
-    r"\b(?:place ?holder|to (?:be )?(?:confirm(?:ed)?|completed?|added|given|determined)|TBC|TBD|"
-    r"TBA|TO ?DO|FIXME|XXX+)\b|\A\s*(?:<!--.*-->|<[^<>]*>|\[[^\[\]]*\]|\.{3}|…|\?+|-+)?\s*\Z",
-    re.IGNORECASE | re.DOTALL,
-)
+_TO = (r"to (?:be )?(?:confirm(?:ed)?|check(?:ed)?|complet(?:e|ed)|writ(?:e|ten)|"
+       r"fill(?:ed)?(?: in)?|add(?:ed)?|given|decided?|determined|provided|supplied)")  # fmt: skip
+#: A field that only marks a gap, its marks left out: in any case, as the whole of it. The words
+#: in a field that says more ("which have nothing to do with it") mark none (round 1 of #902).
+_WHOLE = re.compile(
+    rf"(?:{_TO}(?: (?:with|by|from) (?:the )?authors?)?|place ?holder|pending|tbc|tbd|tba|to ?do|"
+    r"fixme|xxx+)", re.IGNORECASE)  # fmt: skip
+#: A mark of a gap in capitals, with whatever is said of it: "PLACEHOLDER: the affiliation, to
+#: be given by the author", "TO CONFIRM WITH THE AUTHORS".
+_MARKED = re.compile(
+    r"\b(?:PLACE ?HOLDER|TBC|TBD|TBA|TODO|FIXME|XXX+|TO (?:BE )?(?:CONFIRM(?:ED)?|CHECK(?:ED)?|"
+    r"COMPLET(?:E|ED)|WRIT(?:E|TEN)|FILL(?:ED)?|ADD(?:ED)?|GIVEN|DECIDED?|DETERMINED|PROVIDED|"
+    r"SUPPLIED))\b")  # fmt: skip
+#: What says nothing: no letter and no digit, or a comment or a bracket alone.
+_NOTHING = re.compile(r"\s*(?:[\W_]*|<!--.*-->|<[^<>]*>|\[[^\[\]]*\])\s*", re.DOTALL)
 #: The affiliation `init` writes for the author to replace.
 _SCAFFOLDED = "Department, Institution, City, Country"
 
@@ -76,10 +85,20 @@ def table() -> dict[str, Question]:
 def filled(value: object) -> bool:
     """Whether a field holds an answer: text that is no placeholder, or a list of such."""
     if isinstance(value, str):
-        return _PLACEHOLDER.search(value) is None
+        return not (_NOTHING.fullmatch(value) or _MARKED.search(value)
+                    or _WHOLE.fullmatch(" ".join(re.findall(r"[^\W_]+", value))))  # fmt: skip
     if isinstance(value, list):
         return bool(value) and all(filled(one) for one in value)
     return False
+
+
+def _name_given(value: object) -> bool:
+    """Whether a name is one: "Todo" and "Pending" are, as a name is written."""
+    return filled(value) or isinstance(value, str) and value.strip().istitle()
+
+
+def _address_given(value: object) -> bool:
+    return isinstance(value, str) and ("@" in value or filled(value))
 
 
 def _people(authors: object) -> list[dict]:
@@ -103,8 +122,8 @@ def _authors_known(authors: object, people: list[dict]) -> bool:
     are the authors' and not the one `init` writes."""
     texts = _affiliations(authors)
     return bool(people) and all(
-        filled(person.get("family")) and filled(person.get("given")) and person.get("affiliations")
-        for person in people
+        _name_given(person.get("family")) and _name_given(person.get("given"))
+        and person.get("affiliations") for person in people
     ) and bool(texts) and all(filled(text) and text != _SCAFFOLDED for text in texts)
 
 
@@ -112,11 +131,15 @@ def _lacking(people: Iterable[dict], field: str) -> tuple[str, ...]:
     return tuple(_named(person) for person in people if not filled(person.get(field)))
 
 
-def ethics_recorded(authors: object) -> bool:
-    """Whether `roles: ethics_lead` gives the approval's reference."""
+def _approval(authors: object) -> object:
     roles = authors.get("roles") if isinstance(authors, dict) else None
     lead = roles.get("ethics_lead") if isinstance(roles, dict) else None
-    return isinstance(lead, dict) and filled(lead.get("approval"))
+    return lead.get("approval") if isinstance(lead, dict) else None
+
+
+def ethics_recorded(authors: object) -> bool:
+    """Whether `roles: ethics_lead` gives the approval's reference."""
+    return filled(_approval(authors))
 
 
 def open_in_record(authors: object) -> list[Open]:
@@ -126,7 +149,7 @@ def open_in_record(authors: object) -> list[Open]:
     if not _authors_known(authors, people):
         return [Open(asked[AUTHORS])]
     found = []
-    if not any(person.get("corresponding") is True and filled(person.get("email"))
+    if not any(person.get("corresponding") is True and _address_given(person.get("email"))
                for person in people):  # fmt: skip
         found.append(Open(asked[CORRESPONDING]))
     for id_, field in ((CONTRIBUTIONS, "credit"), (FUNDING, "funding"),
@@ -134,6 +157,8 @@ def open_in_record(authors: object) -> list[Open]:
         of = _lacking(people, field)
         if of:
             found.append(Open(asked[id_], of))
+    if _approval(authors) is not None and not ethics_recorded(authors):
+        found.append(Open(asked[ETHICS]))  # a reference marked to come, whatever the text says
     return found
 
 

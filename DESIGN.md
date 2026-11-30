@@ -8559,19 +8559,25 @@ what a file never filled holds.
 - **Two are answered in the manuscript**: where the data and the code are, and which ethics
   approval, or why none. G4 already says their statements missing, on the same ladder
   (`declaration-missing`), so this check says neither again, and `next` takes G4's finding as
-  the question. An approval under `roles: ethics_lead` is an answer: the statement is then
-  only to be written.
+  the question. Where all the manuscript has is a heading over nothing, a comment or a
+  placeholder, G6's among them, G4 says the heading or the placeholder and not the statement,
+  and this check asks (round 1 of #902: the headings an agent writes silenced both questions).
+  An approval under `roles: ethics_lead` is an answer: the statement is then only to be
+  written; and one marked as to come is open whatever the manuscript says.
 - **What the issue listed beyond the six kinds is asked elsewhere**: the design, the journal,
   the English, the guideline, the format, the registration and the statistician by `setup
   questions` and by `next`'s own choices, and the AI use by G4's check of it.
-- **`check`** says each as `author-question-open` under G4 (`gates/author_questions.py`), from
-  authors.yaml alone, so that a LaTeX manuscript has it too. The severity is the statements'
+- **`check`** says each as `author-question-open` under G4 (`gates/author_questions.py`), on a
+  LaTeX manuscript too. The severity is the statements'
   (`statements.severity_at`), and the policy lists the code at internal review.
-- **A placeholder** is the words a draft marks a gap by (placeholder, to confirm, TBC, TBD,
-  TODO, XXX) anywhere in the field, or a comment, an angle or square bracket, dots or a dash as
-  the whole of it. "None" is an answer.
+- **A placeholder** is the words a draft marks a gap by (placeholder, pending, to confirm, TBC,
+  TBD, TODO, XXX) as the whole of the field, or in capitals with what is said of them ("TO
+  CONFIRM WITH THE AUTHORS"), or a comment, an angle or square bracket, dots or a dash as the
+  whole of it. The same words in a field that says more mark nothing ("fees that have nothing to
+  do with this work"), nor do they in a name written as one or an address. "None" is an answer.
 - **`funding: ["None"]`** is read by the words the funding statement's own denials are
-  (`disclosures.is_no_funding`), so "No specific funding" is one too. Such an entry is no
+  (`disclosures.is_no_funding`), so "No specific funding" and "This work received no funding" are
+  too. Such an entry is no
   grant: G4 does not look for it in the statement and does not read a statement of none as
   denying it, and `submit`'s declarations say the paper had none only where every author says
   so (an empty list is still "No funding is recorded.").
@@ -32441,6 +32447,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
   question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
   skills say not to). Accepted.
+  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+    holds the statement to the grants on record, and there is none. Accepted.
   - Whom the answer came from is not recorded: there is no date and no name beside a field of
     authors.yaml. Accepted.
   - A placeholder is one of a fixed list of words; "as discussed" or "same as last time" is

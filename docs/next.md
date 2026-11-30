@@ -26,7 +26,7 @@ Within a tier, actions go in gate order, upstream first, then by code, file and 
 |---|---|---|
 | 0 | `cannot-check` | the project's files cannot be read, or a gate could not run (`gate-errored`, `manuscript-unreadable`, `schema-violation`, `duplicate-key`) |
 | 1 | `start` | there is no project: start one, from a paper in the folder where there is one (`init`, `init --from`, `init --latex`, or only `audit`) |
-| 1 | `ask-authors` | the questions only the authors can answer that are still open, each in its exact words (`asked` below): the byline, the corresponding author, the CRediT roles, the funding and the competing interests where authors.yaml leaves them empty (`author-question-open`), and the ethics and data statements the manuscript lacks (`declaration-missing`) |
+| 1 | `ask-authors` | the questions only the authors can answer that are still open, each in its exact words (`asked` below): the byline, the corresponding author, the CRediT roles, the funding and the competing interests where authors.yaml leaves them empty (`author-question-open`), and the ethics and data statements the manuscript lacks (`declaration-missing`) or has only a heading of (`author-question-open`) |
 | 2 | `stale-results` | G1 fails: the results are not what the analysis makes now |
 | 3 | `plan` | G12 fails: the analysis plan |
 | 4 | `choose-journal`, `choose-english`, `choose-guideline`, `choose-study-type` | a choice is due, offered as the `set` commands to pick from |
@@ -46,7 +46,7 @@ option, `other`, is for a study none of the designs is, and asks the plan for th
 sections every plan has. A finding a
 choice answers, or one `ask-authors` puts as a question from authors.yaml, is in that action
 and is not listed again; a statement the manuscript lacks is also in `failures` or `warnings`,
-since once answered it is still to be written. An ethics approval recorded under
+where it fails or warns, since once answered it is still to be written. An ethics approval recorded under
 `roles: ethics_lead` answers its question, and only the statement is left.
 
 A finding's code decides its skill and its command (`guide.ROUTES`): its own entry, or the

@@ -247,7 +247,7 @@ def _gate_run(
             # Its own too: the declarations are held to authors.yaml whether or not a journal is
             # chosen, and a journal that asks for them has G4's required statements as well.
             ("G4", lambda: check_disclosures(project, chosen)),
-            # Whether the authors were asked what only they can answer, from authors.yaml alone.
+            # Whether the authors were asked what only they can answer.
             ("G4", lambda: check_author_questions(project, chosen)),
             # The statements every paper makes where no profile lists the journal's, and no
             # heading with nothing under it.

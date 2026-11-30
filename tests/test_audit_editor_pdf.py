@@ -75,7 +75,7 @@ def test_the_editor_s_pdf_gives_the_four_parts_and_every_place(tmp_path: Path, c
     for spelt in ("'colour' is the British spelling", "'behaviour' is the British spelling",
                   "'analysed' is the British spelling"):
         assert spelt in text, spelt
-    assert "Right in 13 of 13 judged on published papers." in text
+    assert editor.record_said(editor.kind_named("numbers-disagree")) in text
     assert "paper.md:7" in text and "the journal requires a funding statement" in text
     assert " ".join(FULL.split()) in text and "This audit ran only a few" in text
 

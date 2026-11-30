@@ -15,7 +15,8 @@ writing one it missed.
   by a space and a capital, as BMC and Springer set one ("Table 1 Baseline
   characteristics"), or alone on its line, the end of a picture's or a link's text and its
   target standing between. Every other pointer is a citation ("as Table 2 shows", "Figures
-  1-3 show", a Word cross-reference's link opening a sentence).
+  1-3 show", a Word cross-reference's link opening a sentence, "**Table 1** lists"), but for
+  one G2 reads as a caption and these forms do not ("**Table 1** continued").
 - **The main text's kinds** are held to ICMJE ("Number tables consecutively in the order of
   their first citation in the text"): each cited (`display-not-cited`), the first citations
   in the order of their numbers (`cited-out-of-order`), and none to a number past the last

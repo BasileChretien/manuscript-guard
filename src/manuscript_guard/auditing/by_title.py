@@ -72,7 +72,7 @@ NOT_FOUND = "none found by its title"
 AMBIGUOUS = "more than one work of its title found"
 UNANSWERED = "Crossref did not answer"
 UNSEARCHED = "its title too short to look up, or not read"
-UNSORTED = "not sorted"
+UNSORTED = "type of work not read"
 REASONS = (NOT_FOUND, AMBIGUOUS, UNANSWERED, UNSEARCHED, UNSORTED)
 #: The code of the note on an entry to check by hand, by why.
 CODES = {NOT_FOUND: "not-found-by-title", AMBIGUOUS: "found-twice-by-title",
@@ -80,8 +80,9 @@ CODES = {NOT_FOUND: "not-found-by-title", AMBIGUOUS: "found-twice-by-title",
          UNSORTED: "reference-not-sorted"}  # fmt: skip
 #: Why an entry not sorted was not looked up, as `said` gives it before "check it by hand",
 #: and as the one note on a paper's entries not sorted says it once (`auditing.unsorted`).
-UNSORTED_SAID = ("not sorted: neither an article, a book, a web page nor a legal text by its "
-                 "shape, so not looked up")  # fmt: skip
+#: "Not sorted" read as a list in the wrong order (issue #890): the cause is said, the type.
+UNSORTED_SAID = ("not looked up: the type of work could not be read from the entry (by its shape "
+                 "neither an article, a book, a web page nor a legal text)")  # fmt: skip
 
 _URL = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 _YEAR = r"(?:1[5-9]\d{2}|20\d{2})"

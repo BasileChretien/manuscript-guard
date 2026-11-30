@@ -15188,8 +15188,8 @@ def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
-_NOT_SORTED = ("not sorted: neither an article, a book, a web page nor a legal text by its "
-               "shape, so not looked up")  # fmt: skip
+_NOT_SORTED = ("not looked up: the type of work could not be read from the entry (by its shape "
+               "neither an article, a book, a web page nor a legal text)")  # fmt: skip
 
 
 @holds(60, unsorted_references())

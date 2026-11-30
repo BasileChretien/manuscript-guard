@@ -30,7 +30,7 @@ from pathlib import Path
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.contracts.values import Value
+from manuscript_guard.contracts.values import STATEMENT, Value
 from manuscript_guard.gates.numbers import _hint_for, _is_latex, source_files
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
@@ -79,6 +79,8 @@ def unbound(project: Project, namespace: dict[str, Value], *,
     # `41200` still finds a value displayed `41,200`.
     by_display: dict[str, list[str]] = {}
     for key, value in namespace.items():
+        if value.origin == STATEMENT:  # a paragraph, and no number's way to be written
+            continue
         for form in {value.display, value.display.replace(",", "").replace(" ", "")}:
             if form:
                 by_display.setdefault(form, []).append(key)

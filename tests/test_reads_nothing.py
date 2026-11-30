@@ -174,6 +174,7 @@ COMMANDS = {
                   argv=("proof", "{project}/paper.yaml", "{project}")),
     "submit": Zero("every gate at the submission stage, then the build", exits=1,
                    argv=("submit", "{project}")),
+    "cite": Zero("nothing: it prints the toolkit's own entry", why="it reads the package only"),
     "sync-bib": Zero("the citations in the manuscript", exits=2, argv=("sync-bib", "{project}")),
     "sync-sources": Zero("the citations in the manuscript", exits=2,
                          argv=("sync-sources", "{project}")),
@@ -339,6 +340,7 @@ LATEX = {
     "style": ("no manuscript", ("style", "{project}")),
     # It packs the source as one folder that compiles alone (step 10).
     "submit": ("reads", ("submit", "{project}")),
+    "cite": ("no manuscript", ("cite",)),
     "sync-bib": ("reads", ("sync-bib", "{project}")),
     "sync-sources": ("reads", ("sync-sources", "{project}")),
     "transcribe": ("no manuscript", ("transcribe",)),

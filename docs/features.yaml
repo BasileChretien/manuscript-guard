@@ -661,10 +661,16 @@ features:
     says: >-
       The paper makes the statements every paper makes, data availability, ethics, funding,
       competing interests, contributions and AI use, each saying what the authors' records
-      say, and no heading is left with nothing under it.
+      say, and no heading is left with nothing under it. The build writes the AI-use one from
+      the records where the author places it, and `cite` says how to cite the toolkit in it.
     status: works
+    commands: [cite]
     gates: [G4]
-    tests: [tests/test_disclosures.py, tests/test_ai_use.py, tests/test_statements.py]
+    tests:
+      - tests/test_disclosures.py
+      - tests/test_ai_use.py
+      - tests/test_statements.py
+      - tests/test_statement.py
 
   - id: reporting-checklist
     stage: check

@@ -8579,6 +8579,50 @@ in the authors schema and in what `init` writes; `review --ai-use` its place in
 that now have an agent name itself `<provider>/<model>` say so where
 `tests/test_plugin.py` reads them.
 
+### The build writes the statement where the author places it (#805)
+
+On a real study (the bisphosphonates paper, 25 and 26 November 2026) an agent wrote the statement
+by hand from the records, and cited the toolkit by an entry of the author's with no version. Basile
+chose, on 2026-11-26, a binding the author places, among that, a sentence `next` prints to paste
+and a text inserted in the .docx alone: the text is in the source by reference, G4 holds it, and
+the author writes their own words in its place at any time, which an agent's text in the manuscript
+file would not be, and which `import` would read as an edit in the last.
+
+`{{statement.ai_use}}` (`\mg{statement.ai_use}` in LaTeX) is a value of the namespace
+(`statement.value_of`), made only where a file places it: each use `authors.yaml` declares, as "Claude
+Opus 5 (Anthropic) was used for drafting the text: …", in the authors' words, one sentence for each
+model on record with what its records say it did, and the sentence that cites the toolkit, in the
+version that builds. Nothing is said that is not recorded: with no `ai_use` declared there is no
+statement, whatever the records hold, since a reader would take the records for the whole, and G2
+says why (`unresolved-binding`); with `uses: []` and no record it says that none was used, as the
+declaration does. What the authors typed prints as typed: a citation or a binding in it is none.
+
+The gates read it as they read a bound value. G2 counts no number in it; G4 reads the main text and
+the supplement with it as it prints (`statement.printed_in`), so that the models it names are named;
+G7 counts `manuscript-guard` as cited, by it or by the author, and where neither `references.bib` nor
+Zotero holds the key, warns once (`toolkit-entry-missing`) in place of `citation-unresolved`, in a
+Markdown manuscript, whose builds add the entry; in a LaTeX one, where nothing adds it, the key is
+unresolved as any other. An entry `references.bib` holds in another version than the one that runs,
+beside the statement that names the running one, is a warning (`toolkit-entry-outdated`). The
+panel is sent it as it prints; the annotated copy marks it as written from the records.
+
+What it says of the paper, its sentences without the one that names the toolkit's version, is in
+the digest of what a built document says (`document_digest`), where a file of it binds it: a use declared
+or a model's reading filed after a build makes the document stale and the approvals old, and an
+upgrade of the toolkit does neither, nor makes a LaTeX values file stale (round 1 of #893). A
+declared use that names no tool, or says in `what` nothing of what it did, makes no statement: left
+out of it, it was a tool unsaid, and alone, a statement that none was used. `statement` is a
+namespace of its own (`STATEMENT_NAMESPACE`): what it prints is bound and printed as a value, and
+is no value of a communication's nor a statistic to G14.
+
+`manuscript-guard cite` prints the entry of the version that runs, as BibTeX and CSL-JSON
+(`software.py`). An offline build adds it to the bibliography where the key is cited and held by
+nothing, from a file of its own under `build/.cache`, and says so, and the LaTeX `submit --latex`
+writes from Markdown has it too; a live build cannot, and names the command; `sync-bib` writes it where Zotero holds none. The day of release is the one the version's
+own release recorded in `data/release.json` (Basile, 2026-11-30), which each bump's `python
+tools/r_version.py raise` writes, in UTC, and none is given otherwise.
+CITATION.cff keeps no version.
+
 ## The declarations are held to authors.yaml
 
 `authors.yaml` records, per author, the grants (`funding`), the competing interests
@@ -19478,6 +19522,17 @@ to fix is pinned until the fix lands, and the fix changes its test.
   raised nothing. Pinned by
   `tests/test_r_package.py::test_a_copy_as_new_as_the_one_shipped_is_not_said` and
   `tests/test_r_package.py::test_a_library_r_names_by_a_pattern_is_left_out`.
+- **The AI-use statement is in English, and says what is recorded.** Its sentences are English
+  whatever the paper's language. A model's name and provider print as its records spell them
+  ("gpt-5.1 (openai)"), and a tool both declared and on record is in a sentence of each. Two
+  hyphens and three full stops in the authors' words are set as a dash and an ellipsis, as the
+  manuscript's own are. The abbreviations in it are not read by G14, nor its prose by G6, as a
+  bound value's are not; its words count toward a limit as it prints, so a record filed later can
+  put a paper over one. A LaTeX manuscript's build adds no entry for the toolkit: the author adds
+  `cite`'s to `references.bib`. One placed in an author's package prints, and G4, which reads no
+  package, holds the rest of the paper alone to the records; in a class, or in a package that a
+  package or a class loads, it is not placed. The version of an entry in Zotero is not read. A value of the authors'
+  declaration that LaTeX cannot print is refused as a bound value is. Accepted.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version
   the tests that assert on pandoc's output were written against. It refuses to run the
   suite with any other. An author's pandoc may be older or newer, and nothing here checks

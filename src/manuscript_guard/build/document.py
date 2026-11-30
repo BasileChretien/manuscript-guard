@@ -47,7 +47,7 @@ from manuscript_guard.contracts.project import (
     outside_maths,
     unprintable_character,
 )
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report
 
 GATE = "BUILD"
 
@@ -137,8 +137,14 @@ def zotero_not_ready(found) -> tuple[str, str]:
         parts, steps = [], []
         if found.missing:
             parts.append(f"the Zotero library holds no item for {_keys(found.missing)}")
-            steps.append("add each work to Zotero under that citation key, or correct the key "
-                         "in the manuscript")  # fmt: skip
+            from manuscript_guard.software import KEY as TOOLKIT
+
+            if set(found.missing) != {TOOLKIT}:
+                steps.append("add each work to Zotero under that citation key, or correct the "
+                             "key in the manuscript")  # fmt: skip
+            if TOOLKIT in found.missing:
+                steps.append(f"add the entry `manuscript-guard cite` prints to Zotero, under the "
+                             f"key {TOOLKIT}")  # fmt: skip
         if found.ambiguous:
             parts.append(f"several items in it carry {_keys(found.ambiguous)}")
             steps.append("give each of those keys to one item only")
@@ -934,10 +940,24 @@ def build_document(
                 command += [f"--lua-filter={ZOTERO_WORD_LUA.resolve()}"]
         else:
             bib = project.path("literature") / "references.bib"
-            if not bib.exists():
+            # The toolkit's own entry, where it is cited and held by nothing: the author need
+            # not add one for an offline build (`software.py`).
+            from manuscript_guard import software
+            from manuscript_guard.gates.citations import bib_keys
+
+            added = software.added_bibliography(bib_keys(project), keys, build_dir / ".cache")
+            if not bib.exists() and not (added is not None and set(keys) == {software.KEY}):
                 raise BuildError(
                     f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero open"
                 )
+            if added is not None:
+                report = report.with_findings(Finding(
+                    gate=GATE, code="toolkit-entry-added", severity=INFO, path=output,
+                    message=f"@{software.KEY} is cited and literature/references.bib holds no "
+                    "entry for it: the build added its own, of this version",
+                    hint="`manuscript-guard cite` prints it, to add to Zotero under that key; a "
+                    "live build needs it there",
+                ))  # fmt: skip
             # Before citeproc, which runs where it stands among the filters: the list is given
             # its place, under the author's heading of it where there is one, and its heading.
             # A document that cites nothing prints one where its files' `nocite` names a work.
@@ -946,7 +966,9 @@ def build_document(
             every, named = nocite_asks(nocite)
             if cites or every or named:
                 command += _references_filter(project, csl, citeproc=True)
-            command += ["--citeproc", f"--bibliography={relative_to_root(project, bib)}"]
+            command.append("--citeproc")
+            command += [f"--bibliography={relative_to_root(project, one)}"
+                        for one in (bib, added) if one is not None and one.exists()]  # fmt: skip
             if csl is not None:
                 command += [f"--csl={relative_to_root(project, csl.resolve())}"]
                 # A dependent style names its parent, and pandoc looks for `<parent>.csl` on

@@ -1385,7 +1385,7 @@ def test_an_unmarked_hash_heading_cuts_nothing_and_its_entries_are_read_by_shape
     "GPT-4", "ZSM-5", "BMS-754807", "GPT\N{NON-BREAKING HYPHEN}4",
     "DSM-5\N{RIGHT SINGLE QUOTATION MARK}s",
     "LLaMA-2", "ResNet50", "MgCl2", "BM25-only", "ADAM12-positive", "F1-score", "F1-Scores",
-    "TREM2", "PGE2",
+    "TREM2", "PGE2", "SaO2", "SvO2", "pCO2", "EtCO2", "HEK293-cells", "CD34-cell", "SP1-sites",
 ])  # fmt: skip
 def test_a_name_with_a_digit_is_told_by_its_shape(name: str) -> None:
     from manuscript_guard.auditing.names import is_name
@@ -1396,13 +1396,14 @@ def test_a_name_with_a_digit_is_told_by_its_shape(name: str) -> None:
 @pytest.mark.parametrize("text", [
     # Names of another shape, for `--known`.
     "e5", "top-50", "Robust04", "PM2.5", "GPT-4.1", "H3K27ac", "GRCh38", "BMP-7-induced",
-    "recall@5", "ALT-803", "QwikMD54", "e5-large-v2", "BMP-2/7",
+    "recall@5", "ALT-803", "QwikMD54", "e5-large-v2", "BMP-2/7", "mAP50", "nDCG10",
     # Values, and what is no name.
     "n=412", "p=0.03", "beta2.5", "B8", "B8-point", "412", "0.27", "Smith1", "i-1", "OR-2",
     "BMI7", "eGFR60", "meanAge65", "XY2-fold", "MAY-2019", "GPT\N{EN DASH}4",
     "GPT\N{MINUS SIGN}4", "GPT-4=5", "F1", "F1-point", "5-HT2A", "3-core",
     # A measure with a capital inside, a lost space, a unit (round 1 of #897).
-    "proBNP300", "PaO280", "SpO295", "mIoU82", "mAP-82", "TotalCohort412", "XY2-mmol",
+    "proBNP300", "PaO280", "SpO295", "SaO295", "SaO-2", "mIoU82", "mAP-82",
+    "TotalCohort412", "XY2-mmol", "Karnofsky80", "KPS-80.5",
 ])  # fmt: skip
 def test_what_the_shapes_of_a_name_leave_is_a_number(text: str) -> None:
     from manuscript_guard.auditing.names import is_name

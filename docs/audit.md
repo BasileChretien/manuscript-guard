@@ -545,8 +545,9 @@ and a whole number ("GPT-4", "ZSM-5"); a capital inside the word and a whole num
 capitals and one digit ("TREM2"). A letter first is not enough, since "n=412", "beta2.5" and
 the "B8" a PDF's broken font prints for "≤8" are values: those are reported, as are a
 statistic's or a measure's label against a number ("BMI-27", "eGFR60") and a number against
-a unit ("XY2-fold"), where the audit's lists hold the label or the unit: one they lack,
-"KPS-80" or "inGermany412" with a space lost, is listed as a name, so look the list over. Any other name ("e5", "Robust04", "top-50", "recall@5") is reported
+a unit ("XY2-fold"), where the audit's lists hold the label or the unit: a value against
+one they lack that has a name's shape, "KPS-80" or "inGermany412" with a space lost, is
+listed as a name, so look the list over. Any other name ("e5", "Robust04", "top-50", "recall@5") is reported
 until you give it to `--known`, exactly as printed, if it starts with a letter and holds no
 "=": `--known e5 Robust04 top-50 recall@5`. A
 depth printed wrong, "top-500", is another token and still reported. `check` reads its

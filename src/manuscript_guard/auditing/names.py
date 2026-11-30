@@ -63,15 +63,18 @@ LABELS = _words(
 #: Labels a capital stands inside of, as printed.
 _MEASURED = _words(
     """
-    eGFR mmHg kPa MPa GPa kHz MHz GHz LDLc HDLc hsCRP proBNP NTproBNP PaO PaCO SpO SaO SvO FiO
-    PvO PtO EtCO mIoU IoU mAP nDCG pCO pCR tPSA fPSA cTnI cTnT hsTnT hsTnI
+    eGFR mmHg kPa MPa GPa kHz MHz GHz LDLc HDLc hsCRP proBNP NTproBNP mIoU IoU mAP nDCG pCR
+    tPSA fPSA cTnI cTnT hsTnT hsTnI
     """
 )
+#: The stems of measures whose own name ends in 2: "SaO2" is the name, and "SaO295" the value
+#: 95 against it, a space lost.
+_ENDS_IN_2 = _words("PaO PaCO SpO SaO SvO FiO PvO PtO EtCO pCO")
 #: What a number is counted in: "QZ2-fold" is a number, whatever stands before it.
 _UNITS = _words(
     """
     mmol nmol umol pmol mol ng pg ug nm um ppm ppb kcal cal kj kb bp wk wks yr yrs
-    person persons people cell cells bed beds centre centres center centers site sites
+    person persons people
     fold folds point points year years month months week weeks day days hour hours hr hrs min
     mins minute minutes second seconds sec times time item items percent mg kg g ml l mm cm m
     km unit units degree degrees dose doses patient patients case cases
@@ -102,6 +105,8 @@ def _named(found: re.Match[str] | None) -> bool:
     letters = found["letters"]
     if letters is None:
         return True  # "F1-score", the one name written out
+    if letters in _ENDS_IN_2:
+        return found[0] == f"{letters}2"
     unit = found.groupdict().get("word") in _UNITS
     return not (unit or letters in _MEASURED or _labelled(letters))
 

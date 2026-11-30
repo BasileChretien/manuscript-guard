@@ -171,24 +171,25 @@ def second_items(project: Project) -> Callable[[str, Fetch], Second]:
     it: what `copies.sync` asks for where the work's own item has no file.
 
     A DOI can be two works' (`gates/duplicates.py`): a part of a book carries the book's, and two
-    entries of one DOI are two works cited. So none is looked for a part of a book, nor where
-    another entry has the DOI, nor is an item one that is a part of a book or has an entry of its
-    own. And the PDF has to show that it is the work, on its first pages or in its metadata, as a
-    PDF of the inbox does (`matching.shows`): two records' titles do not tell (rounds 1 to 4 of
-    #900)."""
+    entries of one DOI are two works cited. So none is sought where the cited work is a part of a
+    book or another entry has the DOI, nor is an item one that is a part of a book or has an entry
+    of its own. And the PDF has to show that it is the work, on its first pages or in its
+    metadata, and no other cited work, as a PDF of the inbox does (`matching.judged`): two
+    records' titles do not tell (rounds 1 to 4 of #900)."""
     from manuscript_guard.gates.duplicates import PARTS
-    from manuscript_guard.literature.copies import candidates
+    from manuscript_guard.literature.copies import candidates, wanted_keys
     from manuscript_guard.zotero import client
 
     bib = project.path("literature") / BIB_FILE
     entries = read_entries(bib) if bib.is_file() else {}
     works = {key: work_of(key, fields) for key, fields in entries.items()}
     dois = [work.doi for work in works.values()]
+    wanted = {key: works[key] for key in wanted_keys(project) if key in works}
     answers = True
 
     def others(key: str) -> list[str]:
         nonlocal answers
-        doi = works[key].doi if key in works else None
+        doi = wanted[key].doi if key in wanted else None
         if (not answers or doi is None or dois.count(doi) > 1
                 or entries[key].get("type", "").lower() in PARTS):  # fmt: skip
             return []
@@ -205,43 +206,62 @@ def second_items(project: Project) -> Callable[[str, Fetch], Second]:
     def second(key: str, fetch: Fetch) -> Second:
         held, taken, why = [], [], []
         for other in others(key):
-            said = f"@{other}, another item with its DOI, has no PDF on this computer"
-            for one in _pdfs_of(other, fetch):
-                shown = _refused(Path(one.path), works[key])
-                if shown is None:
-                    held.append(one)
-                    taken.append(other)
-                    said = ""
-                elif said:
-                    said = f"the PDF of @{other}, another item with its DOI, was not taken: {shown}"
-            why += [said] if said else []
+            pdfs = _pdfs_of(other, fetch)
+            if pdfs is None:
+                why.append(f"Zotero does not list the files of @{other}, another item with its DOI")
+                continue
+            kept = []
+            for one in pdfs:
+                refused = _refused(Path(one.path), key, wanted)
+                if refused is None:
+                    kept.append(one)
+                else:
+                    why.append(f"the PDF {Path(one.path).name} of @{other}, another item with its "
+                               f"DOI, was not taken: {refused}")  # fmt: skip
+            if not pdfs:
+                why.append(f"@{other}, another item with its DOI, has no PDF on this computer")
+            held += kept
+            taken += [other] if kept else []
         chosen, more = candidates(key, held)
-        return chosen, why + more, tuple(dict.fromkeys(taken)) if chosen else ()
+        of = ", ".join(f"@{one}" for one in taken)
+        return chosen, why + [f"{of}: {one}" for one in more], tuple(taken) if chosen else ()
 
     return second
 
 
-def _pdfs_of(key: str, fetch: Fetch) -> list[Attachment]:
-    """The PDFs on this computer of an item, none where Zotero refuses to list them."""
+def _pdfs_of(key: str, fetch: Fetch) -> list[Attachment] | None:
+    """The PDFs on this computer of an item, None where Zotero refuses to list them."""
     from manuscript_guard.zotero import client
 
     try:
         held = fetch(key) or []
     except client.ZoteroRefused:
-        return []
+        return None
     return [one for one in held if one.path is not None and Path(one.path).is_file()
             and Path(one.path).suffix.lower() == ".pdf"]  # fmt: skip
 
 
-def _refused(path: Path, work: Work) -> str | None:
-    """Why a PDF is not taken as the work, None where it shows that it is, as the inbox's do."""
+def _refused(path: Path, key: str, wanted: dict[str, Work]) -> str | None:
+    """Why a PDF is not taken as the work, None where it shows that it is, and no other cited
+    work, as the inbox's do."""
     try:
         if path.stat().st_size > download.MAX_BYTES:
             return f"it is over {download.MAX_BYTES >> 20} MB"
+        raw = path.read_bytes()
     except OSError as exc:
         return f"it could not be read ({exc.strerror or exc})"
-    shown = matching.shows(path, work.doi, work.title)
-    return shown.why if shown.by is None else matching.preview(path, work.pages)
+    if not raw.startswith(matching.PDF_HEADER):
+        return "it is not a PDF (it does not begin with %PDF-)"
+    text, work = matching.first_pages(path), wanted[key]
+    shown = matching.judged(raw, text, work.doi, work.title)
+    if shown.by is None:
+        return shown.why
+    several = [other for other, one in wanted.items() if other != key and one.doi != work.doi
+               and matching.judged(raw, text, one.doi, one.title).by is not None]  # fmt: skip
+    if several:
+        return (f"it shows several cited works ({', '.join([key, *several])}), and which it is is "
+                "not guessed")  # fmt: skip
+    return matching.preview(path, work.pages)
 
 
 def has_full_text(folder: Path, key: str) -> bool:
@@ -637,9 +657,9 @@ def asked(wanted: list[Wanted], *, zotero: bool = True) -> list[str]:
         "where it gives you access, and save the PDF where the page offers it; then run "
         "`manuscript-guard sync-sources --inbox <the folder it was saved to>`, which files "
         "each PDF that shows a cited work's DOI or title."
-        + (" Or save it into Zotero with the Zotero Connector, with its PDF, and run this again: "
-           "it is copied even where the Connector made a second item of a work Zotero held."
-           if zotero else "")
+        + (" Or save it into Zotero with the Zotero Connector, with its PDF, and run this again; "
+           "where the Connector made a second item of a work Zotero held, its PDF is copied if it "
+           "shows the work's DOI or title." if zotero else "")
     ]
     for one in wanted:
         where = one.link or (f'no DOI; find it by its title, "{one.title}"' if one.title

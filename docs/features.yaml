@@ -503,7 +503,8 @@ features:
     title: From the Zotero library
     says: >-
       Writes the bibliography from Zotero, and keeps a copy of each cited work's PDF or
-      page in the project, from a second item of the same DOI too, naming both.
+      page in the project; a PDF that shows the work is taken from a second item of its DOI
+      too, naming both.
     status: works
     commands: [sync-bib, sync-sources]
     tests:

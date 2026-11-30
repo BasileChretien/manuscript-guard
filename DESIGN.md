@@ -3593,16 +3593,16 @@ item's that is not on this computer, or two that differ, are the cited item's to
 before (round 1 of #900: a stored copy was replaced by the second item's). A DOI can be two
 works', a book's and its chapters': none is looked for where the cited work is a part of a book
 or two entries have its DOI, and an item with an entry of its own or one that is a part of a
-book is none. And the PDF itself has to show the work, its DOI or its title, as a PDF of the
-inbox does (`matching.shows`); one that does not is not taken, and its item is not said to be
-one to merge. Two records' titles were compared first, and did not tell: tags, TeX, short
-titles and other scripts each took one work for two or two for one (rounds 1 to 4 of #900;
-Basile, 2026-11-30). Better BibTeX's `item.search` is asked with a condition that contains the
-DOI, which minds no case, where Zotero's "is" does, and each answer is compared as a DOI is;
-probed on 9.0.77 under Zotero 10.0.8, 2026-11-30: 0.4 s at most. The group libraries are not
-asked, since an item there cannot be merged with the user's and is another project's as often
-as not. The package drives no browser (Basile, 2026-11-26): opening each link and saving the
-work is the literature-verify skill's.
+book is none. And the PDF itself has to show the work, its DOI or its title, and no other cited
+work, as a PDF of the inbox does (`matching.judged`); one that does not is not taken, and its
+item is not said to be one to merge. Two records' titles were compared first, and did not tell:
+tags, TeX, short titles and other scripts each took one work for two or two for one (rounds 1
+to 4 of #900; Basile, 2026-11-30). Better BibTeX's `item.search` is asked with a condition that
+contains the DOI, which minds no case, where Zotero's "is" does, and each answer is compared as
+a DOI is; probed on 9.0.77 under Zotero 10.0.8, 2026-11-30: 0.4 s at most. The group libraries
+are not asked, since an item there cannot be merged with the user's and is another project's as
+often as not. The package drives no browser (Basile, 2026-11-26): opening each link and saving
+the work is the literature-verify skill's.
 
 **Out of git by default.** A new project keeps `literature/sources/` out of git, and the
 record in it (Basile, 2026-10-20, confirmed 2026-11-05): the copies are of paywalled papers

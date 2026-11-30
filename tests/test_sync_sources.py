@@ -1275,8 +1275,61 @@ def test_a_second_item_s_pdf_that_does_not_show_the_work_is_not_taken(
     assert run(cited, monkeypatch, twice(tmp_path, data), "--no-fetch") == 0
     said = capsys.readouterr().out
     assert stored(cited) is None
-    assert "the PDF of @again2020, another item with its DOI, was not taken" in said
+    assert "the PDF a.pdf of @again2020, another item with its DOI, was not taken" in said
     assert why in said and "Merge Items" not in said
+
+
+def test_a_second_item_s_pdf_that_shows_two_cited_works_is_not_taken(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Round 5 of #900: a chapter's PDF, which prints its book's DOI too, was taken for the book;
+    the inbox refuses it."""
+    cite(cited, "smith2020", "other2021")
+    entry(cited, "other2021", "10.1000/abc.2")
+    data = (b"%PDF-1.4\n1 0 obj << /doi (10.1000/abc.1) /X << /doi (10.1000/abc.2) >> >> endobj\n"
+            b"%%EOF\n")
+    fake = twice(tmp_path, data)
+    fake.held[1]["other2021"] = None
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    assert stored(cited) is None
+    assert "it shows several cited works (smith2020, other2021)" in capsys.readouterr().out
+
+
+def test_each_pdf_of_a_second_item_that_is_not_taken_is_said(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Round 5 of #900: the last one's reason stood for all."""
+    fake, storage = twice(tmp_path, b"<html>Sign in</html>"), Storage(tmp_path / "other")
+    fake.held[1]["again2020"].append(storage.file(
+        "b.pdf", b"%PDF-1.4\n1 0 obj << /doi (10.1000/other.2) >> endobj\n%%EOF\n"))
+    assert run(cited, monkeypatch, fake, "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert "the PDF a.pdf of @again2020" in said and "the PDF b.pdf of @again2020" in said
+
+
+def test_an_item_whose_files_zotero_does_not_list_is_not_said_to_have_none(
+    cited: Path, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Round 5 of #900."""
+
+    class Refusing(FakeBBT):
+        def __call__(self, method, params, timeout=20):
+            if method == "item.attachments" and params[0] == "again2020":
+                raise ZoteroRefused("Better BibTeX refused item.attachments")
+            return super().__call__(method, params, timeout)
+
+    fake = twice(tmp_path)
+    assert run(cited, monkeypatch, Refusing(fake.held, fake.dois), "--no-fetch") == 0
+    said = capsys.readouterr().out
+    assert "Zotero does not list the files of @again2020" in said and "has no PDF" not in said
+
+
+def test_the_advice_for_a_wanted_work_says_what_a_second_item_s_pdf_has_to_show() -> None:
+    """Round 5 of #900: it said that such a PDF is copied, whatever it shows."""
+    from manuscript_guard.literature import fetching
+
+    (advice, *_rest) = fetching.asked([fetching.Wanted("a", None, "A paper", False, ())])
+    assert "its PDF is copied if it shows the work's DOI or title" in advice
 
 
 def test_a_second_item_s_pdf_is_known_by_its_first_page(
@@ -1397,7 +1450,8 @@ def test_two_second_items_whose_files_differ_are_not_guessed_between(
     assert run(cited, monkeypatch, fake, "--no-fetch") == 0
     said = capsys.readouterr().out
     assert stored(cited) is None
-    assert "2 .pdf files that differ" in said and "Merge Items" not in said
+    assert "@again2020, @more2020: 2 .pdf files that differ" in said
+    assert "Merge Items" not in said
 
 
 def test_an_abstract_recorded_on_another_computer_stops_no_second_item(

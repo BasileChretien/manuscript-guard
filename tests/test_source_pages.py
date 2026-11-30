@@ -76,20 +76,24 @@ def blocks(root: Path, kind: str) -> list[dict]:
 
 
 def _markup(*pages: list[str]) -> str:
-    """Poppler's markup of pages of lines, ten points a line and six a letter."""
+    """Poppler's markup of pages of lines, ten points a line and six a letter; an empty line
+    parts two blocks."""
     written = []
+    box = 'xMin="50" yMin="100" xMax="550" yMax="800"'
     for lines in pages:
         body = ""
         for at, text in enumerate(lines):
+            if not text:
+                body += f"</block><block {box}>"
+                continue
             top, left, words = 100 + 10 * at, 50.0, ""
             for word in text.split():
                 right = left + 6 * len(word)
                 words += (f'<word xMin="{left}" yMin="{top}" xMax="{right}" yMax="{top + 8}">'
                           f"{word}</word>")  # fmt: skip
                 left = right + 3
-            box = f'xMin="50" yMin="{top}" xMax="{left}" yMax="{top + 8}"'
-            body += f"<line {box}>{words}</line>"
-        box = 'xMin="50" yMin="100" xMax="550" yMax="800"'
+            edges = f'xMin="50" yMin="{top}" xMax="{left}" yMax="{top + 8}"'
+            body += f"<line {edges}>{words}</line>"
         written.append(f'<page width="600" height="800"><block {box}>{body}</block></page>')
     return "".join(written)
 
@@ -109,14 +113,32 @@ def test_a_passage_is_found_over_line_ends_hyphens_and_ligatures() -> None:
 
 def test_a_passage_that_runs_on_is_found_in_its_two_parts() -> None:
     passage = "The first part of this sentence is here and the second part is on another page."
-    found = _stands(passage, ["The first part of this sentence is here", "12 Running foot"],
-                    ["Running head", "and the second part is on another page."])  # fmt: skip
+    # The foot's and the head's letters are not the passage's, though the foot opens as it goes on.
+    found = _stands(passage, ["The first part of this sentence is here", "", "a running foot"],
+                    ["A running head", "", "and the second part is on another page."])  # fmt: skip
     assert [number for number, _ in found] == [1, 2]
     assert "".join(text for _, text in found) == source_pages.letters(passage)
-    within = _stands(passage, ["The first part of this sentence is here",
-                               "Figure 1. A caption between the two.",
+    within = _stands(passage, ["The first part of this sentence is here", "",
+                               "Figure 1. A caption between the two.", "",
                                "and the second part is on another page."])  # fmt: skip
     assert [number for number, _ in within] == [1, 1]
+    broken = _stands(passage.replace("another", "ano-ther"),
+                     ["The first part of this sentence is here and the second part is on an-"],
+                     ["other page."])  # fmt: skip
+    assert broken == [], "the last part is too short to place"
+
+
+@pytest.mark.parametrize("line", [
+    "The incidence of it was 140 per 100 000 person-years.",
+    "The incidence of it was not 14 per 100 000 person-years.",
+    "The incidence of it was 14.5 per 100 000 person-years.",
+])  # fmt: skip
+def test_a_passage_is_not_pieced_together_over_words_of_a_line(line: str) -> None:
+    """Round 1 of #898: the parts of a passage that runs on could end anywhere, so a source that
+    says 140, or "not", was shown with the passage's 14 outlined in it."""
+    assert _stands("The incidence of it was 14 per 100 000 person-years.", [line]) == []
+    first, rest = line[:24], line[24:]
+    assert _stands("The incidence of it was 14 per 100 000 person-years.", [first, rest]) == []
 
 
 @pytest.mark.parametrize("passage", [
@@ -144,6 +166,10 @@ def test_each_piece_of_a_passage_with_words_left_out_is_outlined() -> None:
     assert [text for _, text in _stands(passage, lines)] == [
         "thefirstpiecestandshere", "andthesecondpiecethere"]  # fmt: skip
     assert _stands(passage, lines[:1]) == [], "a piece is missing"
+    # In their order, as G7 reads them: the second stands in the Abstract too (round 1 of #898).
+    found = _stands(passage, ["and the second piece there, in the Abstract"], lines)
+    assert [number for number, _ in found] == [2, 2]
+    assert _stands(passage, lines[1:], lines[:1]) == []
 
 
 def test_a_passage_printed_twice_is_outlined_where_it_stands_first() -> None:
@@ -231,7 +257,7 @@ def test_with_no_poppler_the_pdf_travels_once_and_the_item_says_why(
     out = capsys.readouterr().out
     shown = blocks(stored, "pdf")
     assert len(shown) >= 2 and {one["page"] for one in shown} <= {2, None}
-    assert "pdftoppm" in shown[0]["note"]
+    assert shown[0]["note"].startswith("No page of it could be drawn where this was built")
     data = payload(page_of(stored))
     (name,) = {one["pdf"] for one in shown}
     assert list(data["files"]) == [name]
@@ -241,6 +267,36 @@ def test_with_no_poppler_the_pdf_travels_once_and_the_item_says_why(
     assert "Each file holds copies of cited works (1 PDF(s) whole)" in out
     assert "is for the co-authors only. Do not post it or forward it." in out
     assert f"{KEY}.pdf: no page of it could be drawn where this was built" in out
+    assert "(poppler's pdftoppm, which draws a page, is not installed)" in out
+
+
+@pytest.mark.parametrize(("passage", "page"), [
+    ("effective in every one of the arms", 3),
+    ("The first piece stands here [...] and the second piece there", 2),
+    ("words that are nowhere in it", None), ("", None),
+])  # fmt: skip
+def test_with_no_poppler_the_pdf_opens_where_the_passage_stands(
+    stored: Path, no_poppler: None, monkeypatch, passage: str, page: int | None
+) -> None:
+    """Round 1 of #898: by the rules a drawn page is found by, not wherever the letters are."""
+    from manuscript_guard.literature import sources as reader
+
+    monkeypatch.setattr(reader, "read_in_reading_order", lambda _path: "\f".join((
+        "ineffective in every one of the arms", "The first piece stands here,\nwith more words,\n"
+        "and the second piece there.", "It was effective in every one of the arms.")))  # fmt: skip
+    _held, ((block,),) = _carry(stored, [f"a: {passage}"])
+    assert (block["kind"], block["page"]) == ("pdf", page)
+
+
+def test_what_stopped_a_page_being_drawn_is_told_the_author_and_not_the_page(
+    stored: Path, drawn, monkeypatch, capsys
+) -> None:
+    """Round 1 of #898: a program is named by its place on the author's computer."""
+    monkeypatch.setattr(source_pages.SourcePages, "_placed",
+                        lambda self, path: "C:/Users/ada/pdftotext could not be run")  # fmt: skip
+    assert main(["checker", "build", str(stored), "--all"]) == 0
+    assert "C:/Users/ada/pdftotext could not be run" in capsys.readouterr().out
+    assert "Users/ada" not in page_of(stored).read_text(encoding="utf-8")
 
 
 def test_a_page_with_no_stored_pdf_is_as_it_was(project: Path, capsys) -> None:
@@ -304,10 +360,11 @@ def _carry(root: Path, *items: list[str], room: int = MAX_BUNDLE_BYTES):
 def test_a_passage_whose_page_is_not_known_shows_the_first_and_says_why(
     project: Path, drawn
 ) -> None:
-    held, (none, lost, short) = _carry(
-        project, ["a: "], ["a: Words that are not in the paper."], ["a: 2.6"])
+    held, (none, lost, short, shorter) = _carry(
+        project, ["a: "], ["a: Words that are not in the paper."], ["a: 2.6"],
+        ["a: only 5 [...] of 20 died"])
     for blocks_, why in ((none, "no passage of it is recorded"), (lost, "were not found"),
-                         (short, "too few")):  # fmt: skip
+                         (short, "too few"), (shorter, "too few")):  # fmt: skip
         (block,) = blocks_
         assert block["kind"] == "page" and block["boxes"] == []
         assert block["note"].startswith("the first page, since") and why in block["note"]
@@ -489,6 +546,22 @@ def test_a_page_git_would_take_in_is_said(stored: Path, no_poppler: None, capsys
     assert ".gitignore" not in capsys.readouterr().out, "a private repository keeps the copies"
 
 
+def test_a_page_written_beside_the_project_in_its_repository_is_said_too(
+    stored: Path, no_poppler: None, capsys
+) -> None:
+    """Round 1 of #898."""
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(stored.parent)], check=True)
+    where = stored.parent / "round1"
+    assert main(["checker", "build", str(stored), "--all", "-o", str(where)]) == 0
+    said = capsys.readouterr().out
+    assert "git would take ../round1/check-" in said and "add them to .gitignore" in said
+    outside = stored.parent.parent / f"{stored.parent.name}-outside"
+    assert main(["checker", "build", str(stored), "--all", "-o", str(outside)]) == 0
+    assert ".gitignore" not in capsys.readouterr().out
+
+
 def test_init_leaves_the_pages_out_of_git() -> None:
     from manuscript_guard.scaffold import GITIGNORE
 
@@ -526,8 +599,8 @@ def test_a_passage_the_pdf_does_not_give_shows_its_first_page(stored: Path, caps
         typeset(["Another paper altogether."], columns=1))
     assert main(["checker", "build", str(stored), "--all"]) == 0
     (first, *_rest) = blocks(stored, "page")
-    assert first["note"] == ("the first page, since the words quoted were not found in the text "
-                             "it gives")  # fmt: skip
+    assert first["note"] == ("the first page, since the words quoted were not found together in "
+                             "the text it gives")  # fmt: skip
     assert first["boxes"] == []
     assert f"{KEY}.pdf: the words quoted were not found" in capsys.readouterr().out
 

@@ -29,7 +29,7 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -61,7 +61,8 @@ class Drawn:
 class Shown:
     """What an item shows of one quoted work: pages drawn, or the PDF with why none is. `of` is
     what it is known by, whatever drew it; `first` says the page is the PDF's first, since the
-    passage's is not known, and `why` then says why."""
+    passage's is not known, and `why` then says why; `detail` says it further to the author, and
+    is not in the page."""
 
     key: str
     path: Path
@@ -70,6 +71,7 @@ class Shown:
     pdf: bytes | None = None
     at: int | None = None
     why: str = ""
+    detail: str = ""
     first: bool = False
 
     @property
@@ -131,6 +133,15 @@ class _Page:
     text: str = ""
     owner: list[int] = field(default_factory=list)
     words: list[tuple[int, tuple[float, float, float, float]]] = field(default_factory=list)
+    #: Where in the letters each block of the page starts, and where each ends.
+    block_starts: list[int] = field(default_factory=list)
+    block_ends: list[int] = field(default_factory=list)
+
+    def add(self, said: str, line: int, box: tuple[float, float, float, float]) -> None:
+        """A word of the page, by its letters."""
+        self.owner += [len(self.words)] * len(said)
+        self.words.append((line, box))
+        self.text += said
 
     def joined(self, at: int) -> bool:
         """Whether the letters either side of a place are one word's letters, or one number's,
@@ -168,19 +179,27 @@ def _pages(markup: str) -> list[_Page]:
     pages = []
     for read in parse(markup):
         page = _Page(read.number, read.width, read.height)
-        pieces: list[str] = []
         line_number = 0
         for block in read.blocks:
+            page.block_starts.append(len(page.text))
             for line in block.lines:
                 line_number += 1
                 for word in line.words:
                     said = letters(word.text)
-                    if not said:
-                        continue
-                    page.owner += [len(page.words)] * len(said)
-                    page.words.append((line_number, (word.x0, word.y0, word.x1, word.y1)))
-                    pieces.append(said)
-        page.text = "".join(pieces)
+                    if said:
+                        page.add(said, line_number, (word.x0, word.y0, word.x1, word.y1))
+            page.block_ends.append(len(page.text))
+        pages.append(page)
+    return pages
+
+
+def _pages_of_text(text: str) -> list[_Page]:
+    """The pages a PDF's plain text gives, parted by a form feed: the words and no places."""
+    pages = []
+    for number, said in enumerate(text.split("\f"), 1):
+        page = _Page(number, 0.0, 0.0)
+        for word in said.split():
+            page.add(letters(word), 0, (0.0, 0.0, 0.0, 0.0))
         pages.append(page)
     return pages
 
@@ -197,54 +216,62 @@ def _find(page: _Page, wanted: str, start: int = 0) -> int:
     return -1
 
 
-def _longest_start(page: _Page, wanted: str) -> tuple[int, int]:
-    """The longest start of `wanted` that stands on the page: where, and how many letters."""
-    low, high, where = 0, len(wanted), -1
-    while low < high:
-        middle = (low + high + 1) // 2
-        found = page.text.find(wanted[:middle])
-        if found >= 0:
-            low, where = middle, found
-        else:
-            high = middle - 1
-    return where, low
+def _pieces(passage: str) -> list[str]:
+    """The letters of each piece of a passage long enough to say where it stands: the author's
+    "[...]" and "[sic]" are no words of it, and part it."""
+    from manuscript_guard.gates.quotations import _ELIDED, _SIC
+
+    pieces = (letters(piece) for piece in _ELIDED.split(_SIC.sub(" ", passage)))
+    return [piece for piece in pieces if len(piece) >= SHORTEST]
 
 
 def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
     """Where a passage's letters stand: each place as a page with the first and last of them;
-    none where a part of it is not found. The author's "[...]" and "[sic]" are not words of it,
-    and each piece either side of words left out is looked for on its own."""
-    from manuscript_guard.gates.quotations import _ELIDED, _SIC
-
+    none where a piece of it is not found after the one before, as G7 reads a passage with words
+    left out. A piece too short to place is not looked for."""
     found: list[tuple[_Page, int, int]] = []
-    pieces = (letters(piece) for piece in _ELIDED.split(_SIC.sub(" ", passage)))
-    for piece in pieces:
-        if len(piece) < SHORTEST:
-            continue
-        places = _one_piece(pages, piece)
+    index, start = 0, 0
+    for piece in _pieces(passage):
+        places = _one_piece(pages, piece, index, start)
         if not places:
             return []
         found += places
+        last, _first, start = places[-1]
+        index = pages.index(last)
     return found
 
 
-def _one_piece(pages: list[_Page], wanted: str) -> list[tuple[_Page, int, int]]:
-    """Where one piece stands: one place, or two where it runs on past a column's end, a figure
-    or a page's."""
-    for page in pages:
-        at = _find(page, wanted)
-        if at >= 0:
-            return [(page, at, at + len(wanted))]
-    for index, page in enumerate(pages):
-        at, size = _longest_start(page, wanted)
-        rest = wanted[size:]
-        if size < PART or len(rest) < PART or page.joined(at):
-            continue
-        for other in pages[index : index + 2]:
-            then = _find(other, rest, at + size if other is page else 0)
-            if then >= 0:
-                return [(page, at, at + size), (other, then, then + len(rest))]
+def _one_piece(pages: list[_Page], wanted: str, index: int, start: int
+               ) -> list[tuple[_Page, int, int]]:  # fmt: skip
+    """Where one piece stands, from a place on: one place, or two where it runs on past a
+    column's end, a figure or a page's. The first part then ends where a block of the page does
+    and the second starts where one starts, on that page or the next, so that no word of the
+    source between two parts of a line is passed over."""
+    for at, page in enumerate(pages[index:]):
+        first = _find(page, wanted, 0 if at else start)
+        if first >= 0:
+            return [(page, first, first + len(wanted))]
+    for at, page in enumerate(pages[index:], index):
+        for first, end in _starts_of(page, wanted, start if at == index else 0):
+            rest = wanted[end - first :]
+            for other in pages[at : at + 2]:
+                for then in other.block_starts:
+                    if ((other is not page or then >= end) and other.text.startswith(rest, then)
+                            and not other.joined(then + len(rest))):  # fmt: skip
+                        return [(page, first, end), (other, then, then + len(rest))]
     return []
+
+
+def _starts_of(page: _Page, wanted: str, start: int) -> Iterator[tuple[int, int]]:
+    """Each place a start of `wanted` stands that ends where a block of the page does."""
+    first = page.text.find(wanted[:PART], start)
+    while first >= 0:
+        if not page.joined(first):
+            for end in page.block_ends:
+                if (PART <= end - first <= len(wanted) - PART
+                        and page.text.startswith(wanted[: end - first], first)):  # fmt: skip
+                    yield first, end
+        first = page.text.find(wanted[:PART], first + 1)
 
 
 # --------------------------------------------------------------------------- what is drawn
@@ -298,7 +325,7 @@ class SourcePages:
         self._root = Path(project.root)
         self._program = renderer()
         self._read: dict[Path, list[_Page] | str] = {}
-        self._texts: dict[Path, list[str]] = {}
+        self._texts: dict[Path, list[_Page]] = {}
         self._pictures: dict[tuple[Path, int, int], bytes | None] = {}
         self._digests: dict[Path, str] = {}
         #: What each page written carries of the works, in the order they were written.
@@ -381,8 +408,8 @@ class SourcePages:
         bare = Shown(one.key, one.path, one.of)
         places = self._places(one)
         if isinstance(places, str):
-            return self._whole(bare, one.passage, f"no page of it could be drawn where this was "
-                               f"built: {places}")  # fmt: skip
+            return self._whole(bare, one.passage, "no page of it could be drawn where this was "
+                               "built", places)  # fmt: skip
         pages = []
         for page, start, end in places:
             picture = self._pictures.get((one.path, page.number, resolution))
@@ -395,8 +422,9 @@ class SourcePages:
             return replace(bare, pages=_merged(pages))
         return replace(bare, pages=tuple(pages), first=True, why=_no_page(one.passage))
 
-    def _whole(self, shown: Shown, passage: str, why: str) -> Shown:
-        """The PDF itself, opened at the page the passage is on where its text gives that."""
+    def _whole(self, shown: Shown, passage: str, why: str, detail: str = "") -> Shown:
+        """The PDF itself, opened at the page the passage is on where its text gives that.
+        `detail` is for the author: it can name a program by its place on this computer."""
         try:
             data = shown.path.read_bytes()
         except OSError:
@@ -404,23 +432,19 @@ class SourcePages:
         at = self._page_of_text(shown.path, passage)
         if at is None:
             why += f"; {_no_page(passage)}"
-        return replace(shown, pdf=data, at=at, why=why)
+        return replace(shown, pdf=data, at=at, why=why, detail=detail)
 
     def _page_of_text(self, path: Path, passage: str) -> int | None:
         """The page a passage is found on by the text alone, for the PDF to open at."""
         from manuscript_guard.literature.sources import UnreadableSource, read_in_reading_order
 
-        wanted = letters(passage)
-        if len(wanted) < SHORTEST:
-            return None
         if path not in self._texts:
             try:
-                read = read_in_reading_order(path).split("\f")
+                self._texts[path] = _pages_of_text(read_in_reading_order(path))
             except (OSError, UnreadableSource):
-                read = []
-            self._texts[path] = [letters(text) for text in read]
-        return next((number for number, text in enumerate(self._texts[path], 1)
-                     if wanted in text), None)  # fmt: skip
+                self._texts[path] = []
+        found = stands(self._texts[path], passage)
+        return found[0][0].number if found else None
 
 
 @dataclass(frozen=True)
@@ -437,9 +461,9 @@ def _no_page(passage: str) -> str:
     """Why the page a passage is on is not known."""
     if not passage.strip():
         return "no passage of it is recorded for this sentence"
-    if len(letters(passage)) < SHORTEST:
+    if not _pieces(passage):
         return "the words quoted are too few to look for in it"
-    return "the words quoted were not found in the text it gives"
+    return "the words quoted were not found together in the text it gives"
 
 
 def _merged(pages: Iterable[Drawn]) -> tuple[Drawn, ...]:
@@ -545,7 +569,8 @@ def named_only(sources: Iterable[dict], pages: SourcePages) -> list[dict]:
 def _blocks_of(shown: Shown, held: Carried) -> list[dict]:
     named = f"@{shown.key}, {shown.path.name}" if shown.key else shown.path.name
     if shown.why:
-        held.reasons.setdefault(shown.why, set()).add(shown.path.name)
+        said = f"{shown.why} ({shown.detail})" if shown.detail else shown.why
+        held.reasons.setdefault(said, set()).add(shown.path.name)
     if not shown.files:
         return [{"kind": "none", "of": shown.of, "caption": named, "note": _sentence(shown.why)}]
     if not held.holds(shown):

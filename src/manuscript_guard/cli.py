@@ -6638,23 +6638,28 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
                      f"each item: {works}. Send those PDFs apart if they are wanted.")  # fmt: skip
     taken = _pages_git_takes(project, written)
     if taken:
-        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add "
-                     "`checks/check-*.html` to .gitignore.")  # fmt: skip
+        where = ("`checks/check-*.html`" if all(one.startswith("checks/") for one in taken)
+                 else "them")  # fmt: skip
+        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add {where} to "
+                     ".gitignore, and take a page it holds already out with `git rm --cached`.")
     return lines
 
 
 def _pages_git_takes(project, written: list[Path]) -> list[str]:
-    """The pages written that git does not ignore, where the project keeps the copies of cited
-    works out of git; none where git cannot be asked, or where the copies are committed."""
+    """The pages written that git does not ignore, in the repository the project is in, where the
+    project keeps the copies of cited works out of git; none where there is no git or no
+    repository, or where the copies are committed."""
+    import os
+
     from manuscript_guard.literature.away import ignored_by_git
 
     root = project.root.resolve()
-    in_git = (shutil.which("git") is not None
-              and any((folder / ".git").exists() for folder in (root, *root.parents)))  # fmt: skip
-    inside = [path.resolve().relative_to(root).as_posix() for path in written
-              if path.resolve().is_relative_to(root) and path.is_file()]  # fmt: skip
-    if not inside or not in_git or project.sources_in_git:
+    repository = next((folder for folder in (root, *root.parents)
+                       if (folder / ".git").exists()), None)  # fmt: skip
+    if repository is None or shutil.which("git") is None or project.sources_in_git:
         return []
+    inside = [Path(os.path.relpath(path.resolve(), root)).as_posix() for path in written
+              if path.resolve().is_relative_to(repository) and path.is_file()]  # fmt: skip
     ignored = ignored_by_git(project, inside)
     return [path for path in inside if path not in ignored]
 

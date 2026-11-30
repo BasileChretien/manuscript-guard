@@ -502,16 +502,16 @@ the Abstract's roundings. The relation is one way and exact at the places the pa
 unless it rounds another number there: nothing says which of them it is.
 A number on a line read as a reference entry is never said to be a rounding. An output's
 number is read at the 16 or 17 digits a program prints, 0.5161290322580645 for 16/31; a run of
-16 digits or hexadecimal letters that is no number's decimals, between spaces, is an
-identifier, and not read. Where JSON does not parse it, one of more than 24 characters is
+16 digits or hexadecimal letters that is no number's decimals, between spaces or punctuation
+other than an underscore, is an identifier, and not read. Where JSON does not parse it, one of more than 24 characters is
 compared as it is written, trailing zeros and exponent included.
 
 A percentage whose outputs hold the proportion, "38%" for 0.382, is listed apart under "FOUND
-ONLY AS A PERCENTAGE", with the number stored: "38%, found only as a percentage of 0.382". It
+ONLY AS A PERCENTAGE", with the number stored, at ten places: "38%, found only as a percentage of 0.382". It
 is found as it stands or as a rounding, among the numbers stored from 0 to 1, where `%` is
-typed against the number or a space from it. The outputs carry no unit, so it is weaker than a
-rounding: `--strict` does not count it, and the share of all percentages that would be found
-so is given beside it ("What a percentage is worth here", `what_a_percentage_is_worth` in
+typed against the number or a space from it. No unit of the outputs is read, so it is weaker
+than a rounding: `--strict` does not count it, and the share of all percentages that are of a
+number there is given beside it ("What a percentage is worth here", `what_a_percentage_is_worth` in
 `--json`).
 
 A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a

@@ -1,8 +1,8 @@
 """The proportions of the outputs a percentage the paper prints may be one of (#888).
 
-An analysis stores a proportion, 0.382, and its paper prints "38%". The outputs carry no unit,
-so 0.382 may as well be 0.382%: what is found so is found apart, named for what it is and not
-counted by `--strict` (the author, 2026-11-30). Only where the paper types the percent sign
+An analysis stores a proportion, 0.382, and its paper prints "38%". No unit of the outputs is
+read, so 0.382 may as well be 0.382%: what is found so is found apart, named for what it is and
+not counted by `--strict` (the author, 2026-11-30). Only where the paper types the percent sign
 against the number or a space from it, and only among the numbers stored from 0 to 1.
 """
 
@@ -19,7 +19,8 @@ from manuscript_guard.auditing.roundings import _STORED, Roundings
 _CLOSES = re.compile(r"%[^0-9A-Za-z%]*$")
 #: One a space from it, as ISO 80000 sets it: an ordinary, no-break, thin or narrow space, or
 #: TeX's, whose backslashes the masked text writes as NULs, few of them. A mask's are more.
-_SPACED = re.compile("\x00{0,2}[ \u00a0\u2009\u202f]?\x00{0,2}%(?![0-9A-Za-z])")
+#: The emphasis of the number may close before it.
+_SPACED = re.compile("[*_]{0,3}\x00{0,2}[ \u00a0\u2009\u202f]?\x00{0,2}%(?![0-9A-Za-z])")
 
 
 def typed_after(text: str, hidden: str, end: int) -> bool:
@@ -50,11 +51,11 @@ class Percentages:
     def proportion(self, printed: str) -> str | None:
         """The stored number a percentage the paper prints is a hundred times, as it stands
         or as a rounding; None where there is none."""
+        if "," in printed:
+            return None  # a decimal comma: no percentage of 100 at most has thousands
         read = _decimal(printed)
-        if read is None or not 0 <= read[0] <= 100:
-            return None
-        if read[1] > 20:
-            return None  # no output's number has as many places, a hundred times over
+        if read is None or not 0 <= read[0] <= 100 or read[1] > 20:
+            return None  # and one of more places than the arithmetic keeps is of none
         found = format(abs(read[0]).normalize(), "f")
         if found not in self.stored:
             nearest = self.roundings.nearest(printed)
@@ -70,6 +71,9 @@ class Worth:
     one_decimal: float
 
     def verdict(self) -> str:
+        if self.one_decimal > 0.5:
+            return ("A percentage found so means almost nothing here, whole or of one decimal. "
+                    "Check those by hand.")  # fmt: skip
         if self.whole > 0.5:
             return "A whole percentage found so means almost nothing here. Check those by hand."
         if self.whole > 0.2:

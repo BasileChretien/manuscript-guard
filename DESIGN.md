@@ -11158,10 +11158,10 @@ in the text passed G2 (Basile, 2026-11-30). `check`'s atoms and the findings' ke
 therefore what they were.
 
 A percentage whose outputs hold the proportion, "38%" for 0.382, is found apart, as one
-(#888; Basile, 2026-11-30). JSON carries no unit, so 0.382 may be 0.382%: the finding names
-the number stored, `--strict` does not count it, and what it is worth is measured over
-percentages alone. A hundred proportions at full precision hold 62% of the whole percentages
-and 8% of those of one decimal. A match and a rounding come first, and only numbers stored
+(#888; Basile, 2026-11-30). No unit of the outputs is read, so 0.382 may be 0.382%: the finding
+names the number stored, `--strict` does not count it, and what it is worth is measured over
+percentages alone. A hundred proportions at full precision hold some 63% of the whole
+percentages and 10% of those of one decimal. A match and a rounding come first, and only numbers stored
 from 0 to 1 are read so, where the paper types the percent sign at the number.
 
 Making it usable on real documents needed four things, three of them lessons from the
@@ -29693,7 +29693,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A stale percentage is found where it is a hundred times another proportion, and where
     the number stored is itself a percentage or no share at all, an R squared. The report
     names the number stored and says what such a percentage is worth there.
-    Pinned by `tests/test_audit_percentages.py::test_a_stale_percentage_that_is_another_proportion_s_is_found_so`.
+    Pinned by `tests/test_audit_percentages.py::test_a_stale_percentage_that_is_another_proportion_s_is_found_so`
+    and `tests/test_audit_percentages.py::test_a_stored_number_s_own_percent_sign_is_not_read`.
   - Only a percent sign typed at the number says it is a percentage: one in a column's
     header, or the word "percent", leaves it reported.
     Pinned by `tests/test_audit_percentages.py::test_a_percentage_under_a_column_s_percent_sign_or_in_words_is_not_found_so`.

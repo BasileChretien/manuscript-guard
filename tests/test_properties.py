@@ -29266,6 +29266,15 @@ def _a_percentage_is_no_rounding(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(Roundings, "nearest", lambda self, printed: None)
 
 
+def _a_decimal_comma_is_nothing(patch: pytest.MonkeyPatch) -> None:
+    """As at c3f12ace8 (round 1 of #914): "3,8%" was found as a percentage of 0.38."""
+    from manuscript_guard.auditing import percentages
+
+    real = percentages.Percentages.proportion
+    patch.setattr(percentages.Percentages, "proportion",
+                  lambda self, printed: real(self, printed.replace(",", "")))  # fmt: skip
+
+
 def _one_bound_of_an_interval_is_enough(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import percentages
 
@@ -29306,6 +29315,10 @@ BROKEN = {
     ),
     "a percentage is no rounding": (
         _a_percentage_is_no_rounding,
+        test_a_percentage_is_found_apart_where_the_outputs_hold_its_proportion_and_nowhere_else,
+    ),
+    "a percentage's decimal comma is nothing": (
+        _a_decimal_comma_is_nothing,
         test_a_percentage_is_found_apart_where_the_outputs_hold_its_proportion_and_nowhere_else,
     ),
     "one bound of an interval of percentages is enough": (

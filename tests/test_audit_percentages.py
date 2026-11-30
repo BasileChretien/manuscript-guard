@@ -39,6 +39,7 @@ def _audited(tmp_path: Path, prose: str, stored: dict[str, object], name: str = 
     ("38 %", 0.382, "0.382"),
     ("38\N{NO-BREAK SPACE}%", 0.382, "0.382"),
     ("**38%**", 0.382, "0.382"),
+    ("**38** %", 0.382, "0.382"),
     ("38%†", 0.382, "0.382"),
     ("≈38%", 0.382, "0.382"),
     # A stale one, one printed to places the proportion does not have, or in excess of it.
@@ -46,6 +47,10 @@ def _audited(tmp_path: Path, prose: str, stored: dict[str, object], name: str = 
     ("38.0%", 0.382, None),
     ("38.21%", 0.382, None),
     ("138%", 0.382, None),
+    # A comma is a decimal one in a percentage of at most 100, and not read as a point.
+    ("3,8%", 0.38, None),
+    ("0,5%", 0.05, None),
+    ("3,8–4,5%", 0.38, None),
     ("-38%", 0.382, None),
     # No percent sign is typed, or another word's is.
     ("38", 0.382, None),
@@ -146,7 +151,7 @@ def test_what_it_is_worth_is_measured_where_one_is_listed(tmp_path: Path) -> Non
     report = _audited(tmp_path, "The share was 38%.\n", stored)
     assert len(report.as_percentage) == 1
     share = measure(report.percentages)
-    assert 0.5 < share.whole < 0.8 and 0.02 < share.one_decimal < 0.2
+    assert 0.55 < share.whole < 0.7 and 0.085 < share.one_decimal < 0.105
     worth = measure_discrimination(report.backing_values)
     shown = render(report, worth)
     assert "What a percentage is worth here" in shown
@@ -162,6 +167,9 @@ def test_what_it_is_worth_is_measured_where_one_is_listed(tmp_path: Path) -> Non
 def test_few_proportions_say_that_a_percentage_carries_information() -> None:
     assert measure(Percentages.of({"0.382", "412"})).verdict().startswith("Percentages found so")
     assert measure(Percentages.of(set())).whole == 0.0
+    many = Percentages.of({f"0.{n}" for n in range(1000, 10000, 7)})
+    assert measure(many).one_decimal > 0.5
+    assert "of one decimal" in measure(many).verdict()
     weak = Percentages.of({f"0.{n}01" for n in range(10, 40)})
     assert measure(weak).verdict() == "A whole percentage found so is weak evidence."
 
@@ -174,6 +182,15 @@ def test_a_stale_percentage_that_is_another_proportion_s_is_found_so(tmp_path: P
     is no 0.382%."""
     report = _audited(tmp_path, "The share was 38%.\n", {"share": 0.41, "r_squared": 0.382})
     assert [of for _c, of in report.as_percentage] == ["0.382"]
+
+
+def test_a_stored_number_s_own_percent_sign_is_not_read(tmp_path: Path) -> None:
+    """A known gap: 0.4% in a log is the number 0.4, and "40%" is found as a percentage of it."""
+    (tmp_path / "out.txt").write_text("recurrence 0.4%", encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text("The rate was 40%.\n", encoding="utf-8")
+    report = audit([paper], [tmp_path / "out.txt"])
+    assert [of for _c, of in report.as_percentage] == ["0.4"]
 
 
 def test_a_percentage_under_a_column_s_percent_sign_or_in_words_is_not_found_so(
@@ -206,6 +223,8 @@ def test_a_magnitude_is_not_read(tmp_path: Path, printed: str) -> None:
     ("38", "38 %d", False),
     ("38", "38\n%", False),
     ("38", "38 \x00%\x00", True),
+    ("38", "38** %", True),
+    ("38", "38****%", False),
     ("38", "38 \x00\x00\x00\x00%", False),
     ("38%-fold", "38%-fold", False),
 ])  # fmt: skip

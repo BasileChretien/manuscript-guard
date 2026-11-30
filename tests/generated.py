@@ -18216,6 +18216,7 @@ def printed_proportions(
         f"{shares[7]}‰",
         f"{shares[8][:2]}-{int(shares[8][:2]) + 5}%",  # one bound alone
         "140%",  # of 1.4, which is no proportion
+        f"{stored[8][2]},{stored[8][3]}%",  # a decimal comma
     ):
         lost.add(printed)
         said.append(printed)

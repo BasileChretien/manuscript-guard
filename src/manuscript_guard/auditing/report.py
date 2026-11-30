@@ -1263,8 +1263,8 @@ def _membership(report, discrimination, show) -> list[str]:
         share = _worth_of_percentages(report)
         lines += [
             "",
-            "What a percentage is worth here: the share of all percentages found so by chance, "
-            "the roundings counted in",
+            "What a percentage is worth here: the share of all percentages that are of a number "
+            "there by chance, the roundings counted in",
             f"  whole, 1% to 100%            {share.whole:6.0%}",
             f"  one decimal, 0.1% to 99.9%   {share.one_decimal:6.0%}",
             f"  {share.verdict()}",
@@ -1273,8 +1273,9 @@ def _membership(report, discrimination, show) -> list[str]:
 
 
 def _as_percentages(report, show) -> list[str]:
-    lines = ["FOUND ONLY AS A PERCENTAGE — the outputs hold a proportion it is a hundred times, "
-             "and no unit to say so (not counted by --strict):"]  # fmt: skip
+    lines = ["FOUND ONLY AS A PERCENTAGE — the outputs hold a number from 0 to 1 it is a "
+             "percentage of, as it stands or rounded, and no unit of theirs is read (not "
+             "counted by --strict):"]  # fmt: skip
     by_source: dict[Path, list] = {}
     for candidate, of in report.as_percentage:
         by_source.setdefault(candidate.source, []).append((candidate, of))

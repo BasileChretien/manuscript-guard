@@ -423,8 +423,8 @@ def _optional(state: State) -> list[Action]:
         many = len(state.unstored)
         steps.append(Action(
             id="optional:sources", rule="optional", tier=10,
-            title=f"Store the {'cited work' if many == 1 else f'{many} cited works'} with no copy "
-            "here, before a co-author's page goes out: "
+            title=f"Store the {'cited work' if many == 1 else f'{many} cited works'} with no full "
+            "text here, before a co-author's page goes out: "
             + ", ".join(f"@{key}" for key in state.unstored[:SHOWN_WORKS])
             + (f" and {many - SHOWN_WORKS} more" if many > SHOWN_WORKS else ""),
             why=WHY["optional"], skill="literature-verify", argv=argv(state, "sync-sources"),

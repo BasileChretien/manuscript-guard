@@ -438,6 +438,18 @@ def _groups(timeout: int) -> tuple[int, ...]:
     return tuple(_group_libraries(timeout))
 
 
+def attachments_in(library: str, citekey: str, timeout: int = LONG_TIMEOUT) -> list[Attachment]:
+    """The attachments of the item a citation key names in the library of this name, as
+    `item.search` names the library of each item it gives (9.0.71, probed 2026-11-30). Empty
+    where Better BibTeX refuses: another library's item of that key is another item."""
+    try:
+        result = rpc("item.attachments", [citekey, library], timeout=timeout)
+    except ZoteroRefused:
+        return []
+    return [_attachment(one) for one in (result if isinstance(result, list) else [])
+            if isinstance(one, dict)]  # fmt: skip
+
+
 def attachments(citekey: str, timeout: int = LONG_TIMEOUT) -> list[Attachment] | None:
     """The attachments of the item a citation key names, or None where no library holds it.
 
@@ -462,9 +474,9 @@ def attachments(citekey: str, timeout: int = LONG_TIMEOUT) -> list[Attachment] |
 
 
 def same_doi(doi: str, timeout: int = LONG_TIMEOUT) -> list[Reference]:
-    """The items whose DOI is `doi`, whatever its case or the address it is written in: a work
-    saved twice is two items, each with a citation key of its own. Empty where this Better
-    BibTeX takes no condition.
+    """The items whose DOI field holds `doi`, in any case, bare or in an address that spells it
+    as it is: a work saved twice is two items, each with a citation key of its own. Empty where
+    this Better BibTeX takes no condition.
 
     The search is of the DOI field, where "is" minds the case and "contains" does not (9.0.71,
     probed 2026-11-30), and each item it gives is held to the whole DOI."""

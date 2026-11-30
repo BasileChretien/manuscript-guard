@@ -87,7 +87,8 @@ def test_next_says_to_store_them_before_a_page_goes_out(tmp_path: Path) -> None:
     assert ids.index("optional:sources") + 1 == ids.index("optional:checker")
     action = decide(state)[ids.index("optional:sources")]
     assert action.skill == "literature-verify" and action.argv[0] == "sync-sources"
-    assert "2 cited works" in action.title and f"@{COHORT}, @{SIGNAL}" in action.title
+    assert "2 cited works with no full text here" in action.title
+    assert f"@{COHORT}, @{SIGNAL}" in action.title
     many = settled(tmp_path, stage="internal-review", unstored=tuple("abcdefg"))
     title = next(a.title for a in decide(many) if a.id == "optional:sources")
     assert title.endswith("@a, @b, @c, @d, @e and 2 more")

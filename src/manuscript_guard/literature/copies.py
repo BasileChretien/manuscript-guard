@@ -75,6 +75,7 @@ from manuscript_guard.zotero import Attachment, Reference, client
 
 if TYPE_CHECKING:
     from manuscript_guard.literature.downloads import Offer
+    from manuscript_guard.literature.fetching import Work
 
 #: The second version can hold the author's own files (`from: author`), the third the copies
 #: fetched from the web and from an inbox; the earlier ones are read as they were written, and
@@ -120,6 +121,8 @@ UNCHANGED = "unchanged"
 KEPT = "kept"
 STORED = "stored"
 NO_COPY = "no copy"
+#: Why several files of one kind give none.
+DIFFER = "files that differ, and which is the work's is not guessed"
 #: Another item of the same work in Zotero, for the author to merge with the one cited.
 TWIN = "another item"
 #: A name the record holds, as its schema says.
@@ -308,41 +311,65 @@ def candidates(key: str, held: list[Attachment]) -> tuple[list[Candidate], list[
             chosen.extend(versions.values())
         else:
             why.append(
-                f"{len(versions)} {Path(name).suffix} files that differ, and which is the "
-                f"work's is not guessed: save it as literature/sources/{name}"
+                f"{len(versions)} {Path(name).suffix} {DIFFER}: save it as "
+                f"literature/sources/{name}"
             )
     return chosen, why
 
 
+def _same_title(one: str, other: str) -> bool:
+    """Whether two titles are one work's, as a record and a publisher's page write them: one is
+    the other, or its start, letter for letter. An equal DOI is not enough: the abstracts of a
+    congress's supplement, and a book's chapters, are entered under one."""
+    first, second = ("".join(ch for ch in text.casefold() if ch.isalnum()) for text in (one, other))
+    return bool(first and second) and (first.startswith(second) or second.startswith(first))
+
+
 def _of_the_same_doi(
     key: str,
-    doi: str,
+    work: Work,
     held: bool,
-    fetch: Callable[[str], list[Attachment] | None],
+    cited: frozenset[str],
     items: Callable[[str], list[Reference]],
+    files: Callable[[str, str], list[Attachment]],
 ) -> tuple[list[Candidate], list[str], Outcome | None]:
-    """The files of Zotero's other items of a cited work, why each gave none, and what is said
-    of those items (#806). The Zotero Connector saves a work already in the library as a second
-    item, with a key of its own and the PDF, while the one cited has none. Only items of the
-    cited one's own library count where Zotero holds that one under this DOI: the same work in
-    another library is no second item of it."""
-    found = items(doi)
+    """The PDF of Zotero's other items of a cited work, why each gave none, and what is said of
+    those items (#806). The Zotero Connector saves a work already in the library as a second
+    item, with a key of its own and the PDF, while the one cited has none.
+
+    Strict, since what is taken is filed as the work cited (round 1 of #903): an item of the same
+    DOI and the same title, that the manuscript does not cite itself; of the cited item's own
+    library, where Zotero holds that one, and nothing where the search does not give it; each
+    asked for its files in its own library; and its PDF alone, a saved page being as often the
+    page with the paywall."""
+    found = items(work.doi or "")
     own = next((one for one in found if one.citekey == key), None)
-    others = [one.citekey for one in found if one.citekey != key
-              and (own is None or one.csl.get("library") == own.csl.get("library"))]  # fmt: skip
+    if held and own is None:
+        return [], [], None
+    title = own.title if own is not None else work.title or ""
+    others = [one for one in found if one.citekey not in cited
+              and (own is None or one.csl.get("library") == own.csl.get("library"))
+              and _same_title(one.title, title)]  # fmt: skip
     if not others:
         return [], [], None
-    named = ", ".join(f"@{other}" for other in others)
-    attached = [one for other in others for one in fetch(other) or []]
+    gave: dict[str, str] = {}
+    attached: list[Attachment] = []
+    for one in others:
+        for each in files(str(one.csl.get("library") or ""), one.citekey):
+            if each.path and Path(each.path).suffix.lower() in PDF_SUFFIXES \
+                    and Path(each.path).is_file():  # fmt: skip
+                attached.append(each)
+                gave[each.path] = one.citekey
     chosen, why = candidates(key, attached)
-    chosen = [replace(one, about=f"from Zotero's item {named}, of the same DOI")
-              for one in chosen]  # fmt: skip
+    chosen = [replace(one, about=f"from Zotero's item @{gave[str(one.origin)]}, of the same DOI")
+              if str(one.origin) in gave else one for one in chosen]  # fmt: skip
+    named = ", ".join(f"@{one.citekey}" for one in others)
     if held:
-        said = (f"Zotero also holds this work as {named} (DOI {doi}): merge the two in Zotero, "
-                f"under Duplicate Items, and keep the citation key {key}")  # fmt: skip
+        said = (f"Zotero also holds this work as {named} (DOI {work.doi}): merge the two in "
+                f"Zotero, under Duplicate Items, and keep the citation key {key}")  # fmt: skip
     else:
-        said = (f"Zotero holds this work as {named} (DOI {doi}) and not as @{key}: give the item "
-                f"the citation key {key}, or cite the one it has")  # fmt: skip
+        said = (f"Zotero holds this work as {named} (DOI {work.doi}) and not as @{key}: give the "
+                f"item the citation key {key}, or cite the one it has")  # fmt: skip
     return chosen, why, Outcome(key, TWIN, said)
 
 
@@ -498,6 +525,8 @@ def sync(
     and, where `web` is given, look on the web for each work none of them gave a full text
     for; record them, and say what became of each. A work with no full text under its own item
     in Zotero is asked of the other items of its DOI, which are said (`items`)."""
+    from manuscript_guard.literature.fetching import works_of
+
     keys = wanted_keys(project)
     if not keys:
         raise NothingToCopy(f"the manuscript cites nothing and {_review_said(project)}, so "
@@ -505,7 +534,7 @@ def sync(
     # A caller with a Zotero of its own has no other items in it unless it gives them.
     items = items or (client.same_doi if fetch is None else lambda _doi: [])
     fetch = fetch or client.attachments
-    dois = _dois(project, keys) if offered is None else {}
+    works = works_of(project, keys) if offered is None else {}
     holder = "Zotero" if offered is None else "the folder"
     folder = project.path("literature") / FOLDER
     on_disk = read_record(project)
@@ -528,20 +557,20 @@ def sync(
                 chosen, why = [], ["not in Zotero"]
             else:
                 chosen, why = candidates(key, held)
-            if (key in dois and not _full_text_in(chosen)
-                    and not _full_text_stored(folder, key)):  # fmt: skip
-                more, theirs_why, said_of = _of_the_same_doi(
-                    key, dois[key], held is not None, fetch, items)
-                names = {one.name for one in chosen}
-                chosen = chosen + [one for one in more if one.name not in names]
-                why = why + theirs_why
-                if said_of is not None:
-                    outcomes.append(said_of)
             away = _away_of(recorded, folder, key)
             # A full text the author saved, recorded and not on this computer (a fresh clone),
             # is the work's copy: one from the web would be refused in its name, or filed
             # beside it under another suffix (round 1 of #565).
             theirs = any(not _is_abstract(name) for name in away)
+            work = works.get(key)
+            if (work is not None and work.doi and not theirs and not _full_text_in(chosen)
+                    and not _full_text_stored(folder, key)
+                    and not any(DIFFER in one for one in why)):  # fmt: skip
+                more, other_why, said_of = _of_the_same_doi(
+                    key, work, held is not None, frozenset(keys), items, client.attachments_in)
+                chosen, why = chosen + more, why + other_why
+                if said_of is not None:
+                    outcomes.append(said_of)
             if (web is not None and not theirs and not _full_text_in(chosen)
                     and not _full_text_stored(folder, key)):  # fmt: skip
                 fetched, said = web(key)
@@ -566,13 +595,6 @@ def sync(
         if not dry_run and files != on_disk:
             write_record(project, files)
     return outcomes
-
-
-def _dois(project: Project, keys: list[str]) -> dict[str, str]:
-    """Each work's DOI, as references.bib gives it."""
-    from manuscript_guard.literature.fetching import works_of
-
-    return {key: work.doi for key, work in works_of(project, keys).items() if work.doi}
 
 
 def _named_by_the_ledger(project: Project) -> list[tuple[str, str]]:
@@ -748,9 +770,6 @@ def report(
         )
         if counts[status]
     ]
-    if any(one.status == TWIN for one in outcomes):
-        lines.append("A work saved twice is two items in Zotero: the key the manuscript cites is "
-                     "the one to keep.")  # fmt: skip
     works = len({one.key for one in outcomes})
     counted = ", ".join(parts) or "nothing copied"
     lines.append(f"{works} cited work{'' if works == 1 else 's'}: {counted}")

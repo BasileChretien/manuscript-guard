@@ -97,6 +97,7 @@ class FakeBBT:
         if method == "item.attachments":
             key = params[0]
             library = params[1] if len(params) > 1 else 1
+            library = {"My Library": 1, "A group": 4}.get(library, library)
             if key not in self.held.get(library, {}):
                 error = {"code": -32602, "message": f"{key} not found"}
                 raise ZoteroRefused(f"Better BibTeX refused {method}: {error}", error)
@@ -1208,8 +1209,9 @@ def test_a_ledger_that_cannot_be_read_stops_no_copy(paper, monkeypatch):
 DOI = "10.1000/ABC.1"
 
 
-def item(key: str, *, doi: str = "https://doi.org/10.1000/abc.1", library: str = "My Library"):
-    return {"citation-key": key, "DOI": doi, "library": library}
+def item(key: str, *, doi: str = "https://doi.org/10.1000/abc.1", library: str = "My Library",
+         title: str = "A title"):  # fmt: skip
+    return {"citation-key": key, "DOI": doi, "library": library, "title": title}
 
 
 def with_doi(root: Path, key: str, doi: str = DOI) -> None:
@@ -1280,6 +1282,103 @@ def test_an_item_of_another_library_or_another_doi_is_no_second_item(paper, monk
     assert [one.status for one in outcomes] == [copies.NO_COPY]
     assert not any(call[0] == "item.attachments" and call[1][0] != "smith2020"
                    for call in fake.calls)  # fmt: skip
+
+
+def test_the_second_item_s_files_are_asked_of_its_own_library(paper, tmp_path, monkeypatch):
+    """Round 1 of #903: asked by its key alone, another library's item of that key answered."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    fake = FakeBBT({1: {"smith2020a": [storage.file("wrong.pdf", PDF + b"another work")]},
+                    4: {"smith2020": None, "smith2020a": [storage.file("right.pdf", PDF)]}},
+                   [item("smith2020", library="A group"),
+                    item("smith2020a", library="A group")])  # fmt: skip
+    sync(paper, monkeypatch, fake)
+    assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
+
+
+def test_a_work_whose_own_pdfs_differ_takes_none_of_another_item(
+    paper, tmp_path, monkeypatch, capsys
+):
+    """Round 1 of #903: the refusal of the two counted as no full text, and was not said."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    own = [storage.file("a.pdf", PDF), storage.file("s.pdf", PDF + b"s")]
+    fake = FakeBBT({1: {"smith2020": own, "b2020": [storage.file("c.pdf", PDF + b"s")]}},
+                   [item("smith2020"), item("b2020")])  # fmt: skip
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert "2 .pdf files that differ" in capsys.readouterr().out
+    assert not (sources(paper) / "smith2020.pdf").exists()
+
+
+def test_a_second_item_s_saved_page_is_not_the_work(paper, tmp_path, monkeypatch):
+    """Round 1 of #903: it counted as the full text, and the web was not asked."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    fake = FakeBBT({1: {"smith2020": None, "b2020": [
+        storage.file("page.html", b"<html>sign in</html>"), storage.text_only("c.pdf", "words")]}},
+        [item("smith2020"), item("b2020")])  # fmt: skip
+    monkeypatch.setattr(client, "rpc", fake)
+    asked = []
+    copies.sync(load_project(paper)[0], today=date(2026, 10, 20),
+                web=lambda key: (asked.append(key), ([], ["nothing open"]))[1])  # fmt: skip
+    assert asked == ["smith2020"] and list(sources(paper).glob("smith2020*")) == []
+
+
+def test_an_item_the_search_gives_alone_is_none_of_a_work_zotero_holds(
+    paper, tmp_path, monkeypatch
+):
+    """Round 1 of #903: the cited item's DOI in another field, a group's item was its second."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    fake = FakeBBT({1: {"smith2020": None}, 4: {"theirs2020": [storage.file("a.pdf", PDF)]}},
+                   [item("theirs2020", library="A group")])  # fmt: skip
+    outcomes = sync(paper, monkeypatch, fake)
+    assert [one.status for one in outcomes] == [copies.NO_COPY]
+
+
+@pytest.mark.parametrize(("titles", "same"), [
+    (("A title", "A title"), True), (("A title", "A title: a cohort study"), True),
+    (("A title.", "A Title"), True), (("A title", "Another abstract"), False), (("", ""), False),
+])
+def test_an_item_of_the_same_doi_is_the_same_work_by_its_title(
+    paper, tmp_path, monkeypatch, titles, same: bool
+):
+    """Round 1 of #903: a supplement's abstracts are entered under one DOI."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    held = [item("smith2020", title=titles[0]), item("b2020", title=titles[1])]
+    fake = FakeBBT({1: {"smith2020": None, "b2020": [storage.file("a.pdf", PDF)]}}, held)
+    sync(paper, monkeypatch, fake)
+    assert (sources(paper) / "smith2020.pdf").exists() is same
+
+
+def test_a_work_the_manuscript_cites_is_no_second_item_of_another(paper, tmp_path, monkeypatch):
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020", "b2020")
+    with_doi(paper, "smith2020")
+    fake = FakeBBT({1: {"smith2020": None, "b2020": [storage.file("a.pdf", PDF)]}},
+                   [item("smith2020"), item("b2020")])  # fmt: skip
+    outcomes = sync(paper, monkeypatch, fake)
+    assert copies.TWIN not in {one.status for one in outcomes}
+    assert not (sources(paper) / "smith2020.pdf").exists()
+    assert (sources(paper) / "b2020.pdf").exists()
+
+
+def test_the_item_that_gave_the_file_is_the_one_named(paper, tmp_path, monkeypatch, capsys):
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    fake = FakeBBT({1: {"smith2020": None, "b2020": None, "c2020": [storage.file("a.pdf", PDF)]}},
+                   [item("smith2020"), item("b2020"), item("c2020")])  # fmt: skip
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    out = capsys.readouterr().out
+    assert "from Zotero's item @c2020, of the same DOI" in out
+    assert "also holds this work as @b2020, @c2020" in out
 
 
 def test_two_different_pdfs_among_the_second_items_are_refused_rather_than_one_guessed(

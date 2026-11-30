@@ -15812,8 +15812,12 @@ is what saves it. The package drives no browser: that part is the literature-ver
   already as a second item, with a key of its own and the PDF. So a cited work with no full text
   under its own item is asked of the other items of its DOI (`client.same_doi`), one search a
   work, only where there is no copy yet: their PDF is taken for the work cited, and both items
-  are named for the author to merge, keeping the key cited. An item in another library is no
-  second item of one in this. Two different PDFs among them are refused as two of one item are.
+  are named for the author to merge, keeping the key cited. What is taken is filed as the work
+  cited, so the rule is strict (round 1 of #903): the same DOI and the same title, or one the
+  other's start; an item the manuscript does not cite itself; of the cited item's own library,
+  and none where the search does not give that item; its files asked of its own library; its PDF
+  alone, never a saved page. Two different PDFs among them are refused as two of one item are,
+  and where the cited item's own differ, the others are not asked.
 
 ### What the digest covers
 

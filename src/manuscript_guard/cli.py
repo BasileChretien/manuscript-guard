@@ -6638,7 +6638,7 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
         # A file the author named (`-o`) by its own name, the rest by what pages are called.
         rules = dict.fromkeys(
             f"`{folder}/check-*.html`" if name.startswith("check-") and name.endswith(".html")
-            else f"`{folder}/{name}`"
+            else "`" + re.sub(r"([\\*?\[\]])", r"\\\1", f"{folder}/{name}") + "`"
             for folder, _, name in (path.rpartition("/") for path in taken)
         )  # fmt: skip
         lines.append(f"  git would take {', '.join(taken)} in, with those copies: add "

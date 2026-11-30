@@ -119,6 +119,9 @@ def test_a_passage_is_found_over_line_ends_hyphens_and_ligatures() -> None:
     ("at 5×10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT EIGHT} in all of them",
      "at 5×10\N{SUPERSCRIPT EIGHT} in all of them"),
     ("10\N{EN DASH}15 patients were treated", "1015 patients were treated"),
+    ("1015 patients were treated", "10\N{EN DASH} 15 patients were treated"),
+    ("the correlation was r = \N{MINUS SIGN}.45 in all", "the correlation was r = .45 in all"),
+    ("a change of \N{MINUS SIGN}(0.5) in all of them", "a change of (0.5) in all of them"),
 ])
 def test_a_number_that_is_another_is_not_found(quote: str, printed: str) -> None:
     """Round 1 of #895: by its letters and digits alone, "1.4" stood where "14" is printed."""
@@ -129,8 +132,14 @@ def test_a_range_is_found_however_its_dash_is_written_and_set() -> None:
     assert _stands("10-15 patients were treated", ["10 \N{EN DASH}15 patients were treated"]) != []
     assert _stands("the drug-induced injury of COVID-19 patients",
                    ["the drug-", "induced in-", "jury of COVID\N{EN DASH}19 patients"]) != []
-    assert _stands("cases \N{EM DASH} all of them \N{EM DASH} recovered",
-                   ["cases \N{EN DASH} all of them \N{EN DASH} recovered"]) != []  # fmt: skip
+    for said in ("cases \N{EN DASH} all of them \N{EN DASH} recovered",
+                 "cases\N{EM DASH}all of them\N{EM DASH}recovered"):  # fmt: skip
+        assert _stands("cases - all of them - recovered", [said]) != []
+    for lines in (
+        ["of COVID-", "19 in 10\N{EN DASH}", "15 patients"],
+        ["of COVID-19 in 10-15 patients"],
+    ):
+        assert _stands("of COVID\N{HYPHEN}19 in 10\N{EN DASH}15 patients", lines) != []
 
 
 #: Two blocks of a page are parted by "|".
@@ -378,8 +387,9 @@ def test_a_passage_on_two_pages_is_carried_whole_or_not_at_all() -> None:
     pictures = _Pictures()
     (_, _) = source_pages._blocks_of("k", _shown_on(1, 2), "a", pictures, carried)
     assert (carried.pictures, carried.left_out) == (2, 0)
-    carried = source_pages.Carried(room=400_000)
+    carried, pictures = source_pages.Carried(room=400_000), _Pictures()
     (left,) = source_pages._blocks_of("k", _shown_on(1, 2), "a", pictures, carried)
+    assert pictures.asked == []
     assert left["kind"] == "none" and carried.files == {} and carried.left_out == 1
 
 
@@ -548,6 +558,13 @@ def test_the_rule_for_git_names_the_folder_the_pages_are_in(
     one = ["checker", "build", str(stored), "--for", "Ada Example", "-o"]
     assert main([*one, str(stored / "drafts" / "ada.html")]) == 0
     assert "add `drafts/ada.html` to .gitignore" in capsys.readouterr().out
+    # A name's own brackets are no pattern's (round 3).
+    assert main([*one, str(stored / "drafts" / "ada [v2].html")]) == 0
+    rule = capsys.readouterr().out.split("add `")[1].split("`")[0]
+    (stored / ".gitignore").write_text(f"{rule}\n", encoding="utf-8")
+    asked = subprocess.run(["git", "-C", str(stored), "check-ignore", "drafts/ada [v2].html"],
+                           capture_output=True, text=True, check=False)  # fmt: skip
+    assert asked.returncode == 0, rule
     monkeypatch.setattr(away, "asked_of_git", lambda project, paths: None)
     assert main(wanted) == 0
     assert "git would take" not in capsys.readouterr().out

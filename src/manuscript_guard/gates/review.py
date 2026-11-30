@@ -147,6 +147,16 @@ def document_digest(project: Project) -> str:
     for name, _sidecar, raw in alts:
         digest.update(f"alt:{name}".encode())
         digest.update(hashlib.sha256(raw.encode("utf-8")).hexdigest().encode("ascii"))
+
+    # The AI-use statement, where the manuscript places the binding: the build writes it from
+    # authors.yaml and the records of models at work, neither of which is here otherwise
+    # (round 1 of #893). Only where it is placed, as the alternative texts.
+    from manuscript_guard.statement import said_by
+
+    said = said_by(project)
+    if said is not None:
+        digest.update(b"statement:")
+        digest.update(hashlib.sha256(said.encode("utf-8")).hexdigest().encode("ascii"))
     return digest.hexdigest()
 
 

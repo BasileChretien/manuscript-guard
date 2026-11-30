@@ -647,7 +647,8 @@ def measure(text: str, abstract_title: str | None = None) -> Counts:
 
     Counting the source rather than the built document means a binding counts as one word
     whatever it resolves to. That is close enough for a limit, and it means the count does
-    not change when the analysis is re-run.
+    not change when the analysis is re-run. The AI-use statement the build writes is not one
+    word: G4's text has it as it prints (`statement.printed_in`).
     """
     # The front matter goes before the split. `split_sections` trims the text before the
     # first heading, which takes the newline after the closing `---` with it, and without

@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
+from bisect import bisect_left
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,35 +43,59 @@ PART = 16
 #: Less room than this holds no page of text, as a page carries one.
 A_PAGE = 288 * 1024
 
+Box = tuple[float, float, float, float]
+
 _DASHES = frozenset("-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}"
                     "\N{EM DASH}\N{HORIZONTAL BAR}\N{MINUS SIGN}")  # fmt: skip
 
 
-def _characters(text: str) -> list[str]:
-    """A text's characters as a passage is looked for by them: quotation marks, ligatures and case
-    folded, every dash one, and no space nor character that only formats."""
-    plain = unicodedata.normalize("NFKC", normalise(text)).casefold()
-    return ["-" if ch in _DASHES else ch for ch in plain
-            if not ch.isspace() and unicodedata.category(ch) != "Cf"]  # fmt: skip
+@dataclass(frozen=True)
+class _Text:
+    """A text as a passage is looked for: its characters without the spaces and the dashes, and
+    where in them a dash stands before one."""
+
+    characters: str
+    dashed: frozenset[int] = frozenset()
+
+    def agrees(self, at: int, dashed: bool) -> bool:
+        """Whether a dash, or none, stands before this character as in the other text. Before a
+        letter it is not asked: a line's end breaks a word after a dash of its own or of the
+        typesetter's, and which is not told apart. Before a digit, a point or a bracket it is a
+        sign or a range's: "10-15" is not "1015"."""
+        return self.characters[at].isalpha() or (at in self.dashed) == dashed
 
 
-def _compared(characters: list[str]) -> list[bool]:
-    """Which of them are compared: all but a dash with a letter after it, or nothing. A line's end
-    breaks a word after a dash of its own or of the typesetter's, and which is not told apart;
-    one before a digit, a point or a bracket is a sign or a range's."""
-    kept, following = [], ""
-    for ch in reversed(characters):
-        kept.append(ch != "-" or (bool(following) and not following.isalpha()))
-        following = ch if ch != "-" else following
-    return kept[::-1]
+def _text(words: Iterable[str]) -> tuple[_Text, list[int]]:
+    """The words' text, and for each character of it the number of its word."""
+    kept: list[str] = []
+    owner: list[int] = []
+    dashed: set[int] = set()
+    for number, word in enumerate(words):
+        for ch in unicodedata.normalize("NFKC", normalise(word)).casefold():
+            if ch in _DASHES:
+                dashed.add(len(kept))
+            elif not ch.isspace() and unicodedata.category(ch) != "Cf":
+                kept.append(ch)
+                owner.append(number)
+    return _Text("".join(kept), frozenset(dashed)), owner
 
 
 def folded(text: str) -> str:
-    """A text as a passage is looked for: without its spaces, and without a dash that a letter
-    follows. A decimal point, a sign and a comparison stay: "1.4" is not "14", nor "p<0.05"
-    "p>0.05", nor "10-15" "1015" (rounds 1 to 3 of #895)."""
-    characters = _characters(text)
-    return "".join(ch for ch, kept in zip(characters, _compared(characters), strict=True) if kept)
+    """A text's characters as a passage is looked for, without its spaces and its dashes. A
+    decimal point and a comparison stay: "1.4" is not "14", nor "p<0.05" "p>0.05" (round 1 of
+    #895)."""
+    return _text([text])[0].characters
+
+
+def _found_in(text: _Text, wanted: _Text) -> int:
+    """Where `wanted` stands in `text`, dash for dash where one tells; -1 where it does not."""
+    at = text.characters.find(wanted.characters)
+    while at >= 0:
+        if all(wanted.agrees(index, at + index in text.dashed)
+               for index in range(len(wanted.characters))):  # fmt: skip
+            return at
+        at = text.characters.find(wanted.characters, at + 1)
+    return -1
 
 
 def renderer() -> str | None:
@@ -99,7 +124,6 @@ def word_reader(drawer: str) -> str | None:
 
 # ----------------------------------------------------------------- where the passage stands
 
-Box = tuple[float, float, float, float]
 
 
 @dataclass
@@ -107,11 +131,12 @@ class _Page:
     number: int
     width: float
     height: float
-    #: The page's words in reading order, folded, and for each character the word it is of.
-    text: str = ""
+    #: The page's words in reading order as a passage is looked for in them, and for each
+    #: character the word it is of.
+    text: _Text = field(default_factory=lambda: _Text(""))
     owner: list[int] = field(default_factory=list)
     words: list[tuple[int, Box]] = field(default_factory=list)
-    #: Where each block of the page starts and ends in `text`.
+    #: Where each block of the page starts and ends in the text.
     starts: list[int] = field(default_factory=list)
     ends: list[int] = field(default_factory=list)
 
@@ -139,26 +164,20 @@ def _pages(markup: str) -> list[_Page]:
     pages = []
     for read in parse(markup):
         page = _Page(read.number, read.width, read.height)
-        characters: list[str] = []
-        owner: list[int] = []
+        words: list[str] = []
         ends: list[int] = []
         line_number = 0
         for block in read.blocks:
             for line in block.lines:
                 line_number += 1
                 for word in line.words:
-                    said = _characters(word.text)
-                    characters += said
-                    owner += [len(page.words)] * len(said)
+                    words.append(word.text)
                     page.words.append((line_number, (word.x0, word.y0, word.x1, word.y1)))
-            ends.append(len(characters))
-        # A dash is judged by what follows it on the page, past a line's end.
-        kept = _compared(characters)
-        page.text = "".join(ch for ch, one in zip(characters, kept, strict=True) if one)
-        page.owner = [word for word, one in zip(owner, kept, strict=True) if one]
+            ends.append(len(words))
+        page.text, page.owner = _text(words)
         started = 0
         for end in ends:
-            until = sum(kept[:end])
+            until = bisect_left(page.owner, end)  # the characters of the words before the block's
             if until > started:
                 page.starts.append(started)
                 page.ends.append(until)
@@ -167,14 +186,28 @@ def _pages(markup: str) -> list[_Page]:
     return pages
 
 
-def _opened(page: _Page, wanted: str) -> Iterator[tuple[int, int]]:
+def _opened(page: _Page, wanted: _Text) -> Iterator[tuple[int, int]]:
     """Each end of a block of the page that a start of `wanted` runs up to: where that start
     begins, and how much of `wanted` it is, the longest first."""
     for end in page.ends:
-        for size in range(min(end, len(wanted) - PART), PART - 1, -1):
-            if page.text.startswith(wanted[:size], end - size):
-                yield end - size, size
+        for size in range(min(end, len(wanted.characters) - PART), PART - 1, -1):
+            at = end - size
+            if (page.text.characters.startswith(wanted.characters[:size], at)
+                    and all(wanted.agrees(index, at + index in page.text.dashed)
+                            for index in range(size))):  # fmt: skip
+                yield at, size
                 break
+
+
+def _goes_on(page: _Page, end: int, other: _Page, start: int, wanted: _Text, size: int) -> bool:
+    """Whether the rest of `wanted`, from `size`, stands at a block's start of `other`, its first
+    part having ended at a block's end of `page`. A dash between the two ends the one block or
+    starts the other."""
+    text = other.text
+    return text.characters.startswith(wanted.characters[size:], start) and wanted.agrees(
+        size, end in page.text.dashed or start in text.dashed
+    ) and all(wanted.agrees(size + index, start + index in text.dashed)
+              for index in range(1, len(wanted.characters) - size))  # fmt: skip
 
 
 def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
@@ -182,21 +215,22 @@ def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
     where it runs on from a block's end to another block's start, past a column's end, a figure
     or a page's; none where it is not found. Two parts with no such end between them are two
     sentences of the page, and no passage of it (round 1 of #895)."""
-    wanted = folded(passage)
-    if len(wanted) < SHORTEST:
+    wanted = _text([passage])[0]
+    whole = len(wanted.characters)
+    if whole < SHORTEST:
         return []
     for page in pages:
-        at = page.text.find(wanted)
+        at = _found_in(page.text, wanted)
         if at >= 0:
-            return [(page, at, at + len(wanted))]
+            return [(page, at, at + whole)]
     for index, page in enumerate(pages):
         for at, size in _opened(page, wanted):
-            rest = wanted[size:]
             for other in pages[index : index + 2]:
                 for start in other.starts:
-                    after = other is not page or start >= at + size
-                    if after and other.text.startswith(rest, start):
-                        return [(page, at, at + size), (other, start, start + len(rest))]
+                    if other is page and start < at + size:
+                        continue
+                    if _goes_on(page, at + size, other, start, wanted, size):
+                        return [(page, at, at + size), (other, start, start + whole - size)]
     return []
 
 
@@ -256,15 +290,15 @@ def _page_of_text(path: Path, passage: str) -> int | None:
     """The page a passage is found on by the text alone, for the PDF to open at."""
     from manuscript_guard.literature.sources import UnreadableSource, read_in_reading_order
 
-    wanted = folded(passage)
-    if len(wanted) < SHORTEST:
+    wanted = _text([passage])[0]
+    if len(wanted.characters) < SHORTEST:
         return None
     try:
         pages = read_in_reading_order(path).split("\f")
     except (OSError, UnreadableSource):
         return None
     for number, text in enumerate(pages, 1):
-        if wanted in folded(text):
+        if _found_in(_text([text])[0], wanted) >= 0:
             return number
     return None
 
@@ -307,7 +341,7 @@ class SourcePages:
     def identity(self, paths: Iterable[Path], passage: str) -> str:
         """What a page shows of a work, whatever drew it: the files' bytes and the passage. Two
         builds on two computers show the same where this is the same."""
-        said = " ".join([*(self.digest(path) for path in paths), folded(passage)])
+        said = " ".join([*(self.digest(path) for path in paths), " ".join(passage.split())])
         return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
 
     def files(self, named: Iterable[str]) -> tuple[Path, ...]:
@@ -346,7 +380,7 @@ class SourcePages:
 
     def shown(self, paths: tuple[Path, ...], passage: str) -> Shown:
         """Where a passage of a work is, in the first of its PDFs that holds it."""
-        at = (paths, folded(passage))
+        at = (paths, passage)
         if at not in self._shown:
             self._shown[at] = self._show(paths, passage)
         return self._shown[at]
@@ -471,7 +505,9 @@ def _blocks_of(key: str, shown: Shown, of: str, pages: SourcePages,
     if shown.pages:
         # Nothing is drawn that cannot be carried: a large round has many pages, and a page a
         # second each to draw.
-        room = carried.room >= A_PAGE * len(shown.pages)
+        new = [page for page, _ in shown.pages
+               if pages.picture(shown.path, page.number, draw=False) is None]  # fmt: skip
+        room = carried.room >= A_PAGE * len(new)
         drawn = [pages.picture(shown.path, page.number, draw=room) for page, _ in shown.pages]
         if None not in drawn:
             names = carried.add_pictures(drawn)

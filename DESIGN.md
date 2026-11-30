@@ -15762,11 +15762,12 @@ draws where it is installed, and a project with none has the PDF.
   passage recorded for a sentence. `produce` names the file and the passage in the item's
   `sources`, which `checker build` reads and leaves out of the page (`checking/pages.py`). Only
   a PDF under the project's literature folder is read, whatever an items file says.
-- **Where the passage stands** is found in the words `pdftotext -bbox-layout` places, with the
-  spaces left out, and each dash a letter follows, and case, ligatures and quotation marks
-  folded: what a line's end and a typesetter write otherwise than a person copying. A decimal
-  point, a comparison, a minus and a range's dash stay, so that "1.4" is not outlined where "14"
-  is printed, nor "10-15" where "1015" is. A passage that
+- **Where the passage stands** is found in the words `pdftotext -bbox-layout` places, without the
+  spaces, with case, ligatures and quotation marks folded: what a line's end and a typesetter
+  write otherwise than a person copying. A decimal point and a comparison stay, and a dash before
+  a digit, a point or a bracket has to be there in both or in neither, so that "1.4" is not
+  outlined where "14" is printed, nor "10-15" where "1015" is; before a letter it is not asked. A
+  passage that
   runs on past a column, a figure or a page is found in two parts of 16 characters at least, the
   first to the end of a block poppler gives and the second from the start of one: two halves of
   two sentences are no passage. Under 12 characters it is not looked for. Of a work's several
@@ -18591,7 +18592,7 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`.
   - A passage that is not the PDF's words in one run or two (a footnote's mark or a table set
     through it, a glyph the PDF maps to no letter) is not found, and the PDF travels in the
-    page's place. Accepted.
+    page's place. A dash before a letter is not compared ("a score of -log p"). Accepted.
   - The second part of a passage may start any later block of its page, or any of the next,
     since a figure, a note or a column may stand between: where a table gives its labels as one
     block and its values as another, the last label and the first value read as one passage.

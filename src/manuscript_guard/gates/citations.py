@@ -131,7 +131,11 @@ def check_citations(project: Project, literature: Literature) -> Report:
             )
         )
     held = software.held_version(bib_path)
-    if held is not None and software.KEY in seen and held != software.VERSION and (
+    # A LaTeX manuscript's statement names the version its values file was written with.
+    from manuscript_guard.build.latex_values import named_version
+
+    printed = software.VERSION if added else named_version(project) or software.VERSION
+    if held is not None and software.KEY in seen and held != printed and (
             software.cited_by_statement(project)):  # fmt: skip
         report = report.with_findings(
             Finding(
@@ -139,12 +143,12 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 code="toolkit-entry-outdated",
                 severity=WARN,
                 message=f"references.bib cites manuscript-guard {held}, and the AI-use statement "
-                f"the build writes names {software.VERSION}, the version that runs",
+                + (f"the build writes names {printed}, the version that runs" if added else
+                   f"of the values file names {printed}"),
                 path=bib_path,
                 hint="run `manuscript-guard sync-bib`, or put `manuscript-guard cite`'s entry in "
                 "the place of the one there (in Zotero too, where it holds one)"
-                + ("" if added else ", and run `manuscript-guard values`, whose file names the "
-                   "version it was written with"),
+                + ("" if added else ", and run `manuscript-guard values`"),
             )
         )
     for use in uses:

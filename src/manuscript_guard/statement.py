@@ -140,12 +140,12 @@ def ai_use_statement(project: Project) -> Statement:
 
 
 def placed(project: Project) -> bool:
-    """Whether the manuscript binds the statement: a binding in a comment, or in a file of no
-    document, prints nothing (round 2 of #893)."""
+    """Whether a file of the manuscript binds the statement: a binding in a comment prints
+    nothing (round 2 of #893). A `.tex` no document inputs is a file of it, and is warned of."""
     from manuscript_guard.contracts import ContractError
     from manuscript_guard.text.reader import bound_files
 
-    if not named(project):
+    if not _named(project):
         return False
     try:
         return any(found.ref == REF for one in bound_files(project) for found in one.placeholders)
@@ -153,7 +153,7 @@ def placed(project: Project) -> bool:
         return False
 
 
-def named(project: Project) -> bool:
+def _named(project: Project) -> bool:
     """Whether a file of the manuscript names the binding, wherever in it: read as bytes, so
     that a project that names none pays for no record."""
     folder = project.path("manuscript")

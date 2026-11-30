@@ -288,6 +288,17 @@ def _whatever_version(text: str) -> str:
     return _NAMED_VERSION.sub(r"\1", text)
 
 
+def named_version(project: Project) -> str | None:
+    """The toolkit's version the committed values files print in the AI-use statement, the first
+    that does; None where none does."""
+    folder = project.path("manuscript")
+    for path in sorted(folder.rglob(NAME)) if folder.is_dir() else []:
+        found = _NAMED_VERSION.search(path.read_bytes().decode("utf-8", "replace"))
+        if found is not None:
+            return found.group(0)[len(found.group(1)):]
+    return None
+
+
 def bound_refs(project: Project) -> dict[Path, set[str]]:
     """The keys each LaTeX document binds, by the folder of its entry file."""
     from manuscript_guard.gates.numbers import is_supplementary

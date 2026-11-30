@@ -375,10 +375,33 @@ def test_a_newer_toolkit_alone_leaves_the_values_file_as_written(twin: Path, mon
     declare(twin, use())
     assert main(["values", str(twin)]) == 0
     assert "values-file-stale" not in codes(twin)
+    # What the file prints, and not what runs, is what the reference is held to (round 3).
+    bib = twin / "literature" / "references.bib"
+    held = bib.read_text(encoding="utf-8")
+    bib.write_text(held + "\n" + software.bibtex(), encoding="utf-8")
     monkeypatch.setattr(statement, "TOOLKIT", statement.TOOLKIT.replace(__version__, "99.1.2"))
-    assert "values-file-stale" not in codes(twin)
+    monkeypatch.setattr(software, "VERSION", "99.1.2")
+    assert not {"values-file-stale", "toolkit-entry-outdated"} & codes(twin)
+    bib.write_text(held + "\n" + software.bibtex().replace(__version__, "99.1.2"),
+                   encoding="utf-8")  # fmt: skip
+    (found,) = findings(twin, "toolkit-entry-outdated")
+    assert f"of the values file names {__version__}" in found.message
+    assert "manuscript-guard values" in found.hint
     declare(twin, use("DeepL"))
     assert "values-file-stale" in codes(twin)
+
+
+def test_a_binding_kept_in_a_latex_comment_is_no_value_of_the_file(twin: Path) -> None:
+    """Round 3 of #893: the file held it, and a use declared then made it stale."""
+    path = twin / "manuscript" / "main.tex"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("\\end{document}",
+                                 "% \\mg{statement.ai_use}\n\\end{document}"),
+                    encoding="utf-8")  # fmt: skip
+    declare(twin, use())
+    assert main(["values", str(twin)]) == 0
+    declare(twin, use("DeepL"))
+    assert "values-file-stale" not in codes(twin)
 
 
 # ------------------------------------------------------------------------------- the build
@@ -422,6 +445,22 @@ def test_the_latex_written_from_markdown_has_the_toolkit_s_entry(project: Path) 
     bib.write_text(bib.read_text(encoding="utf-8") + "\n" + software.bibtex(), encoding="utf-8")
     assert not [one for one in latex_out._citing(loaded, latex_out.Citations("citeproc"))
                 if one.endswith("manuscript-guard.bib")]  # fmt: skip
+
+
+def test_the_bib_cut_for_a_journal_s_bibtex_holds_the_toolkit_s_entry(project: Path) -> None:
+    """Rounds 1 and 2 of #893: natbib and biblatex read the folder's `.bib`, and a paper that
+    cites nothing else has no `references.bib`."""
+    from manuscript_guard.build import latex_out
+    from manuscript_guard.build.document import BuildError
+
+    loaded, _ = load_project(project)
+    both = latex_out._entries(loaded, {"fictionalHepaticCohort2021", "manuscript-guard"})
+    assert both.count("@software{manuscript-guard") == 1 and "@article{fictionalHep" in both
+    assert "@software" not in latex_out._entries(loaded, {"fictionalHepaticCohort2021"})
+    (project / "literature" / "references.bib").unlink()
+    assert latex_out._entries(loaded, {"manuscript-guard"}) == software.bibtex()
+    with pytest.raises(BuildError, match="sync-bib"):
+        latex_out._entries(loaded, {"fictionalHepaticCohort2021", "manuscript-guard"})
 
 
 @needs_pandoc

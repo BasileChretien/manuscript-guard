@@ -147,14 +147,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         written.append(name)
     entries = cut = ""
     if cited.kind != "citeproc" and keys:
-        bib = project.path("literature") / "references.bib"
-        if not bib.is_file() and keys != {software.KEY}:
-            raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
-                             "open")  # fmt: skip
-        entries = bib.read_text(encoding="utf-8", errors="replace") if bib.is_file() else ""
-        # The toolkit's own, where it is cited and held by nothing, as the Word build adds it.
-        if software.KEY in keys and software.KEY not in bib_keys(project):
-            entries = f"{entries.rstrip()}\n\n{software.bibtex()}"
+        entries = _entries(project, keys)
         cut = _cut(entries, None if "*" in keys else keys)
         (folder / "references.bib").write_text(cut, encoding="utf-8", newline="\n")
     for name, missing in unprinted.items():
@@ -258,6 +251,19 @@ def _pandoc(project, markdown: str, arguments: list[str]) -> str:
     if done.returncode != 0:
         raise BuildError(f"pandoc failed:\n{done.stderr.strip()}")
     return done.stdout
+
+
+def _entries(project, keys: set[str]) -> str:
+    """What the folder's `.bib` is cut from: `references.bib`, and the toolkit's own entry where
+    it is cited and held by nothing, as the Word build adds it."""
+    bib = project.path("literature") / "references.bib"
+    if not bib.is_file() and keys != {software.KEY}:
+        raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
+                         "open")  # fmt: skip
+    entries = bib.read_text(encoding="utf-8", errors="replace") if bib.is_file() else ""
+    if software.KEY in keys and software.KEY not in bib_keys(project):
+        entries = f"{entries.rstrip()}\n\n{software.bibtex()}".lstrip()
+    return entries
 
 
 def _citing(project, cited: Citations) -> list[str]:

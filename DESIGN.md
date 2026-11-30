@@ -11563,12 +11563,14 @@ host the page's Content-Security-Policy already names, `api.crossref.org`, so th
 no change. The summary's line counts the works found by their title among those looked up,
 the entries with no DOI expected and those to check by hand, by why each is (`by_title.reason`:
 none found by its title, more than one found, Crossref not answering, a title too short to
-look up or not read, not sorted). Each entry to check by hand is a note of its own, with a
-code for its reason, but the entries not sorted, which are one note for each paper (decision
+look up or not read, a type of work not read). Each entry to check by hand is a note of its
+own, with a code for its reason, but the entries not sorted, which are one note for each paper (decision
 16, 2026-11-14: 1,405 such notes on 22 of 52 real preprints, 598 on one, most of them from a
-list that runs on into tables): "3 entries not sorted: ..., so not looked up: entries 1, 3
-and 4 of the list; check them by hand", at the first entry's place, each reason said once
-with its entries, and each entry with its note and its line under it in `--json`
+list that runs on into tables): "3 entries not looked up: the type of work could not be read
+from the entry (...): entries 1, 3 and 4 of the list; check them by hand", at the first entry's
+place, each reason said once with its entries (it said "not sorted" until issue #890, which
+read as a list in the wrong order; its code, `reference-not-sorted`, stays, as the findings'
+keys hold it), and each entry with its note and its line under it in `--json`
 (`entries`), as the short forms left undefined and the names from the code are one finding
 (`auditing.unsorted`, reusing `undefined.gathered`). The References line still counts the
 entries, and the section still lists each one. A note on an entry not sorted

@@ -61,7 +61,7 @@ def load_namespace(project: Project) -> tuple[dict[str, Value], Results, Literat
     # The statement the build writes from the records, where the manuscript places it.
     from manuscript_guard import statement
 
-    if statement.placed(project) and (said := statement.value_of(project)) is not None:
+    if statement.named(project) and (said := statement.value_of(project)) is not None:
         namespace[statement.REF] = said
 
     return namespace, results, literature, merge_all([results_report, literature_report])

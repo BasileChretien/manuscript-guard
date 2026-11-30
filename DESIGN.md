@@ -8537,7 +8537,7 @@ beside the statement that names the running one, is a warning (`toolkit-entry-ou
 panel is sent it as it prints; the annotated copy marks it as written from the records.
 
 What it says of the paper, its sentences without the one that names the toolkit's version, is in
-the digest of what a built document says (`document_digest`), where it is placed: a use declared
+the digest of what a built document says (`document_digest`), where a document binds it: a use declared
 or a model's reading filed after a build makes the document stale and the approvals old, and an
 upgrade of the toolkit does neither, nor makes a LaTeX values file stale (round 1 of #893). A
 declared use that names no tool, or says in `what` nothing of what it did, makes no statement: left

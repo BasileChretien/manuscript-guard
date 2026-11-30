@@ -69,9 +69,10 @@ class Statement:
 #: What Markdown reads as more than itself inside a line. An apostrophe, a quotation mark, two
 #: hyphens and three full stops are left: pandoc's typography is the manuscript's.
 _MARKUP = frozenset("\\`*_{}[]<>#$~^|!&")
-#: An `@` by its number: an escaped one is text to pandoc and still a citation to what reads
-#: citations from the text (`zotero.find_citations`; round 1 of #893).
-_AT = "&#64;"
+#: An `@` by its name: an escaped one is text to pandoc and still a citation to what reads
+#: citations from the text (`zotero.find_citations`; round 1 of #893), and by its number it
+#: holds digits the LaTeX written from the Markdown has not (round 2).
+_AT = "&commat;"
 
 
 def _as_text(sentence: str) -> str:
@@ -139,8 +140,22 @@ def ai_use_statement(project: Project) -> Statement:
 
 
 def placed(project: Project) -> bool:
-    """Whether a file of the manuscript names the binding: read as bytes, so that a project
-    that places none pays for no record."""
+    """Whether the manuscript binds the statement: a binding in a comment, or in a file of no
+    document, prints nothing (round 2 of #893)."""
+    from manuscript_guard.contracts import ContractError
+    from manuscript_guard.text.reader import bound_files
+
+    if not named(project):
+        return False
+    try:
+        return any(found.ref == REF for one in bound_files(project) for found in one.placeholders)
+    except ContractError:  # a file that cannot be read: G0 says why
+        return False
+
+
+def named(project: Project) -> bool:
+    """Whether a file of the manuscript names the binding, wherever in it: read as bytes, so
+    that a project that names none pays for no record."""
     folder = project.path("manuscript")
     if not folder.is_dir():
         return False

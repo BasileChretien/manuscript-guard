@@ -131,7 +131,7 @@ def test_what_the_authors_typed_prints_as_typed() -> None:
     """A citation, a binding or an emphasis in their words is not one in the document."""
     words = "it wrote [@key], {{results.x}}, *not* $x$, a_b, `c` and <i>"
     written = statement.Statement((words,)).markdown
-    assert "\\[&#64;key\\]" in written and "\\{\\{results.x\\}\\}" in written
+    assert "\\[&commat;key\\]" in written and "\\{\\{results.x\\}\\}" in written
     assert written.endswith(f"version {__version__} [@manuscript-guard].")
     assert "".join(statement._unescaped(written)).startswith(words)
 
@@ -145,6 +145,21 @@ def test_an_address_in_the_authors_words_is_no_citation() -> None:
     found = [use.citekey for use in find_citations(made.markdown, Path("main.md"))]
     assert found == ["manuscript-guard"]
     assert "help@example.org" in statement.in_latex(made.markdown)[0]
+    # Written by its number it held the digits 64, and the LaTeX has none (round 2 of #893).
+    assert not any(one.isdigit() for one in made.markdown.split("version")[0])
+
+
+@needs_pandoc
+def test_the_latex_written_from_markdown_holds_the_digits_of_the_statement(project: Path) -> None:
+    from manuscript_guard.build import latex_out
+    from manuscript_guard.text.latex.mask import read
+
+    body = statement.Statement(("it answered mail at help@example.org in 2 hours.",)).markdown
+    loaded, _ = load_project(project)
+    tex = latex_out._pandoc(loaded, body, [])
+    assert "help@example.org" in tex.replace("\\@", "@")
+    difference = latex_out.compare_digits(body, tex, read(tex, body=True), citeproc=False)
+    assert difference is None
 
 
 # ------------------------------------------------------------------------- what reads it
@@ -243,6 +258,21 @@ def test_a_document_built_before_the_records_changed_is_stale(project: Path) -> 
     assert document_digest(load_project(project)[0]) != stamped
 
 
+def test_a_binding_that_prints_nothing_is_not_placed(project: Path) -> None:
+    """Round 2 of #893: the author's own words, and the binding kept in a comment."""
+    from manuscript_guard.gates.review import document_digest
+
+    place(project, f"<!-- {BINDING} --> In our own words, with [@manuscript-guard].")
+    bib = project / "literature" / "references.bib"
+    older = software.bibtex().replace(__version__, "0.1.0")
+    bib.write_text(bib.read_text(encoding="utf-8") + "\n" + older, encoding="utf-8")
+    declare(project, use())
+    before = document_digest(load_project(project)[0])
+    declare(project, use("DeepL"))
+    assert document_digest(load_project(project)[0]) == before
+    assert "toolkit-entry-outdated" not in codes(project), "the build names no version"
+
+
 def test_the_digest_holds_no_version_of_the_toolkit(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -273,6 +303,9 @@ def test_the_panel_is_sent_it_as_it_prints(project: Path) -> None:
     namespace, results, _literature, _ = load_namespace(load_project(project)[0])
     text, _missing = _as_read(BINDING, namespace, results)
     assert "Claude Opus 5 (Anthropic) was used" in text
+    declare(project, use(what="it answered help@example.org"))
+    namespace, results, _literature, _ = load_namespace(load_project(project)[0])
+    assert "it answered help@example.org" in _as_read(BINDING, namespace, results)[0]
 
 
 def test_bind_offers_no_number_the_statement(project: Path) -> None:

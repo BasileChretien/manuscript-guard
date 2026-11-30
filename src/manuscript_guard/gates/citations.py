@@ -142,7 +142,9 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 f"the build writes names {software.VERSION}, the version that runs",
                 path=bib_path,
                 hint="run `manuscript-guard sync-bib`, or put `manuscript-guard cite`'s entry in "
-                "the place of the one there (in Zotero too, where it holds one)",
+                "the place of the one there (in Zotero too, where it holds one)"
+                + ("" if added else ", and run `manuscript-guard values`, whose file names the "
+                   "version it was written with"),
             )
         )
     for use in uses:

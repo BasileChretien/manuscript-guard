@@ -148,10 +148,10 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
     entries = cut = ""
     if cited.kind != "citeproc" and keys:
         bib = project.path("literature") / "references.bib"
-        if not bib.is_file():
+        if not bib.is_file() and keys != {software.KEY}:
             raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
                              "open")  # fmt: skip
-        entries = bib.read_text(encoding="utf-8", errors="replace")
+        entries = bib.read_text(encoding="utf-8", errors="replace") if bib.is_file() else ""
         # The toolkit's own, where it is cited and held by nothing, as the Word build adds it.
         if software.KEY in keys and software.KEY not in bib_keys(project):
             entries = f"{entries.rstrip()}\n\n{software.bibtex()}"

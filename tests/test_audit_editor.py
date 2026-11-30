@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from test_finding_keys_source import SRC, made
 
 from manuscript_guard.auditing import NOTICE, READER_FLAGS, by_title, editor
@@ -69,14 +70,14 @@ def test_each_finding_stands_in_its_part_under_what_the_editor_reads(tmp_path, c
     assert [out.index(title) for title in titles] == sorted(out.index(t) for t in titles)
     look = part_text(out, editor.title(editor.LOOK))
     assert editor.kind_named("numbers-disagree").says in look
-    assert "Right in 13 of 13 judged on published papers." in look
+    assert editor.record_said(editor.kind_named("numbers-disagree")) in look
     assert "t(29) = 0.50" in look and "P = 0.004" in look
     ask = part_text(out, editor.title(editor.ASK))
     assert editor.kind_named("abstract-not-found").says in ask
     assert "2.4" in ask
     copyedit = part_text(out, editor.title(editor.COPYEDIT))
     assert "A word spelt in the other English: 1, first at paper.md:9." in copyedit
-    assert "Right in 133 of 147 judged on published papers." in copyedit
+    assert editor.record_said(editor.kind_named("spelling-variant")) in copyedit
     read = part_text(out, editor.title(editor.READ))
     assert "reference list" in read
     # The summary line counts each part before the first of them.
@@ -141,19 +142,50 @@ def test_the_json_gives_each_finding_its_part_and_kind(tmp_path, capsys) -> None
 # ------------------------------------------------------------------ the table
 
 
-def test_a_record_is_shown_as_a_rate_only_where_ten_or_more_were_judged() -> None:
-    """Under ten judged, a record is shown as too few to rate (Basile, 2026-11-27): item 7b's
-    1 of 6 on 100 PMC papers."""
+@pytest.mark.parametrize(("record", "elsewhere", "said"), [
+    # The bar: ten judged, from three papers.
+    (editor.Record("warnings", 3, 10, 9, 0.9), None,
+     "Right about 90% of the time on published papers (10 judged, in 3 papers)."),
+    (editor.Record("notes", 2, 50, 40, 0.8), None,
+     "Right in 40 of 50 judged on published papers: too few to rate it."),
+    (editor.Record("warnings", 9, 9, 7, 0.78), None,
+     "Right in 7 of 9 judged on published papers: too few to rate it."),
+    # A share a reader would take for certain, or for never, is not said where some judged
+    # finding went the other way.
+    (editor.Record("warnings", 5, 400, 399, 0.9996), None,
+     "Right about 99% of the time on published papers (400 judged, in 5 papers)."),
+    (editor.Record("warnings", 5, 400, 1, 0.0004), None,
+     "Right about 1% of the time on published papers (400 judged, in 5 papers)."),
+    (editor.Record("warnings", 7, 13, 13, 1.0), None,
+     "Right in all 13 judged on published papers, in 7 papers."),
+    (editor.Record("notes", 4, 12, 0, 0.0), None,
+     "Right in none of the 12 judged on published papers, in 4 papers."),
+    # From another measure: item 7b's 1 of 6 on 100 PMC papers (Basile, 2026-11-27).
+    (None, (1, 6), "Right in 1 of 6 judged on published papers: too few to rate it."),
+    (None, None, "Not yet measured on published papers."),
+])  # fmt: skip
+def test_a_record_is_shown_as_a_rate_only_where_the_bar_is_met(
+        monkeypatch, record, elsewhere, said) -> None:  # fmt: skip
+    """The bar is the false-alarm page's, ten judged from three papers; under it a record is
+    shown as too few to rate (Basile, 2026-11-27)."""
+    kind = editor.Kind("made-up", editor.LOOK, "Made up.", frozenset(), elsewhere=elsewhere)
+    monkeypatch.setattr(editor, "records", lambda: {"made-up": record} if record else {})
+    assert editor.record_said(kind) == said
+
+
+def test_the_records_are_read_from_the_corpus_counts_and_none_is_typed() -> None:
+    """One source (Basile, 2026-11-25): the one kind with a record of its own is the one
+    measured elsewhere, on the robustness papers."""
+    assert [k.name for k in editor.KINDS if k.elsewhere is not None] == ["doi-title-differs"]
     for kind in editor.KINDS:
-        if kind.record is not None:
-            true, judged = kind.record
-            assert 0 <= true <= judged and judged > 0, kind.name
-            rate = f"Right in {true} of {judged} judged on published papers"
-            assert editor.record_said(kind) == (
-                f"{rate}." if judged >= editor.SHOWN_FROM else f"{rate}: too few to rate it.")
-        else:
-            assert editor.record_said(kind) == "Not yet measured on published papers."
-        assert kind.part != editor.READ or kind.record is None, kind.name
+        record = kind.record
+        if record is not None:
+            assert 0 <= record.true <= record.judged and record.judged > 0, kind.name
+            assert record.papers >= 1 and 0 <= record.right <= 1, kind.name
+        assert kind.part not in (editor.READ, editor.SUMMARY) or record is None, kind.name
+    assert set(editor.records()) <= {k.name for k in editor.KINDS}
+    measured = editor.measured_on()
+    assert measured["run"].endswith(measured["commit"][:9])
 
 
 def test_each_kind_has_a_name_of_its_own_and_a_part() -> None:

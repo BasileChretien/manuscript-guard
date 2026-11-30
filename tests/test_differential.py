@@ -81,12 +81,15 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "written shares": 40,
                                             "plan sections asked": 100,
                                             "case series comparison": 100,
+                                            # A hundred papers in each input, every kind.
+                                            "abstracts read apart": 40,
                                             # A PDF typeset and read by pdftotext, twice.
                                             "pdf paragraphs": 20}
 #: And how many when the two sides are this same source under two hash seeds.
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
                                           "plan sections asked": 20,
-                                          "case series comparison": 20, "pdf paragraphs": 4}
+                                          "case series comparison": 20, "pdf paragraphs": 4,
+                                          "abstracts read apart": 6}
 
 
 # ------------------------------------------------------------------------- the two sides
@@ -310,6 +313,14 @@ CHANGED = {
         "  # fmt: skip\n",
         "                    if re.search(pattern, s.title)]  # fmt: skip\n",
         "plan sections asked",
+    ),
+    # A bold pointer a sentence goes on from is a citation (issue #889): every drawn paper
+    # opens a paragraph with one of each form.
+    "the end of any bold sets a caption off": (
+        "gates/pointers.py",
+        '(?!(?!,?(?i:" + _AFTER + "))" + _GOES_ON + ")"',
+        '"',
+        "bold pointers",
     ),
     "a glossary a sentence opens is not read": (
         "gates/glossary.py",
@@ -591,7 +602,7 @@ def test_a_rule_changed_in_a_copy_is_a_difference_in_its_reading(
         # played is the simplest there is, three paragraphs with the first reworded, and
         # its rewording lands. More of them could not change the result. What the drawn
         # sessions are is held in `tests/test_generated_sessions.py`.
-        examples = 1 if reading == "import" else 120
+        examples = {"import": 1, "abstracts read apart": 20}.get(reading, 120)
         assert differences(reading, here, changed, examples), f"{reading!r} did not notice"
         untouched = "title" if reading != "tex outside maths" else "quotation"
         assert not differences(untouched, here, changed, 30)

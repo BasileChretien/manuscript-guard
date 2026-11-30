@@ -45,6 +45,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, localcontext
 from fractions import Fraction
 from functools import cache
+from string import Formatter
 from typing import Any, NamedTuple, TypeVar
 
 import yaml
@@ -291,6 +292,65 @@ def legend_displays(draw: st.DrawFn, unread: bool = False) -> tuple[str, set[tup
                 + ["![](media/unread.png)"] * (counts["figure"] + 1))
         text += "\n" + "\n\n".join(draw(st.permutations(held))) + "\n"
     return text, planted
+
+
+#: What may follow a pointer set in bold that opens its paragraph, `{w}` a word in small
+#: letters and `{W}` one that opens on a capital, and whether the pointer is then a citation:
+#: a word in small letters after a space makes it one, after a comma too, and so does a
+#: possessive (issue #889; Basile, 2026-11-30). What a caption has instead: nothing, a stop
+#: or a colon, a capital, behind emphasis or a span's bracket too, a panel's letter, a word
+#: with a capital or a hyphen in it, and the few words in small letters a caption is followed
+#: by, "continued" and a placeholder's "here".
+AFTER_BOLD = (
+    (" {w} the count.", True), (" {w}\nthe count.", True), ("\N{NO-BREAK SPACE}{w} it.", True),
+    (" {w} **Table {n}** {w}.", True), (", {w} the count.", True), ("'s {w}.", True),
+    ("\N{RIGHT SINGLE QUOTATION MARK}s {w}.", True), ("\\'s {w}.", True),
+    (" hereafter {w}.", True), (" continuedly {w}.", True),
+    (" a) {w} the count.", False), (" ({w}) the count.", False), (" a, {w}; b, {w}.", False),
+    (" continued", False), (", continued", False), (" continued on the next page", False),
+    (" contd", False), (" cont\N{RIGHT SINGLE QUOTATION MARK}d {w}", False), (" cont. {w}", False),
+    (" here", False), (" about here", False), (" near here", False), (" goes here", False),
+    (" to be inserted here", False), (" should appear here", False),
+    (" approximately here", False), (", in the Supplement, {w} it.", False),
+    (" {w}, {w}, the count.", True), (", {w}, the count.", True),
+    (" m{W} {w}.", False), (" p-{w} of it.", False), (" {w}: the count.", False),
+    (" in the Supplement {w} it.", False), (" *{W}* {w}", False), (" [{W}]{{.mark}} {w}", False),
+    ("{w}", False),
+)  # fmt: skip
+#: A caption that `audit` reads as a legend, its number set off by the end of its bold.
+BOLD_LEGENDS = ("**{word} {n}**", "**{word} {n}** {W}", "**{word} {n}**: {w}",
+                "**{word} {n}**. {W}")  # fmt: skip
+
+
+@st.composite
+def bold_pointers(draw: st.DrawFn) -> tuple[str, set[int], dict[str, bool]]:
+    """A paper whose every table has a legend, its bold closed after its number, and is
+    pointed at by one paragraph, which opens with the pointer in bold (`AFTER_BOLD`, one of
+    every form in every example, in a drawn order). Returns the text, the lines of the
+    legends of the tables no paragraph cites, and whether each opening, by its line, cites."""
+    small = st.one_of(
+        st.sampled_from(("lists", "shows", "also", "and", "dichotomizes", "further")),
+        st.text("abcdefghijklmnopqrstuvwxyz", min_size=2, max_size=9),
+    ).filter(lambda word: word not in (
+        "continued", "cont", "contd", "here", "about", "near", "goes", "in", "of", "or"))
+
+    def filled(form: str, n: int) -> str:
+        return form.format(w=draw(small), W=draw(small).capitalize(), n=n, word="Table")
+
+    forms = list(draw(st.permutations(AFTER_BOLD)))
+    lines: list[str] = []
+    cites: dict[str, bool] = {}
+    for number, (form, cited) in enumerate(forms, 1):
+        cites[str(len(lines) + 1)] = cited
+        lines += [*f"**Table {number}**{filled(form, number)}".split("\n"), ""]
+    uncited: set[int] = set()
+    start = draw(st.integers(0, len(BOLD_LEGENDS) - 1))
+    for number, (_form, cited) in enumerate(forms, 1):
+        if not cited:
+            uncited.add(len(lines) + 1)
+        legend = BOLD_LEGENDS[(start + number) % len(BOLD_LEGENDS)]
+        lines += [filled(legend, number), ""]
+    return "\n".join(lines), uncited, cites
 
 
 @st.composite
@@ -17972,6 +18032,40 @@ UNIDENTIFIED_BOOK_TITLES = ("How patients accessed care", "Care available at hom
                             "Records retrieved from the archive")  # fmt: skip
 
 
+#: The parts an entry's shape may name, drawn where it does (`UNIDENTIFIED_ENTRIES`).
+_UNIDENTIFIED_PARTS = {
+    "year": st.integers(1970, 2024),
+    "b": st.sampled_from(_SURNAMES),
+    "i": st.sampled_from(_INITIALS),
+    "j": st.sampled_from(_INITIALS),
+    "d": st.sampled_from("JKMH"),
+    "e": st.sampled_from("ABL"),
+    "k": st.sampled_from("JKMH"),
+    "journal": st.sampled_from(_NO_STOP_JOURNALS),
+    "long": st.sampled_from(_LONG_JOURNALS),
+    "place": st.sampled_from(("London", "Geneva", "Paris")),
+    "publisher": st.sampled_from(("Example Press", "Example Agency", "Sample House")),
+    "city": st.sampled_from(("Englewood Cliffs, NJ", "Boston, MA", "Chicago, IL")),
+    "site": st.sampled_from(("Accueil | Moodle.org", "Example Agency", "Factsheet")),
+    "site_path": st.sampled_from(("pi/ses", "resources", "accueil")),
+    "n": st.integers(90, 120),
+    "law": st.sampled_from(("Arr\u00eat\u00e9", "D\u00e9cret", "Ordonnance")),
+    "later": st.integers(2000, 2025),
+    "vol": st.integers(1, 400),
+    "issue": st.integers(1, 12),
+    "page": st.integers(1, 900),
+    "end": st.integers(1, 99),
+    "day": st.integers(1, 28),
+    "w": st.sampled_from(UNIDENTIFIED_BOOK_TITLES),
+    "country": st.sampled_from(("United Kingdom", "US Congress", "Ireland")),
+    "office": st.sampled_from(("The Stationery Office", "Publications Office",
+                               "US Government Printing Office")),
+    "meeting": st.sampled_from(("Conference", "Symposium", "Workshop", "Congress", "Meeting")),
+    "venue": st.sampled_from(("SIGIR", "RecSys", "NeurIPS", "EMNLP-IJCNLP")),
+    "its": st.sampled_from(("2018 IEEE", "3rd", "International", "24th Annual")),
+}  # fmt: skip
+
+
 @st.composite
 def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
                                                         int | None]]:  # fmt: skip
@@ -17992,38 +18086,17 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
     # each family name, title, law's name and publication stands in one of them at least.
     named = titled = lawed = gazetted = 0
     for shape, kind in UNIDENTIFIED_ENTRIES.values():
-        year = draw(st.integers(1970, 2024))
-        fill = {
-            "a": families[named % len(families)], "b": draw(st.sampled_from(_SURNAMES)),
-            "t": titles[titled % len(titles)],
-            "i": draw(st.sampled_from(_INITIALS)), "j": draw(st.sampled_from(_INITIALS)),
-            "d": draw(st.sampled_from("JKMH")), "e": draw(st.sampled_from("ABL")),
-            "k": draw(st.sampled_from("JKMH")),
-            "journal": draw(st.sampled_from(_NO_STOP_JOURNALS)),
-            "long": draw(st.sampled_from(_LONG_JOURNALS)),
-            "place": draw(st.sampled_from(("London", "Geneva", "Paris"))),
-            "publisher": draw(st.sampled_from(("Example Press", "Example Agency",
-                                               "Sample House"))),  # fmt: skip
-            "city": draw(st.sampled_from(("Englewood Cliffs, NJ", "Boston, MA", "Chicago, IL"))),
-            "site": draw(st.sampled_from(("Accueil | Moodle.org", "Example Agency", "Factsheet"))),
-            "site_path": draw(st.sampled_from(("pi/ses", "resources", "accueil"))),
-            "n": draw(st.integers(90, 120)),
-            "law": draw(st.sampled_from(("Arrêté", "Décret", "Ordonnance"))),
-            "year": year, "later": draw(st.integers(2000, 2025)),
-            "vol": draw(st.integers(1, 400)), "issue": draw(st.integers(1, 12)),
-            "page": draw(st.integers(1, 900)), "end": draw(st.integers(1, 99)),
-            "day": draw(st.integers(1, 28)), "w": draw(st.sampled_from(UNIDENTIFIED_BOOK_TITLES)),
-            "country": draw(st.sampled_from(("United Kingdom", "US Congress", "Ireland"))),
-            "office": draw(st.sampled_from(("The Stationery Office", "Publications Office",
-                                            "US Government Printing Office"))),
-            "gazette": gazettes[gazetted % len(gazettes)],
-            "meeting": draw(st.sampled_from(("Conference", "Symposium", "Workshop", "Congress",
-                                             "Meeting"))),
-            "venue": draw(st.sampled_from(("SIGIR", "RecSys", "NeurIPS", "EMNLP-IJCNLP"))),
-            "its": draw(st.sampled_from(("2018 IEEE", "3rd", "International", "24th Annual"))),
-        }  # fmt: skip
-        fill["law_name"] = laws[lawed % len(laws)].format(year=year, vol=fill["vol"],
-                                                          n=draw(st.integers(90, 120)))
+        # Only what the shape names is drawn: every kind stands in every example, and all the
+        # parts for each made its smallest input too large for Hypothesis.
+        needed = {name for _text, name, *_rest in Formatter().parse(shape) if name}
+        if "law_name" in needed:
+            needed |= {"vol", "n", "year"}
+        fill = {name: draw(part) for name, part in _UNIDENTIFIED_PARTS.items() if name in needed}
+        year = fill.get("year")
+        fill |= {"a": families[named % len(families)], "t": titles[titled % len(titles)],
+                 "gazette": gazettes[gazetted % len(gazettes)]}  # fmt: skip
+        if "law_name" in needed:
+            fill["law_name"] = laws[lawed % len(laws)].format(**fill)
         # What an edited volume and a year with no brackets are read to give is no title.
         unread = any(mark in shape for mark in ("(Eds.)", "{year}a.", "{a} {i}. {year}."))
         searched = kind not in ("web page", "legal text") and not unread
@@ -22914,6 +22987,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         legend_displays().map(lambda drawn: drawn[0]),
         legend_displays(unread=True).map(lambda drawn: drawn[0]),
     ),
+    "bold pointers": bold_pointers().map(lambda drawn: drawn[0]),
     "retrospective said": texts(RETROSPECTIVE_SAID + RETROSPECTIVE_NOT),
     "rrids typed": st.one_of(
         rrid_papers().map(lambda drawn: drawn[0]),

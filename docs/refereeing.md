@@ -262,13 +262,21 @@ parts, by its code, from one table (`auditing/editor.py`, the author's of 2026-1
 
 Each kind is said in a sentence, with no gate and no option, and the first three parts say how
 often findings of that kind were right on the corpus of published papers
-([corpus.md](corpus.md)) where ten or more were judged ("Right in 13 of 13 judged on published
-papers"), with "too few to rate it" after a record of fewer, and "Not yet measured on
-published papers" where none was taken. Most kinds an option brings,
-`--lookup`, `--journal`, `--design` or `--package`, are not measured: the corpus runs the audit
-without them. `--details` lists every place of the copyediting and of what was read; with
-`--json`, each finding gains its `part` and its `kind`, and `editor` gives the count of each
-part. `--editor` changes nothing of what the audit finds or of what `--strict` counts. With
+([corpus.md](corpus.md)), where ten or more were judged from three papers or more ("Right about
+85% of the time on published papers (483 judged, in 61 papers)"). Where all or none were right,
+it says so in counts instead ("Right in all 13 judged on published papers, in 7 papers"). The
+share is weighted as the [false-alarm page](false-alarms.md)'s is, each paper's judged findings
+standing for all it gave of their code. A record of fewer is said in counts, with "too few to
+rate it" after them, and a kind with none says "Not yet measured on published papers". The
+records come from the page's own counts and, for a kind the audit gives only as notes, from its
+notes, which the page leaves out since a note accuses nothing; a kind the audit gives as
+warnings is counted in those alone, as the audit stood when the corpus was run, and one it gave
+in no form there is counted in the warnings, else the notes, of the other reports. One kind has
+another measure's record, of other papers: the reference whose DOI leads to another title. Most
+kinds an option brings, `--lookup`, `--journal`, `--design` or `--package`, are not measured: the
+corpus runs the audit without them. `--details` lists every place of the copyediting and of what
+was read; with `--json`, each finding gains its `part` and its `kind`, and `editor` gives the
+count of each part. `--editor` changes nothing of what the audit finds or of what `--strict` counts. With
 `--pdf` it writes the editor's report as the PDF: the summary line and the scope sentence on
 the cover, the contents, then each part with each kind, its record, and every place of every
 finding, copyediting's and what was read as well; without `--editor` the PDF stays the full

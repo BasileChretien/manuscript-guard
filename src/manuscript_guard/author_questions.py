@@ -37,30 +37,30 @@ STATED = {ETHICS: "ethics", DATA: "data"}
 #: What G4 calls a question open in authors.yaml, and a statement the manuscript lacks.
 OPEN_CODE, MISSING_CODE = "author-question-open", "declaration-missing"
 
-#: What a draft marks a gap by, each where it opens a field: with whatever is said of it ("To be
-#: confirmed by the CPP", "Placeholder: affiliation", "TBD by the authors"); as the whole of it, or
-#: with whom it waits on ("To confirm with the authors"); and as the whole of it or before a mark
-#: of punctuation ("Todo: ask"), since a name and a foundation open with the word too. In a field
-#: that says more first they mark nothing: "which have nothing to do with this work" (rounds 1
-#: and 2 of #902).
 _DONE = (r"(?:confirmed|checked|completed|written|filled|added|given|decided|determined|provided|"
          r"supplied|announced)")  # fmt: skip
 _DO = r"(?:confirm|check|complete|write|fill(?: in)?|add|decide|determine|provide|supply)"
-_OPENS = re.compile(
-    rf"[\W_]*(?:(?:to be {_DONE}|place ?holder|tbc|tbd|tba|fixme|xxx+)(?![^\W_])"
-    rf"|to {_DO}(?: (?:with|by|from) (?:the )?(?:co-?)?authors?)?[\W_]*\Z"
-    r"|to ?do(?:[\W_]*\Z|[ \t]*[:(\[,;\u2013\u2014-])"
-    r"|pending(?:\W+\w+){0,3}[\W_]*\Z)",
-    re.IGNORECASE,
+#: A text that is only a mark of a gap, strictly: the words that open no answer, with whatever is
+#: said after them ("To be confirmed by the CPP", "Placeholder: affiliation", "TBD by the
+#: authors"), and the others as the whole of it ("pending", "to confirm with the authors"). What
+#: says more first, or says it otherwise, is an answer: guesses at the rest took real answers for
+#: marks, one after another (rounds 1 to 3 of #902).
+_ONLY = re.compile(
+    rf"[\W_]*(?:(?:to be {_DONE}|place ?holder|tbc|tbd|tba|fixme|xxx+)(?![^\W_]).*"
+    rf"|(?:to {_DO}(?: (?:with|by|from) (?:the )?(?:co-?)?authors?)?|to ?do|pending)[\W_]*"
+    r"|to ?do[ \t]*:.*)",
+    re.IGNORECASE | re.DOTALL,
 )
-#: A mark in capitals, anywhere in a field that is not all in capitals: "Fees from Acme (TO
-#: CONFIRM)", "Cohort of 2020, TODO: the number".
+#: A mark in capitals inside a field, which is short: "CPP: TBD", "Fees from Acme (TO CONFIRM)",
+#: "IRB 2026-XXX". Not in a paragraph, where it may be of something else.
 _MARKED = re.compile(
-    rf"\b(?:PLACE ?HOLDER|TBC|TBD|TBA|TODO|FIXME|XXX+|TO BE {_DONE.upper()}"
-    r"|TO (?:CONFIRM|CHECK|COMPLETE|WRITE|FILL|ADD|DECIDE|DETERMINE|PROVIDE|SUPPLY))(?![^\W_])"
+    r"\b(?:PLACE ?HOLDER|TBC|TBD|TBA|TODO|FIXME|XXX+|TO CONFIRM|TO COMPLETE|"
+    r"TO BE (?:CONFIRMED|COMPLETED))(?![^\W_])"
 )
-#: What says nothing: no letter and no digit, or a comment or a bracket alone.
-_NOTHING = re.compile(r"\s*(?:[\W_]*|<!--.*-->|<[^<>]*>|\[[^\[\]]*\])\s*", re.DOTALL)
+#: What says nothing: no letter and no digit, or a comment, a bracket or a slot alone; an address
+#: in angle brackets says it.
+_NOTHING = re.compile(
+    r"\s*(?:[\W_]*|<!--.*-->|<(?![a-z]+:)[^<>@]*>|\[[^\[\]]*\])\s*", re.DOTALL | re.IGNORECASE)
 #: A name the marks read as one, which people have.
 _NAMES = frozenset({"Todo", "Tba", "Pending"})
 #: The local part of an address that marks a gap, in capitals as a mark is written.
@@ -96,11 +96,16 @@ def table() -> dict[str, Question]:
                                    for key, value in one.items()}) for one in held}  # fmt: skip
 
 
+def only_a_mark(text: str) -> bool:
+    """Whether a text says only that its answer is to come, or nothing: what stands under a
+    heading or after a label is read so (`gates.statements.unanswered`)."""
+    return _NOTHING.fullmatch(text) is not None or _ONLY.fullmatch(text) is not None
+
+
 def filled(value: object) -> bool:
     """Whether a field holds an answer: text that is no placeholder, or a list of such."""
     if isinstance(value, str):
-        marked = _MARKED.search(value) and value != value.upper()
-        return not (_NOTHING.fullmatch(value) or _OPENS.match(value) or marked)
+        return not (only_a_mark(value) or _MARKED.search(value))
     if isinstance(value, list):
         return bool(value) and all(filled(one) for one in value)
     return False
@@ -111,7 +116,7 @@ def _name_given(value: object) -> bool:
 
 
 def _address_given(value: object) -> bool:
-    return (isinstance(value, str) and "@" in value and not _NOTHING.fullmatch(value)
+    return (isinstance(value, str) and "@" in value and _NOTHING.fullmatch(value) is None
             and _NO_ADDRESS.search(value) is None)  # fmt: skip
 
 

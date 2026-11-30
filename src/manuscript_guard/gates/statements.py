@@ -71,7 +71,6 @@ from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.text.blocks import find_headings, scannable
 from manuscript_guard.text.masking import (
     blank,
-    blank_comments,
     front_matter_end,
     html_comments,
     metadata_blocks,
@@ -187,9 +186,12 @@ def _g6_fails(text: str) -> bool:
     return next(artefacts_in(_g6_rules(), text, manuscript=True), None) is not None
 
 
-def _says(text: str) -> bool:
-    """Whether `text`, as printed, says something: words that are no placeholder."""
-    return bool(text.strip()) and not _placeholder(text)
+def _says(text: str, marks: bool = True) -> bool:
+    """Whether `text`, as printed, says something: words that are no placeholder; without
+    `marks`, words that are no mark of a gap either, G6's among them."""
+    from manuscript_guard.author_questions import only_a_mark
+
+    return bool(text.strip()) and not _placeholder(text) and (marks or not only_a_mark(text))
 
 
 def _unprinted(text: str) -> str:
@@ -390,11 +392,12 @@ def _words_of(kind: str, text: str) -> bool:
 
 
 def stated(text: str, *, abstract: str | None = None, data_heading: str | None = None,
-           headings_said: bool = True) -> dict[str, str]:  # fmt: skip
+           headings_said: bool = True, marks: bool = True) -> dict[str, str]:  # fmt: skip
     """Each standard kind `text` holds: `stated` where words are printed after a heading or a
     label of it, `empty` where its only heading has nothing printed under it; a kind the text
     does not hold is left out. Headings' and labels' own words are no statement: the Methods
-    and a Declarations section are read for their sentences without them."""
+    and a Declarations section are read for their sentences without them. Without `marks`, what
+    only marks a gap is no words either."""
     from manuscript_guard.gates.disclosures import (
         DECLARATIONS,
         _data,
@@ -428,7 +431,7 @@ def stated(text: str, *, abstract: str | None = None, data_heading: str | None =
                 for named in KINDS:
                     if _words_of(named, words):
                         found(named, STATED)
-            elif _says(_own(_one_blank_line(section.enclosed), kind)):
+            elif _says(_own(_one_blank_line(section.enclosed), kind), marks):
                 found(kind, STATED)
             elif section.line in empty:
                 found(kind, HEADED_EMPTY)
@@ -450,7 +453,7 @@ def stated(text: str, *, abstract: str | None = None, data_heading: str | None =
         # whose hint says it reads as one.
         alone = paragraph.strip()[:1] in ("*", "_") and ":" not in paragraph
         for kind in _label_of(label, data_heading):
-            found(kind, STATED if _says(held) else EMPHASISED if alone else LABELLED)
+            found(kind, STATED if _says(held, marks) else EMPHASISED if alone else LABELLED)
     return said
 
 
@@ -635,9 +638,9 @@ class _Reading:
         return missing(self.said, self.wanted, empty_said=self.markdown)
 
 
-def _read(project: Project, *, gaps: bool = True) -> _Reading:
-    """The statements the manuscript holds, and those this check asks for; without `gaps`, read
-    without the paragraphs that only mark one."""
+def _read(project: Project, *, marks: bool = True) -> _Reading:
+    """The statements the manuscript holds, and those this check asks for; without `marks`, what
+    only marks a gap is none."""
     from manuscript_guard.gates.ai_use import supplement_text, wanted
     from manuscript_guard.gates.data_statement import _profile_heading
     from manuscript_guard.gates.journal import _profile, abstract_title, main_text
@@ -647,41 +650,15 @@ def _read(project: Project, *, gaps: bool = True) -> _Reading:
     data_heading = _profile_heading(project)
     abstract = abstract_title(project)
     markdown = manuscript_format(folder) != LATEX
-
-    def text(whole: str) -> str:
-        return whole if gaps else _without_gaps(whole)
-
-    said = merged(stated(text(main_text(project)), abstract=abstract, data_heading=data_heading,
-                         headings_said=markdown),
-                  stated(text(supplement_text(project)), data_heading=data_heading,
-                         headings_said=markdown))  # fmt: skip
+    said = merged(stated(main_text(project), abstract=abstract, data_heading=data_heading,
+                         headings_said=markdown, marks=marks),
+                  stated(supplement_text(project), data_heading=data_heading,
+                         headings_said=markdown, marks=marks))  # fmt: skip
     profile = _profile(project) or {}
     # The journal's list, where its profile has one, is `missing-required-statement`'s.
     asked = [] if profile.get("required_statements") else [
         kind for kind in KINDS if kind != AI_USE or wanted(project)]  # fmt: skip
     return _Reading(said, asked, markdown, data_heading)
-
-
-#: A label that opens a paragraph, in bold or in emphasis, and the words after it.
-_LABEL = re.compile(r"(?s)\A([ \t]*(\*\*|__|\*|_)[^\n]+?\2[:.]?\s+)(.+)\Z")
-
-
-def _without_gaps(text: str) -> str:
-    """`text` without its comments, and without each paragraph that only marks a gap, a list's
-    item or the words after a label among them, as a field of authors.yaml is read (`filled`):
-    G6's placeholders too, which the check above leaves to it."""
-    from manuscript_guard.author_questions import filled
-
-    def kept(piece: str) -> str:
-        if piece.lstrip().startswith("#"):
-            head, _, rest = piece.partition("\n")
-            return f"{head}\n{kept(rest)}" if rest.strip() else piece
-        label = _LABEL.match(piece)
-        if label is not None:
-            return piece if filled(label.group(3)) else label.group(1)
-        return piece if not piece.strip() or filled(piece) else ""
-
-    return "\n\n".join(kept(piece) for piece in re.split(r"\n[ \t]*\n", blank_comments(text)))
 
 
 def unanswered(project: Project) -> set[str]:
@@ -690,9 +667,9 @@ def unanswered(project: Project) -> set[str]:
     authors have not answered (`gates/author_questions.py`)."""
     if not project.path("manuscript").is_dir():
         return set()
-    reading, blanked = _read(project), _read(project, gaps=False)
+    reading, strictly = _read(project), _read(project, marks=False)
     return {kind for kind in reading.wanted if kind not in reading.lacking
-            and blanked.said.get(kind) != STATED}  # fmt: skip
+            and strictly.said.get(kind) != STATED}  # fmt: skip
 
 
 def asked_for(project: Project) -> set[str]:

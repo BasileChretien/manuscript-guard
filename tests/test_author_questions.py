@@ -112,7 +112,8 @@ def test_an_affiliation_that_holds_a_place_is_open(text: str) -> None:
     "Travel grant from Acme to complete a training course.", "Todo Foundation, grant 12",
     "Fees, the amount to be confirmed by the sponsor every year", "NOTHING TO ADD",
     "Pending publication, the data are kept by the hospital that collected them",
-    "To complete a training course, Acme paid a fee",
+    "To complete a training course, Acme paid a fee", "Pending patent with Acme",
+    "Pending grant ANR-26", "<https://osf.io/abcd>", "<ada@hosp.example>", "Pending CPP decision",
 ])
 def test_an_answer_is_one_whatever_it_resembles(text: str) -> None:
     assert author_questions.filled(text)
@@ -130,7 +131,8 @@ def test_words_outside_the_placeholder_list_are_an_answer(text: str) -> None:
     "TO CONFIRM WITH THE AUTHORS", "Fees from Acme (TO CONFIRM)", "Placeholder affiliation",
     "Placeholder: affiliation", "To be confirmed by the CPP", "To be confirmed (ANR)",
     "To be confirmed with co-authors", "Todo: ask the sponsor", "TO DO: ask the sponsor",
-    "Pending CPP decision", "TBD by the authors", "- TBD", "_TBD_", "[Repository]", "[Insert DOI]",
+    "TBD by the authors", "- TBD", "_TBD_", "[Repository]", "[Insert DOI]", "CPP: TBD",
+    "IRB 2026-XXX", "ANR (TBC)", "tbd by the authors",
 ])
 def test_a_field_that_marks_a_gap_is_no_answer(text: str) -> None:
     assert not author_questions.filled(text)
@@ -236,6 +238,10 @@ def test_a_project_with_its_answers_says_nothing(project: Path) -> None:
     ("This research did not receive any specific grant from funding agencies in the public, "
      "commercial, or not-for-profit sectors.", True),
     ("No funding was received for conducting this study.", True),
+    ("The author(s) received no specific funding for this work.", True),
+    ("No funds, grants, or other support was received.", True),
+    ("No funding from public bodies, only from the commercial sector", False),
+    ("No funding from public agencies", False),
 ])
 def test_an_entry_that_says_there_was_none_is_no_grant(entry: str, none: bool) -> None:
     assert is_no_funding(entry) is none
@@ -345,6 +351,7 @@ def test_next_asks_for_what_the_manuscript_answers_where_it_does_not(
     "<!-- to confirm -->", "TO CONFIRM", "TBD", "[TO BE COMPLETED]", "", "TODO: name the archive",
     "TBD by the authors", "- TBD", "_TBD_", "[TO BE COMPLETED BY THE AUTHORS]", "[PENDING]",
     "[Repository]", "To be confirmed with the hospital that holds them, and its committee.",
+    "PLACEHOLDER: the repository", "TO DO",
 ])
 def test_a_heading_over_nothing_does_not_answer_the_question(
     project: Path, capsys, under: str
@@ -372,9 +379,17 @@ def test_a_label_over_a_gap_does_not_answer_the_question_and_a_comment_hides_not
     without_statements(project)
     path = project / "manuscript" / "main.md"
     text = path.read_text(encoding="utf-8")
-    path.write_text(f"{text}\n\n**Data availability:** TBD\n", encoding="utf-8")
-    (first, *_rest) = next_actions(project, capsys)
-    assert "data" in [one["id"] for one in first["asked"]]
+    for label in ("**Data availability:** TBD", "**Data availability.** _TBD_",
+                  "Data availability: to be confirmed by the hospital."):  # fmt: skip
+        path.write_text(f"{text}\n\n{label}\n\n**Code availability:** On GitHub.\n",
+                        encoding="utf-8")  # fmt: skip
+        (first, *_rest) = next_actions(project, capsys)
+        assert "data" in [one["id"] for one in first["asked"]], label
+    for said in ("<https://osf.io/abcd>", "On Zenodo, the number TBD.", "Pending publication, the "
+                 "data are kept by the hospital."):  # fmt: skip
+        path.write_text(f"{text}\n\n## Data availability\n\n{said}\n", encoding="utf-8")
+        (first, *_rest) = next_actions(project, capsys)
+        assert "data" not in [one["id"] for one in first.get("asked", [])], said
     path.write_text(f"{text}\n\n<!-- dose table\nTODO -->\n\n## Data availability\n\nOn Zenodo.\n\n"
                     "<!-- end -->\n", encoding="utf-8")  # fmt: skip
     (first, *_rest) = next_actions(project, capsys)

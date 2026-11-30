@@ -8571,13 +8571,14 @@ what a file never filled holds.
 - **`check`** says each as `author-question-open` under G4 (`gates/author_questions.py`), on a
   LaTeX manuscript too. The severity is the statements'
   (`statements.severity_at`), and the policy lists the code at internal review.
-- **A placeholder** is a field that opens with the words a draft marks a gap by (placeholder, to
-  be confirmed, TBC, TBD, XXX, with whatever is said after; to confirm, to do, pending, as the
-  whole of it), or holds one in capitals ("Fees from Acme (TO CONFIRM)"), or is a comment, an
-  angle or square bracket, dots or a dash. The same words after others mark nothing ("fees that
-  have nothing to do with this work"), nor does a name people have, Todo. "None" is an answer. A
-  paragraph of the manuscript is read by the same rule for the two questions it answers, a
-  list's item and the words after a label among them.
+- **A placeholder** is, strictly, a field that opens with words no answer opens with (to be
+  confirmed, placeholder, TBC, TBD, XXX, with whatever is said after); that is as a whole one of
+  the others (to confirm, to do, pending); that holds a mark in capitals ("CPP: TBD", "Fees from
+  Acme (TO CONFIRM)"); or that is a comment, a bracket, dots or a dash alone. Everything else is
+  an answer, "None" and the name Todo among them: wider guesses took "fees that have nothing to do
+  with this work" and "Pending patent with Acme" for marks (rounds 1 to 3 of #902). What stands
+  under a heading or after a label is read by the first, second and fourth, as G4 reads what a
+  heading or a label holds, and never a mark in a sentence.
 - **`funding: ["None"]`** is read by the words the funding statement's own denials are
   (`disclosures.is_no_funding`), so "No specific funding" and "This work received no funding" are
   too. Such an entry is no
@@ -32454,9 +32455,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     holds the statement to the grants on record, and there is none. Accepted.
   - Whom the answer came from is not recorded: there is no date and no name beside a field of
     authors.yaml. Accepted.
-  - A placeholder is one of a fixed list of words, where a field opens with one; "as discussed"
-    or "same as last time" is an answer, and so is "ANR, the number to be confirmed".
+  - A placeholder is one of a fixed list of words; "as discussed", "Pending CPP decision" or "ANR,
+    the number to be confirmed" is an answer.
     Pinned by `tests/test_author_questions.py::test_words_outside_the_placeholder_list_are_an_answer`.
+  - A mark inside a Declarations section's list or sentence, or a Methods sentence, is read as
+    words of its kind ("- Ethics approval: TBD" in a list is an ethics statement). Accepted.
   - The ethics and data questions are asked through G4's findings, so they share the limits of
     "The statements every paper makes are found by their headings and labels": where a
     journal's profile lists required statements, neither is asked here, but for an approval

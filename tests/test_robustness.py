@@ -245,6 +245,17 @@ def test_the_title_page_is_read_in_linear_time_past_a_long_run_of_hyphens(assert
                   "the title page past a long run of hyphens")  # fmt: skip
 
 
+def test_the_lines_that_name_an_abstract_are_read_in_linear_time(assert_linear) -> None:
+    """Round 1 of #875: each line of a PDF that names an Abstract looked for its keywords, its
+    heading and its next line over the whole of the text after it."""
+    from manuscript_guard.gates.abstracts import beside_lines
+
+    for after in ("", "the quiet dunes\n"):
+        assert_linear(lambda count, after=after: ("Resumen\n" + after) * count + "Keywords: x\n",
+                      lambda text: beside_lines(text, []), 2000,
+                      "a PDF's lines that name an Abstract")  # fmt: skip
+
+
 def test_the_fence_scanner_is_linear_when_each_opener_is_narrower(assert_linear) -> None:
     """The shortcut that fixed the test above rejected only openers *wider* than one already
     known to have no closer. Openers each narrower than the last still read to the end of

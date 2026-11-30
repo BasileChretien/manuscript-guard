@@ -2715,6 +2715,48 @@ def _abbreviations_of_a_pdf() -> Reading:
     return abbreviations
 
 
+@reading("organisations cited")
+def _organisations_cited() -> Reading:
+    """G14's findings on the short forms of authors cited, "(AERA, 2024)", and the definitions
+    read of them (`gates.organisations`; Basile, 2026-11-29)."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    def cited(text: str) -> dict[str, Any]:
+        file = _file(text)
+        told = _told(_judge([file], _Known(frozenset(), frozenset()), Path(".")))
+        return {**told, "definitions": [list(each) for each in file.definitions]}
+
+    _file("")
+    return cited
+
+
+@reading("abstracts read apart")
+def _abstracts_read_apart() -> Reading:
+    """Which text G14 reads each Abstract in, of papers whose Abstract no heading names alone:
+    its findings on the short forms of each paper, Markdown or a PDF's text, and the scope of
+    each stretch of a LaTeX one (`gates.abstracts`; Basile, 2026-11-29, "All three")."""
+    from manuscript_guard.gates.language import _file as read
+    from manuscript_guard.gates.language import _judge, _Known, _latex_regions, _shipped
+    from manuscript_guard.text.latex.mask import read as masked
+    from manuscript_guard.text.latex.structure import Source
+
+    def one(paper: dict[str, Any]) -> Any:
+        text = paper["text"]
+        if paper["kind"] == "latex":
+            source = Source("main.tex", text, masked(text))
+            return [[region.start, region.scope]
+                    for region in _latex_regions(source, supplementary=False)]  # fmt: skip
+        exact, lowered = _shipped()
+        file = read(0, MAIN, text, [], False, from_pdf=paper["kind"] == "pdf")
+        return _told(_judge([file], _Known(exact, lowered), Path(".")))
+
+    def apart(papers: list[dict[str, Any]]) -> dict[str, Any]:
+        return {f"{at}": one(paper) for at, paper in enumerate(papers)}
+
+    _file("")
+    return apart
+
+
 @reading("abbreviation edits")
 def _abbreviation_edits() -> Reading:
     from manuscript_guard.corrections import corrections

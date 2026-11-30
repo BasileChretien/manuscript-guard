@@ -196,6 +196,9 @@ class AuditReport:
     #: apart from `unmatched`, where volumes and pages would bury the findings, but listed:
     #: four review rounds each found a caption some shape accepted.
     reference_like: list[Candidate] = field(default_factory=list)
+    #: Each name with a digit in it that is in no output, "GPT-4": listed apart as well, since
+    #: a name is no quantity, and not counted by --strict (`auditing.names`, #887).
+    names: list[Candidate] = field(default_factory=list)
     #: Each test whose P does not follow from its statistic. No backing set is needed for
     #: these, and they are listed apart: --strict does not count them.
     disagreements: list[Disagreement] = field(default_factory=list)
@@ -316,7 +319,8 @@ class AuditReport:
     def examined(self) -> int:
         return (
             len(self.matched) + len(self.rounded) + len(self.as_percentage)
-            + len(self.unmatched) + len(self.reference_like) + self.classified + self.uncompared
+            + len(self.unmatched) + len(self.reference_like) + len(self.names)
+            + self.classified + self.uncompared
         )
 
 
@@ -1715,6 +1719,7 @@ def audit(
     design: str | None = None,
     cited: bool = False,
     answers=None,
+    known: tuple[str, ...] = (),
 ) -> AuditReport:
     """`whole_numbers` names the rows of the papers' tables whose cells are means of whole
     numbers, which are held to their column's n (`stats/granularity.py`), and `binary` those
@@ -1728,7 +1733,8 @@ def audit(
     words are read (`auditing.causal`), and a trial's tables of baseline characteristics
     (`auditing.baseline`); `cited` asks for each citation beside its sentence
     (`auditing.cited`). `answers` are the author's to the Abstract against Results'
-    questions (`auditing.abstract.Answers`), None where none was given."""
+    questions (`auditing.abstract.Answers`), None where none was given. `known` are
+    the reader's own words: a number printed exactly as one is a name (`auditing.names`)."""
     from manuscript_guard.auditing.progress import step
 
     step("read")
@@ -1795,7 +1801,8 @@ def audit(
     for source in sources:
         report.read["tables"] = report.read.get("tables", 0) + len(source.tables)
         report.read["headings"] = report.read.get("headings", 0) + len(source.heading_lines)
-        atoms = _read_numbers(report, source, classifier, values, adjusted.get(source.path))
+        atoms = _read_numbers(report, source, classifier, values, adjusted.get(source.path),
+                              known)  # fmt: skip
         _flows(report, source)
         pieces.append(_piece(source, atoms))
     from manuscript_guard.auditing.abstract import against_results
@@ -2034,11 +2041,15 @@ def _flows(report: AuditReport, source: _Source) -> None:
 
 def _read_numbers(
     report: AuditReport, source: _Source, classifier: Classifier, values: set[str],
-    adjusted: object = None,
+    adjusted: object = None, known: tuple[str, ...] = (),
 ) -> list[Atom]:
     """Every number of one source, classified and, where outputs were given, compared; the
     numbers the classifier left unexplained are returned, for the Abstract against Results.
-    `adjusted` is where its paper says its P values are adjusted, None where it does not."""
+    `adjusted` is where its paper says its P values are adjusted, None where it does not.
+    A number not found that is a name with a digit in it, one of `known` among them, is listed
+    apart (`auditing.names`)."""
+    from manuscript_guard.auditing.names import is_name
+
     rendered_only = {
         rule.id for rule in (*classifier.structural, *classifier.conventions) if rule.audit_only
     }
@@ -2124,6 +2135,9 @@ def _read_numbers(
                 report.reference_like.append(candidate)
         elif matched:
             report.matched.append(candidate)
+        elif is_name(atom.text, known):
+            # Before a rounding: no digit of a name is a quantity the outputs could round.
+            report.names.append(candidate)
         elif rounded:
             report.rounded.append(candidate)
         elif proportions:

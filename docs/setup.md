@@ -66,6 +66,10 @@ asks it when it is due.
 | `repository.github_actions` | whether check runs on each push | the workflow `init --github-actions` writes |
 | `earlier_work` | whether the authors published on these data before | nothing; the related-outputs skill follows |
 
+What is put off here, an author's declarations among it, is not lost: `check` says each
+question only the authors can answer that authors.yaml leaves open, and `next` puts them
+first ([What to do next](next.md)).
+
 The answers for a cohort study whose journal is chosen:
 
 ```yaml

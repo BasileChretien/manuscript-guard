@@ -127,7 +127,7 @@ def test_where_each_check_stands_is_read_from_what_it_found() -> None:
                               recovered=[], recovered_by_n=[], abstract=None, gates=[],
                               references=[], lookups=None, journal=None, causal=None,
                               baseline=None, cited=None, self_citation=None, package=None,
-                              examined=12, unreadable=[], reference_like=[], rounded=[],
+                              examined=12, unreadable=[], reference_like=[], rounded=[], names=[],
                               as_percentage=[], sds_off=[],
                               binary_off=[])  # fmt: skip
     said = standings(nothing)
@@ -142,6 +142,8 @@ def test_where_each_check_stands_is_read_from_what_it_found() -> None:
         assert standings(SimpleNamespace(**{**vars(nothing), off: [1]}))["Arithmetic"] == LOOK
     beside = SimpleNamespace(**{**vars(nothing), "compared": True, "reference_like": [1]})
     assert standings(beside)["Numbers in the outputs"] == LOOK
+    named = SimpleNamespace(**{**vars(nothing), "compared": True, "names": [1]})
+    assert standings(named)["Numbers in the outputs"] == LOOK
     none_read = SimpleNamespace(**{**vars(nothing), "compared": True, "examined": 0})
     assert set(standings(none_read).values()) == {NOT_RUN}
     unread = SimpleNamespace(**{**vars(nothing), "unreadable": ["scan.pdf"]})

@@ -243,8 +243,8 @@ def _unchecked_of_audit(report) -> list[str]:
         said = "; ".join(f"{why}: {reasons.count(why)}" for why in by_title.REASONS
                          if reasons.count(why))  # fmt: skip
         found.append(f"The registries: no reference gives a DOI or a PMID, and of the "
-                     f"{_n(len(sent), 'title')} sent to Crossref none was taken ({said}); each is "
-                     "listed under References.")  # fmt: skip
+                     f"{_n(len(sent), 'title')} sent to Crossref{_and_openalex(sent)} none was "
+                     f"taken ({said}); each is listed under References.")  # fmt: skip
     found += [f"The journal's rules read from a project: {what}." for what in
               getattr(report.journal, "skipped", [])]  # fmt: skip
     if report.package is not None:
@@ -280,7 +280,7 @@ def _checks_of_audit(report, items: list[Item]) -> list[tuple[str, str, int]]:
     checks: list[tuple[str, str, int]] = []
     if report.compared:
         compared = (len(report.matched) + len(report.rounded) + len(report.as_percentage)
-                    + len(report.unmatched) + len(report.reference_like))
+                    + len(report.unmatched) + len(report.reference_like) + len(report.names))
         among = _n(len(report.backing_files), "output")
         checks.append(("Numbers against the outputs",
                        _read(compared, "number", more=f"looked for among {among}"),
@@ -334,12 +334,22 @@ def _checks_of_audit(report, items: list[Item]) -> list[tuple[str, str, int]]:
         from manuscript_guard.auditing import by_title
 
         kept = sum(one.came == "kept" for one in searched)
-        said = _read(len(searched), "title", more="looked up in Crossref" + (
+        more = " and OpenAlex" if _and_openalex(searched) else ""
+        said = _read(len(searched), "title", more="looked up in Crossref"
+                     + _and_openalex(searched) + (
             f", {kept} answered from the records kept" if kept else ""))  # fmt: skip
-        checks.append(("Titles in Crossref (--lookup)", said, sum(
+        checks.append((f"Titles in Crossref{more} (--lookup)", said, sum(
             1 for one in searched if by_title.outcome(one, True) == by_title.TO_CHECK)))
     checks += _reader_checks(report, items)
     return checks
+
+
+def _and_openalex(titles: list) -> str:
+    """How many of the titles were sent to OpenAlex too, or ""."""
+    from manuscript_guard.auditing.by_title import SPENT
+
+    count = sum(one.openalex not in ("", SPENT) for one in titles)
+    return f" ({count} to OpenAlex too)" if count else ""
 
 
 def _reader_checks(report, items: list[Item]) -> list[tuple[str, str, int]]:

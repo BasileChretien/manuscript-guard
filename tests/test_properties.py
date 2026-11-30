@@ -172,6 +172,7 @@ from generated import (
     mean_tables,
     method_claims,
     methods_titled,
+    name_papers,
     named_claims,
     named_numbers,
     numbered_displays,
@@ -6963,7 +6964,7 @@ def _a_link_s_reference_definition_prints(patch: pytest.MonkeyPatch) -> None:
 def _a_label_s_words_are_a_sentence(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import statements
 
-    patch.setattr(statements, "_said_words", lambda text: text)
+    patch.setattr(statements, "_said_words", lambda text, marks=True: text)
 
 
 def _a_credit_role_states_funding(patch: pytest.MonkeyPatch) -> None:
@@ -14858,6 +14859,111 @@ def _a_quote_left_open_closes_on_the_next_line(patch: pytest.MonkeyPatch) -> Non
     patch.setattr(gate, "_closed", lambda lines, at: at + 1 if at + 1 < len(lines) else None)
 
 
+@holds(30, name_papers())
+def test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported(
+    drawn: tuple[dict[str, Any], dict[str, list[tuple[str, int]]]],
+) -> None:
+    """The audit against outputs lists a name with a digit apart, not counted by `--strict`:
+    one of four shapes, or a token `--known` names exactly. A number beside a name is
+    reported, and so is what only resembles one: a value after its label, a decimal, a
+    capital a PDF printed for a sign, a word and a number closed up, a longer known word."""
+    given, said = drawn
+    answered = answer(READINGS["numbers against outputs"](), given)
+    assert "raised" not in answered, answered
+    listed = answered["answer"]
+    assert sorted((text, line) for code, counted, text, line in listed
+                  if (code, counted) == ("not-found-in-a-name", False)) == sorted(said["apart"])
+    assert sorted((text, line) for code, counted, text, line in listed
+                  if (code, counted) == ("not-found", True)) == sorted(said["reported"])
+    assert len(listed) == len(said["apart"]) + len(said["reported"])
+
+
+def _a_name_s_label_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_labelled", lambda letters: False)
+
+
+def _a_label_is_read_only_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_labelled", lambda letters: letters in names.LABELS)
+
+
+def _a_unit_after_a_code_makes_it_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_UNITS", frozenset())
+
+
+def _a_decimal_after_capitals_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_HYPHENATED", re.compile(r"(?P<letters>[A-Z]{2,10})-[0-9]+(?:\.[0-9]+)?"))
+
+
+def _one_capital_and_a_digit_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_DIGIT", re.compile(r"(?P<letters>[A-Z]{1,10})[0-9]"))
+
+
+def _a_word_after_one_capital_and_a_digit_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_WORD_AFTER", re.compile(
+        r"(?P<letters>[A-Z]{1,10})[0-9]+-(?P<word>[A-Za-z]+)"))  # fmt: skip
+
+
+def _any_word_and_digits_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_CAPITAL_INSIDE", re.compile(r"(?P<letters>[A-Za-z]{2,30})-?[0-9]+"))
+
+
+def _a_dash_is_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_HYPHENS", str.maketrans({
+        "\N{HYPHEN}": "-", "\N{NON-BREAKING HYPHEN}": "-", "\N{EN DASH}": "-",
+        "\N{MINUS SIGN}": "-"}))  # fmt: skip
+
+
+def _a_known_word_opens_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names.is_name
+    patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or any(
+        text.startswith(word) and word[:1].isalpha() and "=" not in word for word in known))
+
+
+def _a_known_word_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names.is_name
+    patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or (
+        "=" not in text and text.lower() in {word.lower() for word in known}))
+
+
+def _a_known_value_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names.is_name
+    patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or text in known)
+
+
+def _what_starts_with_a_letter_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "is_name", lambda text, known=(): text[:1].isalpha())
+
+
+def _no_number_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "is_name", lambda text, known=(): False)
+
+
 @holds(40, code_names())
 def test_the_audit_says_the_names_from_the_code_in_one_finding(
     planted: tuple[dict[str, Any], dict[str, list[list[Any]]]],
@@ -15400,9 +15506,11 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
     drawn: list[tuple[str, str, str | None, str | None, int | None]],
 ) -> None:
     """An article in three styles, one that gives its address too, a book in two, a chapter,
-    a web page with its access date, a legal text by its opening word or by its journal and
-    a bare address are each sorted as what they are (`by_title.sort`); and of an article, a
-    book or a chapter its title, first author and year are read (`by_title.cited`), whatever
+    a conference paper in four shapes, initials and a year alone, what holds a meeting's words
+    and is no conference paper (issue #890), a web page with its access date, a legal text by
+    its opening word or by its journal and a bare address are each sorted as what they are
+    (`by_title.sort`); and of one that is looked up its title, first author and year are
+    read (`by_title.cited`), whatever
     initials, particles, accents, "U.S." or question mark it holds."""
     assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
         (text, kind) for text, kind, *_ in drawn]  # fmt: skip
@@ -15522,6 +15630,94 @@ def _no_chapter_is_known(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_CHAPTER", re.compile("(?!)"))
 
 
+def _no_conference_paper_is_known(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_conference", lambda text: None)
+
+
+def _each_conference_rule_but(why: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        kept = tuple(rule for rule in by_title_module._CONFERENCE if rule[0] != why)
+        assert len(kept) < len(by_title_module._CONFERENCE)
+        patch.setattr(by_title_module, "_CONFERENCE", kept)
+
+    return patched
+
+
+def _a_meeting_s_words_in_the_title_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    """The rules searched for in the whole entry."""
+
+    def anywhere(text: str) -> by_title_module.Sorted | None:
+        for why, pattern in by_title_module._CONFERENCE:
+            if pattern.search(text):
+                return by_title_module.Sorted(by_title_module.CONFERENCE, why)
+        return None
+
+    patch.setattr(by_title_module, "_conference", anywhere)
+
+
+def _any_meeting_s_word_makes_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    """"In" and a meeting's word, with no year, number, "Annual" or "International" before it."""
+    patch.setattr(by_title_module, "_CONFERENCE", tuple(
+        (why, re.compile(rf"[Ii]n:?\s[^()]*?{by_title_module._MEETING}") if "a meeting" in why
+         else pattern) for why, pattern in by_title_module._CONFERENCE))  # fmt: skip
+
+
+def _any_part_of_an_entry_stands_for_its_title(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #899: a conference paper's words read after each longer title."""
+
+    def after(text: str) -> list[str]:
+        said = by_title_module.cited(text)
+        return [text[text.find(title) + len(title):].lstrip(" .,") for title in said.titles
+                if title in text] if said else []  # fmt: skip
+
+    patch.setattr(by_title_module, "_after_titles", after)
+
+
+def _proceedings_of_anything_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_CONFERENCE", tuple(
+        (why, re.compile(r"[Ii]n:?\s+(?:[A-Z][\w-]*\s+){0,3}Proceedings\b")
+         if why == 'it is "In" proceedings' else pattern)
+        for why, pattern in by_title_module._CONFERENCE))  # fmt: skip
+
+
+def _proceedings_with_no_in_make_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    """Round 4 of #899: a subtitle that names a meeting's proceedings read as the venue."""
+    patch.setattr(by_title_module, "_CONFERENCE", (
+        *by_title_module._CONFERENCE,
+        ("it names a meeting's proceedings",
+         re.compile(rf"Proceedings of\s[^().]*?{by_title_module._MEETING}"))))  # fmt: skip
+
+
+def _a_law_of_a_congress_is_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "sort", lambda text: (
+        by_title_module._conference(text) or by_title_module._by_its_marks(text)))
+
+
+def _initials_make_a_conference_paper_of_an_article(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_BY_INITIALS", "")
+
+
+def _initials_and_a_year_make_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_INITIALS_AND_YEAR", re.compile("(?!)"))
+
+
+def _a_conference_paper_comes_after_a_book_s_marks(patch: pytest.MonkeyPatch) -> None:
+    """Its publisher, or its address, sorts it first."""
+    sort, conference = by_title_module.sort, by_title_module._conference
+
+    def last(text: str) -> by_title_module.Sorted:
+        patch.setattr(by_title_module, "_conference", lambda text: None)
+        try:
+            found = sort(text)
+        finally:
+            patch.setattr(by_title_module, "_conference", conference)
+        if found.kind in (by_title_module.OTHER, by_title_module.VENUE):
+            return conference(text) or found
+        return found
+
+    patch.setattr(by_title_module, "sort", last)
+
+
 def _no_book_is_known(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_BOOK", ())
 
@@ -15589,7 +15785,8 @@ from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
 _NOT_SORTED = ("not looked up: the type of work could not be read from the entry (by its shape "
-               "neither an article, a book, a web page nor a legal text)")  # fmt: skip
+               "neither an article, a book, a conference paper, a web page nor a legal "
+               "text)")  # fmt: skip
 
 
 @holds(60, unsorted_references())
@@ -29353,6 +29550,58 @@ BROKEN = {
         _a_long_decimal_needs_a_digit_before_its_point,
         test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
     ),
+    "a label before a number with a digit makes a name": (
+        _a_name_s_label_is_not_read,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a label is read only where it stands alone": (
+        _a_label_is_read_only_alone,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a unit after a code makes it a name": (
+        _a_unit_after_a_code_makes_it_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a decimal after capitals is a name": (
+        _a_decimal_after_capitals_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "one capital and a digit is a name": (
+        _one_capital_and_a_digit_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a word after one capital and a digit is a name": (
+        _a_word_after_one_capital_and_a_digit_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "any word and digits is a name": (
+        _any_word_and_digits_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a dash is a name's hyphen": (
+        _a_dash_is_a_hyphen,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known word opens a name": (
+        _a_known_word_opens_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known word is a name in any case": (
+        _a_known_word_is_read_in_any_case,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known value is a name": (
+        _a_known_value_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "what starts with a letter is a name": (
+        _what_starts_with_a_letter_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "no number is a name": (
+        _no_number_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
     "a mark before a value is part of it": (
         _a_mark_before_a_value_is_part_of_it,
         test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
@@ -37739,6 +37988,58 @@ BROKEN = {
     ),
     "a book is known by nothing": (
         _no_book_is_known,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper is known by nothing": (
+        _no_conference_paper_is_known,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper in proceedings is not known": (
+        _each_conference_rule_but('it is "In" proceedings'),
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper in a meeting is not known": (
+        _each_conference_rule_but('it is "In" a meeting'),
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper marked as one is not known": (
+        _each_conference_rule_but("it is marked as a conference paper"),
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "proceedings with no In make a conference paper": (
+        _proceedings_with_no_in_make_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a meeting's words in a title make a conference paper": (
+        _a_meeting_s_words_in_the_title_make_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "any meeting's word in a book's name makes a conference paper": (
+        _any_meeting_s_word_makes_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "any part of an entry stands for its title": (
+        _any_part_of_an_entry_stands_for_its_title,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "proceedings of anything make a conference paper": (
+        _proceedings_of_anything_make_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper's marks come before a law's": (
+        _a_law_of_a_congress_is_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "initials make a conference paper of an article": (
+        _initials_make_a_conference_paper_of_an_article,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "initials and a year alone make nothing": (
+        _initials_and_a_year_make_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a publisher or an address sorts a conference paper first": (
+        _a_conference_paper_comes_after_a_book_s_marks,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "an address alone makes no web page": (

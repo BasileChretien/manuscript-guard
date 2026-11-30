@@ -86,6 +86,14 @@ next in order, and "another", which lists the rest.
 - Never answer for the author from what you know of them or of anyone: a name, an
   affiliation, an ORCID iD, a grant, a journal, a design.
 
+**In a project under way**, `check` says each question only the authors can answer that
+`authors.yaml` leaves open (`author-question-open`): the byline, the corresponding author,
+and each author's CRediT roles, funding and competing interests. `manuscript-guard next
+--json` puts them first, in `asked`. Put each in its exact words, one at a time or a few in
+one box, and write the answer where `answered_in` says. "None" is an answer only when the
+author gives it (`funding: ["None"]`); never fill one from a guess, a placeholder or their
+other papers, and never draft what rests on one while it is open.
+
 [references/conversation.md](references/conversation.md) has what each question needs.
 [references/by-hand.md](references/by-hand.md) has the commands `setup` runs, for an author
 who asks for them, and what `init` writes that no question asks about.

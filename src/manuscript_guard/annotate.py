@@ -41,7 +41,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
-from manuscript_guard.contracts.values import RESULTS, Value
+from manuscript_guard.contracts.values import RESULTS, STATEMENT, Value
 from manuscript_guard.text.inline import (
     code_spans,
     definition_spans,
@@ -154,6 +154,10 @@ def _value_mark(anchor: str, ref: str, value: Value) -> Mark:
             "checked the words. Write it in the manuscript, or emit it with label=True if "
             "it is a name",
         )
+    if value.origin == STATEMENT:
+        return Mark(anchor=anchor, tier=TRACED, shown=value.display, label=ref,
+                    detail="written by the build from the records of models at work and the "
+                    "authors' ai_use in authors.yaml")  # fmt: skip
     if value.origin == RESULTS:
         tier = TRACED
         source = value.source.name if value.source else "an analysis"

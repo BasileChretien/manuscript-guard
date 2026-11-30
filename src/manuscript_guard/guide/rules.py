@@ -20,6 +20,7 @@ from manuscript_guard.guide.model import (
     UNREADABLE,
     WHY,
     Action,
+    Asked,
     Choice,
     Option,
     State,
@@ -89,6 +90,24 @@ def _cannot_check(state: State) -> list[Action]:
         )]  # fmt: skip
     failing = [f for f in _failing(state) if _tier_of(f) == 0]
     return _grouped(state, "cannot-check", 0, failing, "Put right what stops a gate")
+
+
+def _ask_the_authors(state: State) -> list[Action]:
+    """The questions only the authors can answer, before the work that rests on the answers."""
+    asked = state.author_questions
+    if not asked:
+        return []
+    many = len(asked)
+    found = tuple(finding for _question, finding in asked)
+    return [Action(
+        id="ask-authors", rule="ask-authors", tier=1,
+        title=f"Ask the authors {'a question' if many == 1 else f'{many} questions'} only they can "
+        "answer",
+        why=WHY["ask-authors"], who=AUTHOR, skill="project-setup",
+        codes=tuple(sorted({finding.code for finding in found})), findings=found,
+        asked=tuple(Asked(question.id, question.ask, question.why, question.answered_in)
+                    for question, _finding in asked),
+    )]  # fmt: skip
 
 
 def _tiered(rule: str, tier: int, verb: str) -> Callable[[State], list[Action]]:
@@ -533,6 +552,7 @@ def _is_project(state: State) -> bool:
 RULES: tuple[Rule, ...] = (
     Rule("cannot-check", 0, lambda s: s.kind in (PROJECT, UNREADABLE), _cannot_check),
     Rule("start", 1, lambda s: s.kind in (NO_PROJECT, AUTHORS_ONLY), _start),
+    Rule("ask-authors", 1, _is_project, _ask_the_authors),
     Rule("stale-results", 2, _is_project, _tiered("stale-results", 2,
                                                   "Bring the results up to date")),
     Rule("plan", 3, _is_project, _tiered("plan", 3, "Put the analysis plan right")),

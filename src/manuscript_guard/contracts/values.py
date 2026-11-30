@@ -18,6 +18,8 @@ from manuscript_guard.dates import display_problem, parse_iso
 
 RESULTS = "results"
 LITERATURE = "literature"
+#: What the build writes from the project's records: the AI-use statement (`statement.py`).
+STATEMENT = "statement"
 ATTESTED = "attested"
 
 
@@ -182,6 +184,8 @@ class Value:
 
     @property
     def namespace(self) -> str:
+        if self.origin == STATEMENT:
+            return "statement"
         return "results" if self.origin == RESULTS else "lit"
 
     @property

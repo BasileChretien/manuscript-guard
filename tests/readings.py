@@ -1919,6 +1919,31 @@ def _code_name_passages(prose: Any, given: dict[str, Any]) -> dict[str, list[Any
     return {"markdown": [made(file.path, file)], "latex": latex}
 
 
+@reading("numbers against outputs")
+def _numbers_against_outputs() -> Reading:
+    """What `audit --against` reports of a Markdown paper's numbers: each one's code, whether
+    `--strict` counts it, its text and its line. The outputs hold one number, and `known` is
+    what `--known` names, which a base older than #887 reads no number by."""
+    from inspect import signature
+
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.report import MEMBERSHIP, items
+
+    takes_known = "known" in signature(audit).parameters
+
+    def read(given: dict[str, Any]) -> list[list[Any]]:
+        with tempfile.TemporaryDirectory() as folder:
+            paper, outputs = Path(folder) / "paper.md", Path(folder) / "out.json"
+            paper.write_text(given["paper"], encoding="utf-8")
+            outputs.write_text(json.dumps({"n": given["held"]}), encoding="utf-8")
+            known = {"known": tuple(given["known"])} if takes_known else {}
+            return [[i.code, i.counted, i.message.split(" is in no output")[0], i.line]
+                    for i in items(audit([paper], [outputs], **known))
+                    if i.section == MEMBERSHIP]  # fmt: skip
+
+    return read
+
+
 @reading("audit code names")
 def _audit_code_names() -> Reading:
     """G14's findings on the names from the code, in a Markdown file and in a LaTeX file, as

@@ -8579,6 +8579,104 @@ in the authors schema and in what `init` writes; `review --ai-use` its place in
 that now have an agent name itself `<provider>/<model>` say so where
 `tests/test_plugin.py` reads them.
 
+### The build writes the statement where the author places it (#805)
+
+On a real study (the bisphosphonates paper, 25 and 26 November 2026) an agent wrote the statement
+by hand from the records, and cited the toolkit by an entry of the author's with no version. Basile
+chose, on 2026-11-26, a binding the author places, among that, a sentence `next` prints to paste
+and a text inserted in the .docx alone: the text is in the source by reference, G4 holds it, and
+the author writes their own words in its place at any time, which an agent's text in the manuscript
+file would not be, and which `import` would read as an edit in the last.
+
+`{{statement.ai_use}}` (`\mg{statement.ai_use}` in LaTeX) is a value of the namespace
+(`statement.value_of`), made only where a file places it: each use `authors.yaml` declares, as "Claude
+Opus 5 (Anthropic) was used for drafting the text: …", in the authors' words, one sentence for each
+model on record with what its records say it did, and the sentence that cites the toolkit, in the
+version that builds. Nothing is said that is not recorded: with no `ai_use` declared there is no
+statement, whatever the records hold, since a reader would take the records for the whole, and G2
+says why (`unresolved-binding`); with `uses: []` and no record it says that none was used, as the
+declaration does. What the authors typed prints as typed: a citation or a binding in it is none.
+
+The gates read it as they read a bound value. G2 counts no number in it; G4 reads the main text and
+the supplement with it as it prints (`statement.printed_in`), so that the models it names are named;
+G7 counts `manuscript-guard` as cited, by it or by the author, and where neither `references.bib` nor
+Zotero holds the key, warns once (`toolkit-entry-missing`) in place of `citation-unresolved`, in a
+Markdown manuscript, whose builds add the entry; in a LaTeX one, where nothing adds it, the key is
+unresolved as any other. An entry `references.bib` holds in another version than the one that runs,
+beside the statement that names the running one, is a warning (`toolkit-entry-outdated`). The
+panel is sent it as it prints; the annotated copy marks it as written from the records.
+
+What it says of the paper, its sentences without the one that names the toolkit's version, is in
+the digest of what a built document says (`document_digest`), where a file of it binds it: a use declared
+or a model's reading filed after a build makes the document stale and the approvals old, and an
+upgrade of the toolkit does neither, nor makes a LaTeX values file stale (round 1 of #893). A
+declared use that names no tool, or says in `what` nothing of what it did, makes no statement: left
+out of it, it was a tool unsaid, and alone, a statement that none was used. `statement` is a
+namespace of its own (`STATEMENT_NAMESPACE`): what it prints is bound and printed as a value, and
+is no value of a communication's nor a statistic to G14.
+
+`manuscript-guard cite` prints the entry of the version that runs, as BibTeX and CSL-JSON
+(`software.py`). An offline build adds it to the bibliography where the key is cited and held by
+nothing, from a file of its own under `build/.cache`, and says so, and the LaTeX `submit --latex`
+writes from Markdown has it too; a live build cannot, and names the command; `sync-bib` writes it where Zotero holds none. The day of release is the one the version's
+own release recorded in `data/release.json` (Basile, 2026-11-30), which each bump's `python
+tools/r_version.py raise` writes, in UTC, and none is given otherwise.
+CITATION.cff keeps no version.
+
+## The questions only the authors can answer
+
+Found on a real study (issue #803; 25 and 26 November 2026): an agent drafted a whole
+manuscript without asking who the authors were in which order, their CRediT roles, their
+funding and interests, or the ethics approval. It wrote placeholders, and `check` passed at
+drafting. The project-setup skill names these questions, and nothing in the tool made them
+come first. Basile's answers (question boxes, 2026-11-26 and 2026-11-30): an answer stays in
+the field that uses it, and a question is open while that field is absent, empty or a
+placeholder; a note at design and analysis, a warning from drafting, a failure from internal
+review; and an author with no funding says so, `funding: ["None"]`, since an empty list is
+what a file never filled holds.
+
+- **The table** is `data/author_questions.yaml`: seven questions, each with its `id`, the
+  words it is asked in, why, and where its answer goes. Five are read in authors.yaml
+  (`author_questions.open_in_record`): the authors with their affiliations, the corresponding
+  author with an e-mail address, and, for each author, `credit`, `funding` and
+  `competing_interests`. Those of each author wait for the byline: until every author has a
+  name and an affiliation that is not the one `init` writes, the one question is who they are.
+- **Two are answered in the manuscript**: where the data and the code are, and which ethics
+  approval, or why none. G4 already says their statements missing, on the same ladder
+  (`declaration-missing`), so this check says neither again, and `next` takes G4's finding as
+  the question. Where all the manuscript has is a heading over nothing, a comment or a
+  placeholder, G6's among them, G4 says the heading or the placeholder and not the statement,
+  and this check asks (round 1 of #902: the headings an agent writes silenced both questions).
+  An approval under `roles: ethics_lead` is an answer: the statement is then only to be
+  written; and one marked as to come is asked whatever the manuscript says, beside
+  `declaration-missing` where it says nothing.
+- **What the issue listed beyond the six kinds is asked elsewhere**: the design, the journal,
+  the English, the guideline, the format, the registration and the statistician by `setup
+  questions` and by `next`'s own choices, and the AI use by G4's check of it.
+- **`check`** says each as `author-question-open` under G4 (`gates/author_questions.py`), on a
+  LaTeX manuscript too. The severity is the statements'
+  (`statements.severity_at`), and the policy lists the code at internal review.
+- **A placeholder** is, strictly, a field that opens with words no answer opens with (to be
+  confirmed, placeholder, TBC, TBD, XXX, "to do:", with whatever is said after); that is as a
+  whole one of the others (to confirm, to be provided by the authors, to do, pending); that holds a mark in capitals ("CPP: TBD", "Fees from
+  Acme (TO CONFIRM)"); or that is a comment, a bracket, dots or a dash alone, or so in each of its
+  paragraphs ("Pending", and "[Insert DOI]" under it). Everything else is
+  an answer, "None" and the name Todo among them: wider guesses took "fees that have nothing to do
+  with this work" and "Pending patent with Acme" for marks (rounds 1 to 4 of #902). What stands
+  under a heading or after a label is read by the first, second and fourth, each paragraph of it,
+  as G4 reads what a heading or a label holds, and never a mark in a sentence.
+- **`funding: ["None"]`** is read by the words the funding statement's own denials are
+  (`disclosures.is_no_funding`), so "No specific funding" and "This work received no funding" are
+  too. Such an entry is no
+  grant: G4 does not look for it in the statement and does not read a statement of none as
+  denying it, and `submit`'s declarations say the paper had none only where every author says
+  so (an empty list is still "No funding is recorded.").
+- **`next`** puts them first as one action, `ask-authors` (tier 1), with each question in its
+  exact words (`asked`), for an agent's question tool; the session's line counts and names
+  them; and AGENTS.md and the skills say to ask them in those words and never to fill one from
+  a guess or from the authors' other papers. The action is the author's (`who: author`): an
+  agent asks and writes the answer down, and does not give it.
+
 ## The declarations are held to authors.yaml
 
 `authors.yaml` records, per author, the grants (`funding`), the competing interests
@@ -10348,9 +10446,10 @@ command an action or an option offers, its placeholders filled, parses with `bui
 
 Each command is given twice: as it is written at a prompt, and as `argv`, its words after the
 program's name, so that an agent runs the words given and not its reading of a sentence. A
-placeholder is a word `<NAME>` the option explains. The JSON is `manuscript-guard/next/1`
-(`contracts/schemas/next.schema.json`, docs/next.md); a field added keeps `/1`, a field
-renamed or removed or a fixed list extended makes it `/2`, and rule ids are not renamed.
+placeholder is a word `<NAME>` the option explains. The JSON is `manuscript-guard/next/2`
+(`contracts/schemas/next.schema.json`, docs/next.md); a field added keeps the number, a field
+renamed or removed or a fixed list extended raises it, and rule ids are not renamed. `/2` is
+the rule `ask-authors` ("The questions only the authors can answer").
 
 There is no cache. Each call runs every gate again, 5 to 10 seconds on the example: a cache
 keyed by the files the hooks watch would miss `design/`, `review/`, `profiles/`, `journals/`
@@ -11570,8 +11669,8 @@ seven as "not looked up". Some were plainly articles or a book, others web pages
 decree. His decision of 2026-11-12, which replaces his choice of 2026-11-11 to make no title
 search, is in three parts, and `auditing/by_title.py` holds them.
 
-**Each entry is sorted by its shape** (`sort`), the first rule that holds: a chapter ("In:"
-after its title, or "In" and its editors), a journal article (a year then a volume, a volume
+**Each entry is sorted by its shape** (`sort`), the first rule that holds: a conference paper
+(below), a chapter ("In:" after its title, or "In" and its editors), a journal article (a year then a volume, a volume
 and its issue before its pages, a volume and pages after a comma, "vol.", "in press"), a
 legal or official text (a law's opening word, "Arrêté", "Décret", "Loi", "Directive",
 "Regulation" and a few more, not followed by initials as a person called Ley is, nor by a
@@ -11579,7 +11678,8 @@ hyphen as Ley-Cooper; or an official journal or register of law named, "JORF", "
 Journal of the European Union", "Federal Register", Légifrance), a web page by its own marks
 (an access or citation date, "[Internet]", "Available from"), a book (a place and a publisher
 before the year, an edition, an ISBN, a city of the United States with its state, a
-publisher's name, editors), a web page by its address alone, and otherwise not sorted. An
+publisher's name, editors), an article or a conference paper by initials and a year alone, a
+web page by its address alone, and otherwise not sorted. An
 article comes before a web page, so that one that also gives its address is an article; a
 page's own marks come before a book's, so that "[Internet]. Geneva: Example Agency; 2020" is a
 page. A publication or a register of law, "Official Journal of the European Union", "Federal
@@ -11596,7 +11696,39 @@ legal texts (round 2). A web page and a legal
 text are listed as "no DOI expected", with the mark that sorted them; an entry not sorted is
 to be checked by hand.
 
-**An article, a book or a chapter is looked up in Crossref by its title**, with `--lookup`
+**A conference paper** (Basile, 2026-11-30; issue #890, reported by LUgABeEEE, whose paper
+had 23 conference papers of 29 references, none looked up) is known by what stands right
+after the one title the entry is read to give, and by nothing in the title: "In" and
+proceedings of a meeting or of its initials ("In Proceedings of the 5th Workshop on ...",
+"In Proc. SIGIR", "In Advances in Neural Information Processing Systems"); "In" and a
+meeting's name, capitalised words with a year, a number, "Annual" or "International" among
+them, to its word (Conference, Symposium, Workshop, Congress, Meeting), which ends the name
+or is followed by "on", "of", "for" or "in", or has the meeting's initials in brackets after
+it; and "[Conference paper]". The grammar is closed (Basile, 2026-11-30, "Rewrite it
+strict"): three review rounds of #899 found books, chapters, court proceedings and journals
+that a wider one, with words refused, took for conference papers. "Proceedings of" needs a
+meeting's word, or initials with a year, pages, "volume" or the entry's end after them, and
+by initials alone an entry that its volume makes an article stays one; and a legal text is
+one whatever else it says (round 5); and with no "In" it is not read, since a title and a
+subtitle open with it too (the same day, "Drop that shape"). It comes before all but a legal
+text, so that its publisher, its volume or its address makes it no book, article or web
+page: one that gave its address alone was "no DOI expected". Initials and a year alone after
+the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come after a
+book's marks and are said "an article or a conference paper", since "BMJ 2019." has the same
+shape. Both are held to the title, the first author and the year as an article is; one
+Crossref does not have is asked of OpenAlex (Basile, 2026-11-30), the searched words of its
+title alone, where its free daily allowance, read from its answers, lets it, and held to the
+same title, first author and year. A work with a DOI is taken as one of Crossref's is, and
+those with none are then left out of the count; one work with no DOI is found, and its
+retraction, where OpenAlex marks it, is said from the same answer. One neither has is said
+as an article not found is, with the words that they do not hold every conference's
+proceedings, a note and never a warning; where OpenAlex did not answer or was not asked,
+that is said and not kept. OpenAlex's host is already in the page's Content-Security-Policy.
+On the corpus's 146 papers, 731 entries were of a type not read and about 24 of them
+conference papers; 14 are now read, and 5 more that were sorted as a chapter, a book or an
+article are said as what they are.
+
+**An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
 (`lookup/unidentified.crossref`, `query.bibliographic` with the title, the first author's
 family name and the year, filtered to the year with one either side, paced in Crossref's list
@@ -11653,6 +11785,24 @@ entries of every kind in every example (`tests/generated.py::unidentified_entrie
 reading "reference sorting"); the one note for each paper over two papers audited together,
 one with an entry not sorted and one with several, one list numbered and one not
 (`tests/generated.py::unsorted_references`, the reading "audit references not sorted").
+
+### A name with a digit in it is listed apart, by its exact shape
+
+`audit --against` reported "GPT-4", "LLaMA-2" and "top-50" as numbers in no output, so
+`--strict` could pass no paper that names one (#887). The rule the issue proposed, a letter
+first is a name, hides values: on 146 real papers 8,205 of the 71,724 unexplained numbers
+start with a letter, 1,853 of them hold an "=", and one PDF's "≤8" is printed "B8". So a name
+is one of four shapes, whose every token on those papers was read and none was a value, 876
+tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. Left out, for
+the values, labels or citation marks found in them: one capital and a digit, a capitalised
+word and digits ("Smith1"), small letters ("i-1", "post-2018"), a decimal, anything with "=".
+A shape's letters may not be, or end in, a statistic's, a measure's, a month's or a common
+word's (`LABELS`), so that "BMI-27" or "meanAge65", a space lost, stays a number.
+
+A name is still compared, and one not found is listed apart and not counted, as a number on
+a line read as a reference entry is: nothing is hidden. It is the audit's alone (the author,
+2026-11-30): in `check` a name passed is a number nobody binds, and `terms:` in paper.yaml
+names one there. The Abstract against Results reads its numbers as before.
 
 ## The audit page runs in the reader's browser
 
@@ -11848,7 +11998,8 @@ its suffix, never one already there (it may hold the referee's judgements), and 
 counts only, since the file quotes the manuscript.
 
 **Self-citation** (`auditing.selfcite`), with `--journal` and `--authors` or `--lookup`. For
-each author, the references whose Crossref or PubMed record lists a person of the same family
+each author, the references whose Crossref or PubMed record, or OpenAlex's of a conference paper
+it found by its title with no DOI, lists a person of the same family
 name, folded as G7 folds one (`gates.authors.same`), and the same first initial; and the
 references whose record's journal is the profile's `name`, both folded (case, accents,
 punctuation, "&", a leading "The"). Counts and the entries, never a ratio or a verdict. With
@@ -12935,6 +13086,37 @@ LFS pointer with an extension (whose oid is of the content after it), or results
 before `raw_sha256`, is a warning that the input is not fetched (`input-not-fetched`), where
 `input-missing` had failed. A file over 1024 bytes, or one that reads as neither, is the
 data, hashed as before.
+
+## A large input that has not changed is not read again before submission (#809)
+
+`check` took over two minutes on a real study (VigiBase, 25 and 26 November 2026): its fragments
+declare about 7 GB of parquet files on another drive, and G1 read every one on every run, beside
+the analyses reading them. #816 made that once a run, in blocks; it was still 7 GB each time.
+Basile chose, on 2026-11-26, among a cache by size and time, the same for inputs outside the
+project only, and none: the cache, with everything read again at submission.
+
+`build/.cache/digests.json` holds the digests of each declared input of a mebibyte or more, under
+its path, with its size and the time it was last written in nanoseconds (`digest_cache.py`). A
+run that may answer from it reads such a file only where one of the three differs. Those are
+`check` before submission, `next` and the line the hooks print, and each asks for it
+(`_gate_run(cached=True)`): a caller that does not ask reads everything, so that `build`,
+`submit`, `package`, `deposit` and `verify` do, and so does any run held to the submission stage,
+by `--submission`, by `--stage` or by `paper.yaml` where neither is given, and any run with `CI`
+set, where a workflow may restore `build/`
+from another run. What a paper is sent on never rests on a digest kept from before.
+
+What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in and
+a site's receipt of one, held-out data the plan names, a file of a related paper's snapshot. What
+it reads as a script, a lockfile or a results file never is: those digests say what the code is
+and what was emitted, and reading them costs nothing. Nor is a small input, which is why most projects keep no cache at all. A file written less than two seconds before it
+was read is not kept, nor one dated ahead of the clock or changed while it was read: one
+rewritten to the same size within a tick of the clock that stamps it would look unchanged, as
+git's index has it, and two seconds is FAT's tick. The cache is dropped by another release,
+whose digests may be taken another way, is written whole and then put in place, at most once a
+second while a run reads, since a hook is stopped at its limit and finds the next time what it
+had read, its last second aside (one file that takes longer than the limit alone waits for a
+`check`), and holds at the end of a run that read one the files it asked about and no other. A file that does not read, or a folder that cannot be
+written to, is as no cache. The write hook refuses an edit of it, as of anything in `build/`.
 
 ## The R package has a version of its own, raised when it changes (#807)
 
@@ -16005,8 +16187,8 @@ whatever drew the page. `checking/pages.py` turns it into evidence when a page i
   limit). On two of his papers the pages came to 10 MB (37 drawn) and 4 MB (15 drawn).
 
 Only what an item on the page shows is carried: a work no item quotes or cites is not, nor one
-whose every item someone has checked already (`already`), and a file outside `literature/` never
-is. The page holds copies of paywalled papers, so it says so at its head, `checker build` says the
+whose every item someone has checked already (`already`), and a file outside `literature/`, or the folder a linked
+`literature/sources` is, never is. An abstract's PDF is not the work, and no page of it is shown. The page holds copies of paywalled papers, so it says so at its head, `checker build` says the
 files are for the co-authors only, and the scaffold's `.gitignore` leaves `checks/check-*.html`
 out; in a repository that keeps the copies of cited works out of git, `checker build` names a page
 git would take in.
@@ -18729,8 +18911,9 @@ to fix is pinned until the fix lands, and the fix changes its test.
   Abstract and again in the Results, is outlined at the first, whichever the author read. One the
   PDF gives in another order than it is read, a table's row for instance, or two columns its
   text runs together, is not found, nor one broken by a figure, a footnote or a page's head that
-  no other page has: the first page is shown, and says so. A sign is no letter, so a passage is
-  outlined where the source prints it with the other sign, if that stands first; and of a work
+  no other page has: the first page is shown, and says so. A sign is no letter, the
+  minus and those of a comparison among them, so a passage is outlined where the source prints it
+  with the other sign, "p > 0.05" for "p < 0.05", if that stands first; and of a work
   stored in two PDFs the first alone is looked in.
   Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`,
   `tests/test_source_pages.py::test_a_passage_is_pieced_together_over_nothing_but_what_pages_repeat`,
@@ -19400,11 +19583,20 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_hidden.py::test_a_fallback_copy_is_not_read_as_the_text`,
     `tests/test_hidden.py::test_the_parts_past_what_is_read_are_named`
     and `tests/test_hidden.py::test_a_paragraph_past_what_is_read_whole_is_named`.
-- **Checking a declared input reads the whole file into memory.** Before input digests
+- **Checking a declared text input reads the whole file into memory.** Before input digests
   normalised line endings they were streamed; a 300 MB CSV now peaks at about 1.2 GB while G1
-  checks it. The R emitter peaks at about twenty times the file (600 MB for a 28 MB CSV), since
-  its line-ending masks are logical vectors of four bytes a byte. Large binary inputs are
-  affected too, because the file is read before its suffix is tested. Accepted.
+  checks it. A binary one is read in blocks (#816). The R emitter peaks at about twenty times
+  the file (600 MB for a 28 MB CSV), since its line-ending masks are logical vectors of four
+  bytes a byte. Accepted.
+- **A large input rewritten with its size and its time kept is found at submission.** Until
+  then `check`, `next` and the hooks' line answer for it from the digest kept in
+  `build/.cache/digests.json` (#809), so one put back to its old time after it was edited, by a
+  copy that keeps times or by hand, to the same number of bytes, is said to be unchanged; so is
+  one on a drive whose clock runs behind this computer's, rewritten within a tick after it was
+  read. An edit of the cache itself is the same, and the write hook keeps an agent from it.
+  `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI read the
+  file. Pinned by
+  `tests/test_digest_cache.py::test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_only`.
 - **An older copy of the R package is found where R usually keeps one.** `check` and the
   session start look for DESCRIPTION in the project's `renv` library, in the libraries
   `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and
@@ -19418,6 +19610,17 @@ to fix is pinned until the fix lands, and the fix changes its test.
   raised nothing. Pinned by
   `tests/test_r_package.py::test_a_copy_as_new_as_the_one_shipped_is_not_said` and
   `tests/test_r_package.py::test_a_library_r_names_by_a_pattern_is_left_out`.
+- **The AI-use statement is in English, and says what is recorded.** Its sentences are English
+  whatever the paper's language. A model's name and provider print as its records spell them
+  ("gpt-5.1 (openai)"), and a tool both declared and on record is in a sentence of each. Two
+  hyphens and three full stops in the authors' words are set as a dash and an ellipsis, as the
+  manuscript's own are. The abbreviations in it are not read by G14, nor its prose by G6, as a
+  bound value's are not; its words count toward a limit as it prints, so a record filed later can
+  put a paper over one. A LaTeX manuscript's build adds no entry for the toolkit: the author adds
+  `cite`'s to `references.bib`. One placed in an author's package prints, and G4, which reads no
+  package, holds the rest of the paper alone to the records; in a class, or in a package that a
+  package or a class loads, it is not placed. The version of an entry in Zotero is not read. A value of the authors'
+  declaration that LaTeX cannot print is refused as a bound value is. Accepted.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version
   the tests that assert on pandoc's output were written against. It refuses to run the
   suite with any other. An author's pandoc may be older or newer, and nothing here checks
@@ -29496,8 +29699,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     entries after it are numbered as though it were not there (fix-only round of #463).
     Pinned by `tests/test_audit_sections.py::test_a_paragraph_word_numbers_in_a_table_s_cell_is_given_no_count`.
   - `--lookup` asks about the first DOI and the first PMID of an entry, and Crossref for the
-    title of one with neither only where it is an article, a book or a chapter. A record
-    kept with `--lookup-cache` is used however old it is, until the identifiers it was
+    title of one with neither only where it is an article, a book, a chapter or a conference
+    paper. A record kept with `--lookup-cache` is used however old it is, until the identifiers it was
     asked for change. `--strict` counts no finding of G7's, in the census or from a
     registry.
     Pinned by `tests/test_audit_sections.py::test_lookup_asks_of_the_first_identifiers_and_keeps_a_record_however_old`
@@ -32086,6 +32289,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
     sent to Crossref with no answer; the note on each says so. Accepted.
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
+  - A conference paper is known only where the title before it is read: not in IEEE's style,
+    whose title stands in quotation marks between commas; nor after authors joined by "&" or
+    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands
+    before the title with no brackets; nor where the title holds a full stop; nor by
+    "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
+    by its other marks or as a type not read. A meeting with no year, number, "Annual" or
+    "International" among its name's words, "In Learning on graphs conference", or whose
+    name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
+    publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
+    conference paper". One of two capitals among small letters is known only where it is listed
+    (`_INITIALS`, "RecSys"), and one with an address and no pages is a web page. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - A journal's proceedings cited as BibTeX prints a conference's, "In Proceedings of the
+    IMechE, volume 223, pages 1-9", are said to be a conference paper, and looked up by the
+    title either way. Accepted.
+  - A book of a meeting's history, "In The 1944 Bretton Woods Conference (pp. 1-9)", has a
+    meeting's shape, and its chapter is said to be a conference paper; it is looked up by its
+    title either way. Accepted.
 - **An article or a book is looked up by the title read from it, and taken only on a
   near-exact match.** What is read and compared is in `auditing/by_title.py`; a match that
   is not near-exact is left to a person, never taken on a score. Pinned by
@@ -32101,8 +32324,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Accepted.
   - Two works that match, as a book and its new edition under two DOIs, are neither taken.
     Pinned by `tests/test_audit_by_title.py::test_two_works_of_the_title_are_neither_taken`.
-  - Only Crossref is searched, not PubMed or OpenAlex as `lookup` searches for a reference
-    of a project; a work Crossref does not hold is "none found". Accepted.
+  - Only Crossref is searched for an article known as one, a book or a chapter, not PubMed or
+    OpenAlex as `lookup` searches for a reference of a project; one Crossref does not hold is
+    "none found". Accepted.
+  - OpenAlex gives an author one name, whose last words are held to the family name read, so
+    that "Maria Garcia Lopez" is taken for the entry's "Lopez" as for its "Garcia Lopez"; a name
+    it gives family first with no comma, "Han Xu", is no match. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_held_to_the_family_name`.
+  - No degree is known in OpenAlex's one name (Basile, 2026-11-30, "No degrees at all"): after
+    several capitalised words and a comma, "Xu Han, PhD" or "Garcia Lopez, Maria", what follows
+    is kept as no given name. The paper is found, and the self-citation count counts that
+    author for nobody. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_turned_round_at_its_comma` and
+    `tests/test_audit_by_title.py::test_a_name_with_a_degree_is_counted_for_nobody`.
+  - A conference paper OpenAlex has only as a preprint, under the preprint's DOI, is found by
+    it, where the preprint's year is the one cited; one it has twice, under two DOIs, is for a
+    person to check, as a preprint and its proceedings often are. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_works_are_taken_as_crossref_s_are`.
   - A title of fewer than three searched words is not looked up, and is to be checked by
     hand. Pinned by
     `tests/test_audit_sections.py::test_each_entry_not_looked_up_is_named_with_why`.
@@ -32728,6 +32966,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     required.*" alone is an ethics statement.
     Pinned by `tests/test_statements.py::test_a_short_sentence_wholly_in_emphasis_reads_as_a_label`.
 
+- **An author question is closed by any answer in its field.** G4's `author-question-open`
+  (`author_questions.py`, built 2026-11-30 for issue #803) reads whether a field is filled, and
+  cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
+  question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
+  skills say not to). Accepted.
+  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+    holds the statement to the grants on record, and there is none. Accepted.
+  - Whom the answer came from is not recorded: there is no date and no name beside a field of
+    authors.yaml. Accepted.
+  - A placeholder is one of a fixed list of words; "as discussed", "Pending CPP decision" or "ANR,
+    the number to be confirmed" is an answer.
+    Pinned by `tests/test_author_questions.py::test_words_outside_the_placeholder_list_are_an_answer`.
+  - A subheading or a label beside a mark, "### Code" between two, counts as words. Accepted.
+  - A mark inside a Declarations section's list or sentence, or a Methods sentence, is read as
+    words of its kind ("- Ethics approval: TBD" in a list is an ethics statement). Accepted.
+  - The ethics and data questions are asked through G4's findings, so they share the limits of
+    "The statements every paper makes are found by their headings and labels": where a
+    journal's profile lists required statements, neither is asked here, but for an approval
+    authors.yaml marks as to come.
+    Pinned by `tests/test_author_questions.py::test_a_profile_that_lists_the_statements_asks_neither_question`.
+
 - **A `\providecommand` of `\tag` or `\shortintertext` makes it the author's command.** LaTeX
   defines nothing where amsmath or mathtools already gives the command, but the reader takes
   it, as any definition of either, for the author's, read as an unknown one is, so inline
@@ -32779,6 +33038,31 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A metadata block in the body counts though it stands in an HTML comment, which pandoc
     reads as raw HTML and not as metadata, so such a paper keeps the warnings (round 2 of
     #835). Accepted.
+
+- **The audit tells a name with a digit in it by four shapes** (`auditing/names.py`, #887).
+  Accepted.
+  - A name of another shape is reported as a number in no output until it is given to
+    `--known`: a word in small letters or with one capital ("e5", "top-50", "Robust04",
+    "PM2.5"), a decimal ("GPT-4.1"), a name of letters and digits in turn ("H3K27ac",
+    "GRCh38"), words after a hyphen and a number ("BMP-7-induced"), a word the units hold
+    ("HER2-patients"), two letters ("pO2"), an "@" ("recall@5"), and a name whose letters are
+    or end in a label or a measure ("ALT-803", "QwikMD54", "mAP50"). Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - A value typed against a label, a word or a unit the lists lack (`LABELS`, `_MEASURED`,
+    `_UNITS`) has a name's shape where that is two or more capitals ("KPS-80") or holds a
+    capital after a small letter ("inGermany412", a space lost), or stands before a unit
+    ("ICU20-beds"): it is listed apart, with its first place's words, and `--strict` passes it
+    (round 1 of #897). Pinned by
+    `tests/test_audit.py::test_a_value_against_a_label_the_lists_lack_is_listed_apart`.
+  - A name with a footnote's dagger, "GPT-4†", or a sign of an approximation before it is
+    read with its mark, which is taken off a value alone (#888), so it is reported as a number
+    in no output. An asterisk, a comma or a bracket around a name is trimmed. Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
+    `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - A word given to `--known` is the reader's own word that it is a name, for every place it
+    is printed in that run: a depth printed as given and wrong passes. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

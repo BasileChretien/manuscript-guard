@@ -232,6 +232,12 @@ def items(report) -> list[Item]:
         for c in report.reference_like
     ]  # fmt: skip
     found += [
+        of_number(Item(MEMBERSHIP, "audit", "not-found-in-a-name", f"{c.text} is in no output "
+                       "given, and is read as a name with a digit in it", WARN, False,
+                       c.source, c.line, c.context), c)
+        for c in report.names
+    ]  # fmt: skip
+    found += [
         of_number(Item(ARITHMETIC, "audit", d.code, d.message, WARN, False, d.source, d.line,
                        d.context), d)
         for d in report.disagreements
@@ -718,6 +724,7 @@ def as_json(report, discrimination) -> str:
         "found_only_as_a_percentage": len(report.as_percentage),
         "not_found": len(report.unmatched),
         "not_found_on_reference_lines": len(report.reference_like),
+        "not_found_names": len(report.names),
         "not_compared": report.uncompared,
         "totals_off": len(report.sums_off),
         "over_header_n": len(report.over_n),
@@ -1179,6 +1186,8 @@ def _header(report) -> list[str]:
             if report.reference_like
             else ""
         )
+        if report.names:
+            apart += f", and {len(report.names)} not found, read as names with a digit in them"
         rounded = (
             f", {len(report.rounded)} found only as a rounding of a number there"
             if report.rounded
@@ -1252,6 +1261,9 @@ def _membership(report, discrimination, show) -> list[str]:
             if len(ordered) > LISTED:
                 ranges = "" if show.placer(source) else f": {_ranges(ordered[LISTED:])}"
                 lines.append(f"    (+{len(ordered) - LISTED} more lines{ranges})")
+    if report.names:
+        lines += [""] if lines else []
+        lines += _names(report, show)
     if not lines:
         lines.append("  Every number compared is in the outputs.")
     lines += ["", *_worth(discrimination)]
@@ -1294,6 +1306,29 @@ def _worth_of_percentages(report):
     from manuscript_guard.auditing.percentages import measure
 
     return measure(report.percentages)
+
+
+def _names(report, show) -> list[str]:
+    """The names with a digit in them, each said once in its paper with its places."""
+    lines = [
+        "NOT FOUND, READ AS NAMES WITH A DIGIT IN THEM — a model, a gene, a dataset, or a word "
+        "given as known; a value typed against its label shows up here where it has a name's "
+        "shape (not counted by --strict):"
+    ]
+    by_source: dict[Path, dict[str, list]] = {}
+    for candidate in report.names:
+        by_source.setdefault(candidate.source, {}).setdefault(candidate.text, []).append(candidate)
+    for source, named in by_source.items():
+        lines.append(f"  {show(source)}")
+        for text, found in list(named.items())[:LISTED]:
+            places = list(dict.fromkeys(candidate.line for candidate in found))
+            said = ", ".join(show.at(source, place) for place in places[:LISTED])
+            more = f" (+{len(places) - LISTED} more)" if len(places) > LISTED else ""
+            # The first place's words, to tell a name from a value of its shape by.
+            lines += [f"    {text}: {said}{more}", f"      {found[0].context}"]
+        if len(named) > LISTED:
+            lines.append(f"    (+{len(named) - LISTED} more names)")
+    return lines
 
 
 def _worth_of_roundings(report):
@@ -1587,7 +1622,9 @@ def _references(report, show) -> list[str]:
             "  Nothing was looked up: --lookup asks Crossref and OpenAlex of each DOI, and "
             "DataCite and doi.org of one Crossref has no record of, and PubMed of each PMID, "
             "whether the work was retracted, withdrawn or put under concern, and Crossref for "
-            "the title of an article or a book that gives neither, and --lookup --dry-run "
+            "the title of an article, a book or a conference paper that gives neither, and "
+            "OpenAlex for the title of what is or may be a conference paper where Crossref has "
+            "none, and --lookup --dry-run "
             "shows what would be sent."
         )
     return lines

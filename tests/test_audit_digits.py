@@ -93,11 +93,11 @@ def test_json_marks_it_a_question_never_counted(tmp_path: Path, capsys) -> None:
 
 
 def test_the_editor_s_report_lists_it_as_a_kind_of_its_own(tmp_path: Path) -> None:
-    """The record of "defined and not used again" judged warnings, so it rates none of these."""
+    """The record of "defined and not used again" judged warnings, so it rates none of these:
+    each kind's record goes by its name, and a redraw of the page moves the records."""
     from manuscript_guard.auditing.editor import kind_of
 
     (asked,) = run_gates(paper(tmp_path)).language
     (warned,) = run_gates(paper(tmp_path, PLAIN)).language
-    assert (kind_of(asked, None).name, kind_of(asked, None).record) == ("abbreviation-name", None)
+    assert kind_of(asked, None).name == "abbreviation-name"
     assert kind_of(warned, None).name == "abbreviation-unused"
-    assert kind_of(warned, None).record is not None

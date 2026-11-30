@@ -9,6 +9,12 @@ The lint in G6 catches habits, not authorship. It will flag a person who writes 
 important to note" and miss a model that avoids every construction on its list. So passing
 it is the floor, not the goal. What follows is the goal.
 
+## Before drafting
+
+Run `manuscript-guard next --json`. While its first action is `ask-authors`, put each question
+of `asked` to the authors in its exact words, and draft nothing that rests on the answer: not a
+byline, a funding line, an ethics sentence. Never write a placeholder or a guess for one.
+
 ## Say the thing
 
 Most machine-written scientific prose fails in one way: it describes the *significance* of

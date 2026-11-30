@@ -9005,8 +9005,7 @@ def test_an_approval_covers_the_title_page_the_authors_put_their_names_to(
     # the authors' names too.
     declared = authors.read_text(encoding="utf-8")
     for old, new in (('"None declared."', '"Fees from a comparator\'s maker."'),
-                     ('    competing_interests:', '    funding:\n      - "Grant 1"\n'
-                      '    competing_interests:'),
+                     ('    funding: ["None"]', '    funding: ["Grant 1"]'),
                      ("      - Conceptualization\n", "      - Conceptualization\n"
                       "      - Software\n")):  # fmt: skip
         assert old in declared, old
@@ -17799,6 +17798,8 @@ _READS_LATEX = (
     # The statements every paper makes, read in G4's `main_text`; a LaTeX manuscript's
     # headings are not held to having something under them (DESIGN.md, Known gaps).
     "check_statements",
+    # G4's of the questions to the authors: authors.yaml, and the two the manuscript answers.
+    "check_author_questions",
     # It reads the Results and the Discussion in each document's printed view, as
     # `check_reported` does (item 10 of the borrowed checks).
     "check_interpretation",
@@ -47215,6 +47216,31 @@ def test_an_audit_says_a_trial_registered_after_it_started(
     assert len(late) == 1 and late[0].startswith("NCT04446611"), late
 
 
+@pytest.mark.parametrize("value", ["n=412", "p=0.03", "beta2.5", "0.8123", "B8", "OR-2",
+                                   "BMI7", "GPT-4.5", "GPT\N{EN DASH}4", "eGFR60", "meanAge65"])
+def test_an_audit_reports_a_value_beside_a_name_with_a_digit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    """Corrupted: a value in no output, typed beside names with a digit in them. The names
+    are listed apart and not counted (#887); the value, letters before it or not, is reported
+    and counted, and `--strict` fails on it."""
+    from manuscript_guard.cli import main
+
+    paper, outputs = tmp_path / "paper.md", tmp_path / "out.json"
+    outputs.write_text('{"n": 1.0}', encoding="utf-8")
+    argv = ["audit", str(paper), "--against", str(outputs), "--strict", "--json", "--known",
+            "e5", "top-50", "Robust04"]  # fmt: skip
+    clean = "We ran GPT-4, LLaMA-2 and BM25-only with e5 on Robust04 at top-50{}.\n"
+    paper.write_text(clean.format(""), encoding="utf-8")
+    assert main(argv) == 0
+    capsys.readouterr()
+    paper.write_text(clean.format(f" and {value}"), encoding="utf-8")
+    assert main(argv) == 1
+    said = json.loads(capsys.readouterr().out)["findings"]
+    assert [f["message"] for f in said if f["counted"]] == [f"{value} is in no output given"]
+    assert len([f for f in said if f["code"] == "not-found-in-a-name"]) == 6
+
+
 def test_an_audit_says_a_reference_whose_doi_is_another_work_s(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -47238,6 +47264,49 @@ def test_an_audit_says_a_reference_whose_doi_is_another_work_s(
     said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
             if f["code"] == "reference-title-differs"]  # fmt: skip
     assert len(said) == 1 and GIVEN in said[0] and "Mitochondrial dynamics" in said[0], said
+
+
+def test_an_audit_holds_a_conference_paper_to_its_title_as_an_article(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a conference paper and an article cited with an invented title, of a real
+    first author and year. `audit --lookup` must take neither for the work Crossref has, and
+    take both with their titles right (issue #890); a chapter of a book and a thesis beside
+    them are taken for no conference paper."""
+    from test_audit_by_title import CORMACK, FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    invented = "Cormack, G. V. (2009). Reciprocal rank fusion beats every classifier known."
+    book = "Ross, K. (2019). Ghosts in the classroom and beyond."
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(opening: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"{opening} In *Proceedings of the 32nd Conference on Retrieval* (pp. 758-759).\n\n"
+            f"{opening} *Example Journal*, 12(3), 758-759.\n\n"
+            f"{opening} *SIGIR 2009*, 758-759.\n\n"
+            f"{book} In J. Smith (Ed.), *Handbook of conference records* (pp. 1-9). Wiley.\n\n"
+            f"{book} PhD thesis. Leeds: University of Leeds; 2019.\n", encoding="utf-8")
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    kinds = ("a conference paper", "an article", "an article or a conference paper",
+             "a chapter of a book", "a book")  # fmt: skip
+    said = found(invented)
+    assert len(said) == 5, said
+    for message, kind in zip(said, kinds, strict=True):
+        assert f": {kind} with no DOI given, and none found by its title" in message, message
+    assert sum("not hold every conference" in message for message in said) == 2, said
+    said = found(CORMACK)
+    assert [FUSION["DOI"] in message for message in said] == [True] * 3 + [False] * 2, said
 
 
 # ------------------------------------------------- a number printed at fewer places than stored

@@ -15478,6 +15478,15 @@ def _proceedings_with_no_in_make_a_conference_paper(patch: pytest.MonkeyPatch) -
          re.compile(rf"Proceedings of\s[^().]*?{by_title_module._MEETING}"))))  # fmt: skip
 
 
+def _a_law_of_a_congress_is_a_conference_paper(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "sort", lambda text: (
+        by_title_module._conference(text) or by_title_module._by_its_marks(text)))
+
+
+def _initials_make_a_conference_paper_of_an_article(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_BY_INITIALS", "")
+
+
 def _initials_and_a_year_make_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_INITIALS_AND_YEAR", re.compile("(?!)"))
 
@@ -37408,6 +37417,14 @@ BROKEN = {
     ),
     "proceedings of anything make a conference paper": (
         _proceedings_of_anything_make_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a conference paper's marks come before a law's": (
+        _a_law_of_a_congress_is_a_conference_paper,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "initials make a conference paper of an article": (
+        _initials_make_a_conference_paper_of_an_article,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "initials and a year alone make nothing": (

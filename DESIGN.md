@@ -11535,28 +11535,31 @@ legal texts (round 2). A web page and a legal
 text are listed as "no DOI expected", with the mark that sorted them; an entry not sorted is
 to be checked by hand.
 
-**A conference paper** (Basile, 2026-11-30; issue #890, reported by LUgABeEEE, whose paper had
-23 conference papers of 29 references, none looked up) is known by what stands right after the
-one title the entry is read to give, and by nothing in the title: "In" and proceedings of a
-meeting or of its initials ("In Proceedings of the 5th Workshop on ...", "In Proc. SIGIR", "In
-Advances in Neural Information Processing Systems"); "In" and a meeting's name, capitalised words
-with a year, a number, "Annual" or "International" among them, to its word (Conference, Symposium,
-Workshop, Congress, Meeting), which ends the name or is followed by "on", "of", "for" or "in", or
-has the meeting's initials in brackets after it; and "[Conference paper]". The grammar is closed
-(Basile, 2026-11-30, "Rewrite it strict"): three review rounds of #899 found books, chapters,
-court proceedings and journals that a wider one, with words refused, took for conference papers.
-"Proceedings of" needs a meeting's word, or initials with a year, pages or the entry's end after
-them, so no list of journals is refused; and with no "In" it is not read, since a title and a
-subtitle open with it too (the same day, "Drop that shape"). It comes first, so that its publisher, its volume or its address makes it no book,
-article or web page: one that gave its address alone was "no DOI expected". Initials and a year
-alone after the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come
-after a book's marks and are said "an article
-or a conference paper", since "BMJ 2019." has the same shape. Both are held to the title, the
-first author and the year as an article is; one Crossref does not have is said as an article not
-found is, with the words that Crossref does not hold every conference's proceedings, a note and
-never a warning. On the corpus's 146 papers, 731 entries were of a type not read and about 24 of
-them conference papers; 14 are now read, and 5 more that were sorted as a chapter, a book or an
-article are said as what they are.
+**A conference paper** (Basile, 2026-11-30; issue #890, reported by LUgABeEEE, whose paper
+had 23 conference papers of 29 references, none looked up) is known by what stands right
+after the one title the entry is read to give, and by nothing in the title: "In" and
+proceedings of a meeting or of its initials ("In Proceedings of the 5th Workshop on ...",
+"In Proc. SIGIR", "In Advances in Neural Information Processing Systems"); "In" and a
+meeting's name, capitalised words with a year, a number, "Annual" or "International" among
+them, to its word (Conference, Symposium, Workshop, Congress, Meeting), which ends the name
+or is followed by "on", "of", "for" or "in", or has the meeting's initials in brackets after
+it; and "[Conference paper]". The grammar is closed (Basile, 2026-11-30, "Rewrite it
+strict"): three review rounds of #899 found books, chapters, court proceedings and journals
+that a wider one, with words refused, took for conference papers. "Proceedings of" needs a
+meeting's word, or initials with a year, pages, "volume" or the entry's end after them, and
+by initials alone an entry that its volume makes an article stays one; and a legal text is
+one whatever else it says (round 5); and with no "In" it is not read, since a title and a
+subtitle open with it too (the same day, "Drop that shape"). It comes before all but a legal
+text, so that its publisher, its volume or its address makes it no book, article or web
+page: one that gave its address alone was "no DOI expected". Initials and a year alone after
+the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come after a
+book's marks and are said "an article or a conference paper", since "BMJ 2019." has the same
+shape. Both are held to the title, the first author and the year as an article is; one
+Crossref does not have is said as an article not found is, with the words that Crossref does
+not hold every conference's proceedings, a note and never a warning. On the corpus's 146
+papers, 731 entries were of a type not read and about 24 of them conference papers; 14 are
+now read, and 5 more that were sorted as a chapter, a book or an article are said as what
+they are.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
@@ -31814,6 +31817,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     conference paper". One of two capitals among small letters is known only where it is listed
     (`_INITIALS`, "RecSys"), and one with an address and no pages is a web page. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - A journal's proceedings cited as BibTeX prints a conference's, "In Proceedings of the
+    IMechE, volume 223, pages 1-9", are said to be a conference paper, and looked up by the
+    title either way. Accepted.
   - A book of a meeting's history, "In The 1944 Bretton Woods Conference (pp. 1-9)", has a
     meeting's shape, and its chapter is said to be a conference paper; it is looked up by its
     title either way. Accepted.

@@ -17932,6 +17932,16 @@ UNIDENTIFIED_ENTRIES = {
         "{page}-{end}). Example Press.",
         "book",
     ),
+    # Round 5 of #899: an article by its volume, and a law, beside a conference paper's marks.
+    "an article in proceedings named by initials": (
+        "{a} {i}. {t}. In Proceedings of the IMechE {year};{vol}({issue}):{page}-{end}.",
+        "article",
+    ),
+    "a law of a congress": (
+        "{country}. Relief package for records. In 116th Congress of the United States. Public "
+        "Law {n}-{vol}.",
+        "legal text",
+    ),
     "an edited volume of a meeting": (
         "{a}, {d}., & {b}, {k}. (Eds.). ({year}). Proceedings of the {day}th International "
         "{meeting} on Records. Springer.",
@@ -17997,6 +18007,7 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
             "city": draw(st.sampled_from(("Englewood Cliffs, NJ", "Boston, MA", "Chicago, IL"))),
             "site": draw(st.sampled_from(("Accueil | Moodle.org", "Example Agency", "Factsheet"))),
             "site_path": draw(st.sampled_from(("pi/ses", "resources", "accueil"))),
+            "n": draw(st.integers(90, 120)),
             "law": draw(st.sampled_from(("Arrêté", "Décret", "Ordonnance"))),
             "year": year, "later": draw(st.integers(2000, 2025)),
             "vol": draw(st.integers(1, 400)), "issue": draw(st.integers(1, 12)),

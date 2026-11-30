@@ -247,6 +247,16 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     (f"{CORMACK} In Proceedings of the IMechE, 223(4), 1-9.", by_title.ARTICLE),
     (f"{CORMACK} In Proceedings of the VLDB Endowment, 12(3), 45-67.", by_title.ARTICLE),
     (f"{CORMACK} In Proceedings of SIGIR '09, pp. 758-759.", by_title.CONFERENCE),
+    # An article by its volume is one where initials alone would make it a conference paper, and
+    # a legal text always (round 5 of #899).
+    ("Smith J, Lee K. Wear of joints. In Proceedings of the IMechE 2009;223(4):1-9.",
+     by_title.ARTICLE),
+    (f"{CORMACK} In Proc. ICE, 2009, 162(1), 3-12.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the IMechE, volume 223(4), 1-9.", by_title.ARTICLE),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress of the United "
+     "States. Public Law 116-136.", by_title.LEGAL),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress 1st Session. "
+     "Public Law 116-136.", by_title.LEGAL),
     (f"{CORMACK} In Proc. SIGIR, 2009.", by_title.CONFERENCE),
     (f"{CORMACK} In 3rd Congress on Records (pp. 1-9). IEEE.", by_title.CONFERENCE),
     ("U.S. House of Representatives. CARES relief package. In 116th Congress (2019-2020). "

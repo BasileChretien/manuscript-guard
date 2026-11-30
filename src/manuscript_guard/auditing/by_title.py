@@ -4,10 +4,10 @@ replaced his choice of 2026-11-11 to make no title search).
 
 **Sorting** reads an entry's text, in this order, and the first rule that holds sorts it:
 
-* a conference paper, by what stands right after its title (`_conference`; Basile,
-  2026-11-30, issue #890): "In" and proceedings, "In Proceedings of ...", or a meeting named
-  as one, "In 2018 IEEE ... Conference on ...", "In International Workshop on ..."; or
-  "[Conference paper]";
+* a conference paper, where its marks say no legal text, by what stands right after its title
+  (`_conference`; Basile, 2026-11-30, issue #890): "In" and proceedings, "In Proceedings of
+  ...", or a meeting named as one, "In 2018 IEEE ... Conference on ...", "In International
+  Workshop on ..."; or "[Conference paper]";
 * a chapter of a book: "In:" after its title, or "In" and its editors, "(Eds.)";
 * a journal article: a year then a volume, "2019;393:100-10", a volume and its issue before
   its pages, "12(3):45" or "12(3), 45-67", a volume and pages after a comma, ", 12, 45-67.",
@@ -26,10 +26,10 @@ replaced his choice of 2026-11-11 to make no title search).
 * a web page again: one that gives a web address and nothing a journal or a publisher adds;
 * anything else is not sorted, and is to be checked by hand.
 
-The conference paper comes first, so that one that also gives a publisher, a volume or its
-address is one still. The article comes before the web page, so that an article that also
-gives its address is an article; the web page's own marks come before the book's, so that a
-page "[Internet]. Geneva: Example Agency; 2020" is a page.
+The conference paper comes before all but a legal text, so that one that also gives a
+publisher, a volume or its address is one still. The article comes before the web page, so
+that an article that also gives its address is an article; the web page's own marks come
+before the book's, so that a page "[Internet]. Geneva: Example Agency; 2020" is a page.
 
 **What an article or a book is looked up by** is read from it (`cited`): its title, its
 first author's family name and its year. The title is the part after the authors, which end
@@ -144,25 +144,30 @@ _ITS_INITIALS = r"\((?=[^()]*[A-Z][^()]*[A-Z])[A-Z][\w -]{2,15}\)"
 _INITIALS = (r"(?!(?:MBA|MSC|BSC|PHD)\b)(?:[A-Z]{3,12}(?:-[A-Z]{2,12})?|"
              r"(?=[A-Z][a-z]*[A-Z][a-z]*[A-Z])[A-Z][A-Za-z]{2,14}|"
              r"(?:Rec|Euro|Sen|Mobi|Inter)Sys|Mobi(?:Com|Hoc)|UbiComp|InterSpeech)")  # fmt: skip
+#: "In" and proceedings, up to whose they are.
+_IN_PROCEEDINGS = (
+    r"[Ii]n:?\s+(?:the\s+)?(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
+    r"(?:Proceedings|PROCEEDINGS|Procs?\.)\s+(?:(?:of|OF)\s+)?(?:(?:the|THE)\s+)?"
+)
+#: Why a conference paper known by its proceedings' initials alone is one.
+_BY_INITIALS = 'it is "In" proceedings named by initials'
 #: What says a conference paper, right after its title (`_conference`). "Proceedings of" needs a
-#: meeting's word, or initials with a year, pages or the entry's end after them, not a journal's
-#: volume ("In Proceedings of the IMechE, 223(4)"). With no "In" it is read nowhere: a title and
-#: a subtitle open with it too (round 4 of #899).
+#: meeting's word, or initials with a year, pages, "volume" or the entry's end after them; with
+#: no "In" it is read nowhere: a title and a subtitle open with it too (round 4 of #899).
 _CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ('it is "In" proceedings', re.compile(
-        r"[Ii]n:?\s+(?:the\s+)?(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
-        r"(?:Proceedings|PROCEEDINGS|Procs?\.)\s+(?:(?:of|OF)\s+)?(?:(?:the|THE)\s+)?(?:"
-        r"(?:(?:19|20)\d{2}\s+|\d{1,3}(?:st|nd|rd|th)\s+)?(?:(?:IEEE|ACM)(?:/[A-Z]+)?\s+)?"
-        rf"(?!(?:IEEE|ACM|USA|UK|US)\b){_INITIALS}(?=\s*(?:,\s*)?(?:(?:19|20)\d{{2}}\b|"
-        r"['\u2019]\d{2}\b|\(?pp?\.|pages\b|volume\s)|\s*\.?\s*$)|"
         # An abbreviated meeting's word has its field right after it, "Conf. Robot. Autom.".
-        rf"{_OF_WORDS}{{0,160}}?(?<![\w-])(?:{_MEETING}{_MEETING_ENDS}|Conf\.|Symp\.))")),
+        rf"{_IN_PROCEEDINGS}{_OF_WORDS}{{0,160}}?(?<![\w-])"
+        rf"(?:{_MEETING}{_MEETING_ENDS}|Conf\.|Symp\.)")),
+    (_BY_INITIALS, re.compile(
+        rf"{_IN_PROCEEDINGS}(?:(?:19|20)\d{{2}}\s+|\d{{1,3}}(?:st|nd|rd|th)\s+)?"
+        rf"(?:(?:IEEE|ACM)(?:/[A-Z]+)?\s+)?(?!(?:IEEE|ACM|USA|UK|US)\b){_INITIALS}"
+        r"(?=\s*(?:,\s*)?(?:(?:19|20)\d{2}\b|['\u2019]\d{2}\b|\(?pp?\.|pages\b|volume\s)|"
+        r"\s*\.?\s*$)")),
     ('it is "In" proceedings', re.compile(
         r"[Ii]n:?\s+Advances in Neural Information Processing Systems\b")),
     ('it is "In" a meeting', re.compile(
-        # "116th Congress (2019-2020)" is a legislature's, "3rd Congress on Records" a meeting.
-        r"[Ii]n:?\s+(?:the\s+)?(?!\d{1,3}(?:st|nd|rd|th)\s+(?:(?:US|U\.S\.|United\s+States)\s+)?"
-        rf"[Cc]ongress\s*(?:[,;.(]|$))(?:{_NAME}){{0,6}}?{_A_MEETING_S}(?:{_NAME}){{0,8}}?"
+        rf"[Ii]n:?\s+(?:the\s+)?(?:{_NAME}){{0,6}}?{_A_MEETING_S}(?:{_NAME}){{0,8}}?"
         rf"(?:[A-Z]\w*-)?{_MEETING}(?:{_MEETING_ENDS}|[^().]{{0,120}}?\s{_ITS_INITIALS})")),
     ("it is marked as a conference paper", re.compile(r"\[conference paper\]", re.IGNORECASE)),
 )  # fmt: skip
@@ -234,10 +239,21 @@ class Sorted:
 
 
 def sort(text: str) -> Sorted:
-    """The kind of the entry `text`, typed with no number before it (`_text`)."""
-    conference = _conference(text)
-    if conference is not None:
-        return conference
+    """The kind of the entry `text`, typed with no number before it (`_text`): a conference
+    paper, or what its other marks say. A legal text is one whatever else it says, "In 116th
+    Congress. Public Law 116-136.", and so is an article by a volume where a conference paper
+    would be known by its proceedings' initials alone, "In Proceedings of the IMechE
+    2009;223(4):1-9" (Basile, 2026-11-30, round 5 of #899)."""
+    conference, otherwise = _conference(text), _by_its_marks(text)
+    if conference is None or otherwise.kind == LEGAL:
+        return otherwise
+    if conference.why == _BY_INITIALS and otherwise.kind == ARTICLE:
+        return otherwise
+    return conference
+
+
+def _by_its_marks(text: str) -> Sorted:
+    """The kind of the entry `text` by its other marks than a conference paper's."""
     if _CHAPTER.search(text):
         return Sorted(CHAPTER, 'it is "In" a book')
     for why, pattern in _ARTICLE:

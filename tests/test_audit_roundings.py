@@ -245,15 +245,15 @@ def test_no_number_without_a_decimal_point_is_kept_to_be_rounded(stored: str) ->
 
 
 def _at_full_precision(count: int) -> list[str]:
-    """As many numbers of 16 digits, over a range that grows with them, so that a printed
-    number has as many of them near it at any size."""
+    """As many numbers drawn at 16 digits, at the ten places the normal form keeps, over a
+    range that grows with them: a printed number has as many of them near it at any size."""
     draw = random.Random(1)
     return [normalise_number(repr(draw.random() * count / 200)) for _ in range(count)]
 
 
 def test_each_stored_number_is_kept_once() -> None:
-    """Not in each form it rounds to, some twenty of them, which took ten seconds for 20,000
-    numbers of 16 digits: linear in them, so no ratio of two sizes sees it."""
+    """Not in each form it rounds to, some ten of them, which took ten seconds for 20,000
+    numbers drawn at 16 digits: linear in them, so no ratio of two sizes sees it."""
     stored = _at_full_precision(500)
     assert len(set(stored)) == 500
     kept = Roundings.of(stored)

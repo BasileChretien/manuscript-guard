@@ -144,10 +144,18 @@ def toolkit_at_base() -> str | None:
     return found.group(1) if found else None
 
 
+def raised_here(held: dict, release: str) -> bool:
+    """Whether this branch has raised the package already, to another number than its release
+    now has: the lines were written again, because another release took the first."""
+    at = at_base(RECORD.relative_to(REPO).as_posix())
+    before = json.loads(at)["version"] if at is not None else held["version"]
+    return held["version"] not in (before, release)
+
+
 def raise_version() -> str:
     """Give the package this release's number, where it has changed since its own."""
     held, now, release = record(), digest(), toolkit()
-    if now == held["sha256"]:
+    if now == held["sha256"] and not raised_here(held, release):
         note()
         return f"r/manuscriptguard has not changed since {held['version']}: its version stays"
     # The release before this one, and not the package's own number, which is often several
@@ -155,10 +163,10 @@ def raise_version() -> str:
     before = toolkit_at_base()
     if before is None:
         raise NotARelease("the commit this branch left origin/main at is not here to compare "
-                          "with: run `git fetch origin`")  # fmt: skip
-    if _numbers(release) <= max(_numbers(before), _numbers(held["version"])):
-        raise NotARelease(f"the toolkit is at {release}, as it was before this branch "
-                          f"({before}): write the four version lines first")  # fmt: skip
+                          "with: run `git fetch origin`, with its history in a shallow clone")
+    if _numbers(release) <= _numbers(before):
+        raise NotARelease(f"the toolkit is at {release}, and this branch left origin/main at "
+                          f"{before}: write the four version lines first")  # fmt: skip
     for path, pattern in PLACES.items():
         text = pattern.sub(lambda found: found.group(1) + release + found.group(3), _text(path))
         path.write_text(text, encoding="utf-8", newline="\n")

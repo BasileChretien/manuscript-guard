@@ -76,11 +76,13 @@ def test_a_release_raises_the_package_s_version_where_it_changed(tool) -> None:
 
 
 def raised_to_a_release_that_is_out(before: str, held_before: str, now: str, held: str) -> bool:
-    """Whether the package's number moved to one that is not this change's release: a raise run
-    before the toolkit's lines were written (round 2 of #884)."""
-    moved = r_package.number(held) != r_package.number(held_before)
-    return moved and not (r_package.number(before) < r_package.number(now)
-                          and r_package.number(held) == r_package.number(now))  # fmt: skip
+    """Whether the package's number was raised to one the toolkit had already, or has not
+    reached: a raise run before the toolkit's lines were written (round 2 of #884). A branch
+    behind its base has an older number, and a range of several releases may hold the raise of
+    any of them (round 3)."""
+    raised = r_package.number(held) > r_package.number(held_before)
+    return raised and not (r_package.number(before) < r_package.number(held)
+                           <= r_package.number(now))  # fmt: skip
 
 
 def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
@@ -88,8 +90,9 @@ def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
     record = tool.at_base(tool.RECORD.relative_to(tool.REPO).as_posix())
     if before is None or record is None:
         pytest.skip("the commit this change is made on, or its record, is not here")
-    assert not raised_to_a_release_that_is_out(before, json.loads(record)["version"], __version__,
-                                               tool.record()["version"])  # fmt: skip
+    assert not raised_to_a_release_that_is_out(
+        before, json.loads(record)["version"], __version__, tool.record()["version"]
+    ), "the R package's number is not this release's: run `python tools/r_version.py raise` again"
 
 
 @pytest.mark.parametrize(("before", "held_before", "now", "held", "caught"), [
@@ -98,6 +101,8 @@ def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
     ("0.2.518", "0.2.400", "0.2.519", "0.2.400", False),  # a release that does not
     ("0.2.518", "0.1.0", "0.2.518", "0.2.518", True),  # raised before the lines were written
     ("0.2.518", "0.1.0", "0.2.519", "0.2.518", True),  # and then the lines
+    ("0.2.510", "0.1.0", "0.2.520", "0.2.515", False),  # several releases, one of them raising
+    ("0.2.519", "0.2.519", "0.2.518", "0.1.0", False),  # a branch behind its base
 ])
 def test_only_this_release_s_number_is_one_to_raise_to(
     before, held_before, now, held, caught: bool
@@ -202,6 +207,20 @@ def test_every_file_of_the_package_is_in_the_digest(tool) -> None:
         pytest.skip("not a git checkout of this repository")
     held = {path.relative_to(tool.REPO).as_posix() for path in tool._files()}
     assert held == set(tracked.splitlines())
+
+
+def test_a_bump_that_raised_already_raises_again(copied, monkeypatch) -> None:
+    """Round 3 of #884: another change of the package came in with main, or another release
+    took the number."""
+    _changed(copied)
+    copied.raise_version()
+    _changed(copied)
+    assert "is now 9.9.9" in copied.raise_version()
+    assert copied.record()["sha256"] == copied.digest()
+    monkeypatch.setattr(copied, "toolkit", lambda: "9.9.10")
+    monkeypatch.setattr(copied, "at_base", lambda _path: '{"version": "0.1.0"}')
+    assert "is now 9.9.10" in copied.raise_version()
+    assert "its version stays" in copied.raise_version()
 
 
 @pytest.mark.parametrize("release", ["9.9.8", "9.9.7", "0.1.0", "0.0.9"])
@@ -501,7 +520,23 @@ def test_a_package_s_readme_installs_the_r_emitter_by_its_own_number(
     if ref:
         assert f", {ref})" in said and "or the next tag after it" in said
     else:
-        assert "ref =" not in said and "had no number of its own" in said
+        assert "ref =" not in said and "which release that was is not known" in said
+
+
+def test_a_readme_installs_the_r_package_once(project: Path) -> None:
+    """Round 3 of #884: a second step, for the results of a version with no number, put the
+    current package in place of the one the first named."""
+    first = _written_by(project, "manuscriptguard", "0.2.400")
+    other = first.with_name("zz_other.json")
+    document = json.loads(first.read_text(encoding="utf-8"))
+    document["provenance"]["tool"]["version"] = "0.1.0"
+    document["values"] = {"another.n": {"value": 1, "display": "1"}}
+    document = {key: document[key] for key in ("schema", "provenance", "values")}
+    other.write_text(json.dumps(document), encoding="utf-8")
+    write_digest(other)
+    said = _readme(project)
+    assert said.count("remotes::install_github(") == 1
+    assert 'ref = "v0.2.400"' in said and "which release that was is not known" in said
 
 
 def test_a_readme_says_what_the_toolkit_is_for_where_r_alone_wrote_the_results(

@@ -421,6 +421,33 @@ def test_the_optional_steps_are_those_the_tool_has(tmp_path: Path) -> None:
     assert "optional:checker" not in ids and "optional:proof" not in ids
 
 
+def test_next_lists_the_works_with_no_stored_source_before_the_co_author_s_page(
+    tmp_path: Path,
+) -> None:
+    wanted = tuple((f"work{n}", f"https://doi.org/10.1000/{n}" if n else "") for n in range(12))
+    actions = decide(settled(tmp_path, stage="internal-review", sources_wanted=wanted))
+    ids = [a.id for a in actions]
+    assert ids.index("optional:sources") == ids.index("optional:checker") - 1
+    (action,) = [a for a in actions if a.id == "optional:sources"]
+    assert (action.tier, action.skill, action.who) == (10, "literature-verify", "agent")
+    assert "sync-sources" in action.argv
+    assert action.title.startswith("Store the sources of 12 cited works")
+    assert "@work0 (no DOI)" in action.why and "@work1 (https://doi.org/10.1000/1)" in action.why
+    assert "and 2 more" in action.why and "work10" not in action.why
+    assert "optional:sources" not in {
+        a.id for a in decide(settled(tmp_path, stage="internal-review"))}
+    failing = settled(tmp_path, stage="internal-review", sources_wanted=wanted,
+                      findings=(at(tmp_path, "G6", "model-artefact", FAIL),))
+    assert "optional:sources" not in {a.id for a in decide(failing)}
+
+
+def test_the_works_wanted_are_read_from_internal_review_on(project: Path) -> None:
+    (project / "literature" / "sources" / "fictionalClassSignal2019.txt").unlink()
+    assert guide.inspect(project, stage="drafting").sources_wanted == ()
+    ((key, link),) = guide.inspect(project, stage="internal-review").sources_wanted
+    assert (key, link) == ("fictionalClassSignal2019", "")
+
+
 def test_tier_10_offers_no_deposit_and_no_communication(
     project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

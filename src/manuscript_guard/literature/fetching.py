@@ -155,6 +155,20 @@ def _page_range(pages: str) -> int | None:
     return last - first + 1 if 0 < first <= last and last - first < 500 else None
 
 
+def others_in_zotero(project: Project, keys: list[str]) -> Callable[[str], list[str]]:
+    """For a cited work, the keys of Zotero's other items with the DOI `references.bib` gives
+    it: what `copies.sync` asks where the work's own item has no file."""
+    from manuscript_guard.zotero import client
+
+    works = works_of(project, keys)
+
+    def others(key: str) -> list[str]:
+        doi = works[key].doi if key in works else None
+        return [one for one in client.same_doi(doi) if one != key] if doi else []
+
+    return others
+
+
 def has_full_text(folder: Path, key: str) -> bool:
     """Whether a file of the work other than its abstract is stored."""
     from manuscript_guard.literature.sources import stored_files
@@ -548,7 +562,8 @@ def asked(wanted: list[Wanted], *, zotero: bool = True) -> list[str]:
         "where it gives you access, and save the PDF where the page offers it; then run "
         "`manuscript-guard sync-sources --inbox <the folder it was saved to>`, which files "
         "each PDF that shows a cited work's DOI or title."
-        + (" Or save it into Zotero with the Zotero Connector and run this again."
+        + (" Or save it into Zotero with the Zotero Connector, with its PDF, and run this again: "
+           "it is copied even where the Connector made a second item of a work Zotero held."
            if zotero else "")
     ]
     for one in wanted:

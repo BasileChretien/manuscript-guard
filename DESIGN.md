@@ -3581,6 +3581,19 @@ computer, and lives beside `sources/` rather than in it, so that it can be kept 
 sources are not. A record that is not one stops the command, since without it the command
 cannot tell its files from the author's; deleting it makes every file the author's.
 
+**The second item the Connector makes (#806).** The Zotero Connector, saving a work from its
+publisher's page, makes a new item even where the library holds that DOI, under another citation
+key and with the PDF, and the cited item still has none. So where the cited item gives no file, or
+the library holds no such key, `sync` asks for the other items of the user's own library with the
+DOI `references.bib` gives (`client.same_doi`), and files theirs under the cited key, by the same
+rules. Both items are named, for the author to merge in Zotero and keep the cited key; nothing is
+merged or renamed here, and where they are merged the copy is Zotero's already. Better BibTeX's
+`item.search` is asked with a condition that contains the DOI, which minds no case, where Zotero's
+"is" does, and each answer is compared as a DOI is; probed on 9.0.77 under Zotero 10.0.8, 2026-11-30:
+0.4 s at most. The group libraries are not asked, since an item there cannot be merged with the
+user's and is another project's as often as not. The package drives no browser (Basile,
+2026-11-26): opening each link and saving the work is the literature-verify skill's.
+
 **Out of git by default.** A new project keeps `literature/sources/` out of git, and the
 record in it (Basile, 2026-10-20, confirmed 2026-11-05): the copies are of paywalled papers
 among others, and a public repository, or one made public later, would publish them with its
@@ -10215,7 +10228,7 @@ another order give the same answer:
 | 8 | `warnings` | one action for each skill |
 | 8 | `questions` | the questions to the author still open (G14's, decision 30), one for each code, with its answer, so that `next` never says there is nothing to do while one is open |
 | 9 | `advance` | nothing fails now: preview the next stage with `check --stage`, or `set stage` |
-| 10 | `optional` | nothing fails, from internal review on: panel, co-author's page, build, package, approvals; the pack and the proof at submission |
+| 10 | `optional` | nothing fails, from internal review on: panel, the sources the co-authors' pages lack, co-author's page, build, package, approvals; the pack and the proof at submission |
 
 Three of these were the author's choices (2026-10-28). A choice is offered as the `set`
 command that makes it, never as a description of an edit, so the guard on `set` sees it.
@@ -10228,6 +10241,12 @@ co-authors' round in a `decisions.csv` saved in a code page, a profile, the numb
 would take, is left out and said among the notes, and gates that cannot run at all make the
 project `unreadable`, with the reason. A path that is not there is `missing`, and nothing is
 offered for the folder above it, which is not what was asked about.
+
+The sources the co-authors' pages lack (#806) are a step of tier 10, right before the page: the
+cited works the items name of which no full copy is stored, each with its DOI link, and
+`sync-sources`. Basile chose it, on 2026-11-30, over a step ahead of the warnings, which a work
+nobody can get would keep first for good, and over a note. They are read with the co-authors'
+round, the slow part of the state, and only from internal review on.
 
 The stage is held twice: the stage decided at, which `--stage` can set for a view, and the
 one paper.yaml declares. A move is offered only from the declared stage, one step forward,
@@ -27502,6 +27521,13 @@ Open, recorded as each change landed:
   copied so far recorded, rather than listing that key and going on. A copy the author
   deletes and saves again with the same bytes before the next run is still taken for the
   command's, since the same bytes cannot be told apart (#364). Accepted.
+- **A second item is looked for by its DOI alone, in the user's own library.** A work with no DOI
+  in `references.bib`, one the Connector saved into a group library, and one saved without its DOI
+  are not found so; a Better BibTeX that takes no search by condition finds none. The file copied is
+  whatever the other item holds, unread, as it is for the cited item's own. Where the cited item
+  has a file, a second item is not looked for and not said.
+  Pinned by `tests/test_sync_sources.py::test_a_second_item_is_not_looked_for_where_the_cited_one_has_its_file`
+  and `tests/test_sync_sources.py::test_a_better_bibtex_that_takes_no_such_search_gives_no_second_item`.
 - **Copies kept out of git leave CI quotes it cannot check, and an older project as it was.**
   A new project's `.gitignore` leaves `literature/sources/*` out (see "A cited work's copy is
   taken from Zotero"), so CI, and a co-author's fresh clone, hold no quote, passage or earlier

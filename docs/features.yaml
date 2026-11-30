@@ -502,7 +502,7 @@ features:
     title: From the Zotero library
     says: >-
       Writes the bibliography from Zotero, and keeps a copy of each cited work's PDF or
-      page in the project.
+      page in the project, from a second item of the same DOI too, naming both.
     status: works
     commands: [sync-bib, sync-sources]
     tests:
@@ -781,7 +781,7 @@ features:
       Sends each co-author one page of things only a person can confirm, such as whether a
       sentence says what its source says, with the page of the stored source and the passage
       outlined, and records the answers. The pages are written with the paper from internal
-      review on.
+      review on, and the works with no stored source are listed with their DOI links.
     status: works
     commands: [checker]
     skills: [co-author-checking]

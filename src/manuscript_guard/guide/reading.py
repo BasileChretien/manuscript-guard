@@ -122,6 +122,8 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         f.severity == FAIL and f.code == "unclassified-number" for f in findings)
     standing = _kept(notes, "where the co-authors' checks stand",
                      lambda: _checker(project, fmt, notes), None) if checker else None
+    wanted = _kept(notes, "which cited works have no stored source",
+                   lambda: _sources_wanted(project, fmt, chosen), ()) if checker else ()
     paper = project.paper if isinstance(project.paper, dict) else {}
     journal = paper.get("target_journal") if isinstance(paper.get("target_journal"), str) else None
     declared = paper.get("stage") if paper.get("stage") in STAGES else DRAFTING
@@ -136,7 +138,7 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         declared_stage=declared, findings=tuple(findings), deferred=dict(deferred),
         bindable=_kept(notes, "which numbers read as one published value",
                        lambda: _bindable(project, namespace), {}) if failing else {},
-        checker=standing, target_journal=journal,
+        checker=standing, sources_wanted=wanted, target_journal=journal,
         english_variant=_kept(notes, "paper.yaml's English",
                               lambda: project.english_variant, None),
         reporting_guidelines=_kept(notes, "paper.yaml's reporting guidelines", lambda: tuple(
@@ -183,6 +185,26 @@ def _checker(project, fmt: str, notes: list[str]) -> Checker | None:
     standing = status(project.root, items)
     return Checker(len(items.items), standing.outstanding, len(standing.stale),
                    len(standing.disagreements))  # fmt: skip
+
+
+def _sources_wanted(project, fmt: str, stage: str) -> tuple[tuple[str, str], ...]:
+    """Each cited work the co-authors' pages would name of which no full copy is stored here,
+    with its DOI's link: from internal review on, where the pages are written. What reading the
+    items prints is `_checker`'s to note, once a round has begun."""
+    from manuscript_guard.policy import INTERNAL_REVIEW, stage_index
+    from manuscript_guard.text.reader import LATEX
+
+    if fmt == LATEX or stage_index(stage) < stage_index(INTERNAL_REVIEW):
+        return ()
+    from manuscript_guard.checking import ItemsError
+    from manuscript_guard.checking.produce import missing_sources
+    from manuscript_guard.cli import _checking_items
+
+    try:
+        items = _checking_items(project, None, told=[])
+    except ItemsError:
+        return ()  # nothing to check yet, or an items file the checker commands refuse and say
+    return tuple((one.key, one.link) for one in missing_sources(items))
 
 
 def _journal_english(project, journal: str | None) -> str | None:

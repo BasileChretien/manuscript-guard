@@ -15733,9 +15733,8 @@ beside the code their anchors name ("The Methods against the code"); references 
 What it cannot offer is a number transcribed from a table in a source document, because only the
 project knows that this value came from row 14 of that workbook — that is what its own tracing
 records. A project writes those into `checks/items.json`, and they are asked **first**, because a
-project that went to the trouble knows what it wants asked first. Page images live there too: a
-PDF renderer is a dependency this toolkit does not have and will not take for this, and what a
-checker reads is the quote, which is text the ledger already holds.
+project that went to the trouble knows what it wants asked first. The picture of a table it
+traced lives there too. A cited work's own page the toolkit shows itself ("The cited page").
 
 **A group the project fills is the project's, whole.** Not item by item: the two producers key
 their ids on different inputs, so the same value gets two ids, nothing deduplicates it, and a
@@ -15747,6 +15746,47 @@ someone's afternoon. So one contributed item in a group takes that whole group, 
 a co-author. Not `methods`: its items carry G9's code digest, which a project's own could not,
 and its answers include `code`, so `checker build` refuses a project's file that declares a
 group of that id.
+
+### The cited page
+
+Through November 2026 a page showed a quote as text and nothing of the work, on the argument that
+a PDF renderer is a dependency this toolkit does not have. On a real study (issue #806) that left
+the check outside the one file: a co-author asked whether the source says what a sentence says
+had to find the paper, and did not. Basile chose the cited page as a picture with the passage
+marked, the PDF itself where none can be drawn, only the works that co-author's items quote, and
+the page said to be for the co-authors only (2026-11-26). Nothing becomes a dependency: poppler
+draws where it is installed, and a project with none has the PDF.
+
+- **What is shown** is each passage an item quotes of a work whose PDF is stored: a ledger
+  quote, from the file its entry names (or the work's own copy where it names none), and a
+  passage recorded for a sentence. `produce` names the file and the passage in the item's
+  `sources`, which `checker build` reads and leaves out of the page (`checking/pages.py`). Only
+  a PDF under the project's literature folder is read, whatever an items file says.
+- **Where the passage stands** is found by its letters and digits alone, folded, in the words
+  `pdftotext -bbox-layout` places: hyphens at a line's end, ligatures, quotation marks and dashes
+  differ between a typed quote and a typeset page. A passage that runs on past a column, a figure
+  or a page is found in two parts, each of 16 letters at least. Under 12 letters it is not
+  looked for: too little says where.
+- **The picture** is `pdftoppm`'s, a JPEG at 110 dots an inch, some 200 kB, and the passage's
+  words are boxes laid over it by the page itself, one a line, so that no image library is
+  needed and the picture is the work's page untouched. A page turned on its side is shown with
+  no box, since its words are placed on it as it is stored.
+- **The PDF itself** travels where there is no poppler, where the `pdftotext` found is another
+  program's, and where the passage is not in the PDF's text (a scan): a button opens it in a tab
+  of its own, at the page the text is found on where one is. The item says why.
+- **Each picture and PDF is carried once**, however many items show it, up to the size a mail
+  server carries (24 MB a file). What does not fit is left out, in the order of the items, and
+  its item says so; `checker build` counts them.
+- **None of it is in the digest.** A picture is how the page is shown: drawn larger, on another
+  computer, or not at all, it asks the same, and answers given keep. For the same reason the
+  round's pages that `build` compares (#885) are compared by the file and the passage shown, not
+  by the picture, and nothing is drawn for a page that stands.
+- **Which program.** `pdftoppm` beside the `pdftotext` that `MANUSCRIPT_GUARD_POPPLER` names,
+  else on `PATH`; and the `pdftotext` beside that `pdftoppm`, since the one on `PATH` may be
+  Xpdf's, which places no word.
+- **For the co-authors only.** The page says so at its top and `checker build` in its output,
+  `init`'s `.gitignore` leaves `checks/check-*.html` out, and `checker build` names each page
+  git would take in where the project keeps its copies out of git.
 
 ### What the digest covers
 
@@ -18502,21 +18542,34 @@ to fix is pinned until the fix lands, and the fix changes its test.
   change.
   Pinned by `tests/test_checking.py::test_a_cross_reference_renumbered_stales_the_methods_answers_that_cite_it`
   and `tests/test_checking.py::test_a_claim_keeps_its_identifier_when_a_bound_value_changes`.
-- **The page carries no stored copy of a cited work.** A cited sentence and a value quoted from
-  the literature are shown with the quotes and passages the author recorded, and never with the
-  PDF or a page of it, so a co-author asked whether the work says what the sentence says reads
-  only what the author copied out. Where the computer that builds the page holds no full copy of
+- **The page shows a cited work only where the author recorded a passage of it.** A cited
+  sentence and a value quoted from the literature are shown with the quotes and passages
+  recorded, and with the page of the work's PDF each stands on ("The cited page"). Where the
+  computer that builds the page holds no full copy of
   a work (none, its abstract alone, or one kept out of git), each item citing it says so, and
   `checker build` lists those works by group and key; a copy counts under the work's filed name
   in `literature/sources/`, as a ledger entry's `source_file`, or as a file the record lists,
   and a file every ledger entry naming it reads at `depth: abstract-only` is the abstract.
-  What is said is outside the digest, so storing the copy later keeps the answers given. A copy
-  stored is not shown either. Whether the page is to carry the PDF, or the cited pages as images
-  with the passage marked, awaits the author's decision.
+  What is said is outside the digest, so storing the copy later keeps the answers given.
   Pinned by `tests/test_checking.py::test_a_cited_statement_and_a_value_whose_work_has_no_copy_say_so`,
   `tests/test_checking.py::test_a_copy_the_ledger_names_under_a_name_of_its_own_is_held`,
   `tests/test_checking.py::test_a_file_the_ledger_reads_as_an_abstract_is_only_the_abstract`
   and `tests/test_checking.py::test_storing_a_copy_later_keeps_the_answers_given_without_it`.
+  - A work cited with no passage recorded is named and not shown, its PDF stored or not: no page
+    of it is the one to read.
+    Pinned by `tests/test_source_pages.py::test_a_work_cited_with_no_passage_shows_no_page`.
+  - A stored copy that is no PDF (text, HTML) is not shown: the quote is its words.
+    Pinned by `tests/test_source_pages.py::test_an_item_names_the_pdf_its_quote_is_from`.
+  - A passage is shown where its letters first stand. A passage a PDF prints twice, in the
+    Abstract and the Results, is outlined in the Abstract.
+    Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`.
+  - A passage whose letters are not the PDF's in one run or two (a footnote or a table set
+    through it, a glyph the PDF maps to no letter) is not found, and the PDF travels in the
+    page's place. Accepted.
+  - The outline is laid over the page by the PDF's own word places, so a PDF whose hidden text
+    layer is off its picture (a poor scan's) is outlined beside the words. Accepted.
+  - The PDF a browser opens is in a tab of its own; a browser or a reader that blocks one shows
+    nothing, and the words above are then all there is. Accepted.
 - **On the checker page, a file's depth is the ledger's.** A stored file is a cited work's
   abstract where every ledger entry naming it reads it at `depth: abstract-only`, and nothing
   reads the file to see which it is: a full text saved later over that file is still said to
@@ -18591,9 +18644,9 @@ to fix is pinned until the fix lands, and the fix changes its test.
   as by `checker build --all`. The comparison reads the page on disk, so one edited by hand
   since it was built is written again, and so is one another computer built, where that computer
   holds other copies of the cited works. The page of an author who left, or changed name, stays
-  in `checks/`. Each page holds its token, and `checks/` is not left out of git: a repository
-  others read takes `checks/check-*.html` into its `.gitignore`. `setup apply` writes a stage
-  and no page. Accepted.
+  in `checks/`. Each page holds its token and pages of cited works: a project `init` made leaves
+  `checks/check-*.html` out of git, and an earlier one takes that line into its `.gitignore`.
+  `setup apply` writes a stage and no page. Accepted.
 - **`checks/decisions.csv` and `checks/bundles.csv` are for this toolkit to write and a person
   to read.** Opened in a spreadsheet and saved again, one can come back in another encoding,
   which ends the next `status` in a `UnicodeDecodeError`, or as UTF-8 with a byte order mark,

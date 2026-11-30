@@ -86,8 +86,9 @@ internal-review stage on (or at any stage once the project has a `checks/` folde
 `manuscript-guard set stage internal-review` writes them at once. A page is written again only
 where it would ask, or show, something else than the one that is there, and the answers already
 filed are kept. An unchecked build writes none, nor does one whose document is not to be sent,
-one in CI or one of a LaTeX manuscript. Each page holds a token of its own: in a repository
-others read, put `checks/check-*.html` in `.gitignore`.
+one in CI or one of a LaTeX manuscript. Each page holds a token of its own, and pages of the
+works you cite: a project `init` made leaves `checks/check-*.html` out of git, and in an earlier
+one `checker build` says to add that line to `.gitignore`.
 
 `checker build` writes **one file**. It carries every item, the sentences each value appears in, and the
 evidence rendered into the file itself: images as data URIs, tables and excerpts as data. It
@@ -106,8 +107,18 @@ A number transcribed from a table in a source document is not among them and can
 the project knows which row it came from — so a project that traces its own numbers adds them in
 `checks/items.json`.
 
-The page shows the quotes and passages the author recorded, never the stored copy of a cited
-work itself. Where the computer building the page holds no full copy of a work (nothing at all,
+Beside each quote and passage of a work whose PDF is stored, the page shows the work's own page,
+as a picture with the passage outlined, so that a co-author reads it where it stands without
+finding the paper. Poppler draws it (`pdftoppm`, and its `pdftotext` for the place of each word:
+[install](install.md)). Without poppler, or where the passage's words are not in the PDF's text,
+the PDF itself is in the file, behind a button that opens it, at the page where it is known. A
+file stays under 24 MB: what does not fit is left out, its item says so, and `checker build` says
+how many. A work cited with no passage recorded is not shown; record one
+([literature-verify](../plugin/skills/literature-verify/SKILL.md)) and it is. What a page shows
+is not in the item's digest, so a page built again with a picture asks nobody again.
+
+These are copies of published papers: each file is for the co-author it is made for, and says so.
+Where the computer building the page holds no full copy of a work (nothing at all,
 only its abstract, or a copy kept out of git on another computer), each sentence citing it and
 each value quoted from it says so on its own item, and says whether any of the work's words are
 shown: a co-author shown none of them has to find the work to answer. A copy counts where it is

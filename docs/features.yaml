@@ -779,16 +779,18 @@ features:
     title: Questions for co-authors
     says: >-
       Sends each co-author one page of things only a person can confirm, such as whether a
-      sentence says what its source says, and records the answers. The pages are written with
-      the paper from internal review on.
+      sentence says what its source says, with the cited page itself and the passage outlined
+      on it, and records the answers. The pages are written with the paper from internal review
+      on.
     status: works
     commands: [checker]
     skills: [co-author-checking]
-    tests: [tests/test_checking.py, tests/test_checker_pages.py]
+    tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py]
     docs: docs/co-authors.md
     limits: >-
-      The page shows the quotes and passages the author recorded, never the stored copy of a
-      cited work; where no copy is stored, it says so on each item citing the work.
+      A cited page is shown where the work's PDF is stored and a passage of it is recorded;
+      drawing it needs poppler, and the PDF itself is carried without it. Where no copy is
+      stored, the page says so on each item citing the work.
 
   - id: approvals
     stage: review

@@ -51,8 +51,11 @@ made, no network is used, and nothing is sent anywhere by the page. Its own butt
 answers file and copy the answers, and the person sends that one file back however they already
 send files.
 
-The page shows the quotes and passages the author recorded, never the stored copy of a cited
-work. Where this computer holds no full copy of a work, each item citing it says so, and
+Beside each quote and passage of a work whose PDF is stored, the page shows the PDF's own page
+with the passage outlined (poppler's `pdftoppm`), or carries the PDF where none can be drawn. So
+each file holds copies of published papers: say to the author that it is for that co-author only,
+and that `checks/check-*.html` stays out of git, as `build` says where it would not. A work cited
+with no passage recorded has no page to show. Where this computer holds no full copy of a work, each item citing it says so, and
 `build` lists those works by group and key, each with the name its PDF is to be saved under in
 `literature/sources/`. Read that list to the author before the pages are sent: storing a copy
 (`manuscript-guard sync-sources`, or the PDF saved under the name `build` gives) and building

@@ -6519,6 +6519,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     author gave that one."""
     from manuscript_guard.approvals import authors_of, name_of
     from manuscript_guard.checking import status
+    from manuscript_guard.checking.pages import SourcePages
     from manuscript_guard.checking.register import REGISTER
 
     people = _checker_people(project, args)
@@ -6558,6 +6559,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     asked = items.outstanding
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
     as_it_was = unwritten = 0
+    sources = SourcePages(project)
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -6566,7 +6568,8 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
                      if value is not None}  # fmt: skip
         written = _write_page(project, items, out, person=key, shown=name, orcid=orcid,
                               title=given.get("title", title), to=given.get("to", to),
-                              chosen=tuple(given), replaces=out if kept else None)  # fmt: skip
+                              chosen=tuple(given), replaces=out if kept else None,
+                              sources=sources)  # fmt: skip
         if written is None and changed_only:  # said, and the others are the paper's
             unwritten += 1
             continue
@@ -6602,6 +6605,8 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
 
     for line in unstored_lines(items):
         print(line)
+    for line in _pages_of_works(project, sources, [out for *_, out in targets]):
+        print(line)
     print(f"Each page is recorded in {REGISTER}, with the digest of its token.")
     print(
         "Send each person their one file. It opens by double-clicking, needs nothing installed "
@@ -6610,9 +6615,47 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     return 0
 
 
+def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
+    """What `checker build` says of the cited works' pages the files it wrote carry: how many,
+    why a work travels as its PDF, that the files are the co-authors' alone, and, in a git
+    repository that keeps the copies out, a file git would take in."""
+    if not any(one.files for one in sources.carried):
+        return []
+    most = max(sources.carried, key=lambda one: len(one.files))
+    held = [f"{most.pictures} page(s) drawn" if most.pictures else "",
+            f"{most.pdfs} PDF(s) whole" if most.pdfs else ""]  # fmt: skip
+    lines = [f"Each file holds copies of cited works ({', '.join(one for one in held if one)}) and "
+             "is for the co-author it is made for: do not post it or forward it."]  # fmt: skip
+    for why, names in sorted(sources.not_drawn.items()):
+        lines.append(f"  {', '.join(sorted(names))}: {why}.")
+    if most.left_out:
+        lines.append(f"  {most.left_out} passage(s) have no page in the file, which would have "
+                     "been too large to send; each says so.")  # fmt: skip
+    taken = _pages_git_takes(project, written)
+    if taken:
+        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add "
+                     "`checks/check-*.html` to .gitignore.")  # fmt: skip
+    return lines
+
+
+def _pages_git_takes(project, written: list[Path]) -> list[str]:
+    """The pages written that git does not ignore, where the project keeps the copies of cited
+    works out of git; none where git cannot be asked, or where the copies are committed."""
+    from manuscript_guard.literature.away import ignored_by_git
+
+    root = project.root.resolve()
+    in_git = any((folder / ".git").exists() for folder in (root, *root.parents))
+    inside = [path.resolve().relative_to(root).as_posix() for path in written
+              if path.resolve().is_relative_to(root) and path.is_file()]  # fmt: skip
+    if not inside or not in_git or project.sources_in_git:
+        return []
+    ignored = ignored_by_git(project, inside)
+    return [path for path in inside if path not in ignored]
+
+
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,
-                to: str, chosen: tuple[str, ...] = (),
-                replaces: Path | None = None) -> int | None:  # fmt: skip
+                to: str, chosen: tuple[str, ...] = (), replaces: Path | None = None,
+                sources=None) -> int | None:  # fmt: skip
     """Write one page and its row, and return its size; None, said, where either fails. Nothing
     is written, and 0 returned, where the page it `replaces` asks what it would.
 
@@ -6629,10 +6672,14 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
     part = out.with_name(out.name + ".part")
     try:
         part.unlink(missing_ok=True)
+        if replaces is not None:
+            # Compared before a page of any work is drawn, which is what takes the time.
+            build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
+                       shown=shown, chosen=chosen, sources=sources, drawn=False)  # fmt: skip
+            if same_page(replaces, part):
+                return 0
         built = build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
-                           shown=shown, chosen=chosen)  # fmt: skip
-        if replaces is not None and same_page(replaces, part):
-            return 0
+                           shown=shown, chosen=chosen, sources=sources)  # fmt: skip
         registered.append_row(project.root, Row(
             built_on=built.built_on, person=built.person, orcid=built.orcid,
             bundle=built.bundle, token_sha256=token_sha256(built.token),

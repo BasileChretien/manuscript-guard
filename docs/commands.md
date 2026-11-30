@@ -65,7 +65,7 @@ as the analysis does.
 | Command | What it does |
 |---|---|
 | `review` | show where the review panel stands, with the sections each reading's quotes fall in and the sentences two readers or more quote; `--ai-use` lists each model the records show at work and what it did, and the AI use `authors.yaml` declares, for the AI-use statement, and writes nothing; `--run` has it read by the models you list, `--seal` seals a reading written by hand, `--design` does the same for a design round, which reads the plan; `--suggestions` writes the edits a round's findings suggest into a Word document as tracked changes, for you to accept or refuse there and `import` |
-| `checker` | send a co-author one file of things to confirm, record what they answered, and recap who checked what (`recap`, `recap --check`) |
+| `checker` | send a co-author one file of things to confirm, with the cited pages themselves, record what they answered, and recap who checked what (`recap`, `recap --check`) |
 | `import` | bring a co-author's Word edits back into the manuscript source, and file each of their Word comments as a finding to answer |
 | `respond` | open a revision round, or write the point-by-point response |
 | `approve` | record an author's approval of the manuscript as it stands, which `submit` holds to the manuscript sent; the author's own act |

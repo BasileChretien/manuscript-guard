@@ -1,9 +1,9 @@
 """Writing the one file a co-author is sent.
 
-Everything is inside it: the items, the sentences, and the evidence, images included, as data
-URIs. That is not elegance, it is the requirement — a co-author who receives a folder opens the
-page from inside the zip viewer, the images do not load, and they conclude the thing is broken.
-One file has nothing to go wrong.
+Everything is inside it: the items, the sentences, and the evidence, the images and the pages of
+cited works (`pages.py`) included, as data URIs. That is not elegance, it is the requirement — a
+co-author who receives a folder opens the page from inside the zip viewer, the images do not
+load, and they conclude the thing is broken. One file has nothing to go wrong.
 
 The page is served from nowhere. It makes no request, loads no font, no script and no stylesheet
 from a network, and works on a laptop in a hospital with no connection. The two things it writes
@@ -25,10 +25,14 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from manuscript_guard.checking import register
 from manuscript_guard.checking.items import CODE_BY_DIGEST, Items, as_payload
 from manuscript_guard.checking.register import state_of
+
+if TYPE_CHECKING:
+    from manuscript_guard.checking.pages import Carried, SourcePages
 
 TEMPLATE = Path(__file__).with_name("checker.html")
 #: Big enough for a page image of a scanned table, small enough that nobody's mail server
@@ -117,6 +121,8 @@ def build_page(
     token: str | None = None,
     shown: str = "",
     chosen: tuple[str, ...] = (),
+    sources: SourcePages | None = None,
+    drawn: bool = True,
 ) -> Built:
     """Write the page for one person, carrying their name, their ORCID iD where they have one
     and a random token of its own (`register.new_token`, unless one is given).
@@ -124,7 +130,9 @@ def build_page(
     `person` is the name their answers are recorded under, which the answers file carries;
     `shown`, where given, the name the page greets them by, which `checker build` makes the
     same. `chosen` names what of `title` and `to` the author gave for this page: a page written
-    again with the paper keeps those, and follows the project for the other."""
+    again with the paper keeps those, and follows the project for the other. `sources` draws
+    what the items show of the works they quote; with `drawn` false the page only names it, to
+    be compared with another page and not sent."""
     person = person.strip()
     if not person:
         raise BundleError("say who the file is for: a decision is recorded under their name")
@@ -154,6 +162,7 @@ def build_page(
         if evidence:
             item["evidence"] = evidence
     carried = len(images)
+    held = _with_sources(payload, sources, images, drawn=drawn)
 
     built_on = datetime.now().astimezone().isoformat(timespec="seconds")
     token = token or register.new_token()
@@ -169,6 +178,7 @@ def build_page(
     payload.update(
         {
             "images": images,
+            "files": held.files,
             "bundle": identity,
             "storage": storage[:12],
             "by": person,
@@ -210,14 +220,43 @@ def build_page(
             f"{carried} distinct image(s): render them smaller, or split the items between "
             f"files."
         )
+    if sources is not None and drawn:
+        sources.carried.append(held)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
     return Built(path=out, size=size, person=person, orcid=orcid, bundle=identity, token=token,
                  state=state, items=len(digests), built_on=built_on)  # fmt: skip
 
 
-#: What a page built again has another of though it asks the same.
-_OF_ITS_OWN = ("bundle", "token", "built_on")
+#: What a page of a cited work, and the PDF, may take of a page: what is left beside its items
+#: and the images a project gave, and a little over for the blocks that show them.
+_SPARE = 256 * 1024
+
+
+def _with_sources(payload: dict, sources: SourcePages | None, images: dict[str, str], *,
+                  drawn: bool) -> Carried:  # fmt: skip
+    """Put each item's pages of the works it quotes among its evidence, and return what the page
+    carries of them. `sources` itself, where a work's file is, is left out of the page."""
+    from manuscript_guard.checking.pages import Carried, blocks, named_only
+
+    named = [(item, item.pop("sources", None)) for item in payload["items"]]
+    taken = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + TEMPLATE.stat().st_size
+    held = Carried(room=MAX_BUNDLE_BYTES - _SPARE - taken
+                   - sum(len(picture) for picture in images.values()))  # fmt: skip
+    for item, quoted in named:
+        if sources is None or not quoted:
+            continue
+        shown = blocks(quoted, sources, held) if drawn else named_only(quoted, sources)
+        if shown:
+            item["evidence"] = [
+                block for block in item.get("evidence") or () if block.get("kind") != "none"
+            ] + shown
+    return held
+
+
+#: What a page built again has another of though it asks the same: its own name, and the files
+#: that show a work's pages, which another computer draws otherwise (`of` says which they are).
+_OF_ITS_OWN = ("bundle", "token", "built_on", "files")
 #: The page's data, on its one line of the template.
 _DATA = re.compile(r"(?m)^const BUNDLE = (.*);\r?$")
 _TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
@@ -272,6 +311,13 @@ def _asked(data: dict) -> dict:
         if item.get("sentences"):
             item["sentences"] = [{name: value for name, value in sentence.items()
                                   if name != "line"} for sentence in item["sentences"]]  # fmt: skip
+        if any("of" in block for block in item.get("evidence") or ()):
+            # A work's page by what it is of, not by how it was drawn: the same file and the
+            # same passage are the same page on a computer with no poppler.
+            blocks = [{"of": block["of"]} if "of" in block else block
+                      for block in item["evidence"]]  # fmt: skip
+            item["evidence"] = [block for at, block in enumerate(blocks)
+                                if "of" not in block or block not in blocks[:at]]  # fmt: skip
         if item.get("evidence") and item.get("group") == CODE_BY_DIGEST:
             item["evidence"] = [
                 {**block, "lines": [line[1:] for line in block.get("lines") or []]}

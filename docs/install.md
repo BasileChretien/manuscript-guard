@@ -110,7 +110,8 @@ export MANUSCRIPT_GUARD_POPPLER="/path/to/poppler/bin/pdftotext"
 ```
 
 The variable is read before `PATH`, so it also picks one poppler over another. The program it
-names is used for the paragraphs alone. Every other reading of a PDF's text,
+names is used for the paragraphs, and, with the `pdftoppm` beside it (else the one on `PATH`), for
+the pages of cited works that `checker build` draws. Every other reading of a PDF's text,
 its numbers, its Abstract against its Results, its reference list, and all of `compare`, uses
 the `pdftotext` on `PATH` as before. Where neither gives each word's place, the report says
 that G6 and G14 read the PDF's lines as `pdftotext` gives them, and why.

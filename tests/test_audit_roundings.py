@@ -244,18 +244,29 @@ def test_no_number_without_a_decimal_point_is_kept_to_be_rounded(stored: str) ->
     assert Roundings.of({stored}) == Roundings()
 
 
-def _at_full_precision(count: int) -> set[str]:
+def _at_full_precision(count: int) -> list[str]:
+    """As many numbers of 16 digits, over a range that grows with them, so that a printed
+    number has as many of them near it at any size."""
     draw = random.Random(1)
-    return {normalise_number(repr(draw.random() * 100)) for _ in range(count)}
+    return [normalise_number(repr(draw.random() * count / 200)) for _ in range(count)]
+
+
+def test_each_stored_number_is_kept_once() -> None:
+    """Not in each form it rounds to, some twenty of them, which took ten seconds for 20,000
+    numbers of 16 digits: linear in them, so no ratio of two sizes sees it."""
+    stored = _at_full_precision(500)
+    assert len(set(stored)) == 500
+    kept = Roundings.of(stored)
+    assert sorted(kept.printed) == sorted(stored)
+    assert len(kept.values) == len(kept.places) == 500
 
 
 def test_the_outputs_are_looked_up_in_linear_time(assert_linear) -> None:
-    """Expanding each stored number into every form it rounds to took ten seconds for 20,000
-    numbers of 16 digits, and looking each printed number up by a scan would be quadratic."""
+    """A look through every stored number for each printed one would be quadratic."""
 
-    def read(values: set[str]) -> None:
-        roundings = Roundings.of(values)
-        for n in range(len(values)):
-            roundings.holds(f"{n % 10_000 / 100:.2f}")
+    def read(stored: list[str]) -> None:
+        roundings = Roundings.of(stored)
+        for n in range(len(stored)):
+            roundings.holds(f"{n / 200:.2f}")
 
     assert_linear(_at_full_precision, read, 200, "the outputs' roundings, by stored number")

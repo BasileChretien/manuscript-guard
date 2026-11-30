@@ -92,12 +92,11 @@ expected:
       and proteins beside their names, and 6 were): the base warns of it. Every other
       finding on it, and on a form without a digit, is as it was. The entry it replaces, for
       "Hide them", is spent
-  - reading: named once
+  - reading: licence codes
     why: >-
-      an institution's acronym in an affiliation is not unused where the Abstract is named,
-      and a Creative Commons licence's code alone in a bracket, "(CC BY)", defines nothing
-      (Basile, 2026-11-29, "Licence, funders, suppliers"): the base warned of each. The
-      reading is new
+      a Creative Commons licence's code alone in a bracket, "(CC BY)", defines nothing (Basile,
+      2026-11-29, "Licence, funders, suppliers"): the base warned that CC is not used again.
+      The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       the same, in a file the audit staged from a PDF (the entry for `abbreviations`, "Report

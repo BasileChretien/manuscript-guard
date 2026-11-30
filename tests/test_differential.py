@@ -216,17 +216,11 @@ CHANGED = {
     # The seven sections every plan has are read from the table since the first plan pull
     # request (DESIGN.md, "One set of plan questions"): its drawn plans are what hold that
     # reading them there changed nothing.
-    "a title page's institution defines its acronym": (
-        "text/title_page.py",
-        "        if (_kind(block, abstract_title, first=at == 0) == SIGNAL\n",
-        "        if (False\n",
-        "named once",
-    ),
     "a licence's code is a short form": (
         "gates/language.py",
         '    licences = tuple(found.span("code") for found in _LICENCE.finditer(prose))\n',
         "    licences = ()\n",
-        "named once",
+        "licence codes",
     ),
     "a plan's population heading read by its first word": (
         "data/study_types.yaml",
@@ -702,7 +696,7 @@ def test_a_base_that_cannot_make_a_reading_fails_unless_the_change_says_so(
                       "abbreviations", "audit abbreviations", "notation edits",
                       "spelling edits", "abbreviation edits",
                       "notation of a PDF's text", "abbreviations of a PDF's text",
-                      "named once"}  # fmt: skip
+                      "licence codes"}  # fmt: skip
         assert set(base.broken) == through_it, base.broken
         assert all(why.startswith("TypeError: ") for why in base.broken.values()), base.broken
         assert not [why for why in base.absent.values() if not _unavailable(why)], base.absent

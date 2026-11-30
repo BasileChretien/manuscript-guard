@@ -3096,28 +3096,7 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert sections_module.measure(text).abstract_words == words, text
 
 
-from generated import licence_lines, title_page_institutions  # noqa: E402
-
-
-@holds(30, title_page_institutions())
-def test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named(
-    drawn: list[tuple[str, list[tuple[str, str]] | None]],
-) -> None:
-    """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-med-B2, tex-stat-ap-B2): an
-    institution's acronym in an affiliation before the Abstract is not unused, and defines as
-    before; every other block there is read as it was, the title's and a summary box's (rounds
-    1 and 2 of #879), and all of it where the Abstract is not named."""
-    nothing = language_gate._Known(frozenset(), frozenset())
-
-    def told(file) -> list[tuple[str, str]]:
-        report = _g14_warned([file], nothing, Path("."))
-        return sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
-                      for f in report.findings)  # fmt: skip
-
-    for text, expected in drawn:
-        file = _file(0, Path("main.md"), text, [], False)
-        as_it_was = told(dataclasses.replace(file, front_lines=()))
-        assert told(file) == (as_it_was if expected is None else expected), text
+from generated import licence_lines  # noqa: E402
 
 
 @holds(30, licence_lines())
@@ -3134,36 +3113,6 @@ def test_a_licence_s_code_is_no_short_form(drawn: list[tuple[str, list[str]]]) -
         edits = language_gate.abbreviation_edits([_file(0, Path("main.md"), text, [], False)],
                                                  nothing)  # fmt: skip
         assert bool(edits) is (shorts == ["CC"]), text
-
-
-def _a_title_page_s_institution_defines(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "front_lines", lambda *given: ())
-
-
-def _a_title_page_s_sentence_is_a_line_of_it(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "front_lines", lambda seen, headings, end, title:
-                  ((0, len(seen) if end is None else end),))  # fmt: skip
-    patch.setattr(language_gate, "_INSTITUTION", re.compile("quiet|hospital"))
-
-
-def _any_name_in_an_affiliation_is_an_institution_s(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(language_gate, "_INSTITUTION", re.compile(""))
-    from manuscript_guard.text import title_page
-
-    kept = title_page._kind
-    patch.setattr(title_page, "_kind", lambda block, title, first:
-                  title_page.SIGNAL if "QFS" in block.text else kept(block, title, first=first))
-
-
-def _a_title_page_needs_no_abstract(patch: pytest.MonkeyPatch) -> None:
-    kept = language_gate._collect
-
-    def collected(files, known):
-        patch.setattr(language_gate, "_fronts", lambda files: {
-            file.order: file.front[0] for file in files if file.front is not None})  # fmt: skip
-        return kept(files, known)
-
-    patch.setattr(language_gate, "_collect", collected)
 
 
 def _a_licence_s_code_is_a_short_form(patch: pytest.MonkeyPatch) -> None:
@@ -32372,22 +32321,6 @@ BROKEN = {
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
     ),
     # Basile, 2026-11-29, "Licence, funders, suppliers".
-    "a title page's institution defines": (
-        _a_title_page_s_institution_defines,
-        test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named,
-    ),
-    "a title page's sentence is a line of it": (
-        _a_title_page_s_sentence_is_a_line_of_it,
-        test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named,
-    ),
-    "any name in an affiliation is an institution's": (
-        _any_name_in_an_affiliation_is_an_institution_s,
-        test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named,
-    ),
-    "a title page needs no Abstract": (
-        _a_title_page_needs_no_abstract,
-        test_a_title_page_s_institution_is_not_unused_where_the_abstract_is_named,
-    ),
     "a licence's code is a short form": (
         _a_licence_s_code_is_a_short_form,
         test_a_licence_s_code_is_no_short_form,

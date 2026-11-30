@@ -5544,18 +5544,12 @@ the paper, so it inherits the main text's definitions and nothing else. Files ar
 the order the build prints them, and a file that opens without a heading continues the
 section the one before it ended in.
 
-**A licence's code defines nothing, and an affiliation's acronym is not unused** (the author,
-2026-11-29, "Licence, funders, suppliers"). A Creative Commons licence's code alone in a
-bracket, "a Creative Commons Attribution License (CC BY 4.0)", is no definition of CC; its
-words are the uses they were, so the question on forms never defined may list them. And
-where a heading or a label names the Abstract of a Markdown paper or a PDF, an institution's
-acronym in an affiliation before it, "Quiet Elm Institute (QEI), Fen", is not unused: the block
-is one only a title page holds (`text.title_page.front_lines`), and holds an institution's
-word before the short form. It defines its form all the same, and the title, a summary
-box and every other line there are read as before (rounds 1 and 2 of #879). A funder's or a
-supplier's acronym in a sentence is read as any: of those judged in the real-paper corpus
-some were no fault and some were, the same one at two places among them, and nothing in the
-form tells them apart.
+**A licence's code defines nothing** (the author, 2026-11-29, "Licence, funders, suppliers").
+A Creative Commons licence's code alone in a bracket, "a Creative Commons Attribution License
+(CC BY 4.0)", is no definition of CC; its words are the uses they were, so the question on
+forms never defined may list them. A funder's or a supplier's acronym in a sentence is read
+as any: of those judged in the real-paper corpus some were no fault and some were, the same
+one at two places among them, and nothing in the form tells them apart.
 
 **What is not a sentence is not read.** Listings, comments, bindings, citation keys and
 link targets go with `mask`, and inline code, equations, image captions, front matter and
@@ -26600,6 +26594,13 @@ Open, recorded as each change landed:
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.
     Pinned by `tests/test_language.py::test_the_capitals_g14_reads_and_the_names_it_exempts_are_as_design_md_says`.
+  - An institution's acronym an affiliation gives before the Abstract, "1 Quiet Elm Institute
+    (QEI), Fen", is reported as unused where a sentence stands on the title page too, which is
+    then none to G14's reader (`text/title_page.py`): in the real-paper corpus three in two
+    papers. A rule that spared it took a summary's sentence for an affiliation, "In hospital
+    patients, acute kidney injury (AKI) follows surgery." (the author, 2026-11-30, "Keep the
+    licence part only").
+    Pinned by `tests/test_language.py::test_an_institution_s_acronym_in_an_affiliation_is_unused`.
   - Only a section titled "Abstract" is read apart. A `Summary` and a `Key points` box are
     main text, so a definition repeated in the Introduction after one of them is reported
     as `abbreviation-redefined`. A legend is a caption only where it opens with the display

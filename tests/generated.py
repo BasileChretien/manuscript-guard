@@ -2243,47 +2243,6 @@ def bold_abstracts(draw: st.DrawFn) -> list[tuple[str, int]]:
     return papers
 
 
-#: How the paper's own text opens over its Abstract's paragraph: whether it names the Abstract,
-#: which makes a title page of what stands before it.
-TITLE_PAGES_END = ((True, "# Abstract"), (True, "**Abstract**"), (False, "# Introduction"),
-                   (False, ""))  # fmt: skip
-#: A title page's blocks that are no sentences, each with the short form it gives, and one that
-#: is a sentence.
-TITLE_PAGE_FORMS = (
-    ("Quiet dune injury (QDI), a case", "QDI"), ("A. Author^1^, B. Other^2^", ""),
-    ("^1^ Quiet Elm Institute (QEI), Fen, Marsh", "QEI"),
-    ("Department of Dunes, Quiet University of Tides (QUT), 1000 Elm, Fen", "QUT"),
-)  # fmt: skip
-
-
-@st.composite
-def title_page_institutions(
-    draw: st.DrawFn,
-) -> list[tuple[str, list[tuple[str, str]] | None]]:
-    """A paper for each way of `TITLE_PAGES_END`, its title and its blocks in an order drawn,
-    a sentence that defines QFS among them, with its findings, each by its code and its short
-    form: none on QEI and QUT, institutions' in affiliations, nor on QBX, which a bullet
-    before the Abstract defines and the Methods use; QDI, which the title and the Methods
-    give; QFS and QHA, which a sentence and a bullet there define and nothing uses; and QDN,
-    the Methods' own, defined there and not used. None where the Abstract is not named, where
-    it is read as it was."""
-    papers = []
-    rest = draw(st.permutations(TITLE_PAGE_FORMS[1:]))
-    for named, opening in TITLE_PAGES_END:
-        blocks = [TITLE_PAGE_FORMS[0][0], *(block for block, _short in rest)]
-        # After the title, so that no title page is found by its lines.
-        blocks.insert(1, "The quiet fen score (QFS) was read by two authors in the two years of "
-                         "the study.")  # fmt: skip
-        blocks += ["* The quiet box (QBX) was read in the dunes.", "# What is known",
-                   "* Quiet heath ache (QHA) follows hospital admission."]
-        text = "\n\n".join([*blocks, opening, "The dunes held, and the fens fell.", "# Methods",
-                            "The quiet dune injury (QDI) was read, and QDI rose. The quiet dune "
-                            "note (QDN) was read. The QBX rose."]) + "\n"  # fmt: skip
-        found = [("redefined", "QDI"), ("unused", "QDN"), ("unused", "QFS"), ("unused", "QHA")]
-        papers.append((text, found if named else None))
-    return papers
-
-
 #: Codes of Creative Commons licences, and forms that only look like one, each with the forms
 #: G14 says something of.
 LICENCES = ("CC BY", "CC BY 4.0", "CC-BY", "CC BY-NC-ND", "CC-BY-SA 4.0", "CC0", "CC\nBY",
@@ -22841,9 +22800,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         undefined_forms().map(lambda drawn: drawn[0][0][1]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
-    "named once": st.tuples(title_page_institutions(), licence_lines()).map(
-        lambda drawn: [text for papers in drawn for text, _found in papers]
-    ),
+    "licence codes": licence_lines().map(lambda drawn: [text for text, _found in drawn]),
     "abbreviations of a PDF's text": st.one_of(
         pdf_displays().map(lambda drawn: drawn["text"]),
         line_broken().map(lambda drawn: drawn[0]),

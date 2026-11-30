@@ -263,26 +263,6 @@ def opening(
     return None
 
 
-#: A bulleted item's mark; an affiliation's number, "1 Quiet Elm Institute", is none.
-_BULLET = re.compile(r"[ \t]*[-*+\N{BULLET}][ \t]")
-
-
-def front_lines(
-    seen: str, headings: Sequence[Heading], end: int | None, abstract_title: str | None
-) -> tuple[tuple[int, int], ...]:
-    """Where the blocks run that hold what only a title page does (`SIGNAL`), an affiliation
-    among them, before `end`, or in all of it where it is None, in order: none after a heading
-    that follows the first block, which opens a section, a summary box's, and no list item."""
-    spans = []
-    for at, block in enumerate(_blocks(seen.replace(NUL, " "), headings)):
-        if (end is not None and block.start >= end) or (at and block.heading is not None):
-            break
-        if (_kind(block, abstract_title, first=at == 0) == SIGNAL
-                and _BULLET.match(block.text) is None):  # fmt: skip
-            spans.append((block.start, block.start + len(block.text)))
-    return tuple(spans)
-
-
 def _names_the_abstract(block: _Block, abstract_title: str | None) -> bool:
     """Whether a block that opens the paper names the Abstract: a heading whose title does
     (`section_names.names_abstract`), "Abstract" alone on a paragraph, in bold or not, or a

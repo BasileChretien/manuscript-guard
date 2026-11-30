@@ -271,45 +271,17 @@ def _told(text: str, pdf: bool = True) -> list[tuple[str, str]]:
                   for f in unasked(list(report.findings)))  # fmt: skip
 
 
-def test_an_institution_before_the_abstract_is_not_unused() -> None:
-    """Basile, 2026-11-29, "Licence, funders, suppliers" (pdf-med-B2, tex-stat-ap-B2): a title
-    page with a sentence on it is no title page to G14's reader, and its institutions'
-    acronyms were unused definitions; where the Abstract is named, they are not. The title's
-    own short form and a sentence's are read as before (round 2 of #879)."""
-    page = ("Injury of the quiet dunes (IQD) in two years\n\nThis preprint was accepted for "
-            "publication in the Journal of Dunes.\n\n1 Quiet Elm Institute (QEI), Fen, Marsh\n\n")
-    body = ("# Abstract\n\nIt held.\n\n# Methods\n\nThe injury of the quiet dunes (IQD) was "
-            "read, and IQD rose.\n")  # fmt: skip
-    assert _told(page + body) == [("redefined", "IQD")]
-    body = body.replace("The injury of the quiet dunes (IQD)", "The IQD")
-    assert _told(page + body) == []
-    # A sentence before the Abstract defines as it did, and so does all of it under none.
-    said = page.replace("was accepted", "of the Quiet Vale Group (QVG) was accepted")
-    assert _told(said + body) == [("unused", "QVG")]
-    assert ("unused", "QEI") in _told(page + body.replace("# Abstract", "# Results"))
-    # An acronym of the title page that the text uses is defined there, as before.
-    assert _told(page + body.replace("It held.", "It held at QEI.")) == [("undefined", "QEI")]
-    assert _told(page + body.replace("rose.", "rose at QEI.")) == []
-
-
-@pytest.mark.parametrize("before", [
-    "# Abbreviations\n\nAKI: acute kidney injury\n\n",
-    "---\ntitle: The dunes\n---\n\n# List of abbreviations\n\nAKI: acute kidney injury\n\n",
-    "# What is known on the topic\n\n* We studied acute kidney injury (AKI) in adults.\n\n",
-    "# What is known on the topic\n\n*We studied acute kidney injury (AKI) in adults.*\n\n",
-    "# What is known on the topic\n\nAcute kidney injury (AKI) follows surgery.\n\n",
-    "# The dunes\n\n# What is known\n\n* Acute kidney injury (AKI) follows hospital admission.\n\n",
-    "# The dunes\n\n# What is known\n\n* Acute kidney injury (AKI) follows surgery^1^.\n\n",
-    "# The dunes\n\n# What is known\n\nAcute kidney injury (AKI) follows hospital admission.\n\n",
-])  # fmt: skip
-def test_what_stands_before_the_abstract_defines_as_before(before: str) -> None:
-    """Round 1 of #879: a list of abbreviations, a bullet, a line in italics and a short sentence
-    before the Abstract were read as title page, and what they define was undefined."""
-    text = before + "# Abstract\n\nIt held.\n\n# Methods\n\nThe AKI rose, and AKI fell.\n"
-    assert _told(text, pdf=False) == []
-    # And a definition of the text's there that nothing uses is still unused.
-    unused = _told(text.replace("The AKI rose, and AKI fell.", "It rose."), pdf=False)
-    assert unused == [("unused", "AKI")]
+def test_an_institution_s_acronym_in_an_affiliation_is_unused() -> None:
+    """Known gaps (Basile, 2026-11-30, "Keep the licence part only"; pdf-med-B2,
+    tex-stat-ap-B2): a title page with a sentence on it is no title page to G14's reader, and
+    the acronym an affiliation there gives is a definition nothing uses."""
+    text = ("Injury of the quiet dunes in two years\n\nThis preprint was accepted for "
+            "publication in the Journal of Dunes.\n\n1 Quiet Elm Institute (QEI), Fen, Marsh\n\n"
+            "# Abstract\n\nIt held.\n\n# Methods\n\nIt rose.\n")  # fmt: skip
+    assert _told(text) == [("unused", "QEI")]
+    # With no sentence there it is a title page, which is not read.
+    assert _told(text.replace("This preprint was accepted for publication in the Journal of "
+                              "Dunes.\n\n", "")) == []
 
 
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:

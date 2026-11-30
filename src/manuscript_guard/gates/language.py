@@ -107,7 +107,7 @@ from manuscript_guard.text.section_names import (
 from manuscript_guard.text.section_names import plain as plain_title
 from manuscript_guard.text.sections import Section
 from manuscript_guard.text.tables import table_lines
-from manuscript_guard.text.title_page import front_lines, opening, title_page_end
+from manuscript_guard.text.title_page import opening, title_page_end
 
 if TYPE_CHECKING:
     from manuscript_guard.text.latex.structure import Source
@@ -468,9 +468,6 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
-    #: An institution's, in an affiliation before the Abstract (`_in_an_affiliation`): nothing
-    #: later is expected to use it.
-    fronts: bool = False
 
 
 @dataclass
@@ -2315,9 +2312,6 @@ class _File:
     #: which makes what stands before it the title page to G14's places (`_front`,
     #: `_fronts`); None where nothing in the file opens the paper.
     front: tuple[int, bool] | None = None
-    #: Where the lines of a title page that are its own run before `front`, affiliations among
-    #: them (`text.title_page.front_lines`).
-    front_lines: tuple[tuple[int, int], ...] = ()
     #: Where no use of a short form is owed its definition, besides the title page and the
     #: statements: a keywords line or section, a LaTeX statement, a PDF's running line; in
     #: order, none inside another (`_undue`).
@@ -2412,7 +2406,6 @@ def _file(
         given = _lines_spanned(text, displays)
         displayed = lambda paired: given  # noqa: E731 - the same shape as above
     regions = _title_again(prose, text, regions)
-    front = _front(hidden, headings, abstract_title)
     links = tuple(link_text_spans(text, in_spans=True))
     return _assembled(
         order, path, text, hidden, prose, regions,
@@ -2422,9 +2415,7 @@ def _file(
         headed=bool(headings), supplementary=supplementary, code=code,
         tables=_markdown_tables(text),
         initials=_initials(prose, _contributions(hidden, titled, statements)),
-        title_page=title_page, front=front, undue=undue,
-        front_lines=front_lines(hidden, headings, None if front is None else front[0],
-                                abstract_title),
+        title_page=title_page, front=_front(hidden, headings, abstract_title), undue=undue,
         titles=_titles(hidden, spans, named), headings=tuple(sorted(spans)), from_pdf=from_pdf,
         links=links, labels=link_labels(text), spanned=_spanned(text, hidden, links),
     )  # fmt: skip
@@ -2617,8 +2608,8 @@ _LICENCE = re.compile(
 
 def _no_short_forms(raw: str) -> tuple[tuple[int, int], ...]:
     """Where a word stands, in the text as typed, that is no short form, though its letters
-    read as one: a catalogue's designation, the form of "[KX92]30" (`_DESIGNATION`), a name
-    whose parts underscores join, "QMP_RATE" (`_JOINED_BY_UNDERSCORES`). In order."""
+    read as one: a catalogue's designation, the form of "[KX92]30" (`_DESIGNATION`), and a
+    name whose parts underscores join, "QMP_RATE" (`_JOINED_BY_UNDERSCORES`). In order."""
     spans = [*(found.span("form") for found in _DESIGNATION.finditer(raw)),
              *(found.span() for found in _JOINED_BY_UNDERSCORES.finditer(raw))]  # fmt: skip
     return _united(spans)
@@ -3001,7 +2992,6 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
     scopes = {name: _Scope(name) for name in (ABSTRACT, BODY, SUPPLEMENT)}
     defined: set[str] = set()
     defining: set[tuple[int, int]] = set()
-    fronts = _fronts(files)
 
     for file in files:
         for offset, short, long in file.definitions:
@@ -3019,13 +3009,13 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
             scopes[region.scope].defined.setdefault(short, []).append(
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
                             offset in file.restating,
-                            _rejoined(file.prose, offset, long) if file.from_pdf else (),
-                            _in_an_affiliation(file, offset, fronts))
+                            _rejoined(file.prose, offset, long) if file.from_pdf else ())
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
     # of initials anywhere in the paper: "by a single author (CD)".
     initials = frozenset().union(*(file.initials for file in files))
+    fronts = _fronts(files)
     for file in files:
         capitals = _in_capitals(file.prose)
         starts = [start for start, _end in capitals]
@@ -3064,25 +3054,6 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                     _Use(file.order, offset, region.quiet, file.display_of(offset), undue)
                 )
     return scopes
-
-
-#: A word an institution's name holds.
-_INSTITUTION = re.compile(
-    r"\b(?:universit\w*|institut\w*|cent(?:er|re)s?|school|college|academy|hospital|department|"
-    r"faculty|laborator(?:y|ies)|council|foundation|society|clinic)\b", re.IGNORECASE)
-
-
-def _in_an_affiliation(file: _File, offset: int, fronts: Mapping[int, int]) -> bool:
-    """Whether a definition at `offset` is an institution's in a block of the title page before
-    the Abstract, where the Abstract is named (`_fronts`): the block is one only a title page
-    holds, and it holds an institution's word before the short form (`_INSTITUTION`), in the
-    long form or before it, "Institute for Innovation and Sustained Development in Food Chain
-    (ISFOOD)" (Basile, 2026-11-29, "Licence, funders, suppliers"; pdf-med-B2, tex-stat-ap-B2).
-    It defines its form as before, and is not unused (rounds 1 and 2 of #879)."""
-    if offset >= fronts.get(file.order, 0) or not _inside(file.front_lines, offset):
-        return False
-    start = file.front_lines[bisect_right(file.front_lines, (offset, float("inf"))) - 1][0]
-    return _INSTITUTION.search(file.prose, start, offset) is not None
 
 
 #: A citation's year after its author, a comma between them or none: "NIH 2016a", "APA, 2020".
@@ -3652,9 +3623,7 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             "figures are not read here",
                         )
                     )
-            # Nor is an institution's acronym, named once in an affiliation.
-            elif (not uses and not first.quiet and not all(mark.fronts for mark in definitions)
-                    and not _leaned_on(scopes, scope.name, short)):  # fmt: skip
+            elif not uses and not first.quiet and not _leaned_on(scopes, scope.name, short):
                 asked = _holds_a_digit(short)
                 # The author's answer that it is a name, which ends the question (`_A_SYMBOL`).
                 if asked and short in known.own:
@@ -3864,8 +3833,7 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if (scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short)
-                    or all(mark.fronts for mark in definitions)):  # fmt: skip
+            if scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short):
                 continue
             if _leaned_on(scopes, name, short):
                 continue

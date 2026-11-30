@@ -32118,10 +32118,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
   else a finding says moves it, so a DOI no registry knows is asked of the authors whether
   it is a typo or an invented reference, and only the count in its part shows several.
   Pinned by `tests/test_audit_editor.py::test_three_codes_are_parted_by_what_the_finding_holds`.
-  - The record a kind shows, how often its findings were right on published papers, is of
-    one corpus run, `main-cc1af1f14`, written into the table by hand: a fix that moves a
-    kind's precision on the corpus leaves the old figures shown until a pull request counts
-    them again. Accepted.
+  - The record a kind shows, how often its findings were right on published papers, is read
+    from the counts the false-alarm page is drawn from (the author's, 2026-11-25): a fix that
+    moves a kind's precision leaves the old figures shown until they are counted again, as it
+    does on that page. Accepted.
+  - A kind with judged warnings is rated by them alone, its notes left out, so a kind that is
+    a warning in a Word file and a note in a PDF's shows the warnings' record in both.
+    Accepted.
+  - A record is of every report of the corpus run, `check`'s and `compare`'s with `audit`'s,
+    as the page's shares are, and not of the editor's report alone. Accepted.
+  - A kind that asks what the Word file holds, `document-holds`, has no record, since a run's
+    finding does not say which of them it is of. Pinned by
+    `tests/test_false_alarms.py::test_what_a_word_file_holds_has_no_record_of_its_own`.
   - A finding of the first two parts is said in its own message, except a number of the
     Abstract not found, said as the number and the words around it, and a question, said as
     a referee's draft says it; a message that names an option or a gate shows it there.

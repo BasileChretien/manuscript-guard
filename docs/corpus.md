@@ -62,9 +62,9 @@ or inside the main working tree of the repository where the checkout is a git wo
 writes nothing there: `run` writes under the corpus's `runs/` and `builds/`, `unjudged` and
 `agree` under its `report/`, and
 `measure` and `gate` write to standard output or to the `--out` and `--json` paths given,
-which may not be inside the checkout either, since their lists quote the papers. The one
-file it writes inside the checkout is the false-alarm page's counts, which quote nothing
-(The false-alarm page, below).
+which may not be inside the checkout either, since their lists quote the papers. The only
+files it writes inside the checkout are the false-alarm page's counts and the editor's
+records, which quote nothing (The false-alarm page, below).
 
 A packet is a list of papers, each with its `slug`, the `text` a judge reads, and `reports`:
 for each of `audit`, `audit-pdf`, `check` and `compare`, the `findings` as that report's
@@ -533,7 +533,8 @@ python tools/false_alarms.py                   # docs/false-alarms.md and the RE
 ```
 
 `counts <run>` measures the run as `measure` does, with the ledger and the ties, and writes
-`docs/false-alarms.yaml`, the one file the tool writes inside the checkout. It holds, for
+`docs/false-alarms.yaml` and the editor's records (below), the two files the tool writes
+inside the checkout. The first holds, for
 each paper of the run, its slug, format, field and source as its `meta.json` gives them; the
 warnings and failures about the paper the run gave, by report and code; and for each paper,
 report and code where a judged finding stands reported under its own code, the warnings of
@@ -555,8 +556,25 @@ checks the committed one.
   share and `check`'s.
 
 `tests/test_false_alarms.py` fails while the page or the README's line differs from what the
-script draws. The counts, the page and the line are counted and drawn again, in a pull
-request of those three alone, whenever a new run of main becomes the gate's base.
+script draws. The counts, the editor's records, the page and the line are counted and drawn
+again, in a pull request of those four alone, whenever a new run of main becomes the gate's
+base. The records are in the package, so a version bump follows that pull request.
+
+**The editor's records.** `counts` writes `src/manuscript_guard/data/finding_records.json`
+too, from the same run and verdicts, for `audit --editor` to read (`auditing.editor`). It
+holds, for each kind of finding of the editor's report, how many of its judged findings were
+right, in how many papers, and the share right, weighted as a page's share is; a share is
+shown from the page's bar, and the report says so in one sentence
+([refereeing.md](refereeing.md)). It is of kinds and not of codes, so a code the report parts
+is counted in each of its kinds: the rule and severity of the run's finding a judged finding
+is matched to say which. A judged finding counts only under its own code, since a question of
+another code that names the same form says nothing of the first. A finding given as a warning
+or a failure counts in the kind's warnings; a note or a question, in its notes, a question
+that lists forms as many times as it lists. A kind that has judged warnings is counted in
+those alone, and any other in its notes, which the page leaves out. `--records FILE` says
+where to write it; with `--out` it goes beside that file, and never into the checkout.
+`tests/test_false_alarms.py` holds the committed records to the page's counts wherever a kind
+is one code's, the same run included, and to counts only.
 
 The held-out set is counted only at a milestone, with `--heldout <folder> <run> --milestone
 <n>`, and `counts` keeps its section as it stands otherwise. Its papers are numbered and given

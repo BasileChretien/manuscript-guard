@@ -11,6 +11,7 @@ the repository, and found through `MANUSCRIPT_GUARD_CORPUS` or `--corpus`.
     python tools/corpus.py unjudged <run> --name BATCH [--base RUN]   # a packet for two judges
     python tools/corpus.py agree <batch>   # the two judges' verdicts side by side
     python tools/corpus.py counts <run> [--heldout FOLDER RUN --milestone N]   # the page's
+                                        # counts and the editor's records
 
 The layout of a corpus, and how its findings are judged, are in docs/corpus.md. Every judged
 finding is in one of four states in a run: reported (its gate and code, as a warning or a
@@ -26,8 +27,9 @@ papers under `python -I`. The matching of the four states is in `tools/corpus_ma
 and the pairing by the key every finding carries from #706 on, with `tie`, in
 `tools/corpus_keys.py`; the packing of the findings with no verdict for two judges, and
 the reading of their verdicts, in `tools/corpus_judging.py`. `counts` writes the counts the
-false-alarm page is drawn from, `docs/false-alarms.yaml`, the one file it writes inside the
-checkout, of counts only (`tools/corpus_counts.py`, `tools/false_alarms.py`).
+false-alarm page is drawn from, `docs/false-alarms.yaml`, and the editor's records beside
+them, the two files it writes inside the checkout, of counts only
+(`tools/corpus_counts.py`, `tools/false_alarms.py`).
 """
 
 from __future__ import annotations
@@ -358,6 +360,10 @@ class Fate:
     fallback: bool = False
     repeated: bool = False
     fell: bool = False
+    #: The places in the report of the run's findings that give it its state, where the state
+    #: is reported or asked: the editor's kind of a judged finding is one of theirs
+    #: (`corpus_counts.editor_records`).
+    used: tuple[int, ...] = ()
 
 
 def run_folder(root: Path, run: str) -> Path:
@@ -498,6 +504,7 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
                 tie, counts = tie_of(judged[n])
                 if tie is not None:
                     by_key[n], used = _by_key(judged[n], tie, run, counts, successors)
+                    by_key[n].used = tuple(used)
                     # A finding that lists forms stays for the matcher: its other forms are
                     # other judged findings'.
                     taken.update(i for i in used if not new[i].get("forms"))
@@ -519,7 +526,7 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
             continue
         new = run.findings(item.slug, item.report)
         found, used = found_of[n]
-        fate = Fate(item, found, missing=new is None)
+        fate = Fate(item, found, missing=new is None, used=tuple(used))
         claim((item.slug, item.report), used)
         if found == "gone" and new:
             for decision in successors:
@@ -528,6 +535,7 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
                            if f"{f.get('gate')}/{f.get('code')}" in decision.successor_to]
                     if hit:
                         fate.state, fate.successor_by = "asked", decision.id
+                        fate.used = tuple(hit)
                         claim((item.slug, item.report), hit)
                         break
         out.append(fate)
@@ -541,6 +549,7 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
         said = _moved_to(fate.item, to, new, claimed[where], whole[where], taken_keys[where])
         if said is not None:
             fate.state, fate.moved_by = said[0], by
+            fate.used = tuple(said[1])
             # By the list's own key a move takes it whole, by a form only that form.
             claim(where, said[1], by_form=all(new[i].get("key") != to for i in said[1]))
             taken_keys[where].add(to)
@@ -568,7 +577,8 @@ def _row(fate: Fate) -> dict:
             "notice": item.notice, "state": fate.state, "successor_by": fate.successor_by,
             "moved_by": fate.moved_by, "report_missing": fate.missing, "by_key": fate.by_key,
             "fallback": fate.fallback, "repeated": fate.repeated, "fell": fate.fell,
-            "batch": item.batch, "message": norm(item.finding.get("message"))[:160]}  # fmt: skip
+            "used": list(fate.used), "batch": item.batch,
+            "message": norm(item.finding.get("message"))[:160]}  # fmt: skip
 
 
 def _place_of(row: dict) -> tuple:
@@ -989,18 +999,27 @@ def fresh(root: Path, new_name: str, base: Run) -> dict:
 
 
 COUNTS = ROOT / "docs" / "false-alarms.yaml"
+#: The editor's records, read by the package (`auditing.editor`).
+RECORDS = ROOT / "src" / "manuscript_guard" / "data" / "finding_records.json"
 
 
 def counts(root: Path, run_name: str, out: Path = COUNTS,
-           heldout: tuple[str, str] | None = None, milestone: int | None = None) -> dict:
+           heldout: tuple[str, str] | None = None, milestone: int | None = None,
+           records: Path | None = None) -> tuple[dict, int]:
     """The counts the false-alarm page is drawn from, of a run and the verdicts paired in it
-    as `measure` pairs them, written to `out`. The held-out set is counted only where it is
-    named, at a milestone; otherwise its section stays as it stands (Basile, 2026-11-25).
-    What is written is held to counts only (`false_alarms.check`) before it is written."""
+    as `measure` pairs them, written to `out`, and the editor's records to `records` (the
+    package's, or beside `out` where that is not the page's). The held-out set is counted
+    only where it is named, at a milestone; otherwise its section stays as it stands (Basile,
+    2026-11-25). What is written is held to counts only
+    (`false_alarms.check`, `corpus_counts.check_records`) before it is written. Returns the
+    counts and how many judged findings the records left out, being of more kinds than
+    one."""
     if (heldout is None) != (milestone is None):
         raise CorpusError("count the held-out set with both --heldout and --milestone")
+    records = records or (RECORDS if out == COUNTS else out.with_name(RECORDS.name))
     run = open_run(root, run_name)
-    document = {"tuning": corpus_counts.tuning(root, run, measure(root, run_name, run=run))}
+    measured = measure(root, run_name, run=run)
+    document = {"tuning": corpus_counts.tuning(root, run, measured)}
     old = corpus_counts.read(out)
     if heldout is not None:
         held_root = corpus_root(heldout[0])
@@ -1013,8 +1032,11 @@ def counts(root: Path, run_name: str, out: Path = COUNTS,
         check_counts(document)
     except CountsError as exc:
         raise CorpusError(f"the counts would hold more than counts: {exc}") from None
+    said, left = corpus_counts.records_document(run, measured["findings"])
+    corpus_counts.check_records(said, frozenset(k.name for k in corpus_counts.editor().KINDS))
     corpus_counts.write(out, document)
-    return document
+    corpus_counts.write_records(records, said)
+    return document, left
 
 
 def _outside_the_checkout(*paths: str | None) -> None:
@@ -1075,6 +1097,8 @@ def main(argv: list[str] | None = None) -> int:
     p_counts.add_argument("--milestone", type=int, help="the held-out measure's number")
     p_counts.add_argument("--out", default=str(COUNTS),
                           help="where to write them (default: docs/false-alarms.yaml)")
+    p_counts.add_argument("--records", help="where to write the editor's records (default: "
+                          "the package's, or beside --out where that is given)")
     for p in (p_measure, p_gate, p_tie):
         p.add_argument("--out", help="write the Markdown here, not to standard output")
         p.add_argument("--json", help="write the same as JSON here")
@@ -1094,10 +1118,12 @@ def main(argv: list[str] | None = None) -> int:
             _write(corpus_keys.render_tie(result), result, args.out, args.json)
             return 0
         if args.command == "counts":
-            said = counts(root, args.run, Path(args.out),
-                          tuple(args.heldout) if args.heldout else None, args.milestone)
+            said, left = counts(root, args.run, Path(args.out),
+                                tuple(args.heldout) if args.heldout else None, args.milestone,
+                                Path(args.records) if args.records else None)  # fmt: skip
             print(f"wrote {args.out}: {len(said['tuning']['strata'])} rows of "
-                  f"{len(said['tuning']['papers'])} papers; draw the page with "
+                  f"{len(said['tuning']['papers'])} papers, and the editor's records, {left} "
+                  "judged finding(s) left out, being of more kinds than one; draw the page with "
                   "python tools/false_alarms.py")  # fmt: skip
             return 0
         if args.command in ("unjudged", "agree"):

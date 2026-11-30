@@ -59,11 +59,14 @@ class _Text:
     trails: bool = False
 
     def agrees(self, at: int, dashed: bool) -> bool:
-        """Whether a dash, or none, stands before this character as in the other text. Before the
-        first it is outside what was quoted, and before a letter it is not asked: a line's end
-        breaks a word after a dash of its own or of the typesetter's, and which is not told
-        apart. Before any other it is a sign or a range's: "10-15" is not "1015"."""
-        return not at or self.characters[at].isalpha() or (at in self.dashed) == dashed
+        """Whether a dash, or none, stands before this character as in the other text. Before a
+        letter it is not asked: a line's end breaks a word after a dash of its own or of the
+        typesetter's, and which is not told apart. Before any other it is a sign or a range's:
+        "10-15" is not "1015". Before the first, one this text opens with has to be there, and
+        what stands there in the other is outside what was quoted."""
+        if self.characters[at].isalpha():
+            return True
+        return dashed or not self.leads if not at else (at in self.dashed) == dashed
 
 
 def _text(words: Iterable[str]) -> tuple[_Text, list[int]]:
@@ -94,7 +97,7 @@ def _found_in(text: _Text, wanted: _Text) -> int:
     """Where `wanted` stands in `text`, dash for dash where one tells; -1 where it does not."""
     at = text.characters.find(wanted.characters)
     while at >= 0:
-        if all(wanted.agrees(index, at + index in text.dashed)
+        if all(wanted.agrees(index, at + index in text.dashed or not at + index and text.leads)
                for index in range(len(wanted.characters))):  # fmt: skip
             return at
         at = text.characters.find(wanted.characters, at + 1)
@@ -191,7 +194,7 @@ def _pages(markup: str) -> list[_Page]:
             characters += text.characters
             page.owner += [first + one for one in owner]
             page.ends[len(characters)] = trailed = text.trails
-        page.text = _Text(characters, frozenset(dashed))
+        page.text = _Text(characters, frozenset(dashed), page.starts.get(0, False))
         pages.append(page)
     return pages
 
@@ -203,7 +206,8 @@ def _opened(page: _Page, wanted: _Text) -> Iterator[tuple[int, int]]:
         for size in range(min(end, len(wanted.characters) - PART), PART - 1, -1):
             at = end - size
             if (page.text.characters.startswith(wanted.characters[:size], at)
-                    and all(wanted.agrees(index, at + index in page.text.dashed)
+                    and all(wanted.agrees(index, at + index in page.text.dashed
+                                          or page.starts.get(at + index, False))
                             for index in range(size))):  # fmt: skip
                 yield at, size
                 break

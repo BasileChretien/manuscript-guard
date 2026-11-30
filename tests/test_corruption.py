@@ -14160,19 +14160,26 @@ def test_results_with_no_frozen_plan_are_noted_where_one_is_outside_the_counts(
     ):
         fragment.write_text(json.dumps({**document, **more}), encoding="utf-8")
         assert _plan_said(project) == noted, more
-    for broken in ("{", "[]", '{"values": []}'):
+    for broken in ("{", "[]", "{}", '{"values": 3}', '{"values": ["a"]}'):
         fragment.write_text(broken, encoding="utf-8")
         assert _plan_said(project) == noted, broken
+    # No value at all, as R writes an empty list (round 1 of #883).
+    fragment.write_text('{"values": []}', encoding="utf-8")
+    assert _plan_said(project) == []
 
 
 def test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "A count named as the data's is taken at its
     word"): what a key under `feasibility.` holds is not read, so a comparison of groups
-    emitted there leaves the plan open to change."""
+    emitted there leaves the plan open to change, and dates no first results for a
+    registration."""
+    from manuscript_guard.gates.registration import _first_results
+
     frozen = project / "design" / "plan.frozen.yaml"
     frozen.unlink()
     _feasibility_run(project, feasibility__ror_exposed=3)
     assert not frozen.exists()
+    assert _first_results(load_project(project)[0]) == (None, False)
     _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
     assert _plan_said(project) == []
 
@@ -14472,6 +14479,30 @@ def test_what_the_record_of_first_reads_cannot_tell_is_said(project: Path) -> No
     _plan_edited(project, "    model: models/model.txt\n", "")
     assert _held_out_said(project) == [("G12", "held-out-changed", "warn"),
                                        ("G12", "held-out-order-unknown", "info")]  # fmt: skip
+
+
+def test_held_out_data_read_by_a_counting_script_that_dropped_them_leave_no_trace(
+    project: Path,
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A count named as the data's is taken at its
+    word"): a script that emits counts alone freezes no plan, so held-out data it read before
+    the plan declared them, and no longer lists, are not said to be declared late."""
+    from manuscript_guard.emit import Emitter
+
+    (project / "design" / "plan.frozen.yaml").unlink()
+    _hold_out(project, frozen=False)
+    plan = project / "design" / "plan.md"
+    declared = plan.read_text(encoding="utf-8")
+    plan.write_text(declared.replace(_HELD_OUT.format(extra=""), ""), encoding="utf-8")
+    script = project / "analysis" / "00_feasibility.py"
+    script.write_text("# counts\n", encoding="utf-8")
+    for inputs in (["data/validation.csv"], []):
+        em = Emitter(script, inputs=inputs, root=project)
+        em.value("feasibility.n_validation", 2, quoted=False)
+        em.write()
+    plan.write_text(declared, encoding="utf-8")
+    _run_held(project, "03_validate", "data/validation.csv", "models/model.txt")
+    assert _held_out_said(project) == []
 
 
 def test_held_out_data_declared_late_or_dropped_since_the_first_results_are_said(

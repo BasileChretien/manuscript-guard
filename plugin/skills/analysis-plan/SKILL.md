@@ -186,8 +186,8 @@ emitting through the emitter under `feasibility.`:
 - the duplicates found, and how they were found;
 - whatever else the design needs counted before it is fixed.
 
-It estimates nothing, compares no groups, and emits no key outside `feasibility.` and
-`quality.`, so no table and no dataset: such a write freezes the plan (below).
+It estimates nothing and compares no groups. A key outside `feasibility.` and `quality.`
+freezes the plan (below), and so do a table and a dataset declared.
 
 Write the counts into the plan as bindings, "about {{results.feasibility.n_reports}}
 reports". Nothing checks the plan's bindings, so a key misspelt there is never reported. A

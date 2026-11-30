@@ -103,6 +103,31 @@ def test_a_key_outside_the_counts_freezes_the_plan(scratch: Path, key: str) -> N
     assert frozen.exists()
 
 
+def test_a_model_beside_the_counts_freezes_the_plan(scratch: Path) -> None:
+    """A model holds estimates, and emits none of them as a value."""
+    pandas = pytest.importorskip("pandas")
+    smf = pytest.importorskip("statsmodels.formula.api")
+    frozen = _planned(scratch)
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    data = pandas.DataFrame({"x": range(9), "y": [n * n for n in range(9)]})
+    em.model("fit", smf.ols("y ~ x", data).fit(), name="Fit")
+    em.write()
+    assert frozen.exists()
+
+
+def test_a_dataset_declared_beside_the_counts_freezes_the_plan(scratch: Path) -> None:
+    """It is emitted as values under `dataset.`, a key outside the two (round 1 of #883)."""
+    frozen = _planned(scratch)
+    (scratch / "extract.csv").write_text("x\n1\n", encoding="utf-8")
+    em = emitter(scratch)
+    em.value("feasibility.n_reports", 4000, quoted=False)
+    em.dataset("extract", "extract.csv", extracted="2026-11-01",
+               fingerprint=sha256_of(scratch / "extract.csv")[:12])  # fmt: skip
+    em.write()
+    assert frozen.exists()
+
+
 def test_a_table_beside_the_counts_freezes_the_plan(scratch: Path) -> None:
     """A table's key has no dot, so none is a feasibility one, as the design round reads them
     (`panel.prompt`)."""

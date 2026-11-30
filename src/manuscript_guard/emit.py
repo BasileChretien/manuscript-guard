@@ -542,6 +542,8 @@ def counts_only(document: Mapping) -> bool:
     A table is a result whatever it prints, since its key has no dot and cannot say; a model
     holds estimates, and emits none of them as a value."""
     values = document.get("values")
+    if values == []:  # no value, as R writes it
+        values = {}
     return (isinstance(values, Mapping)
             and all(str(key).startswith((FEASIBILITY, QUALITY)) for key in values)
             and not document.get("tables") and not document.get("models"))  # fmt: skip

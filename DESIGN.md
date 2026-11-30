@@ -19369,14 +19369,15 @@ to fix is pinned until the fix lands, and the fix changes its test.
   digits. One control of each kind says whether the analysis found what it should, not how
   far its intervals should be widened: empirical calibration is not done (D5.1). Accepted.
 - **A control declared late is dated by the frozen plan.** The frozen copy is the plan at
-  the first write of any results, so a control added after a first run on part of the data
-  is late, and one added after a dry run on synthetic data alone is a note, since that run
+  the first write of a result that is more than a count of the data, so a control added after
+  a feasibility script is on time, one added after a first run on part of the data is late, and one added after a dry run on synthetic data alone is a note, since that run
   dates no real result: a control chosen between that dry run and the first run on the real
   data cannot be told from one chosen first, and is not said to be late. Where there is no
   frozen copy, because the plan was not UTF-8 text when the first results were written or
   the copy was deleted, the next write freezes the plan as it then stands, controls and
-  held-out data added late included, and they read as declared on time; G12 says only
-  `plan-not-frozen`, a note, until then. The time is this machine's clock. Accepted.
+  held-out data added late included, and they read as declared on time; until then G12 says
+  only `plan-not-frozen`, a note, and that where results beyond such counts exist. The time
+  is this machine's clock. Accepted.
 - **A control stands beside a result of one script.** Where the group `of` names spans
   several scripts, a control emitted by any one of them is in the same script, whichever of
   the group's results it was meant for. A harvested result has no control in the same
@@ -23943,10 +23944,20 @@ Open, recorded as each change landed:
 - **A count named as the data's is taken at its word.** What a key under `feasibility.` or
   `quality.` holds is not read: an estimate or a comparison of groups emitted there freezes no
   plan, dates no first results for a registration or a pre-registration, and leaves the plan
-  open to change with nothing said, until a script emits a result under another key. The
+  open to change with nothing said, until a script emits a result under another key. A
+  feasibility or pilot study's own outcomes, recruitment or retention, are results: under
+  `feasibility.` they are taken for counts, so they are emitted under another key. The
   analysis-plan skill says what a feasibility script should not compute; no gate holds it to
   that. Pinned by
   `tests/test_corruption.py::test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing`.
+  - Held-out data such a script read before the plan declared them, and no longer lists, leave
+    no trace: nothing was frozen, so nothing was declared late (`held-out-declared-late`).
+    Pinned by
+    `tests/test_corruption.py::test_held_out_data_read_by_a_counting_script_that_dropped_them_leave_no_trace`.
+- **A pre-registration holds the plan as it is written.** A count the plan binds,
+  `{{results.feasibility.n_reports}}`, is deposited as the binding, and no results file goes
+  with it; the README says that the plan may rest on such counts. The reader sees the value
+  where the plan also writes it, or in the paper's package. Accepted.
 - **The residue of a revision is found by its words, in English, in the manuscript's prose
   only.** A reply worded otherwise passes: "Reviewer 2 was right that", "we agree with the
   reviewer", "this point is now made". Writing Guard's list in Chinese was not taken. A

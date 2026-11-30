@@ -667,8 +667,9 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                 hint="write a feasibility script, analysis/00_feasibility.py or .R, that emits "
                 "the cohort at each selection step, the outcome's events, each planned "
                 "variable's missing values, the date range and the duplicates found, as "
-                f"{FEASIBILITY}<name>, or hand the data to check_data against the data "
-                "dictionary; the analysis-plan skill has the outline",
+                f"{FEASIBILITY}<name> and nothing else, which would freeze the plan, or hand "
+                "the data to check_data against the data dictionary; the analysis-plan skill "
+                "has the outline",
             )
         )
 

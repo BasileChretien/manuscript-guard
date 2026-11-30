@@ -46,6 +46,7 @@ from types import SimpleNamespace
 from manuscript_guard.build.assemble import render_table, strip_front_matter
 from manuscript_guard.contracts import load_namespace
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.contracts.values import STATEMENT
 from manuscript_guard.gates.journal import profile_path
 from manuscript_guard.gates.numbers import is_supplementary, printed_order
 from manuscript_guard.gates.reporting import checklist_path
@@ -316,6 +317,8 @@ def _as_read(text: str, namespace: dict, results, numbers=None) -> tuple[str, in
         if placeholder.is_value:
             value = namespace.get(placeholder.ref)
             replacement = value.display if value is not None else None
+            if value is not None and value.origin == STATEMENT:
+                replacement = value.value  # the display is Markdown, what the authors typed escaped
         elif placeholder.is_anchor:
             replacement = ""
         elif placeholder.namespace == "table":

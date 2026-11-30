@@ -71,8 +71,10 @@ def main_text(project: Project, *, formula: str = "") -> str:
 
     A LaTeX manuscript's main text is its document as Markdown would write what it prints
     (`text/latex/printed.py`), the files the build prints in their order: a file nothing
-    inputs and the author's packages are not the text.
+    inputs and the author's packages are not the text. The AI-use statement the build writes
+    stands in it as it prints, where the author places it (`statement.py`).
     """
+    from manuscript_guard.statement import printed_in
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     folder = project.path("manuscript")
@@ -82,14 +84,14 @@ def main_text(project: Project, *, formula: str = "") -> str:
 
         # The author's packages are no text; a file input is, `Methods.TEX` as `methods.tex`.
         document = read_document(folder, supplementary=False)
-        return printed_view([source for source in document.sources if not source.loose
-                             and not source.path.lower().endswith(".sty")],
-                            formula=formula)  # fmt: skip
+        return printed_in(project, printed_view(
+            [source for source in document.sources if not source.loose
+             and not source.path.lower().endswith(".sty")], formula=formula))  # fmt: skip
     # In the order the build prints them, `main.md` first and the rest by file name: read in
     # path order, an `abstract.md` beside a `main.md` written in `##` headings put the whole
     # paper under the abstract's heading.
     sources = printed_order(source_files(folder, main_text_only=True), supplementary=False)
-    return "\n\n".join(without_front_matter(read_text(p)) for p in sources)
+    return printed_in(project, "\n\n".join(without_front_matter(read_text(p)) for p in sources))
 
 
 def measured(project: Project, named: str | None = None, text: str | None = None) -> Counts:

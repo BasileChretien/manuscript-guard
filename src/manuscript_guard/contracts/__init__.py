@@ -58,5 +58,10 @@ def load_namespace(project: Project) -> tuple[dict[str, Value], Results, Literat
         namespace[f"results.{key}"] = value
     for key, value in literature.values.items():
         namespace[f"lit.{key}"] = value
+    # The statement the build writes from the records, where the manuscript places it.
+    from manuscript_guard import statement
+
+    if statement.placed(project) and (said := statement.value_of(project)) is not None:
+        namespace[statement.REF] = said
 
     return namespace, results, literature, merge_all([results_report, literature_report])

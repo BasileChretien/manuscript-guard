@@ -32,6 +32,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard import software
 from manuscript_guard.build.document import (
     GATE,
     BuildError,
@@ -40,6 +41,8 @@ from manuscript_guard.build.document import (
     document_text,
 )
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.gates.citations import bib_keys
+from manuscript_guard.text.reader import citation_uses
 
 #: The longest pandoc is given to write one document.
 PANDOC_SECONDS = 300
@@ -144,11 +147,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         written.append(name)
     entries = cut = ""
     if cited.kind != "citeproc" and keys:
-        bib = project.path("literature") / "references.bib"
-        if not bib.is_file():
-            raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
-                             "open")  # fmt: skip
-        entries = bib.read_text(encoding="utf-8", errors="replace")
+        entries = _entries(project, keys)
         cut = _cut(entries, None if "*" in keys else keys)
         (folder / "references.bib").write_text(cut, encoding="utf-8", newline="\n")
     for name, missing in unprinted.items():
@@ -254,6 +253,19 @@ def _pandoc(project, markdown: str, arguments: list[str]) -> str:
     return done.stdout
 
 
+def _entries(project, keys: set[str]) -> str:
+    """What the folder's `.bib` is cut from: `references.bib`, and the toolkit's own entry where
+    it is cited and held by nothing, as the Word build adds it."""
+    bib = project.path("literature") / "references.bib"
+    if not bib.is_file() and keys != {software.KEY}:
+        raise BuildError(f"{bib} does not exist; run `manuscript-guard sync-bib` with Zotero "
+                         "open")  # fmt: skip
+    entries = bib.read_text(encoding="utf-8", errors="replace") if bib.is_file() else ""
+    if software.KEY in keys and software.KEY not in bib_keys(project):
+        entries = f"{entries.rstrip()}\n\n{software.bibtex()}".lstrip()
+    return entries
+
+
 def _citing(project, cited: Citations) -> list[str]:
     if cited.kind == "natbib":
         return ["--natbib", "--metadata=bibliography:references.bib",
@@ -267,6 +279,11 @@ def _citing(project, cited: Citations) -> list[str]:
     arguments = ["--citeproc", "--metadata=link-citations:true"]
     if bib.is_file():
         arguments.append(f"--bibliography={relative_to_root(project, bib)}")
+    added = software.added_bibliography(
+        bib_keys(project), tuple({use.citekey for use in citation_uses(project, whole=True)}),
+        project.path("build") / ".cache")  # fmt: skip
+    if added is not None:
+        arguments.append(f"--bibliography={relative_to_root(project, added)}")
     if cited.csl is not None:
         arguments.append(f"--csl={relative_to_root(project, cited.csl.resolve())}")
     return arguments

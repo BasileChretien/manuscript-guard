@@ -8579,6 +8579,50 @@ in the authors schema and in what `init` writes; `review --ai-use` its place in
 that now have an agent name itself `<provider>/<model>` say so where
 `tests/test_plugin.py` reads them.
 
+### The build writes the statement where the author places it (#805)
+
+On a real study (the bisphosphonates paper, 25 and 26 November 2026) an agent wrote the statement
+by hand from the records, and cited the toolkit by an entry of the author's with no version. Basile
+chose, on 2026-11-26, a binding the author places, among that, a sentence `next` prints to paste
+and a text inserted in the .docx alone: the text is in the source by reference, G4 holds it, and
+the author writes their own words in its place at any time, which an agent's text in the manuscript
+file would not be, and which `import` would read as an edit in the last.
+
+`{{statement.ai_use}}` (`\mg{statement.ai_use}` in LaTeX) is a value of the namespace
+(`statement.value_of`), made only where a file places it: each use `authors.yaml` declares, as "Claude
+Opus 5 (Anthropic) was used for drafting the text: …", in the authors' words, one sentence for each
+model on record with what its records say it did, and the sentence that cites the toolkit, in the
+version that builds. Nothing is said that is not recorded: with no `ai_use` declared there is no
+statement, whatever the records hold, since a reader would take the records for the whole, and G2
+says why (`unresolved-binding`); with `uses: []` and no record it says that none was used, as the
+declaration does. What the authors typed prints as typed: a citation or a binding in it is none.
+
+The gates read it as they read a bound value. G2 counts no number in it; G4 reads the main text and
+the supplement with it as it prints (`statement.printed_in`), so that the models it names are named;
+G7 counts `manuscript-guard` as cited, by it or by the author, and where neither `references.bib` nor
+Zotero holds the key, warns once (`toolkit-entry-missing`) in place of `citation-unresolved`, in a
+Markdown manuscript, whose builds add the entry; in a LaTeX one, where nothing adds it, the key is
+unresolved as any other. An entry `references.bib` holds in another version than the one that runs,
+beside the statement that names the running one, is a warning (`toolkit-entry-outdated`). The
+panel is sent it as it prints; the annotated copy marks it as written from the records.
+
+What it says of the paper, its sentences without the one that names the toolkit's version, is in
+the digest of what a built document says (`document_digest`), where a file of it binds it: a use declared
+or a model's reading filed after a build makes the document stale and the approvals old, and an
+upgrade of the toolkit does neither, nor makes a LaTeX values file stale (round 1 of #893). A
+declared use that names no tool, or says in `what` nothing of what it did, makes no statement: left
+out of it, it was a tool unsaid, and alone, a statement that none was used. `statement` is a
+namespace of its own (`STATEMENT_NAMESPACE`): what it prints is bound and printed as a value, and
+is no value of a communication's nor a statistic to G14.
+
+`manuscript-guard cite` prints the entry of the version that runs, as BibTeX and CSL-JSON
+(`software.py`). An offline build adds it to the bibliography where the key is cited and held by
+nothing, from a file of its own under `build/.cache`, and says so, and the LaTeX `submit --latex`
+writes from Markdown has it too; a live build cannot, and names the command; `sync-bib` writes it where Zotero holds none. The day of release is the one the version's
+own release recorded in `data/release.json` (Basile, 2026-11-30), which each bump's `python
+tools/r_version.py raise` writes, in UTC, and none is given otherwise.
+CITATION.cff keeps no version.
+
 ## The declarations are held to authors.yaml
 
 `authors.yaml` records, per author, the grants (`funding`), the competing interests
@@ -11680,6 +11724,24 @@ reading "reference sorting"); the one note for each paper over two papers audite
 one with an entry not sorted and one with several, one list numbered and one not
 (`tests/generated.py::unsorted_references`, the reading "audit references not sorted").
 
+### A name with a digit in it is listed apart, by its exact shape
+
+`audit --against` reported "GPT-4", "LLaMA-2" and "top-50" as numbers in no output, so
+`--strict` could pass no paper that names one (#887). The rule the issue proposed, a letter
+first is a name, hides values: on 146 real papers 8,205 of the 71,724 unexplained numbers
+start with a letter, 1,853 of them hold an "=", and one PDF's "≤8" is printed "B8". So a name
+is one of four shapes, whose every token on those papers was read and none was a value, 876
+tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. Left out, for
+the values, labels or citation marks found in them: one capital and a digit, a capitalised
+word and digits ("Smith1"), small letters ("i-1", "post-2018"), a decimal, anything with "=".
+A shape's letters may not be, or end in, a statistic's, a measure's, a month's or a common
+word's (`LABELS`), so that "BMI-27" or "meanAge65", a space lost, stays a number.
+
+A name is still compared, and one not found is listed apart and not counted, as a number on
+a line read as a reference entry is: nothing is hidden. It is the audit's alone (the author,
+2026-11-30): in `check` a name passed is a number nobody binds, and `terms:` in paper.yaml
+names one there. The Abstract against Results reads its numbers as before.
+
 ## The audit page runs in the reader's browser
 
 A clinician, an editor or a referee who will not open a terminal can still run `audit`, on a
@@ -12962,6 +13024,37 @@ LFS pointer with an extension (whose oid is of the content after it), or results
 before `raw_sha256`, is a warning that the input is not fetched (`input-not-fetched`), where
 `input-missing` had failed. A file over 1024 bytes, or one that reads as neither, is the
 data, hashed as before.
+
+## A large input that has not changed is not read again before submission (#809)
+
+`check` took over two minutes on a real study (VigiBase, 25 and 26 November 2026): its fragments
+declare about 7 GB of parquet files on another drive, and G1 read every one on every run, beside
+the analyses reading them. #816 made that once a run, in blocks; it was still 7 GB each time.
+Basile chose, on 2026-11-26, among a cache by size and time, the same for inputs outside the
+project only, and none: the cache, with everything read again at submission.
+
+`build/.cache/digests.json` holds the digests of each declared input of a mebibyte or more, under
+its path, with its size and the time it was last written in nanoseconds (`digest_cache.py`). A
+run that may answer from it reads such a file only where one of the three differs. Those are
+`check` before submission, `next` and the line the hooks print, and each asks for it
+(`_gate_run(cached=True)`): a caller that does not ask reads everything, so that `build`,
+`submit`, `package`, `deposit` and `verify` do, and so does any run held to the submission stage,
+by `--submission`, by `--stage` or by `paper.yaml` where neither is given, and any run with `CI`
+set, where a workflow may restore `build/`
+from another run. What a paper is sent on never rests on a digest kept from before.
+
+What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in and
+a site's receipt of one, held-out data the plan names, a file of a related paper's snapshot. What
+it reads as a script, a lockfile or a results file never is: those digests say what the code is
+and what was emitted, and reading them costs nothing. Nor is a small input, which is why most projects keep no cache at all. A file written less than two seconds before it
+was read is not kept, nor one dated ahead of the clock or changed while it was read: one
+rewritten to the same size within a tick of the clock that stamps it would look unchanged, as
+git's index has it, and two seconds is FAT's tick. The cache is dropped by another release,
+whose digests may be taken another way, is written whole and then put in place, at most once a
+second while a run reads, since a hook is stopped at its limit and finds the next time what it
+had read, its last second aside (one file that takes longer than the limit alone waits for a
+`check`), and holds at the end of a run that read one the files it asked about and no other. A file that does not read, or a folder that cannot be
+written to, is as no cache. The write hook refuses an edit of it, as of anything in `build/`.
 
 ## The R package has a version of its own, raised when it changes (#807)
 
@@ -16032,8 +16125,8 @@ whatever drew the page. `checking/pages.py` turns it into evidence when a page i
   limit). On two of his papers the pages came to 10 MB (37 drawn) and 4 MB (15 drawn).
 
 Only what an item on the page shows is carried: a work no item quotes or cites is not, nor one
-whose every item someone has checked already (`already`), and a file outside `literature/` never
-is. The page holds copies of paywalled papers, so it says so at its head, `checker build` says the
+whose every item someone has checked already (`already`), and a file outside `literature/`, or the folder a linked
+`literature/sources` is, never is. An abstract's PDF is not the work, and no page of it is shown. The page holds copies of paywalled papers, so it says so at its head, `checker build` says the
 files are for the co-authors only, and the scaffold's `.gitignore` leaves `checks/check-*.html`
 out; in a repository that keeps the copies of cited works out of git, `checker build` names a page
 git would take in.
@@ -18756,8 +18849,9 @@ to fix is pinned until the fix lands, and the fix changes its test.
   Abstract and again in the Results, is outlined at the first, whichever the author read. One the
   PDF gives in another order than it is read, a table's row for instance, or two columns its
   text runs together, is not found, nor one broken by a figure, a footnote or a page's head that
-  no other page has: the first page is shown, and says so. A sign is no letter, so a passage is
-  outlined where the source prints it with the other sign, if that stands first; and of a work
+  no other page has: the first page is shown, and says so. A sign is no letter, the
+  minus and those of a comparison among them, so a passage is outlined where the source prints it
+  with the other sign, "p > 0.05" for "p < 0.05", if that stands first; and of a work
   stored in two PDFs the first alone is looked in.
   Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`,
   `tests/test_source_pages.py::test_a_passage_is_pieced_together_over_nothing_but_what_pages_repeat`,
@@ -19427,11 +19521,20 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_hidden.py::test_a_fallback_copy_is_not_read_as_the_text`,
     `tests/test_hidden.py::test_the_parts_past_what_is_read_are_named`
     and `tests/test_hidden.py::test_a_paragraph_past_what_is_read_whole_is_named`.
-- **Checking a declared input reads the whole file into memory.** Before input digests
+- **Checking a declared text input reads the whole file into memory.** Before input digests
   normalised line endings they were streamed; a 300 MB CSV now peaks at about 1.2 GB while G1
-  checks it. The R emitter peaks at about twenty times the file (600 MB for a 28 MB CSV), since
-  its line-ending masks are logical vectors of four bytes a byte. Large binary inputs are
-  affected too, because the file is read before its suffix is tested. Accepted.
+  checks it. A binary one is read in blocks (#816). The R emitter peaks at about twenty times
+  the file (600 MB for a 28 MB CSV), since its line-ending masks are logical vectors of four
+  bytes a byte. Accepted.
+- **A large input rewritten with its size and its time kept is found at submission.** Until
+  then `check`, `next` and the hooks' line answer for it from the digest kept in
+  `build/.cache/digests.json` (#809), so one put back to its old time after it was edited, by a
+  copy that keeps times or by hand, to the same number of bytes, is said to be unchanged; so is
+  one on a drive whose clock runs behind this computer's, rewritten within a tick after it was
+  read. An edit of the cache itself is the same, and the write hook keeps an agent from it.
+  `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI read the
+  file. Pinned by
+  `tests/test_digest_cache.py::test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_only`.
 - **An older copy of the R package is found where R usually keeps one.** `check` and the
   session start look for DESCRIPTION in the project's `renv` library, in the libraries
   `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and
@@ -19445,6 +19548,17 @@ to fix is pinned until the fix lands, and the fix changes its test.
   raised nothing. Pinned by
   `tests/test_r_package.py::test_a_copy_as_new_as_the_one_shipped_is_not_said` and
   `tests/test_r_package.py::test_a_library_r_names_by_a_pattern_is_left_out`.
+- **The AI-use statement is in English, and says what is recorded.** Its sentences are English
+  whatever the paper's language. A model's name and provider print as its records spell them
+  ("gpt-5.1 (openai)"), and a tool both declared and on record is in a sentence of each. Two
+  hyphens and three full stops in the authors' words are set as a dash and an ellipsis, as the
+  manuscript's own are. The abbreviations in it are not read by G14, nor its prose by G6, as a
+  bound value's are not; its words count toward a limit as it prints, so a record filed later can
+  put a paper over one. A LaTeX manuscript's build adds no entry for the toolkit: the author adds
+  `cite`'s to `references.bib`. One placed in an author's package prints, and G4, which reads no
+  package, holds the rest of the paper alone to the records; in a class, or in a package that a
+  package or a class loads, it is not placed. The version of an entry in Zotero is not read. A value of the authors'
+  declaration that LaTeX cannot print is refused as a bound value is. Accepted.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version
   the tests that assert on pandoc's output were written against. It refuses to run the
   suite with any other. An author's pandoc may be older or newer, and nothing here checks
@@ -32809,6 +32923,31 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A metadata block in the body counts though it stands in an HTML comment, which pandoc
     reads as raw HTML and not as metadata, so such a paper keeps the warnings (round 2 of
     #835). Accepted.
+
+- **The audit tells a name with a digit in it by four shapes** (`auditing/names.py`, #887).
+  Accepted.
+  - A name of another shape is reported as a number in no output until it is given to
+    `--known`: a word in small letters or with one capital ("e5", "top-50", "Robust04",
+    "PM2.5"), a decimal ("GPT-4.1"), a name of letters and digits in turn ("H3K27ac",
+    "GRCh38"), words after a hyphen and a number ("BMP-7-induced"), a word the units hold
+    ("HER2-patients"), two letters ("pO2"), an "@" ("recall@5"), and a name whose letters are
+    or end in a label or a measure ("ALT-803", "QwikMD54", "mAP50"). Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - A value typed against a label, a word or a unit the lists lack (`LABELS`, `_MEASURED`,
+    `_UNITS`) has a name's shape where that is two or more capitals ("KPS-80") or holds a
+    capital after a small letter ("inGermany412", a space lost), or stands before a unit
+    ("ICU20-beds"): it is listed apart, with its first place's words, and `--strict` passes it
+    (round 1 of #897). Pinned by
+    `tests/test_audit.py::test_a_value_against_a_label_the_lists_lack_is_listed_apart`.
+  - A name with a footnote's dagger, "GPT-4†", or a sign of an approximation before it is
+    read with its mark, which is taken off a value alone (#888), so it is reported as a number
+    in no output. An asterisk, a comma or a bracket around a name is trimmed. Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
+    `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - A word given to `--known` is the reader's own word that it is a name, for every place it
+    is printed in that run: a depth printed as given and wrong passes. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

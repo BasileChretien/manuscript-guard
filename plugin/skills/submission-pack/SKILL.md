@@ -91,9 +91,13 @@ ai_use:
 ```
 
 `uses: []` says nothing was used beyond the records; only the author can say so, so never
-write it for them. Then draft the statement from both: each model by the name the records
-hold, with its version and its provider, what it did, and what the authors did with what it
-said; each declared use. Put it where the journal's profile looks for it (its `kind: ai_use`
+write it for them. Then offer the author the binding `{{statement.ai_use}}`: the build prints
+the declared uses, what each model on record did, and a citation of manuscript-guard in its
+version, and it follows the records when they change. Placing it is theirs, and so is writing
+their own words instead: each model by the name the records hold, with its version and its
+provider, what it did, and what the authors did with what it said; each declared use. The
+citation's entry is `manuscript-guard cite`'s: an offline build adds it, and for a live build the
+author adds it to Zotero under the key `manuscript-guard`. Put the statement where the journal's profile looks for it (its `kind: ai_use`
 statement), or, where the journal asks for none, under a heading such as "Use of AI". `check`
 holds it to the names: `ai-use-model-unnamed` lists each model or tool it leaves out, with
 the spelling to use; a warning, and a failure at submission where the journal requires the

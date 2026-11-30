@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -186,6 +187,7 @@ def test_a_passage_ends_before_a_reference_s_number_and_starts_inside_a_line_of_
 def test_a_sign_is_no_letter() -> None:
     """A limit (DESIGN.md, Known gaps)."""
     assert _stands("the mean change was 14 points", ["the mean change was -14 points"])
+    assert _stands("a difference with p<0.05 was found", ["a difference with p>0.05 was found"])
 
 
 def test_of_two_pdfs_of_a_work_the_first_is_looked_in(stored: Path) -> None:
@@ -285,6 +287,53 @@ def test_a_work_cited_with_no_passage_names_its_pdf_alone(stored: Path) -> None:
     document, _unread = produce(load_project(stored)[0])
     named = [one for item in document["items"] for one in item.get("sources") or ()]
     assert named and {(one["key"], one["passage"]) for one in named} == {(KEY, "")}
+
+
+@pytest.mark.parametrize("named", [f"{KEY}.abstract.pdf", "an abstract.pdf"])
+def test_the_page_of_an_abstract_s_pdf_is_not_shown_as_the_work_s(stored: Path, named: str) -> None:
+    """Taken from #895: a page of the abstract was outlined beside words that nothing here holds
+    the quote to the work."""
+    folder = stored / "literature"
+    (folder / "sources" / f"{KEY}.pdf").rename(folder / "sources" / named)
+    (folder / "sources" / f"{KEY}.txt").unlink()
+    ledger = folder / "ledger.yaml"
+    text = ledger.read_text(encoding="utf-8").replace(f"{KEY}.pdf", named)
+    ledger.write_text(text.replace("depth: full-text", "depth: abstract-only"), encoding="utf-8")
+    document, _unread = produce(load_project(stored)[0])
+    assert not any(item.get("sources") for item in document["items"])
+    says = [entry["says"] for item in document["items"] for entry in item.get("unstored") or ()
+            if entry["key"] == KEY]  # fmt: skip
+    assert says and all(named in one for one in says)
+    # The work's own PDF stored beside it is what is shown.
+    (folder / "sources" / f"{KEY}.pdf").write_bytes(PDF)
+    document, _unread = produce(load_project(stored)[0])
+    assert {one["file"] for item in document["items"] for one in item.get("sources") or ()} == {
+        f"literature/sources/{KEY}.pdf"}  # fmt: skip
+
+
+def test_a_linked_folder_of_sources_is_read_as_the_project_s(
+    stored: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Taken from #895: resolved, its files were outside the project, and none was shown."""
+    import subprocess
+    import sys
+
+    folder, elsewhere = stored / "literature" / "sources", tmp_path / "elsewhere"
+    folder.rename(elsewhere)
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(folder), str(elsewhere)], check=True,
+                       capture_output=True)  # fmt: skip
+    else:
+        folder.symlink_to(elsewhere, target_is_directory=True)
+    pages = source_pages.SourcePages(load_project(stored)[0])
+    assert pages.file(f"literature/sources/{KEY}.pdf") is not None
+    (stored / "secret.pdf").write_bytes(PDF)
+    assert pages.file("secret.pdf") is None
+    # A link to a folder that holds the project is no folder of sources.
+    monkeypatch.setattr(source_pages.Path, "resolve",
+                        lambda self, *_: stored.parent if self == folder else Path(
+                            os.path.abspath(self)))  # fmt: skip
+    assert source_pages.SourcePages(load_project(stored)[0]).file("secret.pdf") is None
 
 
 def test_what_an_item_shows_of_a_source_is_no_part_of_what_it_asks(stored: Path) -> None:
@@ -590,6 +639,24 @@ def test_a_page_git_would_take_in_is_said(stored: Path, no_poppler: None, capsys
     paper.write_text(yaml.safe_dump(record), encoding="utf-8")
     assert main(["checker", "build", str(stored), "--all"]) == 0
     assert ".gitignore" not in capsys.readouterr().out, "a private repository keeps the copies"
+
+
+def test_a_git_that_does_not_answer_takes_no_page_in(
+    stored: Path, no_poppler: None, monkeypatch, capsys
+) -> None:
+    """Taken from #895: each page was said to be one git would take."""
+    import subprocess
+
+    from manuscript_guard.literature import away
+
+    subprocess.run(["git", "init", "-q", str(stored)], check=True)
+
+    def slow(*_args, **given):
+        raise subprocess.TimeoutExpired("git", given["timeout"])
+
+    monkeypatch.setattr(away.subprocess, "run", slow)
+    assert main(["checker", "build", str(stored), "--all"]) == 0
+    assert "git would take" not in capsys.readouterr().out
 
 
 def test_a_page_written_beside_the_project_in_its_repository_is_said_too(

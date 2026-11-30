@@ -2,12 +2,13 @@
 the corpus and its verdicts.
 
 `python tools/corpus.py counts <run>` writes them; `tools/false_alarms.py` draws
-`docs/false-alarms.md` from them, with no corpus. This is the one file the corpus tool
-writes inside the checkout, and it holds counts only: for each paper, report and code of the
-run, the warnings the run gave and, among them, the judged ones that were true and false. A
-paper is named by its slug, its format and its field, never by its title or its text, and no
-finding's message, context or sentence is read into it. The verdicts quote the papers, and
-the papers are not this repository's to publish (docs/corpus.md).
+`docs/false-alarms.md` from them, with no corpus. It is one of the two files the corpus tool
+writes inside the checkout (the other is the editor's records, below), and it holds counts
+only: for each paper, report and code of the run, the warnings the run gave and, among them,
+the judged ones that were true and false. A paper is named by its slug, its format and its
+field, never by its title or its text, and no finding's message, context or sentence is read
+into it. The verdicts quote the papers, and the papers are not this repository's to publish
+(docs/corpus.md).
 
 The held-out set is counted at a milestone only (Basile, 2026-11-23), and its section is
 kept as it stands when the tuning corpus is counted again. Its papers are numbered, not named,
@@ -18,9 +19,10 @@ at the codes it fails on (Basile, 2026-11-25).
 (Basile, 2026-11-25, "Merge, then one source"): for each kind of finding of the editor's
 report (`auditing.editor.KINDS`), how many judged findings of it were right, in how many
 papers, and the share right, weighted as the page's shares are. A kind is a finding's, not a
-code's, so that a code the report parts between kinds is counted in each apart, and the
-notes, which the page leaves out since they accuse nothing, count for a kind that the audit
-gives only as notes: `check` may warn of what the audit only asks.
+code's, so that a code the report parts between kinds is counted in each apart. The notes,
+which the page leaves out since they accuse nothing, count for a kind that the audit gives
+only as notes, whatever `check` warns of; and a kind the run's audits give in no form counts
+its judged warnings, or with none its judged notes.
 """
 
 from __future__ import annotations
@@ -109,8 +111,8 @@ def strata(run, rows: list[dict]) -> tuple[dict, list[list]]:
 
 # --- the editor's records ---------------------------------------------------------------
 
-#: A record counts the warnings and failures of a kind, or, where the audit gives it only as
-#: notes, its notes.
+#: A record counts the warnings and failures of a kind where the audit gives any, or its notes
+#: where it gives only those; where it gives neither, its judged warnings, else judged notes.
 WARNINGS, NOTES = "warnings", "notes"
 #: The reports that are the audit's own, which the editor's report is.
 AUDITS = ("audit", "audit-pdf")

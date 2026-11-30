@@ -32172,7 +32172,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A kind the audit warns of is rated by its warnings alone, its notes left out, so a kind that
     is a warning in a Word file and a note in a PDF's shows the warnings' record in both, and a
     warning of `check`'s counts beside `audit`'s, as the page's shares do. One the audit only
-    notes is rated by the notes, of whichever report. Accepted.
+    notes is rated by the notes, of whichever report, and one the run's audits give in no form
+    by the judged warnings of the other reports, else the judged notes. Accepted.
   - A kind that asks what the Word file holds, `document-holds`, has no record, since a run's
     finding does not say which of them it is of. Pinned by
     `tests/test_false_alarms.py::test_what_a_word_file_holds_has_no_record_of_its_own`.

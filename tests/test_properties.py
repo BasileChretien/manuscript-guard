@@ -99,6 +99,7 @@ from generated import (
     beside_edited,
     bindings,
     bold_planted,
+    bold_pointers,
     built_briefs,
     causal_papers,
     claim_edits,
@@ -237,7 +238,7 @@ from manuscript_guard.gates import analyses_named as analyses_gate
 from manuscript_guard.gates import bound_comparisons as bound_comparisons_gate
 from manuscript_guard.gates import bound_units as bound_units_gate
 from manuscript_guard.gates import caption_marks as caption_marks_gate
-from manuscript_guard.gates import data_statement
+from manuscript_guard.gates import data_statement, organisations
 from manuscript_guard.gates import interpretation as interpretation_gate
 from manuscript_guard.gates import journal_quotes as journal_quotes_gate
 from manuscript_guard.gates import language as language_gate
@@ -3096,6 +3097,80 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert [f.message for f in report.findings] == [
             "QAB is used once in the abstract as G14 reads it, and not defined there"], text
         assert sections_module.measure(text).abstract_words == words, text
+
+
+from generated import cited_organisations  # noqa: E402
+
+
+@holds(40, cited_organisations())
+def test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use(
+    drawn: tuple[str, list[tuple[str, str]]],
+) -> None:
+    """Basile, 2026-11-29, "Organisation citations": "(AERA, 2024)" whose words hold the letters
+    and do not name AERA gives it no second meaning, and an organisation's proper name in
+    citations alone is not unused; every other bracket is read as before (round 1 of #878)."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    told = sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings)  # fmt: skip
+    assert told == expected, text
+    # An edit writes out the one unused form that stands alone in its bracket, and no author.
+    edits = language_gate.abbreviation_edits([_file(0, Path("main.md"), text, [], False)], nothing)
+    assert [text[slice(*edit.within)][-5:] for edit in edits] == ["(QRJ)"], edits
+
+
+def _no_bracket_is_a_citation_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "cited", lambda prose, offset, short: False)
+
+
+def _any_words_name_an_author(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names", lambda short, long: True)
+
+
+def _a_citation_gives_a_second_meaning(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_meant", lambda definitions: definitions)
+
+
+def _a_citation_is_never_given_again(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_meant", lambda definitions:
+                  [mark for mark in definitions if not mark.unnamed] or definitions)
+
+
+def _a_citation_whose_words_do_not_name_it_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate._collect
+
+    def collected(files, known):
+        named = {short for file in files for at, short, long in file.definitions
+                 if at not in file.citing or organisations.names(short, long)}  # fmt: skip
+        less = [dataclasses.replace(file, definitions=[
+            (at, short, long) for at, short, long in file.definitions
+            if not (at in file.citing and not organisations.names(short, long)
+                    and short in named)]) for file in files]  # fmt: skip
+        return kept(less, known)
+
+    patch.setattr(language_gate, "_collect", collected)
+
+
+def _any_name_in_a_citation_owes_no_use(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names_an_author", lambda short, long: True)
+
+
+def _no_name_in_a_citation_owes_no_use(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names_an_author", lambda short, long: False)
+
+
+def _a_surname_is_a_short_form(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_SURNAME", re.compile(r"(?!)"))
+
+
+def _a_year_is_four_digits(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_YEAR_AFTER", re.compile(r"s?,\s*(?:19|20)\d\d(?=\s*[)\],;:])"))
+
+
+def _a_citation_s_part_may_go_on(patch: pytest.MonkeyPatch) -> None:
+    going_on = re.compile(organisations._YEAR_AFTER.pattern.rsplit("(?=", 1)[0], re.IGNORECASE)
+    patch.setattr(organisations, "_YEAR_AFTER", going_on)
 
 
 from generated import (  # noqa: E402
@@ -13740,6 +13815,109 @@ def test_a_paper_holding_displays_its_legends_do_not_number_is_held_to_the_rest(
     assert said["counted"] == 2, (text, said)
 
 
+@holds(100, bold_pointers())
+def test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption(
+    drawn: tuple[str, set[int], dict[str, bool]],
+) -> None:
+    """A pointer in bold that opens its paragraph is a citation where a word in small letters,
+    a comma and one or a possessive follows the bold, and a caption where anything else does
+    (issue #889; Basile, 2026-11-30): the tables said to be cited nowhere are those no
+    paragraph cites, at their legends, and nothing else is said."""
+    text, uncited, cites = drawn
+    said = READINGS["bold pointers"]()(text)
+    first: dict[str, bool] = {}
+    for line, _shown, cited in said["cites"]:
+        first.setdefault(str(line), cited)
+    assert {line: first[line] for line in cites} == cites, (text, said)
+    found = {(code, line) for code, line, _message in said["audit"]["findings"]}
+    assert found == {("display-not-cited", line) for line in uncited}, (text, said)
+    assert said["audit"]["notes"] == [] and said["audit"]["counted"] == 1, (text, said)
+
+
+def _a_set_off_without(patch: pytest.MonkeyPatch, old: str, new: str) -> None:
+    from manuscript_guard.gates import pointers
+
+    assert old in pointers._SET_OFF.pattern
+    patch.setattr(pointers, "_SET_OFF", re.compile(pointers._SET_OFF.pattern.replace(old, new)))
+
+
+def _the_end_of_any_bold_sets_a_caption_off(patch: pytest.MonkeyPatch) -> None:
+    # Issue #889: whatever follows it.
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, pointers._GOES_ON, r"(?!)")
+
+
+def _the_end_of_bold_sets_no_caption_off(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"(?:\*\*|__)(?!", "(?!)(?:")
+
+
+def _a_panel_s_letter_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]+")
+
+
+def _a_word_with_a_mark_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]{2,}")
+
+
+def _a_word_with_a_capital_goes_on_from_a_bold_pointer(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"[a-z]{2,}(?=,|\s|\Z)", r"[a-z]\w+(?=,|\s|\Z)")
+
+
+def _a_caption_continued_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, "continued|", "")
+
+
+def _a_word_opening_as_here_does_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r")*here)\b)", ")*here))")
+
+
+def _a_placeholder_s_words_are_a_citation(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, "(?:" + pointers._PLACING, "(?:(?!)")
+
+
+def _a_comma_after_a_bold_pointer_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, "|,?", "|")
+
+
+def _a_bold_pointer_s_possessive_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r"]s\b", r"](?!)")
+
+
+def _a_possessive_word_s_escape_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    # Pandoc writes a Word paper's straight apostrophe with a backslash before it.
+    _a_set_off_without(patch, r"(?:\\?[", "(?:[")
+
+
+def _a_bold_pointer_to_the_supplement_cites_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, "(?!,?(?i:" + pointers._AFTER + "))", "")
+
+
+def _the_supplement_after_a_comma_is_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    _a_set_off_without(patch, "(?!,?(?i:", "(?!(?i:")
+
+
+def _a_placeholder_says_here_alone(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    from manuscript_guard.gates import pointers
+
+    _a_set_off_without(patch, pointers._PLACING, "(?:about|near|goes)")
+
+
+def _a_first_word_with_a_comma_is_a_caption_s(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #896.
+    _a_set_off_without(patch, "(?=,|", "(?=")
+
+
+def _a_bold_pointer_s_space_is_the_space_bar_s(patch: pytest.MonkeyPatch) -> None:
+    _a_set_off_without(patch, r",?[^\S\n]+", ",? +")
+
+
 # --------------------------------------------------------------------------------- bindings
 
 
@@ -15516,8 +15694,8 @@ def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
-_NOT_SORTED = ("not sorted: neither an article, a book, a web page nor a legal text by its "
-               "shape, so not looked up")  # fmt: skip
+_NOT_SORTED = ("not looked up: the type of work could not be read from the entry (by its shape "
+               "neither an article, a book, a web page nor a legal text)")  # fmt: skip
 
 
 @holds(60, unsorted_references())
@@ -29216,6 +29394,70 @@ BROKEN = {
         _a_kind_holding_more_is_left_uncounted,
         test_a_paper_holding_displays_its_legends_do_not_number_is_held_to_the_rest,
     ),
+    "the end of any bold sets a caption off": (
+        _the_end_of_any_bold_sets_a_caption_off,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "the end of bold sets no caption off": (
+        _the_end_of_bold_sets_no_caption_off,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a panel's letter after a bold pointer is a sentence": (
+        _a_panel_s_letter_goes_on_from_a_bold_pointer,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a word with a mark after a bold pointer is a sentence": (
+        _a_word_with_a_mark_goes_on_from_a_bold_pointer,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a word with a capital in it after a bold pointer is a sentence": (
+        _a_word_with_a_capital_goes_on_from_a_bold_pointer,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold caption continued is a citation": (
+        _a_caption_continued_is_a_citation,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a word opening as a placeholder's does after a bold pointer is a caption's": (
+        _a_word_opening_as_here_does_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's placeholder is a citation": (
+        _a_placeholder_s_words_are_a_citation,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a comma after a bold pointer is a caption's": (
+        _a_comma_after_a_bold_pointer_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's possessive is a caption's": (
+        _a_bold_pointer_s_possessive_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's possessive as pandoc escapes it is a caption's": (
+        _a_possessive_word_s_escape_is_not_read,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer to the supplement cites the main text's table": (
+        _a_bold_pointer_to_the_supplement_cites_the_main_text_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer to the supplement after a comma cites the main text's table": (
+        _the_supplement_after_a_comma_is_the_main_text_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's placeholder says here alone": (
+        _a_placeholder_says_here_alone,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a bold pointer's first word with a comma is a caption's": (
+        _a_first_word_with_a_comma_is_a_caption_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a no-break space after a bold pointer is a caption's": (
+        _a_bold_pointer_s_space_is_the_space_bar_s,
+        test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
     "registration numbers are read in the reference list too": (
         _registration_numbers_read_in_the_reference_list,
         test_the_audit_takes_the_registration_numbers_the_text_names_and_no_other,
@@ -32672,6 +32914,47 @@ BROKEN = {
     "a shortcut reference is never a link, in the property of edits": (
         _a_shortcut_reference_is_never_a_link,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "Organisation citations".
+    "no bracket is a citation's": (
+        _no_bracket_is_a_citation_s,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "any words name a citation's author": (
+        _any_words_name_an_author,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation gives a second meaning": (
+        _a_citation_gives_a_second_meaning,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation is never given again": (
+        _a_citation_is_never_given_again,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation whose words do not name it defines nothing": (
+        _a_citation_whose_words_do_not_name_it_defines_nothing,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "any name in a citation owes no use": (
+        _any_name_in_a_citation_owes_no_use,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "no name in a citation owes no use": (
+        _no_name_in_a_citation_owes_no_use,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a surname cited is a short form": (
+        _a_surname_is_a_short_form,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation's year is four digits": (
+        _a_year_is_four_digits,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation's part may go on": (
+        _a_citation_s_part_may_go_on,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
     # Basile, 2026-11-29, "All three": the Abstract recognised.
     "no title names an Abstract beside the paper's own": (

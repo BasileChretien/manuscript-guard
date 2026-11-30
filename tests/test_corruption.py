@@ -13727,23 +13727,85 @@ def test_a_caption_typed_with_only_a_space_after_its_number_is_a_sentence(
 @pytest.mark.parametrize(
     ("sentence", "cites"),
     [
-        ("**Table 2** shows the counts.", False),
         ("Table 2 - the counts by group - confirms it.", False),
+        # Words in small letters a caption is taken to have, which a sentence may too.
+        ("**Table 2** re-states the counts.", False),
+        ("**Table 2** *shows* the counts.", False),
+        ("**Table 2** (left) shows the counts.", False),
+        ("**Table 2**\nshows the counts.", False),
+        ("Table **2** shows the counts.", False),
         # the other side: a pointer in an ordinary sentence cites the table
         ("Table 2 shows the counts.", True),
+        ("**Table 2** shows the counts.", True),
     ],
 )
 def test_a_caption_s_set_off_opening_any_paragraph_is_taken_for_a_caption(
     project: Path, sentence: str, cites: bool
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
-    sentence"): a paragraph opening "**Table 2**" or "Table 2 - ", away from any table, is
-    read as a caption and cites nothing, so Table 2 is `display-not-cited`."""
+    sentence"): a paragraph opening "Table 2 - ", or "**Table 2**" and what is no word all in
+    small letters on its line, away from any table, is read as a caption and cites nothing, so
+    Table 2 is `display-not-cited`; and so it is where the number alone is bold, which G2
+    does not read as a pointer."""
     _rewrite(
         project, ("in Table 2, so", "below, so"), ("# Discussion", f"{sentence}\n\n# Discussion")
     )
     said = [code for code, _ in _ref_findings(project)]
     assert said == ([] if cites else ["display-not-cited"]), said
+
+
+@pytest.mark.parametrize(
+    ("opening", "cites"),
+    [
+        ("**Table 2** lists the counts.", True),
+        ("**Table 2** and **Table 1** list the counts.", True),
+        ("**Tables 1 and 2** list the counts.", True),
+        ("**Table 2**, which lists the counts, is short.", True),
+        ("**Table 2**'s rows are the counts.", True),
+        ("**Table 2** shows, for each arm, the counts.", True),
+        ("**Table 2**, however, lists the counts.", True),
+        # A true caption is still no citation, so the table is still said to be cited nowhere.
+        ("**Table 2** Counts by group", False),
+        ("**Table 2.** Counts by group", False),
+        ("**Table 2**. Counts by group", False),
+        ("**Table 2**: lists the counts by group", False),
+        ("**Table 2**", False),
+        ("**Table 2** a) Counts (b) Rates", False),
+        ("**Table 2** mRNA counts by group", False),
+        ("**Table 2** continued", False),
+        ("**Table 2** about here", False),
+        ("**Table 2** to be inserted here", False),
+        ("**Table 2**, in the Supplement, lists the counts.", False),
+        ("**Table 2** in the Supplement lists the counts.", False),
+    ],
+)
+def test_a_pointer_in_bold_opening_a_sentence_cites_the_table_and_a_caption_does_not(
+    project: Path, opening: str, cites: bool
+) -> None:
+    """Issue #889: a pointer in bold that opens its paragraph was taken for a caption
+    whatever followed it, so a table cited only in such a sentence was `display-not-cited`.
+    Where a word in small letters follows, or a possessive, it is a citation; where a caption
+    does, it is none, and a table cited nowhere is still said to be."""
+    _rewrite(
+        project, ("in Table 2, so", "below, so"), ("# Discussion", f"{opening}\n\n# Discussion")
+    )
+    said = [code for code, _ in _ref_findings(project)]
+    assert said == ([] if cites else ["display-not-cited"]), said
+
+
+def test_a_bold_caption_titled_in_small_letters_is_read_as_a_sentence(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
+    sentence"): above its table, "**Table 2** counts by group" is a citation, so the build
+    numbers the emitted caption too, and a table cited nowhere else passes; with a capital,
+    it is the caption."""
+    _rewrite(project, ("in Table 2, so", "below, so"),
+             ("{{table.two_by_two}}",
+              "**Table 2** counts by group\n\n{{table.two_by_two}}"))  # fmt: skip
+    assert "\n: Table 2. Contingency table underlying" in _assembled_raw(project)["main.md"]
+    assert _ref_findings(project) == []
+    _rewrite(project, ("**Table 2** counts", "**Table 2** Counts"))
+    assert "\n: Contingency table underlying" in _assembled_raw(project)["main.md"]
+    assert [code for code, _ in _ref_findings(project)] == ["display-not-cited"]
 
 
 def test_two_tables_in_one_block_are_read_as_the_last_by_the_caption_check(
@@ -39748,6 +39810,32 @@ def test_a_definition_pasted_a_second_time_is_caught(project: Path) -> None:
     main_md(project).write_text(again, encoding="utf-8")
     assert language_findings(project) == [
         ("abbreviation-redefined", line_of(again, "ratio (ROR) observed"))
+    ]
+
+
+def test_a_definition_beside_an_organisation_s_citation_is_still_held(project: Path) -> None:
+    """An author cited by a short form, "(Elm, 2010; QUAX, 2019)", owes no definition, and ROR
+    given again in a sentence that cites one is still given twice (Basile, 2026-11-29). The
+    year cut, QUAX is undefined; and a second meaning of ROR whose words name it, cited with a
+    year, is still found."""
+    mended = with_ror_defined(project)
+    cited = mended.replace(ABBREVIATED, "It was read (Elm, 2010; QUAX, 2019). " + ABBREVIATED)
+    main_md(project).write_text(cited, encoding="utf-8")
+    assert language_findings(project) == []
+    again = cited.replace("The reporting odds ratio observed here",
+                          "The reporting odds ratio (ROR) observed here (QUAX, 2019)")  # fmt: skip
+    main_md(project).write_text(again, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(again, "ratio (ROR) observed"))
+    ]
+    uncited = cited.replace("QUAX, 2019)", "QUAX)")
+    main_md(project).write_text(uncited, encoding="utf-8")
+    assert language_findings(project) == [("abbreviation-undefined", line_of(uncited, "QUAX)"))]
+    other = cited.replace("The reporting odds ratio observed here",
+                          "The rate of returns (ROR, 2019) observed here")  # fmt: skip
+    main_md(project).write_text(other, encoding="utf-8")
+    assert language_findings(project) == [
+        ("abbreviation-redefined", line_of(other, "returns (ROR, 2019)"))
     ]
 
 

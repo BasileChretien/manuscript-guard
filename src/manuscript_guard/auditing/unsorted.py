@@ -28,10 +28,10 @@ from manuscript_guard.findings import posix_path
 
 #: The code of the note on an entry not sorted.
 CODE = CODES[UNSORTED]
-#: The note on one entry, "entry 23: not sorted: ..., so not looked up: check it by hand"
+#: The note on one entry, "entry 23: not looked up: the type of work ...: check it by hand"
 #: (`by_title.said`): the entry's label, then why. `tests/test_audit_unsorted.py` holds that
 #: it matches what the report writes.
-_SAID = re.compile(r"^(?P<entry>.+?): (?P<why>not sorted: .+): check it by hand$", re.DOTALL)
+_SAID = re.compile(r"^(?P<entry>.+?): (?P<why>not looked up: .+): check it by hand$", re.DOTALL)
 #: A label of a numbered list, "entry 23", or of one unnumbered, "entry 4 of the list".
 _NUMBERED = re.compile(r"^entry (?P<number>\d+)(?P<rest> of the list)?$")
 
@@ -85,7 +85,7 @@ def _named(labels: list[tuple[str, str | None]]) -> str:
 
 def _message(mine: list[tuple[str, object]], at: Callable[[Path | None, int | None], str]
              ) -> str:  # fmt: skip
-    """"3 entries not sorted: ..., so not looked up: entries 1, 3 and 4 of the list; check
+    """"3 entries not looked up: the type of work ...: entries 1, 3 and 4 of the list; check
     them by hand": each reason once, with its entries, in the order each is first met, an
     entry whose label another has too with where it stands (`at`)."""
     labelled = Counter(label for label, _item in mine)

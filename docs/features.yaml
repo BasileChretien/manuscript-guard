@@ -273,6 +273,7 @@ features:
       - tests/test_corruption.py::test_modified_analysis_script_is_caught
       - tests/test_corruption.py::test_changed_input_data_is_caught
       - tests/test_input_digests.py
+      - tests/test_r_package.py
 
   - id: verify
     stage: analyse
@@ -780,15 +781,17 @@ features:
     title: Questions for co-authors
     says: >-
       Sends each co-author one page of things only a person can confirm, such as whether a
-      sentence says what its source says, and records the answers.
+      sentence says what its source says, with the page of the stored source and the passage
+      outlined, and records the answers. The pages are written with the paper from internal
+      review on.
     status: works
     commands: [checker]
     skills: [co-author-checking]
-    tests: [tests/test_checking.py]
+    tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py]
     docs: docs/co-authors.md
     limits: >-
-      The page shows the quotes and passages the author recorded, never the stored copy of a
-      cited work; where no copy is stored, it says so on each item citing the work.
+      A cited work's page is shown only from a stored PDF, and its first page where the passage's
+      is not found; where no copy is stored, each item citing the work says so.
 
   - id: approvals
     stage: review
@@ -947,6 +950,7 @@ features:
     commands: [audit]
     tests:
       - tests/test_properties.py::test_a_paper_s_tables_and_figures_are_counted_by_their_legends_and_held_to_order
+      - tests/test_properties.py::test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption
       - tests/test_audit_displays.py::test_the_three_findings_each_at_its_place
       - tests/test_audit_displays.py::test_a_pointer_to_the_supplement_is_held_to_the_supplement_s_legends_wherever_given
       - tests/test_audit_displays.py::test_the_audit_reports_them_in_their_section_and_in_its_summary
@@ -1039,7 +1043,10 @@ features:
       right on published papers where that was measured.
     status: partial
     commands: [audit]
-    tests: [tests/test_audit_editor.py, tests/test_audit_editor_pdf.py]
+    tests:
+      - tests/test_audit_editor.py
+      - tests/test_audit_editor_pdf.py
+      - tests/test_false_alarms.py
     docs: docs/refereeing.md
     limits: >-
       On the command line and in its PDF only: the audit page does not give it yet.

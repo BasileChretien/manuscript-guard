@@ -211,6 +211,9 @@ __pycache__/
 # below; to commit them all in a private repository, delete this line and see
 # `literature:` in paper.yaml.
 literature/sources/*
+
+# The co-authors' pages, which hold pages of those copies. What they answered is kept.
+checks/check-*.html
 """
 
 # Not cosmetic. Several of this toolkit's guarantees are byte-level: the .sha256 beside every

@@ -35,6 +35,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.emit import FEASIBILITY, QUALITY
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.review import (
     _answered,
@@ -48,12 +49,6 @@ from manuscript_guard.sign_offs import Signable, digest_of, settle
 GATE = "G12"
 DESIGN_DIR = "design"
 SCHEMA = "manuscript-guard/design-review/1"
-#: What every key a feasibility script emits opens with, as G12 asks for them.
-FEASIBILITY = "feasibility."
-#: What every count of the data checks opens with (G16): what the data hold, as the
-#: feasibility counts say it, read and sent with them.
-QUALITY = "quality."
-
 
 def design_root(project: Project) -> Path:
     return review_root(project) / DESIGN_DIR

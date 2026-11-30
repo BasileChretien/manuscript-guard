@@ -126,10 +126,8 @@ def test_an_input_written_just_before_it_is_read_is_not_kept(
 
 
 def test_an_input_dated_ahead_of_this_clock_is_not_kept(project: Path) -> None:
-    import time
-
     target = declared(project)
-    ahead = time.time_ns() + 3600 * 10**9
+    ahead = 4_102_444_800 * 10**9  # the first day of 2100
     os.utime(target, ns=(ahead, ahead))
     _gate_run(project, cached=True)
     assert not cache_of(project).exists()

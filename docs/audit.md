@@ -456,6 +456,12 @@ paper, a web page nor a legal text): entries 1, 3 and 4 of the list; check them 
 the first entry's place. It says nothing of the order the list is in. `--json` keeps each entry under it with its note
 and its line (`entries`); the summary still counts the entries, and the section still lists
 each one.
+The title is read after the authors, or after the year in brackets; in IEEE's style it is the
+part in quotation marks ("A. Smith, and B. Jones, “Title,” in ..."), and in ACL's, ACM's,
+Chicago's and CSE's the part after the year ("Ann Devlin and Kim Lee. 2019. Title. In ..."). With
+a middle initial among the authors ("Aidan N. Gomez"), the last is read only before "In
+Proceedings ..." or a meeting, or where the title stands in quotation marks. "et al." is no part
+of a family name.
 With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
 when it is a near-exact match: the same title once case, punctuation and accents are folded,

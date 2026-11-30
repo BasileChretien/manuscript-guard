@@ -289,16 +289,28 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("Smith J. In Proceedings of the 5th Conference on Ghosts explained. London: Example "
      "Press; 2019.", by_title.BOOK),
     # A personal paper's venue with no year, number, "Annual" or "International" is not known,
-    # and the styles whose title is not read have none (DESIGN.md, Known gaps).
+    # (DESIGN.md, Known gaps).
     (f"{CORMACK} In Learning on graphs conference (pp. 2-1). PMLR.", by_title.OTHER),
+    # IEEE's style, its title in quotation marks between commas, and ACL's and ACM's, the year
+    # before the title with no brackets: both are read (Basile, 2026-11-30).
     ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
      "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
-     by_title.OTHER),
-    # ACL's and ACM's, whose year before the title is read as the title (DESIGN.md, Known gaps).
+     by_title.CONFERENCE),
     ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
-     "4171-4186.", by_title.OTHER),
+     "4171-4186.", by_title.CONFERENCE),
     ("Ann Devlin and Kim Lee. 2019. Pre-training of things. In Proceedings of the 5th Workshop "
-     "on Things. ACM, New York, NY, USA, 1-10.", by_title.BOOK),
+     "on Things. ACM, New York, NY, USA, 1-10.", by_title.CONFERENCE),
+    ("Ann Devlin, and Kim Lee. 2019. \u201cPre-training of things.\u201d In Proceedings of the "
+     "5th Workshop on Things, 1-10. New York: ACM.", by_title.CONFERENCE),
+    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. ACL 2019.", by_title.VENUE),
+    ("A. Smith, \u201cThe way of things,\u201d arXiv preprint arXiv:2005.18765, 2024.",
+     by_title.OTHER),
+    # What the other marks of these styles' entries say is as it was before the title was read.
+    ("A. Smith, \u201cThe way of things,\u201d in Handbook of Records, New York: Wiley, 2010, "
+     "pp. 1-9.", by_title.ARTICLE),
+    ("United Kingdom. 2010. Equality Act 2010, chapter 15. London: The Stationery Office.",
+     by_title.LEGAL),
+    ("Smith J. 2019. How patients accessed care. London: Example Press.", by_title.WEB),
     # Authors or a title that hold a stop, so that the title is not read to its end: sorted as
     # before #899.
     ("Vaswani, A. et al. Attention is all you need. In Advances in Neural Information "
@@ -377,6 +389,122 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
     assert (quoted.title, quoted.family) == ("Children's ghosts", "Ross")
     given = by_title.cited("K. L. Ross. Ghosts in the classroom. Teach, 25(3):312-325, 2019.")
     assert (given.title, given.family, given.year) == ("Ghosts in the classroom", "Ross", 2019)
+
+
+@pytest.mark.parametrize(("text", "read"), [
+    # IEEE's: the title in quotation marks between commas, its year the last.
+    ("C.-Y. Chang, S.-H. Hsu, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2017 "
+     "39th Annual Conference (EMBC), pp. 2011-2014, IEEE, 2018.",
+     ("Evaluation of artifact removal", "Chang", 2018)),
+    ('A. Smith and B. van der Berg, "Is it fog? A review," J. Things, vol. 2012, no. 4, 2019, '
+     "pp. 2001-2010.", ("Is it fog? A review", "Smith", 2019)),
+    ("A. Smith et al., \u201cChildren\u2019s \u2018fog\u2019,\u201d arXiv:2005.18765.",
+     ("Children\u2019s \u2018fog\u2019", "Smith", None)),
+    # As BibTeX's IEEE style prints it in a .bbl.
+    ("A. Smith, ``The way of things,'' in Proc. Things, Jun. 2018.",
+     ("The way of things", "Smith", 2018)),
+    # ACL's and ACM's, CSE's and Chicago's: the year before the title with no brackets.
+    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. TACL, 7:1-9, 2020.",
+     ("Pre-training of things", "Devlin", 2019)),
+    ("Savage JL and Cadwallader L. 2019a. Data champions. Data Sci J, 18(23): 1-8.",
+     ("Data champions", "Savage", 2019)),
+    ("Kaye J, de Vries J, Boddington P. 2009. Data sharing in genomics. Nat Rev 10(5):331.",
+     ("Data sharing in genomics", "Kaye", 2009)),
+    ("Chiesi, F., & Primi, C. 2010. Why? A question of records. Stat J 9(1), 6-26.",
+     ("Why?", "Chiesi", 2010)),
+    ("Teperek M et al. 2018. Data stewardship of things. J Cur, 13(1): 141-149.",
+     ("Data stewardship of things", "Teperek", 2018)),
+    ("Friedman, Jerome, Trevor Hastie and Robert Tibshirani. 2001. The elements of things. "
+     "New York: Springer.", ("The elements of things", "Friedman", 2001)),
+    ("Breiman, Leo. 1996. Bagging predictors of things. Mach Learn 24(2): 123-140.",
+     ("Bagging predictors of things", "Breiman", 1996)),
+    # A real title that opens with "In" or "Proceedings of".
+    ("Ross K. 2019. In search of the 1919 Paris Peace Conference. London: Example Press.",
+     ("In search of the 1919 Paris Peace Conference", "Ross", 2019)),
+    ("Ross K. 2019. Proceedings of the Bretton Woods Conference: a history. London: Example "
+     "Press.", ("Proceedings of the Bretton Woods Conference: a history", "Ross", 2019)),
+    ("Ross, K. 2019. 'Is it fog? Children's ghosts', Teach, 1(2), pp. 3-4.",
+     ("Is it fog? Children's ghosts", "Ross", 2019)),
+    # In quotation marks, with a stop inside the authors, or no space before the year.
+    ("Radler, Barry T., and Carol D. Ryff. 2010. \u201cWho participates? A study.\u201d J Aging "
+     "22.3: 307-331.", ("Who participates? A study", "Radler", 2010)),
+    ('Seaman, Shaun R., and Ian R. White.2013. "Review of weighting." Stat Meth 22.3: 278.',
+     ("Review of weighting", "Seaman", 2013)),
+    ("Kern, C. 2019. \u201cTree methods for surveys\u201d. Surv Res 13 (1), 73-93.",
+     ("Tree methods for surveys", "Kern", 2019)),
+    # A middle initial among given names in full, only before "In Proceedings ..." (Basile,
+    # 2026-11-30), and so one name in full.
+    ("Aidan N. Gomez and Illia Polosukhin. 2017. Attention is all you need. In Proceedings of "
+     "the 31st Conference on Things, pages 1-9.", ("Attention is all you need", "Gomez", 2017)),
+    ("Kevin Knight. 1999. Decoding of things. In Proceedings of ACL, pages 1-9.",
+     ("Decoding of things", "Knight", 1999)),
+    ("Wilkinson et al. 2016. The principles of data stewardship. Sci Data 3, 160018.",
+     ("The principles of data stewardship", "Wilkinson", 2016)),
+    ("Aidan N. Gomez. 2017. Is it fog? A review. In Proceedings of ACL, pages 1-9.",
+     ("Is it fog?", "Gomez", 2017)),
+    ("Jan van der Berg, Kim Lee, and Bob Ross. 2019. Pre-training of things. TACL, 7:1-9.",
+     ("Pre-training of things", "van der Berg", 2019)),
+    ("Garcia Lopez, K., & Primi, C. 2010. Why ask of records. Stat J 9(1), 6-26.",
+     ("Why ask of records", "Garcia Lopez", 2010)),
+    ("Garcia Lopez, Maria J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
+     ("Why ask of records", "Garcia Lopez", 2010)),
+    ("van der Berg, Ann J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
+     ("Why ask of records", "van der Berg", 2010)),
+    ('RStudio Team. 2017. "RStudio: a development environment." Boston: RStudio.',
+     ("RStudio: a development environment", "RStudio Team", 2017)),
+])  # fmt: skip
+def test_a_title_is_read_in_ieee_s_and_acl_s_styles(
+    text: str, read: tuple[str, str, int | None],
+) -> None:
+    """The closed forms (`by_title._styled`)."""
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # The same shape with the title before the year, which is read as it was.
+    "Smith J. Rigor and Open Science. 2014. Nature Press.",
+    "Lenhart A. Pew Internet. 2015. Teens and Social Media. https://example.org/a",
+    "Smith J. Rigor and Open Science. 2014. In Proceedings of the 5th Conference on Records.",
+    "Smith J. Rigor and Open Science. 2014. Annual lecture [Conference paper]. Paris.",
+    "Aidan N. Gomez and Illia Polosukhin. 2017. Attention is all you need. TACL, 7:1-9.",
+    "Kevin Knight. 1999. Decoding of things. Comput Linguist, 25(4):607-615.",
+    # Entries that open with their title, editors, and a year with more than a year.
+    "Ghosts in the classroom. 2019. A report of records. London: Example Press.",
+    "Sex and Gender. 2019. A report of records. London: Example Press.",
+    "Alcohol, Drugs and Crime. 2019. A report of records. London: Example Press.",
+    "Depression Atlas. 2019. A report of records. London: Example Press.",
+    "Ross K, Lee B (Eds.). 2019. Records of things. London: Example Press.",
+    "Ross K, Lee B, eds. 2019. Records of things. London: Example Press.",
+    "Withings. 2015 Apr 26. Withings services and conditions. https://example.org/a",
+    "Census 2016. 2018. Profiles of the tracts. Ottawa: Example Press.",
+    # A title that may be the proceedings it stands in.
+    "Smith J. 2018. In Proceedings of the 5th Conference on Ghosts explained. London: Example "
+    "Press; 2019.",
+    # Quotation marks within quotation marks, or not closed, or none of a title's.
+    "A. Smith, \u201cThe \u201cfog\u201d of things,\u201d J. Things, vol. 3, 2019.",
+    'A. Smith, "The "fog," of things," J. Things, vol. 3, 2019.',
+    "A. Smith, \u201cThe fog of things, J. Things, vol. 3, 2019.",
+    "Ann Smith. 2019. \u201cThe \u201cS\u201d in ESG.\u201d J Things 3(1): 1-9.",
+    "Ross K. 2019. 'Fog' in cities of things. Teach, 1(2), 3-4.",
+    "Ross K. 2019. \u201cFog\u201d in cities of things. Teach, 1(2), 3-4.",
+    "Example Agency, \u201cThe fog of things,\u201d J. Things, vol. 3, 2019.",
+    "A. Smith wrote of fog, \u201cThe way of things,\u201d J. Things, vol. 3, 2019.",
+])  # fmt: skip
+def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) -> None:
+    assert by_title._styled(text) is None
+    assert by_title.cited(text) == by_title._cited_by_parts(text)
+
+
+@pytest.mark.parametrize(("text", "family"), [
+    ("Teperek M et al. Data stewardship. J Cur. 2018;13:141.", "Teperek"),
+    ("Smith J, et al. Data stewardship. J Cur. 2018;13:141.", "Smith"),
+    ("A. Smith et al. Data stewardship. J Cur, 13:141, 2018.", "Smith"),
+    ("Metal B. Data stewardship. J Cur. 2018;13:141.", "Metal"),
+])  # fmt: skip
+def test_et_al_is_no_part_of_a_family_name(text: str, family: str) -> None:
+    """Basile, 2026-11-30: "Everywhere", in any style."""
+    assert by_title.cited(text).family == family
 
 
 # ---------------------------------------------------------------------- the near match

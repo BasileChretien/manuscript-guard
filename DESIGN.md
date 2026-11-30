@@ -32250,14 +32250,32 @@ What papers converted from Word showed (see "What papers converted from Word sho
     sent to Crossref with no answer; the note on each says so. Accepted.
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
-  - A conference paper is known only where the title before it is read: not in IEEE's style,
-    whose title stands in quotation marks between commas; nor after authors joined by "&" or
-    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands
-    before the title with no brackets; nor where the title holds a full stop; nor by
-    "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
+  - A conference paper is known only where the title before it is read: not after authors
+    joined by "&" or "and" after a stop, or ended by "et al." with no year after it; nor where
+    the title holds a full stop; nor by "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
     by its other marks or as a type not read. A meeting with no year, number, "Annual" or
     "International" among its name's words, "In Learning on graphs conference", or whose
     name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - IEEE's style and a year before the title with no brackets (ACL's, ACM's, Chicago's, CSE's)
+    are read by a closed form (`by_title._styled`). IEEE's is a first author by their initials, a
+    comma, and a title in double quotation marks, the only ones of the entry. A year before the
+    title with no brackets stands after names only: not after "(Eds.)", "eds." or a body with a
+    small word in its name, and, unless the title is in double quotation marks, not after a body
+    or one name in full alone, nor where a stop stands inside the authors, as after a middle
+    initial, but before "In Proceedings ..." or a meeting. A title that opens as its proceedings
+    do, "In Proceedings of the 5th Conference on Ghosts explained.", is not read. The rest is
+    read as it was, the year as the title. Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_not_in_the_styles_closed_forms_is_read_as_before`.
+  - A title in capitals with no authors, whose words pass for people's, "Global Health and Human
+    Rights. 2019. A report.", is read as people, and the part after the year as the title; the
+    entry is said to be none found, since no work has such an author. Accepted.
+  - The first author's family name after a given name in full is the last word and its particles,
+    "Lopez" of "Ann Garcia Lopez", and two family names before a given name of two words,
+    "Garcia Lopez, Maria Jose", are read as a given name and a family name. Accepted.
+  - What the other marks of an entry in these styles say is as it was before its title was read:
+    a book whose title holds a web page's or a law's words, "Smith J. 2019. How patients accessed
+    care.", is a web page or a legal text. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a

@@ -1345,7 +1345,7 @@ def test_a_second_item_s_pdf_that_is_not_here_is_said_so(paper, tmp_path, monkey
     fake = FakeBBT({1: {"smith2020": None, "b2020": [storage.absent("a.pdf")]}},
                    [item("smith2020"), item("b2020")])  # fmt: skip
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0
-    said = "the PDF of @b2020, of the same DOI, is not on this computer (where Zotero syncs"
+    said = "a PDF of @b2020, of the same DOI, is not on this computer, or cannot be read"
     # In the work's own line and in the list of works with no copy, once in each.
     assert capsys.readouterr().out.count(said) == 2
     # Its text here is not it (round 3 of #903).
@@ -1391,15 +1391,27 @@ def test_two_of_the_work_s_own_pdfs_not_downloaded_take_none_of_another(
 
 
 def test_a_second_item_of_two_pdfs_gives_neither(paper, tmp_path, monkeypatch, capsys):
-    """Round 5 of #903: the one that was here, a supplement, was filed as the work."""
+    """Round 5 of #903: the one that was here, a supplement, was filed as the work. Round 7: and
+    where the other was here and could not be read; and across two items."""
     storage = Storage(tmp_path)
     cite(paper, "smith2020")
     with_doi(paper, "smith2020")
-    held = [storage.absent("a.pdf"), storage.file("s.pdf", PDF)]
-    fake = FakeBBT({1: {"smith2020": None, "b2020": held}}, [item("smith2020"), item("b2020")])
-    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
-    assert "@b2020, of the same DOI, holds several PDFs" in capsys.readouterr().out
-    assert not (sources(paper) / "smith2020.pdf").exists()
+    real = copies.digest
+
+    def locked(path: Path):
+        if path.name == "locked.pdf":
+            raise PermissionError("in use")
+        return real(path)
+
+    monkeypatch.setattr(copies, "digest", locked)
+    for other in (storage.absent("a.pdf"), storage.file("locked.pdf", PDF + b"article")):
+        mine = storage.file("s.pdf", PDF)
+        for held in ({"b2020": [other, mine]}, {"b2020": [other], "c2020": [mine]}):
+            fake = FakeBBT({1: {"smith2020": None, **held}},
+                           [item("smith2020"), *(item(key) for key in held)])  # fmt: skip
+            assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+            assert "a PDF of @b2020, of the same DOI, is not on" in capsys.readouterr().out
+            assert not (sources(paper) / "smith2020.pdf").exists()
 
 
 @pytest.mark.parametrize("all_here", [True, False])

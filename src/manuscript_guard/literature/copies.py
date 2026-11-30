@@ -317,11 +317,18 @@ def candidates(key: str, held: list[Attachment]) -> tuple[list[Candidate], list[
 
 
 def _letters(text: str) -> str:
-    """A title's letters and digits, without accents; the signs and the points that tell two
-    apart ("CD4+", "Part 1.1") stay."""
+    """A title's letters and digits, without accents, its plus and minus signs and the points
+    between digits ("CD4+", "Part 1.1"). A hyphen and other marks are left out."""
     plain = unicodedata.normalize("NFKD", text).casefold()
     plain = re.sub(r"(?<=\d)\.(?=\d)", "\u2024", plain)
     return "".join(ch for ch in plain if ch.isalnum() or ch in "+\u2212\u2024")
+
+
+def _readable(path: Path) -> bool:
+    try:
+        return path.is_file() and bool(digest(path)[1])
+    except OSError:
+        return False
 
 
 def _pdfs(held: list[Attachment] | None) -> int:
@@ -331,8 +338,8 @@ def _pdfs(held: list[Attachment] | None) -> int:
 
 
 def _same_title(one: str, other: str) -> bool:
-    """Whether two titles are one work's: the same letters and digits, whole. An equal DOI is not
-    enough: the abstracts of a congress's supplement, and a book's chapters, are entered under
+    """Whether two titles are one work's: the same, whole, as `_letters` has them. An equal DOI is
+    not enough: the abstracts of a congress's supplement, and a book's chapters, are entered under
     one. Nor is one the other's start: no rule told a subtitle from a part's name ("Part A",
     "Abstract P123", "supplementation in adults"; rounds 1 to 5 of #903)."""
     first = _letters(one)
@@ -388,21 +395,18 @@ def _of_the_same_doi(
     gave: dict[Path, str] = {}
     attached: list[Attachment] = []
     why: list[str] = []
-    guessed = False
     for one in others:
-        theirs = [each for each in zotero.files(str(one.csl.get("library") or ""), one.citekey)
-                  if each.path and Path(each.path).suffix.lower() in PDF_SUFFIXES]  # fmt: skip
-        here = [each for each in theirs if Path(each.path or "").is_file()]
-        attached += here
-        gave |= {Path(each.path or ""): one.citekey for each in here}
-        if len(theirs) > 1 and len(here) < len(theirs):
-            # One of them may be the work's, and nothing compares it with what is here.
-            guessed = True
-            why.append(f"@{one.citekey}, of the same DOI, holds several PDFs, not all on this "
-                       "computer, and which is the work's is not guessed")  # fmt: skip
-        elif theirs and not here:
-            why.append(f"the PDF of @{one.citekey}, of the same DOI, is not on this computer "
-                       "(where Zotero syncs its files, open it there once)")  # fmt: skip
+        for each in zotero.files(str(one.csl.get("library") or ""), one.citekey):
+            if not each.path or Path(each.path).suffix.lower() not in PDF_SUFFIXES:
+                continue
+            attached.append(each)
+            if _readable(Path(each.path)):
+                gave[Path(each.path)] = one.citekey
+            else:
+                why.append(f"a PDF of @{one.citekey}, of the same DOI, is not on this computer, or "
+                           "cannot be read (where Zotero syncs its files, open it there once)")
+    # Each is held to the others: with one that is not here, which is the work's is a guess.
+    guessed = len(gave) < len({each.path for each in attached})
     chosen, refused = candidates(key, [] if guessed else attached)
     why = list(dict.fromkeys([*why, *refused]))
     chosen = [replace(one, about=f"from Zotero's item @{gave[one.origin]}, of the same DOI")

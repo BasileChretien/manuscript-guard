@@ -23163,8 +23163,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
 #: What a paper writes around a value it states and is no part of it, in front and behind
 #: (#888), each with the emphasis a paper may set between the two.
 MARKED_BEFORE = ("±{}", "≈{}", "≃{}", "±**{}**")
-MARKED_AFTER = ("{}×", "**{}**†", "{}^‡^", "{}§", "{}¶")
-MARKED_FOLD = ("{}-fold", "{}fold", "{}‑Folds")
+MARKED_AFTER = ("{}×", "**{}**†", "{}^‡^", "{}§", "{}¶", "({})†", "[{}]‡", "{}†,‡")
+MARKED_FOLD = ("{}-fold", "{}fold", "{}‑Folds", "{}–fold")
 #: Two values joined as a range's bounds, and, the last, as a name's: no range.
 MARKED_RANGE = ("{}-to-{}", "{}–to–{}", "{}-through-{}")
 JOINED_NAME = "{}to{}"

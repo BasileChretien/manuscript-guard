@@ -664,6 +664,7 @@ def test_a_dense_backing_set_earns_advice_about_raw_data(tmp_path: Path) -> None
         # Closed up, the word joins a name as often as a range.
         ("2to3", ["2to3"]),
         ("11.5-Fold", ["11.5"]),
+        ("3.4–fold", ["3.4"]),
         ("2-to-3-fold", ["2", "3"]),
         # A mark is taken off whatever it stands against, and nothing but a mark is.
         ("±0.51", ["0.51"]),
@@ -674,6 +675,12 @@ def test_a_dense_backing_set_earns_advice_about_raw_data(tmp_path: Path) -> None
         ("3.42**†", ["3.42"]),
         ("3.42^†‡^", ["3.42"]),
         ("0.72–0.82§", ["0.72", "0.82"]),
+        # Behind a bracket, as a table's cells print it, "12 (3.4)†" and "[0.72–0.82]†".
+        ("3.4)†", ["3.4"]),
+        ("0.72–0.82)†", ["0.72", "0.82"]),
+        ("[0.72–0.82]**†**", ["0.72", "0.82"]),
+        ("3.42†,‡", ["3.42"]),
+        ("±(0.51)", ["0.51"]),
         ("CYP3A4†", ["CYP3A4"]),
         ("10^-5^", ["10^-5"]),
         ("1.4M", ["1.4M"]),
@@ -705,6 +712,29 @@ def test_a_value_written_with_a_mark_is_still_that_value(
     paper = tmp_path / "paper.md"
     paper.write_text(source + "\n", encoding="utf-8")
     assert [c.text for c in audit([paper], [outputs]).unmatched] == []
+
+
+@pytest.mark.parametrize("atom", ["3×–4×", "0.72†–0.82†", "±0.1-to-±0.3"])
+def test_a_mark_between_two_bounds_is_part_of_them(atom: str) -> None:
+    """A known gap: a mark comes off an atom's ends, and neither bound is read."""
+    assert len(parts_of(atom)) == 1
+
+
+@pytest.mark.parametrize(("prose", "stored", "found"), [
+    ("We used 10-fold cross-validation.", 10, ["10-fold"]),
+    ("They were matched 1-to-1.", 1, ["1-to-1"]),
+    ("It was 3.4× 10⁻⁵ there.", 3.4, ["3.4×"]),
+])  # fmt: skip
+def test_a_mark_that_is_no_value_s_leaves_its_number_to_be_found(
+    tmp_path: Path, prose: str, stored: float, found: list[str]
+) -> None:
+    """A known gap: a validation's folds, an allocation's ratio and a mantissa are looked for
+    as the number they hold, as "10 folds", "1:1" and "3.4 × 10⁻⁵" are."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text(json.dumps({"v": stored}), encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text(prose + "\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).matched] == found
 
 
 def test_a_marked_value_is_a_rounding_as_an_unmarked_one_is(tmp_path: Path) -> None:

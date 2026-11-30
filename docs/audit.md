@@ -503,9 +503,10 @@ unless it rounds another number there: nothing says which of them it is.
 A number on a line read as a reference entry is never said to be a rounding.
 
 A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a footnote's
-`†`, `‡`, `§` or `¶` behind, the suffix of "3.4-fold", and the word of "0.27-to-1.00", read as
+`†`, `‡`, `§` or `¶` behind, a bracket between or not, the suffix of "3.4-fold", and the word of "0.27-to-1.00", read as
 its two bounds. "±0.51" is found where the outputs hold 0.51. A word closed up between two
-numbers, "2to3", is a name, and "1.4M" is read as it is typed.
+numbers, "2to3", is a name, a mark inside a range, "3×–4×", leaves it reported, and "1.4M" is
+read as it is typed.
 
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,
 Italian, Turkish and Indonesian ("References", "Literature cited", "Reference list",

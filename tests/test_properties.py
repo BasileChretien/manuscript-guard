@@ -29130,7 +29130,7 @@ def test_a_value_with_a_mark_around_it_is_looked_for_as_the_value(
     for way in (*one, *both):
         text = f"It was {way} there."
         atom, = find_atoms(text, mask(text))
-        assert set(atom.text) >= set(way) - set("*^"), way
+        assert set(atom.text) >= set(way) - set("*^(["), way
 
 
 def _a_mark_before_a_value_is_part_of_it(patch: pytest.MonkeyPatch) -> None:
@@ -29139,6 +29139,11 @@ def _a_mark_before_a_value_is_part_of_it(patch: pytest.MonkeyPatch) -> None:
 
 def _a_mark_after_a_value_is_part_of_it(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(audit_module, "_MARK_AFTER", "")
+
+
+def _a_bracket_behind_a_mark_is_part_of_its_value(patch: pytest.MonkeyPatch) -> None:
+    """As at 4135e3ca1 (round 1 of #891): "3.4)†" was no number."""
+    patch.setattr(audit_module, "_MARK_AFTER", audit_module._MARK_AFTER.replace(")]", ""))
 
 
 def _a_fold_is_part_of_its_value(patch: pytest.MonkeyPatch) -> None:
@@ -29171,6 +29176,10 @@ BROKEN = {
     ),
     "a mark after a value is part of it": (
         _a_mark_after_a_value_is_part_of_it,
+        test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
+    ),
+    "a bracket behind a mark is part of its value": (
+        _a_bracket_behind_a_mark_is_part_of_its_value,
         test_a_value_with_a_mark_around_it_is_looked_for_as_the_value,
     ),
     "a fold is part of its value": (

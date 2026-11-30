@@ -47304,7 +47304,7 @@ def test_an_audit_holds_a_conference_paper_to_its_title_as_an_article(
     assert len(said) == 5, said
     for message, kind in zip(said, kinds, strict=True):
         assert f": {kind} with no DOI given, and none found by its title" in message, message
-    assert sum("does not hold every conference" in message for message in said) == 2, said
+    assert sum("not hold every conference" in message for message in said) == 2, said
     said = found(CORMACK)
     assert [FUSION["DOI"] in message for message in said] == [True] * 3 + [False] * 2, said
 

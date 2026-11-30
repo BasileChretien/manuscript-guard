@@ -462,9 +462,12 @@ when it is a near-exact match: the same title once case, punctuation and accents
 the same first author's family name, and the same year where the entry gives one. A work taken
 is shown as "found by its title: DOI …", and that DOI is then looked up for a retraction, a
 withdrawal or an expression of concern like the others. Where Crossref has no such work, or
-two of them, the entry is said to be checked by hand; of a conference paper not found, the note
-says that Crossref does not hold every conference's proceedings, so that its absence is no word
-against it. A title of fewer than three searched
+two of them, the entry is said to be checked by hand; an entry that is or may
+be a conference paper Crossref does not have is looked up in OpenAlex too, by the words of its title, and held to
+the same title, first author and year. OpenAlex's work is taken as Crossref's is, or, where
+OpenAlex gives it no DOI, said to be found, and said to be retracted where OpenAlex marks it so.
+Of one neither has, the note says that they do not hold every conference's proceedings, so that
+its absence is no word against it. A title of fewer than three searched
 words is not looked up. Without `--lookup` the entries are sorted and listed, and nothing is
 asked.
 

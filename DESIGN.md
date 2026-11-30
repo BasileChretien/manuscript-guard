@@ -11709,11 +11709,17 @@ page: one that gave its address alone was "no DOI expected". Initials and a year
 the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come after a
 book's marks and are said "an article or a conference paper", since "BMJ 2019." has the same
 shape. Both are held to the title, the first author and the year as an article is; one
-Crossref does not have is said as an article not found is, with the words that Crossref does
-not hold every conference's proceedings, a note and never a warning. On the corpus's 146
-papers, 731 entries were of a type not read and about 24 of them conference papers; 14 are
-now read, and 5 more that were sorted as a chapter, a book or an article are said as what
-they are.
+Crossref does not have is asked of OpenAlex (Basile, 2026-11-30), the searched words of its
+title alone, where its free daily allowance, read from its answers, lets it, and held to the
+same title, first author and year. A work with a DOI is taken as one of Crossref's is, and
+those with none are then left out of the count; one work with no DOI is found, and its
+retraction, where OpenAlex marks it, is said from the same answer. One neither has is said
+as an article not found is, with the words that they do not hold every conference's
+proceedings, a note and never a warning; where OpenAlex did not answer or was not asked,
+that is said and not kept. OpenAlex's host is already in the page's Content-Security-Policy.
+On the corpus's 146 papers, 731 entries were of a type not read and about 24 of them
+conference papers; 14 are now read, and 5 more that were sorted as a chapter, a book or an
+article are said as what they are.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
@@ -11985,7 +11991,8 @@ its suffix, never one already there (it may hold the referee's judgements), and 
 counts only, since the file quotes the manuscript.
 
 **Self-citation** (`auditing.selfcite`), with `--journal` and `--authors` or `--lookup`. For
-each author, the references whose Crossref or PubMed record lists a person of the same family
+each author, the references whose Crossref or PubMed record, or OpenAlex's of a conference paper
+it found by its title with no DOI, lists a person of the same family
 name, folded as G7 folds one (`gates.authors.same`), and the same first initial; and the
 references whose record's journal is the profile's `name`, both folded (case, accents,
 punctuation, "&", a leading "The"). Counts and the entries, never a ratio or a verdict. With
@@ -32278,8 +32285,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Accepted.
   - Two works that match, as a book and its new edition under two DOIs, are neither taken.
     Pinned by `tests/test_audit_by_title.py::test_two_works_of_the_title_are_neither_taken`.
-  - Only Crossref is searched, not PubMed or OpenAlex as `lookup` searches for a reference
-    of a project; a work Crossref does not hold is "none found". Accepted.
+  - Only Crossref is searched for an article known as one, a book or a chapter, not PubMed or
+    OpenAlex as `lookup` searches for a reference of a project; one Crossref does not hold is
+    "none found". Accepted.
+  - OpenAlex gives an author one name, whose last words are held to the family name read, so
+    that "Maria Garcia Lopez" is taken for the entry's "Lopez" as for its "Garcia Lopez"; a name
+    it gives family first with no comma, "Han Xu", is no match. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_held_to_the_family_name`.
+  - No degree is known in OpenAlex's one name (Basile, 2026-11-30, "No degrees at all"): after
+    several capitalised words and a comma, "Xu Han, PhD" or "Garcia Lopez, Maria", what follows
+    is kept as no given name. The paper is found, and the self-citation count counts that
+    author for nobody. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_one_name_is_turned_round_at_its_comma` and
+    `tests/test_audit_by_title.py::test_a_name_with_a_degree_is_counted_for_nobody`.
+  - A conference paper OpenAlex has only as a preprint, under the preprint's DOI, is found by
+    it, where the preprint's year is the one cited; one it has twice, under two DOIs, is for a
+    person to check, as a preprint and its proceedings often are. Pinned by
+    `tests/test_audit_by_title.py::test_openalex_s_works_are_taken_as_crossref_s_are`.
   - A title of fewer than three searched words is not looked up, and is to be checked by
     hand. Pinned by
     `tests/test_audit_sections.py::test_each_entry_not_looked_up_is_named_with_why`.

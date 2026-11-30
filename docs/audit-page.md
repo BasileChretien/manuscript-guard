@@ -209,7 +209,8 @@ What the rules cannot stop, so that nobody trusts them beyond it:
 They are off until the box is ticked. Ticked, they send what `audit --lookup` sends: the DOIs
 and PubMed IDs the paper's reference list cites; for an article, book, chapter or
 conference paper that gives neither, the words of its title, its first author's family name and
-its year, to Crossref;
+its year, to Crossref, and for an entry that is or may be a conference paper Crossref does not have,
+the words of its title to OpenAlex;
 and each ClinicalTrials.gov or ISRCTN number the paper names outside its reference list,
 to that registry ([audit.md](audit.md)). No sentence of the paper is sent. A page
 cannot do three

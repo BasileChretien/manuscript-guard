@@ -2,7 +2,8 @@
 paper, and those the journal itself published.
 
 With `--authors` and `--lookup`, each author of the paper is looked for in the author list
-each registry asked keeps for each reference (Crossref's, PubMed's): a person of the same
+each registry asked keeps for each reference (Crossref's, PubMed's, and OpenAlex's of a
+conference paper it found by its title and gives no DOI): a person of the same
 family name, folded as G7 folds one when it compares a reference's authors with a registry's
 (`gates.authors.same`: accents, case, apostrophes and particles), and the same first initial.
 With `--journal` and `--lookup`, each record's journal (Crossref's `container`, PubMed's full
@@ -66,11 +67,13 @@ def _initial(given: str) -> str:
 
 
 def _people(answers: dict) -> list:
-    """The persons of a record's author lists, Crossref's and PubMed's."""
+    """The persons of a record's author lists, Crossref's and PubMed's, and OpenAlex's of a
+    conference paper it found by its title (`references.looked_up_by_title`); no other record
+    keeps OpenAlex's."""
     from manuscript_guard.literature.names import recorded
 
     found = []
-    for name in ("crossref", "pubmed"):
+    for name in ("crossref", "pubmed", "openalex"):
         answer = answers.get(name)
         if isinstance(answer, dict) and isinstance(answer.get("authors"), list):
             found += [p for p in recorded(answer["authors"]) if p.family and not p.group]

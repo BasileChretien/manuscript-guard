@@ -54,8 +54,9 @@ class Registries:
     DOI with a record, and a retraction on those `retracted` names."""
 
     def __init__(self, items: list[dict] | None = None, *, search_status: int = 200,
-                 retracted: tuple[str, ...] = ()) -> None:  # fmt: skip
+                 retracted: tuple[str, ...] = (), alex: list[dict] | None = None) -> None:
         self.items = [GHOSTS] if items is None else items
+        self.alex, self.alex_status, self.alex_headers = alex or [], 200, {}
         self.search_status = search_status
         self.retracted = retracted
         self.seen: list[str] = []
@@ -67,6 +68,10 @@ class Registries:
                 return _json(self.search_status, {})
             return _json(200, {"status": "ok", "message-type": "work-list",
                                "message": {"items": self.items}})  # fmt: skip
+        if "search" in request.params and "openalex" in request.base:
+            answer = _json(self.alex_status, {"meta": {"count": len(self.alex)},
+                                              "results": self.alex})  # fmt: skip
+            return Response(answer.status, {**answer.headers, **self.alex_headers}, answer.body)
         if "/works/doi:" in request.base:
             doi = request.base.rsplit("doi:", 1)[1].lower()
             return _json(200, {"id": "W1", "is_retracted": doi in self.retracted})
@@ -83,6 +88,10 @@ class Registries:
     @property
     def searched(self) -> list[str]:
         return [shown for shown in self.seen if "query.bibliographic" in shown]
+
+    @property
+    def searched_alex(self) -> list[str]:
+        return [shown for shown in self.seen if "openalex" in shown and "search=" in shown]
 
 
 _PACER = lookup.Pacer
@@ -498,12 +507,263 @@ def test_a_conference_paper_is_looked_up_by_its_title(tmp_path: Path, registries
     assert (f"an article or a conference paper, found by its title: DOI {FUSION['DOI']}, then "
             "looked up as the others") in section  # fmt: skip
     assert "entry 1 of the list is retracted" in section
-    assert ("a conference paper with no DOI given, and none found by its title in Crossref, "
-            "which does not hold every conference's proceedings: check it by hand") in section
+    assert ("a conference paper with no DOI given, and none found by its title in Crossref or "
+            "OpenAlex, which do not hold every conference's proceedings: check it by hand"
+            ) in section  # fmt: skip
     assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--json"]) == 0
     said = [f for f in json.loads(capsys.readouterr().out)["findings"]
             if f["code"] == "not-found-by-title"]  # fmt: skip
     assert [(f["severity"], f["counted"], f["line"]) for f in said] == [("info", False, 9)], said
+
+
+#: OpenAlex's record of the second of `CONFERENCES`, with no DOI.
+CHATBOTS = {"id": "https://openalex.org/W9", "title": "Designing Effective Interview Chatbots",
+            "publication_year": 2021, "type": "article", "is_retracted": False, "doi": None,
+            "authorships": [{"author": {"display_name": "Xu Han"}},
+                            {"author": {"display_name": "Tom Yeh"}}]}  # fmt: skip
+#: Its DOI in the proceedings, and the preprint's.
+CHI, ARXIV = "10.1145/3411764.3445569", "10.48550/arxiv.2101.00001"
+ONLY_CHI = ("# Results\n\nIt rose (Han, 2021).\n\n# References\n\n"
+            + CONFERENCES.rsplit("\n\n", 1)[1])  # fmt: skip
+
+
+def _of(doi: str, **changed) -> dict:
+    return {**CHATBOTS, "id": f"https://openalex.org/{doi[-4:]}", "doi": f"https://doi.org/{doi}",
+            **changed}  # fmt: skip
+
+
+@pytest.mark.parametrize(("alex", "said"), [
+    # With a DOI: taken, and looked up; a copy with none beside it is the same work.
+    ([_of(CHI)], f"found by its title in OpenAlex: DOI {CHI}, then looked up as the others"),
+    ([CHATBOTS, _of(CHI)], f"found by its title in OpenAlex: DOI {CHI}, then looked up"),
+    ([_of(ARXIV)], f"found by its title in OpenAlex: DOI {ARXIV}, then looked up"),
+    ([CHATBOTS], "a conference paper, found by its title in OpenAlex, which gives it no DOI"),
+    # Two DOIs, or two works with none, are neither taken.
+    ([_of(CHI), _of(ARXIV)], "OpenAlex has 2 works of its title, first author and year "
+     f"(doi:{CHI}, doi:{ARXIV}): check it by hand"),
+    ([CHATBOTS, {**CHATBOTS, "id": "https://openalex.org/W8"}],
+     "OpenAlex has 2 works of its title, first author and year, none with a DOI: check it by hand"),
+    # Another year, another first author and another title are another work's.
+    ([_of(CHI, publication_year=2019)], "none found by its title in Crossref or OpenAlex, which"),
+    ([_of(CHI, authorships=CHATBOTS["authorships"][::-1])],
+     "none found by its title in Crossref or OpenAlex, which"),
+    ([_of(CHI, title="Designing effective interview chatbots again")],
+     "none found by its title in Crossref or OpenAlex, which"),
+    ([_of(CHI, title="Correction: Designing effective interview chatbots")],
+     "none found by its title in Crossref or OpenAlex, which"),
+])  # fmt: skip
+def test_openalex_s_works_are_taken_as_crossref_s_are(
+    tmp_path: Path, registries, capsys, alex: list[dict], said: str
+) -> None:
+    """A conference paper Crossref does not have is asked of OpenAlex by its title's words
+    alone, and held to the title, the first author and the year (Basile, 2026-11-30)."""
+    registries.items, registries.alex = [], alex
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--details"]) == 0
+    section = _section(capsys.readouterr().out)
+    assert said in section, section
+    (asked,) = registries.searched_alex
+    assert "search=designing+effective+interview+chatbots&" in asked, asked
+
+
+def test_openalex_s_retraction_of_a_work_with_no_doi_is_said(tmp_path: Path, registries,
+                                                             capsys) -> None:  # fmt: skip
+    registries.items, registries.alex = [], [{**CHATBOTS, "is_retracted": True}]
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert [f["message"] for f in found if f["code"] == "reference-retracted"] == [
+        "entry 1 of the list is retracted, by what OpenAlex say"]
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup"]) == 0
+    assert "1 work looked up, 1 of them found by title" in capsys.readouterr().out
+
+
+def test_openalex_is_asked_of_no_other_entry(tmp_path: Path, registries, capsys) -> None:
+    """Not of an article or a book Crossref does not have, nor of a conference paper it has,
+    nor where Crossref did not answer."""
+    registries.items = []
+    assert main(["audit", str(_paper(tmp_path)), "--lookup"]) == 0
+    registries.items = [FUSION]
+    first = CONFERENCES.rsplit("\n\n", 1)[0] + "\n"
+    assert main(["audit", str(_paper(tmp_path, first)), "--lookup"]) == 0
+    registries.search_status = 503
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup"]) == 0
+    assert registries.searched_alex == [], registries.searched_alex
+
+
+def test_openalex_s_silence_is_said_and_not_kept(tmp_path: Path, registries, capsys) -> None:
+    """OpenAlex's answer that did not come, and its daily allowance spent, are each said;
+    neither is kept, so it is asked again, and Crossref's answer kept is not."""
+    registries.items, registries.alex_status = [], 503
+    kept = tmp_path / "kept"
+    given = ["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--details", "--lookup-cache",
+             str(kept)]  # fmt: skip
+    assert main(given) == 0
+    assert ("none found by its title in Crossref, which does not hold every conference's "
+            "proceedings; OpenAlex did not answer (HTTP 503): check it by hand"
+            ) in _section(capsys.readouterr().out)  # fmt: skip
+    registries.alex_status = 429
+    assert main(given) == 0
+    assert "proceedings; OpenAlex did not answer (HTTP 429): check it by hand" in _section(
+        capsys.readouterr().out)
+    registries.alex_status, registries.alex = 200, [CHATBOTS]
+    assert main(given) == 0
+    assert len(registries.searched) == 1 and len(registries.searched_alex) == 3
+    assert main(given) == 0
+    assert len(registries.searched_alex) == 3, "the answer is read from the record kept"
+    assert "found by its title in OpenAlex, which gives it no DOI" in _section(
+        capsys.readouterr().out)
+
+
+def test_openalex_s_allowance_is_read_from_its_answers(tmp_path: Path, registries,
+                                                       capsys) -> None:  # fmt: skip
+    """The second conference paper is not asked about once the first answer says little is
+    left of the allowance."""
+    registries.items = []
+    registries.alex_headers = {"X-RateLimit-Remaining-USD": "0.001",
+                               "X-RateLimit-Cost-USD": "0.001"}  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--details"]) == 0
+    assert len(registries.searched_alex) == 1
+    assert ("OpenAlex was not asked: its free daily allowance is spent, or it refused an earlier "
+            "search (HTTP 429): check it by hand") in _section(capsys.readouterr().out)
+
+
+def test_openalex_is_not_asked_again_after_it_refused(tmp_path: Path, registries,
+                                                      capsys) -> None:  # fmt: skip
+    registries.items, registries.alex_status = [], 429
+    assert main(["audit", str(_paper(tmp_path, CONFERENCES)), "--lookup", "--details"]) == 0
+    section = _section(capsys.readouterr().out)
+    assert len(registries.searched_alex) == 1
+    assert "OpenAlex did not answer (HTTP 429): check it by hand" in section
+    assert "or it refused an earlier search (HTTP 429): check it by hand" in section
+
+
+def test_without_a_lookup_a_conference_paper_s_line_names_openalex(tmp_path: Path,
+                                                                   capsys) -> None:  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--details"]) == 0
+    assert ("a conference paper: looked up in Crossref, and in OpenAlex where Crossref has none, "
+            "by its title only when the references are looked up (--lookup)"
+            ) in capsys.readouterr().out  # fmt: skip
+
+
+@pytest.mark.parametrize(("family", "shown", "found"), [
+    ("van der Berg, J.", "Jan van der Berg", True),
+    ("Garcia Lopez, M.", "Maria Garcia Lopez", True),
+    ("Lopez, M.", "Maria Garcia Lopez", True),
+    ("B\u00f8rte, K.", "Kari Borte", True),
+    ("Han, X.", "Han, Xu", True),
+    ("van der Berg, J.", "van der Berg, Jan", True),
+    ("Xu, H.", "Han, Xu", False),
+    # A hyphen or an apostrophe on one side, and given names in full.
+    ("Garcia Lopez, M.", "Maria Garcia-Lopez", True),
+    ("Garcia-Lopez, M.", "Maria Garcia Lopez", True),
+    ("Ben-David, S.", "Shai Ben David", True),
+    ("O'Brien, K.", "Kate O Brien", True),
+    ("Han, X.", "Xu Han, PhD", True),
+    ("Xu Han", "Xu Han", True),
+    ("Lopez, M.", "Garcia Lopez, Maria", True),
+    ("Han, X.", "Han Xu", False),
+    ("Berg, J.", "Jan van der Bergen", False),
+    ("Han, X.", "", False),
+])  # fmt: skip
+def test_openalex_s_one_name_is_held_to_the_family_name(
+    tmp_path: Path, registries, capsys, family: str, shown: str, found: bool
+) -> None:
+    text = ONLY_CHI.replace("Han, X., & Yeh, T.", f"{family}, & Yeh, T.")
+    registries.items = []
+    registries.alex = [_of(CHI, authorships=[{"author": {"display_name": shown}}])]
+    assert main(["audit", str(_paper(tmp_path, text)), "--lookup", "--details"]) == 0
+    assert (f"found by its title in OpenAlex: DOI {CHI}" in _section(
+        capsys.readouterr().out)) is found
+
+
+@pytest.mark.parametrize(("typed", "shown"), [
+    ("Han, X., & Yeh, T.", "Xu Han"), ("Han, X., & Yeh, T.", "Han, Xu"),
+    ("Xu Han, & Tom Yeh", "Xu Han"),
+])  # fmt: skip
+def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
+    tmp_path: Path, registries, capsys, typed: str, shown: str
+) -> None:
+    """The self-citation count reads OpenAlex's author list of such a work as OpenAlex gives it,
+    a name written family first with its comma too, and no "Hong Xu" in "Han, Xu" (rounds 2
+    and 3 of #906), however the entry types the name."""
+    registries.items = []
+    registries.alex = [{**CHATBOTS, "authorships": [{"author": {"display_name": shown}},
+                                                    {"author": {"display_name": "Yeh, Tom"}}]}]
+    authors = tmp_path / "authors.yaml"
+    authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
+                       "  - given: Hong\n    family: Xu\n"
+                       "  - given: Tom\n    family: Yeh\n", encoding="utf-8")  # fmt: skip
+    journal = tmp_path / "journal.yaml"
+    journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
+                       "source_url: https://example.org/authors\nretrieved_on: 2026-10-01\n",
+                       encoding="utf-8")  # fmt: skip
+    text = ONLY_CHI.replace("Han, X., & Yeh, T.", typed)
+    assert main(["audit", str(_paper(tmp_path, text)), "--lookup", "--journal", str(journal),
+                 "--authors", str(authors), "--json"]) in (0, 1)  # fmt: skip
+    found = json.loads(capsys.readouterr().out)["findings"]
+    (read,) = [f["message"] for f in found if f["code"] == "self-citation-read"]
+    assert "1 entry looked up, 0 of them with no author list" in read
+    counted = [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"]
+    assert counted == ["Xu Han: 1 reference (entry 1 of the list)", "Hong Xu: 0 references",
+                       "Tom Yeh: 1 reference (entry 1 of the list)"], counted  # fmt: skip
+
+
+@pytest.mark.parametrize(("shown", "family", "given"), [
+    ("Han, Xu", "Han", "Xu"), ("Han, Md", "Han", "Md"), ("Han, MD", "Han", "MD"),
+    ("Han, M. D.", "Han", "M. D."), ("Han, M.D.", "Han", "M.D."),
+    ("van der Berg, Jan", "van der Berg", "Jan"), ("Xu Han", "Han", "Xu"),
+    ("Xu Han, Jr.", "Han", "Xu"),
+    # No degree is known, so what follows several words is no given name (DESIGN.md).
+    ("Xu Han, PhD", "Xu Han", ""), ("Xu Han, Ph.D.", "Xu Han", ""),
+    ("Garcia Lopez, M. D.", "Garcia Lopez", ""), ("Garcia Lopez, Maria", "Garcia Lopez", ""),
+])  # fmt: skip
+def test_openalex_s_one_name_is_turned_round_at_its_comma(
+    shown: str, family: str, given: str
+) -> None:
+    """Rounds 4 and 5 of #906: what stands after one family name's comma is a given name."""
+    from manuscript_guard.literature import names
+
+    read = by_title._uninverted(names.displayed(shown).record())
+    assert (read.get("family"), read.get("given", "")) == (family, given)
+
+
+def test_a_name_with_a_degree_is_counted_for_nobody(tmp_path: Path, registries,
+                                                    capsys) -> None:  # fmt: skip
+    """The paper is found; neither Xu Han nor Ping Han has it counted (DESIGN.md, Known gaps)."""
+    registries.items = []
+    registries.alex = [{**CHATBOTS, "authorships": [{"author": {"display_name": "Xu Han, PhD"}}]}]
+    authors = tmp_path / "authors.yaml"
+    authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
+                       "  - given: Ping\n    family: Han\n", encoding="utf-8")  # fmt: skip
+    journal = tmp_path / "journal.yaml"
+    journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
+                       "source_url: https://example.org/authors\nretrieved_on: 2026-10-01\n",
+                       encoding="utf-8")  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--journal", str(journal),
+                 "--authors", str(authors), "--json"]) in (0, 1)  # fmt: skip
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert any("found by its title" in f["message"] or f["code"] == "looked-up" for f in found)
+    assert [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"] == [
+        "Xu Han: 0 references", "Ping Han: 0 references"]
+
+
+def test_the_draft_says_how_many_titles_went_to_openalex(tmp_path: Path, registries,
+                                                         capsys) -> None:  # fmt: skip
+    registries.items, registries.alex_status = [], 503
+    draft = tmp_path / "draft.md"
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--report-draft",
+                 str(draft)]) == 0  # fmt: skip
+    capsys.readouterr()
+    assert "1 title sent to Crossref (1 to OpenAlex too) none was taken" in draft.read_text(
+        encoding="utf-8")
+
+
+def test_a_dry_run_says_openalex_would_be_asked(tmp_path: Path, registries, capsys) -> None:
+    assert main(["audit", str(_paper(tmp_path, ONLY_CHI)), "--lookup", "--dry-run",
+                 "--details"]) == 0  # fmt: skip
+    assert registries.seen == []
+    assert ("would ask Crossref for the title \"Designing effective interview chatbots\", first "
+            "author Han, 2021, and OpenAlex for the title where Crossref has none"
+            ) in capsys.readouterr().out  # fmt: skip
 
 
 def test_a_search_that_did_not_answer_is_said_and_not_kept(tmp_path: Path, registries,

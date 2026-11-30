@@ -7608,7 +7608,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="ask Crossref and OpenAlex about each DOI of the reference list, DataCite and "
         "then doi.org about one Crossref has no record of, and PubMed about each PMID, "
         "whether the work was retracted, withdrawn or put under concern, or is not "
-        "registered, Crossref about the title of an entry with neither, ClinicalTrials.gov "
+        "registered, Crossref about the title of an entry with neither, and OpenAlex about the "
+        "title of what is or may be a conference paper where Crossref has none, "
+        "ClinicalTrials.gov "
         "or ISRCTN about each of their numbers the paper names outside its reference list, "
         "and with --cited "
         "Europe PMC about each cited work's abstract; nothing is sent without it",

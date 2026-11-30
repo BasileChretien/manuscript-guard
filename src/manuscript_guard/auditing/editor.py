@@ -14,9 +14,13 @@ table, `KINDS` (Basile, 2026-11-25):
 
 The self-citation counts stand in the summary line at the top, in no part, so that they are
 never read as a problem. Each kind of the first three parts says how often its findings were
-right on the corpus of published papers (`docs/corpus.md`) where ten or more were judged, and
-that it was not yet measured where not (the author's answer of 2026-11-25); a record of
-fewer, from another measure, is shown as too few to rate (2026-11-27). A kind is said in
+right on the corpus of published papers (`docs/corpus.md`) where ten or more were judged, from
+three papers or more, and that it was not yet measured where none was (the author's answer of
+2026-11-25); a record of fewer is shown as too few to rate (2026-11-27). The records are read
+from `data/finding_records.json`, which `tools/corpus.py counts` writes from a corpus run and
+its verdicts together with the false-alarm page's counts, so that the report and the page
+rest on the same verdicts (Basile, 2026-11-25): a kind's share is weighted by how many
+findings of each of its codes each paper gave, as the page's are. A kind is said in
 the editor's words, with no gate and no option; the full report is the same audit without
 `--editor`. Three codes are parted by what the finding holds rather than by the code alone:
 `over-header-n` by its severity, G6's `model-artefact` by its rule, and `document-holds` by
@@ -29,6 +33,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from manuscript_guard.findings import FAIL
@@ -46,13 +51,17 @@ COUNTED = {LOOK: "to look at before you decide", ASK: "to ask the authors",
 SCOPE = ("This check reads the paper's numbers, its words and its reference list, and, given "
          "the journal's profile, the journal's rules. It does not judge the science.")  # fmt: skip
 
-#: The corpus run the records were counted on: main of 2026-11-24 (`tools/corpus.py measure`).
-#: A record is the findings judged true of those judged, among those the report gives as a
-#: warning or a failure, or, for a kind the audit gives as a note, among its notes.
-RUN = "main-cc1af1f14"
-#: How many judged findings a record needs before it is shown as a rate; one of fewer is
-#: shown as too few to rate it (Basile, 2026-11-27).
+#: The records of `tools/corpus.py counts`, a kind's findings judged right on the corpus of
+#: published papers. A record is of the kind's warnings and failures where the audit of the run
+#: gives any of them, of its notes where it gives only those, and of its judged warnings, else
+#: its judged notes, where it gives the kind in no form: a note or a question accuses nothing,
+#: but how often it was right is the same question.
+RECORDS = Path(__file__).resolve().parent.parent / "data" / "finding_records.json"
+#: How many judged findings, from how many papers, a record needs before it is shown as a
+#: rate: the bar of the false-alarm page (Basile, 2026-11-25). One of fewer is shown as too
+#: few to rate it (Basile, 2026-11-27).
 SHOWN_FROM = 10
+SHOWN_PAPERS = 3
 #: How many notes of one kind of what the check read are listed without `--details`.
 READ_LISTED = 5
 
@@ -61,20 +70,54 @@ _TRACKS = ("insertions", "deletions", "moves", "comments")
 
 
 @dataclass(frozen=True)
+class Record:
+    """How often a kind's findings were right on the corpus: of which findings (`basis`,
+    warnings or notes), in how many papers, how many were judged and judged right, and the
+    share right, each paper's judged findings standing for all it gave of their code."""
+
+    basis: str
+    papers: int
+    judged: int
+    true: int
+    right: float
+
+    @property
+    def shown(self) -> bool:
+        return self.judged >= SHOWN_FROM and self.papers >= SHOWN_PAPERS
+
+
+@lru_cache(maxsize=1)
+def records() -> dict[str, Record]:
+    """The record of each kind the corpus holds judged findings of, by the kind's name."""
+    said = json.loads(RECORDS.read_text("utf-8"))
+    return {name: Record(**counts) for name, counts in said["kinds"].items()}
+
+
+def measured_on() -> dict[str, str]:
+    """The corpus run the records were counted on, with its commit and the version."""
+    return dict(json.loads(RECORDS.read_text("utf-8"))["measured"])
+
+
+@dataclass(frozen=True)
 class Kind:
     """One kind of finding as the editor reads it: its part, what it says, the codes, each
-    with its gate, whose findings are of it, and its record on the corpus, true of judged.
-    `holds`, for a code parted between kinds, says whether a finding of it is of this one."""
+    with its gate, whose findings are of it, and, where its record comes from a measure other
+    than the corpus's counts, that record, true of judged. `holds`, for a code parted between
+    kinds, says whether a finding of it is of this one."""
 
     name: str
     part: str
     says: str
     codes: frozenset[tuple[str, str]]
-    record: tuple[int, int] | None = None
+    elsewhere: tuple[int, int] | None = None
     holds: Callable[[object, object], bool] | None = None
     #: Whether a finding is said as the number it is about and the words around it, where
     #: its message only repeats what the kind says.
     quoted: bool = False
+
+    @property
+    def record(self) -> Record | None:
+        return records().get(self.name)
 
 
 def _codes(gate: str, *codes: str) -> frozenset[tuple[str, str]]:
@@ -139,7 +182,7 @@ KINDS: tuple[Kind, ...] = (
     Kind("numbers-disagree", LOOK,
          "Two numbers that cannot both be right as printed: a P value and its test statistic, "
          "an estimate outside its own interval, a share that does not match its counts, a mean "
-         "impossible for whole-number data.", _codes("audit", "does-not-fit"), (13, 13)),
+         "impossible for whole-number data.", _codes("audit", "does-not-fit")),
     Kind("total-off", LOOK, "A table's rows do not add up to the total it prints.",
          _codes("audit", "sum-off")),
     Kind("over-n", LOOK, "A count larger than the n its column's header gives.",
@@ -189,7 +232,7 @@ KINDS: tuple[Kind, ...] = (
          _codes("audit", "question-share-weighted")),
     Kind("abstract-not-found", ASK,
          "A number in the Abstract that the check could not find in the Results or the tables.",
-         _codes("audit", "abstract-not-found"), (11, 26), quoted=True),
+         _codes("audit", "abstract-not-found"), quoted=True),
     Kind("abstract-elsewhere", ASK,
          "A number in the Abstract found only in the Introduction or the Discussion.",
          _codes("audit", "question-number-only-in")),
@@ -209,7 +252,7 @@ KINDS: tuple[Kind, ...] = (
     Kind("doi-title-differs", ASK,
          "A reference whose DOI leads to a work with another title: a wrong DOI, a work that "
          "does not exist as cited, or, most often on published papers, a title given in "
-         "translation.", _codes("G7", "reference-title-differs"), record=(1, 6)),
+         "translation.", _codes("G7", "reference-title-differs"), elsewhere=(1, 6)),
     Kind("not-found-by-title", ASK,
          "A reference with no DOI that Crossref could not find by its title and first author.",
          _codes("G7", "not-found-by-title")),
@@ -265,55 +308,56 @@ KINDS: tuple[Kind, ...] = (
          _codes("audit", *_PACKAGE_INCOMPLETE)),
     # ---------------------------------------------------------- for copyediting
     Kind("abbreviation-redefined", COPYEDIT, "An abbreviation defined a second time.",
-         _codes("G14", "abbreviation-redefined"), (410, 492)),
+         _codes("G14", "abbreviation-redefined")),
     Kind("abbreviation-unused", COPYEDIT, "An abbreviation defined and not used again.",
-         _codes("G14", "abbreviation-unused"), (236, 278)),
+         _codes("G14", "abbreviation-unused")),
     # G14's question, not in the record above, which judged warnings (round 1 of #877).
     Kind("abbreviation-name", COPYEDIT, "A short form with a digit in it, defined and not used "
          "again: a name given once, or an abbreviation to drop.",
          _codes("G14", "abbreviation-unused"), holds=_asked),
     Kind("abbreviation-early", COPYEDIT, "An abbreviation used before its definition.",
-         _codes("G14", "abbreviation-used-before-defined"), (115, 174)),
+         _codes("G14", "abbreviation-used-before-defined")),
     Kind("abbreviation-undefined", COPYEDIT,
          "Abbreviations never defined, which readers may or may not know.",
-         _codes("G14", "abbreviation-undefined"), (72, 363)),
+         _codes("G14", "abbreviation-undefined")),
     Kind("spelling-variant", COPYEDIT, "A word spelt in the other English.",
-         _codes("G14", "spelling-variant"), (133, 147)),
+         _codes("G14", "spelling-variant")),
     Kind("spelling-mixed", COPYEDIT, "A word spelt in both Englishes.",
-         _codes("G14", "spelling-mixed"), (9, 10)),
+         _codes("G14", "spelling-mixed")),
     Kind("spelling-declared", COPYEDIT, "A word spelt otherwise than the English chosen.",
          _codes("G14", "spelling-not-as-declared")),
-    Kind("p-symbol", COPYEDIT, "P written two ways.", _codes("G14", "notation-p-symbol"),
-         (18, 20)),
+    Kind("p-symbol", COPYEDIT, "P written two ways.", _codes("G14", "notation-p-symbol")),
     Kind("sign-spacing", COPYEDIT, "Signs such as = and < spaced two ways.",
-         _codes("G14", "notation-sign-spacing"), (35, 37)),
+         _codes("G14", "notation-sign-spacing")),
     Kind("interval-form", COPYEDIT, "Intervals written two ways.",
          _codes("G14", "notation-interval")),
     Kind("percent-form", COPYEDIT, "Percentages written two ways.",
          _codes("G14", "notation-percent")),
     Kind("unit-spacing", COPYEDIT, "A number run into its unit.",
-         _codes("G14", "notation-unit"), (12, 18)),
+         _codes("G14", "notation-unit")),
     Kind("space-missing", COPYEDIT, "A number and a word run together.",
          _codes("G14", "notation-space-missing")),
     Kind("code-name", COPYEDIT, "A variable's name from the analysis code written in the text.",
-         _codes("G14", "code-name-in-prose"), (39, 43)),
+         _codes("G14", "code-name-in-prose")),
     Kind("vocabulary", COPYEDIT, "A word the paper's own vocabulary avoids or defines otherwise.",
          _codes("G14", "term-avoided", "vocabulary-conflict")),
-    Kind("stock-phrase", COPYEDIT, "A stock phrase to tighten.", _codes("G6", "ai-phrasing"),
-         (104, 130)),
+    Kind("stock-phrase", COPYEDIT, "A stock phrase to tighten.", _codes("G6", "ai-phrasing")),
     Kind("cadence", COPYEDIT, "Sentences of one length and rhythm, to vary.",
-         _codes("G6", "ai-cadence"), (25, 28)),
+         _codes("G6", "ai-cadence")),
     Kind("vague-attribution", COPYEDIT, "“Studies have shown” with no study named.",
-         _codes("G6", "vague-attribution"), (5, 14)),
+         _codes("G6", "vague-attribution")),
     Kind("revision-words", COPYEDIT, "Words left from a revision, such as “as the reviewer "
          "asked”.", _codes("G6", "revision-residue")),
     Kind("placeholder", COPYEDIT,
          "A bare placeholder, such as “XXXX” or “[url]”, in a blinded "
          "submission often a detail taken out for review.", _codes("G6", "model-artefact"),
-         (1, 12), holds=_bare),
+         holds=_bare),
     Kind("abstract-rounded", COPYEDIT,
          "A number in the Abstract found in the Results only rounded another way.",
          _codes("audit", "abstract-rounded")),
+    Kind("in-outputs-rounded", COPYEDIT,
+         "A number in the paper that the outputs hold, at more places than the paper prints "
+         "it.", _codes("audit", "found-only-as-a-rounding")),
     # ---------------------------------------------------------- what the check read
     Kind("unread", READ, "What could not be read.",
          _codes("audit", "unreadable", "output-not-read", "nothing-read")),
@@ -393,13 +437,36 @@ def kind_of(item, report) -> Kind:
                 FURTHER)  # fmt: skip
 
 
+def _share(right: float) -> str:
+    """A share as the editor reads it, in whole percent; never 0% or 100% where some finding
+    was judged the other way."""
+    return f"{min(99, max(1, round(100 * right)))}%"
+
+
+def _elsewhere_said(true: int, judged: int) -> str:
+    few = "" if judged >= SHOWN_FROM else ": too few to rate it"
+    return f"Right in {true} of {judged} judged on published papers{few}."
+
+
 def record_said(kind: Kind) -> str:
-    if kind.record is None:
-        return "Not yet measured on published papers."
-    true, judged = kind.record
-    if judged < SHOWN_FROM:
-        return f"Right in {true} of {judged} judged on published papers: too few to rate it."
-    return f"Right in {true} of {judged} judged on published papers."
+    """How often the kind's findings were right on the corpus, in a sentence: a share
+    weighted as the false-alarm page weights it where the bar is met, the counts alone where
+    all or none were right or where there are too few, and that there is none."""
+    said = kind.record
+    if said is None:
+        return (_elsewhere_said(*kind.elsewhere) if kind.elsewhere
+                else "Not yet measured on published papers.")  # fmt: skip
+    if not said.shown:
+        return (f"Right in {said.true} of {said.judged} judged on published papers: too few to "
+                "rate it.")  # fmt: skip
+    if said.true == said.judged:
+        return (f"Right in all {said.judged} judged on published papers, in {said.papers} "
+                "papers.")  # fmt: skip
+    if not said.true:
+        return (f"Right in none of the {said.judged} judged on published papers, in "
+                f"{said.papers} papers.")  # fmt: skip
+    return (f"Right about {_share(said.right)} of the time on published papers "
+            f"({said.judged} judged, in {said.papers} papers).")
 
 
 def self_citation_line(said) -> str:
@@ -508,6 +575,7 @@ def as_json(report, discrimination) -> str:
                       indent=2, ensure_ascii=True)  # fmt: skip
 
 
-__all__ = ["ASK", "COPYEDIT", "FURTHER", "KINDS", "LOOK", "PARTS", "READ", "RUN", "SCOPE",
-           "SHOWN_FROM", "SUMMARY", "Kind", "as_json", "kind_named", "kind_of", "parted",
-           "record_said", "render", "self_citation_line", "title"]
+__all__ = ["ASK", "COPYEDIT", "FURTHER", "KINDS", "LOOK", "PARTS", "READ", "RECORDS", "SCOPE",
+           "SHOWN_FROM", "SHOWN_PAPERS", "SUMMARY", "Kind", "Record", "as_json",
+           "kind_named", "kind_of", "measured_on", "parted", "record_said", "records",
+           "render", "self_citation_line", "title"]

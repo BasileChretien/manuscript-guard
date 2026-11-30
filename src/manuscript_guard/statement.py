@@ -161,7 +161,8 @@ def _named(project: Project) -> bool:
         return False
     wanted = REF.encode()
     for path in folder.rglob("*"):
-        if path.suffix.lower() in (".md", ".tex"):
+        # An author's package or class prints what it binds as a `.tex` file does.
+        if path.suffix.lower() in (".md", ".tex", ".sty", ".cls"):
             try:
                 if wanted in path.read_bytes():
                     return True

@@ -160,18 +160,32 @@ def today() -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
 
-def release_record() -> dict:
-    """The last release whose day was recorded, or nothing where none was."""
+def _release_in(text: str) -> dict:
     try:
-        held = json.loads(RELEASE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        held = json.loads(text)
+    except ValueError:
         return {}
     return held if isinstance(held, dict) else {}
 
 
+def release_record() -> dict:
+    """The last release whose day was recorded, or nothing where none was."""
+    try:
+        return _release_in(RELEASE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def release_at_base() -> dict:
+    return _release_in(at_base(RELEASE.relative_to(REPO).as_posix()) or "")
+
+
 def record_release(release: str) -> str:
-    """Record the day of this release, once: run again, it keeps the day it has."""
-    if release_record().get("version") == release:
+    """Record the day of this release, once: run again, it keeps the day it has. A day the base
+    has for it was left by a branch that released nothing, and is no day of this release (round 4
+    of #893)."""
+    held = release_record()
+    if held.get("version") == release and held != release_at_base():
         return f"{RELEASE.name} has {release} already"
     held = {"schema": "manuscript-guard/release/1", "version": release, "released": today()}
     RELEASE.write_text(json.dumps(held, indent=2) + "\n", encoding="utf-8", newline="\n")

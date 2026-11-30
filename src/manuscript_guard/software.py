@@ -1,8 +1,8 @@
 """How a paper cites the toolkit: `manuscript-guard cite`, and the entry an offline build adds.
 
 The entry is the running version's: the version, and the day it was released where the release
-recorded one (`data/release.json`, which the maintainer's version pull request writes; a copy
-from between two releases has no day). CITATION.cff carries no version, on purpose: it is the
+recorded one (`data/release.json`, which the maintainer's version pull request writes; a version
+whose pull request recorded none has no day). CITATION.cff carries no version, on purpose: it is the
 repository's, and the version a paper used is the installed copy's to say.
 
 A live build cites through Zotero, so the key has to be in the author's library; an offline
@@ -32,8 +32,8 @@ _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def released() -> str | None:
-    """The day this version was released, `YYYY-MM-DD`, or None where none is recorded: a copy
-    from between two releases, or a release that did not record it."""
+    """The day this version was released, `YYYY-MM-DD`, or None where the record is of another
+    version, or of none."""
     record = resources.files("manuscript_guard").joinpath("data", "release.json")
     try:
         held = json.loads(record.read_text(encoding="utf-8"))

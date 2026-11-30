@@ -365,6 +365,21 @@ def test_a_latex_manuscript_places_it_as_any_binding(twin: Path) -> None:
     assert "mg@statement.ai_use" in written and "\\cite{manuscript-guard}." in written
 
 
+def test_a_binding_in_the_authors_own_package_places_it(twin: Path) -> None:
+    """Round 4 of #893: only `.md` and `.tex` files were looked in for the name, so the binding
+    resolved to nothing and the finding said nothing of why."""
+    path = twin / "manuscript" / "main.tex"
+    text = path.read_text(encoding="utf-8")
+    text = text.replace("\\begin{document}", "\\usepackage{declared}\n\\begin{document}", 1)
+    path.write_text(text.replace("\\end{document}", "\\aiuse\n\\end{document}"), encoding="utf-8")
+    package = twin / "manuscript" / "declared.sty"
+    package.write_text("\\newcommand{\\aiuse}{\\mg{statement.ai_use}}\n", encoding="utf-8")
+    (found,) = findings(twin, "unresolved-binding")
+    assert "uses: []" in found.hint
+    declare(twin, use())
+    assert "unresolved-binding" not in codes(twin)
+
+
 def test_a_newer_toolkit_alone_leaves_the_values_file_as_written(twin: Path, monkeypatch) -> None:
     """Round 1 of #893: the version in the statement failed the file at each upgrade."""
     path = twin / "manuscript" / "main.tex"
@@ -382,6 +397,13 @@ def test_a_newer_toolkit_alone_leaves_the_values_file_as_written(twin: Path, mon
     monkeypatch.setattr(statement, "TOOLKIT", statement.TOOLKIT.replace(__version__, "99.1.2"))
     monkeypatch.setattr(software, "VERSION", "99.1.2")
     assert not {"values-file-stale", "toolkit-entry-outdated"} & codes(twin)
+    # One kept in a folder no document is read from is not what is printed (round 4).
+    written = (twin / "manuscript" / "mgvalues.sty").read_text(encoding="utf-8")
+    old = twin / "manuscript" / "_old" / "mgvalues.sty"
+    old.parent.mkdir()
+    old.write_text(written.replace(f"version {__version__}", "version 0.1.0"), encoding="utf-8")
+    assert "version 0.1.0" in old.read_text(encoding="utf-8")
+    assert "toolkit-entry-outdated" not in codes(twin)
     bib.write_text(held + "\n" + software.bibtex().replace(__version__, "99.1.2"),
                    encoding="utf-8")  # fmt: skip
     (found,) = findings(twin, "toolkit-entry-outdated")

@@ -57,7 +57,8 @@ which `tests/test_version.py` checks: `version` in `pyproject.toml`, `__version_
 exactly as `main` has it; the rest of those files is yours to change like any other. The
 maintainer raises the number on `main` after merges that change `src/` or `plugin/`. That
 bump is the one pull request that changes those four lines, and it changes nothing else (but the
-R package's number and the release's day, below), so there is no number to ask for. A branch that already carries a bump puts `main`'s lines back.
+R package's number and the release's day, below), so there is no number to ask for. A branch that already carries a bump puts `main`'s lines back,
+and the files `python tools/r_version.py raise` wrote (below).
 It used to be the pull request's to write: two open branches then carried the same number,
 which git merges without a conflict, the second under a number already released, and `main`
 passed the number of a pull request that was waiting for its review. The number still has to
@@ -77,7 +78,7 @@ the four lines are written, or before a merge of `main` is committed, it refuses
 origin` first, since it compares with `origin/main`, and take `main` by a merge, not a squash.
 `tests/test_r_package.py` fails on a change not recorded, and, in CI's `old-against-new` job, on a
 bump that leaves one waiting, records no day, or moves the number to a release out before the
-change. A bump green before a pull
+change, and on a change that moves the day and releases nothing. A bump green before a pull
 request that changes the package merged is merged with main first: merged as it was, it turns
 `main` red and is not published, and the next bump raises both.
 

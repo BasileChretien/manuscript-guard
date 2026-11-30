@@ -5616,8 +5616,7 @@ def cmd_cite(args: argparse.Namespace) -> int:
     for name, entry in entries.items():
         print(f"{name}:\n\n{entry}")
     if software.released() is None:
-        print("This copy records no release day for its version, so the entry gives none: it "
-              "may be from between two releases.")  # fmt: skip
+        print("This copy records no release day for its version, so the entry gives none.")
     print(f"Add one to Zotero under the citation key {software.KEY}, or the BibTeX to "
           "literature/references.bib. `manuscript-guard cite --format bibtex` prints it alone.")
     return 0

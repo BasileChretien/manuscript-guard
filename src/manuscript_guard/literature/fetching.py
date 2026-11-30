@@ -50,7 +50,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import quote, urljoin, urlsplit
 
 from manuscript_guard.contracts.project import Project
@@ -67,9 +67,6 @@ from manuscript_guard.literature.copies import (
 from manuscript_guard.literature.sources import filed_name
 from manuscript_guard.lookup import download
 from manuscript_guard.lookup.http import NoAnswer, Request, Response, Transport
-
-if TYPE_CHECKING:
-    from manuscript_guard.literature.copies import SecondItems
 
 #: The most places a work's open copy is looked for at: OpenAlex lists a copy at every
 #: repository that holds one, and the first few are the best it knows.
@@ -159,19 +156,19 @@ def _page_range(pages: str) -> int | None:
 
 
 #: What Zotero's CSL calls a part of a book, which can carry the book's DOI.
-_PARTS_IN_ZOTERO = frozenset({"chapter", "entry", "entry-dictionary", "entry-encyclopedia"})
+_PARTS_IN_ZOTERO = frozenset({"chapter", "entry", "entry-dictionary", "entry-encyclopedia",
+                              "paper-conference"})  # fmt: skip
 
 
-def second_items(project: Project) -> Callable[[str], SecondItems]:
-    """For a cited work, Zotero's other items of the same work, by the DOI `references.bib` gives
-    it: what `copies.sync` asks where the work's own item has no file.
+def second_items(project: Project) -> Callable[[str], tuple[str, ...]]:
+    """For a cited work, the keys of Zotero's other items of the same work, by the DOI
+    `references.bib` gives it: what `copies.sync` asks where the work's own item has no file.
 
     A DOI can be two works' (`gates/duplicates.py`): a part of a book carries the book's, and two
     entries of one DOI are two works cited. So none is given for a part of a book, nor where
     another entry has the DOI; and an item that is a part of a book, that has an entry of its
     own, or whose title is another, is none (round 1 of #900)."""
-    from manuscript_guard.gates.duplicates import PARTS
-    from manuscript_guard.literature.copies import SecondItems
+    from manuscript_guard.gates.duplicates import PARTS, title_of
     from manuscript_guard.zotero import client
 
     bib = project.path("literature") / BIB_FILE
@@ -179,23 +176,29 @@ def second_items(project: Project) -> Callable[[str], SecondItems]:
     dois = {key: doi_of(fields) for key, fields in entries.items()}
 
     def same_work(key: str, csl: dict) -> bool:
-        ours = matching.title_key(entries[key].get("title"))
-        theirs = matching.title_key(str(csl.get("title") or ""))
+        ours = title_of({"title": entries[key].get("title", "")})
+        theirs = title_of({"title": str(csl.get("title") or "")})
         return (str(csl.get("type") or "") not in _PARTS_IN_ZOTERO
                 and (not ours or not theirs or ours.startswith(theirs)
                      or theirs.startswith(ours)))  # fmt: skip
 
-    def second(key: str) -> SecondItems:
+    answers = True
+
+    def second(key: str) -> tuple[str, ...]:
+        nonlocal answers
         doi = dois.get(key)
-        if (doi is None or list(dois.values()).count(doi) > 1
+        if (not answers or doi is None or list(dois.values()).count(doi) > 1
                 or entries[key].get("type", "").lower() in PARTS):  # fmt: skip
-            return SecondItems()
-        held = client.same_doi(doi)
-        return SecondItems(
-            tuple(one.citekey for one in held
-                  if one.citekey not in entries and same_work(key, one.csl)),
-            mergeable=any(one.citekey == key for one in held),
-        )
+            return ()
+        try:
+            held = client.same_doi(doi)
+        except client.ZoteroUnavailable:
+            # It takes no such search, or does not answer one in time: not asked again for each
+            # later work.
+            answers = False
+            return ()
+        return tuple(one.citekey for one in held
+                     if one.citekey not in entries and same_work(key, one.csl))
 
     return second
 

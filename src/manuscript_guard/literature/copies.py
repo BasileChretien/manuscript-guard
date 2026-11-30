@@ -171,15 +171,6 @@ def _holder(kind: str) -> str:
 
 
 @dataclass(frozen=True)
-class SecondItems:
-    """The keys of the other items of the user's own library for a cited work, and whether the
-    work's own item is there with its DOI, so that the author can merge them."""
-
-    keys: tuple[str, ...] = ()
-    mergeable: bool = False
-
-
-@dataclass(frozen=True)
 class Outcome:
     """What became of one file of a cited work, or of the work where nothing was copied."""
 
@@ -187,8 +178,8 @@ class Outcome:
     status: str
     said: str
     name: str | None = None
-    #: Other items of Zotero's for the work, where its own has no file.
-    second: SecondItems = SecondItems()
+    #: The keys of other items of Zotero's for the work, where its own has no file.
+    second: tuple[str, ...] = ()
     #: Whether Zotero holds the cited key itself.
     in_zotero: bool = True
 
@@ -477,7 +468,7 @@ def sync(
     fetch: Callable[[str], list[Attachment] | None] | None = None,
     offered: Offer | None = None,
     web: Callable[[str], tuple[list[Candidate], list[str]]] | None = None,
-    second: Callable[[str], SecondItems] | None = None,
+    second: Callable[[str], tuple[str, ...]] | None = None,
 ) -> list[Outcome]:
     """Copy each cited work's files from Zotero, or from the folder `offered` was read from,
     with, where its own item has no file and no full text is stored, the files of the `second`
@@ -504,7 +495,7 @@ def sync(
         recorded = {**recorded, **{name: files[name] for name in files
                                    if files[name]["from"] == FROM_AUTHOR}}  # fmt: skip
         for key in keys:
-            at, others, in_zotero, has_file = len(outcomes), SecondItems(), True, False
+            at, others, in_zotero, has_file = len(outcomes), (), True, False
             if offered is not None:
                 chosen, why = offered.candidates(key)
             elif (held := fetch(key)) is None:
@@ -513,10 +504,11 @@ def sync(
                 chosen, why = candidates(key, held)
                 has_file = any(one.path is not None for one in held)
             away = _away_of(recorded, folder, key)
-            if (offered is None and second is not None and not has_file and not away
+            if (offered is None and second is not None and not has_file
+                    and not any(not _is_abstract(name) for name in away)
                     and not _full_text_stored(folder, key)):  # fmt: skip
                 others = second(key)
-                chosen, more = candidates(key, _held_by(others.keys, fetch))
+                chosen, more = candidates(key, _held_by(others, fetch))
                 why = why + [f"another item with its DOI: {one}" for one in more]
             # A full text the author saved, recorded and not on this computer (a fresh clone),
             # is the work's copy: one from the web would be refused in its name, or filed
@@ -716,16 +708,13 @@ def _about_inbox(offered: Offer) -> list[str]:
 def _second_items(outcomes: list[Outcome]) -> list[str]:
     """Each work whose DOI Zotero holds in an item of another key, with both keys."""
     lines = []
-    for one in {one.key: one for one in outcomes if one.second.keys}.values():
-        others = ", ".join(f"@{key}" for key in one.second.keys)
-        if one.in_zotero and one.second.mergeable:
-            lines.append(f"@{one.key} and {others} are items of Zotero's for one DOI: merge them "
-                         "there (select them, right-click, Merge Items) and keep the citation "
-                         f"key {one.key}, which the manuscript cites.")  # fmt: skip
-        elif one.in_zotero:
-            lines.append(f"@{one.key} is not in your own library with its DOI, which is there as "
-                         f"{others}, so the two cannot be merged: attach the file to the item the "
-                         "manuscript cites.")  # fmt: skip
+    for one in {one.key: one for one in outcomes if one.second}.values():
+        others = ", ".join(f"@{key}" for key in one.second)
+        if one.in_zotero:
+            lines.append(f"@{one.key} and {others} are items of Zotero's for one DOI: where they "
+                         "are in one library, merge them there (select them, right-click, Merge "
+                         f"Items) and keep the citation key {one.key}, which the manuscript "
+                         "cites.")  # fmt: skip
         else:
             lines.append(f"@{one.key} is not in Zotero, which holds its DOI as {others}: give that "
                          f"item the citation key {one.key} there, or cite it by its own.")

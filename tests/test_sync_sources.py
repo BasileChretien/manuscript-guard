@@ -1307,38 +1307,87 @@ def test_a_doi_of_another_work_s_gives_no_second_item(
     assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
 
 
-def test_an_item_of_a_group_library_is_not_said_to_be_mergeable(
-    paper: Path, tmp_path: Path, monkeypatch, capsys
+@pytest.mark.parametrize("library", [1, 2])
+def test_two_items_are_said_to_be_mergeable_where_they_are_in_one_library(
+    paper: Path, tmp_path: Path, monkeypatch, capsys, library: int
 ) -> None:
-    """Round 1 of #900: Zotero merges the items of one library."""
+    """Rounds 1 and 2 of #900: Zotero merges the items of one library, whether or not the cited
+    one holds its DOI there."""
     cite(paper, "smith2020")
     entry(paper, "smith2020", "10.1000/abc.1")
-    fake = FakeBBT({1: {"again2020": [Storage(tmp_path).file("a.pdf", PDF)]},
-                    2: {"smith2020": None}}, {"again2020": "10.1000/abc.1"})  # fmt: skip
+    fake = FakeBBT({1: {"again2020": [Storage(tmp_path).file("a.pdf", PDF)]}},
+                   {"again2020": "10.1000/abc.1"})  # fmt: skip
+    fake.held.setdefault(library, {})["smith2020"] = None
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0
     said = capsys.readouterr().out
     assert (sources(paper) / "smith2020.pdf").is_file()
-    assert "Merge Items" not in said and "@again2020, so the two cannot be merged" in said
+    assert "where they are in one library, merge them there" in said
+    assert "cannot be merged" not in said
+
+
+@pytest.mark.parametrize(("bib", "zotero"), [
+    (r"Eradication of \emph{Helicobacter pylori} in older adults",
+     "Eradication of <i>Helicobacter pylori</i> in older adults"),
+    (r"Serum {CO}\textsubscript{2} and mortality in hospital",
+     "Serum CO<sub>2</sub> and mortality in hospital"),
+])  # fmt: skip
+def test_a_title_s_markup_is_no_other_title(
+    paper: Path, tmp_path: Path, monkeypatch, bib: str, zotero: str
+) -> None:
+    """Round 2 of #900: Zotero's tags were letters of the title, and the work's own second item
+    was taken for another work's."""
+    cite(paper, "smith2020")
+    entry(paper, "smith2020", "10.1000/abc.1", bib)
+    fake = FakeBBT({1: {"smith2020": None, "again2020": [Storage(tmp_path).file("a.pdf", PDF)]}},
+                   {"again2020": {"DOI": "10.1000/abc.1", "title": zotero}})  # fmt: skip
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert (sources(paper) / "smith2020.pdf").is_file()
+
+
+def test_an_abstract_recorded_on_another_computer_stops_no_second_item(
+    paper: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Round 2 of #900: an abstract is not the work."""
+    cite(paper, "smith2020")
+    entry(paper, "smith2020", "10.1000/abc.1")
+    abstract = sources(paper) / "smith2020.abstract.txt"
+    abstract.parent.mkdir(parents=True, exist_ok=True)
+    abstract.write_text("The abstract.", "utf-8")
+    fake = FakeBBT({1: {"smith2020": None}})
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert record(paper)["files"][abstract.name]["from"] == "author"
+    abstract.unlink()
+    fake.held[1]["again2020"] = [Storage(tmp_path).file("a.pdf", PDF)]
+    fake.dois = {"again2020": "10.1000/abc.1"}
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert (sources(paper) / "smith2020.pdf").is_file()
 
 
 def test_a_search_zotero_does_not_answer_stops_nothing(
     paper: Path, tmp_path: Path, monkeypatch
 ) -> None:
-    """Round 1 of #900: a later work's file was not copied."""
+    """Round 1 of #900: a later work's file was not copied. Round 2: each later work waited for it
+    again."""
     from manuscript_guard.zotero.client import ZoteroBusy
 
-    cite(paper, "smith2020", "late2021")
+    cite(paper, "smith2020", "jones2020", "late2021")
     entry(paper, "smith2020", "10.1000/abc.1")
+    entry(paper, "jones2020", "10.1000/abc.2")
+
+    asked = []
 
     class Busy(FakeBBT):
         def __call__(self, method, params, timeout=20):
             if method == "item.search":
+                asked.append(method)
                 raise ZoteroBusy("Better BibTeX did not answer item.search within 20 s")
             return super().__call__(method, params, timeout)
 
-    fake = Busy({1: {"smith2020": None, "late2021": [Storage(tmp_path).file("a.pdf", PDF)]}})
+    fake = Busy({1: {"smith2020": None, "jones2020": None,
+                     "late2021": [Storage(tmp_path).file("a.pdf", PDF)]}})  # fmt: skip
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0
     assert (sources(paper) / "late2021.pdf").is_file()
+    assert asked == ["item.search"]
 
 
 def test_a_second_item_is_not_looked_for_where_the_cited_one_has_its_file(

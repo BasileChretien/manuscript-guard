@@ -122,8 +122,9 @@ the copy of whoever is running it.
 The example's citekeys are fictional and live in its committed `literature/references.bib`,
 so it builds offline anywhere without touching anyone's Zotero.
 
-Two data files are derived and never edited by hand; a wrong row is put right in the script
-that writes it, with the authority for it. G14's spellings,
+Three data files are derived and never edited by hand; a wrong row is put right in the script
+that writes it, with the authority for it. `src/manuscript_guard/data/finding_records.json`, the
+editor's records, comes from `python tools/corpus.py counts`. G14's spellings,
 `src/manuscript_guard/data/spelling_variants.tsv`, come from VarCon through
 `python tools/derive_spelling_variants.py path/to/varcon.txt`, which refuses any source but
 the one whose SHA-256 it names; `varcon.txt` is not in the repository, and the file and

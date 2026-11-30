@@ -116,13 +116,15 @@ def build_page(
     orcid: str = "",
     token: str | None = None,
     shown: str = "",
+    chosen: tuple[str, ...] = (),
 ) -> Built:
     """Write the page for one person, carrying their name, their ORCID iD where they have one
     and a random token of its own (`register.new_token`, unless one is given).
 
     `person` is the name their answers are recorded under, which the answers file carries;
     `shown`, where given, the name the page greets them by, which `checker build` makes the
-    same."""
+    same. `chosen` names what of `title` and `to` the author gave for this page: a page written
+    again with the paper keeps those, and follows the project for the other."""
     person = person.strip()
     if not person:
         raise BundleError("say who the file is for: a decision is recorded under their name")
@@ -140,9 +142,11 @@ def build_page(
                 named = copy.pop("file", None)
                 if named:
                     path = (items.path.parent / str(named)).resolve()
-                    key = hashlib.sha256(str(path).encode("utf-8")).hexdigest()[:12]
-                    if key not in images:
-                        images[key] = _data_uri(path)
+                    # By the picture itself, so that the same page is the same on another
+                    # computer, and a picture filed twice is carried once.
+                    picture = _data_uri(path)
+                    key = hashlib.sha256(picture.encode("utf-8")).hexdigest()[:12]
+                    images[key] = picture
                     copy["img"] = key
             evidence.append(copy)
         if evidence:
@@ -170,6 +174,7 @@ def build_page(
             "token": token,
             "state": state,
             "to": to,
+            "chosen": [name for name in ("title", "to") if name in chosen],
             "built_on": built_on,
             "filename": f"answers-{slug(shown.strip() or person)}.json",
         }
@@ -209,22 +214,25 @@ def build_page(
                  state=state, items=len(digests), built_on=built_on)  # fmt: skip
 
 
-#: What a page built again has another of though it asks the same: its identifier, its token
-#: and when it was built. A quote inside a text of the page is escaped, so none is matched there.
-_OF_ITS_OWN = re.compile(r'"(?:bundle|token|built_on)": "[^"]*"')
+#: What a page built again has another of though it asks the same: its identifier, its token,
+#: when it was built, and the line a sentence is on or code is listed at, which an edit above
+#: moves and which no digest holds (`items.digest_of`). A quote inside a text of the page is
+#: escaped, so none is matched there.
+_OF_ITS_OWN = re.compile(r'"(?:bundle|token|built_on)": "[^"]*"|"line": (?:\d+|null)|'
+                         r'(?<=\[)\d+(?=, ")')  # fmt: skip
 _BUNDLE = re.compile(r'"bundle": "([0-9a-f]{12})"')
-_SENT_TO = re.compile(r'"to": ("(?:[^"\\]|\\.)*"), "built_on": "')
+_SENT_TO = re.compile(r'"to": ("(?:[^"\\]|\\.)*"), "chosen": (\[[^\]]*\]), "built_on": "')
 _TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
 
 
 @dataclass(frozen=True)
 class Standing:
-    """What a page on disk says of itself: its identifier in the register, the title it was
-    given and whom it says to send the answers to."""
+    """What a page on disk says of itself: its identifier in the register, and the title and
+    the address the author gave it, None for one that is the project's own."""
 
     bundle: str
-    title: str
-    to: str
+    title: str | None
+    to: str | None
 
 
 def standing_page(path: Path) -> Standing | None:
@@ -236,9 +244,15 @@ def standing_page(path: Path) -> Standing | None:
     bundle, title = _BUNDLE.search(text), _TITLE.search(text)
     if bundle is None or title is None:
         return None
-    to = _SENT_TO.search(text)
-    return Standing(bundle.group(1), html.unescape(title.group(1)),
-                    json.loads(to.group(1)) if to else "")  # fmt: skip
+    # A page built before it said which the author gave follows the project for both.
+    to, chosen = None, []
+    if (found := _SENT_TO.search(text)) is not None:
+        try:
+            to, chosen = json.loads(found.group(1)), json.loads(found.group(2))
+        except ValueError:
+            return None
+    return Standing(bundle.group(1), html.unescape(title.group(1)) if "title" in chosen else None,
+                    to if "to" in chosen else None)  # fmt: skip
 
 
 def same_page(one: Path, other: Path) -> bool:

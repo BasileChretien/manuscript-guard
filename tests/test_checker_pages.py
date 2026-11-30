@@ -131,6 +131,134 @@ def test_the_answers_already_filed_are_kept(project: Path) -> None:
     assert decisions.read_text(encoding="utf-8") == "when,by\n2026-11-26,Someone\n"
 
 
+def _the_other_author_corresponds(root: Path) -> str:
+    from manuscript_guard.approvals import name_of
+
+    path = root / "authors.yaml"
+    record = yaml.safe_load(path.read_text(encoding="utf-8"))
+    people = record["authors"]
+    now = next(person for person in people if not person.get("corresponding"))
+    for person in people:
+        person["corresponding"] = person is now
+    path.write_text(yaml.safe_dump(record, allow_unicode=True), encoding="utf-8")
+    return name_of(now)
+
+
+def _payload(page: Path) -> dict:
+    (line,) = [one for one in page.read_text(encoding="utf-8").splitlines()
+               if one.startswith("const BUNDLE = ")]  # fmt: skip
+    return json.loads(line.removeprefix("const BUNDLE = ").rstrip(";"))
+
+
+def test_a_page_follows_the_project_for_what_the_author_did_not_give(project: Path) -> None:
+    """Round 1 of #885: a page that kept both went on naming the corresponding author, and the
+    title, of the day it was made."""
+    write_pages(project)
+    name = _the_other_author_corresponds(project)
+    paper = project / "paper.yaml"
+    record = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    record.update(title="Another title", short_title="Another title")
+    paper.write_text(yaml.safe_dump(record, allow_unicode=True), encoding="utf-8")
+    write_pages(project)
+    for page in pages(project):
+        assert _payload(page)["to"] == name
+        assert "<title>Another title</title>" in page.read_text(encoding="utf-8")
+
+
+def test_a_title_given_and_no_address_keeps_the_one_and_follows_for_the_other(
+    project: Path,
+) -> None:
+    assert main(["checker", "build", str(project), "--all", "--title", "Round two"]) == 0
+    name = _the_other_author_corresponds(project)
+    write_pages(project)
+    for page in pages(project):
+        assert standing_page(page).title == "Round two" and standing_page(page).to is None
+        assert _payload(page)["to"] == name
+
+
+def test_an_edit_above_what_is_asked_writes_no_page_again(project: Path) -> None:
+    """Round 1 of #885: the line a sentence is on is shown, and is no part of what it asks."""
+    write_pages(project)
+    recorded, before = rows(project), {p: p.read_bytes() for p in pages(project)}
+    main_text = project / "manuscript" / "main.md"
+    text = main_text.read_text(encoding="utf-8")
+    head, body = text.split("\n---\n", 1) if text.startswith("---\n") else ("", text)
+    main_text.write_text((head + "\n---\n" if head else "") + "\n<!-- a note -->\n\n" + body,
+                         encoding="utf-8")  # fmt: skip
+    write_pages(project)
+    assert rows(project) == recorded
+    assert {p: p.read_bytes() for p in pages(project)} == before
+
+
+def _pictured(root: Path, picture: bytes, *, name: str = "page.png") -> None:
+    from test_checking import write_items
+
+    write_items(root)
+    folder = root / "checks" / "evidence"
+    (folder / "page.png").write_bytes(picture)
+    if name != "page.png":
+        (folder / "page.png").rename(folder / name)
+        items = root / "checks" / "items.json"
+        items.write_text(items.read_text(encoding="utf-8").replace("page.png", name),
+                         encoding="utf-8")  # fmt: skip
+
+
+def test_a_picture_that_changed_writes_its_page_again_and_one_moved_does_not(
+    project: Path,
+) -> None:
+    from test_checking import PIXEL
+
+    _pictured(project, PIXEL)
+    write_pages(project)
+    recorded = rows(project)
+    _pictured(project, PIXEL, name="other.png")
+    write_pages(project)
+    assert rows(project) == recorded, "the same picture, under another name"
+    _pictured(project, PIXEL + b"\0")
+    write_pages(project)
+    assert len(rows(project)) == 2 * len(recorded)
+
+
+@pytest.mark.parametrize("record", ["decisions.csv", "bundles.csv"])
+def test_a_record_that_does_not_read_stops_neither_the_stage_nor_a_build(
+    project: Path, capsys, record: str
+) -> None:
+    """Round 1 of #885: one a spreadsheet saved in the computer's own encoding."""
+    write_pages(project)
+    (project / "checks" / record).write_bytes(b"when,by,id\n2026-11-26,Andr\xe9,a\n")
+    capsys.readouterr()
+    assert _moved(project, "internal-review") == 0
+    assert "no co-author's checker page is written" in capsys.readouterr().err
+
+
+def test_authors_of_another_shape_stop_nothing(project: Path, capsys) -> None:
+    (project / "authors.yaml").write_text(
+        "schema: manuscript-guard/authors/1\nauthors: [Jane Doe]\n", encoding="utf-8")
+    assert _moved(project, "internal-review") == 0
+    assert "checker page" in capsys.readouterr().err
+
+
+def test_a_page_registered_to_another_keeps_back_that_one_alone(project: Path, capsys) -> None:
+    write_pages(project)
+    first, *others = pages(project)
+    register = project / "checks" / "bundles.csv"
+    at = rows(project)
+    for row in at:
+        if row["file"].endswith(first.name):
+            row["person"] = "Somebody Else"
+    with register.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(at[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(at)
+    before = {page: page.read_bytes() for page in pages(project)}
+    a_number_more(project)
+    write_pages(project)
+    assert first.read_bytes() == before[first]
+    assert all(page.read_bytes() != before[page] for page in others)
+    said = capsys.readouterr().err
+    assert "is the page built for Somebody Else" in said and "checker build --for" in said
+
+
 def test_the_title_and_the_address_the_author_gave_a_page_are_kept(project: Path) -> None:
     """`checker build --title … --to …` made it; the page written with the paper is the same."""
     assert main(["checker", "build", str(project), "--all", "--title", "Round <two>",
@@ -144,6 +272,10 @@ def test_the_title_and_the_address_the_author_gave_a_page_are_kept(project: Path
     for page in pages(project):
         found = standing_page(page)
         assert (found.title, found.to) == ("Round <two>", 'A "B" <a@example.org>')
+    broken = pages(project)[0]
+    broken.write_text(broken.read_text(encoding="utf-8").replace('"to": "A ', '"to": "\\q '),
+                      encoding="utf-8")  # fmt: skip
+    assert standing_page(broken) is None
 
 
 def test_a_page_of_evidence_that_changed_is_written_again(project: Path) -> None:
@@ -187,11 +319,49 @@ def test_the_round_begins_at_internal_review_or_with_a_checks_folder(
     assert cli._round_begun(load_project(project)[0], stage) is begun
 
 
-def test_none_is_written_in_ci(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("ci", "written"), [("true", False), ("1", False), ("false", True)])
+def test_none_is_written_in_ci(
+    project: Path, monkeypatch: pytest.MonkeyPatch, ci: str, written: bool
+) -> None:
     """The register of a page built there is not kept, so its answers would name no page."""
-    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("CI", ci)
     write_pages(project)
-    assert pages(project) == [] and rows(project) == []
+    assert bool(pages(project)) is bool(rows(project)) is written
+
+
+@pytest.mark.parametrize(("stage", "done", "ok", "written"), [
+    ("internal-review", 0, True, True), ("drafting", 0, True, False),
+    ("internal-review", 1, True, False), ("internal-review", 0, False, False),
+])
+def test_a_build_of_the_latex_writes_them_where_it_is_made_from_a_checked_draft(
+    project: Path, monkeypatch: pytest.MonkeyPatch, stage: str, done: int, ok: bool, written: bool
+) -> None:
+    from manuscript_guard.findings import FAIL, Finding, Report
+
+    failing = Report((Finding(gate="G0", code="x", severity=FAIL, message="x"),))
+    real = cli._run_gates
+
+    def run(*args, **kwargs):
+        _report, loaded, chosen, deferred = real(*args, **kwargs)
+        return Report() if ok else failing, loaded, chosen, deferred
+
+    shutil.rmtree(project / "checks", ignore_errors=True)
+    monkeypatch.setattr(cli, "_run_gates", run)
+    monkeypatch.setattr(cli, "_build_markdown_latex", lambda *_args: done)
+    assert main(["build", str(project), "--latex", "--stage", stage]) == done
+    assert bool(pages(project)) is written
+
+
+@needs_pandoc
+def test_an_annotated_copy_writes_none(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.findings import Report
+
+    real = cli._run_gates
+    monkeypatch.setattr(cli, "_run_gates",
+                        lambda *a, **k: (Report(), *real(*a, **k)[1:]))  # fmt: skip
+    (project / "checks").mkdir(exist_ok=True)
+    main(["build", str(project), "--offline", "--annotated"])
+    assert pages(project) == []
 
 
 def test_none_is_written_for_a_latex_manuscript(
@@ -312,9 +482,8 @@ def test_an_unchecked_build_writes_none(project: Path, capsys) -> None:
 
 def test_the_page_s_data_still_reads_as_json(project: Path) -> None:
     """What `standing_page` and `same_page` take from a page is in its one line of data."""
-    write_pages(project)
-    text = pages(project)[0].read_text(encoding="utf-8")
-    (line,) = [one for one in text.splitlines() if one.startswith("const BUNDLE = ")]
-    data = json.loads(line.removeprefix("const BUNDLE = ").rstrip(";"))
-    found = standing_page(pages(project)[0])
-    assert (found.bundle, found.to) == (data["bundle"], data["to"])
+    assert main(["checker", "build", str(project), "--all", "--to", "Ada"]) == 0
+    page = pages(project)[0]
+    found = standing_page(page)
+    assert (found.bundle, found.to) == (_payload(page)["bundle"], "Ada")
+    assert _payload(page)["chosen"] == ["to"]

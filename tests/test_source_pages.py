@@ -98,7 +98,7 @@ def _markup(*pages: list[str]) -> str:
 
 def _stands(passage: str, *pages: list[str]) -> list[tuple[int, str]]:
     read = source_pages._pages(_markup(*pages))
-    return [(page.number, page.text[start:end])
+    return [(page.number, page.text.characters[start:end])
             for page, start, end in source_pages.stands(read, passage)]  # fmt: skip
 
 
@@ -107,6 +107,20 @@ def test_a_passage_is_found_over_line_ends_hyphens_and_ligatures() -> None:
                     ["Other words here."],
                     ["An “eﬀective” re-analy-", "sis was pre-specified. More."])  # fmt: skip
     assert found == [(2, 'an"effective"reanalysiswasprespecified.')]
+
+
+@pytest.mark.parametrize("foot", ["12 Running foot", "*Correspondence to A.", "© 2021",
+                                  "Downloaded from", "(Continued)"])  # fmt: skip
+def test_what_stands_under_a_block_says_nothing_of_its_last_dash(foot: str) -> None:
+    """Round 4 of #895: a typesetter's hyphen at a page's end was judged by the page's foot."""
+    halves = ["The crude incidence of drug-induced hepatic in-", "|", foot]
+    assert len(_stands(QUOTE, halves, ["jury was 14 per 100 000 person-years."])) == 2
+    quote = "a whole cohort of patients, 10 to 15, and 20-25 patients who were treated later"
+    for last in ("a whole cohort of patients, 10 to 15, and 20 \N{EN DASH}",
+                 "a whole cohort of patients, 10 to 15, and 20-"):  # fmt: skip
+        assert len(_stands(quote, [last, "|", foot], ["25 patients who were treated later"])) == 2
+    assert _stands(quote.replace("20-25", "2025"), [last, "|", foot],
+                   ["25 patients who were treated later"]) == []  # fmt: skip
 
 
 @pytest.mark.parametrize(("quote", "printed"), [
@@ -135,6 +149,7 @@ def test_a_range_is_found_however_its_dash_is_written_and_set() -> None:
     for said in ("cases \N{EN DASH} all of them \N{EN DASH} recovered",
                  "cases\N{EM DASH}all of them\N{EM DASH}recovered"):  # fmt: skip
         assert _stands("cases - all of them - recovered", [said]) != []
+    assert _stands("10--15 patients were treated", ["10\N{EN DASH}15 patients were treated"]) != []
     for lines in (
         ["of COVID-", "19 in 10\N{EN DASH}", "15 patients"],
         ["of COVID-19 in 10-15 patients"],
@@ -399,6 +414,20 @@ def test_no_page_is_drawn_that_there_is_no_room_for() -> None:
     carried = source_pages.Carried(room=150_000)
     (left,) = source_pages._blocks_of("k", _shown_on(7), "a", pictures, carried)
     assert pictures.asked == [] and "too large" in left["note"] and "(page 7)" in left["note"]
+
+
+def test_a_page_carried_already_takes_no_more_room() -> None:
+    """Round 4 of #895: it was counted again, and the second page was said to be too large."""
+    class Cached(_Pictures):
+        def picture(self, path: Path, number: int, *, draw: bool = True) -> bytes | None:
+            if number in self.asked:
+                return bytes([number]) * 200_000
+            return super().picture(path, number, draw=draw)
+
+    pictures, carried = Cached(), source_pages.Carried(room=670_000)
+    source_pages._blocks_of("k", _shown_on(1), "a", pictures, carried)
+    blocks = source_pages._blocks_of("k", _shown_on(1, 2), "b", pictures, carried)
+    assert [block["kind"] for block in blocks] == ["page", "page"] and carried.pictures == 2
 
 
 def test_each_page_is_captioned_by_the_key_that_cites_it(tmp_path: Path) -> None:

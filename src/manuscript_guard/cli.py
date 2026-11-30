@@ -6636,11 +6636,15 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
     taken = _pages_git_takes(project, written) if most.files else []
     if taken:
         # A file the author named (`-o`) by its own name, the rest by what pages are called.
+        def as_written(name: str) -> str:
+            return re.sub(r"([\\*?\[\]])", r"\\\1", name)
+
         rules = dict.fromkeys(
-            f"`{folder}/check-*.html`" if name.startswith("check-") and name.endswith(".html")
-            else "`" + re.sub(r"([\\*?\[\]])", r"\\\1", f"{folder}/{name}") + "`"
+            f"`{as_written(folder)}/check-*.html`"
+            if name.startswith("check-") and name.endswith(".html")
+            else f"`{as_written(folder)}/{as_written(name)}`"
             for folder, _, name in (path.rpartition("/") for path in taken)
-        )  # fmt: skip
+        )
         lines.append(f"  git would take {', '.join(taken)} in, with those copies: add "
                      f"{' and '.join(rules)} to .gitignore.")  # fmt: skip
     return lines

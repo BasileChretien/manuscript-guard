@@ -1332,6 +1332,10 @@ def test_two_groups_of_one_name_are_neither_the_library_of_an_item(paper, tmp_pa
     fake = Twice({4: {"smith2020": None, "b2020": [storage.file("a.pdf", PDF)]}, 5: {}},
                  [item("smith2020", library="A group"), item("b2020", library="A group")])
     assert [one.status for one in sync(paper, monkeypatch, fake)] == [copies.NO_COPY]
+    # Nor where Zotero does not hold the cited key (round 3).
+    fake = Twice({4: {"b2020": [storage.file("b.pdf", PDF)]}, 5: {}},
+                 [item("b2020", library="A group")])  # fmt: skip
+    assert [one.status for one in sync(paper, monkeypatch, fake)] == [copies.NO_COPY]
 
 
 def test_a_second_item_s_pdf_that_is_not_here_is_said_so(paper, tmp_path, monkeypatch, capsys):
@@ -1341,7 +1345,49 @@ def test_a_second_item_s_pdf_that_is_not_here_is_said_so(paper, tmp_path, monkey
     fake = FakeBBT({1: {"smith2020": None, "b2020": [storage.absent("a.pdf")]}},
                    [item("smith2020"), item("b2020")])  # fmt: skip
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0
-    assert "its .pdf file is not on this computer" in capsys.readouterr().out
+    said = "the PDF of @b2020, of the same DOI, is not on this computer: open it once in Zotero"
+    assert said in capsys.readouterr().out
+    # Its text here is not it, and two of them refuse nothing (round 3 of #903).
+    held = [storage.text_only("a.pdf", "x"), storage.text_only("s.pdf", "y")]
+    fake = FakeBBT({1: {"smith2020": None, "b2020": held}}, [item("smith2020"), item("b2020")])
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    out = capsys.readouterr().out
+    assert said in out and "files that differ" not in out
+    assert list(sources(paper).glob("smith2020*")) == []
+
+
+def test_the_user_s_own_library_is_named_as_zotero_names_it(paper, tmp_path, monkeypatch):
+    """Round 3 of #903: "My Library" in an English Zotero, "Ma bibliothèque" in a French one."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    here = "Ma bibliothèque"
+
+    class French(FakeBBT):
+        def __call__(self, method: str, params, timeout: int = 20):
+            if method == "user.groups":
+                return [{"id": 1, "name": here}]
+            if method == "item.attachments" and params[1:] == [here]:
+                params = [params[0], 1]
+            return super().__call__(method, params, timeout)
+
+    fake = French({1: {"smith2020": None, "b2020": [storage.file("a.pdf", PDF)]}},
+                  [item("smith2020", library=here), item("b2020", library=here)])  # fmt: skip
+    sync(paper, monkeypatch, fake)
+    assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
+
+
+def test_two_of_the_work_s_own_pdfs_not_downloaded_take_none_of_another(
+    paper, tmp_path, monkeypatch
+):
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    own = [storage.text_only("a.pdf", "x"), storage.text_only("s.pdf", "y")]
+    fake = FakeBBT({1: {"smith2020": own, "b2020": [storage.file("c.pdf", PDF)]}},
+                   [item("smith2020"), item("b2020")])  # fmt: skip
+    sync(paper, monkeypatch, fake)
+    assert not (sources(paper) / "smith2020.pdf").exists()
 
 
 def test_two_saved_pages_of_the_work_keep_no_second_item_from_being_asked(
@@ -1407,6 +1453,10 @@ def test_an_item_the_search_gives_alone_is_none_of_a_work_zotero_holds(
     (("Adverse events, part 1", "Adverse events, part 10"), False),
     (("Adverse events. Part I", "Adverse events. Part II"), False),
     (("A title: a cohort", "A title: another"), False),
+    (("Adverse events", "Adverse events. Part II"), False),
+    (("E. coli in cattle", "E. coli in cattle: a survey"), True),
+    (("Adverse events", "Adverse events: chapter 3"), False), (("A: B", "A: B: C"), True),
+    (("Aspirin vs. placebo", "Aspirin vs. placebo: a trial"), True),
 ])
 def test_an_item_of_the_same_doi_is_the_same_work_by_its_title(
     paper, tmp_path, monkeypatch, titles, same: bool

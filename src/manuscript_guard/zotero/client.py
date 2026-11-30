@@ -251,8 +251,6 @@ def _pinned_keys(timeout: int) -> frozenset[str]:
 
 
 USER_LIBRARY = 1  # Zotero's own library; group libraries have other IDs
-#: What Better BibTeX's search calls the user's own library (9.0.71, probed 2026-11-30).
-OWN_LIBRARY = "My Library"
 
 
 def _resolve(keys: list[str], library_id: int | None, timeout: int) -> tuple[set, dict]:
@@ -497,28 +495,9 @@ def same_doi(doi: str, timeout: int = LONG_TIMEOUT) -> list[Reference]:
             and doi_of({"doi": str(item.get("DOI") or "")}) == wanted]  # fmt: skip
 
 
-def holding_library(citekey: str, names: frozenset[str],
-                    timeout: int = LONG_TIMEOUT) -> str | None:  # fmt: skip
-    """The library `attachments` is answered by for this key, by its name: the user's own, else
-    the first group library that holds the key; `names` are the libraries the search named. None
-    where the one that holds it is not among them."""
-    for library_id in _libraries(timeout):
-        params: list = [citekey] if library_id is None else [citekey, library_id]
-        try:
-            rpc("item.attachments", params, timeout=timeout)
-        except ZoteroRefused as refused:
-            if refused.not_found:
-                continue
-            raise
-        if library_id is None:
-            return OWN_LIBRARY
-        return next((name for name in _group_names(timeout).get(library_id, ())
-                     if name in names), None)  # fmt: skip
-    return None
-
-
-def _group_names(timeout: int) -> dict[int, tuple[str, ...]]:
-    """Each group library's name by its id; a name two of them have names neither."""
+def library_names(timeout: int = LONG_TIMEOUT) -> dict[int, str]:
+    """Each library's name by its id, the user's own among them (Zotero localises it), as
+    Better BibTeX lists them (9.0.71, probed 2026-11-30). A name two of them have names neither."""
     try:
         groups = rpc("user.groups", [], timeout=timeout)
     except ZoteroRefused:
@@ -527,7 +506,23 @@ def _group_names(timeout: int) -> dict[int, tuple[str, ...]]:
               for one in (groups if isinstance(groups, list) else [])
               if isinstance(one, dict) and "id" in one]  # fmt: skip
     names = [name for _id, name in listed]
-    return {id_: (name,) for id_, name in listed if name and names.count(name) == 1}
+    return {id_: name for id_, name in listed if name and names.count(name) == 1}
+
+
+def holding_library(citekey: str, names: dict[int, str],
+                    timeout: int = LONG_TIMEOUT) -> str | None:  # fmt: skip
+    """The library `attachments` is answered by for this key, by its name: the user's own, else
+    the first group library that holds the key. None where it has no name of its own."""
+    for library_id in _libraries(timeout):
+        params: list = [citekey] if library_id is None else [citekey, library_id]
+        try:
+            rpc("item.attachments", params, timeout=timeout)
+        except ZoteroRefused as refused:
+            if refused.not_found:
+                continue
+            raise
+        return names.get(USER_LIBRARY if library_id is None else library_id)
+    return None
 
 
 def _libraries(timeout: int) -> Iterator[int | None]:

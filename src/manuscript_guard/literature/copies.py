@@ -327,25 +327,37 @@ def _letters(text: str) -> str:
     return "".join(ch for ch in plain if ch.isalnum())
 
 
+#: What a piece after a title's head numbers: a part of the work, which is another work.
+_PART = re.compile(r"\s*(?:part|chapter|section|volume|vol|no|number|abstract|supplement|appendix|"
+                   r"[ivx]+|\d+)\b", re.IGNORECASE)  # fmt: skip
+
+
+def _heads(title: str) -> set[str]:
+    """A title as it may be written without its subtitle: each start of it that ends where a
+    subtitle begins, unless what follows numbers a part."""
+    return {_letters(title[:found.start()]) for found in _SUBTITLE.finditer(title)
+            if not _PART.match(title[found.end():])}  # fmt: skip
+
+
 def _same_title(one: str, other: str) -> bool:
     """Whether two titles are one work's, as a record and a publisher's page write them: the same
     letters and digits, whole, or one of them without its subtitle. An equal DOI is not enough:
     the abstracts of a congress's supplement, and a book's chapters, are entered under one, and
-    neither is a title's start ("Part 1", "Part 10"; round 2 of #903)."""
+    neither is a title's start ("Part 1", "Part 10"; rounds 2 and 3 of #903)."""
     first, second = _letters(one), _letters(other)
     if not first or not second:
         return False
-    heads = [_letters(_SUBTITLE.split(text, maxsplit=1)[0]) for text in (one, other)]
-    return first == second or first == heads[1] or second == heads[0]
+    return first == second or first in _heads(other) or second in _heads(one)
 
 
 @dataclass(frozen=True)
 class Others:
-    """How Zotero is asked of a work's other items: the items of a DOI, the library that answers
-    for a key, by its name, and the files of a library's item."""
+    """How Zotero is asked of a work's other items: the items of a DOI, the names of its
+    libraries, the one that answers for a key, and the files of a library's item."""
 
     items: Callable[[str], list[Reference]] = client.same_doi
-    library: Callable[[str, frozenset[str]], str | None] = client.holding_library
+    names: Callable[[], dict[int, str]] = client.library_names
+    library: Callable[[str, dict[int, str]], str | None] = client.holding_library
     files: Callable[[str, str], list[Attachment]] = client.attachments_in
 
 
@@ -370,28 +382,37 @@ def _of_the_same_doi(
         return [], [], None
     # The cited item is the one whose files were asked: a key two libraries hold names two items
     # (round 2 of #903).
-    names = frozenset(str(one.csl.get("library") or "") for one in found)
+    names = zotero.names()
     library = zotero.library(key, names) if held else None
     own = next((one for one in found if one.citekey == key and held
                 and one.csl.get("library") == library), None)  # fmt: skip
     if held and own is None:
         return [], [], None
     title = own.title if own is not None else work.title or ""
+    # In a library whose name no other has, since its files are asked of it by its name.
     others = [one for one in found if one.citekey not in cited
+              and one.csl.get("library") in names.values()
               and (own is None or one.csl.get("library") == own.csl.get("library"))
               and _same_title(one.title, title)]  # fmt: skip
     if not others:
         return [], [], None
     gave: dict[str, str] = {}
     attached: list[Attachment] = []
+    why: list[str] = []
     for one in others:
         for each in zotero.files(str(one.csl.get("library") or ""), one.citekey):
-            if each.path and Path(each.path).suffix.lower() in PDF_SUFFIXES:
+            if not each.path or Path(each.path).suffix.lower() not in PDF_SUFFIXES:
+                continue
+            if Path(each.path).is_file():
                 attached.append(each)
                 gave[each.path] = one.citekey
-    chosen, why = candidates(key, attached)  # with why each that is not on this computer gave none
+            else:
+                why.append(f"the PDF of @{one.citekey}, of the same DOI, is not on this computer: "
+                           "open it once in Zotero, which downloads it")  # fmt: skip
+    chosen, refused = candidates(key, attached)
+    why += refused
     chosen = [replace(one, about=f"from Zotero's item @{gave[str(one.origin)]}, of the same DOI")
-              for one in chosen if str(one.origin) in gave]  # fmt: skip
+              for one in chosen]  # fmt: skip
     named = ", ".join(f"@{one.citekey}" for one in others)
     if held:
         said = (f"Zotero also holds this work as {named} (DOI {work.doi}): merge the two in "
@@ -594,7 +615,8 @@ def sync(
             work = works.get(key)
             if (others is not None and work is not None and work.doi and not theirs
                     and not _full_text_in(chosen) and not _full_text_stored(folder, key)
-                    and not any(f".pdf {DIFFER}" in one for one in why)):  # fmt: skip
+                    and not any(f"{kind} {DIFFER}" in one for one in why
+                                for kind in (".pdf", ".txt"))):  # fmt: skip
                 more, other_why, said_of = _of_the_same_doi(
                     key, work, held is not None, frozenset(keys), others)
                 chosen, why = chosen + more, why + other_why

@@ -390,7 +390,9 @@ or opening a picture's caption as pandoc writes one from Word, its alternative t
 `![Figure 1. Flow`, "Fig. 1." as well as "Figure 1.", after a bookmark Word keeps or inside a
 link to one, and with Word's no-break space between the word and its number. Every other
 pointer is a citation, "Figures 1-3 show", "Figures 1A-C show" and a cross-reference's link
-opening a sentence among them. Counted, the main text's tables and figures are each held to being cited
+opening a sentence among them, and so is one in bold that a sentence goes on from, "**Table 1**
+lists the count"; but one in bold followed by a word a caption has, "**Table 1** continued",
+is neither. Counted, the main text's tables and figures are each held to being cited
 (`display-not-cited`), to their first citations coming in the order of their numbers
 (`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
 past the last legend (`pointer-to-nothing`). A pointer to the supplement, "Table S1",

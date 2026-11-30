@@ -80,20 +80,20 @@ def _rerun(
     # was published; one that says 0.1.0 is from before it had a number of its own (#807).
     numbered = [v for v in r_versions if r_package.installed_at(v) != r_package.INSTALL]
     if r_versions:
-        unknown = ("the version it used says no release, so which release that was is not known"
-                   if len(numbered) < len(r_versions) else "")  # fmt: skip
+        unnumbered = " or ".join(v for v in r_versions if v not in numbered)
         step = "In R, install the package the R scripts write their results with"
         if numbered:
             # One command: a second would replace what the first installed (round 4 of #884).
             newest = max(numbered, key=r_package.number)
             step += (f": `{r_package.installed_at(newest)}`, or the next tag after it where the "
                      "repository has none of that number"
-                     + ("; it is the newest of those the sessions above name"
+                     + (f" ({newest} is the newest of those the sessions above name)"
                         if len(numbered) > 1 else "")
-                     + (f". For a script whose session above names another, {unknown}"
-                        if unknown else ""))  # fmt: skip
+                     + (f". The release of a script whose session names {unnumbered} is not "
+                        "known: that version says none" if unnumbered else ""))  # fmt: skip
         else:
-            step += f": {unknown}; the current one is `{r_package.INSTALL}`"
+            step += (": the version it used says no release, so which release that was is not "
+                     f"known; the current one is `{r_package.INSTALL}`")  # fmt: skip
         steps.append(step + ".")
     if pins:
         restored = "; ".join(f"{_restore(name)} for `{name}`" for name in pins)

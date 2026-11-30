@@ -81,7 +81,8 @@ def raised_to_a_release_that_is_out(before: str, held_before: str, now: str, hel
     several releases may hold the raise of any of them (round 3). A branch behind its base has
     the base's older numbers, the toolkit's and the package's, and only there does the package's
     go down (round 4)."""
-    if held == held_before or r_package.number(now) < r_package.number(before):
+    lowered = r_package.number(held) < r_package.number(held_before)
+    if held == held_before or lowered and r_package.number(now) < r_package.number(before):
         return False
     return not (r_package.number(before) < r_package.number(held) <= r_package.number(now))
 
@@ -93,7 +94,11 @@ def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
         pytest.skip("the commit this change is made on, or its record, is not here")
     assert not raised_to_a_release_that_is_out(
         before, json.loads(record)["version"], __version__, tool.record()["version"]
-    ), "the R package's number is not this release's: run `python tools/r_version.py raise` again"
+    ), (
+        "the R package's number is moved, and not to this release's: in a pull request that "
+        "raises the toolkit's version, run `python tools/r_version.py raise` again; in any "
+        "other, put back the number its base has, in DESCRIPTION, emit.R and the record"
+    )
 
 
 @pytest.mark.parametrize(("before", "held_before", "now", "held", "caught"), [
@@ -106,6 +111,7 @@ def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
     ("0.2.519", "0.2.519", "0.2.518", "0.1.0", False),  # a branch behind its base
     ("0.2.518", "0.2.400", "0.2.518", "0.1.0", True),  # lowered, the toolkit standing
     ("0.2.518", "0.2.400", "0.2.519", "0.1.0", True),  # lowered by a release
+    ("0.2.519", "0.1.0", "0.2.518", "0.2.518", True),  # behind its base, and stamped by hand
 ])
 def test_only_this_release_s_number_is_one_to_raise_to(
     before, held_before, now, held, caught: bool
@@ -275,6 +281,15 @@ def test_a_raise_waits_for_the_merge_to_be_committed(
     assert "a merge is under way" in capsys.readouterr().err
     assert set(copied.written().values()) == {"0.1.0"}
     git("commit", "-q", "-m", "merged")
+    assert not copied.merging()
+    git("checkout", "-q", "other")
+    (copied.REPO / "c").write_text("three", encoding="utf-8")
+    git("add", "c")
+    git("commit", "-q", "-m", "three")
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--squash", "other")
+    assert copied.merging(), "a squash is one too"
+    git("commit", "-q", "-m", "squashed")
     assert copied.main(["raise"]) == 0 and set(copied.written().values()) == {"9.9.9"}
 
 
@@ -571,14 +586,25 @@ def test_a_readme_installs_the_r_package_once(project: Path) -> None:
     write_digest(other)
     said = _readme(project)
     assert said.count("remotes::install_github(") == 1
-    assert 'ref = "v0.2.400"' in said and "which release that was is not known" in said
+    assert 'ref = "v0.2.400"' in said
+    assert "The release of a script whose session names 0.1.0 is not known" in said
     # Two that are releases: the newest, by its numbers, and said to be one of them (round 4).
     document["provenance"]["tool"]["version"] = "0.2.1000"
     other.write_text(json.dumps(document), encoding="utf-8")
     write_digest(other)
     said = _readme(project)
     assert said.count("remotes::install_github(") == 1 and 'ref = "v0.2.1000"' in said
-    assert "it is the newest of those the sessions above name" in said
+    assert "(0.2.1000 is the newest of those the sessions above name)" in said
+    assert "is not known" not in said
+    # And one that is none, beside them: only it is said to be unknown (round 5).
+    third = first.with_name("zz_third.json")
+    document["provenance"]["tool"]["version"] = "0.1.0"
+    document["values"] = {"a_third.n": {"value": 1, "display": "1"}}
+    third.write_text(json.dumps(document), encoding="utf-8")
+    write_digest(third)
+    said = _readme(project)
+    assert said.count("remotes::install_github(") == 1 and 'ref = "v0.2.1000"' in said
+    assert "The release of a script whose session names 0.1.0 is not known" in said
 
 
 def test_a_readme_says_what_the_toolkit_is_for_where_r_alone_wrote_the_results(

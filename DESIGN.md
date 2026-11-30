@@ -12884,7 +12884,8 @@ gives the package that number where a change waits, and moves nothing where none
 recorded as waiting, and, where the commit the change is made on is there to read (CI's
 `old-against-new` job, a branch off `origin/main`), on a release that leaves a change waiting,
 and on a package whose number is moved to a release the toolkit had before the change, or has
-not reached; a range of several releases may hold the raise of any of them. `raise` writes the
+not reached; a range of several releases may hold the raise of any of them, and a branch behind
+its base has its older number. `raise` writes the
 release being made, and refuses a number the toolkit had before the branch, where that cannot
 be read, and while a merge is not committed.
 

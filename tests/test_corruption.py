@@ -33874,11 +33874,11 @@ def test_audit_reads_nothing_for_a_deleted_line_break(
 
 def test_audit_does_not_read_text_moved_away(tmp_path: Path) -> None:
     """A tracked move leaves the text at its old place as well as its new one, and the old
-    one ran into its neighbours: "-0.5" beside a "1" moved elsewhere read as -0.51."""
+    one ran into its neighbours: "-0.5" beside a "6" moved elsewhere read as -0.56."""
     from manuscript_guard.audit import audit
 
-    outputs = _outputs(tmp_path, '{"est": -0.51}')
-    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>1</w:t></w:r></w:moveFrom>'
+    outputs = _outputs(tmp_path, '{"est": -0.56}')
+    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>6</w:t></w:r></w:moveFrom>'
     body = f"<w:p><w:r><w:t>The estimate was -0.5</w:t></w:r>{moved}<w:r><w:t>.</w:t></w:r></w:p>"
     paper = _docx(tmp_path / "paper.docx", body)
     assert [c.text.rstrip(".") for c in audit([paper], [outputs]).unmatched] == ["-0.5"]
@@ -47239,3 +47239,123 @@ def test_an_audit_says_a_reference_whose_doi_is_another_work_s(
     said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
             if f["code"] == "reference-title-differs"]  # fmt: skip
     assert len(said) == 1 and GIVEN in said[0] and "Mitochondrial dynamics" in said[0], said
+
+
+def test_an_audit_holds_a_conference_paper_to_its_title_as_an_article(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a conference paper and an article cited with an invented title, of a real
+    first author and year. `audit --lookup` must take neither for the work Crossref has, and
+    take both with their titles right (issue #890); a chapter of a book and a thesis beside
+    them are taken for no conference paper."""
+    from test_audit_by_title import CORMACK, FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    invented = "Cormack, G. V. (2009). Reciprocal rank fusion beats every classifier known."
+    book = "Ross, K. (2019). Ghosts in the classroom and beyond."
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(opening: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"{opening} In *Proceedings of the 32nd Conference on Retrieval* (pp. 758-759).\n\n"
+            f"{opening} *Example Journal*, 12(3), 758-759.\n\n"
+            f"{opening} *SIGIR 2009*, 758-759.\n\n"
+            f"{book} In J. Smith (Ed.), *Handbook of conference records* (pp. 1-9). Wiley.\n\n"
+            f"{book} PhD thesis. Leeds: University of Leeds; 2019.\n", encoding="utf-8")
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    kinds = ("a conference paper", "an article", "an article or a conference paper",
+             "a chapter of a book", "a book")  # fmt: skip
+    said = found(invented)
+    assert len(said) == 5, said
+    for message, kind in zip(said, kinds, strict=True):
+        assert f": {kind} with no DOI given, and none found by its title" in message, message
+    assert sum("does not hold every conference" in message for message in said) == 2, said
+    said = found(CORMACK)
+    assert [FUSION["DOI"] in message for message in said] == [True] * 3 + [False] * 2, said
+
+
+# ------------------------------------------------- a number printed at fewer places than stored
+#
+# A paper prints fewer digits than the analysis stored — "3.4" for 3.38, "52%" for 51.6 — and
+# that is what printing is, not a defect. `audit --against` held every number to the outputs as
+# an exact string, so every rounded number was reported as in no output and `--strict` failed on
+# it, while the same run's Abstract against Results called the same difference a rounding and a
+# match. The relation is `auditing.abstract.coarser`, which the Abstract's check already used
+# (issue #839).
+
+_ROUNDED_PAPER = (
+    "The gain was 3.4 points, an odds ratio of 1.2, and 52% of cases, with R-squared -4.1.\n"
+)
+
+
+def test_a_number_printed_at_fewer_places_is_found_as_a_rounding(tmp_path: Path) -> None:
+    """Corrupted: nothing. The paper prints each value at fewer places than the outputs hold,
+    which is what a paper does. The four numbers are found, listed apart as roundings, and
+    `--strict` does not fail on them (issue #839)."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"gain": 3.38, "or": 1.22, "share": 51.6, "r2": -4.08}')
+    paper = tmp_path / "paper.md"
+    paper.write_text(_ROUNDED_PAPER, encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert report.unmatched == [], report.unmatched
+    assert report.matched == [], report.matched
+    assert sorted(c.normalised for c in report.rounded) == ["-4.1", "1.2", "3.4", "52"]
+    assert _strictly(paper, outputs) == 0
+
+
+def test_a_rounding_is_said_apart_from_a_match(tmp_path: Path) -> None:
+    """The report has to say which of the two happened: a reader who is told only "4 found in
+    the outputs" cannot tell a number the paper prints exactly from one it rounded."""
+    from manuscript_guard.audit import audit, measure_discrimination, render
+
+    outputs = _outputs(tmp_path, '{"gain": 3.38, "share": 51.6}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The gain was 3.4 points in 51.6% of cases.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert [c.normalised for c in report.matched] == ["51.6"], report.matched
+    assert [c.normalised for c in report.rounded] == ["3.4"], report.rounded
+    shown = render(report, measure_discrimination(report.backing_values))
+    assert ("1 found in the outputs, 1 found only as a rounding of a number there, "
+            "0 not found.") in shown, shown  # fmt: skip
+    assert "FOUND ONLY AS A ROUNDING" in shown, shown
+
+
+def test_a_number_between_two_stored_values_is_still_not_found(tmp_path: Path) -> None:
+    """A rounding is a rounding, not a tolerance: 3.84 rounds to 3.8 and not to 3.9, 1.22 to
+    1.2 and not to 1.3, 51.6 to 52 and not to 53. A check that accepted any number near one in
+    the outputs would wave through the stale numbers this command exists to catch."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"gain": 3.84, "or": 1.22, "share": 51.6}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The gain was 3.9 points, an odds ratio of 1.3, and 53% of cases.\n",
+                     encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert sorted(c.normalised for c in report.unmatched) == ["1.3", "3.9", "53"], \
+        report.unmatched
+    assert report.rounded == [], report.rounded
+    assert _strictly(paper, outputs) == 1
+
+
+def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path: Path) -> None:
+    """The relation runs one way: the paper rounds the stored value, it does not invent places
+    the outputs never had. "1.204" for a stored 1.2 is a discrepancy, and is reported."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"or": 1.2}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The odds ratio was 1.204.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
+    assert report.rounded == [], report.rounded

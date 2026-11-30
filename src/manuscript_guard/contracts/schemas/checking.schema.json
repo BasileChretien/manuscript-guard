@@ -271,7 +271,8 @@
               "properties": {
                 "key": { "type": "string", "minLength": 1 },
                 "state": { "enum": ["nothing stored", "only its abstract", "kept out of git, not on this computer"] },
-                "says": { "type": "string", "minLength": 1 }
+                "says": { "type": "string", "minLength": 1 },
+                "link": { "type": "string", "pattern": "^https://doi\\.org/", "description": "Where the work is had, by the DOI references.bib gives it." }
               }
             }
           }

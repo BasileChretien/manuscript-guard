@@ -214,6 +214,12 @@ def items(report) -> list[Item]:
         for c in report.unmatched
     ]  # fmt: skip
     found += [
+        of_number(Item(MEMBERSHIP, "audit", "found-only-as-a-rounding", f"{c.text} is in the "
+                       "outputs only as a rounding of a number there", INFO, False,
+                       c.source, c.line, c.context), c)
+        for c in report.rounded
+    ]  # fmt: skip
+    found += [
         of_number(Item(MEMBERSHIP, "audit", "not-found-on-a-reference-line", f"{c.text} is in "
                        "no output given, on a line read as a reference entry", WARN, False,
                        c.source, c.line, c.context), c)
@@ -700,6 +706,8 @@ def as_json(report, discrimination) -> str:
         "numbers": report.examined,
         "classified": report.classified,
         "matched": len(report.matched),
+        # Found only as a rounding of a number in the outputs: a match, not counted.
+        "found_only_as_a_rounding": len(report.rounded),
         "not_found": len(report.unmatched),
         "not_found_on_reference_lines": len(report.reference_like),
         "not_compared": report.uncompared,
@@ -724,12 +732,11 @@ def as_json(report, discrimination) -> str:
         **_package_counts(report.package),
         **_baseline_counts(report.baseline),
     }
-    worth = None
+    worth = rounding = None
     if discrimination is not None and report.compared:
-        worth = {"integers_1_100": discrimination.small_integers,
-                 "integers_1_1000": discrimination.medium_integers,
-                 "two_decimals": discrimination.two_decimals,
-                 "verdict": discrimination.verdict()}  # fmt: skip
+        worth = _worth_json(discrimination)
+        # Only where a number was found as a rounding alone: the roundings counted in.
+        rounding = _worth_json(_worth_of_roundings(report)) if report.rounded else None
     abstract = getattr(report.abstract, "discrimination", None)
     return json.dumps(
         {
@@ -737,12 +744,10 @@ def as_json(report, discrimination) -> str:
             "compared": report.compared,
             "counts": counts,
             "what_a_match_is_worth": worth,
+            **({} if rounding is None else {"what_a_rounding_is_worth": rounding}),
             "abstract_compared": bool(report.abstract and report.abstract.compared),
-            "what_an_abstract_match_is_worth": None if abstract is None else {
-                "integers_1_100": abstract.small_integers,
-                "integers_1_1000": abstract.medium_integers,
-                "two_decimals": abstract.two_decimals,
-                "verdict": abstract.verdict()},
+            "what_an_abstract_match_is_worth":
+                None if abstract is None else _worth_json(abstract),
             **({} if report.package is None else {"package_said": _package_said()}),
             "findings": keyed_json([item.keyed() for item in listed], [
                 placed(item.as_dict(), item.path, item.line,
@@ -753,6 +758,11 @@ def as_json(report, discrimination) -> str:
         # As `check --json`: a pipe on Windows is cp1252.
         ensure_ascii=True,
     )
+
+
+def _worth_json(worth) -> dict:
+    return {"integers_1_100": worth.small_integers, "integers_1_1000": worth.medium_integers,
+            "two_decimals": worth.two_decimals, "verdict": worth.verdict()}  # fmt: skip
 
 
 def _package_said() -> str:
@@ -1155,9 +1165,14 @@ def _header(report) -> list[str]:
             if report.reference_like
             else ""
         )
+        rounded = (
+            f", {len(report.rounded)} found only as a rounding of a number there"
+            if report.rounded
+            else ""
+        )
         second = (f"{report.examined} numbers read: {report.classified} set aside as "
                   f"conventions and references {SET_ASIDE}, {len(report.matched)} found in the "
-                  f"outputs, {len(report.unmatched)} not found{apart}.")  # fmt: skip
+                  f"outputs{rounded}, {len(report.unmatched)} not found{apart}.")  # fmt: skip
         return [first, second]
     return [
         f"Audited {len(report.papers)} file(s). {NO_OUTPUTS}.",
@@ -1175,6 +1190,22 @@ def _membership(report, discrimination, show) -> list[str]:
         lines.append("NOT FOUND IN ANY OUTPUT — check each of these:")
         by_source: dict[Path, list] = {}
         for candidate in report.unmatched:
+            by_source.setdefault(candidate.source, []).append(candidate)
+        for source, listed in by_source.items():
+            lines.append(f"  {show(source)}")
+            for candidate in listed[:LISTED]:
+                lines.append(f"    {show.at(source, candidate.line)}: {candidate.text}")
+                lines.append(f"      {candidate.context}")
+            if len(listed) > LISTED:
+                lines.append(f"    (+{len(listed) - LISTED} more)")
+    if report.rounded:
+        lines += [""] if lines else []
+        lines.append(
+            "FOUND ONLY AS A ROUNDING — the outputs hold it at more places than the paper "
+            "prints it, which is what printing does (not counted by --strict):"
+        )
+        by_source: dict[Path, list] = {}
+        for candidate in report.rounded:
             by_source.setdefault(candidate.source, []).append(candidate)
         for source, listed in by_source.items():
             lines.append(f"  {show(source)}")
@@ -1204,7 +1235,17 @@ def _membership(report, discrimination, show) -> list[str]:
     if not lines:
         lines.append("  Every number compared is in the outputs.")
     lines += ["", *_worth(discrimination)]
+    if report.rounded:
+        worth = _worth(_worth_of_roundings(report))
+        worth[0] = "What a rounding is worth here: the same share, the roundings counted in"
+        lines += ["", *worth[:5]]
     return lines
+
+
+def _worth_of_roundings(report):
+    from manuscript_guard.audit import measure_discrimination
+
+    return measure_discrimination(report.backing_values, report.roundings)
 
 
 def _worth(discrimination) -> list[str]:
@@ -1492,7 +1533,8 @@ def _references(report, show) -> list[str]:
             "  Nothing was looked up: --lookup asks Crossref and OpenAlex of each DOI, and "
             "DataCite and doi.org of one Crossref has no record of, and PubMed of each PMID, "
             "whether the work was retracted, withdrawn or put under concern, and Crossref for "
-            "the title of an article or a book that gives neither, and --lookup --dry-run "
+            "the title of an article, a book or a conference paper that gives neither, and "
+            "--lookup --dry-run "
             "shows what would be sent."
         )
     return lines

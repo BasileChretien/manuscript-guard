@@ -119,7 +119,7 @@ section in full and every finding with its place, its context and its hint, as o
 
 | Section | What it holds | Counted by `--strict` |
 |---|---|---|
-| Numbers in the outputs | each number against the outputs, and what a match is worth there | a number in no output |
+| Numbers in the outputs | each number against the outputs, and what a match is worth there; a number the outputs hold only at more places than the paper prints it is listed apart as a rounding | a number in no output |
 | Arithmetic | a table's totals and the counts they total, a characteristic's categories and their column's n, a flow printed as a nested list; a P and its statistic, an estimate and its interval, an n (%) and its denominator, a mean of whole numbers and its n, a mean and its SD in a row named never negative | a total off, categories over their n, a flow that does not add up under a heading or caption naming a flow |
 | Abstract against Results | each number of the Abstract looked for where the paper reports, and each of its intervals and tests held to its one counterpart there, ending with what a match is worth | an interval or a test that differs from its counterpart |
 | Small cells recoverable by subtraction | each count held back ("<5") that a total beside it gives away, with the count it can only be | one a printed total gives away |
@@ -443,22 +443,26 @@ finding quotes the one counted. An entry whose title its reader does not find, a
 list that gives the title between commas, is not compared.
 The editor's report asks it of the authors, with its record (Basile, 2026-11-27).
 An entry with neither a DOI nor a PMID is listed at its place and sorted by its shape: a
-journal article, a book or a chapter; a web page or a legal or official text, listed as "no
-DOI expected" with what in it says so (an access date, a web address, "Arrêté", an official
-journal); or of a type that could not be read, to check by hand. Those are one note for the
+journal article, a book, a chapter or a conference paper ("In Proceedings of ...", "In 2018 IEEE
+... Conference on ...", "[Conference paper]"); an article or a conference paper, where initials
+and a year alone stand after the title ("ACL 2024."); a web page or a legal or official text,
+listed as "no DOI expected" with what in it says so (an access date, a web address, "Arrêté", an
+official journal); or of a type that could not be read, to check by hand. Those are one note for the
 paper (`reference-not-sorted`), not a note each: "3 entries not looked up: the type of work
-could not be read from the entry (by its shape neither an article, a book, a web page nor a
-legal text): entries 1, 3 and 4 of the list; check them by hand", at the first entry's place.
-It says nothing of the order the list is in. `--json` keeps each entry under it with its note
+could not be read from the entry (by its shape neither an article, a book, a conference
+paper, a web page nor a legal text): entries 1, 3 and 4 of the list; check them by hand", at
+the first entry's place. It says nothing of the order the list is in. `--json` keeps each entry under it with its note
 and its line (`entries`); the summary still counts the entries, and the section still lists
 each one.
-With `--lookup`, each article, book and chapter is
+With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
 when it is a near-exact match: the same title once case, punctuation and accents are folded,
 the same first author's family name, and the same year where the entry gives one. A work taken
 is shown as "found by its title: DOI …", and that DOI is then looked up for a retraction, a
 withdrawal or an expression of concern like the others. Where Crossref has no such work, or
-two of them, the entry is said to be checked by hand. A title of fewer than three searched
+two of them, the entry is said to be checked by hand; of a conference paper not found, the note
+says that Crossref does not hold every conference's proceedings, so that its absence is no word
+against it. A title of fewer than three searched
 words is not looked up. Without `--lookup` the entries are sorted and listed, and nothing is
 asked.
 
@@ -492,6 +496,21 @@ stores a row with no separator, so a naive read turns `39 | 20 | 26 | 16` into t
 number 39,202,616 and silently skips every table), drops the bibliography, classifies
 conventions and cross-references, and reports every remaining number that appears nowhere
 in your outputs.
+
+A paper prints fewer places than the analysis stored, "3.4" for 3.38 and "52%" for 51.6, so a
+number the outputs hold at more places than the paper prints is found, and listed apart
+under "FOUND ONLY AS A ROUNDING", with where it stands in the paper. It is a match, and a
+weaker one than a number printed exactly: `--strict` does not count it, as it does not count
+the Abstract's roundings. The relation is one way and exact at the places the paper prints:
+3.84 rounds to 3.8 and to 4, and not to 3.9 nor to 3.80, so a stale number is still reported,
+unless it rounds another number there: nothing says which of them it is.
+A number on a line read as a reference entry is never said to be a rounding.
+
+A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a footnote's
+`†`, `‡`, `§` or `¶` behind, a bracket between or not, the suffix of "3.4-fold", and the word of "0.27-to-1.00", read as
+its two bounds. "±0.51" is found where the outputs hold 0.51. A word closed up between two
+numbers, "2to3", is a name, a mark inside a range, "3×–4×", leaves it reported, and "1.4M" is
+read as it is typed.
 
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,
 Italian, Turkish and Indonesian ("References", "Literature cited", "Reference list",
@@ -538,6 +557,11 @@ in the outputs, and in a previous project that question was measured as near-vac
 of integers up to 100 already matched, and of fifteen deliberately corrupted headline
 numbers it caught none. A clean audit report is not a clean paper, and the report says so
 every time. Use `--strict` to exit non-zero on anything unmatched.
+
+Where a number was found only as a rounding, the same three shares are given a second time,
+the roundings counted in, under "What a rounding is worth here" (`what_a_rounding_is_worth`
+in `--json`). Outputs with many decimals hold a rounding of most small whole numbers: a
+count printed as "3" is found where they hold 3.37.
 
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in
 its sentence is held to that P: the P the statistic gives is worked out over every value

@@ -434,6 +434,8 @@ def _optional(state: State) -> list[Action]:
             )),
         ),
     ]  # fmt: skip
+    if state.sources_wanted:
+        steps.append(_sources(state))
     if not latex:
         steps.append(Action(
             id="optional:checker", rule="optional", tier=10, who=AUTHOR,
@@ -464,6 +466,28 @@ def _optional(state: State) -> list[Action]:
     # Depositing the package and communicating the paper join here as their commands are
     # added (Tasks 4 and 5): each is a step an author takes once nothing fails.
     return steps
+
+
+#: How many works the step names; `checker build` lists them all.
+_SOURCES_NAMED = 10
+
+
+def _sources(state: State) -> Action:
+    """The cited works co-authors are asked about that no source is stored for, right before the
+    page that asks them (Basile, 2026-11-30, among that, ahead of the warnings, and a note)."""
+    wanted = state.sources_wanted
+    many = len(wanted) != 1
+    named = ", ".join(f"@{key} ({link})" if link else f"@{key} (no DOI)"
+                      for key, link in wanted[:_SOURCES_NAMED])  # fmt: skip
+    if len(wanted) > _SOURCES_NAMED:
+        named += f" and {len(wanted) - _SOURCES_NAMED} more, which `checker build` lists"
+    return Action(
+        id="optional:sources", rule="optional", tier=10, key=(1, "", "", -1),
+        title=f"Store the source{'s' if many else ''} of {len(wanted)} cited "
+        f"work{'s' if many else ''} the co-authors are asked about",
+        why=f"{WHY['optional']} A co-author's page shows the cited page of a stored PDF; no full "
+        f"copy is stored of {named}.", skill="literature-verify", argv=argv(state, "sync-sources"),
+    )  # fmt: skip
 
 
 def _start(state: State) -> list[Action]:

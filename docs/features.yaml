@@ -779,11 +779,12 @@ features:
     title: Questions for co-authors
     says: >-
       Sends each co-author one page of things only a person can confirm, such as whether a
-      sentence says what its source says, and records the answers.
+      sentence says what its source says, and records the answers. The pages are written with
+      the paper from internal review on.
     status: works
     commands: [checker]
     skills: [co-author-checking]
-    tests: [tests/test_checking.py]
+    tests: [tests/test_checking.py, tests/test_checker_pages.py]
     docs: docs/co-authors.md
     limits: >-
       The page shows the quotes and passages the author recorded, never the stored copy of a

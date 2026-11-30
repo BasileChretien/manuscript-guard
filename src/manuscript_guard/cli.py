@@ -126,10 +126,12 @@ from manuscript_guard.gates.vault import check_vault_results
 from manuscript_guard.paper_edit import KEYS as PAPER_KEYS
 from manuscript_guard.policy import (
     DESCRIPTIONS,
+    INTERNAL_REVIEW,
     STAGES,
     SUBMISSION,
     apply_stage,
     resolve_stage,
+    stage_index,
     summarise_deferred,
 )
 from manuscript_guard.record import FIGURE_VERDICTS
@@ -3588,6 +3590,13 @@ def cmd_set(args: argparse.Namespace) -> int:
             f"The stage moved back: a finding that starts to fail after {new}, up to "
             f"{done.before}, is now listed as not due."
         )
+    if args.key == "stage" and stage_index(new) >= stage_index(INTERNAL_REVIEW):
+        # The setting is written whatever these meet.
+        try:
+            _round_pages(load_project(path.parent)[0])
+        except ContractError as exc:
+            print(f"manuscript-guard: no co-author's checker page is written: {exc}",
+                  file=sys.stderr)  # fmt: skip
     return 0
 
 
@@ -4954,13 +4963,16 @@ def cmd_build(args: argparse.Namespace) -> int:
         print("manuscript-guard: --since, --since-supplement, --round and --highlight go with "
               "--marked-up", file=sys.stderr)  # fmt: skip
         return 2
-    report, project, _stage, _deferred = _run_gates(
+    report, project, stage, _deferred = _run_gates(
         args.path, submission=args.submission, stage=getattr(args, "stage", None)
     )
     if manuscript_format(project.path("manuscript")) == LATEX:
         return _build_latex(project, report, args)
     if getattr(args, "latex", False):
-        return _build_markdown_latex(project, report, args)
+        done = _build_markdown_latex(project, report, args)
+        if done == 0 and report.ok and _round_begun(project, stage):
+            _round_pages(project)
+        return done
     # A stale .docx is this build's to clear: counted, it refused the build that would
     # rewrite it, and `--skip-checks` wrote an UNCHECKED copy beside it, a second finding.
     report = _without_stale_document(report, project, args)
@@ -5085,6 +5097,10 @@ def cmd_build(args: argparse.Namespace) -> int:
     if named:
         print("The document names an author, or could not be read for their names, and the "
               "journal's review is blind: do not send it.")  # fmt: skip
+    # The pages of a checked draft only: an unchecked one's may ask about a number the next
+    # check fails on.
+    if report.ok and _round_begun(project, stage):
+        _round_pages(project)
     return 1 if named or hidden else 0
 
 
@@ -6422,7 +6438,55 @@ def _registered_to_another(project, out: Path, person: str) -> str | None:
     return None
 
 
-def _checker_build(project, items, args) -> int:
+def _round_begun(project, stage: str) -> bool:
+    """Whether the co-authors' checker pages go with the paper now: from internal review on,
+    or at any stage once the project holds a `checks/` folder."""
+    return (stage_index(stage) >= stage_index(INTERNAL_REVIEW)
+            or (project.root / "checks").is_dir())  # fmt: skip
+
+
+def _round_pages(project) -> None:
+    """Write each author's checker page where the one there is not the one this manuscript
+    would make, as `checker build --all` writes them, and say so: from `build` and from
+    `set stage`, so that a draft does not go round the co-authors without its pages, or with
+    pages older than it is (#804).
+
+    Never the reason a build or a `set` fails: what keeps a page from being written is said.
+    None is written in CI, where the register of the pages built is not kept; nor for a LaTeX
+    manuscript, which the checker does not read yet.
+    """
+    import os
+
+    from manuscript_guard.checking import ItemsError
+
+    if os.environ.get("CI") or manuscript_format(project.path("manuscript")) == LATEX:
+        return
+    try:
+        items = _checking_items(project, None, build=True)
+    except ItemsError as exc:
+        print(f"manuscript-guard: no co-author's checker page is written: {exc}",
+              file=sys.stderr)  # fmt: skip
+        return
+    asked = argparse.Namespace(name="", every=True, leave_out=[], to="", title=None, output=None)
+    _checker_build(project, items, asked, changed_only=True)
+
+
+def _page_kept(project, out: Path, person: str):
+    """The page at `out`, where the register says it was built for `person`: one whose row is
+    gone, or made elsewhere, is as none, since its answers would name no page here."""
+    from manuscript_guard.checking.bundle import standing_page
+    from manuscript_guard.checking.people import fold
+    from manuscript_guard.checking.register import read_register
+
+    found = standing_page(out)
+    row = read_register(project.root).get(found.bundle) if found is not None else None
+    return found if row is not None and fold(row.person) == fold(person) else None
+
+
+def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
+    """Write the pages `checker build` is asked for; with `changed_only`, only each whose page
+    on disk is not the one this manuscript would make, with the title and the address the
+    author gave that one."""
     from manuscript_guard.approvals import authors_of, name_of
     from manuscript_guard.checking import status
     from manuscript_guard.checking.register import REGISTER
@@ -6456,11 +6520,17 @@ def _checker_build(project, items, args) -> int:
     standing = status(project.root, items)
     asked = items.outstanding
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
+    as_it_was = 0
     for key, name, orcid, out in targets:
+        kept = _page_kept(project, out, key) if changed_only else None
         written = _write_page(project, items, out, person=key, shown=name, orcid=orcid,
-                              title=title, to=to)  # fmt: skip
+                              title=kept.title if kept else title, to=kept.to if kept else to,
+                              replaces=out if kept else None)  # fmt: skip
         if written is None:
             return 2
+        if written == 0:
+            as_it_was += 1
+            continue
         print(f"wrote {out} ({written // 1024} kB)")
         # From the record as well as from the items file. "0 already checked by someone" was
         # printed after a whole round had come back and been imported, because this counted
@@ -6472,6 +6542,12 @@ def _checker_build(project, items, args) -> int:
             f"{len(asked)} item(s) for {name} to check, {answered} of them already "
             f"answered by someone else."
         )
+    if as_it_was == len(targets):
+        print(f"the co-authors' checker pages are as they were ({as_it_was} in "
+              f"{targets[0][3].parent})")  # fmt: skip
+        return 0
+    if as_it_was:
+        print(f"{as_it_was} other page{' is' if as_it_was == 1 else 's are'} as before.")
     if standing.already:
         print(f"{standing.already} more on the page are marked as checked before this round.")
     # Said where the pages are made, which is where a copy can still be stored before they go.
@@ -6488,8 +6564,9 @@ def _checker_build(project, items, args) -> int:
 
 
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,
-                to: str) -> int | None:  # fmt: skip
-    """Write one page and its row, and return its size; None, said, where either fails.
+                to: str, replaces: Path | None = None) -> int | None:  # fmt: skip
+    """Write one page and its row, and return its size; None, said, where either fails. Nothing
+    is written, and 0 returned, where the page it `replaces` asks what it would.
 
     The page is written under another name first, recorded, and only then given its own: a page
     whose row could not be written (the register open in a spreadsheet) is not left to be sent.
@@ -6498,6 +6575,7 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
 
     from manuscript_guard.checking import BundleError, build_page
     from manuscript_guard.checking import register as registered
+    from manuscript_guard.checking.bundle import same_page
     from manuscript_guard.checking.register import REGISTER, Row, token_sha256
 
     part = out.with_name(out.name + ".part")
@@ -6505,6 +6583,8 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
         part.unlink(missing_ok=True)
         built = build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
                            shown=shown)  # fmt: skip
+        if replaces is not None and same_page(replaces, part):
+            return 0
         registered.append_row(project.root, Row(
             built_on=built.built_on, person=built.person, orcid=built.orcid,
             bundle=built.bundle, token_sha256=token_sha256(built.token),

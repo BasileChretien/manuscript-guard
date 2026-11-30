@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import mimetypes
 import re
@@ -174,7 +175,7 @@ def build_page(
         }
     )
 
-    html = TEMPLATE.read_text(encoding="utf-8")
+    template = TEMPLATE.read_text(encoding="utf-8")
     # Every `<` in the data is written `\u003c`, which JSON and JavaScript both read back as `<`.
     # Escaping only `</` kept `</script>` from ending the page's own script, but an item holding
     # `<!--` and then `<script` put the browser's parser in a state where the page's real
@@ -187,7 +188,7 @@ def build_page(
         .replace("\u2028", "\\u2028")
         .replace("\u2029", "\\u2029")
     )
-    page = html.replace("__BUNDLE__", encoded).replace("__TITLE__", _escape(title))
+    page = template.replace("__BUNDLE__", encoded).replace("__TITLE__", _escape(title))
     if "__BUNDLE__" in page or "__TITLE__" in page:
         raise BundleError("the page template no longer carries both of its placeholders")
 
@@ -206,6 +207,50 @@ def build_page(
     out.write_bytes(data)
     return Built(path=out, size=size, person=person, orcid=orcid, bundle=identity, token=token,
                  state=state, items=len(digests), built_on=built_on)  # fmt: skip
+
+
+#: What a page built again has another of though it asks the same: its identifier, its token
+#: and when it was built. A quote inside a text of the page is escaped, so none is matched there.
+_OF_ITS_OWN = re.compile(r'"(?:bundle|token|built_on)": "[^"]*"')
+_BUNDLE = re.compile(r'"bundle": "([0-9a-f]{12})"')
+_SENT_TO = re.compile(r'"to": ("(?:[^"\\]|\\.)*"), "built_on": "')
+_TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
+
+
+@dataclass(frozen=True)
+class Standing:
+    """What a page on disk says of itself: its identifier in the register, the title it was
+    given and whom it says to send the answers to."""
+
+    bundle: str
+    title: str
+    to: str
+
+
+def standing_page(path: Path) -> Standing | None:
+    """The page at `path`, or None where there is none there, or none that reads as a page."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    bundle, title = _BUNDLE.search(text), _TITLE.search(text)
+    if bundle is None or title is None:
+        return None
+    to = _SENT_TO.search(text)
+    return Standing(bundle.group(1), html.unescape(title.group(1)),
+                    json.loads(to.group(1)) if to else "")  # fmt: skip
+
+
+def same_page(one: Path, other: Path) -> bool:
+    """Whether two pages ask the same, with the same evidence, of the same person: the same
+    file but for what each build of it has of its own."""
+    def read(path: Path) -> str:
+        return _OF_ITS_OWN.sub("", path.read_text(encoding="utf-8"))
+
+    try:
+        return read(one) == read(other)
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def _escape(text: str) -> str:

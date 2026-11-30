@@ -615,9 +615,8 @@ def _unstored(held: Holdings, keys, shown: set[str]) -> list[dict]:
         if found is None:
             continue
         state, words = found
-        beyond = " beyond its abstract" if state == ONLY_ABSTRACT else ""
         then = (", so the words quoted above are as the author copied them, and nothing here "
-                f"holds them to the work{beyond}." if key in shown else
+                "holds them to the work." if key in shown else
                 ", and this page shows none of its words: to answer, read the work itself, or "
                 'answer "not sure".')  # fmt: skip
         how = (" The author can build the page on the computer that holds it, or store it again "
@@ -668,11 +667,15 @@ def unstored_lines(items) -> list[str]:
 
 
 def _quoted_pdf(project, detail: dict, stored: Callable[[str], list[Path]]) -> list[Path]:
-    """The PDF a ledger entry's quote is looked for in: the file it names, where that is a PDF,
-    else the work's own copy, a quote taken from its saved page or its abstract being in the
-    paper too."""
+    """The PDF a ledger entry's quote is looked for in: the file it names, where that is a PDF
+    and not the work's abstract, else the work's own copy, a quote taken from its saved page or
+    its abstract being in the paper too."""
+    from manuscript_guard.contracts.literature import ABSTRACT_ONLY
+    from manuscript_guard.literature.sources import is_abstract
+
     path = project.path("literature") / str(detail.get("source_file") or "").strip()
-    if path.suffix.lower() == ".pdf" and path.is_file():
+    abstract = is_abstract(path) or detail.get("depth") == ABSTRACT_ONLY
+    if path.suffix.lower() == ".pdf" and not abstract and path.is_file():
         return [path]
     return stored(str(detail.get("citekey") or ""))
 

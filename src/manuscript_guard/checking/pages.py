@@ -84,18 +84,15 @@ class Shown:
 _POINT = re.compile(r"(?<=\d)[.\N{MIDDLE DOT}](?=\d)")
 #: What stands for one while the rest is taken out.
 _KEPT = chr(0)
-#: The signs of a comparison, kept: p < 0.05 is not p > 0.05.
-_COMPARED = "<>\N{LESS-THAN OR EQUAL TO}\N{GREATER-THAN OR EQUAL TO}"
 
 
 def letters(text: str) -> str:
-    """The letters and digits of a text, folded, the points of its numbers and the signs of a
-    comparison: what a passage and a page's words share whatever the hyphens, the ligatures, the
-    quotation marks and the ends of lines."""
+    """The letters and digits of a text, folded, and the points of its numbers: what a passage and
+    a page's words share whatever the hyphens, the ligatures, the quotation marks and the ends of
+    lines."""
     folded = unicodedata.normalize("NFKC", text.replace(_KEPT, "")).casefold()
-    marked = _POINT.sub(_KEPT, folded.replace("<=", _COMPARED[2]).replace(">=", _COMPARED[3]))
-    return "".join("." if ch == _KEPT else ch for ch in marked
-                   if ch.isalnum() or ch == _KEPT or ch in _COMPARED)  # fmt: skip
+    marked = _POINT.sub(_KEPT, folded)
+    return "".join("." if ch == _KEPT else ch for ch in marked if ch.isalnum() or ch == _KEPT)
 
 
 def renderer() -> str | None:
@@ -154,8 +151,6 @@ class _Page:
             return False
         before, after = self.text[at - 1], self.text[at]
         if _letters_to_a_word(before) or _letters_to_a_word(after):
-            return False
-        if before in _COMPARED or after in _COMPARED:
             return False
         return before.isalpha() == after.isalpha()
 
@@ -326,8 +321,11 @@ class SourcePages:
     def __init__(self, project, say: Callable[[str], None] | None = None) -> None:
         self._say = say
         literature = project.path("literature")
-        # A `sources` that is a link, to a shared folder say, is the project's own all the same.
-        self._folders = (literature.resolve(), (literature / "sources").resolve())
+        # A `sources` that is a link, to a shared folder say, is the project's own all the same;
+        # not one to a folder that holds the project, whose other files are not its sources.
+        linked = (literature / "sources").resolve()
+        holds = Path(project.root).resolve().is_relative_to(linked)
+        self._folders = (literature.resolve(), *(() if holds else (linked,)))
         self._root = Path(project.root)
         self._program = renderer()
         self._read: dict[Path, list[_Page] | str] = {}

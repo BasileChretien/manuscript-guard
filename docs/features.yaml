@@ -502,7 +502,7 @@ features:
     title: From the Zotero library
     says: >-
       Writes the bibliography from Zotero, and keeps a copy of each cited work's PDF or
-      page in the project.
+      page in the project, from the second item of a work saved twice too.
     status: works
     commands: [sync-bib, sync-sources]
     tests:
@@ -785,7 +785,11 @@ features:
     status: works
     commands: [checker]
     skills: [co-author-checking]
-    tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py]
+    tests:
+      - tests/test_checking.py
+      - tests/test_checker_pages.py
+      - tests/test_source_pages.py
+      - tests/test_missing_sources.py
     docs: docs/co-authors.md
     limits: >-
       A cited page is shown where the work's PDF is stored and a passage of it is recorded;

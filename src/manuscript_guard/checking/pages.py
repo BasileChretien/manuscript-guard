@@ -103,10 +103,15 @@ _POINTS = {sign: way for way, signs in (
 ) for sign in signs}  # fmt: skip
 
 
-def comparisons(text: str) -> dict[int, int]:
-    """Each sign of a comparison in a text, by how many of its letters stand before it: the way it
-    points."""
-    return {len(letters(text[:at])): _POINTS[ch] for at, ch in enumerate(text) if ch in _POINTS}
+def comparisons(text: str) -> dict[int, set[int]]:
+    """The ways the signs of comparison in a text point, by how many of its letters stand before
+    them; a full-width sign is the sign."""
+    found: dict[int, set[int]] = {}
+    for at, ch in enumerate(text):
+        way = _POINTS.get(unicodedata.normalize("NFKC", ch))
+        if way is not None:
+            found.setdefault(len(letters(text[:at])), set()).add(way)
+    return found
 
 
 def renderer() -> str | None:
@@ -149,23 +154,27 @@ class _Page:
     #: foot's and its number's, which the PDF's other pages repeat.
     body_start: int = 0
     body_end: int = 0
-    #: Where in the letters each sign of a comparison stands, and the way it points.
-    points: dict[int, int] = field(default_factory=dict)
+    #: Where in the letters each sign of a comparison of the page's own text stands, and the ways
+    #: those there point.
+    points: dict[int, set[int]] = field(default_factory=dict)
 
-    def add(self, word: str, line: int, box: tuple[float, float, float, float]) -> None:
-        """A word of the page, by its letters."""
+    def add(self, word: str, line: int, box: tuple[float, float, float, float],
+            own: bool = True) -> None:  # fmt: skip
+        """A word of the page, by its letters; `own` unless it is of what its pages repeat."""
         said = letters(word)
-        self.points.update({len(self.text) + at: way for at, way in comparisons(word).items()})
+        for at, ways in (comparisons(word) if own else {}).items():
+            self.points.setdefault(len(self.text) + at, set()).update(ways)
         if not said:
             return
         self.owner += [len(self.words)] * len(said)
         self.words.append((line, box))
         self.text += said
 
-    def denies(self, asked: dict[int, int], at: int) -> bool:
-        """Whether a sign of the page, where one of a piece standing at `at` is, points the other
+    def denies(self, asked: dict[int, set[int]], at: int) -> bool:
+        """Whether the signs of the page, where a piece standing at `at` has one, point the other
         way: p > 0.05 for p < 0.05."""
-        return any(self.points.get(at + offset) == -way for offset, way in asked.items())
+        there = ((self.points.get(at + offset), ways) for offset, ways in asked.items())
+        return any(printed is not None and printed.isdisjoint(ways) for printed, ways in there)
 
     def joined(self, at: int) -> bool:
         """Whether the letters either side of a place are one word's letters, or one number's,
@@ -211,7 +220,7 @@ def _pages(markup: str) -> list[_Page]:
             if own and not begun:
                 page.body_start, begun = len(page.text), True
             for word in line.words:
-                page.add(word.text, number, (word.x0, word.y0, word.x1, word.y1))
+                page.add(word.text, number, (word.x0, word.y0, word.x1, word.y1), own)
             if own:
                 page.body_end = len(page.text)
         pages.append(page)
@@ -235,7 +244,7 @@ class _Piece:
     """A run of a passage's words: its letters, and the comparisons among them."""
 
     letters: str
-    asked: dict[int, int]
+    asked: dict[int, set[int]]
 
 
 def _find(page: _Page, piece: _Piece, start: int = 0) -> int:
@@ -382,6 +391,8 @@ class SourcePages:
                 self._digests[path] = ""
         held = self._digests[path]
         said = f"{held} {letters(passage)}"
+        asked = sorted((at, *sorted(ways)) for at, ways in comparisons(passage).items())
+        said += f" {asked}" if asked else ""
         return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16] if held else ""
 
     def file(self, named: str) -> Path | None:

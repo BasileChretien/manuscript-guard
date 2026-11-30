@@ -18628,7 +18628,8 @@ to fix is pinned until the fix lands, and the fix changes its test.
   no other page has: the first page is shown, and says so. A sign is no letter, so
   a passage is outlined where the source prints it with the other, a minus or none, if that stands
   first; but not where a comparison points the other way, "p > 0.05" for "p < 0.05", though less is
-  not told from less or equal, nor either from a sign the PDF's text does not give; and of a work
+  not told from less or equal, nor from equal, nor from a sign the PDF's text does not give, and a
+  comparison in a piece too short to look for is not compared; and of a work
   stored in two PDFs the first alone is looked in.
   Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`,
   `tests/test_source_pages.py::test_a_passage_is_pieced_together_over_nothing_but_what_pages_repeat`,

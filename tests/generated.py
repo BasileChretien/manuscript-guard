@@ -2271,6 +2271,7 @@ CITED_ORGANISATIONS = (
     ("We kept the Quiet Tin Base (QTB, 2.4).", (("unused", "QTB"),)),
     ("We kept the Quiet Wold Index (QWI, 2019 values).", (("unused", "QWI"),)),
     ("Seen elsewhere (Elm, 2010; QZZB, 2012).", ()),
+    ("The Quiet Marsh Board, known as QMB, 2019, held.", (("unused", "QMB"),)),
     ("In QZZC, 2019, it rose.", (("undefined", "QZZC"),)),
     ("Deaths (among those in the QZZD, 2019, by nurses) rose.", (("undefined", "QZZD"),)),
 )  # fmt: skip

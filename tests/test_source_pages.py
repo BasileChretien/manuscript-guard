@@ -77,7 +77,7 @@ def blocks(root: Path, kind: str) -> list[dict]:
 
 def _markup(*pages: list[str]) -> str:
     """Poppler's markup of pages of lines, ten points a line and six a letter; an empty line
-    parts two blocks."""
+    parts two blocks, and "^" and "_" before one set it at the page's head and foot."""
     written = []
     box = 'xMin="50" yMin="100" xMax="550" yMax="800"'
     for lines in pages:
@@ -86,7 +86,8 @@ def _markup(*pages: list[str]) -> str:
             if not text:
                 body += f"</block><block {box}>"
                 continue
-            top, left, words = 100 + 10 * at, 50.0, ""
+            top, left, words = {"^": 20, "_": 780}.get(text[0], 100 + 10 * at), 50.0, ""
+            text = text.lstrip("^_")
             for word in text.split():
                 right = left + 6 * len(word)
                 words += (f'<word xMin="{left}" yMin="{top}" xMax="{right}" yMax="{top + 8}">'
@@ -111,21 +112,43 @@ def test_a_passage_is_found_over_line_ends_hyphens_and_ligatures() -> None:
     assert found == [(2, "aneffectivereanalysiswasprespecified")]
 
 
-def test_a_passage_that_runs_on_is_found_in_its_two_parts() -> None:
-    passage = "The first part of this sentence is here and the second part is on another page."
-    # The foot's and the head's letters are not the passage's, though the foot opens as it goes on.
-    found = _stands(passage, ["The first part of this sentence is here", "", "a running foot"],
-                    ["A running head", "", "and the second part is on another page."])  # fmt: skip
+RUNS_ON = "The first part of this sentence is here and the second part is on another page."
+HALVES = ["The first part of this sentence is here", "and the second part is on another page."]
+
+
+def test_a_passage_that_runs_on_over_a_page_is_found_in_its_two_parts() -> None:
+    # The foot and the head are the pages', though the foot's letters go on as the passage does.
+    found = _stands(RUNS_ON, ["^Authors et al.", "", HALVES[0], "", "_and a journal", "", "_12"],
+                    ["^Authors et al.", "", HALVES[1], "", "_and a journal", "", "_13"])
     assert [number for number, _ in found] == [1, 2]
-    assert "".join(text for _, text in found) == source_pages.letters(passage)
-    within = _stands(passage, ["The first part of this sentence is here", "",
-                               "Figure 1. A caption between the two.", "",
-                               "and the second part is on another page."])  # fmt: skip
-    assert [number for number, _ in within] == [1, 1]
-    broken = _stands(passage.replace("another", "ano-ther"),
-                     ["The first part of this sentence is here and the second part is on an-"],
-                     ["other page."])  # fmt: skip
-    assert broken == [], "the last part is too short to place"
+    assert "".join(text for _, text in found) == source_pages.letters(RUNS_ON)
+    # A word broken over the page's end, and one letter of it alone on the next.
+    assert _stands("It stands here and is broken.", ["It stands here and is bro-"], ["ken. More."])
+    assert not _stands("It stands here and is broken.", ["It stands here and is bro"], ["kenness."])
+    # The same words whole on a later page stand there second.
+    assert [number for number, _ in _stands(RUNS_ON, HALVES[:1], HALVES[1:], [RUNS_ON])] == [1, 2]
+    pieces = f"{RUNS_ON} [...] The piece after it stands here."
+    found = _stands(pieces, HALVES[:1], [HALVES[1], "The piece after it stands here."], [RUNS_ON])
+    assert [number for number, _ in found] == [1, 2, 2]
+
+
+@pytest.mark.parametrize("pages", [
+    ([HALVES[0], "", "Figure 1. A caption between the two.", "", HALVES[1]],),
+    ([HALVES[0], "", "A footnote of the first page."], [HALVES[1]]),
+    ([HALVES[0]], ["A heading that no other page has.", "", HALVES[1]]),
+    ([HALVES[0]], ["Another page."], [HALVES[1]]),
+    ([HALVES[1]], [HALVES[0]]),
+])  # fmt: skip
+def test_a_passage_is_pieced_together_over_nothing_but_what_pages_repeat(pages) -> None:
+    """A limit (DESIGN.md, Known gaps): the words between two parts are not judged."""
+    assert _stands(RUNS_ON, *pages) == []
+
+
+def test_a_passage_is_not_pieced_together_over_a_paragraph() -> None:
+    """Round 2 of #898: a label that asks for caution was outlined as one that forbids."""
+    assert _stands("The drug should not be used in patients with severe hepatic impairment.", [
+        "The drug should not be used in patients with", "", "known hypersensitivity to it.", "",
+        "Caution is needed in patients with", "", "severe hepatic impairment."]) == []  # fmt: skip
 
 
 @pytest.mark.parametrize("line", [
@@ -158,6 +181,29 @@ def test_a_passage_ends_before_a_reference_s_number_and_starts_inside_a_line_of_
     assert _stands("seen in most of the patients.", ["It was seen in most of the patients.12,13"])
     assert _stands("医薬品の安全性情報を収集する。", ["本研究では医薬品の安全性情報を収集する。"])
     assert _stands("the median was 2·6 months", ["where the median was 2.6 months"])
+
+
+def test_a_sign_is_no_letter() -> None:
+    """A limit (DESIGN.md, Known gaps)."""
+    assert _stands("the mean change was 14 points", ["the mean change was -14 points"])
+
+
+def test_of_two_pdfs_of_a_work_the_first_is_looked_in(stored: Path) -> None:
+    """A limit (DESIGN.md, Known gaps)."""
+    from manuscript_guard.checking.produce import stored_pdfs
+    from manuscript_guard.literature import copies
+
+    project = load_project(stored)[0]
+    second = stored / "literature" / "sources" / "a supplement.pdf"
+    second.write_bytes(PDF)
+    copies.write_record(project, {"a_supplement.pdf": {
+        "key": KEY, "sha256": copies.digest(second)[0], "bytes": len(PDF), "from": "author",
+        "copied": "2026-11-30"}})  # fmt: skip
+    second.rename(second.with_name("a_supplement.pdf"))
+    assert [path.name for path in stored_pdfs(project)(KEY)] == [f"{KEY}.pdf", "a_supplement.pdf"]
+    document, _unread = produce(project)
+    assert {one["file"] for item in document["items"] for one in item.get("sources") or ()} == {
+        f"literature/sources/{KEY}.pdf"}  # fmt: skip
 
 
 def test_each_piece_of_a_passage_with_words_left_out_is_outlined() -> None:
@@ -556,7 +602,11 @@ def test_a_page_written_beside_the_project_in_its_repository_is_said_too(
     where = stored.parent / "round1"
     assert main(["checker", "build", str(stored), "--all", "-o", str(where)]) == 0
     said = capsys.readouterr().out
-    assert "git would take ../round1/check-" in said and "add them to .gitignore" in said
+    assert "git would take round1/check-" in said
+    assert "add them to the .gitignore at the repository's root" in said
+    (stored.parent / ".gitignore").write_text("round1/check-*.html\n", encoding="utf-8")
+    assert main(["checker", "build", str(stored), "--all", "-o", str(where)]) == 0
+    assert ".gitignore" not in capsys.readouterr().out
     outside = stored.parent.parent / f"{stored.parent.name}-outside"
     assert main(["checker", "build", str(stored), "--all", "-o", str(outside)]) == 0
     assert ".gitignore" not in capsys.readouterr().out

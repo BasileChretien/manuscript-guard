@@ -15827,10 +15827,10 @@ whatever drew the page. `checking/pages.py` turns it into evidence when a page i
   and ends of lines folded away, and the points of numbers kept, so that 2.6 is not 26; a passage
   starts and ends at a word's edge, or at the edge of a number's, so that 14 is not found in 114.
   Each piece either side of "[...]" is looked for after the one before it, as G7 looks for them,
-  and a passage that runs on past a column, a figure or a page is found in two parts: the first
-  ends where a block of the page does and the second starts where one starts, so that no word of a
-  line is passed over. Pieced together anywhere, a source that says 140 was shown with the
-  passage's 14 outlined in it (round 1 of #898).
+  and a passage that runs on over a page's end is found in two parts, nothing between them but
+  what the PDF's pages repeat, a running head or foot and a page's number. Pieced together round
+  anything else, a source that says 140, or that asks for caution where the passage forbids, was
+  shown with the passage outlined in it (rounds 1 and 2 of #898).
 - **The page is drawn** by `pdftoppm` as a JPEG at 110 dots an inch, each page once, however many
   items show it; a minute is the limit for one. The passage is outlined by boxes laid over the
   picture, in hundredths of the page, so one picture serves every passage on it. A page turned on
@@ -18574,10 +18574,14 @@ to fix is pinned until the fix lands, and the fix changes its test.
 - **The outlined passage is where its letters first stand.** A passage printed twice, in the
   Abstract and again in the Results, is outlined at the first, whichever the author read. One the
   PDF gives in another order than it is read, a table's row for instance, or two columns its
-  text runs together, is not found: the first page is shown, and says so. A sign is no letter, so
-  a passage is outlined where the source prints it with the other sign, if that stands first;
-  and of a work stored in two PDFs the first alone is looked in.
-  Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`
+  text runs together, is not found, nor one broken by a figure, a footnote or a page's head that
+  no other page has: the first page is shown, and says so. A sign is no letter, so a passage is
+  outlined where the source prints it with the other sign, if that stands first; and of a work
+  stored in two PDFs the first alone is looked in.
+  Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`,
+  `tests/test_source_pages.py::test_a_passage_is_pieced_together_over_nothing_but_what_pages_repeat`,
+  `tests/test_source_pages.py::test_a_sign_is_no_letter`,
+  `tests/test_source_pages.py::test_of_two_pdfs_of_a_work_the_first_is_looked_in`
   and `tests/test_source_pages.py::test_a_passage_whose_page_is_not_known_shows_the_first_and_says_why`.
 - **A round's page is not written again because poppler has come or gone.** `build` compares what
   a page shows of a work by the file and the passage, so a page that carries the PDF whole stays

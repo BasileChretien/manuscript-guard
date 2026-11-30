@@ -29,7 +29,7 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -43,8 +43,6 @@ SECONDS = 60
 AT_ONCE = 4
 #: Fewer letters than this stand in too many places to say where a passage is.
 SHORTEST = 12
-#: The part of a passage that runs on from one column, page or block to another is at least this.
-PART = 16
 
 
 @dataclass(frozen=True)
@@ -133,9 +131,10 @@ class _Page:
     text: str = ""
     owner: list[int] = field(default_factory=list)
     words: list[tuple[int, tuple[float, float, float, float]]] = field(default_factory=list)
-    #: Where in the letters each block of the page starts, and where each ends.
-    block_starts: list[int] = field(default_factory=list)
-    block_ends: list[int] = field(default_factory=list)
+    #: The letters of the page's own text: those before and after are its running head's and
+    #: foot's and its number's, which the PDF's other pages repeat.
+    body_start: int = 0
+    body_end: int = 0
 
     def add(self, said: str, line: int, box: tuple[float, float, float, float]) -> None:
         """A word of the page, by its letters."""
@@ -174,21 +173,24 @@ class _Page:
 
 
 def _pages(markup: str) -> list[_Page]:
-    from manuscript_guard.auditing.pdf_layout import parse
+    from manuscript_guard.auditing.pdf_layout import _running, parse
 
+    parsed = parse(markup)
+    repeated = _running(parsed)[0]
     pages = []
-    for read in parse(markup):
+    for read in parsed:
         page = _Page(read.number, read.width, read.height)
-        line_number = 0
-        for block in read.blocks:
-            page.block_starts.append(len(page.text))
-            for line in block.lines:
-                line_number += 1
-                for word in line.words:
-                    said = letters(word.text)
-                    if said:
-                        page.add(said, line_number, (word.x0, word.y0, word.x1, word.y1))
-            page.block_ends.append(len(page.text))
+        begun = False
+        for number, line in enumerate(line for block in read.blocks for line in block.lines):
+            own = id(line) not in repeated
+            if own and not begun:
+                page.body_start, begun = len(page.text), True
+            for word in line.words:
+                said = letters(word.text)
+                if said:
+                    page.add(said, number, (word.x0, word.y0, word.x1, word.y1))
+            if own:
+                page.body_end = len(page.text)
         pages.append(page)
     return pages
 
@@ -200,6 +202,7 @@ def _pages_of_text(text: str) -> list[_Page]:
         page = _Page(number, 0.0, 0.0)
         for word in said.split():
             page.add(letters(word), 0, (0.0, 0.0, 0.0, 0.0))
+        page.body_end = len(page.text)
         pages.append(page)
     return pages
 
@@ -218,7 +221,7 @@ def _find(page: _Page, wanted: str, start: int = 0) -> int:
 
 def _pieces(passage: str) -> list[str]:
     """The letters of each piece of a passage long enough to say where it stands: the author's
-    "[...]" and "[sic]" are no words of it, and part it."""
+    "[...]" parts it, and "[sic]" is no word of it."""
     from manuscript_guard.gates.quotations import _ELIDED, _SIC
 
     pieces = (letters(piece) for piece in _ELIDED.split(_SIC.sub(" ", passage)))
@@ -243,35 +246,31 @@ def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
 
 def _one_piece(pages: list[_Page], wanted: str, index: int, start: int
                ) -> list[tuple[_Page, int, int]]:  # fmt: skip
-    """Where one piece stands, from a place on: one place, or two where it runs on past a
-    column's end, a figure or a page's. The first part then ends where a block of the page does
-    and the second starts where one starts, on that page or the next, so that no word of the
-    source between two parts of a line is passed over."""
-    for at, page in enumerate(pages[index:]):
-        first = _find(page, wanted, 0 if at else start)
+    """Where one piece first stands, from a place on: one place, or two where it runs on over a
+    page's end."""
+    for at, page in enumerate(pages[index:], index):
+        first = _find(page, wanted, start if at == index else 0)
         if first >= 0:
             return [(page, first, first + len(wanted))]
-    for at, page in enumerate(pages[index:], index):
-        for first, end in _starts_of(page, wanted, start if at == index else 0):
-            rest = wanted[end - first :]
-            for other in pages[at : at + 2]:
-                for then in other.block_starts:
-                    if ((other is not page or then >= end) and other.text.startswith(rest, then)
-                            and not other.joined(then + len(rest))):  # fmt: skip
-                        return [(page, first, end), (other, then, then + len(rest))]
+        over = _over_the_end(page, pages[at + 1], wanted) if at + 1 < len(pages) else []
+        if over and over[0][1] >= (start if at == index else 0):
+            return over
     return []
 
 
-def _starts_of(page: _Page, wanted: str, start: int) -> Iterator[tuple[int, int]]:
-    """Each place a start of `wanted` stands that ends where a block of the page does."""
-    first = page.text.find(wanted[:PART], start)
-    while first >= 0:
-        if not page.joined(first):
-            for end in page.block_ends:
-                if (PART <= end - first <= len(wanted) - PART
-                        and page.text.startswith(wanted[: end - first], first)):  # fmt: skip
-                    yield first, end
-        first = page.text.find(wanted[:PART], first + 1)
+def _over_the_end(page: _Page, after: _Page, wanted: str) -> list[tuple[_Page, int, int]]:
+    """Where a piece stands over a page's end: its first letters end the page's text and the rest
+    starts the next page's, nothing between the two but what the PDF's pages repeat, a running
+    head or foot and a page's number. Nothing else is passed over: pieced together round a block
+    of the page, a source that says otherwise was shown with the passage outlined (rounds 1 and 2
+    of #898)."""
+    joined = page.text[: page.body_end] + after.text[after.body_start :]
+    first = joined.find(wanted, max(0, page.body_end - len(wanted) + 1))
+    size = page.body_end - first
+    end = after.body_start + len(wanted) - size
+    if first < 0 or not 0 < size < len(wanted) or page.joined(first) or after.joined(end):
+        return []
+    return [(page, first, page.body_end), (after, after.body_start, end)]
 
 
 # --------------------------------------------------------------------------- what is drawn

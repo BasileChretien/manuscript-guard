@@ -6638,17 +6638,19 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
                      f"each item: {works}. Send those PDFs apart if they are wanted.")  # fmt: skip
     taken = _pages_git_takes(project, written)
     if taken:
-        where = ("`checks/check-*.html`" if all(one.startswith("checks/") for one in taken)
-                 else "them")  # fmt: skip
-        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add {where} to "
-                     ".gitignore, and take a page it holds already out with `git rm --cached`.")
+        where = ("`checks/check-*.html` to .gitignore"
+                 if all(one.startswith("checks/") for one in taken) else
+                 "them to the .gitignore at the repository's root")  # fmt: skip
+        lines.append(f"  git would take {', '.join(taken)} in, with those copies: add {where}, and "
+                     "take a page it holds already out with `git rm --cached`.")
     return lines
 
 
 def _pages_git_takes(project, written: list[Path]) -> list[str]:
     """The pages written that git does not ignore, in the repository the project is in, where the
     project keeps the copies of cited works out of git; none where there is no git or no
-    repository, or where the copies are committed."""
+    repository, or where the copies are committed. Each from the project's folder where it is in
+    `checks/`, and otherwise from the repository's root, as its .gitignore names it."""
     import os
 
     from manuscript_guard.literature.away import ignored_by_git
@@ -6660,8 +6662,14 @@ def _pages_git_takes(project, written: list[Path]) -> list[str]:
         return []
     inside = [Path(os.path.relpath(path.resolve(), root)).as_posix() for path in written
               if path.resolve().is_relative_to(repository) and path.is_file()]  # fmt: skip
+
+    def named(path: str) -> str:
+        if path.startswith("checks/"):
+            return path
+        return Path(os.path.normpath(root / path)).relative_to(repository).as_posix()
+
     ignored = ignored_by_git(project, inside)
-    return [path for path in inside if path not in ignored]
+    return [named(path) for path in inside if path not in ignored]
 
 
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,

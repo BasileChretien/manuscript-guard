@@ -76,6 +76,15 @@ Each action, and each option of a choice, says who runs it in `who`:
   person's name into a record, and never run `approve` or `sign` for anyone. You may draft
   the words where the author asks; the record is theirs.
 
+## A question for the authors
+
+Where the first action is `ask-authors`, its `asked` holds the questions only the authors can
+answer that are still open. Put each in its exact `question`, in question boxes where your
+tool has them, with its `why`; they ask for facts, so offer no options of your own except
+where the question itself names one ("or none"). Write each answer in the field
+`answered_in` names, read it back, and call `next` again. Never fill one from a guess, a
+placeholder, the authors' other papers or a web page, and say so if asked to.
+
 ## A choice
 
 Where the first action has a `choice`, it is the author's. Put it to them:

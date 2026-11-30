@@ -270,12 +270,28 @@ def declarations(project: Project) -> str:
 
     lines = ["# Declarations", ""]
 
+    from manuscript_guard.gates.disclosures import grants, is_no_funding
+
     funding = []
     for author in authors["authors"]:
-        for grant in author.get("funding", []):
+        for grant in grants(author):
             funding.append(f"{_initials(author)}: {grant}")
+    # An author who says there was none has said it: "None" for each is a declaration, and an
+    # empty list is not.
+    none = [
+        author for author in authors["authors"]
+        if not grants(author)
+        and any(is_no_funding(str(entry)) for entry in author.get("funding") or [])
+    ]
     lines += ["## Funding", ""]
-    lines.append("\n".join(f"- {f}" for f in funding) if funding else "No funding is recorded.")
+    if funding:
+        lines.append("\n".join(f"- {f}" for f in funding))
+        if none:
+            lines += ["", "No funding: " + ", ".join(_initials(author) for author in none) + "."]
+    elif none and len(none) == len(authors["authors"]):
+        lines.append("The authors declare that this work received no funding.")
+    else:
+        lines.append("No funding is recorded.")
     lines.append("")
 
     lines += ["## Competing interests", ""]

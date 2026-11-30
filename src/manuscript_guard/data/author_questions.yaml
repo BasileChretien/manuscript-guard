@@ -1,0 +1,50 @@
+# The questions only the authors can answer, in the words they are asked (#803). Each is open
+# while the field that uses its answer is absent, empty or a placeholder: the answer is written
+# there, and nowhere else. `setup questions` asks what a project starts with (the design, the
+# journal, the English, the guideline, the registration); these are the ones a paper is drafted
+# on, and they are asked again whenever one is open.
+#
+# id: what findings, `next` and the hook's line call it. name: as a list of them says it. ask:
+# the exact question. why: one sentence. answered_in: where the answer goes, and how "none" is
+# written there.
+questions:
+  - id: authors
+    name: the authors
+    ask: "Who are the authors, in the order of the byline, and what is each one's affiliation?"
+    why: "Names, order and affiliations go on the title page as given."
+    answered_in: "`authors` and `affiliations` in authors.yaml"
+  - id: corresponding
+    name: the corresponding author
+    ask: "Which author does the journal write to, and at which e-mail address?"
+    why: "The title page and the journal's form name one."
+    answered_in: "`corresponding: true` and `email` on that author in authors.yaml"
+  - id: contributions
+    name: contributions
+    ask: "Which CRediT roles does each author hold?"
+    why: "Journals print them, and each author agrees to their own."
+    answered_in: "`credit` on each author in authors.yaml"
+  - id: funding
+    name: funding
+    ask: "Which grants or funders supported each author's part of this work, with each grant's
+      number? Or was there none?"
+    why: "The funding statement says it for every author, and none has to be said too."
+    answered_in: "`funding` on each author in authors.yaml, a list; `[\"None\"]` where there was
+      none"
+  - id: interests
+    name: competing interests
+    ask: "What competing interests does each author declare, or none?"
+    why: "An empty field is not a declaration of none, and journals ask each author."
+    answered_in: "`competing_interests` on each author in authors.yaml; `\"None declared.\"` where
+      there are none"
+  - id: ethics
+    name: ethics
+    ask: "Which ethics committee approved the study, under which reference? Or why was no approval
+      needed?"
+    why: "The ethics statement says one or the other."
+    answered_in: "`roles: ethics_lead` in authors.yaml, with its `approval`; or, where none was
+      needed, the ethics statement in the manuscript"
+  - id: data
+    name: data sharing
+    ask: "Where are the data and the code of this paper, who may have them, and how?"
+    why: "Journals print a Data availability statement, and only the authors can say it."
+    answered_in: "the Data availability statement in the manuscript"

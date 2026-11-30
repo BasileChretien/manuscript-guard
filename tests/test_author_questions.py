@@ -1,0 +1,329 @@
+"""The questions only the authors can answer, asked before a paper is drafted on a guess (#803).
+
+On a real study (the bisphosphonates paper, 25 and 26 November 2026) an agent drafted the whole
+manuscript without asking who the authors were, their roles, their funding and interests or the
+ethics approval, wrote placeholders where the answers go, and `check` passed at drafting.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from manuscript_guard import author_questions, hooks, scaffold
+from manuscript_guard.cli import main
+from manuscript_guard.contracts import load_project
+from manuscript_guard.contracts._schema import validate
+from manuscript_guard.gates.author_questions import OPEN, check_author_questions
+from manuscript_guard.gates.disclosures import grants, is_no_funding
+
+#: A byline with every question answered.
+ANSWERED = {
+    "schema": "manuscript-guard/authors/1",
+    "affiliations": [{"id": "a1", "text": "Department of Pharmacology, Somewhere, France"}],
+    "authors": [{
+        "given": "Ada", "family": "Example", "affiliations": ["a1"], "corresponding": True,
+        "email": "ada@example.org", "credit": ["Conceptualization"], "funding": ["None"],
+        "competing_interests": "None declared.", "equal_contribution": False,
+    }],
+}  # fmt: skip
+
+
+def opened(authors: object) -> list[str]:
+    return [found.question.id for found in author_questions.open_in_record(authors)]
+
+
+def answered(**changed: object) -> dict:
+    record = json.loads(json.dumps(ANSWERED))
+    for field, value in changed.items():
+        if value is None:
+            record["authors"][0].pop(field)
+        else:
+            record["authors"][0][field] = value
+    return record
+
+
+# ------------------------------------------------------------------------------ the table
+
+
+def test_each_question_says_what_it_asks_why_and_where_its_answer_goes() -> None:
+    asked = author_questions.table()
+    assert list(asked) == ["authors", "corresponding", "contributions", "funding", "interests",
+                           "ethics", "data"]  # fmt: skip
+    for id_, question in asked.items():
+        assert question.id == id_ and question.ask.rstrip().endswith("?"), id_
+        assert question.name and question.why and question.answered_in, id_
+        assert "  " not in question.ask and "\n" not in question.answered_in
+
+
+# ----------------------------------------------------------------------------- what is open
+
+
+def test_a_record_with_every_answer_leaves_none_open() -> None:
+    assert opened(ANSWERED) == []
+    assert validate(ANSWERED, "authors", Path("authors.yaml")).ok
+
+
+@pytest.mark.parametrize("authors", [None, {}, [], "a word", {"authors": []},
+                                     {"authors": ["Ada Example"]}], ids=str)  # fmt: skip
+def test_no_byline_is_the_one_question_the_rest_wait_for(authors: object) -> None:
+    assert opened(authors) == ["authors"]
+
+
+def test_the_authors_file_init_writes_is_no_answer() -> None:
+    assert opened(yaml.safe_load(scaffold.AUTHORS)) == ["authors"]
+
+
+@pytest.mark.parametrize(("field", "value", "left"), [
+    ("credit", None, "contributions"), ("credit", [], "contributions"),
+    ("funding", None, "funding"), ("funding", [], "funding"),
+    ("funding", ["TO CONFIRM"], "funding"), ("funding", [""], "funding"),
+    ("competing_interests", None, "interests"), ("competing_interests", " ", "interests"),
+    ("competing_interests", "TO BE CONFIRMED WITH THE AUTHORS", "interests"),
+    ("competing_interests", "<!-- ask -->", "interests"),
+    ("corresponding", False, "corresponding"), ("email", None, "corresponding"),
+    ("family", "PLACEHOLDER", "authors"), ("given", "", "authors"),
+    ("affiliations", [], "authors"),
+])
+def test_a_field_absent_empty_or_holding_a_place_is_open(
+    field: str, value: object, left: str
+) -> None:
+    assert opened(answered(**{field: value})) == [left]
+
+
+@pytest.mark.parametrize("text", [
+    "PLACEHOLDER: affiliation to be given by the author", "Department, Institution, City, Country",
+    "TBD", "to be confirmed", "", "???", "[affiliation]",
+])
+def test_an_affiliation_that_holds_a_place_is_open(text: str) -> None:
+    record = answered()
+    record["affiliations"][0]["text"] = text
+    assert opened(record) == ["authors"]
+
+
+@pytest.mark.parametrize("text", [
+    "Grant 12-TBX-4, Agence Nationale de la Recherche", "None", "JSPS KAKENHI JP25K12345",
+    "The Todorov Foundation", "Placebo supplied by Acme, who had no other role",
+    "None declared.", "Employee of Tobacco Data Inc.", "Wellcome 203139/Z/16/Z",
+])
+def test_an_answer_is_one_whatever_it_resembles(text: str) -> None:
+    assert author_questions.filled(text)
+
+
+@pytest.mark.parametrize("text", ["as discussed", "Same as last time", "See the e-mail"])
+def test_words_outside_the_placeholder_list_are_an_answer(text: str) -> None:
+    """A limit (DESIGN.md, Known gaps): the list of words is fixed."""
+    assert author_questions.filled(text)
+
+
+def test_a_question_names_the_authors_it_is_open_for() -> None:
+    record = answered()
+    record["authors"].append({**record["authors"][0], "given": "Blaise", "family": "Sample",
+                              "corresponding": False, "funding": []})  # fmt: skip
+    (found,) = author_questions.open_in_record(record)
+    assert (found.question.id, found.of) == ("funding", ("Blaise Sample",))
+
+
+@pytest.mark.parametrize(("roles", "recorded"), [
+    ({"ethics_lead": {"author": "Example", "approval": "CPP 2026-12"}}, True),
+    ({"ethics_lead": {"author": "Example", "approval": "TBD"}}, False),
+    ({"ethics_lead": "Example"}, False), ({}, False), (None, False),
+])
+def test_an_ethics_approval_is_on_record_by_its_reference(roles: object, recorded: bool) -> None:
+    assert author_questions.ethics_recorded({**ANSWERED, "roles": roles}) is recorded
+
+
+# ------------------------------------------------------------------------------ what is said
+
+
+def write(root: Path, record: dict) -> None:
+    (root / "authors.yaml").write_text(yaml.safe_dump(record, allow_unicode=True),
+                                       encoding="utf-8")  # fmt: skip
+
+
+def said(root: Path, stage: str | None = None) -> list[tuple[str, str]]:
+    report = check_author_questions(load_project(root)[0], stage)
+    return [(finding.subject, finding.severity) for finding in report.findings]
+
+
+@pytest.mark.parametrize(("stage", "severity"), [
+    ("design", "info"), ("analysis", "info"), ("drafting", "warn"), (None, "warn"),
+    ("internal-review", "fail"), ("submission", "fail"),
+])
+def test_an_open_question_is_a_note_then_a_warning_then_a_failure(
+    project: Path, stage: str | None, severity: str
+) -> None:
+    write(project, answered(funding=[]))
+    assert said(project, stage) == [("funding", severity)]
+
+
+def test_the_finding_is_the_question_in_its_exact_words(project: Path) -> None:
+    write(project, answered(funding=[]))
+    (found,) = check_author_questions(load_project(project)[0]).findings
+    question = author_questions.table()["funding"]
+    assert found.message == f"{question.ask} (not given for Ada Example)"
+    assert question.answered_in in found.hint and "never fill it from a guess" in found.hint
+    assert (found.code, found.path.name) == (OPEN, "authors.yaml")
+
+
+def test_check_says_it_and_fails_from_internal_review(project: Path, capsys) -> None:
+    write(project, answered(funding=[]))
+    asked = author_questions.table()["funding"].ask
+    main(["check", str(project)])
+    assert asked in " ".join(capsys.readouterr().out.split())
+    assert main(["check", str(project), "--stage", "internal-review", "--json"]) == 1
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert [one["severity"] for one in found if one["code"] == OPEN] == ["fail"]
+
+
+def test_a_project_with_its_answers_says_nothing(project: Path) -> None:
+    assert said(project) == []
+
+
+# ------------------------------------------------------------------------------ no funding
+
+
+@pytest.mark.parametrize(("entry", "none"), [
+    ("None", True), ("none.", True), ("No specific funding", True), ("No funding", True),
+    ("None declared", True), ("Nonesuch Foundation", False), ("NIH R01 HL123456", False),
+    ("No-cost extension of grant 4412", False),
+])
+def test_an_entry_that_says_there_was_none_is_no_grant(entry: str, none: bool) -> None:
+    assert is_no_funding(entry) is none
+    assert grants({"funding": [entry]}) == ([] if none else [entry])
+
+
+def test_g4_asks_no_statement_to_name_the_word_none(project: Path) -> None:
+    from manuscript_guard.gates.disclosures import check_disclosures
+
+    codes = [f.code for f in check_disclosures(load_project(project)[0], "drafting").findings]
+    assert not [code for code in codes if code.startswith("funding-")]
+
+
+def test_the_declarations_say_that_there_was_none(project: Path) -> None:
+    from manuscript_guard.build.submission import declarations
+
+    written = declarations(load_project(project)[0])
+    assert "The authors declare that this work received no funding." in written
+    record = yaml.safe_load((project / "authors.yaml").read_text(encoding="utf-8"))
+    record["authors"][0]["funding"] = ["NIH R01 HL123456"]
+    write(project, record)
+    written = declarations(load_project(project)[0])
+    assert "NIH R01 HL123456" in written and "No funding: B.S." in written
+    record["authors"][0]["funding"] = []
+    write(project, record)
+    assert "No funding is recorded." in declarations(load_project(project)[0])
+
+
+# --------------------------------------------------------------------------- next, the hook
+
+
+def next_actions(root: Path, capsys, *options: str) -> list[dict]:
+    assert main(["next", str(root), "--json", *options]) == 0
+    return json.loads(capsys.readouterr().out)["actions"]
+
+
+def test_next_puts_the_open_questions_first_in_their_exact_words(project: Path, capsys) -> None:
+    write(project, answered(funding=[], credit=None))
+    first, *rest = next_actions(project, capsys)
+    assert (first["id"], first["tier"], first["who"]) == ("ask-authors", 1, "author")
+    asked = author_questions.table()
+    assert [one["question"] for one in first["asked"]] == [
+        asked["contributions"].ask, asked["funding"].ask]  # fmt: skip
+    assert first["asked"][1]["answered_in"] == asked["funding"].answered_in
+    assert not [action for action in rest if OPEN in action["codes"]], "said once"
+
+
+def test_next_shows_them_as_text(project: Path, capsys) -> None:
+    write(project, answered(funding=[]))
+    assert main(["next", str(project)]) == 0
+    out = capsys.readouterr().out
+    assert "1. Ask the authors a question only they can answer" in out
+    assert author_questions.table()["funding"].ask in out
+    assert "the answer goes in `funding` on each author" in out
+
+
+def without_statements(root: Path) -> None:
+    """The manuscript with no ethics and no data statement, for no journal that lists its own."""
+    from manuscript_guard.gates.statements import check_statements
+
+    paper = root / "paper.yaml"
+    record = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    record.pop("target_journal", None)
+    paper.write_text(yaml.safe_dump(record, allow_unicode=True), encoding="utf-8")
+    path = root / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    kept, dropping = [], False
+    for line in text.split("\n"):
+        if line.startswith("#"):
+            dropping = any(word in line.lower() for word in ("ethic", "availability"))
+        if not dropping:
+            kept.append(line)
+    path.write_text("\n".join(kept), encoding="utf-8")
+    found = {f.subject for f in check_statements(load_project(root)[0]).findings}
+    assert "data" in found
+
+
+def test_next_asks_for_what_the_manuscript_answers_where_it_does_not(
+    project: Path, capsys
+) -> None:
+    """The finding is `declaration-missing`, and the question its table's."""
+    without_statements(project)
+    (first, *_rest) = next_actions(project, capsys)
+    assert first["id"] == "ask-authors" and "declaration-missing" in first["codes"]
+    ids = [one["id"] for one in first["asked"]]
+    assert "data" in ids
+    lead = {"author": "Example", "approval": "CPP 2026-12"}
+    write(project, {**ANSWERED, "roles": {"ethics_lead": lead}})
+    (first, *_rest) = next_actions(project, capsys)
+    assert [one["id"] for one in first["asked"]] == ["data"], "the approval is on record"
+
+
+def test_a_profile_that_lists_the_statements_asks_neither_question(project: Path, capsys) -> None:
+    """A limit (DESIGN.md, Known gaps): G4 asks for no statement the journal's profile leaves
+    out, so neither question is asked."""
+    without_statements(project)
+    profiles = project / "profiles" / "journals"
+    profiles.mkdir(parents=True, exist_ok=True)
+    (profiles / "j.yaml").write_text(
+        "schema: manuscript-guard/journal/1\nname: J\nretrieved_on: 2026-11-26\n"
+        "source_url: https://example.org/j\nrequired_statements:\n"
+        "  - id: interests\n    pattern: '(?im)^#+\\s*competing'\n", encoding="utf-8")  # fmt: skip
+    paper = project / "paper.yaml"
+    record = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    paper.write_text(yaml.safe_dump({**record, "target_journal": "j"}), encoding="utf-8")
+    assert all(action["id"] != "ask-authors" for action in next_actions(project, capsys))
+
+
+def test_next_asks_nothing_of_authors_who_answered(project: Path, capsys) -> None:
+    assert all(action["id"] != "ask-authors" for action in next_actions(project, capsys))
+    assert all("asked" in action for action in next_actions(project, capsys, "--all"))
+
+
+def test_the_status_line_lists_them(project: Path) -> None:
+    write(project, answered(funding=[], credit=None))
+    line = hooks._status_of(project)
+    assert "2 questions for the authors are open: contributions, funding." in line
+    write(project, answered(funding=[]))
+    assert "1 question for the authors is open: funding." in hooks._status_of(project)
+    write(project, answered())
+    assert "for the authors" not in hooks._status_of(project)
+
+
+def test_the_status_line_counts_what_next_asks(project: Path) -> None:
+    """The questions the manuscript answers too: one line, one count."""
+    without_statements(project)
+    lead = {"author": "Example", "approval": "CPP 2026-12"}
+    write(project, {**answered(funding=[]), "roles": {"ethics_lead": lead}})
+    line = hooks._status_of(project)
+    assert "2 questions for the authors are open: funding, data sharing." in line
+    assert "Next: Ask the authors 2 questions only they can answer (" in line
+
+
+def test_the_rules_for_an_agent_say_to_ask_and_never_to_guess() -> None:
+    rules = " ".join(scaffold.AGENTS.split())
+    assert 'under "asked"' in rules and "in its exact words" in rules
+    assert "Never fill one from a guess" in rules

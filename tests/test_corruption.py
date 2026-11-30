@@ -9005,8 +9005,7 @@ def test_an_approval_covers_the_title_page_the_authors_put_their_names_to(
     # the authors' names too.
     declared = authors.read_text(encoding="utf-8")
     for old, new in (('"None declared."', '"Fees from a comparator\'s maker."'),
-                     ('    competing_interests:', '    funding:\n      - "Grant 1"\n'
-                      '    competing_interests:'),
+                     ('    funding: ["None"]', '    funding: ["Grant 1"]'),
                      ("      - Conceptualization\n", "      - Conceptualization\n"
                       "      - Software\n")):  # fmt: skip
         assert old in declared, old
@@ -17591,6 +17590,8 @@ _NOT_THE_MANUSCRIPT = (
     "check_main_document",
     # G1's of the vault: it reads the results, design/vault.yaml and the release records.
     "check_vault_results",
+    # G4's of the questions to the authors: it reads authors.yaml alone.
+    "check_author_questions",
     "check_datasets", "check_declared_datasets",
     "check_method_passages", "check_methods_review",
     # G12's of the plan's Software section: it reads the plan and the analysis scripts.

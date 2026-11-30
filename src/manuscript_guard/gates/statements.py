@@ -599,7 +599,7 @@ def _recorded(project: Project, kind: str) -> str:
         _field,
         _name,
         _people,
-        _texts,
+        grants,
         is_none_statement,
     )
 
@@ -607,8 +607,7 @@ def _recorded(project: Project, kind: str) -> str:
         return statement_hint(project)
     people = _people(project.authors)
     if kind == FUNDING:
-        held = [f"{_name(author)}: {entry}" for author in people
-                for entry in _texts(author.get("funding"))]  # fmt: skip
+        held = [f"{_name(author)}: {entry}" for author in people for entry in grants(author)]
     elif kind == INTERESTS:
         held = [f"{_name(author)}: {_field(author, 'competing_interests')}" for author in people
                 if _field(author, "competing_interests")

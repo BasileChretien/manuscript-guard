@@ -214,6 +214,17 @@ def is_none_statement(text: str) -> bool:
     return _whole(text, _data()["none"])
 
 
+def is_no_funding(text: str) -> bool:
+    """Whether an entry of an author's `funding` says there was none: "None", "No specific
+    funding", in the words the statement's own denials are read by."""
+    return _whole(text, [*_data()["none_funding"], *_data()["no_funding"]])
+
+
+def grants(author: dict) -> list[str]:
+    """The funding an author records, an entry that says there was none left out."""
+    return [entry for entry in _texts(author.get("funding")) if not is_no_funding(entry)]
+
+
 def _first(patterns: Iterable[str], text: str) -> bool:
     folded = fold(text)
     return any(_pattern(p).search(folded) for p in patterns)
@@ -455,7 +466,7 @@ def something_to_check(authors: object) -> bool:
         return False
     people = _people(authors)
     return bool(_approval(authors)) or any(
-        _texts(a.get("funding")) or _texts(a.get("credit"))
+        grants(a) or _texts(a.get("credit"))
         or _field(a, "competing_interests") for a in people)  # fmt: skip
 
 
@@ -485,7 +496,7 @@ def _finding(code: str, severity: str, path: Path | None, message: str, hint: st
 def _funding(authors: dict, found: list[Place], _whole_text: str, severity: str,
              path: Path | None) -> Iterator[Finding]:  # fmt: skip
     entries = [(author, entry) for author in _people(authors)
-               for entry in _texts(author.get("funding"))]  # fmt: skip
+               for entry in grants(author)]  # fmt: skip
     if not entries:
         return
     stated = _of(found, FUNDING)

@@ -254,6 +254,8 @@ BINDS_AT = {
     # Basile, 2026-11-26). Listed so that a run at drafting says when they bind.
     "section-empty": INTERNAL_REVIEW,
     "declaration-missing": INTERNAL_REVIEW,
+    # What only the authors can answer, still open in authors.yaml: the same ladder.
+    "author-question-open": INTERNAL_REVIEW,
     # A box the profile asks for (highlights, key points): G4 warns while the paper is
     # written and fails at submission where the box is required, as the author decided
     # (2026-10-28). Listed so that a run at submission says when they bind.

@@ -81,13 +81,13 @@ them (`literature: {sources_in_git: true}` in `paper.yaml`) is the user's choice
 Then fill in, in this order:
 
 1. **`authors.yaml`**: every author's `given` and `family` name and affiliations, taken
-   from the author, never from what you know about anyone. The placeholder affiliation
-   passes validation, so nothing will remind you to replace it. Ask each author for their
+   from the author, never from what you know about anyone. Ask each author for their
    own `funding` (each grant with its identifier, as "Agence Nationale de la Recherche
-   (ANR-20-CE17-0001)"), `competing_interests` ("None declared." where there are none) and
-   `credit` roles, and the ethics lead for the approval's reference
-   (`roles: {ethics_lead: {author: <them>, approval: <reference>}}`). None of them is
-   required, but once filled G4 holds the manuscript's Funding, Competing interests, Ethics
+   (ANR-20-CE17-0001)", or `["None"]` where they say there was none), `competing_interests`
+   ("None declared." where there are none) and `credit` roles, and the ethics lead for the
+   approval's reference (`roles: {ethics_lead: {author: <them>, approval: <reference>}}`).
+   `check` asks for each field left empty or a placeholder, the affiliation `init` writes
+   among them (`author-question-open`, a failure from internal review), and once filled G4 holds the manuscript's Funding, Competing interests, Ethics
    and Author contributions text to them (a warning until submission, a failure there), so
    never fill one from what you know about anyone: an entry you guess is one the paper is
    then held to. An empty `competing_interests` beside a filled one is reported, since an

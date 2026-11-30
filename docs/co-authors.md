@@ -51,10 +51,15 @@ The word-roundtrip skill has every case `import` refuses, and why.
 ## Each author's declarations
 
 `authors.yaml` is the record of what each author declares: their grants under `funding`,
-their interests under `competing_interests` ("None declared." where there are none; an
-empty field is not a declaration of none), their CRediT roles under `credit`, and, under
-`roles: ethics_lead:`, the ethics approval's reference as `approval`. Ask each co-author for
-their own entries rather than copying the last paper's.
+(`["None"]` where there were none), their interests under `competing_interests` ("None
+declared." where there are none; an empty field is not a declaration of none), their CRediT
+roles under `credit`, and, under `roles: ethics_lead:`, the ethics approval's reference as
+`approval`. Ask each co-author for their own entries rather than copying the last paper's.
+
+While one of these is empty or a placeholder, `check` asks for it in the question's exact
+words (`author-question-open`: a note before drafting, a warning while the paper is drafted, a
+failure from internal review), and `manuscript-guard next` puts the open questions before
+everything else, for an agent to ask you rather than fill in.
 
 G4 holds the manuscript's statements to the record. The funding statement gives each grant's
 identifier, or the funder's name where the entry has no number; the competing interests

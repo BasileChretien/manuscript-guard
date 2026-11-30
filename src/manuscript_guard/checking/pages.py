@@ -320,7 +320,12 @@ class SourcePages:
 
     def __init__(self, project, say: Callable[[str], None] | None = None) -> None:
         self._say = say
-        self._folder = project.path("literature").resolve()
+        literature = project.path("literature")
+        # A `sources` that is a link, to a shared folder say, is the project's own all the same;
+        # not one to a folder that holds the project, whose other files are not its sources.
+        linked = (literature / "sources").resolve()
+        holds = Path(project.root).resolve().is_relative_to(linked)
+        self._folders = (literature.resolve(), *(() if holds else (linked,)))
         self._root = Path(project.root)
         self._program = renderer()
         self._read: dict[Path, list[_Page] | str] = {}
@@ -346,7 +351,7 @@ class SourcePages:
     def file(self, named: str) -> Path | None:
         """A file an item names, under `literature/`, and there; nothing outside it is sent."""
         path = (self._root / named).resolve()
-        inside = path.is_relative_to(self._folder)
+        inside = any(path.is_relative_to(folder) for folder in self._folders)
         return path if inside and path.suffix.lower() == ".pdf" and path.is_file() else None
 
     def quoted(self, sources: Iterable[dict]) -> list[Quoted]:

@@ -6676,17 +6676,17 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
 
 def _pages_git_takes(project, written: list[Path]) -> list[str]:
     """The pages written that git does not ignore, in the repository the project is in, where the
-    project keeps the copies of cited works out of git; none where there is no git or no
-    repository, or where the copies are committed. Each from the project's folder where it is in
+    project keeps the copies of cited works out of git; none where git cannot say or there is
+    no repository, or where the copies are committed. Each from the project's folder where it is in
     `checks/`, and otherwise from the repository's root, as its .gitignore names it."""
     import os
 
-    from manuscript_guard.literature.away import ignored_by_git
+    from manuscript_guard.literature.away import asked_of_git
 
     root = project.root.resolve()
     repository = next((folder for folder in (root, *root.parents)
                        if (folder / ".git").exists()), None)  # fmt: skip
-    if repository is None or shutil.which("git") is None or project.sources_in_git:
+    if repository is None or project.sources_in_git:
         return []
     inside = [Path(os.path.relpath(path.resolve(), root)).as_posix() for path in written
               if path.resolve().is_relative_to(repository) and path.is_file()]  # fmt: skip
@@ -6696,8 +6696,8 @@ def _pages_git_takes(project, written: list[Path]) -> list[str]:
             return path
         return Path(os.path.normpath(root / path)).relative_to(repository).as_posix()
 
-    ignored = ignored_by_git(project, inside)
-    return [named(path) for path in inside if path not in ignored]
+    ignored = asked_of_git(project, inside)
+    return [] if ignored is None else [named(path) for path in inside if path not in ignored]
 
 
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,

@@ -105,6 +105,11 @@ def kept_away(project: Project) -> Away:
 def ignored_by_git(project: Project, paths: list[str]) -> frozenset[str]:
     """Those of `paths`, relative to the project's root, that git ignores; none where git
     cannot be asked, as a missing copy then fails as it always did."""
+    return asked_of_git(project, paths) or frozenset()
+
+
+def asked_of_git(project: Project, paths: list[str]) -> frozenset[str] | None:
+    """As `ignored_by_git`, None where git cannot say."""
     from manuscript_guard.gates.custodian import GIT_SECONDS
 
     if not paths:
@@ -122,11 +127,11 @@ def ignored_by_git(project: Project, paths: list[str]) -> frozenset[str]:
             env={**os.environ, **_ENVIRONMENT},
         )
     except (OSError, subprocess.SubprocessError):
-        return frozenset()
+        return None
     # 0: some are ignored; 1: none is; anything else, git could not say.
-    if asked.returncode != 0:
-        return frozenset()
+    if asked.returncode not in (0, 1):
+        return None
     return frozenset(part for part in asked.stdout.split("\0") if part)
 
 
-__all__ = ["NOTHING", "Away", "away", "ignored_by_git", "kept_away"]
+__all__ = ["NOTHING", "Away", "asked_of_git", "away", "ignored_by_git", "kept_away"]

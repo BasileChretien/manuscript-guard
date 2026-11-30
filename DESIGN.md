@@ -16100,8 +16100,8 @@ whatever drew the page. `checking/pages.py` turns it into evidence when a page i
   limit). On two of his papers the pages came to 10 MB (37 drawn) and 4 MB (15 drawn).
 
 Only what an item on the page shows is carried: a work no item quotes or cites is not, nor one
-whose every item someone has checked already (`already`), and a file outside `literature/` never
-is. The page holds copies of paywalled papers, so it says so at its head, `checker build` says the
+whose every item someone has checked already (`already`), and a file outside `literature/`, or the folder a linked
+`literature/sources` is, never is. An abstract's PDF is not the work, and no page of it is shown. The page holds copies of paywalled papers, so it says so at its head, `checker build` says the
 files are for the co-authors only, and the scaffold's `.gitignore` leaves `checks/check-*.html`
 out; in a repository that keeps the copies of cited works out of git, `checker build` names a page
 git would take in.
@@ -18824,8 +18824,9 @@ to fix is pinned until the fix lands, and the fix changes its test.
   Abstract and again in the Results, is outlined at the first, whichever the author read. One the
   PDF gives in another order than it is read, a table's row for instance, or two columns its
   text runs together, is not found, nor one broken by a figure, a footnote or a page's head that
-  no other page has: the first page is shown, and says so. A sign is no letter, so a passage is
-  outlined where the source prints it with the other sign, if that stands first; and of a work
+  no other page has: the first page is shown, and says so. A sign is no letter, the
+  minus and those of a comparison among them, so a passage is outlined where the source prints it
+  with the other sign, "p > 0.05" for "p < 0.05", if that stands first; and of a work
   stored in two PDFs the first alone is looked in.
   Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`,
   `tests/test_source_pages.py::test_a_passage_is_pieced_together_over_nothing_but_what_pages_repeat`,

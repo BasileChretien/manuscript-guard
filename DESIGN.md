@@ -5544,6 +5544,35 @@ the paper, so it inherits the main text's definitions and nothing else. Files ar
 the order the build prints them, and a file that opens without a heading continues the
 section the one before it ended in.
 
+**An Abstract is found where no heading says "Abstract" alone** (the author, 2026-11-29, "All
+three": 19 definitions judged given twice in the real-paper corpus, which a reader would
+not call so). G14 alone reads these: the audit's Abstract against the Results, G4 and the
+journal's profile keep to the section named "Abstract" (`names_abstract`).
+
+- A heading with the word in it, or its name in another language (`names_other_abstract`):
+  "Translational Abstract", "Graphical abstract", "Resumen", "Résumé (French)", the word with
+  one to three words before it and nothing after. "Title and abstract screening" is a
+  section of the Methods, and "Summary" stays the main text's. Each is a text of its own,
+  read apart from the paper's Abstract as well, so a definition is owed and given once in
+  each, and one short form stands for the long form of each language. A finding there says
+  "in the abstract", and its key names the heading, "EAP@translational abstract". In a PDF's
+  text, which has only the headings the audit knows, a line alone that is such a name opens
+  one, to the end of its keywords' line in any of the languages, within 600 words and with
+  no heading between: a "Visual Abstract" that labels a figure opens none. The word under
+  a heading that names a section, "## Generated abstract" under "# Methods", is a part of it.
+- In LaTeX, a line that is only a bold or a centred "Abstract" before the first heading, to
+  the Introduction's title, a heading or typed the same way, within 600 words, where that is
+  the next title (the author, 2026-11-30, "Strict rule"). Where another heading or a file
+  input comes first, or words set as a title's are, in bold, in small capitals, underlined or
+  centred, "{\bf Background}" or a sentence's first words, nothing says where the Abstract
+  ends, and the paper is read as before.
+- In a PDF in which no heading names an Abstract, the text before the Introduction, its
+  keywords among it, or, where no heading names the Introduction, the text before the
+  keywords. Headings an Abstract has as its own parts may stand before either. Where the
+  Abstract's first line is, nothing says, so the title page's lines are read with it: there
+  are short forms of institutions among them, so a form the main text defines or uses is
+  not unused there, and no definition or use of it there counts for the main text.
+
 **What is not a sentence is not read.** Listings, comments, bindings, citation keys and
 link targets go with `mask`, and inline code, equations, image captions, front matter and
 headings go after them: a heading in capitals is not an abbreviation. Nor is one typed as
@@ -9308,7 +9337,15 @@ amendments".
 results are known is the pattern of a hypothesis fitted to its results, and it can be told
 mechanically. The first time either emitter writes results, it keeps the plan as it stood:
 `design/plan.frozen.yaml` holds its text, its digest, the day and the script, and nothing
-writes it again; the write hook refuses an edit of it. In a file of its own, beside the plan,
+writes it again; the write hook refuses an edit of it. Counts of what the data hold are not
+results here: a write whose values are all under `feasibility.` or `quality.`, with no table
+and no model, freezes nothing (`emit.counts_only`, `mg_counts_only` in R), because the plan is
+settled on them. The analysis-plan skill asks for a feasibility script first and for its counts
+in the plan as bindings, and until #808 that script's write froze the plan before they were in
+it, so that doing as the skill says was `plan-changed-after-results` (the bisphosphonates
+paper, 2026-11-26; the author chose, the same day, that a feasibility-only write does not
+freeze). A key outside the two, a dataset's or a piece of software's among them, freezes as it
+did. In a file of its own, beside the plan,
 because the results folder is cleared and written again on every run, and a copy kept there
 would be frozen again on the changed plan. Written as JSON, which is YAML too, so that R needs
 no package to write it. G12 warns (`plan-changed-after-results`) when the plan's words differ
@@ -9316,8 +9353,8 @@ from the copy's and its Deviations section says what it said then: changed with 
 A plan re-wrapped without a word changed is unchanged, and so is one saved with or without a
 byte order mark: both emitters keep the plan without the mark, and G12 compares it without
 one. Results with no copy, written before
-the emitters kept one, are a note. The worked example commits its copy beside its plan, as it
-commits its results. Until it did, every run of its analysis left the copy in a file git
+the emitters kept one, are a note (`plan-not-frozen`), counts of what the data hold aside.
+The worked example commits its copy beside its plan, as it commits its results. Until it did, every run of its analysis left the copy in a file git
 neither tracked nor ignored, which the next `git add -A` would have committed; a test now
 runs the example's analysis and `check` in a copy of its tracked files (skipped outside a git checkout) and fails on any such file. The
 test fixture deletes the copy along with the results, so that its run is a first run.
@@ -13225,7 +13262,8 @@ written (`deposit/archive.py`): the folder, its SHA256SUMS, and the .zip `packag
 for arXiv, a .tar.gz of the source with its members in order, each dated 0, owned by user and
 group 0 with no names and mode 644, in the POSIX format, and the gzip stream dated 0 with no
 name in it, so that the same files are the same bytes from any folder on any day. A plan is
-no pre-registration once `design/plan.frozen.yaml` records the first results: the bundle is
+no pre-registration once `design/plan.frozen.yaml` records the first results (counts of what
+the data hold record none, and the README says the plan may rest on them): the bundle is
 then refused unless `--retrospective "<why>"` is given, and it is labelled "Analysis plan,
 deposited after results were first written on" the day the record gives, with the reason and
 the frozen copy (`bundles.preregistration`); the custodian signs a plan deposited that way
@@ -19410,14 +19448,16 @@ to fix is pinned until the fix lands, and the fix changes its test.
   digits. One control of each kind says whether the analysis found what it should, not how
   far its intervals should be widened: empirical calibration is not done (D5.1). Accepted.
 - **A control declared late is dated by the frozen plan.** The frozen copy is the plan at
-  the first write of any results, so a control added after a first run on part of the data
-  is late, and one added after a dry run on synthetic data alone is a note, since that run
-  dates no real result: a control chosen between that dry run and the first run on the real
-  data cannot be told from one chosen first, and is not said to be late. Where there is no
-  frozen copy, because the plan was not UTF-8 text when the first results were written or
-  the copy was deleted, the next write freezes the plan as it then stands, controls and
-  held-out data added late included, and they read as declared on time; G12 says only
-  `plan-not-frozen`, a note, until then. The time is this machine's clock. Accepted.
+  the first write of a result that is more than a count of the data, so a control added after
+  a feasibility script is on time, one added after a first run on part of the data is late,
+  and one added after a dry run on synthetic data alone is a note, since that run dates no
+  real result: a control chosen between that dry run and the first run on the real data
+  cannot be told from one chosen first, and is not said to be late. Where there is no frozen
+  copy, because the plan was not UTF-8 text when the first results were written or the copy
+  was deleted, the next write of such a result freezes the plan as it then stands, controls
+  and held-out data added late included, and they read as declared on time; until then, of
+  what is missing, G12 says `plan-not-frozen`, a note, where such a result exists. The time is
+  this machine's clock. Accepted.
 - **A control stands beside a result of one script.** Where the group `of` names spans
   several scripts, a control emitted by any one of them is in the same script, whichever of
   the group's results it was meant for. A harvested result has no control in the same
@@ -21249,7 +21289,9 @@ Open, recorded as each change landed:
 - **The first results are dated by the plan's frozen copy.** A study analysed before the
   project used manuscript-guard, or whose `design/plan.frozen.yaml` was written later than its
   first results, is held to that later date, and a registration made in between is not seen
-  as late. The date is this machine's clock when the emitter first wrote results. Accepted.
+  as late. Counts of what the data hold, a feasibility script's or a data check's, are not first
+  results (#808). The date is this machine's clock when the emitter first wrote results.
+  Accepted.
 - **A record copied by hand is the copier's word, and has no digest.** A fetched record
   edited and then marked `source: by-hand`, with a name and a day, is read as a copy: G12
   notes it and holds the paper to what it says, and `lookup` does not write over it. That is
@@ -23971,13 +24013,32 @@ Open, recorded as each change landed:
   results already existed is frozen as it stood on the next run, and cannot be told from one
   written first; nor can a plan changed between writing the analysis and running it. Any
   change to the Deviations section, a word or a date, satisfies the check, whatever it says.
-  The copy is in version control like the plan, and a person can delete it; the next run then
-  freezes the plan as it is. A plan that is not UTF-8 text, or that holds a NUL, is not
-  frozen until it is put right; one saved in UTF-16 with no byte-order mark decodes as
-  UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
-  `plan-not-frozen` hint, that the emitter keeps it on the next write, is not true of it.
+  The copy is in version control like the plan, and a person can delete it; the next run that
+  writes a result then freezes the plan as it is. A copy an earlier release kept at a feasibility script's write
+  (before #808) stays the one the plan is held to. A plan that is not UTF-8 text, or that holds
+  a NUL, is not frozen until it is put right; one saved in UTF-16 with no byte-order mark
+  decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
+  `plan-not-frozen` hint, that the emitter keeps it on the next write of a result, is not true
+  of it.
   Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
   and `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
+- **A count named as the data's is taken at its word.** What a key under `feasibility.` or
+  `quality.` holds is not read: an estimate or a comparison of groups emitted there freezes no
+  plan, dates no first results for a registration or a pre-registration, and leaves the plan
+  open to change with nothing said, until a script emits a result under another key. A
+  feasibility or pilot study's own outcomes, recruitment or retention, are results: under
+  `feasibility.` they are taken for counts, so they are emitted under another key. The
+  analysis-plan skill says what a feasibility script should not compute; no gate holds it to
+  that. Pinned by
+  `tests/test_corruption.py::test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing`.
+  - Held-out data such a script read before the plan declared them, and no longer lists, leave
+    no trace: nothing was frozen, so nothing was declared late (`held-out-declared-late`).
+    Pinned by
+    `tests/test_corruption.py::test_held_out_data_read_by_a_counting_script_that_dropped_them_leave_no_trace`.
+- **A pre-registration holds the plan as it is written.** A count the plan binds,
+  `{{results.feasibility.n_reports}}`, is deposited as the binding, and no results file goes
+  with it; the README says that the plan may rest on such counts. The reader sees the value
+  where the plan also writes it, or in the paper's package. Accepted.
 - **The residue of a revision is found by its words, in English, in the manuscript's prose
   only.** A reply worded otherwise passes: "Reviewer 2 was right that", "we agree with the
   reviewer", "this point is now made". Writing Guard's list in Chinese was not taken. A
@@ -26637,12 +26698,19 @@ Open, recorded as each change landed:
     `HU` are reported: several have a second meaning, and the list is the project's to
     extend.
     Pinned by `tests/test_language.py::test_the_capitals_g14_reads_and_the_names_it_exempts_are_as_design_md_says`.
-  - Only a section titled "Abstract" is read apart. A `Summary` and a `Key points` box are
-    main text, so a definition repeated in the Introduction after one of them is reported
-    as `abbreviation-redefined`. A legend is a caption only where it opens with the display
-    and a stop, a colon or a dash: "Figure 1 The odds by year" is text, and a definition it
-    repeats is reported.
+  - Only a section whose heading names an Abstract is read apart. A `Summary` and a `Key
+    points` box are main text, so a definition repeated in the Introduction after one of
+    them is reported as `abbreviation-redefined`. A legend is a caption only where it opens
+    with the display and a stop, a colon or a dash: "Figure 1 The odds by year" is text, and
+    a definition it repeats is reported.
     Pinned by `tests/test_language.py::test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop`.
+  - An Abstract no heading names is found in a PDF and in LaTeX by what ends it, and not
+    otherwise: not in a PDF with neither keywords nor an Introduction's heading after it,
+    not under a LaTeX title whose next title is not the Introduction's, or with a file input
+    or words in bold before that, and not under a bold line in Markdown.
+    A line of a PDF that names one in another language, with no keywords under it, opens none.
+    A definition its text and the main text both give is reported as given twice, as before.
+    Pinned by `tests/test_language.py::test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says`.
   - A glossary is found under a heading, or after a paragraph that opens with its name
     and has an entry after it: a bold line, "**Abbreviations**", in a manuscript with no
     heading, is read as such a paragraph. In a LaTeX file only a heading opens one. A
@@ -26756,6 +26824,16 @@ Open, recorded as each change landed:
     caption is not seen. The hint on `abbreviation-unused` says so.
     Pinned by `tests/test_language.py::test_a_short_form_defined_for_a_table_or_used_in_a_caption_is_unused`
     and `tests/test_language.py::test_a_short_form_used_only_in_a_table_s_or_a_figure_s_caption_is_not_seen`.
+  - A figure is not read, so a form that only its legend's key defines, "PHT: plant height, BRN:
+    branch number, SYD: seed yield", is reported as unused: seven of the real-paper corpus's
+    findings, in two papers (the author, 2026-11-30, "Close it", on #880).
+    Pinned by `tests/test_language.py::test_a_short_form_only_a_legend_s_key_defines_is_unused`.
+  - An institution's acronym an affiliation gives before the Abstract, "1 Quiet Elm Institute
+    (QEI), Fen", is reported as unused where a sentence stands on the title page too, which is
+    then none to G14's reader (`text/title_page.py`): three of the corpus's, in two papers. A
+    rule that spared it took a summary's sentence for an affiliation, "In hospital patients,
+    acute kidney injury (AKI) follows surgery." (the author, 2026-11-30, on #879).
+    Pinned by `tests/test_language.py::test_an_institution_s_acronym_in_an_affiliation_is_unused`.
   - Title-page text comes from `paper.yaml` and `authors.yaml`, which are not read.
     Accepted.
   - The sections where nothing is reported as undefined are found by English words in

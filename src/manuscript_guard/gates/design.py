@@ -485,8 +485,8 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                         message=f"results exist and no {FROZEN_PLAN.as_posix()} records the "
                         f"plan as it stood when they were first written",
                         path=path,
-                        hint="the emitter keeps it on the next write; a plan changed before "
-                        "then cannot be told from one written first",
+                        hint="the emitter keeps it on the next write of a result; a plan "
+                        "changed before then cannot be told from one written first",
                     ),
                 )
             )
@@ -667,9 +667,9 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                 hint="write a feasibility script, analysis/00_feasibility.py or .R, that emits "
                 "the cohort at each selection step, the outcome's events, each planned "
                 "variable's missing values, the date range and the duplicates found, as "
-                f"{FEASIBILITY}<name> and nothing else, which would freeze the plan, or hand "
-                "the data to check_data against the data dictionary; the analysis-plan skill "
-                "has the outline",
+                f"{FEASIBILITY}<name>, or hand the data to check_data against the data "
+                f"dictionary; a key outside {FEASIBILITY} and {QUALITY}, a table or a model "
+                "would freeze the plan; the analysis-plan skill has the outline",
             )
         )
 

@@ -531,7 +531,7 @@ FROZEN_PLAN = Path("design") / "plan.frozen.yaml"
 FEASIBILITY = "feasibility."
 #: What every count of the data checks opens with (`check_data`, G16): what the data hold, as
 #: the feasibility counts say it.
-QUALITY = "quality."
+QUALITY = "quality."  # `quality.PREFIX`, which `test_emit.py` holds it to
 
 
 def counts_only(document: Mapping) -> bool:
@@ -542,7 +542,7 @@ def counts_only(document: Mapping) -> bool:
     A table is a result whatever it prints, since its key has no dot and cannot say; a model
     holds estimates, and emits none of them as a value."""
     values = document.get("values")
-    if values == []:  # no value, as R writes it
+    if values == []:  # no value, as R wrote it until #883
         values = {}
     return (isinstance(values, Mapping)
             and all(str(key).startswith((FEASIBILITY, QUALITY)) for key in values)

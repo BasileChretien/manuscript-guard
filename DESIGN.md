@@ -19370,14 +19370,15 @@ to fix is pinned until the fix lands, and the fix changes its test.
   far its intervals should be widened: empirical calibration is not done (D5.1). Accepted.
 - **A control declared late is dated by the frozen plan.** The frozen copy is the plan at
   the first write of a result that is more than a count of the data, so a control added after
-  a feasibility script is on time, one added after a first run on part of the data is late, and one added after a dry run on synthetic data alone is a note, since that run
-  dates no real result: a control chosen between that dry run and the first run on the real
-  data cannot be told from one chosen first, and is not said to be late. Where there is no
-  frozen copy, because the plan was not UTF-8 text when the first results were written or
-  the copy was deleted, the next write freezes the plan as it then stands, controls and
-  held-out data added late included, and they read as declared on time; until then G12 says
-  only `plan-not-frozen`, a note, and that where results beyond such counts exist. The time
-  is this machine's clock. Accepted.
+  a feasibility script is on time, one added after a first run on part of the data is late,
+  and one added after a dry run on synthetic data alone is a note, since that run dates no
+  real result: a control chosen between that dry run and the first run on the real data
+  cannot be told from one chosen first, and is not said to be late. Where there is no frozen
+  copy, because the plan was not UTF-8 text when the first results were written or the copy
+  was deleted, the next write of such a result freezes the plan as it then stands, controls
+  and held-out data added late included, and they read as declared on time; until then, of
+  what is missing, G12 says `plan-not-frozen`, a note, where such a result exists. The time is
+  this machine's clock. Accepted.
 - **A control stands beside a result of one script.** Where the group `of` names spans
   several scripts, a control emitted by any one of them is in the same script, whichever of
   the group's results it was meant for. A harvested result has no control in the same
@@ -23933,12 +23934,13 @@ Open, recorded as each change landed:
   results already existed is frozen as it stood on the next run, and cannot be told from one
   written first; nor can a plan changed between writing the analysis and running it. Any
   change to the Deviations section, a word or a date, satisfies the check, whatever it says.
-  The copy is in version control like the plan, and a person can delete it; the next run then
-  freezes the plan as it is. A copy an earlier release kept at a feasibility script's write
+  The copy is in version control like the plan, and a person can delete it; the next run that
+  writes a result then freezes the plan as it is. A copy an earlier release kept at a feasibility script's write
   (before #808) stays the one the plan is held to. A plan that is not UTF-8 text, or that holds
   a NUL, is not frozen until it is put right; one saved in UTF-16 with no byte-order mark
   decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
-  `plan-not-frozen` hint, that the emitter keeps it on the next write, is not true of it.
+  `plan-not-frozen` hint, that the emitter keeps it on the next write of a result, is not true
+  of it.
   Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
   and `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
 - **A count named as the data's is taken at its word.** What a key under `feasibility.` or

@@ -2399,7 +2399,8 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     document <- list(
       schema = "manuscript-guard/results/1",
       provenance = provenance(),
-      values = state$values
+      # An unnamed empty list would be written `[]`, which the results schema refuses.
+      values = if (length(state$values) > 0) state$values else structure(list(), names = character())
     )
     if (length(state$tables) > 0) {
       document$tables <- lapply(names(state$tables), function(key) {

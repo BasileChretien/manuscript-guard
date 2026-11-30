@@ -81,6 +81,13 @@ def test_a_write_of_what_the_data_hold_does_not_freeze_the_plan(scratch: Path) -
     assert json.loads(frozen.read_text(encoding="utf-8"))["plan"] == settled
 
 
+def test_the_data_checks_emit_under_the_prefix_that_freezes_nothing() -> None:
+    from manuscript_guard import quality
+    from manuscript_guard.emit import QUALITY
+
+    assert quality.PREFIX == QUALITY
+
+
 def test_a_write_of_no_key_does_not_freeze_the_plan(scratch: Path) -> None:
     """A fragment that declares a variable and emits nothing holds no result either."""
     frozen = _planned(scratch)

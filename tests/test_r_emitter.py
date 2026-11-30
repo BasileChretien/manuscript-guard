@@ -1310,8 +1310,8 @@ def test_r_freezes_the_plan_on_the_writes_python_does(
 
 
 def test_r_freezes_nothing_on_a_write_of_no_key(tmp_path: Path) -> None:
-    """`names()` of an empty list is NULL in R, and the empty list is written `[]`, which G12
-    took for results with no frozen plan (round 1 of #883)."""
+    """`names()` of an empty list is NULL in R, and the empty list was written `[]`, which G12
+    took for results with no frozen plan, and the schema refuses (rounds 1 and 2 of #883)."""
     from manuscript_guard.emit import counts_only
 
     root = _parameter_project(tmp_path)
@@ -1327,8 +1327,10 @@ def test_r_freezes_nothing_on_a_write_of_no_key(tmp_path: Path) -> None:
     out = _run_r(script, root)
     assert out.returncode == 0, out.stderr
     assert not (root / "design" / "plan.frozen.yaml").exists()
-    document = json.loads((root / "results" / "01_declare.json").read_text(encoding="utf-8"))
-    assert not document["values"] and counts_only(document)
+    written = root / "results" / "01_declare.json"
+    document = json.loads(written.read_text(encoding="utf-8"))
+    assert document["values"] == {} and counts_only(document)
+    assert validate(document, "results", written).ok
 
 
 FROZEN_SYNTHETIC_R = """

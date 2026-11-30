@@ -14163,7 +14163,7 @@ def test_results_with_no_frozen_plan_are_noted_where_one_is_outside_the_counts(
     for broken in ("{", "[]", "{}", '{"values": 3}', '{"values": ["a"]}'):
         fragment.write_text(broken, encoding="utf-8")
         assert _plan_said(project) == noted, broken
-    # No value at all, as R writes an empty list (round 1 of #883).
+    # No value at all, as R wrote an empty list until #883.
     fragment.write_text('{"values": []}', encoding="utf-8")
     assert _plan_said(project) == []
 
@@ -14211,7 +14211,7 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") not in said, said
     [hint] = [f.hint for f in check_design(load_project(project)[0]).findings
               if f.code == "plan-not-frozen"]  # fmt: skip
-    assert hint.startswith("the emitter keeps it on the next write")
+    assert hint.startswith("the emitter keeps it on the next write of a result")
     assert freeze_plan(project, script) is None and not frozen.exists()
     # Put right, it is frozen on the next write.
     plan.write_bytes(text.encode("utf-8"))

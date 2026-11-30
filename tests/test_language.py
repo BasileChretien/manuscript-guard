@@ -180,6 +180,25 @@ def test_a_short_form_defined_for_a_table_or_used_in_a_caption_is_unused(project
     assert "unless a table or a figure uses it: those are not read here" in finding.hint
 
 
+def test_a_short_form_only_a_legend_s_key_defines_is_unused(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps; docx-agri-1, pdf-med-C3): the figure is not read."""
+    report = written(project, "# Results\n\nFigure 1. The yields. PHT: plant height, BRN: branch "
+                     "number, SYD: seed yield.\n")  # fmt: skip
+    assert codes(report) == {"abbreviation-unused"}
+    assert sorted(f.message.split()[0] for f in report.findings) == ["BRN", "PHT", "SYD"]
+
+
+def test_an_institution_s_acronym_in_an_affiliation_is_unused(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps; pdf-med-B2, tex-stat-ap-B2): with a sentence on it,
+    the title page is none to G14's reader; with none it is one, and is not read."""
+    said = "This preprint was accepted for publication in the Journal of Dunes.\n\n"
+    page = ("Injury of the quiet dunes\n\n{}1 Quiet Elm Institute (QEI), Fen, Marsh\n\n"
+            "# Abstract\n\nIt held.\n\n# Methods\n\nIt rose.\n")  # fmt: skip
+    (finding,) = written(project, page.format(said)).findings
+    assert (finding.code, finding.message.split()[0]) == ("abbreviation-unused", "QEI")
+    assert not written(project, page.format("")).findings
+
+
 def test_a_short_form_used_only_in_a_table_s_or_a_figure_s_caption_is_not_seen(
     project: Path,
 ) -> None:
@@ -228,6 +247,201 @@ def test_only_an_abstract_is_read_apart_and_a_legend_only_by_its_stop(
     report = written(project, text)
     assert sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
                   for f in report.findings) == said  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("title", "names"),
+    [
+        ("Translational Abstract", True), ("Graphical abstract", True),
+        ("Plain language abstract", True), ("**Video Abstract**", True), ("Resumen", True),
+        ("RÉSUMÉ (French)", True), ("2. Zusammenfassung.", True), ("Resumo / Abstract", True),
+        ("[Riassunto]{.underline}", True), ("要旨", True),
+        # The paper's own, which `names_abstract` names.
+        ("Abstract", False), ("Structured abstract", False), ("Abstract / Resumen", False),
+        # Titles that hold the name and are another section's.
+        ("Title and abstract screening", False), ("Title and abstract", False),
+        ("The abstract", False), ("Coding of each abstract", False), ("Summary", False),
+        ("Graphical abstracts", False), ("Resumen de los resultados", False),
+        ("Resumen / Methods", False), ("", False), ("/", False),
+        ("One two three four abstract", False),
+    ],
+)  # fmt: skip
+def test_the_headings_of_an_abstract_beside_the_paper_s_own(title: str, names: bool) -> None:
+    from manuscript_guard.text.section_names import names_abstract, names_other_abstract
+
+    assert names_other_abstract(title) is names
+    assert not (names and names_abstract(title))
+
+
+def test_an_abstract_beside_the_paper_s_own_is_read_apart(project: Path) -> None:
+    """Basile, 2026-11-29, "All three" (docx-psych-2): a Translational Abstract defines what it
+    uses, as the Abstract does, and neither definition is the other's given again, nor is the
+    Introduction's. What it defines and never uses is unused in it, under a key of its own, and
+    the main text does not inherit from it."""
+    text = ("# Abstract\n\nThe reporting odds ratio (ROR) was high; the ROR rose.\n\n"
+            "# Translational Abstract\n\nThe reporting odds ratio (ROR) was high; the ROR rose. "
+            "The proportional reporting ratio (PRR) was read. The quiet dune level (QDL) "
+            "was read.\n\n# Introduction\n\nThe reporting odds ratio (ROR) was used. The ROR "
+            "rose. The QDL rose.\n")  # fmt: skip
+    report = written(project, text)
+    assert sorted((f.code, f.message.split()[0], f.key) for f in report.findings) == [
+        ("abbreviation-undefined", "QDL", "G14|abbreviation-undefined|QDL@main|-"),
+        ("abbreviation-unused", "PRR", "G14|abbreviation-unused|PRR@translational abstract|-"),
+        ("abbreviation-unused", "QDL", "G14|abbreviation-unused|QDL@translational abstract|-"),
+    ], found(report)
+    (undefined,) = found(report, "abbreviation-undefined")
+    assert "the abstract defines it" in undefined
+    # Given twice in it, or in the main text, is still given twice.
+    again = text.replace("the ROR rose. The prop", "the reporting odds ratio (ROR) rose. The prop")
+    assert "abbreviation-redefined" in codes(written(project, again))
+    again = text.replace("The QDL rose.", "The reporting odds ratio (ROR) fell. The QDL rose.")
+    assert "abbreviation-redefined" in codes(written(project, again))
+
+
+def test_the_same_abstract_in_two_languages_gives_no_meaning_twice(project: Path) -> None:
+    """docx-socio-2: the short form stands for the long form of each language."""
+    spanish = "La inteligencia artificial (IA) creció; la IA cayó."
+    report = written(project, f"# Resumen\n\n{spanish}\n\n## Resumo\n\nA inteligência artificial "
+                     f"(IA) cresceu; a IA caiu.\n\n# Métodos\n\n{spanish}\n")  # fmt: skip
+    assert "abbreviation-redefined" not in codes(report), found(report)
+
+
+def _latex_findings(tmp_path: Path, body: str) -> list[tuple[str, str]]:
+    """G14's findings on a LaTeX paper of this body, each by its code and its short form."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    (tmp_path / "main.tex").write_text(
+        f"\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n",
+        encoding="utf-8")  # fmt: skip
+    report = _judge(_latex_read(tmp_path, None), _Known(frozenset(), frozenset()), tmp_path)
+    return sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in unasked(list(report.findings)))  # fmt: skip
+
+
+def test_a_latex_abstract_titled_by_a_line_of_its_own_is_read_apart(tmp_path: Path) -> None:
+    """Basile, 2026-11-29, "All three" (tex-stat-me-1): the title in bold in the middle of the
+    page is no heading to LaTeX, and opens the Abstract all the same; its word is no short
+    form, in capitals too. Plain, it opens nothing."""
+    defined = "The reporting odds ratio (ROR) was read, and the ROR rose."
+    title = "\\begin{center}\n{\\large{\\bf ABSTRACT}}\n\\end{center}"
+    body = f"{title}\n{defined}\n\n\\section{{Introduction}}\n{defined}\n"
+    assert _latex_findings(tmp_path, body) == []
+    plain = body.replace("{\\large{\\bf ABSTRACT}}", "The abstract").replace("center", "quote")
+    assert _latex_findings(tmp_path, plain) == [("redefined", "ROR")]
+    # Given twice in it is still given twice, and after it too.
+    twice = body.replace("the ROR rose", "the reporting odds ratio (ROR) rose")
+    assert _latex_findings(tmp_path, twice) == [("redefined", "ROR"), ("redefined", "ROR"),
+                                                ("unused", "ROR"), ("unused", "ROR")]  # fmt: skip
+
+
+@pytest.mark.parametrize("title", [
+    "\\textbf{Background}", "{\\bf Main}", "\\textbf{1.\\ Background}", "\\textbf{Main} % main",
+    "\\begin{center}\n\\textbf{1. The field}\n\\end{center}", "\\bigskip\\noindent\\textbf{Main}",
+    "\\vskip 12pt\\noindent{\\bf Main}", "\\\\[4pt]\\textbf{Main}", "1. {\\bf Main}",
+    "\\fontsize{12}{14}\\selectfont\\textbf{Main}", "\\textsc{Main}", "\\underline{Main}",
+    "\\textbf{Keywords: dunes, sand}", "{\\bf Keywords:} dunes", "\\input{main-text}", "",
+])  # fmt: skip
+def test_a_latex_paper_whose_titles_are_typed_in_bold_is_read_as_it_was(
+    tmp_path: Path, title: str
+) -> None:
+    """Round 1 of #875: only a typed "Introduction" ended the Abstract, and a paper whose
+    sections are typed in bold had its main text read as its Abstract, up to the first real
+    heading. Round 2: where any bold line ended it, so did a sentence's first words. Round 3:
+    a title past a length or an optional argument, and no title at all after the keywords.
+    Where the next title is not the Introduction's, the paper is read as it was."""
+    sentence = "\\textbf{The quiet dunes of the north held as the\nother dunes rose.}"
+    wrapped = (f"\\textbf{{Abstract}}\n\nThe quiet ember field (QEF) was read.\n{sentence} The QEF "
+               "fell.\n\n\\section{Introduction}\n\nIt held.\n")  # fmt: skip
+    assert _latex_findings(tmp_path, wrapped) == []
+    body = (f"\\textbf{{Abstract}}\n\nIt held.\n\n{title}\n\nThe quiet ember field (QEF) was "
+            "read.\n\n\\section*{Methods}\n\nThe QEF fell.\n")  # fmt: skip
+    (tmp_path / "main-text.tex").write_text("The dunes held.\n", encoding="utf-8")
+    assert _latex_findings(tmp_path, body) == []
+    if title and "Keywords" not in title:
+        # Nor before the Introduction's heading, where a title of its own stands between.
+        assert _latex_findings(tmp_path, body.replace("section*{Methods}", "section{Introduction}")
+                               ) == []  # fmt: skip
+    # With nothing but a heading far below to end it, it is read as it was.
+    long = (f"\\textbf{{Abstract}}\n\n{'It held. ' * 400}The quiet ember field (QEF) was read.\n\n"
+            "\\section*{Methods}\n\nThe QEF fell.\n")  # fmt: skip
+    assert _latex_findings(tmp_path, long) == []
+
+
+def test_a_visual_abstract_in_a_pdf_takes_no_main_text() -> None:
+    """Round 1 of #875: a "Visual Abstract" that labels a figure stood in the Introduction, and
+    the text after it, to the next heading, was read as an Abstract's."""
+    text = ("# Abstract\n\nIt held.\n\n# Introduction\n\nThe quiet abbey base (QAB) was read, and "
+            "QAB fell.\n\nVisual Abstract\n\nThe quiet ember field (QEF) was read.\n\n# Methods"
+            "\n\nThe QEF fell.\n")  # fmt: skip
+    assert _pdf_findings(text) == []
+
+
+def test_a_line_that_names_an_abstract_leaves_a_supplement_s_text_its_own() -> None:
+    """Round 1 of #875: the line opened an Abstract out of the supplement's text."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    text = ("The quiet ember field (QEF) was read.\n\nRESUMEN\n\nIt held, and QEF fell.\n\nPalabras"
+            " clave Quiet\n\n# Methods\n\nIt held.\n")  # fmt: skip
+    read = _file(0, Path("main.md"), text, [], True, from_pdf=True)
+    report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+    assert not [f.message for f in report.findings if "QEF" in f.message]
+
+
+def test_a_pdf_s_abstract_with_no_heading_is_read_apart() -> None:
+    """Basile, 2026-11-29, "All three" (pdf-biol-C4, pdf-psych-1, tex-cs-lg-B2): the text before
+    the Introduction, its keywords among it, is the Abstract of a PDF where no heading names
+    one. A title page's institution stands in it, so a form the main text defines is not
+    unused there, and one nothing uses is."""
+    front = ("A. Author, Quiet Tide Press (QTP), Elm\n\nThe reporting odds ratio (ROR) was read. "
+             "The upper reference limit (URL) was read.\n\nKEYWORDS\n\nsignals, odds\n\n")
+    body = ("# Introduction\n\nThe reporting odds ratio (ROR) was used. The ROR rose. The Quiet "
+            "Tide Press (QTP) printed it; QTP held.\n")  # fmt: skip
+
+    def told(text: str) -> list[tuple[str, str]]:
+        return sorted((code, message.split()[0]) for code, message in _pdf_findings(text)
+                      if code != "abbreviation-undefined")  # fmt: skip
+
+    unused = ("abbreviation-unused", "URL")
+    assert told(front + body) == [unused]
+    # Two definitions in the Introduction are still two.
+    assert told(front + body + "\nThe reporting odds ratio (ROR) fell.\n") == [
+        ("abbreviation-redefined", "ROR"), unused]  # fmt: skip
+    # Neither the keywords nor an Introduction says where it ends: read as it was.
+    assert told(front.replace("KEYWORDS", "Terms") + body.replace("Introduction", "Results")) == [
+        ("abbreviation-redefined", "QTP"), ("abbreviation-redefined", "ROR"), unused]  # fmt: skip
+
+
+def test_a_pdf_s_line_that_names_the_abstract_in_another_language_opens_it() -> None:
+    """pdf-pubh-1, pdf-nurs-C1: a PDF's text has the headings the audit knows the names of and
+    no other, so RESUMEN is a line of it, which its keywords end; it is no short form there."""
+    text = ("RESUMEN\n\nLos cuidados de larga duración (CLD) crecen. Los CLD importan.\n\n"
+            "Palabras clave Cuidados; Costa Rica\nLos cuidados de larga duración (CLD) existen. "
+            "Los CLD crecen.\n\n# Discussion\n\nLos CLD.\n\n# Abstract\n\nIt held.\n")  # fmt: skip
+    assert [f for f in _pdf_findings(text) if "CLD" in f[1] or "RESUMEN" in f[1]] == []
+    kept = [f for f in _pdf_findings(text.replace("RESUMEN", "Crecimiento")) if "CLD" in f[1]]
+    assert [code for code, _message in kept] == ["abbreviation-redefined"]
+
+
+def test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says(
+    tmp_path: Path,
+) -> None:
+    """Known gaps: a PDF with neither keywords nor an Introduction's heading, a LaTeX title
+    whose next title is not the Introduction's, or with a bold line before that, and a bold
+    line in Markdown open no Abstract."""
+    defined = "The reporting odds ratio (ROR) was read, and the ROR rose."
+    pdf = f"{defined}\n\n# Results\n\n{defined}\n"
+    assert [code for code, _said in _pdf_findings(pdf)] == ["abbreviation-redefined"]
+    for after in ("", "\\section{Background}", "\\textbf{Background}",
+                  "\\textbf{The dunes held.}\n\n\\section{Introduction}", "\\input{main-text}"):
+        (tmp_path / "main-text.tex").write_text("The dunes held.\n", encoding="utf-8")
+        body = f"\\textbf{{Abstract}}\n\n{defined}\n\n{after}\n\n{defined}\n"
+        assert _latex_findings(tmp_path, body) == [("redefined", "ROR")], after
+    from manuscript_guard.gates.language import _judge, _Known
+
+    read = _file(0, Path("main.md"), f"**Abstract**\n\n{defined}\n\n# Methods\n\n{defined}\n",
+                 [], False)  # fmt: skip
+    report = _judge([read], _Known(frozenset(), frozenset()), Path("."))
+    assert [f.code for f in report.findings] == ["abbreviation-redefined"]
 
 
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:

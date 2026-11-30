@@ -33,6 +33,12 @@ is a question (`abbreviation-redefined` as a note): give the text's long form, o
 short form where it means something else. Its uses are its own too: a header the note
 under it defines is not used before its definition.
 
+## More than one abstract
+
+An abstract printed beside the paper's own, under "Translational Abstract", "Graphical
+abstract" or its name in another language ("Resumen"), is read apart as the Abstract is:
+define in it what it uses. G14 says "in the abstract" of it, and the finding's key names it.
+
 ## No headings
 
 A manuscript with no headings at all, its sections typed as bold lines, is read as one

@@ -509,9 +509,14 @@ def test_a_hex_digest_does_not_overflow(tmp_path: Path) -> None:
         ("x = 12.345678901234567890;", {"12.3456789012"}),
         ("1,234.5161290322580645", {"1234.5161290323"}),
         ("5.1612903225806454e-05 and 5.1612903225806454E+02", {"5.16129e-05", "516.1290322581"}),
+        # 15 decimals and an exponent: with its letter they are 16, and they are not read apart.
+        ("5.161290322580645e-05, 7.3129032258064E+02", {"5.16129e-05", "731.2903225806"}),
+        ("5.1612903225806e25", {"5.1612903225806e+25"}),
         ("[.5161290322580645, -.5161290322580645]", {"0.5161290323", "-0.5161290323"}),
         ("It was 0.5161290322580645.\n", {"0.5161290323"}),
         ("0.5161290322580645ms x 0.5161290322580645_ci", {"0.5161290323"}),
+        ("0.5161290322580645cm x run_5.5161290322580645ms", {"0.5161290323", "5.5161290323"}),
+        ("5.1612903225806454e-05ms", {"5", "-5"}),
         # A run of digits or of hexadecimal after a point is an identifier's where it goes on,
         # or where nothing but a name stands before it.
         ("1.2.5161290322580645", {"1.2"}),
@@ -541,6 +546,12 @@ def test_a_stored_number_past_24_characters_is_kept_as_written(tmp_path: Path) -
     assert report.matched == []
     assert [c.text for c in report.rounded] == ["41", "0.516"]
     assert [c.text for c in report.unmatched] == ["0.0000516"]
+    # JSON's are parsed: they are no longer than Python prints one.
+    parsed = tmp_path / "out.json"
+    parsed.write_text(f"[{stored}]", encoding="utf-8")
+    report = audit([paper], [parsed])
+    assert [c.text for c in report.matched] == ["41"]
+    assert [c.text for c in report.rounded] == ["0.516", "0.0000516"]
 
 
 def test_a_number_the_outputs_hold_at_full_precision_is_found(tmp_path: Path) -> None:

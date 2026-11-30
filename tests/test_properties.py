@@ -29132,8 +29132,9 @@ def _digits_a_point_goes_on_from_are_a_decimal_s(patch: pytest.MonkeyPatch) -> N
     _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?!\.?\w)", r"(?!\w)")
 
 
-def _a_long_decimal_s_exponent_is_not_its_own(patch: pytest.MonkeyPatch) -> None:
-    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?:[eE][-+]?\d{1,3})?")
+def _a_decimal_s_exponent_makes_it_an_identifier(patch: pytest.MonkeyPatch) -> None:
+    """As at 358ae2ab5: 15 decimals and an `e` were 16 hexadecimal digits."""
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"|\d{12,}[eE][-+]?\d{1,3}")
 
 
 def _a_long_decimal_needs_a_digit_before_its_point(patch: pytest.MonkeyPatch) -> None:
@@ -29159,8 +29160,8 @@ BROKEN = {
         _digits_a_point_goes_on_from_are_a_decimal_s,
         test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
     ),
-    "a long decimal's exponent is not its own": (
-        _a_long_decimal_s_exponent_is_not_its_own,
+    "a decimal's exponent makes it an identifier": (
+        _a_decimal_s_exponent_makes_it_an_identifier,
         test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
     ),
     "a long decimal needs a digit before its point": (

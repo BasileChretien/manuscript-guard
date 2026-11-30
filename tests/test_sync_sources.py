@@ -89,7 +89,9 @@ class FakeBBT:
     def __call__(self, method: str, params, timeout: int = 20):
         self.calls.append((method, params))
         if method == "user.groups":
-            return [{"id": i, "name": f"Library {i}"} for i in sorted({1, *self.held})]
+            named = {1: "My Library", 4: "A group"}
+            return [{"id": i, "name": named.get(i, f"Library {i}")}
+                    for i in sorted({1, *self.held})]  # fmt: skip
         if method == "item.search":
             ((field, how, wanted),) = params[0]
             assert (field, how) == ("DOI", "contains")
@@ -1297,6 +1299,64 @@ def test_the_second_item_s_files_are_asked_of_its_own_library(paper, tmp_path, m
     assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
 
 
+def test_a_key_two_libraries_hold_is_the_item_that_was_asked(paper, tmp_path, monkeypatch):
+    """Round 2 of #903: a group's item of the cited key was taken for the one My Library holds."""
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    fake = FakeBBT({1: {"smith2020": None},
+                    4: {"smith2020": None, "smith2020a": [storage.file("a.pdf", PDF)]}},
+                   [item("smith2020", library="A group"),
+                    item("smith2020a", library="A group")])  # fmt: skip
+    assert [one.status for one in sync(paper, monkeypatch, fake)] == [copies.NO_COPY]
+    both = [item("smith2020", library="A group"), item("smith2020a", library="A group"),
+            item("smith2020"), item("b2020")]  # fmt: skip
+    fake = FakeBBT({1: {"smith2020": None, "b2020": [storage.file("b.pdf", PDF + b"mine")]},
+                    4: {"smith2020": None, "smith2020a": [storage.file("c.pdf", PDF)]}}, both)
+    sync(paper, monkeypatch, fake)
+    assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF + b"mine"
+
+
+def test_two_groups_of_one_name_are_neither_the_library_of_an_item(paper, tmp_path, monkeypatch):
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+
+    class Twice(FakeBBT):
+        def __call__(self, method: str, params, timeout: int = 20):
+            if method == "user.groups":
+                return [{"id": 1, "name": "My Library"}, {"id": 4, "name": "A group"},
+                        {"id": 5, "name": "A group"}]  # fmt: skip
+            return super().__call__(method, params, timeout)
+
+    fake = Twice({4: {"smith2020": None, "b2020": [storage.file("a.pdf", PDF)]}, 5: {}},
+                 [item("smith2020", library="A group"), item("b2020", library="A group")])
+    assert [one.status for one in sync(paper, monkeypatch, fake)] == [copies.NO_COPY]
+
+
+def test_a_second_item_s_pdf_that_is_not_here_is_said_so(paper, tmp_path, monkeypatch, capsys):
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    fake = FakeBBT({1: {"smith2020": None, "b2020": [storage.absent("a.pdf")]}},
+                   [item("smith2020"), item("b2020")])  # fmt: skip
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert "its .pdf file is not on this computer" in capsys.readouterr().out
+
+
+def test_two_saved_pages_of_the_work_keep_no_second_item_from_being_asked(
+    paper, tmp_path, monkeypatch
+):
+    storage = Storage(tmp_path)
+    cite(paper, "smith2020")
+    with_doi(paper, "smith2020")
+    own = [storage.file("a.html", b"<html>a</html>"), storage.file("b.html", b"<html>b</html>")]
+    fake = FakeBBT({1: {"smith2020": own, "b2020": [storage.file("c.pdf", PDF)]}},
+                   [item("smith2020"), item("b2020")])  # fmt: skip
+    sync(paper, monkeypatch, fake)
+    assert (sources(paper) / "smith2020.pdf").read_bytes() == PDF
+
+
 def test_a_work_whose_own_pdfs_differ_takes_none_of_another_item(
     paper, tmp_path, monkeypatch, capsys
 ):
@@ -1343,6 +1403,10 @@ def test_an_item_the_search_gives_alone_is_none_of_a_work_zotero_holds(
 @pytest.mark.parametrize(("titles", "same"), [
     (("A title", "A title"), True), (("A title", "A title: a cohort study"), True),
     (("A title.", "A Title"), True), (("A title", "Another abstract"), False), (("", ""), False),
+    (("A café — a cohort", "A cafe\u0301"), True), (("Statins", "Statins and muscle"), False),
+    (("Adverse events, part 1", "Adverse events, part 10"), False),
+    (("Adverse events. Part I", "Adverse events. Part II"), False),
+    (("A title: a cohort", "A title: another"), False),
 ])
 def test_an_item_of_the_same_doi_is_the_same_work_by_its_title(
     paper, tmp_path, monkeypatch, titles, same: bool

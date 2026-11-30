@@ -53,6 +53,7 @@ import os
 import re
 import shutil
 import tempfile
+import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -317,12 +318,35 @@ def candidates(key: str, held: list[Attachment]) -> tuple[list[Candidate], list[
     return chosen, why
 
 
+#: Where a title's subtitle begins.
+_SUBTITLE = re.compile(r"[:.?!;]\s|\s[\u2013\u2014-]\s|[\u2014]")
+
+
+def _letters(text: str) -> str:
+    plain = unicodedata.normalize("NFKD", text).casefold()
+    return "".join(ch for ch in plain if ch.isalnum())
+
+
 def _same_title(one: str, other: str) -> bool:
-    """Whether two titles are one work's, as a record and a publisher's page write them: one is
-    the other, or its start, letter for letter. An equal DOI is not enough: the abstracts of a
-    congress's supplement, and a book's chapters, are entered under one."""
-    first, second = ("".join(ch for ch in text.casefold() if ch.isalnum()) for text in (one, other))
-    return bool(first and second) and (first.startswith(second) or second.startswith(first))
+    """Whether two titles are one work's, as a record and a publisher's page write them: the same
+    letters and digits, whole, or one of them without its subtitle. An equal DOI is not enough:
+    the abstracts of a congress's supplement, and a book's chapters, are entered under one, and
+    neither is a title's start ("Part 1", "Part 10"; round 2 of #903)."""
+    first, second = _letters(one), _letters(other)
+    if not first or not second:
+        return False
+    heads = [_letters(_SUBTITLE.split(text, maxsplit=1)[0]) for text in (one, other)]
+    return first == second or first == heads[1] or second == heads[0]
+
+
+@dataclass(frozen=True)
+class Others:
+    """How Zotero is asked of a work's other items: the items of a DOI, the library that answers
+    for a key, by its name, and the files of a library's item."""
+
+    items: Callable[[str], list[Reference]] = client.same_doi
+    library: Callable[[str, frozenset[str]], str | None] = client.holding_library
+    files: Callable[[str, str], list[Attachment]] = client.attachments_in
 
 
 def _of_the_same_doi(
@@ -330,8 +354,7 @@ def _of_the_same_doi(
     work: Work,
     held: bool,
     cited: frozenset[str],
-    items: Callable[[str], list[Reference]],
-    files: Callable[[str, str], list[Attachment]],
+    zotero: Others,
 ) -> tuple[list[Candidate], list[str], Outcome | None]:
     """The PDF of Zotero's other items of a cited work, why each gave none, and what is said of
     those items (#806). The Zotero Connector saves a work already in the library as a second
@@ -342,8 +365,15 @@ def _of_the_same_doi(
     library, where Zotero holds that one, and nothing where the search does not give it; each
     asked for its files in its own library; and its PDF alone, a saved page being as often the
     page with the paywall."""
-    found = items(work.doi or "")
-    own = next((one for one in found if one.citekey == key), None)
+    found = zotero.items(work.doi or "")
+    if not any(one.citekey not in cited for one in found):
+        return [], [], None
+    # The cited item is the one whose files were asked: a key two libraries hold names two items
+    # (round 2 of #903).
+    names = frozenset(str(one.csl.get("library") or "") for one in found)
+    library = zotero.library(key, names) if held else None
+    own = next((one for one in found if one.citekey == key and held
+                and one.csl.get("library") == library), None)  # fmt: skip
     if held and own is None:
         return [], [], None
     title = own.title if own is not None else work.title or ""
@@ -355,14 +385,13 @@ def _of_the_same_doi(
     gave: dict[str, str] = {}
     attached: list[Attachment] = []
     for one in others:
-        for each in files(str(one.csl.get("library") or ""), one.citekey):
-            if each.path and Path(each.path).suffix.lower() in PDF_SUFFIXES \
-                    and Path(each.path).is_file():  # fmt: skip
+        for each in zotero.files(str(one.csl.get("library") or ""), one.citekey):
+            if each.path and Path(each.path).suffix.lower() in PDF_SUFFIXES:
                 attached.append(each)
                 gave[each.path] = one.citekey
-    chosen, why = candidates(key, attached)
+    chosen, why = candidates(key, attached)  # with why each that is not on this computer gave none
     chosen = [replace(one, about=f"from Zotero's item @{gave[str(one.origin)]}, of the same DOI")
-              if str(one.origin) in gave else one for one in chosen]  # fmt: skip
+              for one in chosen if str(one.origin) in gave]  # fmt: skip
     named = ", ".join(f"@{one.citekey}" for one in others)
     if held:
         said = (f"Zotero also holds this work as {named} (DOI {work.doi}): merge the two in "
@@ -519,12 +548,12 @@ def sync(
     fetch: Callable[[str], list[Attachment] | None] | None = None,
     offered: Offer | None = None,
     web: Callable[[str], tuple[list[Candidate], list[str]]] | None = None,
-    items: Callable[[str], list[Reference]] | None = None,
+    others: Others | None = None,
 ) -> list[Outcome]:
     """Copy each cited work's files from Zotero, or from the folder `offered` was read from,
     and, where `web` is given, look on the web for each work none of them gave a full text
     for; record them, and say what became of each. A work with no full text under its own item
-    in Zotero is asked of the other items of its DOI, which are said (`items`)."""
+    in Zotero is asked of the other items of its DOI, which are said (`others`)."""
     from manuscript_guard.literature.fetching import works_of
 
     keys = wanted_keys(project)
@@ -532,7 +561,7 @@ def sync(
         raise NothingToCopy(f"the manuscript cites nothing and {_review_said(project)}, so "
                             "there is no source to copy")  # fmt: skip
     # A caller with a Zotero of its own has no other items in it unless it gives them.
-    items = items or (client.same_doi if fetch is None else lambda _doi: [])
+    others = others or (Others() if fetch is None else None)
     fetch = fetch or client.attachments
     works = works_of(project, keys) if offered is None else {}
     holder = "Zotero" if offered is None else "the folder"
@@ -563,11 +592,11 @@ def sync(
             # beside it under another suffix (round 1 of #565).
             theirs = any(not _is_abstract(name) for name in away)
             work = works.get(key)
-            if (work is not None and work.doi and not theirs and not _full_text_in(chosen)
-                    and not _full_text_stored(folder, key)
-                    and not any(DIFFER in one for one in why)):  # fmt: skip
+            if (others is not None and work is not None and work.doi and not theirs
+                    and not _full_text_in(chosen) and not _full_text_stored(folder, key)
+                    and not any(f".pdf {DIFFER}" in one for one in why)):  # fmt: skip
                 more, other_why, said_of = _of_the_same_doi(
-                    key, work, held is not None, frozenset(keys), items, client.attachments_in)
+                    key, work, held is not None, frozenset(keys), others)
                 chosen, why = chosen + more, why + other_why
                 if said_of is not None:
                     outcomes.append(said_of)

@@ -49,7 +49,7 @@ work the library holds already, with a citation key of its own: `sync-sources` f
 DOI, copies its PDF for the work cited, and names both. Tell the user to merge the two in Zotero
 (Duplicate Items) and to keep the key the manuscript cites: merging is theirs, and the manuscript
 is not changed to cite the second key. It finds a second item only by the DOI `references.bib`
-gives the work, so run `manuscript-guard sync-bib` first where that file is not there.
+gives the work, and only where its title is the same, so run `manuscript-guard sync-bib` first where that file is not there.
 
 Saved in the downloads folder:
 

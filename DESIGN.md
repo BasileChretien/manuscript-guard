@@ -15919,6 +15919,38 @@ token), the digest of the items, how many, and the file, relative to the project
 inside it and by its whole path where it is not. The page writes `checking-answers/2`, which
 adds the token, the ORCID iD and that digest to what `/1` wrote; both are read.
 
+**The pages go with the paper (#804).** They existed only where somebody ran `checker build`,
+and nothing said so: on a real study (25 and 26 November 2026) a draft could go round the
+co-authors without them, or with pages older than it. Basile chose, on 2026-11-26, among a
+build that writes them, the stage's move alone, and a reminder: `build` writes them from
+internal review on, or at any stage once the project has a `checks/` folder, and `set stage
+internal-review` writes them at once (`cli._round_pages`), the same pages `checker build --all`
+writes, for every author. A build at drafting makes none, so a draft in progress makes no page
+nobody asked for.
+
+Each is written only where it would ask something else than the page that is there: every build
+of a page gives it another token and the register another row, and the register is committed
+and never rewritten. The page is made, and compared with the one on disk less what is its own
+(`bundle.same_page`: its identifier, its token and when it was built), so that evidence that
+changed counts, though it is no part of an item's digest; the line a sentence of the manuscript
+is on, and the lines a step's code is listed at, do not, which an edit above moves. One the register does not hold is written again,
+since its answers would name no page, and one it holds for another person is left, with that
+author's page said. A page in `checks/` made with `--title` or `--to` keeps the one given, and
+follows the project for the other: the page says which (`chosen`), since one that kept both went
+on naming the corresponding author and the title of the day it was made (round 1 of #885). A page
+an earlier release built does not say, and follows the project for both. One page that cannot be
+written keeps back that one, said, and the others are written. The answers already filed are not
+touched.
+
+A build writes none where it is unchecked, its items asking perhaps about a number the next
+check fails on; where the document is not to be sent, for a name in a blind review or text its
+reader does not see; where it ends in an error; and for `--annotated`. `set stage` runs no gate,
+and writes them as the manuscript stands. Neither writes any in CI, where the register is not
+kept, so that a page built there would be one no project knows, nor for a LaTeX manuscript,
+which the checker does not read yet: both in silence. Anything else that keeps a page from being
+written, nothing to ask, no author, a record another program saved in an encoding that does not
+read, a file held open, is said, and neither the build nor the setting fails for it.
+
 `checker import --answers a.json b.json ...` takes any number of files and needs no `--for`:
 each says whose it is, and is held to the register (Basile's decision 4 (a)):
 
@@ -18630,6 +18662,15 @@ to fix is pinned until the fix lands, and the fix changes its test.
 - **The splitter's time grows with the square of a paragraph's length.** Each stop is judged on
   the text before it, taken from the paragraph's start. A paragraph of ordinary length is split
   at once; one of hundreds of sentences is not. Accepted.
+- **A page written with the paper is for an author.** `build` and `set stage` write one for each
+  author of `authors.yaml`: an author left out of a round with `--except` gets one, and a page
+  made with `--for` for somebody else is not written again. Two who share a name are left out,
+  as by `checker build --all`. The comparison reads the page on disk, so one edited by hand
+  since it was built is written again, and so is one another computer built, where that computer
+  holds other copies of the cited works. The page of an author who left, or changed name, stays
+  in `checks/`. Each page holds its token, and `checks/` is not left out of git: a repository
+  others read takes `checks/check-*.html` into its `.gitignore`. `setup apply` writes a stage
+  and no page. Accepted.
 - **`checks/decisions.csv` and `checks/bundles.csv` are for this toolkit to write and a person
   to read.** Opened in a spreadsheet and saved again, one can come back in another encoding,
   which ends the next `status` in a `UnicodeDecodeError`, or as UTF-8 with a byte order mark,

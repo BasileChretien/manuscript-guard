@@ -81,7 +81,15 @@ manuscript-guard checker status                         # outstanding, stale, an
 manuscript-guard checker recap                          # who checked what, into checks/recap.md
 ```
 
-`build` writes **one file**. It carries every item, the sentences each value appears in, and the
+You need not run it: `manuscript-guard build` writes the pages with the paper from the
+internal-review stage on (or at any stage once the project has a `checks/` folder), and
+`manuscript-guard set stage internal-review` writes them at once. A page is written again only
+where it would ask, or show, something else than the one that is there, and the answers already
+filed are kept. An unchecked build writes none, nor does one whose document is not to be sent,
+one in CI or one of a LaTeX manuscript. Each page holds a token of its own: in a repository
+others read, put `checks/check-*.html` in `.gitignore`.
+
+`checker build` writes **one file**. It carries every item, the sentences each value appears in, and the
 evidence rendered into the file itself: images as data URIs, tables and excerpts as data. It
 opens by double-clicking, in any current browser, offline — nothing installed, no account, no
 network,

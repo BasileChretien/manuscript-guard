@@ -269,7 +269,7 @@ standing for all it gave of their code. A record of fewer is said in counts, wit
 rate it" after them, and a kind with none says "Not yet measured on published papers". The
 records come from the page's own counts and, for a kind the audit gives only as notes, from its
 notes, which the page leaves out since a note accuses nothing; a kind the audit gives as
-warnings is counted in those alone. One kind has another measure's record, of other papers: the
+warnings is counted in those alone, as the audit stood when the corpus was run. One kind has another measure's record, of other papers: the
 reference whose DOI leads to another title. Most kinds an option brings,
 `--lookup`, `--journal`, `--design` or `--package`, are not measured: the corpus runs the audit
 without them. `--details` lists every place of the copyediting and of what was read; with

@@ -32166,8 +32166,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   Pinned by `tests/test_audit_editor.py::test_three_codes_are_parted_by_what_the_finding_holds`.
   - The record a kind shows, how often its findings were right on published papers, is read
     from the counts the false-alarm page is drawn from (the author's, 2026-11-25): a fix that
-    moves a kind's precision leaves the old figures shown until they are counted again, as it
-    does on that page. Accepted.
+    moves a kind's precision, or makes the audit give it as notes where it warned, leaves the
+    old figures shown, and the old basis, until they are counted again, as it does on that page.
+    Accepted.
   - A kind the audit warns of is rated by its warnings alone, its notes left out, so a kind that
     is a warning in a Word file and a note in a PDF's shows the warnings' record in both, and a
     warning of `check`'s counts beside `audit`'s, as the page's shares do. One the audit only

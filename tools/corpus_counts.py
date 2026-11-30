@@ -160,17 +160,19 @@ def editor_records(run, rows: list[dict]) -> tuple[dict, int]:
     question, with the notes, under the forms a question lists. Each paper's judged findings
     stand for all that the run gave there of the code and basis, as the page's rows do (Basile,
     2026-11-25). A kind the audit gives a warning of, in any paper, is counted in its
-    warnings, whatever was judged; one the audit never warns of, in its notes."""
+    warnings, whatever was judged; one the audit only notes, in its notes; and one the run's
+    audits give in no form, in what was judged of it, the warnings first."""
     given: collections.Counter = collections.Counter()
     warned: set[str] = set()
+    noted: set[str] = set()
     for slug, report, found in run.all_reports():
         for f in found:
             kind = about_the_paper(f, report) and kind_of(f)
             if kind:
                 basis, n = (WARNINGS, 1) if accuses(f, report) else (NOTES, _units(f))
                 given[(kind, basis, slug, report, code_of(f))] += n
-                if basis == WARNINGS and report in AUDITS:
-                    warned.add(kind)
+                if report in AUDITS:
+                    (warned if basis == WARNINGS else noted).add(kind)
     judged: dict[tuple, list[int]] = collections.defaultdict(lambda: [0, 0])
     left = 0
     for row in rows:
@@ -203,8 +205,16 @@ def editor_records(run, rows: list[dict]) -> tuple[dict, int]:
         by_kind[kind][basis].append((slug, n, true, false))
     out = {}
     for kind in (k.name for k in editor().KINDS):
-        basis = WARNINGS if kind in warned else NOTES
-        rows_of = by_kind[kind][basis] if kind in by_kind else []
+        if kind not in by_kind:
+            continue
+        judged_of = by_kind[kind]
+        if kind in warned:
+            basis = WARNINGS
+        elif kind in noted:
+            basis = NOTES
+        else:
+            basis = WARNINGS if judged_of[WARNINGS] else NOTES
+        rows_of = judged_of[basis]
         if not rows_of:
             continue
         measured = share(rows_of)

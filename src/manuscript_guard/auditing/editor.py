@@ -20,7 +20,7 @@ three papers or more, and that it was not yet measured where none was (the autho
 from `data/finding_records.json`, which `tools/corpus.py counts` writes from a corpus run and
 its verdicts together with the false-alarm page's counts, so that the report and the page
 rest on the same verdicts (Basile, 2026-11-25): a kind's share is weighted by how many
-findings of it each paper gave, as the page's are. A kind is said in
+findings of each of its codes each paper gave, as the page's are. A kind is said in
 the editor's words, with no gate and no option; the full report is the same audit without
 `--editor`. Three codes are parted by what the finding holds rather than by the code alone:
 `over-header-n` by its severity, G6's `model-artefact` by its rule, and `document-holds` by

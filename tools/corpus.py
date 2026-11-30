@@ -1020,6 +1020,9 @@ def counts(root: Path, run_name: str, out: Path = COUNTS,
                           else out.with_name(RECORDS.name))  # fmt: skip
     if records.resolve() == out.resolve():
         raise CorpusError(f"{out}: the counts and the editor's records would be the same file")
+    if out.resolve() != COUNTS.resolve() and in_a_checkout(out):
+        raise CorpusError(f"{out} is inside the manuscript-guard checkout, where the counts go "
+                          "to docs/false-alarms.yaml alone")  # fmt: skip
     if records.resolve() != RECORDS.resolve() and in_a_checkout(records):
         raise CorpusError(f"{records} is inside the manuscript-guard checkout, where only the "
                           "package's records go: name another file with --records")  # fmt: skip
@@ -1104,7 +1107,8 @@ def main(argv: list[str] | None = None) -> int:
     p_counts.add_argument("--out", default=str(COUNTS),
                           help="where to write them (default: docs/false-alarms.yaml)")
     p_counts.add_argument("--records", help="where to write the editor's records (default: "
-                          "the package's, or beside --out where that is given)")
+                          "the package's, or beside --out where that is another file than "
+                          "docs/false-alarms.yaml)")  # fmt: skip
     for p in (p_measure, p_gate, p_tie):
         p.add_argument("--out", help="write the Markdown here, not to standard output")
         p.add_argument("--json", help="write the same as JSON here")

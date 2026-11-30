@@ -572,10 +572,12 @@ another code that names the same form says nothing of the first. A finding given
 or a failure counts in the kind's warnings; a note or a question, in its notes, a question
 that lists forms as many times as it lists. A kind the audit warns of, in any paper, is counted
 in its warnings alone, and one it only notes or asks in its notes, whatever `check` says of it;
-the page leaves the notes out. `--records FILE` says where to write it; with `--out` it goes
-beside that file, and the tool refuses one inside the checkout that is not the package's.
-`tests/test_false_alarms.py` holds the committed records to the page's counts wherever a kind
-is one code's, the same run included, and to counts only.
+one the run's audits give in no form, in what was judged of it. The page leaves the notes out.
+`--records FILE` says where to write it; with an `--out` other than the page's own counts it
+goes beside that file. Inside the checkout the counts go to the page's file alone and the
+records to the package's. `tests/test_false_alarms.py` holds the committed records to the
+page's counts for each kind the audit warns of whose codes no other kind shares, the same run
+included, and to counts only.
 
 The held-out set is counted only at a milestone, with `--heldout <folder> <run> --milestone
 <n>`, and `counts` keeps its section as it stands otherwise. Its papers are numbered and given

@@ -446,6 +446,13 @@ def test_the_records_go_where_the_counts_do_and_never_into_the_checkout(
                     records=tmp_path / "docs" / "records.json")  # fmt: skip
     with pytest.raises(tool.CorpusError, match="the same file"):
         tool.counts(root, RUN_NAME, tmp_path / "x.json", records=tmp_path / "x.json")
+    # The counts themselves, in a file of the checkout that is not the page's, even where
+    # --records is elsewhere: they would stand in the place of the package's records.
+    package.write_text("{}", "utf-8")
+    monkeypatch.setattr(tool, "in_a_checkout", lambda path: path.name == package.name)
+    with pytest.raises(tool.CorpusError, match="docs/false-alarms.yaml alone"):
+        tool.counts(root, RUN_NAME, package, records=tmp_path / "elsewhere" / "r.json")
+    assert package.read_text("utf-8") == "{}"
 
 
 def test_counts_that_would_hold_more_than_counts_are_not_written(tmp_path: Path,
@@ -493,7 +500,8 @@ def test_the_committed_records_agree_with_the_page_s_counts(counts: dict) -> Non
     for name in whole:
         rows = measured.rows(lambda r, codes=codes_of[name]: r[2] in codes)
         said = document.get(name)
-        if not rows or not codes_of[name] & in_audit:
+        if not rows or (not codes_of[name] & in_audit and (
+                said is None or said["basis"] == "notes")):
             # Only notes: the page counts warnings and failures, and not `audit`'s.
             assert said is None or said["basis"] == "notes", name
             continue
@@ -665,6 +673,20 @@ def test_a_warning_the_audit_gives_of_a_pdf_alone_is_the_audit_s() -> None:
     records, _left = tool.corpus_counts.editor_records(run, rows)
     assert records["abbreviation-unused"] == {
         "basis": "warnings", "papers": 1, "judged": 1, "true": 1, "right": 1.0}
+
+
+def test_a_kind_the_run_s_audits_give_in_no_form_is_rated_by_what_was_judged() -> None:
+    """Round 2 of #904. `compare` or `check` alone gave it: its warnings where any was judged,
+    else its notes."""
+    run = MadeUp({("a", "compare"): [warn("G14/notation-interval", "x", 3)],
+                  ("b", "check"): [note("G2/display-not-cited")]})  # fmt: skip
+    rows = [judged_at("a", "G14/notation-interval", "true", [0], "reported", "compare"),
+            judged_at("b", "G2/display-not-cited", "true", [0], "asked", "check")]  # fmt: skip
+    records, _left = tool.corpus_counts.editor_records(run, rows)
+    assert records["interval-form"] == {
+        "basis": "warnings", "papers": 1, "judged": 1, "true": 1, "right": 1.0}
+    assert records["display-order"] == {
+        "basis": "notes", "papers": 1, "judged": 1, "true": 1, "right": 1.0}
 
 
 def test_a_kind_the_audit_warns_of_has_no_record_from_notes_alone() -> None:

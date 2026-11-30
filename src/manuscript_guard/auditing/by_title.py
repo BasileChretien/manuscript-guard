@@ -660,10 +660,10 @@ class _First:
 
 def _first_before_year(authors: str, quoted: bool, conference: bool) -> _First | None:
     """The first author before a year with no brackets, by one of the forms that give a family
-    name exactly, or None (round 2 of #918): "Savage JL", "Chiesi, F.", "Breiman, Leo" or
+    name exactly, or None (rounds 2 to 4 of #918): "Savage JL", "Chiesi, F.", "Breiman, Leo" or
     "Radler, Barry T.", "K. W. Bowyer", "Wilkinson et al.", "Aidan N. Gomez", and, before "In"
     proceedings or a meeting (`conference`), "Ann Devlin". None is read of a suffix, of two
-    family names but inverted, of a body, or of a name in full elsewhere. Before a title in
+    family names, of a body, or of a name in full elsewhere. Before a title in
     no quotation marks an inverted given name is one word or has an initial: "Alcohol, Drug Use
     and Crime Trends" is a title (`quoted`)."""
     names, commas = _listed(authors)
@@ -677,14 +677,10 @@ def _first_before_year(authors: str, quoted: bool, conference: bool) -> _First |
         known = words[len(tail):] != [words[-1]] or words[-1] not in _OF_A_STATE
         return _First(" ".join(tail), 1, plain=True) if known else None
     inverted = commas[0] and bool(given)
-    whole = all(_word(word) or word.casefold() in _PARTICLES for word in words) and _word(words[-1])
-    initials = given[1:] if given and _word(given[0]) else given
-    if inverted and whole and all(map(_INITIAL.fullmatch, initials)):
-        # "Garcia Lopez, K.", "Garcia Lopez, Maria J.", "Breiman, Leo".
-        return _First(names[0], 2, plain=True)
     if inverted and _one_name(words) and (quoted or all(
             _INITIAL.fullmatch(word) or word.islower() for word in given[1:])):  # fmt: skip
-        # "Buuren, Stef van", and "Raileanu, Laura Elena".
+        # "Chiesi, F.", "Breiman, Leo", "Radler, Barry T.", "Buuren, Stef van"; "Raileanu, Laura
+        # Elena" too before a title in quotation marks.
         return _First(names[0], 2, plain=True)
     family = _after_initials(words, 0)
     if family:
@@ -833,8 +829,11 @@ def _with_bare_year(text: str) -> _Styled | None:
     names, commas = _listed(authors)
     one = _authors_stop(authors + ".") in (None, len(authors) + 1)
     people = first.plain and one and _people_after(names[first.names:], commas[first.names:])
-    # A title of two words may be the place of a meeting, "Rigor. 2014. Tokyo. In Proceedings".
-    if not people and not (conference and len(titles[0].split()) > 2):
+    # A title in capitals of two words, or of more with a comma, may be the place of a meeting,
+    # "Rigor. 2014. Tokyo. In Proceedings ...", "New York, NY".
+    title = titles[0].split()
+    place = len(title) < 3 or ("," in titles[0] and not any(word[0].islower() for word in title))
+    if not people and (not conference or place):
         return None
     return _Styled(first.family, titles, found.end() + parts[0][0], year)
 

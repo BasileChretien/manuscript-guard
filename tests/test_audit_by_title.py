@@ -459,10 +459,8 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
     ("Jan van der Berg, Kim Lee, and Bob Ross. 2019. Pre-training of things. In Proceedings of "
      "ACL, pages 1-9.",
      ("Pre-training of things", "van der Berg", 2019)),
-    ("Garcia Lopez, K., & Primi, C. 2010. Why ask of records. Stat J 9(1), 6-26.",
-     ("Why ask of records", "Garcia Lopez", 2010)),
-    ("Garcia Lopez, Maria J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
-     ("Why ask of records", "Garcia Lopez", 2010)),
+    ("Ann Devlin, Suharjito, and Kim Lee. 2019. Pre-training of things. In Proceedings of ACL, "
+     "pages 1-9.", ("Pre-training of things", "Devlin", 2019)),
     ("van der Berg, Ann J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
      ("Why ask of records", "van der Berg", 2010)),
     ("van der Berg et al. 2016. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
@@ -550,6 +548,16 @@ def test_a_title_is_read_in_ieee_s_and_acl_s_styles(
     "Berg J. van der, Lee K. 2019. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
     "Smith; Lee. 2019. Facts of language. In Proceedings of ACL, pages 1-9.",
     "Oxfam GB. 2019. Report of things. Oxford: Example Press.",
+    # Round 4 of #918: initials of two letters, which made a family name of two words before a
+    # comma, so that none is read there; and a place of three words for a title.
+    "Schmidt Th, Meyer K. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "Ivanov Yu, Petrov A. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "Kim J-hyun, Lee S. 2019. Data champions of things. Data Sci J, 18(23): 1-8.",
+    "Garcia Lopez, K., & Primi, C. 2010. Why ask of records. Stat J 9(1), 6-26.",
+    "Garcia Lopez, Maria J., and Kim Lee. 2010. \u201cWhy ask of records.\u201d Stat J 9(1): 6.",
+    "Ann Devlin, Suharjito, and Kim Lee. 2019. Pre-training of things. J Things 3(1): 1-9.",
+    "Smith J. Rigor and Open Science. 2014. New York, NY. In Proceedings of the 5th Conference "
+    "on Records, pages 1-9.",
     "Smith J. Rigor and Open Science. 2014. Tokyo. In Proceedings of the 5th Conference on "
     "Records, pages 1-9.",
     "Vamathevan J, Clark D. 2019. Nat Rev Drug Discov 18, pp. 41-58.",

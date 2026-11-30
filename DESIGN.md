@@ -3589,6 +3589,29 @@ computer, and lives beside `sources/` rather than in it, so that it can be kept 
 sources are not. A record that is not one stops the command, since without it the command
 cannot tell its files from the author's; deleting it makes every file the author's.
 
+**The second item the Connector makes (#806).** The Zotero Connector, saving a work from its
+publisher's page, makes a new item even where the library holds that DOI, under another
+citation key and with the PDF, and the cited item still has none. So where the cited item has
+no file, or the library holds no such key, and no full text of the work is stored, `sync` asks
+for the other items of the user's own library for that work (`fetching.second_items`), and
+files their PDF under the cited key, by the same rules. Both items are named, for the author to
+merge in Zotero and keep the cited key, where they are in one library; nothing is merged or
+renamed here, and where they are merged the copy is Zotero's already. A file of the cited
+item's that is not on this computer, or two that differ, are the cited item's to settle, as
+before (round 1 of #900: a stored copy was replaced by the second item's). A DOI can be two
+works', a book's and its chapters': none is looked for where the cited work is a part of a book
+or two entries have its DOI, and an item with an entry of its own or one that is a part of a
+book is none. And the PDF itself has to show the work, its DOI or its title, and no other cited
+work, as a PDF of the inbox does (`matching.judged`); one that does not is not taken, and its
+item is not said to be one to merge. Two records' titles were compared first, and did not tell:
+tags, TeX, short titles and other scripts each took one work for two or two for one (rounds 1
+to 4 of #900; Basile, 2026-11-30). Better BibTeX's `item.search` is asked with a condition that
+contains the DOI, which minds no case, where Zotero's "is" does, and each answer is compared as
+a DOI is; probed on 9.0.77 under Zotero 10.0.8, 2026-11-30: 0.4 s at most. The group libraries
+are not asked, since an item there cannot be merged with the user's and is another project's as
+often as not. The package drives no browser (Basile, 2026-11-26): opening each link and saving
+the work is the literature-verify skill's.
+
 **Out of git by default.** A new project keeps `literature/sources/` out of git, and the
 record in it (Basile, 2026-10-20, confirmed 2026-11-05): the copies are of paywalled papers
 among others, and a public repository, or one made public later, would publish them with its
@@ -10270,7 +10293,7 @@ another order give the same answer:
 | 8 | `warnings` | one action for each skill |
 | 8 | `questions` | the questions to the author still open (G14's, decision 30), one for each code, with its answer, so that `next` never says there is nothing to do while one is open |
 | 9 | `advance` | nothing fails now: preview the next stage with `check --stage`, or `set stage` |
-| 10 | `optional` | nothing fails, from internal review on: panel, co-author's page, build, package, approvals; the pack and the proof at submission |
+| 10 | `optional` | nothing fails, from internal review on: panel, the sources the co-authors' pages lack, co-author's page, build, package, approvals; the pack and the proof at submission |
 
 Three of these were the author's choices (2026-10-28). A choice is offered as the `set`
 command that makes it, never as a description of an edit, so the guard on `set` sees it.
@@ -10283,6 +10306,14 @@ co-authors' round in a `decisions.csv` saved in a code page, a profile, the numb
 would take, is left out and said among the notes, and gates that cannot run at all make the
 project `unreadable`, with the reason. A path that is not there is `missing`, and nothing is
 offered for the folder above it, which is not what was asked about.
+
+The sources the co-authors' pages lack (#806) are a step of tier 10, right before the page: the
+cited works the items name of which no full copy is stored, each with its DOI link, and
+`sync-sources`. Basile chose it, on 2026-11-30, over a step ahead of the warnings, which a work
+nobody can get would keep first for good, and over a note. They are read only from internal
+review on and where nothing fails, with the items the co-authors' round was read from, and not for
+the session's first line, where the step never stands. A work whose copy is recorded and kept out
+of git on another computer is not among them.
 
 The stage is held twice: the stage decided at, which `--stage` can set for a view, and the
 one paper.yaml declares. A move is offered only from the declared stage, one step forward,
@@ -11117,6 +11148,14 @@ listed apart, not counted by `--strict` (#839, proposed and first written by LUg
 a match is worth is measured a second time with the roundings in, since outputs at full
 precision hold a rounding of most small whole numbers. `auditing/roundings.py` looks a
 printed number up among the sorted outputs rather than writing out each output's forms.
+
+A mark a paper writes around a value is no part of it there: "±0.51", "≈3.42", "3.4×",
+"**3.42**†", "3.4-fold", and the hyphened "to" of "0.27-to-1.00" (#888, reported and first
+written by LUgABeEEE in #891). The marks come off in `audit._as_printed`, after the
+classifier has judged the atom as typed, and not in `text/tokens.py`, which `check` reads:
+trimmed there, the "3×" of "grade 3× more often" was the label "grade 3" and a ratio typed
+in the text passed G2 (Basile, 2026-11-30). `check`'s atoms and the findings' keys are
+therefore what they were.
 
 Making it usable on real documents needed four things, three of them lessons from the
 predecessor:
@@ -26898,6 +26937,13 @@ Open, recorded as each change landed:
     A line of a PDF that names one in another language, with no keywords under it, opens none.
     A definition its text and the main text both give is reported as given twice, as before.
     Pinned by `tests/test_language.py::test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says`.
+  - What stands beside an Abstract no heading names in a PDF is read with it: a journal's side
+    column, so an editor's institution, "Quiet Elm Institute (QEI)", is unused there, and the
+    keywords, so "quiet ember field (QEF)" among them is given again. And a form only an
+    Abstract beside the paper's own defines is used before it is defined where a row of a table
+    of abbreviations, "EAP | Expected a posteriori", stands before the text's own definition.
+    Four of the corpus's, in two papers (the author, 2026-11-30, "Leave, pin both limits").
+    Pinned by `tests/test_language.py::test_what_g14_reads_beside_an_abstract_no_heading_names`.
   - A glossary is found under a heading, or after a paragraph that opens with its name
     and has an entry after it: a bold line, "**Abbreviations**", in a manuscript with no
     heading, is read as such a paragraph. In a LaTeX file only a heading opens one. A
@@ -27703,6 +27749,16 @@ Open, recorded as each change landed:
   copied so far recorded, rather than listing that key and going on. A copy the author
   deletes and saves again with the same bytes before the next run is still taken for the
   command's, since the same bytes cannot be told apart (#364). Accepted.
+- **A second item is looked for by its DOI, in the user's own library.** A work with no DOI
+  in `references.bib`, one the Connector saved into a group library, and one saved without its DOI
+  are not found so; a Better BibTeX that takes no search by condition, or does not answer it in 20
+  seconds, finds none, for that work and the later ones, and nothing says so. Its PDF is taken by
+  the inbox's test, to the same limits: a scan with no text is not, and a saved page never is.
+  Where the cited item has a file, or a full text of the work is stored, a second item is not
+  looked for, so the two items are named at the run that copies the file and not again.
+  Pinned by `tests/test_sync_sources.py::test_a_second_item_is_not_looked_for_where_the_cited_one_has_its_file`,
+  `tests/test_sync_sources.py::test_a_second_item_with_no_pdf_is_not_one_to_merge`
+  and `tests/test_sync_sources.py::test_a_search_zotero_does_not_answer_stops_nothing`.
 - **Copies kept out of git leave CI quotes it cannot check, and an older project as it was.**
   A new project's `.gitignore` leaves `literature/sources/*` out (see "A cited work's copy is
   taken from Zotero"), so CI, and a co-author's fresh clone, hold no quote, passage or earlier
@@ -29631,6 +29687,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
     Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
     and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
+  - A mark is taken off the ends of what is typed and not from between two bounds: "3×–4×"
+    and "0.72†–0.82†" are reported where the outputs hold each bound (#891).
+    Pinned by `tests/test_audit.py::test_a_mark_between_two_bounds_is_part_of_them`.
+  - A suffix or a sign that is no value's is taken off as one that is: the "10-fold" of a
+    cross-validation is looked for as 10, "1-to-1" as 1, and the "3.4×" of "3.4× 10⁻⁵" as 3.4
+    (#891).
+    Pinned by `tests/test_audit.py::test_a_mark_that_is_no_value_s_leaves_its_number_to_be_found`.
   - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
     "51.6%".
     Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.

@@ -139,13 +139,10 @@ def at_base(path: str) -> str | None:
 
 
 def merging() -> bool:
-    """Whether a merge is under way and not committed, or a squash of one: the branch is still
-    where it was before it, and what `main` raised reads as this branch's (round 4 of #884). A
-    squash of `main` committed reads so too: a branch takes `main` by merging it."""
-    if (_git("rev-parse", "--quiet", "--verify", "MERGE_HEAD") or "").strip():
-        return True
-    squash = (_git("rev-parse", "--git-path", "SQUASH_MSG") or "").strip()
-    return bool(squash) and (REPO / squash).is_file()
+    """Whether a merge is under way and not committed: the branch is still where it was before
+    it, and what `main` raised reads as this branch's (round 4 of #884). A squash of `main` reads
+    so too, committed or not: a branch takes `main` by merging it."""
+    return bool((_git("rev-parse", "--quiet", "--verify", "MERGE_HEAD") or "").strip())
 
 
 def toolkit_at_base() -> str | None:

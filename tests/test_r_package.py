@@ -95,9 +95,10 @@ def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
     assert not raised_to_a_release_that_is_out(
         before, json.loads(record)["version"], __version__, tool.record()["version"]
     ), (
-        "the R package's number is moved, and not to this release's: in a pull request that "
-        "raises the toolkit's version, run `python tools/r_version.py raise` again; in any "
-        "other, put back the number its base has, in DESCRIPTION, emit.R and the record"
+        "the R package's number is moved, and not to this release's: take the record back whole "
+        "as the base has it (src/manuscript_guard/data/r_package.json), and the base's number in "
+        "DESCRIPTION and emit.R; then run `python tools/r_version.py`, and, where this change "
+        "raises the toolkit's version, `python tools/r_version.py raise`"
     )
 
 
@@ -232,6 +233,19 @@ def test_a_bump_that_raised_already_raises_again(copied, monkeypatch) -> None:
     assert "its version stays" in copied.raise_version()
 
 
+def test_a_raise_withdrawn_is_waiting_again(copied, monkeypatch) -> None:
+    """Round 6 of #884: with the number alone put back, the record held the changed package as
+    the one released, and the change shipped under the old number. The record comes back whole."""
+    before = copied.record()
+    _changed(copied)
+    copied.raise_version()
+    copied._write(before)
+    for path, pattern in copied.PLACES.items():
+        path.write_text(pattern.sub(r"\g<1>0.1.0\g<3>", copied._text(path)), encoding="utf-8")
+    assert "recorded as changed" in copied.note()
+    assert copied.record() == {**before, "waiting": copied.digest()}
+
+
 @pytest.mark.parametrize("release", ["9.9.8", "9.9.7", "0.1.0", "0.0.9"])
 def test_a_raise_to_a_number_already_past_is_refused(copied, monkeypatch, capsys, release) -> None:
     """Run before the four version lines are written, it would stamp a release that is out: the
@@ -282,14 +296,6 @@ def test_a_raise_waits_for_the_merge_to_be_committed(
     assert set(copied.written().values()) == {"0.1.0"}
     git("commit", "-q", "-m", "merged")
     assert not copied.merging()
-    git("checkout", "-q", "other")
-    (copied.REPO / "c").write_text("three", encoding="utf-8")
-    git("add", "c")
-    git("commit", "-q", "-m", "three")
-    git("checkout", "-q", "main")
-    git("merge", "-q", "--squash", "other")
-    assert copied.merging(), "a squash is one too"
-    git("commit", "-q", "-m", "squashed")
     assert copied.main(["raise"]) == 0 and set(copied.written().values()) == {"9.9.9"}
 
 

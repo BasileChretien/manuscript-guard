@@ -177,6 +177,13 @@ def test_a_project_at_submission_reads_every_input(project: Path) -> None:
     assert "input-changed" in codes(_gate_run(project, cached=True)[0])
 
 
+@pytest.mark.parametrize(("ci", "asked"), [("true", False), ("woodpecker", False),
+                                           ("false", True), ("", True)])  # fmt: skip
+def test_a_runner_s_own_value_is_ci(monkeypatch: pytest.MonkeyPatch, ci: str, asked: bool) -> None:
+    monkeypatch.setenv("CI", ci)
+    assert digest_cache.wanted(at_submission=False) is asked
+
+
 def test_a_run_in_ci_reads_every_input(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A workflow may restore `build/` from another run."""
     target = declared(project)

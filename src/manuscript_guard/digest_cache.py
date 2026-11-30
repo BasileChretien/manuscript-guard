@@ -128,7 +128,7 @@ class DigestCache:
         # kept, and the next run reads the rest. Once a second, so that thousands of files are
         # not thousands of writings; and beside what another run wrote meanwhile.
         if time.monotonic() - self.wrote >= EVERY:
-            self._write({**_read(self.file), **self.before, **self.now})
+            self._write({**self.before, **_read(self.file), **self.now})
             self.wrote = time.monotonic()
 
     def save(self) -> None:
@@ -159,6 +159,6 @@ class DigestCache:
 def wanted(*, at_submission: bool) -> bool:
     """Whether a run may answer from the cache: not at submission, nor in CI, where `build/`
     may be restored from another run."""
-    from manuscript_guard.diagnostics.crashes import under_ci
-
-    return not at_submission and not under_ci()
+    # Whatever a runner sets it to: GitHub's is `true`, Woodpecker's its own name.
+    ci = os.environ.get("CI", "").strip().lower()
+    return not at_submission and ci in ("", "0", "false", "no", "off")

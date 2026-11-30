@@ -12852,8 +12852,8 @@ rewritten to the same size within a tick of the clock that stamps it would look 
 git's index has it, and two seconds is FAT's tick. The cache is dropped by another release,
 whose digests may be taken another way, is written whole and then put in place, at most once a
 second while a run reads, since a hook is stopped at its limit and finds the next time what it
-had read (one file that takes longer than the limit alone waits for a `check`), and holds at the
-end of a run the files it asked about and no other. A file that does not read, or a folder that cannot be
+had read, its last second aside (one file that takes longer than the limit alone waits for a
+`check`), and holds at the end of a run that read one the files it asked about and no other. A file that does not read, or a folder that cannot be
 written to, is as no cache. The write hook refuses an edit of it, as of anything in `build/`.
 
 ## Outputs a script writes are harvested, and a site's run is a receipt (Task 3, PR 4)

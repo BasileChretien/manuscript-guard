@@ -652,21 +652,23 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
-#: What stands after a comma in a name and is no given name.
-_AFTER_A_NAME = frozenset({"phd", "ph d", "md", "m d", "msc", "mph", "mba", "dr", "jr", "sr",
-                           "ii", "iii", "iv", "facp", "frcp", "dphil", "pharmd"})  # fmt: skip
+#: What may stand after the comma of a name given first, "Xu Han, MD, PhD", as it is written:
+#: undotted and in its own capitals, since "Han, Md" and "Han, M. D." are given names.
+_AFTER_A_NAME = frozenset({"PhD", "MD", "MS", "MSc", "MPH", "MBA", "MA", "DDS", "DPhil", "PharmD",
+                           "FACP", "FRCP", "Jr", "Sr", "II", "III", "IV"})  # fmt: skip
 
 
 def _uninverted(author: Any) -> Any:
     """One of OpenAlex's authors as its record gives it, or, where its one name is family first
-    and a comma, "Han, Xu", by that family name; a degree after the comma is left out."""
+    and a comma, "Han, Xu", by that family name. One word before the comma is always a family
+    name; after several, what is nothing but degrees (`_AFTER_A_NAME`) is left out."""
     if not isinstance(author, dict) or "group" in author:
         return author
     whole = f"{author.get('given', '')} {author.get('family', '')}".strip()
     before, comma, after = (part.strip() for part in whole.partition(","))
     if not comma or not before:
         return author
-    if fold(after) in _AFTER_A_NAME:
+    if len(before.split()) > 1 and {part.strip() for part in after.split(",")} <= _AFTER_A_NAME:
         from manuscript_guard.literature import names
 
         return names.displayed(before).record()

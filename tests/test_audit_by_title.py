@@ -678,6 +678,7 @@ def test_openalex_s_one_name_is_held_to_the_family_name(
 @pytest.mark.parametrize(("typed", "shown"), [
     ("Han, X., & Yeh, T.", "Xu Han"), ("Han, X., & Yeh, T.", "Han, Xu"),
     ("Han, X., & Yeh, T.", "Xu Han, PhD"), ("Xu Han, & Tom Yeh", "Xu Han"),
+    ("Han, X., & Yeh, T.", "Xu Han, MD, PhD"), ("Han, X., & Yeh, T.", "Xu Han, MS"),
 ])  # fmt: skip
 def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
     tmp_path: Path, registries, capsys, typed: str, shown: str
@@ -692,6 +693,7 @@ def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
     authors.write_text("authors:\n  - given: Xu\n    family: Han\n"
                        "  - given: Hong\n    family: Xu\n"
                        "  - given: Ping\n    family: Han\n"
+                       "  - given: Mei\n    family: Han\n"
                        "  - given: Tom\n    family: Yeh\n", encoding="utf-8")  # fmt: skip
     journal = tmp_path / "journal.yaml"
     journal.write_text("schema: manuscript-guard/journal/1\nname: Journal of Examples\n"
@@ -705,8 +707,25 @@ def test_an_author_is_counted_in_a_work_openalex_found_with_no_doi(
     assert "1 entry looked up, 0 of them with no author list" in read
     counted = [f["message"].split(",")[0] for f in found if f["code"] == "self-citation-author"]
     assert counted == ["Xu Han: 1 reference (entry 1 of the list)", "Hong Xu: 0 references",
-                       "Ping Han: 0 references",
+                       "Ping Han: 0 references", "Mei Han: 0 references",
                        "Tom Yeh: 1 reference (entry 1 of the list)"], counted  # fmt: skip
+
+
+@pytest.mark.parametrize(("shown", "family", "given"), [
+    ("Han, Xu", "Han", "Xu"), ("Han, Md", "Han", "Md"), ("Han, MD", "Han", "MD"),
+    ("Han, M. D.", "Han", "M. D."), ("Han, M.D.", "Han", "M.D."),
+    ("Garcia Lopez, M. D.", "Garcia Lopez", "M. D."), ("van der Berg, Jan", "van der Berg", "Jan"),
+    ("Xu Han", "Han", "Xu"), ("Xu Han, PhD", "Han", "Xu"), ("Xu Han, MD, PhD", "Han", "Xu"),
+    ("Xu Han, Jr.", "Han", "Xu"),
+])  # fmt: skip
+def test_openalex_s_one_name_is_turned_round_only_from_family_first(
+    shown: str, family: str, given: str
+) -> None:
+    """Round 4 of #906: initials and "Md" after a comma are given names, not a degree."""
+    from manuscript_guard.literature import names
+
+    read = by_title._uninverted(names.displayed(shown).record())
+    assert (read.get("family"), read.get("given", "")) == (family, given)
 
 
 def test_the_draft_says_how_many_titles_went_to_openalex(tmp_path: Path, registries,

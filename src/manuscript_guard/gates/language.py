@@ -470,8 +470,8 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
-    #: An author's in a citation's bracket, which nothing later is expected to use
-    #: (`organisations.names_an_author`).
+    #: An author's in a citation's bracket (`organisations.names_an_author`) or a licence's
+    #: code (`_LICENCE`), which nothing later is expected to use.
     cites: bool = False
     #: In a citation's bracket whose words hold its letters and do not name it
     #: (`organisations.names`), which gives no second meaning (`_meant`).
@@ -2381,6 +2381,8 @@ class _File:
     restating: frozenset[int] = frozenset()
     #: Where the definitions stand that open a citation's bracket, "(ISO, 2019)".
     citing: frozenset[int] = frozenset()
+    #: Where the definitions stand that are a licence's code alone in a bracket (`_LICENCE`).
+    licences: frozenset[int] = frozenset()
     #: Where the definitions stand that are in a heading, which define only in the main text.
     in_headings: frozenset[int] = frozenset()
     #: Whether the file has a heading; None for a LaTeX file, whose sections G14 reads from
@@ -2688,6 +2690,11 @@ def _initials(prose: str, spans: Iterable[tuple[int, int]]) -> frozenset[str]:
     return frozenset(found)
 
 
+#: A Creative Commons licence's code alone in a bracket, "(CC BY)", "[CC BY-NC-ND]", where the
+#: words before it, "Creative Commons Attribution License", hold the letters of CC.
+_LICENCE = re.compile(r"[(\[]\s*(?P<code>CC\s+BY(?:-(?:NC|ND|SA))*)\s*[)\]]")
+
+
 def _no_short_forms(raw: str) -> tuple[tuple[int, int], ...]:
     """Where a word stands, in the text as typed, that is no short form, though its letters
     read as one: a catalogue's designation, the form of "[KX92]30" (`_DESIGNATION`), and a
@@ -2750,6 +2757,8 @@ def _assembled(
                           if at in restated or _restates(captions, glossaries, at))  # fmt: skip
     citing = frozenset(at for at, short, _long in definitions
                        if organisations.cited(prose, at, short))  # fmt: skip
+    codes = {found.start("code") for found in _LICENCE.finditer(prose)}
+    licences = frozenset(at for at, _short, _long in definitions if at in codes)
     more["code"] = _set_aside(more.get("code", ""), references)
     return _File(
         in_headings=frozenset(at for at, _short, _long in headed),
@@ -2760,6 +2769,7 @@ def _assembled(
         definitions=definitions,
         restating=restating,
         citing=citing,
+        licences=licences,
         apart=apart,
         prose=prose,
         printed=_hide(hidden, references),
@@ -3099,8 +3109,9 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
                             offset in file.restating,
                             _rejoined(file.prose, offset, long) if file.from_pdf else (),
-                            offset in file.citing
-                            and organisations.names_an_author(short, long),
+                            offset in file.licences or (
+                                offset in file.citing
+                                and organisations.names_an_author(short, long)),
                             offset in file.citing and not organisations.names(short, long))
             )
 
@@ -3735,7 +3746,8 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         )
                     )
             # Nor is an organisation's in the citations that name it and nothing else, and a
-            # citation of it by the form alone is a use (Basile, 2026-11-29).
+            # citation of it by the form alone is a use (Basile, 2026-11-29); nor is a
+            # licence's code (Basile, 2026-11-30, "Build the safe form").
             elif (not uses and not first.quiet and not all(mark.cites for mark in definitions)
                     and len(meant) == len(definitions)
                     and not _leaned_on(scopes, text, short)):  # fmt: skip

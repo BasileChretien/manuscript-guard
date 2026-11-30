@@ -234,6 +234,24 @@ CHANGED = {
         "    return False\n",
         "organisations cited",
     ),
+    "the Abstract in another language is the main text's": (
+        "text/section_names.py",
+        "    return all(part in ABSTRACTS_ELSEWHERE or _qualified(part)\n",
+        "    return all(_qualified(part)\n",
+        "abstracts read apart",
+    ),
+    "a PDF's Abstract ends at no keywords": (
+        "gates/abstracts.py",
+        "    return None if openings or keywords is None or titled[0][0] < keywords else",
+        "    return None if True else",
+        "abstracts read apart",
+    ),
+    "a centred line titles no LaTeX Abstract": (
+        "gates/abstracts.py",
+        '    return bool(_SET_AS_A_TITLE.search(line[0])) or (\n',
+        '    return "bf" in line[0] and (\n',
+        "abstracts read apart",
+    ),
     "a plan's population heading read by its first word": (
         "data/study_types.yaml",
         "    heading: '(?i)\\bpopulation|participants|data source\\b"
@@ -698,7 +716,7 @@ def test_a_base_that_cannot_make_a_reading_fails_unless_the_change_says_so(
     here: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The base here is a copy whose `_file` takes an argument this suite's readings do
-    not give. It cannot make the thirteen readings that go through it, and that is not the
+    not give. It cannot make the fourteen readings that go through it, and that is not the
     base lacking them: nothing was compared, so the run fails, unless the pull request
     says in `differential_expected.yaml` that it changed what those readings go through.
     A reading that does not go through `_file` is compared as ever."""
@@ -708,7 +726,7 @@ def test_a_base_that_cannot_make_a_reading_fails_unless_the_change_says_so(
                       "abbreviations", "audit abbreviations", "notation edits",
                       "spelling edits", "abbreviation edits",
                       "notation of a PDF's text", "abbreviations of a PDF's text",
-                      "organisations cited"}  # fmt: skip
+                      "organisations cited", "abstracts read apart"}  # fmt: skip
         assert set(base.broken) == through_it, base.broken
         assert all(why.startswith("TypeError: ") for why in base.broken.values()), base.broken
         assert not [why for why in base.absent.values() if not _unavailable(why)], base.absent

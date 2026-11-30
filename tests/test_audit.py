@@ -25,7 +25,10 @@ from manuscript_guard.audit import (
     render,
     strip_bibliography,
 )
+from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.text.docx import DocxText, NotADocx, read_docx, read_docx_text
+from manuscript_guard.text.masking import mask
+from manuscript_guard.text.tokens import find_atoms
 
 NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 MC = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
@@ -717,10 +720,125 @@ def test_a_dense_backing_set_earns_advice_about_raw_data(tmp_path: Path) -> None
         ("df=2", ["2"]),
         # Three letters at most, so a label is stripped and a word never is.
         ("beta=0.4", ["beta=0.4"]),
+        # A range joined by "to", as a prose paper writes one, and the unit a value is
+        # expressed in, "-fold", are not part of the value either.
+        ("0.27-to-1.00", ["0.27", "1"]),
+        ("3.4-fold", ["3.4"]),
+        ("0.27–to–1.00", ["0.27", "1"]),
+        ("-0.5-to--0.2", ["-0.5", "-0.2"]),
+        ("5%-to-10%", ["5", "10"]),
+        # Closed up, the word joins a name as often as a range.
+        ("2to3", ["2to3"]),
+        ("11.5-Fold", ["11.5"]),
+        ("3.4–fold", ["3.4"]),
+        ("2-to-3-fold", ["2", "3"]),
+        # A mark is taken off whatever it stands against, and nothing but a mark is.
+        ("±0.51", ["0.51"]),
+        ("≈−0.51", ["-0.51"]),
+        ("±**0.51", ["0.51"]),
+        ("3.4×", ["3.4"]),
+        ("2×2", ["2", "2"]),
+        ("3.42**†", ["3.42"]),
+        ("3.42^†‡^", ["3.42"]),
+        ("0.72–0.82§", ["0.72", "0.82"]),
+        # Behind a bracket, as a table's cells print it, "12 (3.4)†" and "[0.72–0.82]†".
+        ("3.4)†", ["3.4"]),
+        ("0.72–0.82)†", ["0.72", "0.82"]),
+        ("[0.72–0.82]**†**", ["0.72", "0.82"]),
+        ("3.42†,‡", ["3.42"]),
+        ("±(0.51)", ["0.51"]),
+        ("CYP3A4†", ["CYP3A4"]),
+        ("10^-5^", ["10^-5"]),
+        ("1.4M", ["1.4M"]),
     ],
 )
 def test_the_numbers_an_atom_carries(atom: str, expected: list[str]) -> None:
     assert parts_of(atom) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "values"),
+    [
+        ("The value was ±0.51 overall.", {"v": 0.51}),
+        ("The value was ≈3.42 overall.", {"v": 3.42}),
+        ("It grew 3.4× over time.", {"v": 3.4}),
+        ("The value was **3.42**† overall.", {"v": 3.42}),
+        ("The range was 0.27-to-1.00 on scifact.", {"a": 0.27, "b": 1.0}),
+        ("It grew 3.4-fold over time.", {"v": 3.4}),
+    ],
+)
+def test_a_value_written_with_a_mark_is_still_that_value(
+    tmp_path: Path, source: str, values: dict[str, float]
+) -> None:
+    """A mark around a value is not part of it: ±, ≈, ×, a footnote's dagger, the "to" of a
+    range, the "-fold" a ratio is expressed in. Each was reported as in no output, though
+    the number it was written for was in the outputs (issue #888)."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text(json.dumps(values), encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text(source + "\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).unmatched] == []
+
+
+@pytest.mark.parametrize("atom", ["3×–4×", "0.72†–0.82†", "±0.1-to-±0.3"])
+def test_a_mark_between_two_bounds_is_part_of_them(atom: str) -> None:
+    """A known gap: a mark comes off an atom's ends, and neither bound is read."""
+    assert len(parts_of(atom)) == 1
+
+
+@pytest.mark.parametrize(("prose", "stored", "found"), [
+    ("We used 10-fold cross-validation.", 10, ["10-fold"]),
+    ("They were matched 1-to-1.", 1, ["1-to-1"]),
+    ("It was 3.4× 10⁻⁵ there.", 3.4, ["3.4×"]),
+])  # fmt: skip
+def test_a_mark_that_is_no_value_s_leaves_its_number_to_be_found(
+    tmp_path: Path, prose: str, stored: float, found: list[str]
+) -> None:
+    """A known gap: a validation's folds, an allocation's ratio and a mantissa are looked for
+    as the number they hold, as "10 folds", "1:1" and "3.4 × 10⁻⁵" are."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text(json.dumps({"v": stored}), encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text(prose + "\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).matched] == found
+
+
+def test_a_marked_value_is_a_rounding_as_an_unmarked_one_is(tmp_path: Path) -> None:
+    """"≈3.4" for a stored 3.4201 is listed as "3.4" is: found, and only as a rounding."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text('{"v": 3.4201}', encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text("It was ≈3.4, or 3.42× and 3.4-fold.\n", encoding="utf-8")
+    found = audit([paper], [outputs])
+    assert [c.text for c in found.rounded] == ["≈3.4", "3.42×", "3.4-fold"]
+    assert found.unmatched == []
+
+
+def test_a_mark_does_not_make_a_wrong_value_match(tmp_path: Path) -> None:
+    """Reading the mark must not mean accepting whatever number follows it."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text('{"v": 0.52}', encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text("The value was ±0.51 overall.\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).unmatched] == ["±0.51"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["Events of grade 3× were seen in more of them.", "In the exposed arm 3× more died.",
+     "It rose on day 30× as fast."],
+)
+def test_a_mark_is_part_of_what_the_classifier_reads(tmp_path: Path, source: str) -> None:
+    """A mark comes off where a number is looked for in the outputs and nowhere else: off
+    the atom itself, "grade 3×" is the label "grade 3", and a ratio typed there was no
+    longer looked for, by `audit` or by `check` (#888, #891)."""
+    outputs = tmp_path / "out.json"
+    outputs.write_text('{"v": 412.7}', encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text(source + "\n", encoding="utf-8")
+    assert [c.text for c in audit([paper], [outputs]).unmatched] in (["3×"], ["30×"])
+    assert all(Classifier.load().classify(atom).kind == UNCLASSIFIED
+               for atom in find_atoms(source, mask(source)))  # fmt: skip
 
 
 def test_a_count_written_closed_up_is_found(tmp_path: Path) -> None:

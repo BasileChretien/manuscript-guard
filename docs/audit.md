@@ -506,6 +506,12 @@ number is read at the 16 or 17 digits a program prints, 0.5161290322580645 for 1
 punctuation is an identifier, and not read. Outside JSON, one of more than 24 characters is
 compared as it is written, trailing zeros and exponent included.
 
+A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a footnote's
+`†`, `‡`, `§` or `¶` behind, a bracket between or not, the suffix of "3.4-fold", and the word of "0.27-to-1.00", read as
+its two bounds. "±0.51" is found where the outputs hold 0.51. A word closed up between two
+numbers, "2to3", is a name, a mark inside a range, "3×–4×", leaves it reported, and "1.4M" is
+read as it is typed.
+
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,
 Italian, Turkish and Indonesian ("References", "Literature cited", "Reference list",
 "Referencias", "Kaynakça", "Daftar pustaka" and the like), in a Markdown paper also where

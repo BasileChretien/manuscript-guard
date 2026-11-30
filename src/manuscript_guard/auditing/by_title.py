@@ -4,6 +4,10 @@ replaced his choice of 2026-11-11 to make no title search).
 
 **Sorting** reads an entry's text, in this order, and the first rule that holds sorts it:
 
+* a conference paper, where its marks say no legal text, by what stands right after its title
+  (`_conference`; Basile, 2026-11-30, issue #890): "In" and proceedings, "In Proceedings of
+  ...", or a meeting named as one, "In 2018 IEEE ... Conference on ...", "In International
+  Workshop on ..."; or "[Conference paper]";
 * a chapter of a book: "In:" after its title, or "In" and its editors, "(Eds.)";
 * a journal article: a year then a volume, "2019;393:100-10", a volume and its issue before
   its pages, "12(3):45" or "12(3), 45-67", a volume and pages after a comma, ", 12, 45-67.",
@@ -16,12 +20,16 @@ replaced his choice of 2026-11-11 to make no title search).
 * a book: a place and a publisher before a year, "London: Example Press; 2019", an edition,
   an ISBN, a city in the United States, "Englewood Cliffs, NJ", a publisher named, or its
   editors;
+* an article or a conference paper, by a name of initials and a year alone after its title,
+  "ACL 2024." or "SIGIR 2009, 758-759.": a journal's initials and year, "BMJ 2019.", have the
+  same shape;
 * a web page again: one that gives a web address and nothing a journal or a publisher adds;
 * anything else is not sorted, and is to be checked by hand.
 
-The article comes before the web page, so that an article that also gives its address is an
-article; the web page's own marks come before the book's, so that a page "[Internet].
-Geneva: Example Agency; 2020" is a page.
+The conference paper comes before all but a legal text, so that one that also gives a
+publisher, a volume or its address is one still. The article comes before the web page, so
+that an article that also gives its address is an article; the web page's own marks come
+before the book's, so that a page "[Internet]. Geneva: Example Agency; 2020" is a page.
 
 **What an article or a book is looked up by** is read from it (`cited`): its title, its
 first author's family name and its year. The title is the part after the authors, which end
@@ -52,14 +60,18 @@ from typing import Any
 ARTICLE = "article"
 BOOK = "book"
 CHAPTER = "chapter"
+CONFERENCE = "conference paper"
+#: By its venue's initials and a year alone, which an article may print too.
+VENUE = "article or conference paper"
 WEB = "web page"
 LEGAL = "legal text"
 OTHER = "not sorted"
 #: The kinds looked up by their title, and those no DOI is expected of.
-SEARCHED = frozenset({ARTICLE, BOOK, CHAPTER})
+SEARCHED = frozenset({ARTICLE, BOOK, CHAPTER, CONFERENCE, VENUE})
 NO_DOI_EXPECTED = frozenset({WEB, LEGAL})
 #: Each kind as the report names it.
 NOUN = {ARTICLE: "an article", BOOK: "a book", CHAPTER: "a chapter of a book",
+        CONFERENCE: "a conference paper", VENUE: "an article or a conference paper",
         WEB: "a web page", LEGAL: "a legal or official text"}  # fmt: skip
 
 #: What a search came to, by what the report says of it.
@@ -82,7 +94,11 @@ CODES = {NOT_FOUND: "not-found-by-title", AMBIGUOUS: "found-twice-by-title",
 #: and as the one note on a paper's entries not sorted says it once (`auditing.unsorted`).
 #: "Not sorted" read as a list in the wrong order (issue #890): the cause is said, the type.
 UNSORTED_SAID = ("not looked up: the type of work could not be read from the entry (by its shape "
-                 "neither an article, a book, a web page nor a legal text)")  # fmt: skip
+                 "neither an article, a book, a conference paper, a web page nor a legal "
+                 "text)")  # fmt: skip
+#: What is said of a conference paper, or what may be one, that the registry asked does not
+#: have, which is no word against it (Basile, 2026-11-30).
+NOT_EVERY_PROCEEDINGS = " in Crossref, which does not hold every conference's proceedings"
 
 _URL = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 _YEAR = r"(?:1[5-9]\d{2}|20\d{2})"
@@ -101,6 +117,67 @@ _ARTICLE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("it gives a volume", re.compile(r"\bvol\.?\s*\d+", re.IGNORECASE)),
     ("it is in press", re.compile(r"\bin press\b", re.IGNORECASE)),
 )  # fmt: skip
+#: The conference paper's grammar is closed (Basile, 2026-11-30: "Rewrite it strict", after
+#: three rounds on #899 in which each patch of a wider one opened a hole).
+#: A meeting's word.
+_MEETING = (r"(?:[Cc]onference|CONFERENCE|[Cc]onf\.|[Ss]ymposium|SYMPOSIUM|[Ss]ymp\.|[Ww]orkshop|"
+            r"WORKSHOP|[Cc]ongress|CONGRESS|[Mm]eeting|MEETING)")  # fmt: skip
+#: What follows a meeting's word where it ends the meeting's name: not "Conference Interpreting"
+#: nor "Congress and the Presidency".
+_MEETING_ENDS = (r"(?=\s*(?:[,;:(\u2013\u2014-]|\.(?!\w)|$)|\s+(?:on|of|for|in|\d|"
+                 r"Proceedings\b))")  # fmt: skip
+#: A word of a meeting's name before its own: capitalised, a number, or one of five.
+_NAME = (r"(?:[A-Z][\w'\u2019/-]*\.?|\d{1,4}(?:st|nd|rd|th)?|and|&|international|annual|"
+         r"national)\s+")  # fmt: skip
+#: What a meeting is told from a book's words by, before its word: a year, its number, or
+#: "Annual" or "International".
+_A_MEETING_S = (r"(?:(?:19|20)\d{2}|\d{1,3}(?:st|nd|rd|th)(?!\s+[Cc]entury)|[Aa]nnual|ANNUAL|"
+                r"[Ii]nternational|INTERNATIONAL|Int\.|Intl\.)\s+")  # fmt: skip
+#: The words after "Proceedings of": no bracket, comma or colon, and no stop but an
+#: abbreviation's.
+_OF_WORDS = r"(?:[^().,:;]|\b(?:Int|Intl|Nat|Natl|Annu|Ann|Eur|Am|Conf|Symp)\.)"
+#: A meeting's initials in brackets, "(EMBC)" or "(ICDEBA 2024)".
+_ITS_INITIALS = r"\((?=[^()]*[A-Z][^()]*[A-Z])[A-Z][\w -]{2,15}\)"
+#: Initials: three capitals or more and nothing else, "ACL" or "EMNLP-IJCNLP", or three among
+#: small letters, "NeurIPS", or a venue of two that is known, "RecSys"; no name with a capital
+#: inside, "McGill" or "Addison-Wesley" (round 1 of #899), and no degree's, "MBA".
+_INITIALS = (r"(?!(?:MBA|MSC|BSC|PHD)\b)(?:[A-Z]{3,12}(?:-[A-Z]{2,12})?|"
+             r"(?=[A-Z][a-z]*[A-Z][a-z]*[A-Z])[A-Z][A-Za-z]{2,14}|"
+             r"(?:Rec|Euro|Sen|Mobi|Inter)Sys|Mobi(?:Com|Hoc)|UbiComp|InterSpeech)")  # fmt: skip
+#: "In" and proceedings, up to whose they are.
+_IN_PROCEEDINGS = (
+    r"[Ii]n:?\s+(?:the\s+)?(?:(?:Companion|Adjunct|Extended|Joint|Conference|Workshop)\s+)*"
+    r"(?:Proceedings|PROCEEDINGS|Procs?\.)\s+(?:(?:of|OF)\s+)?(?:(?:the|THE)\s+)?"
+)
+#: Why a conference paper known by its proceedings' initials alone is one.
+_BY_INITIALS = 'it is "In" proceedings named by initials'
+#: What says a conference paper, right after its title (`_conference`). "Proceedings of" needs a
+#: meeting's word, or initials with a year, pages, "volume" or the entry's end after them; with
+#: no "In" it is read nowhere: a title and a subtitle open with it too (round 4 of #899).
+_CONFERENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ('it is "In" proceedings', re.compile(
+        # An abbreviated meeting's word has its field right after it, "Conf. Robot. Autom.".
+        rf"{_IN_PROCEEDINGS}{_OF_WORDS}{{0,160}}?(?<![\w-])"
+        rf"(?:{_MEETING}{_MEETING_ENDS}|Conf\.|Symp\.)")),
+    (_BY_INITIALS, re.compile(
+        rf"{_IN_PROCEEDINGS}(?:(?:19|20)\d{{2}}\s+|\d{{1,3}}(?:st|nd|rd|th)\s+)?"
+        rf"(?:(?:IEEE|ACM)(?:/[A-Z]+)?\s+)?(?!(?:IEEE|ACM|USA|UK|US)\b){_INITIALS}"
+        r"(?=\s*(?:,\s*)?(?:(?:19|20)\d{2}\b|['\u2019]\d{2}\b|\(?pp?\.|pages\b|volume\s)|"
+        r"\s*\.?\s*$)")),
+    ('it is "In" proceedings', re.compile(
+        r"[Ii]n:?\s+Advances in Neural Information Processing Systems\b")),
+    ('it is "In" a meeting', re.compile(
+        rf"[Ii]n:?\s+(?:the\s+)?(?:{_NAME}){{0,6}}?{_A_MEETING_S}(?:{_NAME}){{0,8}}?"
+        rf"(?:[A-Z]\w*-)?{_MEETING}(?:{_MEETING_ENDS}|[^().]{{0,120}}?\s{_ITS_INITIALS})")),
+    ("it is marked as a conference paper", re.compile(r"\[conference paper\]", re.IGNORECASE)),
+)  # fmt: skip
+#: Initials and a year alone at an entry's end, "ACL 2024", "RecSys '22" or "SIGIR 2009,
+#: 758-759"; `pages` the pages.
+_INITIALS_AND_YEAR = re.compile(
+    rf"(?:[Ii]n\s+)?{_INITIALS}\s*(?:{_YEAR}|['\u2019]\d{{2}})"
+    r"(?P<pages>\s*[,:]\s*(?:pp?\.\s*|pages\s+)?[eE]?\d{1,6}(?:\s*[-\u2013]\s*\d{1,6})?)?"
+    r"\s*\.?\s*$"
+)
 _LEGAL_OPENING = re.compile(
     r"^(arr[\u00eae]t[\u00e9e]|d[\u00e9e]cret|loi|ordonnance|circulaire|directive|"
     r"r[\u00e8e]glement|regulation|gesetz|verordnung|decreto|ley)(?![\w-])"
@@ -162,7 +239,21 @@ class Sorted:
 
 
 def sort(text: str) -> Sorted:
-    """The kind of the entry `text`, typed with no number before it (`_text`)."""
+    """The kind of the entry `text`, typed with no number before it (`_text`): a conference
+    paper, or what its other marks say. A legal text is one whatever else it says, "In 116th
+    Congress. Public Law 116-136.", and so is an article by a volume where a conference paper
+    would be known by its proceedings' initials alone, "In Proceedings of the IMechE
+    2009;223(4):1-9" (Basile, 2026-11-30, round 5 of #899)."""
+    conference, otherwise = _conference(text), _by_its_marks(text)
+    if conference is None or otherwise.kind == LEGAL:
+        return otherwise
+    if conference.why == _BY_INITIALS and otherwise.kind == ARTICLE:
+        return otherwise
+    return conference
+
+
+def _by_its_marks(text: str) -> Sorted:
+    """The kind of the entry `text` by its other marks than a conference paper's."""
     if _CHAPTER.search(text):
         return Sorted(CHAPTER, 'it is "In" a book')
     for why, pattern in _ARTICLE:
@@ -196,12 +287,53 @@ def sort(text: str) -> Sorted:
     for why, pattern in _BOOK:
         if pattern.search(after):
             return Sorted(BOOK, why)
+    if any(_initials_and_year(after) for after in _after_titles(text)):
+        return Sorted(VENUE, "it gives initials and a year alone after its title")
     found = _legal_or_web(text)
     if found is not None:
         return found
     if _URL.search(text):
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     return Sorted(OTHER)
+
+
+def _conference(text: str) -> Sorted | None:
+    """A conference paper by what stands right after its title, or None. Nothing in the title
+    is read, so that an article or a book about a conference is none."""
+    for after in _after_titles(text):
+        for why, pattern in _CONFERENCE:
+            if pattern.match(after):
+                return Sorted(CONFERENCE, why)
+    return None
+
+
+def _initials_and_year(after: str) -> bool:
+    """Whether initials and a year are all that stands after a title, an address left out; with
+    an address, only where pages stand too: an agency's page, "WHO 2019. https://...", gives
+    none (round 1 of #899)."""
+    found = _INITIALS_AND_YEAR.match(_URL.sub(" ", after))
+    return found is not None and bool(found["pages"] or not _URL.search(after))
+
+
+def _after_titles(text: str) -> list[str]:
+    """What stands after the title `cited` reads in `text`, the marks that close a title left
+    out, and after the title with its subtitle where the title ends in "?" or "!"; none where no
+    title is read, or where what is read is no title but a year, "Ross K. 2019a.", or brackets,
+    "(Eds.). (2019)." (round 1 of #899)."""
+    said = cited(text)
+    if said is None:
+        return []
+    bare = re.sub(r"\([^)]*\)", " ", said.title)
+    if not re.search(r"[^\W\d_]", bare) or re.fullmatch(rf"\W*{_YEAR}[a-z]?\W*", bare):
+        return []
+    start, found = _authors_end(text), []
+    for title in said.titles:
+        at = text.find(title, start) if title else -1
+        if at >= 0:
+            found.append(text[at + len(title):].lstrip(" .,?!'\"\u2019\u201d*_"))
+        if not title.endswith(("?", "!")):
+            break
+    return found
 
 
 def _ends_with_law(title: str) -> str:
@@ -756,11 +888,13 @@ def said(one: Searched, looked_up: bool) -> str:
         return (f"{noun} with no DOI given; Crossref has {len(one.dois)} works of its title, "
                 f"first author and year ({', '.join('doi:' + d for d in one.dois)}): check it "
                 "by hand")  # fmt: skip
-    return f"{noun} with no DOI given, and none found by its title: check it by hand"
+    where = NOT_EVERY_PROCEEDINGS if kind in (CONFERENCE, VENUE) else ""
+    return f"{noun} with no DOI given, and none found by its title{where}: check it by hand"
 
 
-__all__ = ["AMBIGUOUS", "ARTICLE", "BOOK", "CHAPTER", "CODES", "EXPECTED", "FOUND", "LEGAL",
-           "NOT_FOUND", "NO_DOI_EXPECTED", "OTHER", "PENDING", "REASONS", "SEARCHED", "TO_CHECK",
-           "UNANSWERED", "UNSEARCHED", "UNSORTED", "UNSORTED_SAID", "WEB", "Cited", "Searched",
-           "Sorted", "cited", "fold", "look_up_all", "matches", "near_exact", "outcome",
-           "reason", "said", "search", "sort", "unasked", "without_identifier"]  # fmt: skip
+__all__ = ["AMBIGUOUS", "ARTICLE", "BOOK", "CHAPTER", "CODES", "CONFERENCE", "EXPECTED", "FOUND",
+           "LEGAL", "NOT_FOUND", "NO_DOI_EXPECTED", "OTHER", "PENDING", "REASONS", "SEARCHED",
+           "TO_CHECK", "UNANSWERED", "UNSEARCHED", "UNSORTED", "UNSORTED_SAID", "VENUE", "WEB",
+           "Cited", "Searched", "Sorted", "cited", "fold", "look_up_all", "matches",
+           "near_exact", "outcome", "reason", "said", "search", "sort", "unasked",
+           "without_identifier"]  # fmt: skip

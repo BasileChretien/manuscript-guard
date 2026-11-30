@@ -1533,7 +1533,8 @@ def _references(report, show) -> list[str]:
             "  Nothing was looked up: --lookup asks Crossref and OpenAlex of each DOI, and "
             "DataCite and doi.org of one Crossref has no record of, and PubMed of each PMID, "
             "whether the work was retracted, withdrawn or put under concern, and Crossref for "
-            "the title of an article or a book that gives neither, and --lookup --dry-run "
+            "the title of an article, a book or a conference paper that gives neither, and "
+            "--lookup --dry-run "
             "shows what would be sent."
         )
     return lines

@@ -8579,6 +8579,50 @@ in the authors schema and in what `init` writes; `review --ai-use` its place in
 that now have an agent name itself `<provider>/<model>` say so where
 `tests/test_plugin.py` reads them.
 
+### The build writes the statement where the author places it (#805)
+
+On a real study (the bisphosphonates paper, 25 and 26 November 2026) an agent wrote the statement
+by hand from the records, and cited the toolkit by an entry of the author's with no version. Basile
+chose, on 2026-11-26, a binding the author places, among that, a sentence `next` prints to paste
+and a text inserted in the .docx alone: the text is in the source by reference, G4 holds it, and
+the author writes their own words in its place at any time, which an agent's text in the manuscript
+file would not be, and which `import` would read as an edit in the last.
+
+`{{statement.ai_use}}` (`\mg{statement.ai_use}` in LaTeX) is a value of the namespace
+(`statement.value_of`), made only where a file places it: each use `authors.yaml` declares, as "Claude
+Opus 5 (Anthropic) was used for drafting the text: …", in the authors' words, one sentence for each
+model on record with what its records say it did, and the sentence that cites the toolkit, in the
+version that builds. Nothing is said that is not recorded: with no `ai_use` declared there is no
+statement, whatever the records hold, since a reader would take the records for the whole, and G2
+says why (`unresolved-binding`); with `uses: []` and no record it says that none was used, as the
+declaration does. What the authors typed prints as typed: a citation or a binding in it is none.
+
+The gates read it as they read a bound value. G2 counts no number in it; G4 reads the main text and
+the supplement with it as it prints (`statement.printed_in`), so that the models it names are named;
+G7 counts `manuscript-guard` as cited, by it or by the author, and where neither `references.bib` nor
+Zotero holds the key, warns once (`toolkit-entry-missing`) in place of `citation-unresolved`, in a
+Markdown manuscript, whose builds add the entry; in a LaTeX one, where nothing adds it, the key is
+unresolved as any other. An entry `references.bib` holds in another version than the one that runs,
+beside the statement that names the running one, is a warning (`toolkit-entry-outdated`). The
+panel is sent it as it prints; the annotated copy marks it as written from the records.
+
+What it says of the paper, its sentences without the one that names the toolkit's version, is in
+the digest of what a built document says (`document_digest`), where a file of it binds it: a use declared
+or a model's reading filed after a build makes the document stale and the approvals old, and an
+upgrade of the toolkit does neither, nor makes a LaTeX values file stale (round 1 of #893). A
+declared use that names no tool, or says in `what` nothing of what it did, makes no statement: left
+out of it, it was a tool unsaid, and alone, a statement that none was used. `statement` is a
+namespace of its own (`STATEMENT_NAMESPACE`): what it prints is bound and printed as a value, and
+is no value of a communication's nor a statistic to G14.
+
+`manuscript-guard cite` prints the entry of the version that runs, as BibTeX and CSL-JSON
+(`software.py`). An offline build adds it to the bibliography where the key is cited and held by
+nothing, from a file of its own under `build/.cache`, and says so, and the LaTeX `submit --latex`
+writes from Markdown has it too; a live build cannot, and names the command; `sync-bib` writes it where Zotero holds none. The day of release is the one the version's
+own release recorded in `data/release.json` (Basile, 2026-11-30), which each bump's `python
+tools/r_version.py raise` writes, in UTC, and none is given otherwise.
+CITATION.cff keeps no version.
+
 ## The declarations are held to authors.yaml
 
 `authors.yaml` records, per author, the grants (`funding`), the competing interests
@@ -11149,6 +11193,14 @@ a match is worth is measured a second time with the roundings in, since outputs 
 precision hold a rounding of most small whole numbers. `auditing/roundings.py` looks a
 printed number up among the sorted outputs rather than writing out each output's forms.
 
+A mark a paper writes around a value is no part of it there: "±0.51", "≈3.42", "3.4×",
+"**3.42**†", "3.4-fold", and the hyphened "to" of "0.27-to-1.00" (#888, reported and first
+written by LUgABeEEE in #891). The marks come off in `audit._as_printed`, after the
+classifier has judged the atom as typed, and not in `text/tokens.py`, which `check` reads:
+trimmed there, the "3×" of "grade 3× more often" was the label "grade 3" and a ratio typed
+in the text passed G2 (Basile, 2026-11-30). `check`'s atoms and the findings' keys are
+therefore what they were.
+
 Making it usable on real documents needed four things, three of them lessons from the
 predecessor:
 
@@ -11555,8 +11607,8 @@ seven as "not looked up". Some were plainly articles or a book, others web pages
 decree. His decision of 2026-11-12, which replaces his choice of 2026-11-11 to make no title
 search, is in three parts, and `auditing/by_title.py` holds them.
 
-**Each entry is sorted by its shape** (`sort`), the first rule that holds: a chapter ("In:"
-after its title, or "In" and its editors), a journal article (a year then a volume, a volume
+**Each entry is sorted by its shape** (`sort`), the first rule that holds: a conference paper
+(below), a chapter ("In:" after its title, or "In" and its editors), a journal article (a year then a volume, a volume
 and its issue before its pages, a volume and pages after a comma, "vol.", "in press"), a
 legal or official text (a law's opening word, "Arrêté", "Décret", "Loi", "Directive",
 "Regulation" and a few more, not followed by initials as a person called Ley is, nor by a
@@ -11564,7 +11616,8 @@ hyphen as Ley-Cooper; or an official journal or register of law named, "JORF", "
 Journal of the European Union", "Federal Register", Légifrance), a web page by its own marks
 (an access or citation date, "[Internet]", "Available from"), a book (a place and a publisher
 before the year, an edition, an ISBN, a city of the United States with its state, a
-publisher's name, editors), a web page by its address alone, and otherwise not sorted. An
+publisher's name, editors), an article or a conference paper by initials and a year alone, a
+web page by its address alone, and otherwise not sorted. An
 article comes before a web page, so that one that also gives its address is an article; a
 page's own marks come before a book's, so that "[Internet]. Geneva: Example Agency; 2020" is a
 page. A publication or a register of law, "Official Journal of the European Union", "Federal
@@ -11581,7 +11634,33 @@ legal texts (round 2). A web page and a legal
 text are listed as "no DOI expected", with the mark that sorted them; an entry not sorted is
 to be checked by hand.
 
-**An article, a book or a chapter is looked up in Crossref by its title**, with `--lookup`
+**A conference paper** (Basile, 2026-11-30; issue #890, reported by LUgABeEEE, whose paper
+had 23 conference papers of 29 references, none looked up) is known by what stands right
+after the one title the entry is read to give, and by nothing in the title: "In" and
+proceedings of a meeting or of its initials ("In Proceedings of the 5th Workshop on ...",
+"In Proc. SIGIR", "In Advances in Neural Information Processing Systems"); "In" and a
+meeting's name, capitalised words with a year, a number, "Annual" or "International" among
+them, to its word (Conference, Symposium, Workshop, Congress, Meeting), which ends the name
+or is followed by "on", "of", "for" or "in", or has the meeting's initials in brackets after
+it; and "[Conference paper]". The grammar is closed (Basile, 2026-11-30, "Rewrite it
+strict"): three review rounds of #899 found books, chapters, court proceedings and journals
+that a wider one, with words refused, took for conference papers. "Proceedings of" needs a
+meeting's word, or initials with a year, pages, "volume" or the entry's end after them, and
+by initials alone an entry that its volume makes an article stays one; and a legal text is
+one whatever else it says (round 5); and with no "In" it is not read, since a title and a
+subtitle open with it too (the same day, "Drop that shape"). It comes before all but a legal
+text, so that its publisher, its volume or its address makes it no book, article or web
+page: one that gave its address alone was "no DOI expected". Initials and a year alone after
+the title, "SIGIR 2009, 758-759.", with an address only where pages stand too, come after a
+book's marks and are said "an article or a conference paper", since "BMJ 2019." has the same
+shape. Both are held to the title, the first author and the year as an article is; one
+Crossref does not have is said as an article not found is, with the words that Crossref does
+not hold every conference's proceedings, a note and never a warning. On the corpus's 146
+papers, 731 entries were of a type not read and about 24 of them conference papers; 14 are
+now read, and 5 more that were sorted as a chapter, a book or an article are said as what
+they are.
+
+**An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
 (`lookup/unidentified.crossref`, `query.bibliographic` with the title, the first author's
 family name and the year, filtered to the year with one either side, paced in Crossref's list
@@ -12920,6 +12999,37 @@ LFS pointer with an extension (whose oid is of the content after it), or results
 before `raw_sha256`, is a warning that the input is not fetched (`input-not-fetched`), where
 `input-missing` had failed. A file over 1024 bytes, or one that reads as neither, is the
 data, hashed as before.
+
+## A large input that has not changed is not read again before submission (#809)
+
+`check` took over two minutes on a real study (VigiBase, 25 and 26 November 2026): its fragments
+declare about 7 GB of parquet files on another drive, and G1 read every one on every run, beside
+the analyses reading them. #816 made that once a run, in blocks; it was still 7 GB each time.
+Basile chose, on 2026-11-26, among a cache by size and time, the same for inputs outside the
+project only, and none: the cache, with everything read again at submission.
+
+`build/.cache/digests.json` holds the digests of each declared input of a mebibyte or more, under
+its path, with its size and the time it was last written in nanoseconds (`digest_cache.py`). A
+run that may answer from it reads such a file only where one of the three differs. Those are
+`check` before submission, `next` and the line the hooks print, and each asks for it
+(`_gate_run(cached=True)`): a caller that does not ask reads everything, so that `build`,
+`submit`, `package`, `deposit` and `verify` do, and so does any run held to the submission stage,
+by `--submission`, by `--stage` or by `paper.yaml` where neither is given, and any run with `CI`
+set, where a workflow may restore `build/`
+from another run. What a paper is sent on never rests on a digest kept from before.
+
+What a gate reads as an input is kept: one an analysis declares, an output `harvest` took in and
+a site's receipt of one, held-out data the plan names, a file of a related paper's snapshot. What
+it reads as a script, a lockfile or a results file never is: those digests say what the code is
+and what was emitted, and reading them costs nothing. Nor is a small input, which is why most projects keep no cache at all. A file written less than two seconds before it
+was read is not kept, nor one dated ahead of the clock or changed while it was read: one
+rewritten to the same size within a tick of the clock that stamps it would look unchanged, as
+git's index has it, and two seconds is FAT's tick. The cache is dropped by another release,
+whose digests may be taken another way, is written whole and then put in place, at most once a
+second while a run reads, since a hook is stopped at its limit and finds the next time what it
+had read, its last second aside (one file that takes longer than the limit alone waits for a
+`check`), and holds at the end of a run that read one the files it asked about and no other. A file that does not read, or a folder that cannot be
+written to, is as no cache. The write hook refuses an edit of it, as of anything in `build/`.
 
 ## The R package has a version of its own, raised when it changes (#807)
 
@@ -19389,11 +19499,20 @@ to fix is pinned until the fix lands, and the fix changes its test.
     Pinned by `tests/test_hidden.py::test_a_fallback_copy_is_not_read_as_the_text`,
     `tests/test_hidden.py::test_the_parts_past_what_is_read_are_named`
     and `tests/test_hidden.py::test_a_paragraph_past_what_is_read_whole_is_named`.
-- **Checking a declared input reads the whole file into memory.** Before input digests
+- **Checking a declared text input reads the whole file into memory.** Before input digests
   normalised line endings they were streamed; a 300 MB CSV now peaks at about 1.2 GB while G1
-  checks it. The R emitter peaks at about twenty times the file (600 MB for a 28 MB CSV), since
-  its line-ending masks are logical vectors of four bytes a byte. Large binary inputs are
-  affected too, because the file is read before its suffix is tested. Accepted.
+  checks it. A binary one is read in blocks (#816). The R emitter peaks at about twenty times
+  the file (600 MB for a 28 MB CSV), since its line-ending masks are logical vectors of four
+  bytes a byte. Accepted.
+- **A large input rewritten with its size and its time kept is found at submission.** Until
+  then `check`, `next` and the hooks' line answer for it from the digest kept in
+  `build/.cache/digests.json` (#809), so one put back to its old time after it was edited, by a
+  copy that keeps times or by hand, to the same number of bytes, is said to be unchanged; so is
+  one on a drive whose clock runs behind this computer's, rewritten within a tick after it was
+  read. An edit of the cache itself is the same, and the write hook keeps an agent from it.
+  `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI read the
+  file. Pinned by
+  `tests/test_digest_cache.py::test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_only`.
 - **An older copy of the R package is found where R usually keeps one.** `check` and the
   session start look for DESCRIPTION in the project's `renv` library, in the libraries
   `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and
@@ -19407,6 +19526,17 @@ to fix is pinned until the fix lands, and the fix changes its test.
   raised nothing. Pinned by
   `tests/test_r_package.py::test_a_copy_as_new_as_the_one_shipped_is_not_said` and
   `tests/test_r_package.py::test_a_library_r_names_by_a_pattern_is_left_out`.
+- **The AI-use statement is in English, and says what is recorded.** Its sentences are English
+  whatever the paper's language. A model's name and provider print as its records spell them
+  ("gpt-5.1 (openai)"), and a tool both declared and on record is in a sentence of each. Two
+  hyphens and three full stops in the authors' words are set as a dash and an ellipsis, as the
+  manuscript's own are. The abbreviations in it are not read by G14, nor its prose by G6, as a
+  bound value's are not; its words count toward a limit as it prints, so a record filed later can
+  put a paper over one. A LaTeX manuscript's build adds no entry for the toolkit: the author adds
+  `cite`'s to `references.bib`. One placed in an author's package prints, and G4, which reads no
+  package, holds the rest of the paper alone to the records; in a class, or in a package that a
+  package or a class loads, it is not placed. The version of an entry in Zotero is not read. A value of the authors'
+  declaration that LaTeX cannot print is refused as a bound value is. Accepted.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version
   the tests that assert on pandoc's output were written against. It refuses to run the
   suite with any other. An author's pandoc may be older or newer, and nothing here checks
@@ -29485,8 +29615,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     entries after it are numbered as though it were not there (fix-only round of #463).
     Pinned by `tests/test_audit_sections.py::test_a_paragraph_word_numbers_in_a_table_s_cell_is_given_no_count`.
   - `--lookup` asks about the first DOI and the first PMID of an entry, and Crossref for the
-    title of one with neither only where it is an article, a book or a chapter. A record
-    kept with `--lookup-cache` is used however old it is, until the identifiers it was
+    title of one with neither only where it is an article, a book, a chapter or a conference
+    paper. A record kept with `--lookup-cache` is used however old it is, until the identifiers it was
     asked for change. `--strict` counts no finding of G7's, in the census or from a
     registry.
     Pinned by `tests/test_audit_sections.py::test_lookup_asks_of_the_first_identifiers_and_keeps_a_record_however_old`
@@ -29649,6 +29779,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
     Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
     and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
+  - A mark is taken off the ends of what is typed and not from between two bounds: "3×–4×"
+    and "0.72†–0.82†" are reported where the outputs hold each bound (#891).
+    Pinned by `tests/test_audit.py::test_a_mark_between_two_bounds_is_part_of_them`.
+  - A suffix or a sign that is no value's is taken off as one that is: the "10-fold" of a
+    cross-validation is looked for as 10, "1-to-1" as 1, and the "3.4×" of "3.4× 10⁻⁵" as 3.4
+    (#891).
+    Pinned by `tests/test_audit.py::test_a_mark_that_is_no_value_s_leaves_its_number_to_be_found`.
   - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
     "51.6%".
     Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.
@@ -32036,6 +32173,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
     sent to Crossref with no answer; the note on each says so. Accepted.
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
+  - A conference paper is known only where the title before it is read: not in IEEE's style,
+    whose title stands in quotation marks between commas; nor after authors joined by "&" or
+    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands
+    before the title with no brackets; nor where the title holds a full stop; nor by
+    "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
+    by its other marks or as a type not read. A meeting with no year, number, "Annual" or
+    "International" among its name's words, "In Learning on graphs conference", or whose
+    name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
+    publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
+    conference paper". One of two capitals among small letters is known only where it is listed
+    (`_INITIALS`, "RecSys"), and one with an address and no pages is a web page. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - A journal's proceedings cited as BibTeX prints a conference's, "In Proceedings of the
+    IMechE, volume 223, pages 1-9", are said to be a conference paper, and looked up by the
+    title either way. Accepted.
+  - A book of a meeting's history, "In The 1944 Bretton Woods Conference (pp. 1-9)", has a
+    meeting's shape, and its chapter is said to be a conference paper; it is looked up by its
+    title either way. Accepted.
 - **An article or a book is looked up by the title read from it, and taken only on a
   near-exact match.** What is read and compared is in `auditing/by_title.py`; a match that
   is not near-exact is left to a person, never taken on a score. Pinned by

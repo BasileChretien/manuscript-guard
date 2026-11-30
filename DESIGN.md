@@ -19415,7 +19415,9 @@ to fix is pinned until the fix lands, and the fix changes its test.
   manuscript's own are. The abbreviations in it are not read by G14, nor its prose by G6, as a
   bound value's are not; its words count toward a limit as it prints, so a record filed later can
   put a paper over one. A LaTeX manuscript's build adds no entry for the toolkit: the author adds
-  `cite`'s to `references.bib`. The version of an entry in Zotero is not read. A value of the authors'
+  `cite`'s to `references.bib`. One placed in an author's package prints, and G4, which reads no
+  package, holds the rest of the paper alone to the records; in a class, or in a package that a
+  package or a class loads, it is not placed. The version of an entry in Zotero is not read. A value of the authors'
   declaration that LaTeX cannot print is refused as a bound value is. Accepted.
 - **One pandoc version is tested.** CI pins one, in `.github/workflows/ci.yml`: the version
   the tests that assert on pandoc's output were written against. It refuses to run the

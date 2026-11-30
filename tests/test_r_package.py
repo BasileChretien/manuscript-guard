@@ -75,19 +75,23 @@ def test_a_release_raises_the_package_s_version_where_it_changed(tool) -> None:
     )
 
 
-def day_of_another_release(
-    before: str, recorded_before: str | None, now: str, recorded: str | None
-) -> bool:
+def day_of_another_release(before: str, held_before: dict, now: str, held: dict) -> bool:
     """Whether the change raises the toolkit's version from `before`, and records the day of
     another release, or none (#805): `manuscript-guard cite` would give none. Or it raises
-    nothing and moves the record: a branch that put the four lines back and not the record, whose
-    day the release itself would then have kept (round 4 of #893). A branch behind its base has
-    the base's older record."""
+    nothing and moves the record, its version or its day: a branch that put the four lines back
+    and not the record, whose day the release itself would then have kept (round 4 of #893), or
+    one that gives a release that is out its own day (round 5). A branch behind its base has the
+    base's older record, and one may take back a record the toolkit has not reached."""
+
+    def ahead(record: dict) -> bool:
+        version = record.get("version")
+        return version is not None and r_package.number(version) > r_package.number(now)
+
     if r_package.number(before) < r_package.number(now):
-        return recorded != now
-    if before == now:
-        return recorded != recorded_before
-    return recorded is not None and r_package.number(recorded) > r_package.number(now)
+        return held.get("version") != now or held == held_before
+    if before == now and not ahead(held_before):
+        return held != held_before
+    return ahead(held)
 
 
 def test_a_release_records_its_day(tool) -> None:
@@ -95,34 +99,42 @@ def test_a_release_records_its_day(tool) -> None:
     if before is None:
         pytest.skip("the commit this change is made on is not here")
     assert not day_of_another_release(
-        before, tool.release_at_base().get("version"), __version__,
-        tool.release_record().get("version"),
+        before, tool.release_at_base(), __version__, tool.release_record()
     ), (
-        "src/manuscript_guard/data/release.json is another release's: where this change raises "
+        "src/manuscript_guard/data/release.json is not this release's: where this change raises "
         "the toolkit's version, run `python tools/r_version.py raise`; where it does not, take "
         "the file back as the base has it, or away where the base has none"
     )
 
 
-@pytest.mark.parametrize(("before", "recorded_before", "recorded", "caught"), [
-    ("0.2.518", None, "0.2.519", False),  # a release
-    ("0.2.518", "0.2.518", "0.2.519", False),
-    ("0.2.518", "0.2.518", "0.2.518", True),  # one that records no day
-    ("0.2.518", None, None, True),
-    ("0.2.519", None, None, False),  # a pull request
-    ("0.2.519", "0.2.519", "0.2.519", False),
-    ("0.2.519", "0.2.518", "0.2.518", False),
-    ("0.2.519", "0.2.519", "0.2.520", True),  # one that put the four lines back alone
-    ("0.2.519", None, "0.2.520", True),
-    ("0.2.519", "0.2.519", None, True),
-    ("0.2.520", "0.2.520", "0.2.519", False),  # a branch behind its base
-    ("0.2.520", "0.2.520", None, False),
-    ("0.2.520", "0.2.520", "0.2.520", True),
+def _day(version: str, day: str = "2026-12-01") -> dict:
+    return {"version": version, "released": day}
+
+
+@pytest.mark.parametrize(("before", "held_before", "held", "caught"), [
+    ("0.2.518", {}, _day("0.2.519"), False),  # a release
+    ("0.2.518", _day("0.2.518"), _day("0.2.519"), False),
+    ("0.2.518", _day("0.2.518"), _day("0.2.518"), True),  # one that records no day
+    ("0.2.518", {}, {}, True),
+    ("0.2.518", _day("0.2.519"), _day("0.2.519"), True),  # or keeps the one left for it
+    ("0.2.518", _day("0.2.519"), _day("0.2.519", "2026-12-05"), False),
+    ("0.2.519", {}, {}, False),  # a pull request
+    ("0.2.519", _day("0.2.519"), _day("0.2.519"), False),
+    ("0.2.519", _day("0.2.518"), _day("0.2.518"), False),
+    ("0.2.519", _day("0.2.519"), _day("0.2.520"), True),  # one that put the lines back alone
+    ("0.2.519", {}, _day("0.2.520"), True),
+    ("0.2.519", _day("0.2.519"), {}, True),
+    ("0.2.519", _day("0.2.519"), _day("0.2.519", "2026-12-05"), True),  # or kept its own day
+    ("0.2.519", _day("0.2.520"), _day("0.2.519"), False),  # one that takes such a record back
+    ("0.2.519", _day("0.2.520"), _day("0.2.520"), True),
+    ("0.2.520", _day("0.2.520"), _day("0.2.519"), False),  # a branch behind its base
+    ("0.2.520", _day("0.2.520"), {}, False),
+    ("0.2.520", _day("0.2.520"), _day("0.2.520"), True),
 ])
 def test_only_a_release_moves_the_day_and_to_its_own(
-    before, recorded_before, recorded, caught: bool
+    before: str, held_before: dict, held: dict, caught: bool
 ) -> None:
-    assert day_of_another_release(before, recorded_before, "0.2.519", recorded) is caught
+    assert day_of_another_release(before, held_before, "0.2.519", held) is caught
 
 
 def raised_to_a_release_that_is_out(before: str, held_before: str, now: str, held: str) -> bool:

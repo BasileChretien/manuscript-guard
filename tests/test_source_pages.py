@@ -80,6 +80,9 @@ def _markup(*pages: list[str]) -> str:
     for lines in pages:
         body = ""
         for at, text in enumerate(lines):
+            if text == "|":
+                body += '</block><block xMin="50" yMin="100" xMax="550" yMax="800">'
+                continue
             top, left, words = 100 + 10 * at, 50.0, ""
             for word in text.split():
                 right = left + 6 * len(word)
@@ -103,19 +106,43 @@ def test_a_passage_is_found_over_line_ends_hyphens_and_ligatures() -> None:
     found = _stands("An “effective” re-analysis was pre‑specified.",
                     ["Other words here."],
                     ["An “eﬀective” re-analy-", "sis was pre-specified. More."])  # fmt: skip
-    assert found == [(2, "aneffectivereanalysiswasprespecified")]
+    assert found == [(2, 'an"effective"reanalysiswasprespecified.')]
+
+
+@pytest.mark.parametrize(("quote", "printed"), [
+    ("was 1.4 per 100 000 person-years", "was 14 per 100 000 person-years"),
+    ("a difference with p<0.05 was found", "a difference with p>0.05 was found"),
+    ("the slope of the line was \N{MINUS SIGN}0.5 a year", "the slope of the line was 0.5 a year"),
+])
+def test_a_number_that_is_another_is_not_found(quote: str, printed: str) -> None:
+    """Round 1 of #895: by its letters and digits alone, "1.4" stood where "14" is printed."""
+    assert _stands(quote, [printed]) == [] and _stands(quote, [quote]) != []
+
+
+#: Two blocks of a page are parted by "|".
+RUNS_ON = "The first part of this sentence is here and the second part is on another page."
 
 
 def test_a_passage_that_runs_on_is_found_in_its_two_parts() -> None:
-    passage = "The first part of this sentence is here and the second part is on another page."
-    found = _stands(passage, ["The first part of this sentence is here", "12 Running foot"],
-                    ["Running head", "and the second part is on another page."])  # fmt: skip
+    found = _stands(RUNS_ON, ["The first part of this sentence is here", "|", "12 Running foot"],
+                    ["Running head", "|", "and the second part is on another page."])  # fmt: skip
     assert [number for number, _ in found] == [1, 2]
-    assert "".join(text for _, text in found) == source_pages.letters(passage)
-    within = _stands(passage, ["The first part of this sentence is here",
-                               "Figure 1. A caption between the two.",
+    assert "".join(text for _, text in found) == source_pages.folded(RUNS_ON)
+    within = _stands(RUNS_ON, ["The first part of this sentence is here", "|",
+                               "Figure 1. A caption between the two.", "|",
                                "and the second part is on another page."])  # fmt: skip
     assert [number for number, _ in within] == [1, 1]
+
+
+def test_two_sentences_of_a_page_are_no_passage_of_it() -> None:
+    """Round 1 of #895: each half stood somewhere on the page, and both were outlined as a
+    passage the PDF does not hold."""
+    quote = "Incidence of hepatic injury was 14 per 100 000 person-years"
+    said = ["Incidence of hepatic injury was not measured.",
+            "Incidence of renal injury was 14 per 100 000 person-years."]
+    assert _stands(quote, said) == []
+    assert _stands(quote, [said[0], "|", said[1]]) == []
+    assert _stands(quote, said[:1], said[1:]) == []
 
 
 def test_a_passage_printed_twice_is_outlined_where_it_stands_first() -> None:
@@ -156,7 +183,7 @@ def test_a_page_turned_on_its_side_is_not_outlined(size, as_laid_out: bool) -> N
 def test_an_item_names_the_pdf_its_quote_is_from(stored: Path) -> None:
     document, _unread = produce(load_project(stored)[0])
     named = [item["sources"] for item in document["items"] if item.get("sources")]
-    assert {"key": KEY, "file": f"literature/sources/{KEY}.pdf", "passage": QUOTE} in named[0]
+    assert {"key": KEY, "files": [f"literature/sources/{KEY}.pdf"], "passage": QUOTE} in named[0]
     assert len(named) >= 2, "the value, and the sentence that cites the work"
     assert all("fictionalClassSignal2019" not in json.dumps(one) for one in named), "a text file"
 
@@ -170,8 +197,38 @@ def test_a_passage_recorded_for_a_sentence_is_shown_from_the_work_s_own_copy(
     document, _unread = produce(load_project(stored)[0])
     named = [one for item in document["items"] if item["group"] == "claim"
              for one in item.get("sources") or ()]  # fmt: skip
-    assert {"key": key, "file": f"literature/sources/{key}.pdf",
+    assert {"key": key, "files": [f"literature/sources/{key}.pdf"],
             "passage": "A signal was detected for the class as a whole"} in named  # fmt: skip
+
+
+def test_an_abstract_s_page_is_said_to_be_the_abstract_s(stored: Path) -> None:
+    """Round 1 of #895: the page was shown beside words that nothing held the quote to the
+    work."""
+    folder = stored / "literature"
+    abstract = folder / "sources" / f"{KEY}.abstract.pdf"
+    (folder / "sources" / f"{KEY}.pdf").rename(abstract)
+    (folder / "sources" / f"{KEY}.txt").unlink()
+    ledger = folder / "ledger.yaml"
+    text = ledger.read_text(encoding="utf-8").replace(f"{KEY}.pdf", f"{KEY}.abstract.pdf")
+    ledger.write_text(text.replace("depth: full-text", "depth: abstract-only"), encoding="utf-8")
+    document, _unread = produce(load_project(stored)[0])
+    item = next(one for one in document["items"] if one.get("sources"))
+    (entry,) = item["unstored"]
+    assert "The page shown of it is the abstract's own, and not the work's." in entry["says"]
+    assert "nothing here holds them" not in entry["says"]
+
+
+def test_the_first_of_a_work_s_pdfs_that_holds_the_passage_is_shown(tmp_path: Path) -> None:
+    """Round 1 of #895: only the first was looked in."""
+    pages = object.__new__(source_pages.SourcePages)
+    main_, supplement = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    pages._shown, pages.not_drawn = {}, {}
+    pages._read = {main_: source_pages._pages(_markup(["Another text altogether."])),
+                   supplement: source_pages._pages(_markup([QUOTE]))}  # fmt: skip
+    for one in (main_, supplement):
+        one.write_bytes(PDF)
+    shown = pages.shown((main_, supplement), QUOTE)
+    assert shown.path == supplement and [page.number for page, _ in shown.pages] == [1]
 
 
 def test_a_work_cited_with_no_passage_shows_no_page(stored: Path) -> None:
@@ -202,7 +259,7 @@ def test_with_no_poppler_the_pdf_travels_once_and_the_item_says_why(
     out = capsys.readouterr().out
     shown = blocks(stored, "pdf")
     assert len(shown) >= 2 and {one["page"] for one in shown} <= {2, None}
-    assert "pdftoppm" in shown[0]["note"]
+    assert shown[0]["note"] == source_pages.NOT_DRAWN and "pdftoppm" in out
     data = payload(page_of(stored))
     (name,) = {one["pdf"] for one in shown}
     assert list(data["files"]) == [name]
@@ -232,6 +289,117 @@ def test_a_pdf_too_large_for_the_page_is_left_out_and_said(
     said = [block["note"] for item in data["items"] for block in item.get("evidence") or ()
             if "too large" in (block.get("note") or "")]  # fmt: skip
     assert len(said) >= 2 and data["files"] == {}
+    out = capsys.readouterr().out
+    assert "passage(s) have no page in the file" in out and "copies of cited works" not in out
+
+
+def test_a_passage_too_short_to_place_is_said_so(
+    stored: Path, no_poppler: None, capsys
+) -> None:
+    """Round 1 of #895: it was said not to be in the PDF, where nothing looked for it."""
+    ledger = stored / "literature" / "ledger.yaml"
+    ledger.write_text(ledger.read_text(encoding="utf-8").replace(QUOTE, "14 per 100"),
+                      encoding="utf-8")  # fmt: skip
+    assert main(["checker", "build", str(stored), "--all"]) == 0
+    notes = {one["note"] for one in blocks(stored, "pdf")}
+    assert source_pages.TOO_SHORT in notes and source_pages.NOT_FOUND not in notes
+
+
+def test_what_is_of_this_computer_is_not_told_to_the_co_author(
+    stored: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """Round 1 of #895: the reason a program could not be run names it, by its path."""
+    from manuscript_guard.auditing import pdf_layout
+
+    def fails(path, found=None):
+        raise pdf_layout.NotRebuilt("/home/ana/pdftotext could not be run")
+
+    monkeypatch.setattr(source_pages, "renderer", lambda: "pdftoppm")
+    monkeypatch.setattr(pdf_layout, "markup", fails)
+    assert main(["checker", "build", str(stored), "--all"]) == 0
+    assert "/home/ana/pdftotext could not be run" in capsys.readouterr().out, "the author's"
+    assert "/home/ana" not in page_of(stored).read_text(encoding="utf-8")
+
+
+def _shown_on(*numbers: int) -> source_pages.Shown:
+    return source_pages.Shown(Path("x.pdf"), tuple(
+        (source_pages._Page(number, 600.0, 800.0), ()) for number in numbers))  # fmt: skip
+
+
+class _Pictures:
+    """Pages drawn of 3000 bytes each, and which were asked for."""
+
+    def __init__(self) -> None:
+        self.asked: list[int] = []
+        self.not_drawn: dict[str, set[str]] = {}
+
+    def picture(self, path: Path, number: int, *, draw: bool = True) -> bytes | None:
+        if not draw:
+            return None
+        self.asked.append(number)
+        return bytes([number]) * 3000
+
+    def digest(self, path: Path) -> str:
+        return "0" * 64
+
+
+def test_a_passage_on_two_pages_is_carried_whole_or_not_at_all() -> None:
+    """Round 1 of #895: the first page was carried, and shown by nothing."""
+    carried = source_pages.Carried(room=source_pages.A_PAGE)
+    pictures = _Pictures()
+    (_, _) = source_pages._blocks_of("k", _shown_on(1, 2), "a", pictures, carried)
+    assert (carried.pictures, carried.left_out) == (2, 0)
+    carried = source_pages.Carried(room=5000)
+    carried.room = 5000
+    (left,) = source_pages._blocks_of("k", _shown_on(1, 2), "a", pictures, carried)
+    assert left["kind"] == "none" and carried.files == {} and carried.left_out == 1
+
+
+def test_no_page_is_drawn_that_there_is_no_room_for() -> None:
+    pictures = _Pictures()
+    carried = source_pages.Carried(room=100)
+    (left,) = source_pages._blocks_of("k", _shown_on(7), "a", pictures, carried)
+    assert pictures.asked == [] and "too large" in left["note"] and "(page 7)" in left["note"]
+
+
+def test_each_page_is_captioned_by_the_key_that_cites_it(tmp_path: Path) -> None:
+    """Round 1 of #895: one PDF of two keys was captioned by the first asked."""
+    pictures, carried = _Pictures(), source_pages.Carried(room=10**6)
+    for key in ("one", "other"):
+        (block,) = source_pages._blocks_of(key, _shown_on(1), "a", pictures, carried)
+        assert block["caption"] == f"@{key}, x.pdf, page 1 of the PDF"
+    assert carried.pictures == 1
+
+
+def test_a_round_of_very_many_passages_is_written(
+    stored: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Round 1 of #895: the blocks of 2500 items passed what was kept for them, and no page was
+    written."""
+    from manuscript_guard.checking import build_page
+    from manuscript_guard.checking.items import items_from
+
+    count = iter(range(10**6))
+    monkeypatch.setattr(source_pages, "renderer", lambda: "pdftoppm")
+    monkeypatch.setattr(source_pages, "_drawn",
+                        lambda *_: b"\xff\xd8" + str(next(count)).encode() * 30_000)
+    long = [f"a line {number} of a passage set over many lines of it" for number in range(12)]
+    page = source_pages._pages(_markup(long))
+    monkeypatch.setattr(source_pages.SourcePages, "_placed", lambda self, path: [
+        source_pages._Page(number, one.width, one.height, one.text, one.owner, one.words)
+        for number in range(1, 400) for one in page])  # fmt: skip
+    document = {
+        "schema": "manuscript-guard/checking/1", "title": "t",
+        "groups": [{"id": "claim", "title": "t", "ask": "?", "seconds": 1}],
+        "items": [{"id": f"i{at}", "group": "claim", "title": f"t{at}", "sources": [
+            {"key": "k", "files": [f"literature/sources/{KEY}.pdf"],
+             "passage": " ".join(long)[: 400 - at % 300]}]} for at in range(2500)],
+    }  # fmt: skip
+    project = load_project(stored)[0]
+    items = items_from(document, stored / "checks" / "items.json")
+    built = build_page(items, person="Ada", title="t", out=tmp_path / "page.html",
+                       sources=source_pages.SourcePages(project))  # fmt: skip
+    assert built.size < MAX_BUNDLE_BYTES
 
 
 def test_a_file_outside_the_literature_is_never_sent(stored: Path) -> None:
@@ -240,8 +408,24 @@ def test_a_file_outside_the_literature_is_never_sent(stored: Path) -> None:
     pages = source_pages.SourcePages(load_project(stored)[0])
     for named in ("secret.pdf", "literature/../secret.pdf", str(secret), "literature/ledger.yaml",
                   "literature/sources/absent.pdf", ""):  # fmt: skip
-        assert pages.file(named) is None, named
-    assert pages.file(f"literature/sources/{KEY}.pdf") is not None
+        assert pages.files([named]) == (), named
+    assert len(pages.files([f"literature/sources/{KEY}.pdf"])) == 1
+
+
+def test_a_linked_folder_of_sources_is_read_as_the_project_s(stored: Path, tmp_path: Path) -> None:
+    """Round 1 of #895: resolved, its files were outside the project, and none was shown."""
+    import subprocess
+    import sys
+
+    folder, elsewhere = stored / "literature" / "sources", tmp_path / "elsewhere"
+    folder.rename(elsewhere)
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(folder), str(elsewhere)], check=True,
+                       capture_output=True)  # fmt: skip
+    else:
+        folder.symlink_to(elsewhere, target_is_directory=True)
+    pages = source_pages.SourcePages(load_project(stored)[0])
+    assert len(pages.files([f"literature/sources/{KEY}.pdf"])) == 1
 
 
 # ---------------------------------------------------------------------- the round's pages
@@ -314,6 +498,25 @@ def test_a_page_git_would_take_in_is_said(stored: Path, no_poppler: None, capsys
     paper.write_text(yaml.safe_dump(record), encoding="utf-8")
     assert main(["checker", "build", str(stored), "--all"]) == 0
     assert ".gitignore" not in capsys.readouterr().out, "a private repository keeps the copies"
+
+
+def test_the_rule_for_git_names_the_folder_the_pages_are_in(
+    stored: Path, no_poppler: None, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 1 of #895: the rule was `checks/`'s whatever the folder, and every page was named
+    where git could not be asked."""
+    import subprocess
+
+    from manuscript_guard.literature import away
+
+    subprocess.run(["git", "init", "-q", str(stored)], check=True)
+    (stored / ".gitignore").write_text("build/\n", encoding="utf-8")
+    wanted = ["checker", "build", str(stored), "--all", "-o", str(stored / "drafts")]
+    assert main(wanted) == 0
+    assert "add `drafts/check-*.html` to .gitignore" in capsys.readouterr().out
+    monkeypatch.setattr(away, "asked_of_git", lambda project, paths: None)
+    assert main(wanted) == 0
+    assert "git would take" not in capsys.readouterr().out
 
 
 def test_init_leaves_the_pages_out_of_git() -> None:

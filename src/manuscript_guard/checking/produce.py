@@ -475,21 +475,17 @@ def stored_pdfs(project, literature=None) -> Callable[[str], list[Path]]:
     return stored
 
 
-def _source(project, key: str, path: Path, passage: str) -> dict | None:
-    """What an item says of a passage it quotes from the PDF at `path`, for `checker build` to
-    show the page; None for a file outside the project's folder."""
-    try:
-        file = Path(os.path.abspath(path)).relative_to(os.path.abspath(project.root)).as_posix()
-    except ValueError:
-        return None
-    return {"key": key, "file": file, "passage": passage}
-
-
 def _sources(project, quoted: Iterable[tuple[str, list[Path], str]]) -> list[dict]:
-    """One entry for each passage quoted, from the first file of its work."""
-    found = (_source(project, key, paths[0], passage) for key, paths, passage in quoted
-             if key and paths and passage.strip())  # fmt: skip
-    return [one for one in found if one is not None]
+    """What an item says of each passage it quotes from a work's PDFs, for `checker build` to
+    show the page: the files in the project's folder, and the passage."""
+    root = Path(os.path.abspath(project.root))
+    found = []
+    for key, paths, passage in quoted:
+        here = [Path(os.path.abspath(path)) for path in paths]
+        files = [path.relative_to(root).as_posix() for path in here if path.is_relative_to(root)]
+        if key and files and passage.strip():
+            found.append({"key": key, "files": files, "passage": passage})
+    return found
 
 
 def holdings(project, literature=None) -> Holdings:
@@ -607,13 +603,14 @@ def _links(project) -> dict[str, str]:
     return {key: link for key, link in found.items() if link}
 
 
-def _unstored(held: Holdings, keys, shown: set[str],
+def _unstored(held: Holdings, keys, shown: set[str], paged: set[str] = frozenset(),
               links: Mapping[str, str] = MappingProxyType({})) -> list[dict]:  # fmt: skip
     """What an item says of each work it cites that this computer holds no full copy of.
 
     `shown` holds the works some of whose words the item quotes (a ledger quote, a passage
     recorded): those words are the author's copy, and nothing on the page holds them to the
-    work. A work none of whose words are shown leaves the co-author the reference alone.
+    work. `paged` holds those a page of a PDF is shown of, which is then an abstract's. A work
+    none of whose words are shown leaves the co-author the reference alone.
     Outside the item's digest (`items.digest_of`), as how to read an item is: a copy stored
     afterwards changes nothing a person was asked."""
     from manuscript_guard.literature.sources import filed_name
@@ -624,7 +621,9 @@ def _unstored(held: Holdings, keys, shown: set[str],
         if found is None:
             continue
         state, words = found
-        then = (", so the words quoted above are as the author copied them, and nothing here "
+        then = (". The page shown of it is the abstract's own, and not the work's."
+                if key in paged else
+                ", so the words quoted above are as the author copied them, and nothing here "
                 "holds them to the work." if key in shown else
                 ", and this page shows none of its words: to answer, read the work itself, or "
                 'answer "not sure".')  # fmt: skip
@@ -765,11 +764,12 @@ def _literature_items(project, literature, documents) -> list[dict]:
         }
         # An attested value has no stored copy by definition, and its attestation says so.
         cited = str(detail.get("citekey") or "")
-        unstored = (_unstored(held, [cited], {cited} if quote else set(), links)
+        sources = _sources(project, [(cited, _quoted_pdf(project, detail, stored), quote)])
+        paged = {one["key"] for one in sources}
+        unstored = (_unstored(held, [cited], {cited} if quote else set(), paged, links)
                     if cited and not detail.get("statement") else [])  # fmt: skip
         if unstored:
             item["unstored"] = unstored
-        sources = _sources(project, [(cited, _quoted_pdf(project, detail, stored), quote)])
         if sources:
             item["sources"] = sources
         items.append(item)
@@ -856,10 +856,10 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
                 "evidence": evidence or [{"kind": "none"}],
             }
         )
-        unstored = _unstored(held, keys, shown, links)
+        sources = _sources(project, read)
+        unstored = _unstored(held, keys, shown, {one["key"] for one in sources}, links)
         if unstored:
             item["unstored"] = unstored
-        sources = _sources(project, read)
         if sources:
             item["sources"] = sources
         items.append(item)

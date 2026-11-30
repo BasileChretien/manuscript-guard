@@ -146,6 +146,25 @@ def test_counts_that_hold_more_than_counts_are_refused(how: str) -> None:
         page.check(_corrupt(MINI, how))
 
 
+@pytest.mark.parametrize(("slug", "said"), [
+    ("docx-agri-1", ["docx", "agri", "zenodo"]),
+    ("md-sw-12", ["markdown", "sw", "joss"]),
+    ("tex-cond-mat-stat-mech-1", ["latex", "cond-mat-stat-mech", "arxiv"]),
+])  # fmt: skip
+def test_a_paper_of_a_retired_held_out_set_is_named_by_its_number_alone(
+    slug: str, said: list[str]
+) -> None:
+    """The first held-out set's papers joined the tuning corpus on 2026-11-27 under slugs with
+    no window's letter, and `corpus.py counts` refused the run that holds them."""
+    document = copy.deepcopy(MINI)
+    document["tuning"]["papers"][slug] = said
+    page.check(document)
+    for odd in (slug.rsplit("-", 1)[0], f"{slug}b", f"{slug}-moon", slug.replace("-", "-a-", 1)):
+        document["tuning"]["papers"] = {**MINI["tuning"]["papers"], odd: said}
+        with pytest.raises(page.CountsError, match="not a name the counts may hold"):
+            page.check(document)
+
+
 # -------------------------------------------------------------- the shares and intervals
 
 

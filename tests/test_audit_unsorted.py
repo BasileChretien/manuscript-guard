@@ -41,8 +41,8 @@ NUMBERED = (
     "2. Adams J. Field notes from the archive. 2018.\n"
     "3. Clark M. Ghosts. Teach Teach. 2019;25(3):312-25.\n"
 )
-WHY = ("not sorted: neither an article, a book, a web page nor a legal text by its shape, so "
-       "not looked up")  # fmt: skip
+WHY = ("not looked up: the type of work could not be read from the entry (by its shape neither "
+       "an article, a book, a web page nor a legal text)")  # fmt: skip
 
 
 def _paper(folder: Path, text: str = UNNUMBERED, name: str = "paper.md") -> Path:
@@ -102,7 +102,10 @@ def test_the_summary_and_the_tile_still_count_the_entries(tmp_path: Path, capsys
 
     paper = _paper(tmp_path)
     assert main(["audit", str(paper)]) == 0
-    assert "3 entries to check by hand (not sorted): see below" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "3 entries to check by hand (type of work not read): see below" in said, said
+    # "Not sorted" read as a list in the wrong order (issue #890): said nowhere.
+    assert "not sorted" not in said, said
     assert standings(audit([paper], None))["References"] == LOOK
 
 
@@ -118,7 +121,7 @@ def test_the_commented_copy_and_the_draft_say_it_once(tmp_path: Path, capsys) ->
     assert main(["audit", str(paper), "--report-draft", str(target)]) == 0
     capsys.readouterr()
     further = target.read_text(encoding="utf-8").split("## Further findings")[1]
-    assert further.count("not sorted: neither") == 1, further
+    assert further.count("the type of work could not be read") == 1, further
 
 
 def _note(label: str, why: str, line: int) -> Item:
@@ -132,12 +135,12 @@ def test_each_reason_is_said_once_with_its_entries() -> None:
     it was."""
     other = Item(REFERENCES, "G7", "would-ask", "entry 9: would ask Crossref", INFO, False,
                  Path("paper.md"), 2)  # fmt: skip
-    found = [other, _note("entry 3", WHY, 5), _note("\\bibitem{a}", "not sorted: another way",
+    found = [other, _note("entry 3", WHY, 5), _note("\\bibitem{a}", "not looked up: another way",
                                                     6), _note("entry 7", WHY, 9)]  # fmt: skip
     audited = unsorted.one_finding(found)
     assert audited[0] is other and len(audited) == 2
     one = audited[1]
-    assert one.message == (f"3 entries {WHY}: entries 3 and 7; not sorted: another way: "
+    assert one.message == (f"3 entries {WHY}: entries 3 and 7; not looked up: another way: "
                            "\\bibitem{a}; check them by hand"), one.message  # fmt: skip
     assert (one.path, one.line, one.severity, one.counted) == (Path("paper.md"), 5, INFO, False)
     assert unsorted.one_finding([other]) == [other]
@@ -153,7 +156,7 @@ def test_entries_of_each_kind_are_named_in_runs() -> None:
     assert one.message.endswith(
         ": \\bibitem{a} and \\bibitem{b}, then entry 3, then entries 1 and 2 of the list, then "
         "entries 34 and 38; check them by hand"), one.message  # fmt: skip
-    assert one.message.startswith("7 entries not sorted") and one.line == 3
+    assert one.message.startswith("7 entries not looked up: ") and one.line == 3
 
 
 # ------------------------------------------------------------ round 1 of the review of #679

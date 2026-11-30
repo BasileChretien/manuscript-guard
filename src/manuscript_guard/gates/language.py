@@ -30,12 +30,13 @@ that can be wrong may advise; it may not stop a build.
 
 Three texts are read apart, because each is read apart. The abstract is indexed and read
 without the paper, so what it uses it must define. The main text does not inherit from the
-abstract. The supplement is read after the paper, so it inherits the main text's
-definitions and is otherwise held to its own. The title page that opens either is not read
-for abbreviations at all (`text/title_page.py`): its units and institutions need no
-defining. And a table or a figure stands alone (Basile, 2026-11-21): what its caption,
-legend or note defines covers its own uses, wherever they stand in it (`gates/displays.py`),
-and a meaning there other than the text's is a question, not a warning (2026-11-22).
+abstract, nor does an abstract from another one printed beside it. The supplement is read
+after the paper, so it inherits the main text's definitions and is otherwise held to its
+own. The title page that opens either is not read for abbreviations at all
+(`text/title_page.py`): its units and institutions need no defining. And a table or a figure
+stands alone (Basile, 2026-11-21): what its caption, legend or note defines covers its own
+uses, wherever they stand in it (`gates/displays.py`), and a meaning there other than the
+text's is a question, not a warning (2026-11-22).
 
 The gate has three more readings: of the terms the paper keeps to, in
 `gates/vocabulary.py`, of its spelling, in `gates/spelling.py`, and of its notation, in
@@ -62,7 +63,7 @@ from manuscript_guard.contracts.project import PAPER_FILE, Project
 from manuscript_guard.contracts.results import Results, load_results
 from manuscript_guard.corrections import Edit
 from manuscript_guard.findings import INFO, WARN, Finding, Question, Report
-from manuscript_guard.gates import glossary
+from manuscript_guard.gates import abstracts, glossary, organisations
 from manuscript_guard.gates.code_names import Names, Prose, judge_code_names
 from manuscript_guard.gates.displays import latex_displays, markdown_displays
 from manuscript_guard.gates.notation import judge_notation, notation_edits
@@ -101,6 +102,7 @@ from manuscript_guard.text.placeholders import VALUE_NAMESPACES
 from manuscript_guard.text.reference_lists import unmarked_reference_lists
 from manuscript_guard.text.section_names import (
     names_highlights,
+    names_other_abstract,
     names_statement,
     section_name_alone,
 )
@@ -468,6 +470,12 @@ class _Definition(_Mark):
     #: its breaks; none where the text was not read from a PDF or no word of it is broken
     #: there (`_rejoined`).
     rejoined: tuple[str, ...] = ()
+    #: An author's in a citation's bracket, which nothing later is expected to use
+    #: (`organisations.names_an_author`).
+    cites: bool = False
+    #: In a citation's bracket whose words hold its letters and do not name it
+    #: (`organisations.names`), which gives no second meaning (`_meant`).
+    unnamed: bool = False
 
 
 @dataclass
@@ -477,6 +485,17 @@ class _Scope:
     name: str
     defined: dict[str, list[_Definition]] = field(default_factory=dict)
     used: dict[str, list[_Use]] = field(default_factory=dict)
+    #: The Abstract, where no heading names it and what stands before its first line is read
+    #: with it, a title page's institutions among it (`abstracts.unnamed_end`).
+    unnamed: bool = False
+    #: Which Abstract it is, where it is one beside the paper's own (`_Region.beside`).
+    beside: str = ""
+
+    @property
+    def part(self) -> str:
+        """The scope as a key names its part (`keys`): "abstract", "main", "supplement", or the
+        Abstract beside the paper's own by its title, "translational abstract"."""
+        return self.beside or _PART[self.name]
 
 
 @lru_cache(maxsize=1)
@@ -971,6 +990,18 @@ class _Region:
     #: A statement's: under a heading that names one (`section_names.names_statement`) or
     #: in a quiet one, where no use of a short form is owed its definition (`_undue`).
     statement: bool = False
+    #: Which Abstract it is, where it is one beside the paper's own: its heading's title in
+    #: small letters, "translational abstract" (`section_names.names_other_abstract`).
+    beside: str = ""
+    #: An Abstract no heading names, whose own first line is not known (`abstracts.unnamed_end`).
+    unnamed: bool = False
+
+    @property
+    def text(self) -> str | None:
+        """The text read apart that this is a stretch of, as `_collect` names its scopes: each
+        Abstract beside the paper's own is a text of its own, so a definition given in the
+        Abstract and in its translation is given once in each (Basile, 2026-11-29)."""
+        return self.beside or self.scope
 
 
 def _regions(
@@ -1013,7 +1044,8 @@ def _regions(
             continue
         regions.append(here(heading.start))
     regions = _set_apart(regions, statements,
-                         lambda start, at: _Region(start, at.scope, True, True))  # fmt: skip
+                         lambda start, at: replace(at, start=start, quiet=True,
+                                                   statement=True))  # fmt: skip
     return _set_apart(regions, lists, lambda start, _at: _Region(start, None, True))
 
 
@@ -1109,6 +1141,29 @@ def _title_again(prose: str, text: str, regions: list[_Region]) -> list[_Region]
             if gap is not None:
                 start = gap.end()
     return out
+
+
+def _unnamed_abstract(regions: list[_Region], end: int | None) -> list[_Region]:
+    """`regions` of a PDF's text with what stands before `end` read as its Abstract, where it
+    opens on one no heading names (`abstracts.unnamed_end`); as they were where it does not."""
+    if not end:
+        return regions
+    inside = [replace(each, scope=ABSTRACT, unnamed=True) if each.scope == BODY else each
+              for each in regions if each.start < end]  # fmt: skip
+    after = [each for each in regions if each.start >= end]
+    if not after or after[0].start > end:
+        last = [each for each in regions if each.start < end][-1]
+        after.insert(0, replace(last, start=end))
+    return inside + after
+
+
+def _of_line(hidden: str, start: int, at: _Region) -> _Region:
+    """The region an Abstract beside the paper's own opens whose title is the line at `start`;
+    the supplement's and a reference list's as they were (round 1 of #875)."""
+    if at.scope not in (BODY, ABSTRACT):
+        return replace(at, start=start)
+    return replace(at, start=start, scope=ABSTRACT, unnamed=False,
+                   beside=_beside(hidden[start : abstracts.line_end(hidden, start)]))  # fmt: skip
 
 
 def _run_in_statements(hidden: str, headings: list[Heading]) -> list[tuple[int, int]]:
@@ -1352,8 +1407,34 @@ def _region(
                              for section in chain)  # fmt: skip
     if supplementary:
         return _Region(start, SUPPLEMENT, quiet, statement)
-    abstract = abstract or any(section.names_abstract(abstract_title) for section in chain)
-    return _Region(start, ABSTRACT if abstract else BODY, quiet, statement)
+    # The deepest heading that names an Abstract says which: "## Resumen" typed under "#
+    # Abstract" is the translation, and "## Results" there the Abstract's own part.
+    for index in range(len(chain) - 1, -1, -1):
+        section = chain[index]
+        if section.names_abstract(abstract_title):
+            return _Region(start, ABSTRACT, quiet, statement)
+        if names_other_abstract(section.title) and not _a_part(section, chain[:index]):
+            return _Region(start, ABSTRACT, quiet, statement, _beside(section.title))
+    if abstract:
+        return _Region(start, ABSTRACT, quiet, statement)
+    return _Region(start, BODY, quiet, statement)
+
+
+def _a_part(section: Section, above: list[Section]) -> bool:
+    """Whether a heading that names an Abstract in English alone is a part of the section it is
+    typed under, "## Generated abstract" under "# Methods": one whose whole title, in emphasis
+    or not, is a section's name and names no Abstract, under which a second one may be typed.
+    One in another language, "## Résumé" or "## Resumo / Abstract" typed under the last
+    section, is no part of it (rounds 1 and 2 of #875)."""
+    return all("abstract" in part.casefold() for part in re.split(r"[/|]", section.title)) and any(
+        section_name_alone(plain_title(one.title)) is not None and not one.names_abstract(None)
+        for one in above)
+
+
+def _beside(title: str) -> str:
+    """What an Abstract beside the paper's own is called, from its heading: "## **Résumé**"
+    is the "résumé". No bar, which divides a key (`keys`)."""
+    return " ".join(plain_title(title).replace("|", "/").rstrip(" .:").split()).casefold()
 
 
 def _latex_regions(
@@ -1368,7 +1449,8 @@ def _latex_regions(
     heading, so it is left out of every chain, and the abstract's own span says where it
     runs (`Reading.abstracts`)."""
     reading = source.reading
-    spans = (*reading.abstracts, *reading.references)
+    abstract = (*reading.abstracts, *abstracts.typed(source))
+    spans = (*abstract, *reading.references)
     edges = {0, *(heading.start for heading in reading.headings),
              *(end for end, _after in source.resumes),
              *(edge for span in spans for edge in span)}  # fmt: skip
@@ -1376,7 +1458,7 @@ def _latex_regions(
     for start in sorted(edges):
         chain = [Section(title=heading.title, level=heading.level, body="", line=0)
                  for heading in source.chain_at(start + 1) if heading.end != -1]  # fmt: skip
-        inside = "abstract" in source.environments or _within(reading.abstracts, start)
+        inside = "abstract" in source.environments or _within(abstract, start)
         regions.append(_region(start, chain, supplementary=supplementary,
                                abstract_title=abstract_title, abstract=inside,
                                references=_within(reading.references, start)))  # fmt: skip
@@ -2297,6 +2379,8 @@ class _File:
     glossaries: tuple[tuple[int, int], ...] = ()
     #: Where the definitions stand that are in a caption or a glossary.
     restating: frozenset[int] = frozenset()
+    #: Where the definitions stand that open a citation's bracket, "(ISO, 2019)".
+    citing: frozenset[int] = frozenset()
     #: Where the definitions stand that are in a heading, which define only in the main text.
     in_headings: frozenset[int] = frozenset()
     #: Whether the file has a heading; None for a LaTeX file, whose sections G14 reads from
@@ -2406,6 +2490,14 @@ def _file(
         given = _lines_spanned(text, displays)
         displayed = lambda paired: given  # noqa: E731 - the same shape as above
     regions = _title_again(prose, text, regions)
+    if from_pdf:
+        regions = _unnamed_abstract(
+            regions, abstracts.unnamed_end(hidden, headings, abstract_title))
+        lines = abstracts.beside_lines(hidden, headings)
+        regions = _set_apart(regions, lines,
+                             lambda start, at: _of_line(hidden, start, at))  # fmt: skip
+        undue = _united([*undue, *((start, abstracts.line_end(hidden, start))
+                                   for start, _end in lines)])  # fmt: skip
     links = tuple(link_text_spans(text, in_spans=True))
     return _assembled(
         order, path, text, hidden, prose, regions,
@@ -2656,6 +2748,8 @@ def _assembled(
         more["displays"] = displayed(sorted(at for at, _short, _long in paired))
     restating = frozenset(at for at, _short, _long in definitions
                           if at in restated or _restates(captions, glossaries, at))  # fmt: skip
+    citing = frozenset(at for at, short, _long in definitions
+                       if organisations.cited(prose, at, short))  # fmt: skip
     more["code"] = _set_aside(more.get("code", ""), references)
     return _File(
         in_headings=frozenset(at for at, _short, _long in headed),
@@ -2665,6 +2759,7 @@ def _assembled(
         regions=regions,
         definitions=definitions,
         restating=restating,
+        citing=citing,
         apart=apart,
         prose=prose,
         printed=_hide(hidden, references),
@@ -2714,10 +2809,10 @@ def _latex_front(
     the title page; or a heading before it or with none, which makes no title page. None
     where the stretch holds neither."""
     starts = [region.start for region in regions]
-    if regions[bisect_right(starts, start) - 1].scope == ABSTRACT:
+    if regions[bisect_right(starts, start) - 1].text == ABSTRACT:
         return start, True
     abstract = next((region.start for region in regions if start <= region.start < end
-                     and region.scope == ABSTRACT), None)  # fmt: skip
+                     and region.text == ABSTRACT), None)  # fmt: skip
     heading = next((heading.start for heading in source.reading.headings
                     if start <= heading.start < end and heading.end != -1), None)  # fmt: skip
     if abstract is not None and (heading is None or abstract <= heading):
@@ -2825,7 +2920,9 @@ def _latex_file(source: Source, supplementary: bool, abstract_title: str | None)
         initials=_initials(seen.text, _contributions(seen.text, titled, [])),
         code=_set_aside(_only(source.reading.masked, source.reading.code),
                         [*_preamble(source.reading), *source.reading.figures]),
-        undue=_united([*_keywords_lines(seen.text), *_latex_statements(source)]),
+        undue=_united([*_keywords_lines(seen.text), *_latex_statements(source),
+                       *((start, abstracts.line_end(source.text, start))
+                         for start, _end in abstracts.typed(source))]),
     )  # fmt: skip
 
 
@@ -2976,7 +3073,12 @@ def _staged_as(names: Collection[str], root: Path, path: Path) -> bool:
 
 
 def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
-    scopes = {name: _Scope(name) for name in (ABSTRACT, BODY, SUPPLEMENT)}
+    beside = dict.fromkeys(region.text for file in files for region in file.regions
+                           if region.beside)  # fmt: skip
+    scopes = {ABSTRACT: _Scope(ABSTRACT),
+              **{text: _Scope(ABSTRACT, beside=text) for text in beside},
+              BODY: _Scope(BODY), SUPPLEMENT: _Scope(SUPPLEMENT)}  # fmt: skip
+    scopes[ABSTRACT].unnamed = any(region.unnamed for file in files for region in file.regions)
     defined: set[str] = set()
     defining: set[tuple[int, int]] = set()
 
@@ -2993,10 +3095,13 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                 continue
             defined.add(short)
             defining.add((file.order, offset))
-            scopes[region.scope].defined.setdefault(short, []).append(
+            scopes[region.text].defined.setdefault(short, []).append(
                 _Definition(file.order, offset, region.quiet, file.display_of(offset), long,
                             offset in file.restating,
-                            _rejoined(file.prose, offset, long) if file.from_pdf else ())
+                            _rejoined(file.prose, offset, long) if file.from_pdf else (),
+                            offset in file.citing
+                            and organisations.names_an_author(short, long),
+                            offset in file.citing and not organisations.names(short, long))
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3037,7 +3142,7 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                     count = _SUBSCRIPT.match(file.prose, offset + len(short))
                     if count is not None and _formula(short + count.group(1)):
                         continue
-                scopes[region.scope].used.setdefault(short, []).append(
+                scopes[region.text].used.setdefault(short, []).append(
                     _Use(file.order, offset, region.quiet, file.display_of(offset), undue)
                 )
     return scopes
@@ -3375,6 +3480,24 @@ def _loose(uses: Iterable[_Use], definitions: Iterable[_Definition]) -> list[_Us
     return [use for use in uses if use.display is None or use.display not in defining]
 
 
+def _meant(definitions: list[_Definition]) -> list[_Definition]:
+    """`definitions` of one form in one text less the citations that give it no second meaning:
+    a bracket with a citation's year whose words hold its letters and do not name it, "and/or
+    data files whenever feasible (AERA, 2024)", where the text defines the form otherwise and
+    with another meaning (Basile, 2026-11-29). Each still defines the form, so no use beside
+    it changes; a table's or a figure's own are compared as before (rounds 1 and 2 of #878)."""
+    text = [mark for mark in definitions if mark.display is None]
+    named = {mark.long: mark for mark in text if not mark.unnamed}
+    if not named:
+        return definitions
+    alike: dict[str, bool] = {}
+    for mark in text:
+        if mark.unnamed and mark.long not in alike:
+            alike[mark.long] = any(_alike(mark, each) for each in named.values())
+    return [mark for mark in definitions
+            if not mark.unnamed or mark.display is not None or alike[mark.long]]
+
+
 def _given_again_apart(
     short: str, definitions: list[_Definition], said
 ) -> list[tuple[_Definition, str, str, bool]]:
@@ -3506,7 +3629,7 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
             line=file.line_of(mark.offset),
             context=context(file.text, mark.offset, len(short)),
             hint=hint,
-            subject=f"{short}@{_PART[scope.name]}",
+            subject=f"{short}@{scope.part}",
             sentence=None if code != "abbreviation-redefined" else placed_in(
                 file.text, mark.offset, file.supplementary),
             at=mark.offset,
@@ -3523,7 +3646,7 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
     if headless is not None and _says_headless(stage):
         findings.append(headless)
 
-    for scope in scopes.values():
+    for text, scope in scopes.items():
         everything.update(scope.defined, scope.used)
         defined_anywhere.update(scope.defined)
 
@@ -3577,10 +3700,11 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
 
             # Without headings nothing tells the abstract from the main text, so a
             # definition the abstract repeats would be reported as one given twice.
+            meant = _meant(definitions)
             for again, message, hint, asked in [] if headless and scope.name == BODY else (
                 _given_again_apart(
                     short,
-                    definitions,
+                    meant,
                     lambda mark, here, beside="earlier on the same line": placed(
                         mark, here, "at", beside),
                 )
@@ -3610,7 +3734,11 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             "figures are not read here",
                         )
                     )
-            elif not uses and not first.quiet and not _leaned_on(scopes, scope.name, short):
+            # Nor is an organisation's in the citations that name it and nothing else, and a
+            # citation of it by the form alone is a use (Basile, 2026-11-29).
+            elif (not uses and not first.quiet and not all(mark.cites for mark in definitions)
+                    and len(meant) == len(definitions)
+                    and not _leaned_on(scopes, text, short)):  # fmt: skip
                 asked = _holds_a_digit(short)
                 # The author's answer that it is a name, which ends the question (`_A_SYMBOL`).
                 if asked and short in known.own:
@@ -3649,7 +3777,8 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
             # gaps), so a use or a definition there is not counted (corpus round, 2026-11-10).
             message = (f"{short} is used {times} in the {scope.name} as G14 reads it, and not "
                        "defined there")  # fmt: skip
-            abstract_defines = scope.name == BODY and short in scopes[ABSTRACT].defined
+            abstract_defines = scope.name == BODY and any(
+                short in each.defined for each in scopes.values() if each.name == ABSTRACT)
             if abstract_defines:
                 message += "; the abstract defines it, and is read apart from the paper"
             one = finding(
@@ -3820,7 +3949,9 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short):
+            if (scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short)
+                    or all(mark.cites for mark in definitions)
+                    or len(_meant(definitions)) < len(definitions)):  # fmt: skip
                 continue
             if _leaned_on(scopes, name, short):
                 continue
@@ -3883,7 +4014,12 @@ def _kept(file: _File, mark: _Definition) -> bool:
 def _leaned_on(scopes: dict, name: str, short: str) -> bool:
     """Is the main text's definition of `short` what the supplementary material's use of it
     leans on, so that it is used after all (rounds 1 and 2 of #645)? Not where the
-    supplementary material defines it itself (round 3 of #645)."""
+    supplementary material defines it itself (round 3 of #645). And a definition in an
+    Abstract no heading names, of a form the main text defines or uses: what stands before
+    the Abstract's own first line is read with it, so the form may be a title page's, "the
+    Antwerp Police Department (APD)" of pdf-socio-A3's thanks."""
+    if scopes[name].unnamed:
+        return short in scopes[BODY].used or short in scopes[BODY].defined
     supplement = scopes[SUPPLEMENT]
     return name == BODY and bool(supplement.used.get(short)) and short not in supplement.defined
 

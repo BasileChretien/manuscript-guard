@@ -122,8 +122,10 @@ def _label(project: Project, retrospective: str | None) -> list[str]:
     when = frozen_at(project)
     if when is None:
         return ["An analysis plan, deposited before any results were written from it: the "
-                f"project held no `{FROZEN}`, which the first results write. The day it is "
-                "published is the repository's to record."]  # fmt: skip
+                f"project held no `{FROZEN}`, which the first results write. Counts of what "
+                "the data hold, a feasibility script's or a data check's, write none: the plan "
+                "may rest on them. The day it is published is the repository's to record."
+                ]  # fmt: skip
     return [f"**Analysis plan, deposited after results were first written on {when}.** It is "
             "not a pre-registration.", "", f"Why it is deposited now, as the authors gave it: "
             f"{' '.join(str(retrospective).split())}"]  # fmt: skip
@@ -220,8 +222,9 @@ def preregistration(project: Project, retrospective: str | None) -> Bundle:
             "results were first written.")  # fmt: skip
     if when is None and retrospective is not None:
         raise DepositError(f"--retrospective labels a plan deposited after results were "
-                           f"written from it, and there is no {FROZEN}: no results have been; "
-                           "deposit it without the option", 2)  # fmt: skip
+                           f"written from it, and there is no {FROZEN}: no results have been, "
+                           "counts of what the data hold aside; deposit it without the option",
+                           2)  # fmt: skip
     if retrospective is not None and not retrospective.strip():
         raise DepositError("--retrospective needs the reason the plan is deposited now", 2)
     entries: list[Entry] = []

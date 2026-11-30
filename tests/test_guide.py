@@ -20,6 +20,7 @@ from jsonschema import Draft202012Validator
 
 from manuscript_guard import guide
 from manuscript_guard.cli import build_parser, main
+from manuscript_guard.contracts import load_project
 from manuscript_guard.contracts._schema import load_schema
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.guide import (
@@ -444,8 +445,57 @@ def test_next_lists_the_works_with_no_stored_source_before_the_co_author_s_page(
 def test_the_works_wanted_are_read_from_internal_review_on(project: Path) -> None:
     (project / "literature" / "sources" / "fictionalClassSignal2019.txt").unlink()
     assert guide.inspect(project, stage="drafting").sources_wanted == ()
-    ((key, link),) = guide.inspect(project, stage="internal-review").sources_wanted
-    assert (key, link) == ("fictionalClassSignal2019", "")
+    assert _wanted(project) == (("fictionalClassSignal2019", ""),)
+
+
+def _wanted(project: Path) -> tuple:
+    from manuscript_guard.guide.reading import _sources_wanted
+
+    return _sources_wanted(load_project(project)[0], "markdown", "internal-review", [])
+
+
+def test_a_work_whose_copy_is_recorded_on_another_computer_is_not_wanted(project: Path) -> None:
+    """Round 1 of #900: a fresh clone was told that no source is stored for any work."""
+    import subprocess
+
+    from manuscript_guard.literature import copies
+
+    path = project / "literature" / "sources" / "fictionalHepaticCohort2021.txt"
+    loaded = load_project(project)[0]
+    sha, size = copies.digest(path)
+    copies.write_record(loaded, {path.name: {
+        "key": "fictionalHepaticCohort2021", "sha256": sha, "bytes": size, "from": "author",
+        "copied": "2026-11-30"}})  # fmt: skip
+    path.unlink()
+    key = "fictionalHepaticCohort2021"
+    assert key in dict(_wanted(project))
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    (project / ".gitignore").write_text("literature/sources/*\n", encoding="utf-8")
+    assert key not in dict(_wanted(project))
+
+
+def test_the_status_line_does_not_read_the_works_wanted(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 1 of #900: the step is never the first, so the session's start does not pay for it;
+    and where something fails, `next` does not either."""
+    from manuscript_guard.guide import reading
+
+    read = []
+    monkeypatch.setattr(reading, "_sources_wanted", lambda *_args: read.append(1) or ())
+    loaded = load_project(project)[0]
+    state = reading.from_run(loaded, _NoFindings, "internal-review", {}, None, cwd=project)
+    state(True, True)
+    assert not read
+    reading._project_state(loaded, (), "internal-review", {}, None, project)
+    assert len(read) == 1
+    failing = (at(project, "G6", "model-artefact", FAIL),)
+    reading._project_state(loaded, failing, "internal-review", {}, None, project)
+    assert len(read) == 1
+
+
+class _NoFindings:
+    findings = ()
 
 
 def test_tier_10_offers_no_deposit_and_no_communication(

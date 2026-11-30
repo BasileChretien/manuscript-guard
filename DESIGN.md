@@ -3583,11 +3583,17 @@ cannot tell its files from the author's; deleting it makes every file the author
 
 **The second item the Connector makes (#806).** The Zotero Connector, saving a work from its
 publisher's page, makes a new item even where the library holds that DOI, under another citation
-key and with the PDF, and the cited item still has none. So where the cited item gives no file, or
-the library holds no such key, `sync` asks for the other items of the user's own library with the
-DOI `references.bib` gives (`client.same_doi`), and files theirs under the cited key, by the same
-rules. Both items are named, for the author to merge in Zotero and keep the cited key; nothing is
-merged or renamed here, and where they are merged the copy is Zotero's already. Better BibTeX's
+key and with the PDF, and the cited item still has none. So where the cited item has no file, or
+the library holds no such key, and no full text of the work is stored, `sync` asks for the other
+items of the user's own library for that work (`fetching.second_items`), and files theirs under
+the cited key, by the same rules. Both items are named, for the author to merge in Zotero and keep
+the cited key, or, where the cited item is a group library's, to attach the file to it; nothing is
+merged or renamed here, and where they are merged the copy is Zotero's already. A file of the cited
+item's that is not on this computer, or two that differ, are the cited item's to settle, as before
+(round 1 of #900: a stored copy was replaced by the second item's). A DOI can be two works', a
+book's and its chapters': none is looked for where the cited work is a part of a book or two
+entries have its DOI, and an item with an entry of its own, one that is a part of a book and one of
+another title are none. Better BibTeX's
 `item.search` is asked with a condition that contains the DOI, which minds no case, where Zotero's
 "is" does, and each answer is compared as a DOI is; probed on 9.0.77 under Zotero 10.0.8, 2026-11-30:
 0.4 s at most. The group libraries are not asked, since an item there cannot be merged with the
@@ -10245,8 +10251,10 @@ offered for the folder above it, which is not what was asked about.
 The sources the co-authors' pages lack (#806) are a step of tier 10, right before the page: the
 cited works the items name of which no full copy is stored, each with its DOI link, and
 `sync-sources`. Basile chose it, on 2026-11-30, over a step ahead of the warnings, which a work
-nobody can get would keep first for good, and over a note. They are read with the co-authors'
-round, the slow part of the state, and only from internal review on.
+nobody can get would keep first for good, and over a note. They are read only from internal
+review on and where nothing fails, with the items the co-authors' round was read from, and not for
+the session's first line, where the step never stands. A work whose copy is recorded and kept out
+of git on another computer is not among them.
 
 The stage is held twice: the stage decided at, which `--stage` can set for a view, and the
 one paper.yaml declares. A move is offered only from the declared stage, one step forward,
@@ -27521,11 +27529,14 @@ Open, recorded as each change landed:
   copied so far recorded, rather than listing that key and going on. A copy the author
   deletes and saves again with the same bytes before the next run is still taken for the
   command's, since the same bytes cannot be told apart (#364). Accepted.
-- **A second item is looked for by its DOI alone, in the user's own library.** A work with no DOI
+- **A second item is looked for by its DOI, in the user's own library.** A work with no DOI
   in `references.bib`, one the Connector saved into a group library, and one saved without its DOI
-  are not found so; a Better BibTeX that takes no search by condition finds none. The file copied is
+  or under a title the entry's does not begin, or that does not begin it, are not found so; a
+  Better BibTeX that takes no search by condition, or does not answer it in 20 seconds, finds
+  none, and a title too short to tell works apart is not compared. The file copied is
   whatever the other item holds, unread, as it is for the cited item's own. Where the cited item
-  has a file, a second item is not looked for and not said.
+  has a file, or a full text of the work is stored, a second item is not looked for and not said,
+  so the two items are named at the run that copies the file and not again.
   Pinned by `tests/test_sync_sources.py::test_a_second_item_is_not_looked_for_where_the_cited_one_has_its_file`
   and `tests/test_sync_sources.py::test_a_better_bibtex_that_takes_no_such_search_gives_no_second_item`.
 - **Copies kept out of git leave CI quotes it cannot check, and an older project as it was.**

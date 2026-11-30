@@ -50,7 +50,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urljoin, urlsplit
 
 from manuscript_guard.contracts.project import Project
@@ -67,6 +67,9 @@ from manuscript_guard.literature.copies import (
 from manuscript_guard.literature.sources import filed_name
 from manuscript_guard.lookup import download
 from manuscript_guard.lookup.http import NoAnswer, Request, Response, Transport
+
+if TYPE_CHECKING:
+    from manuscript_guard.literature.copies import SecondItems
 
 #: The most places a work's open copy is looked for at: OpenAlex lists a copy at every
 #: repository that holds one, and the first few are the best it knows.
@@ -155,18 +158,46 @@ def _page_range(pages: str) -> int | None:
     return last - first + 1 if 0 < first <= last and last - first < 500 else None
 
 
-def others_in_zotero(project: Project, keys: list[str]) -> Callable[[str], list[str]]:
-    """For a cited work, the keys of Zotero's other items with the DOI `references.bib` gives
-    it: what `copies.sync` asks where the work's own item has no file."""
+#: What Zotero's CSL calls a part of a book, which can carry the book's DOI.
+_PARTS_IN_ZOTERO = frozenset({"chapter", "entry", "entry-dictionary", "entry-encyclopedia"})
+
+
+def second_items(project: Project) -> Callable[[str], SecondItems]:
+    """For a cited work, Zotero's other items of the same work, by the DOI `references.bib` gives
+    it: what `copies.sync` asks where the work's own item has no file.
+
+    A DOI can be two works' (`gates/duplicates.py`): a part of a book carries the book's, and two
+    entries of one DOI are two works cited. So none is given for a part of a book, nor where
+    another entry has the DOI; and an item that is a part of a book, that has an entry of its
+    own, or whose title is another, is none (round 1 of #900)."""
+    from manuscript_guard.gates.duplicates import PARTS
+    from manuscript_guard.literature.copies import SecondItems
     from manuscript_guard.zotero import client
 
-    works = works_of(project, keys)
+    bib = project.path("literature") / BIB_FILE
+    entries = read_entries(bib) if bib.is_file() else {}
+    dois = {key: doi_of(fields) for key, fields in entries.items()}
 
-    def others(key: str) -> list[str]:
-        doi = works[key].doi if key in works else None
-        return [one for one in client.same_doi(doi) if one != key] if doi else []
+    def same_work(key: str, csl: dict) -> bool:
+        ours = matching.title_key(entries[key].get("title"))
+        theirs = matching.title_key(str(csl.get("title") or ""))
+        return (str(csl.get("type") or "") not in _PARTS_IN_ZOTERO
+                and (not ours or not theirs or ours.startswith(theirs)
+                     or theirs.startswith(ours)))  # fmt: skip
 
-    return others
+    def second(key: str) -> SecondItems:
+        doi = dois.get(key)
+        if (doi is None or list(dois.values()).count(doi) > 1
+                or entries[key].get("type", "").lower() in PARTS):  # fmt: skip
+            return SecondItems()
+        held = client.same_doi(doi)
+        return SecondItems(
+            tuple(one.citekey for one in held
+                  if one.citekey not in entries and same_work(key, one.csl)),
+            mergeable=any(one.citekey == key for one in held),
+        )
+
+    return second
 
 
 def has_full_text(folder: Path, key: str) -> bool:

@@ -466,8 +466,8 @@ def _sources(state: State) -> Action:
         id="optional:sources", rule="optional", tier=10, key=(1, "", "", -1),
         title=f"Store the source{'s' if many else ''} of {len(wanted)} cited "
         f"work{'s' if many else ''} the co-authors are asked about",
-        why=f"{WHY['optional']} A co-author's page shows the cited page of a stored PDF; none is "
-        f"stored for {named}.", skill="literature-verify", argv=argv(state, "sync-sources"),
+        why=f"{WHY['optional']} A co-author's page shows the cited page of a stored PDF; no full "
+        f"copy is stored of {named}.", skill="literature-verify", argv=argv(state, "sync-sources"),
     )  # fmt: skip
 
 

@@ -5628,10 +5628,8 @@ def _synced(project, args: argparse.Namespace, offered, web) -> int:
     from manuscript_guard.zotero import ZoteroUnavailable
 
     try:
-        others = (fetching.others_in_zotero(project, copies.wanted_keys(project))
-                  if offered is None else None)  # fmt: skip
         outcomes = copies.sync(project, dry_run=args.dry_run, offered=offered, web=web,
-                               others=others)  # fmt: skip
+                               second=fetching.second_items(project))  # fmt: skip
     except ZoteroUnavailable as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2

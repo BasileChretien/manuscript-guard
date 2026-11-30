@@ -461,9 +461,9 @@ def attachments(citekey: str, timeout: int = LONG_TIMEOUT) -> list[Attachment] |
     return None
 
 
-def same_doi(doi: str, timeout: int = LONG_TIMEOUT) -> list[str]:
-    """The citation keys of the items of the user's own library that carry this DOI, in the
-    order Better BibTeX gives them; none where it takes no such search.
+def same_doi(doi: str, timeout: int = GATE_TIMEOUT) -> list[Reference]:
+    """The items of the user's own library that carry this DOI, in the order Better BibTeX gives
+    them; none where it takes no such search, or does not answer it in time.
 
     Asked by a search that contains it, since Zotero's "is" minds the case and an item may hold
     the DOI as a link, then compared as a DOI is (probed on Better BibTeX 9.0.77, 2026-11-30:
@@ -472,14 +472,14 @@ def same_doi(doi: str, timeout: int = LONG_TIMEOUT) -> list[str]:
 
     try:
         found = rpc("item.search", [[["DOI", "contains", doi]]], timeout=timeout)
-    except ZoteroRefused:
+    except ZoteroUnavailable:
         return []
     if not isinstance(found, list):
         return []
-    keys = [str(item["citation-key"]) for item in found
-            if isinstance(item, dict) and item.get("citation-key")
-            and doi_of({"doi": str(item.get("DOI") or "")}) == doi.lower()]  # fmt: skip
-    return list(dict.fromkeys(keys))
+    held = {str(item["citation-key"]): Reference(str(item["citation-key"]), item)
+            for item in found if isinstance(item, dict) and item.get("citation-key")
+            and doi_of({"doi": str(item.get("DOI") or "")}) == doi.lower()}  # fmt: skip
+    return list(held.values())
 
 
 def _libraries(timeout: int) -> Iterator[int | None]:

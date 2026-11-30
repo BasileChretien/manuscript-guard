@@ -85,6 +85,11 @@ os.environ["MANUSCRIPT_GUARD_DEBUG"] = "1"
 #: through (`zotero_kept_away`), and a test that fakes the transport lifts it in the test.
 os.environ["MANUSCRIPT_GUARD_NO_ZOTERO"] = "1"
 
+#: An older copy of the R package `manuscriptguard` on the machine the suite runs on would be a
+#: warning in every project of a test with an R script (`r_package`): no library is looked in. A
+#: test of the search names its own.
+os.environ["MANUSCRIPT_GUARD_R_LIBRARIES"] = ""
+
 #: `communicate publish --post` and `communicate orcid` send nothing while this is set: a test
 #: that forgot to give its own transport fails rather than posting under somebody's name. A
 #: loopback test gives the transport that sends. And no credential of whoever runs the suite

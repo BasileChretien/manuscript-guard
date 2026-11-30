@@ -13727,23 +13727,85 @@ def test_a_caption_typed_with_only_a_space_after_its_number_is_a_sentence(
 @pytest.mark.parametrize(
     ("sentence", "cites"),
     [
-        ("**Table 2** shows the counts.", False),
         ("Table 2 - the counts by group - confirms it.", False),
+        # Words in small letters a caption is taken to have, which a sentence may too.
+        ("**Table 2** re-states the counts.", False),
+        ("**Table 2** *shows* the counts.", False),
+        ("**Table 2** (left) shows the counts.", False),
+        ("**Table 2**\nshows the counts.", False),
+        ("Table **2** shows the counts.", False),
         # the other side: a pointer in an ordinary sentence cites the table
         ("Table 2 shows the counts.", True),
+        ("**Table 2** shows the counts.", True),
     ],
 )
 def test_a_caption_s_set_off_opening_any_paragraph_is_taken_for_a_caption(
     project: Path, sentence: str, cites: bool
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
-    sentence"): a paragraph opening "**Table 2**" or "Table 2 - ", away from any table, is
-    read as a caption and cites nothing, so Table 2 is `display-not-cited`."""
+    sentence"): a paragraph opening "Table 2 - ", or "**Table 2**" and what is no word all in
+    small letters on its line, away from any table, is read as a caption and cites nothing, so
+    Table 2 is `display-not-cited`; and so it is where the number alone is bold, which G2
+    does not read as a pointer."""
     _rewrite(
         project, ("in Table 2, so", "below, so"), ("# Discussion", f"{sentence}\n\n# Discussion")
     )
     said = [code for code, _ in _ref_findings(project)]
     assert said == ([] if cites else ["display-not-cited"]), said
+
+
+@pytest.mark.parametrize(
+    ("opening", "cites"),
+    [
+        ("**Table 2** lists the counts.", True),
+        ("**Table 2** and **Table 1** list the counts.", True),
+        ("**Tables 1 and 2** list the counts.", True),
+        ("**Table 2**, which lists the counts, is short.", True),
+        ("**Table 2**'s rows are the counts.", True),
+        ("**Table 2** shows, for each arm, the counts.", True),
+        ("**Table 2**, however, lists the counts.", True),
+        # A true caption is still no citation, so the table is still said to be cited nowhere.
+        ("**Table 2** Counts by group", False),
+        ("**Table 2.** Counts by group", False),
+        ("**Table 2**. Counts by group", False),
+        ("**Table 2**: lists the counts by group", False),
+        ("**Table 2**", False),
+        ("**Table 2** a) Counts (b) Rates", False),
+        ("**Table 2** mRNA counts by group", False),
+        ("**Table 2** continued", False),
+        ("**Table 2** about here", False),
+        ("**Table 2** to be inserted here", False),
+        ("**Table 2**, in the Supplement, lists the counts.", False),
+        ("**Table 2** in the Supplement lists the counts.", False),
+    ],
+)
+def test_a_pointer_in_bold_opening_a_sentence_cites_the_table_and_a_caption_does_not(
+    project: Path, opening: str, cites: bool
+) -> None:
+    """Issue #889: a pointer in bold that opens its paragraph was taken for a caption
+    whatever followed it, so a table cited only in such a sentence was `display-not-cited`.
+    Where a word in small letters follows, or a possessive, it is a citation; where a caption
+    does, it is none, and a table cited nowhere is still said to be."""
+    _rewrite(
+        project, ("in Table 2, so", "below, so"), ("# Discussion", f"{opening}\n\n# Discussion")
+    )
+    said = [code for code, _ in _ref_findings(project)]
+    assert said == ([] if cites else ["display-not-cited"]), said
+
+
+def test_a_bold_caption_titled_in_small_letters_is_read_as_a_sentence(project: Path) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
+    sentence"): above its table, "**Table 2** counts by group" is a citation, so the build
+    numbers the emitted caption too, and a table cited nowhere else passes; with a capital,
+    it is the caption."""
+    _rewrite(project, ("in Table 2, so", "below, so"),
+             ("{{table.two_by_two}}",
+              "**Table 2** counts by group\n\n{{table.two_by_two}}"))  # fmt: skip
+    assert "\n: Table 2. Contingency table underlying" in _assembled_raw(project)["main.md"]
+    assert _ref_findings(project) == []
+    _rewrite(project, ("**Table 2** counts", "**Table 2** Counts"))
+    assert "\n: Contingency table underlying" in _assembled_raw(project)["main.md"]
+    assert [code for code, _ in _ref_findings(project)] == ["display-not-cited"]
 
 
 def test_two_tables_in_one_block_are_read_as_the_last_by_the_caption_check(
@@ -33811,11 +33873,11 @@ def test_audit_reads_nothing_for_a_deleted_line_break(
 
 def test_audit_does_not_read_text_moved_away(tmp_path: Path) -> None:
     """A tracked move leaves the text at its old place as well as its new one, and the old
-    one ran into its neighbours: "-0.5" beside a "1" moved elsewhere read as -0.51."""
+    one ran into its neighbours: "-0.5" beside a "6" moved elsewhere read as -0.56."""
     from manuscript_guard.audit import audit
 
-    outputs = _outputs(tmp_path, '{"est": -0.51}')
-    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>1</w:t></w:r></w:moveFrom>'
+    outputs = _outputs(tmp_path, '{"est": -0.56}')
+    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>6</w:t></w:r></w:moveFrom>'
     body = f"<w:p><w:r><w:t>The estimate was -0.5</w:t></w:r>{moved}<w:r><w:t>.</w:t></w:r></w:p>"
     paper = _docx(tmp_path / "paper.docx", body)
     assert [c.text.rstrip(".") for c in audit([paper], [outputs]).unmatched] == ["-0.5"]
@@ -47176,3 +47238,80 @@ def test_an_audit_says_a_reference_whose_doi_is_another_work_s(
     said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
             if f["code"] == "reference-title-differs"]  # fmt: skip
     assert len(said) == 1 and GIVEN in said[0] and "Mitochondrial dynamics" in said[0], said
+
+
+# ------------------------------------------------- a number printed at fewer places than stored
+#
+# A paper prints fewer digits than the analysis stored — "3.4" for 3.38, "52%" for 51.6 — and
+# that is what printing is, not a defect. `audit --against` held every number to the outputs as
+# an exact string, so every rounded number was reported as in no output and `--strict` failed on
+# it, while the same run's Abstract against Results called the same difference a rounding and a
+# match. The relation is `auditing.abstract.coarser`, which the Abstract's check already used
+# (issue #839).
+
+_ROUNDED_PAPER = (
+    "The gain was 3.4 points, an odds ratio of 1.2, and 52% of cases, with R-squared -4.1.\n"
+)
+
+
+def test_a_number_printed_at_fewer_places_is_found_as_a_rounding(tmp_path: Path) -> None:
+    """Corrupted: nothing. The paper prints each value at fewer places than the outputs hold,
+    which is what a paper does. The four numbers are found, listed apart as roundings, and
+    `--strict` does not fail on them (issue #839)."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"gain": 3.38, "or": 1.22, "share": 51.6, "r2": -4.08}')
+    paper = tmp_path / "paper.md"
+    paper.write_text(_ROUNDED_PAPER, encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert report.unmatched == [], report.unmatched
+    assert report.matched == [], report.matched
+    assert sorted(c.normalised for c in report.rounded) == ["-4.1", "1.2", "3.4", "52"]
+    assert _strictly(paper, outputs) == 0
+
+
+def test_a_rounding_is_said_apart_from_a_match(tmp_path: Path) -> None:
+    """The report has to say which of the two happened: a reader who is told only "4 found in
+    the outputs" cannot tell a number the paper prints exactly from one it rounded."""
+    from manuscript_guard.audit import audit, measure_discrimination, render
+
+    outputs = _outputs(tmp_path, '{"gain": 3.38, "share": 51.6}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The gain was 3.4 points in 51.6% of cases.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert [c.normalised for c in report.matched] == ["51.6"], report.matched
+    assert [c.normalised for c in report.rounded] == ["3.4"], report.rounded
+    shown = render(report, measure_discrimination(report.backing_values))
+    assert ("1 found in the outputs, 1 found only as a rounding of a number there, "
+            "0 not found.") in shown, shown  # fmt: skip
+    assert "FOUND ONLY AS A ROUNDING" in shown, shown
+
+
+def test_a_number_between_two_stored_values_is_still_not_found(tmp_path: Path) -> None:
+    """A rounding is a rounding, not a tolerance: 3.84 rounds to 3.8 and not to 3.9, 1.22 to
+    1.2 and not to 1.3, 51.6 to 52 and not to 53. A check that accepted any number near one in
+    the outputs would wave through the stale numbers this command exists to catch."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"gain": 3.84, "or": 1.22, "share": 51.6}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The gain was 3.9 points, an odds ratio of 1.3, and 53% of cases.\n",
+                     encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert sorted(c.normalised for c in report.unmatched) == ["1.3", "3.9", "53"], \
+        report.unmatched
+    assert report.rounded == [], report.rounded
+    assert _strictly(paper, outputs) == 1
+
+
+def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path: Path) -> None:
+    """The relation runs one way: the paper rounds the stored value, it does not invent places
+    the outputs never had. "1.204" for a stored 1.2 is a discrepancy, and is reported."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"or": 1.2}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The odds ratio was 1.204.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
+    assert report.rounded == [], report.rounded

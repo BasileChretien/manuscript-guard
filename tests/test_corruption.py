@@ -13727,7 +13727,7 @@ def test_a_caption_typed_with_only_a_space_after_its_number_is_a_sentence(
 @pytest.mark.parametrize(
     ("sentence", "cites"),
     [
-        ("**Table 2** shows the counts.", False),
+        ("**Table 2** shows the counts.", True),
         ("Table 2 - the counts by group - confirms it.", False),
         # the other side: a pointer in an ordinary sentence cites the table
         ("Table 2 shows the counts.", True),
@@ -13736,9 +13736,11 @@ def test_a_caption_typed_with_only_a_space_after_its_number_is_a_sentence(
 def test_a_caption_s_set_off_opening_any_paragraph_is_taken_for_a_caption(
     project: Path, sentence: str, cites: bool
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A caption typed "Table 2 Counts" reads as a
-    sentence"): a paragraph opening "**Table 2**" or "Table 2 - ", away from any table, is
-    read as a caption and cites nothing, so Table 2 is `display-not-cited`."""
+    """A paragraph opening "Table 2 - ", away from any table, is read as a caption and cites
+    nothing, so Table 2 is `display-not-cited`. A bold pointer is not: the end of the bold is
+    a set-off only where a title follows it, so "**Table 2** shows the counts" cites the table
+    (issue #889; the known gap "A caption typed "Table 2 Counts" reads as a sentence" had it
+    the other way)."""
     _rewrite(
         project, ("in Table 2, so", "below, so"), ("# Discussion", f"{sentence}\n\n# Discussion")
     )

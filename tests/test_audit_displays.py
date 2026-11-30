@@ -30,6 +30,29 @@ def test_a_legend_in_each_form_a_paper_sets_one_counts_its_table(legend: str) ->
     assert read.findings == () and read.notes == () and read.counted == 1, read
 
 
+@pytest.mark.parametrize("cited", [
+    "**Table 1** lists the repetition count.",
+    "**Table 1**: lists the repetition count.",
+])  # fmt: skip
+def test_a_bold_pointer_that_opens_a_paragraph_is_a_citation(cited: str) -> None:
+    """The end of the bold is a caption's set-off only where a title follows it: a lower-case
+    verb after it is a sentence. Read as a set-off wherever it stood, a bold pointer at the
+    head of a paragraph was no citation at all — "**Table 5** lists the repetition count" was
+    said to cite Table 5 nowhere, and with a colon it was read as a second legend (issue
+    #889)."""
+    read = said(f"**Table 1.** Baseline\n\n{cited}\n")
+    assert read.findings == () and read.counted == 1, read
+
+
+@pytest.mark.parametrize("legend", [
+    "**Table 1** Baseline", "**Table 1**: Baseline", "**Table 1**",
+])  # fmt: skip
+def test_a_bold_legend_is_still_a_legend(legend: str) -> None:
+    """The other side: a bold pointer over a title is the caption a writer typed there."""
+    read = said(f"Patients are in Table 1.\n\n{legend}\n")
+    assert read.findings == () and read.counted == 1, read
+
+
 @pytest.mark.parametrize("legend", [
     # The corpus run of ea3fc52: Word sets a no-break space between the word and its number,
     # and pandoc writes a legend Word keeps a bookmark at, or links to, with its anchor.

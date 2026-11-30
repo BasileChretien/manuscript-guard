@@ -243,9 +243,16 @@ def _read(text: str, path: Path) -> tuple[list[_Pointer], list[_Pointer]]:
 
 def _a_legend(lines: list[str], line: int) -> bool:
     """Whether line `line`, from 1, opens its paragraph with a legend."""
-    if not 0 < line <= len(lines) or not _LEGEND.match(lines[line - 1]):
+    if not 0 < line <= len(lines) or not (found := _LEGEND.match(lines[line - 1])):
         return False
-    return line == 1 or not lines[line - 2].strip()
+    if not (line == 1 or not lines[line - 2].strip()):
+        return False
+    # A bold pointer that opens its paragraph and is set off by a colon and a lower-case word
+    # is a sentence, not a title: "**Table 5**: lists the repetition count" cites Table 5.
+    rest = lines[line - 1][found.end():]
+    return not (
+        lines[line - 1].lstrip().startswith(("**", "__")) and re.match(r"[^\S\n]*[a-z]", rest)
+    )
 
 
 def _held(text: str) -> dict[str, int]:

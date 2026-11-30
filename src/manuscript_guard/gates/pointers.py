@@ -253,11 +253,25 @@ def pointers_at(
 _SET_OFF = re.compile(r"[.:]|\*\*|__|[^\S\n]+[" + _DASHES + r"][^\S\n]")
 
 
+#: What a caption's title opens with after the bold it is set in: a space and a capital, the
+#: stop or the colon that sets the title off, or the end of the line. A lower-case word after
+#: the bold is a sentence, not a title: "**Table 1** lists the counts" cites the table.
+_TITLE_AFTER_BOLD = re.compile(r"(?:[.:]?[^\S\n]*)(?:[A-Z]|\n|$)")
+
+
 def _is_caption(shown: str, match: re.Match) -> bool:
     """A pointer that opens its paragraph and is set off from what follows (`_SET_OFF`) is a
     caption a writer typed above the table, not a citation of it. One that opens a line in
-    the middle of a wrapped paragraph ends a sentence ("shown in\nTable 1.")."""
-    if _SET_OFF.match(shown, match.end()) is None:
+    the middle of a wrapped paragraph ends a sentence ("shown in\nTable 1.").
+
+    The end of the bold is a set-off only where a caption's title follows it. Read as one
+    wherever it stands, a bold pointer at the head of a paragraph was no citation at all:
+    "**Table 5** lists the repetition count" was said to cite Table 5 nowhere, and with a
+    colon after it, "**Table 5**:", it was read as a second legend (issue #889)."""
+    set_off = _SET_OFF.match(shown, match.end())
+    if set_off is None:
+        return False
+    if set_off.group() in ("**", "__") and not _TITLE_AFTER_BOLD.match(shown, set_off.end()):
         return False
     start = shown.rfind("\n", 0, match.start()) + 1
     if not _CAPTION.fullmatch(shown[start : match.start()]):

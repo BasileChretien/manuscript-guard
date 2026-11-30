@@ -146,8 +146,22 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
                        lambda: tuple(journals(project.root)), ()),
         journal_english=_kept(notes, "the journal's English",
                               lambda: _journal_english(project, journal), None),
-        study_types=designs, notes=tuple(notes),
+        study_types=designs,
+        unstored=_kept(notes, "which cited works are stored",
+                       lambda: _not_stored(project, fmt, chosen), ()) if checker else (),
+        notes=tuple(notes),
     )  # fmt: skip
+
+
+def _not_stored(project, fmt: str, chosen: str) -> tuple[str, ...]:
+    """The cited works with no copy, where a co-author's page would be offered."""
+    from manuscript_guard.checking.produce import works_not_stored
+    from manuscript_guard.policy import INTERNAL_REVIEW, STAGES
+
+    order = list(STAGES)
+    if fmt == "latex" or order.index(chosen) < order.index(INTERNAL_REVIEW):
+        return ()
+    return works_not_stored(project)
 
 
 def _bindable(project, namespace) -> dict[str, str]:

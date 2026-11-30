@@ -461,6 +461,28 @@ def attachments(citekey: str, timeout: int = LONG_TIMEOUT) -> list[Attachment] |
     return None
 
 
+def same_doi(doi: str, timeout: int = LONG_TIMEOUT) -> list[Reference]:
+    """The items whose DOI is `doi`, whatever its case or the address it is written in: a work
+    saved twice is two items, each with a citation key of its own. Empty where this Better
+    BibTeX takes no condition.
+
+    The search is of the DOI field, where "is" minds the case and "contains" does not (9.0.71,
+    probed 2026-11-30), and each item it gives is held to the whole DOI."""
+    from manuscript_guard.gates.identifiers import doi_of
+
+    wanted = doi_of({"doi": doi})
+    if wanted is None:
+        return []
+    try:
+        result = rpc("item.search", [[["DOI", "contains", wanted]]], timeout=timeout)
+    except ZoteroRefused:
+        return []
+    return [Reference(str(item["citation-key"]), item)
+            for item in (result if isinstance(result, list) else [])
+            if isinstance(item, dict) and item.get("citation-key")
+            and doi_of({"doi": str(item.get("DOI") or "")}) == wanted]  # fmt: skip
+
+
 def _libraries(timeout: int) -> Iterator[int | None]:
     """The user's own library (None: Better BibTeX's default), then the group libraries,
     which are asked for only once a key is not in the user's own."""

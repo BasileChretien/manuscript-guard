@@ -15788,6 +15788,23 @@ draws where it is installed, and a project with none has the PDF.
   `init`'s `.gitignore` leaves `checks/check-*.html` out, and `checker build` names each page
   git would take in where the project keeps its copies out of git.
 
+### A cited work with no copy
+
+Basile, 2026-11-26: where a cited work has no stored source, the toolkit finds it through the
+user's browser and saves it into Zotero, so that the checker can use it, and the Zotero Connector
+is what saves it. The package drives no browser: that part is the literature-verify skill's
+(`references/browser-retrieval.md`), and what is here is deterministic.
+
+- `checker build` gives each work with no copy its DOI link, the page gives the co-author the
+  link too, and `next` offers `sync-sources` before a page (`optional:sources`, from internal
+  review), naming the works.
+- `sync-sources` copies what Zotero then holds. The Connector saves a work the library holds
+  already as a second item, with a key of its own and the PDF. So a cited work with no full text
+  under its own item is asked of the other items of its DOI (`client.same_doi`), one search a
+  work, only where there is no copy yet: their PDF is taken for the work cited, and both items
+  are named for the author to merge, keeping the key cited. An item in another library is no
+  second item of one in this. Two different PDFs among them are refused as two of one item are.
+
 ### What the digest covers
 
 Every answer carries the digest of the item as its maker saw it. An answer whose digest no longer
@@ -27466,6 +27483,12 @@ Open, recorded as each change landed:
     simplest session alone. Accepted.
   - The hard limit ends the whole run, not the one test: nothing else stops a pattern
     that is backtracking in C. Accepted.
+- **A second item in Zotero is found by its DOI alone.** `sync-sources` asks for the other items
+  of a cited work's DOI, as `references.bib` gives it, and only where the work has no full text
+  under its own item and none stored. A work with no DOI there, or an item the Connector saved
+  with none, is not found, nor is a second item said of a work whose copy is stored. Better
+  BibTeX that takes no search condition gives none.
+  Pinned by `tests/test_sync_sources.py::test_a_second_item_is_looked_for_only_where_there_is_no_copy_and_a_doi`.
 - **`sync-sources` copies what Zotero holds, and does not judge it.** A PDF that is a
   publisher's cover page, a paywall notice saved as a PDF, or the wrong paper attached to the
   item is copied as the work's, and G7 then fails the quotes held to it, which is how it shows.

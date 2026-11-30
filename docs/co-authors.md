@@ -130,11 +130,13 @@ a file with no suffix, HTML, a PDF), and never as a table or a citation file (`.
 `check` reads it and holds a quote to it. A file every ledger entry naming it reads at
 `depth: abstract-only` is the work's abstract, whatever its name and whatever it now holds:
 the depth is the ledger's.
-`build` lists the works with none by group and citation key, with how many items cite each and
-the name to save its PDF under (the key, each character other than an ASCII letter, a digit,
+`build` lists the works with none by group and citation key, with how many items cite each, its
+DOI link (which the page gives the co-author too) and the name to save its PDF under (the key, each character other than an ASCII letter, a digit,
 `_`, `.` or `-` written `_`, then `.pdf`: `müller2020` is saved as `m_ller2020.pdf`), so that
 the author can store them first (`manuscript-guard sync-sources`, or the PDF saved under that
-name) and build again. What the page says of a missing copy is not in the item's digest, so
+name) and build again. What `sync-sources` cannot get, your Zotero Connector can, from the
+article's page in your own browser; run `sync-sources` again and it is copied, from the second
+item the Connector makes too. What the page says of a missing copy is not in the item's digest, so
 storing the copy afterwards asks nobody again.
 
 A group the project fills, it fills alone: one contributed item in a group means none of the

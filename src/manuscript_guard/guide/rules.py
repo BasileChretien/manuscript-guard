@@ -380,6 +380,10 @@ def _advance(state: State) -> list[Action]:
     )]  # fmt: skip
 
 
+#: How many works with no copy an action names.
+SHOWN_WORKS = 5
+
+
 def _optional(state: State) -> list[Action]:
     if state.kind != PROJECT or _failing(state) or not _stage_at_least(state, INTERNAL_REVIEW):
         return []
@@ -415,6 +419,17 @@ def _optional(state: State) -> list[Action]:
             )),
         ),
     ]  # fmt: skip
+    if not latex and state.unstored:
+        many = len(state.unstored)
+        steps.append(Action(
+            id="optional:sources", rule="optional", tier=10,
+            title=f"Store the {'cited work' if many == 1 else f'{many} cited works'} with no copy "
+            "here, before a co-author's page goes out: "
+            + ", ".join(f"@{key}" for key in state.unstored[:SHOWN_WORKS])
+            + (f" and {many - SHOWN_WORKS} more" if many > SHOWN_WORKS else ""),
+            why=WHY["optional"], skill="literature-verify", argv=argv(state, "sync-sources"),
+            key=(1, "", "", -1),
+        ))  # fmt: skip
     if not latex:
         steps.append(Action(
             id="optional:checker", rule="optional", tier=10, who=AUTHOR,

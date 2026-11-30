@@ -57,8 +57,10 @@ each file holds copies of published papers: say to the author that it is for tha
 and that `checks/check-*.html` stays out of git, as `build` says where it would not. A work cited
 with no passage recorded has no page to show. Where this computer holds no full copy of a work, each item citing it says so, and
 `build` lists those works by group and key, each with the name its PDF is to be saved under in
-`literature/sources/`. Read that list to the author before the pages are sent: storing a copy
-(`manuscript-guard sync-sources`, or the PDF saved under the name `build` gives) and building
+`literature/sources/` and its DOI link. Read that list to the author before the pages are sent,
+and offer to get the works first, as the [literature-verify](../literature-verify/SKILL.md) skill
+says: `manuscript-guard sync-sources`, then, for what it cannot get, the user's browser and their
+Zotero Connector, or the PDF saved under the name `build` gives. Storing a copy and building
 again is theirs to choose; a copy stored after a co-author answered asks nobody again.
 
 `--all` writes `checks/check-<name>.html` for every author (`-o` names another folder;

@@ -148,7 +148,9 @@ def cite(root: Path, **entries: dict[str, str]) -> None:
 
 def empty_zotero(method: str, params, timeout: int = 20):
     """Better BibTeX for a library whose item has no attachment, as `test_sync_sources` has
-    it: null for `item.attachments`."""
+    it: null for `item.attachments`, and no item of any DOI."""
+    if method == "item.search":
+        return []
     return [{"id": 1, "name": "Mine"}] if method == "user.groups" else None
 
 

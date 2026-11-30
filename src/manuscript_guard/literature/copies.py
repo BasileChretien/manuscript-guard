@@ -55,7 +55,7 @@ import shutil
 import tempfile
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -71,7 +71,7 @@ from manuscript_guard.literature.sources import (
     filed_name,
     stored_files,
 )
-from manuscript_guard.zotero import Attachment, client
+from manuscript_guard.zotero import Attachment, Reference, client
 
 if TYPE_CHECKING:
     from manuscript_guard.literature.downloads import Offer
@@ -120,6 +120,8 @@ UNCHANGED = "unchanged"
 KEPT = "kept"
 STORED = "stored"
 NO_COPY = "no copy"
+#: Another item of the same work in Zotero, for the author to merge with the one cited.
+TWIN = "another item"
 #: A name the record holds, as its schema says.
 _NAME = re.compile(r"[A-Za-z0-9_.-]+")
 #: Kept, because the other source wrote it: said apart, counted as kept.
@@ -312,6 +314,38 @@ def candidates(key: str, held: list[Attachment]) -> tuple[list[Candidate], list[
     return chosen, why
 
 
+def _of_the_same_doi(
+    key: str,
+    doi: str,
+    held: bool,
+    fetch: Callable[[str], list[Attachment] | None],
+    items: Callable[[str], list[Reference]],
+) -> tuple[list[Candidate], list[str], Outcome | None]:
+    """The files of Zotero's other items of a cited work, why each gave none, and what is said
+    of those items (#806). The Zotero Connector saves a work already in the library as a second
+    item, with a key of its own and the PDF, while the one cited has none. Only items of the
+    cited one's own library count where Zotero holds that one under this DOI: the same work in
+    another library is no second item of it."""
+    found = items(doi)
+    own = next((one for one in found if one.citekey == key), None)
+    others = [one.citekey for one in found if one.citekey != key
+              and (own is None or one.csl.get("library") == own.csl.get("library"))]  # fmt: skip
+    if not others:
+        return [], [], None
+    named = ", ".join(f"@{other}" for other in others)
+    attached = [one for other in others for one in fetch(other) or []]
+    chosen, why = candidates(key, attached)
+    chosen = [replace(one, about=f"from Zotero's item {named}, of the same DOI")
+              for one in chosen]  # fmt: skip
+    if held:
+        said = (f"Zotero also holds this work as {named} (DOI {doi}): merge the two in Zotero, "
+                f"under Duplicate Items, and keep the citation key {key}")  # fmt: skip
+    else:
+        said = (f"Zotero holds this work as {named} (DOI {doi}) and not as @{key}: give the item "
+                f"the citation key {key}, or cite the one it has")  # fmt: skip
+    return chosen, why, Outcome(key, TWIN, said)
+
+
 def _decide(dest: Path, candidate: Candidate, ours: dict[str, Any] | None) -> str:
     if not dest.exists():
         return COPIED
@@ -458,15 +492,20 @@ def sync(
     fetch: Callable[[str], list[Attachment] | None] | None = None,
     offered: Offer | None = None,
     web: Callable[[str], tuple[list[Candidate], list[str]]] | None = None,
+    items: Callable[[str], list[Reference]] | None = None,
 ) -> list[Outcome]:
     """Copy each cited work's files from Zotero, or from the folder `offered` was read from,
     and, where `web` is given, look on the web for each work none of them gave a full text
-    for; record them, and say what became of each."""
+    for; record them, and say what became of each. A work with no full text under its own item
+    in Zotero is asked of the other items of its DOI, which are said (`items`)."""
     keys = wanted_keys(project)
     if not keys:
         raise NothingToCopy(f"the manuscript cites nothing and {_review_said(project)}, so "
                             "there is no source to copy")  # fmt: skip
+    # A caller with a Zotero of its own has no other items in it unless it gives them.
+    items = items or (client.same_doi if fetch is None else lambda _doi: [])
     fetch = fetch or client.attachments
+    dois = _dois(project, keys) if offered is None else {}
     holder = "Zotero" if offered is None else "the folder"
     folder = project.path("literature") / FOLDER
     on_disk = read_record(project)
@@ -489,6 +528,15 @@ def sync(
                 chosen, why = [], ["not in Zotero"]
             else:
                 chosen, why = candidates(key, held)
+            if (key in dois and not _full_text_in(chosen)
+                    and not _full_text_stored(folder, key)):  # fmt: skip
+                more, theirs_why, said_of = _of_the_same_doi(
+                    key, dois[key], held is not None, fetch, items)
+                names = {one.name for one in chosen}
+                chosen = chosen + [one for one in more if one.name not in names]
+                why = why + theirs_why
+                if said_of is not None:
+                    outcomes.append(said_of)
             away = _away_of(recorded, folder, key)
             # A full text the author saved, recorded and not on this computer (a fresh clone),
             # is the work's copy: one from the web would be refused in its name, or filed
@@ -518,6 +566,13 @@ def sync(
         if not dry_run and files != on_disk:
             write_record(project, files)
     return outcomes
+
+
+def _dois(project: Project, keys: list[str]) -> dict[str, str]:
+    """Each work's DOI, as references.bib gives it."""
+    from manuscript_guard.literature.fetching import works_of
+
+    return {key: work.doi for key, work in works_of(project, keys).items() if work.doi}
 
 
 def _named_by_the_ledger(project: Project) -> list[tuple[str, str]]:
@@ -693,6 +748,9 @@ def report(
         )
         if counts[status]
     ]
+    if any(one.status == TWIN for one in outcomes):
+        lines.append("A work saved twice is two items in Zotero: the key the manuscript cites is "
+                     "the one to keep.")  # fmt: skip
     works = len({one.key for one in outcomes})
     counted = ", ".join(parts) or "nothing copied"
     lines.append(f"{works} cited work{'' if works == 1 else 's'}: {counted}")
@@ -724,6 +782,7 @@ __all__ = [
     "RECORD",
     "SCHEMA",
     "STORED",
+    "TWIN",
     "UNCHANGED",
     "UPDATED",
     "Candidate",

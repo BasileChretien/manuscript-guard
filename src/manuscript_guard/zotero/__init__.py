@@ -22,6 +22,7 @@ from manuscript_guard.zotero.client import (
     readiness,
     reset_cache,
     rpc,
+    same_doi,
 )
 
 __all__ = [
@@ -47,4 +48,5 @@ __all__ = [
     "readiness",
     "reset_cache",
     "rpc",
+    "same_doi",
 ]

@@ -89,6 +89,8 @@ class State:
     journal_english: str | None = None
     #: Each study design: its key, its label and its reporting guidelines.
     study_types: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    #: The cited works nothing but an abstract is stored of, read once the pages are offered.
+    unstored: tuple[str, ...] = ()
     englishes: tuple[str, ...] = ENGLISHES
 
 

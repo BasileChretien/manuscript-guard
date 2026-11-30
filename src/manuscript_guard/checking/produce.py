@@ -33,9 +33,10 @@ from __future__ import annotations
 import os
 import re
 from bisect import bisect_right
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from manuscript_guard.checking.items import SCHEMA
@@ -598,7 +599,16 @@ def _named_copies(project, literature) -> tuple[dict[str, list[Path]], frozenset
     return named, read_as_abstract
 
 
-def _unstored(held: Holdings, keys, shown: set[str]) -> list[dict]:
+def _links(project) -> dict[str, str]:
+    """The DOI link of each work `references.bib` gives one."""
+    from manuscript_guard.literature.fetching import work_of
+
+    found = {key: work_of(key, fields).link for key, fields in _bib_records(project).items()}
+    return {key: link for key, link in found.items() if link}
+
+
+def _unstored(held: Holdings, keys, shown: set[str],
+              links: Mapping[str, str] = MappingProxyType({})) -> list[dict]:  # fmt: skip
     """What an item says of each work it cites that this computer holds no full copy of.
 
     `shown` holds the works some of whose words the item quotes (a ledger quote, a passage
@@ -622,8 +632,21 @@ def _unstored(held: Holdings, keys, shown: set[str]) -> list[dict]:
                "with `manuscript-guard sync-sources`." if state == KEPT_AWAY else
                " The author adds a copy with `manuscript-guard sync-sources`, or by saving its "
                f"PDF as literature/sources/{filed_name(key, '.pdf')}.")  # fmt: skip
-        said.append({"key": key, "state": state, "says": words + then + how})
+        entry = {"key": key, "state": state, "says": words + then + how}
+        said.append(entry | ({"link": links[key]} if key in links else {}))
     return said
+
+
+def works_not_stored(project) -> tuple[str, ...]:
+    """The works the manuscript cites that nothing but an abstract is stored of, anywhere, in
+    the order cited: what `next` says to store before the pages go out."""
+    from manuscript_guard.contracts.literature import load_literature
+    from manuscript_guard.lookup.run import cited_keys
+
+    held = holdings(project, load_literature(project.path("literature"))[0])
+    states = {key: held(key) for key in cited_keys(project)}
+    return tuple(key for key, state in states.items()
+                 if state is not None and state[0] != KEPT_AWAY)  # fmt: skip
 
 
 def unstored_lines(items) -> list[str]:
@@ -643,25 +666,27 @@ def unstored_lines(items) -> list[str]:
         total += 1 if entries else 0
         for entry in entries:
             counted = found.setdefault(str(item.get("group")), {}).setdefault(
-                str(entry["key"]), [0, entry["state"]])
+                str(entry["key"]), [0, entry["state"], entry.get("link")])
             counted[0] += 1
     if not found:
         return []
     lines = [f"{total} item(s) on the page cite a work with no copy stored on this computer, and "
              "say so to the co-author:"]  # fmt: skip
 
-    def said(key: str, count: int, state: str) -> str:
+    def said(key: str, count: int, state: str, link: str | None) -> str:
         # The name `stored_files` finds it by: a key's characters a file name cannot hold
         # written `_` (round 1 of #810).
-        where = ("" if state == KEPT_AWAY else
+        where = ("" if state == KEPT_AWAY else (f"; {link}" if link else "") +
                  f"; save its PDF as literature/sources/{filed_name(key, '.pdf')}")  # fmt: skip
         return f"@{key}, {count} item{'' if count == 1 else 's'} ({state}{where})"
 
     for group, works in found.items():
-        listed = ", ".join(said(key, count, state) for key, (count, state) in works.items())
+        listed = ", ".join(said(key, *counted) for key, counted in works.items())
         lines.append(f"  {titles.get(group, group)}: {listed}")
     lines.append("Store them with `manuscript-guard sync-sources`, or save each PDF under the name "
-                 "given, and build the pages again.")  # fmt: skip
+                 "given, and build the pages again. For one it cannot get, an agent that drives "
+                 "your browser opens its link and saves it with your Zotero Connector (the "
+                 "literature-verify skill), or you do.")  # fmt: skip
     return lines
 
 
@@ -678,6 +703,7 @@ def _quoted_pdf(project, detail: dict, stored: Callable[[str], list[Path]]) -> l
 def _literature_items(project, literature, documents) -> list[dict]:
     held = holdings(project, literature)
     stored = stored_pdfs(project, literature)
+    links = _links(project)
     items = []
     for key, value in sorted(literature.values.items()):
         detail = value.detail or {}
@@ -739,7 +765,7 @@ def _literature_items(project, literature, documents) -> list[dict]:
         }
         # An attested value has no stored copy by definition, and its attestation says so.
         cited = str(detail.get("citekey") or "")
-        unstored = (_unstored(held, [cited], {cited} if quote else set())
+        unstored = (_unstored(held, [cited], {cited} if quote else set(), links)
                     if cited and not detail.get("statement") else [])  # fmt: skip
         if unstored:
             item["unstored"] = unstored
@@ -766,6 +792,7 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
             )
 
     records = _bib_records(project)
+    links = _links(project)
     held = holdings(project, literature)
     items = []
     seen: set[str] = set()
@@ -829,7 +856,7 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
                 "evidence": evidence or [{"kind": "none"}],
             }
         )
-        unstored = _unstored(held, keys, shown)
+        unstored = _unstored(held, keys, shown, links)
         if unstored:
             item["unstored"] = unstored
         sources = _sources(project, read)

@@ -99,6 +99,14 @@ expected:
       and proteins beside their names, and 6 were): the base warns of it. Every other
       finding on it, and on a form without a digit, is as it was. The entry it replaces, for
       "Hide them", is spent
+  - reading: organisations cited
+    why: >-
+      a bracket that opens on a short form and gives a citation's year, "(AERA, 2024)", is an
+      author's citation (Basile, 2026-11-29, "Organisation citations"): where its words hold
+      the form's letters and do not name it, and the paper defines the form otherwise, it
+      gives no second meaning, "and/or data files whenever feasible (AERA, 2024)"; and an
+      organisation's proper name, or a surname, that only citations give is not unused. Every
+      other bracket is read as the base reads it. The reading is new
   - reading: abbreviations of a PDF's text
     why: >-
       in a PDF's text with no heading that names the Abstract, what stands before its keywords
@@ -146,10 +154,10 @@ expected:
       2026-11-15, decision 26: docx-psych-B2 of the real-paper corpus)
   - reading: audit references not sorted
     why: >-
-      a paper's entries the audit cannot sort are one note, at the first of them, naming
-      each entry and its reason once and listing each with its line, where the base gave a
-      note for each entry; the other notes on an entry with no DOI and no PMID are as they
-      were (Basile, 2026-11-14, decision 16: 1,405 such notes on 22 real preprints)
+      the note on a paper's entries not looked up says the cause, that the type of work could
+      not be read from the entry, where the base said "not sorted", which read as a list in
+      the wrong order (issue #890); its code, its place and the entries it lists are as they
+      were. The entry it replaces, for one note a paper (decision 16), is spent
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

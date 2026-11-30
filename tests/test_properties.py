@@ -237,7 +237,7 @@ from manuscript_guard.gates import analyses_named as analyses_gate
 from manuscript_guard.gates import bound_comparisons as bound_comparisons_gate
 from manuscript_guard.gates import bound_units as bound_units_gate
 from manuscript_guard.gates import caption_marks as caption_marks_gate
-from manuscript_guard.gates import data_statement
+from manuscript_guard.gates import data_statement, organisations
 from manuscript_guard.gates import interpretation as interpretation_gate
 from manuscript_guard.gates import journal_quotes as journal_quotes_gate
 from manuscript_guard.gates import language as language_gate
@@ -3096,6 +3096,80 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert [f.message for f in report.findings] == [
             "QAB is used once in the abstract as G14 reads it, and not defined there"], text
         assert sections_module.measure(text).abstract_words == words, text
+
+
+from generated import cited_organisations  # noqa: E402
+
+
+@holds(40, cited_organisations())
+def test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use(
+    drawn: tuple[str, list[tuple[str, str]]],
+) -> None:
+    """Basile, 2026-11-29, "Organisation citations": "(AERA, 2024)" whose words hold the letters
+    and do not name AERA gives it no second meaning, and an organisation's proper name in
+    citations alone is not unused; every other bracket is read as before (round 1 of #878)."""
+    text, expected = drawn
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    told = sorted((f.code.removeprefix("abbreviation-"), f.message.split()[0])
+                  for f in report.findings)  # fmt: skip
+    assert told == expected, text
+    # An edit writes out the one unused form that stands alone in its bracket, and no author.
+    edits = language_gate.abbreviation_edits([_file(0, Path("main.md"), text, [], False)], nothing)
+    assert [text[slice(*edit.within)][-5:] for edit in edits] == ["(QRJ)"], edits
+
+
+def _no_bracket_is_a_citation_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "cited", lambda prose, offset, short: False)
+
+
+def _any_words_name_an_author(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names", lambda short, long: True)
+
+
+def _a_citation_gives_a_second_meaning(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_meant", lambda definitions: definitions)
+
+
+def _a_citation_is_never_given_again(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_meant", lambda definitions:
+                  [mark for mark in definitions if not mark.unnamed] or definitions)
+
+
+def _a_citation_whose_words_do_not_name_it_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    kept = language_gate._collect
+
+    def collected(files, known):
+        named = {short for file in files for at, short, long in file.definitions
+                 if at not in file.citing or organisations.names(short, long)}  # fmt: skip
+        less = [dataclasses.replace(file, definitions=[
+            (at, short, long) for at, short, long in file.definitions
+            if not (at in file.citing and not organisations.names(short, long)
+                    and short in named)]) for file in files]  # fmt: skip
+        return kept(less, known)
+
+    patch.setattr(language_gate, "_collect", collected)
+
+
+def _any_name_in_a_citation_owes_no_use(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names_an_author", lambda short, long: True)
+
+
+def _no_name_in_a_citation_owes_no_use(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "names_an_author", lambda short, long: False)
+
+
+def _a_surname_is_a_short_form(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_SURNAME", re.compile(r"(?!)"))
+
+
+def _a_year_is_four_digits(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(organisations, "_YEAR_AFTER", re.compile(r"s?,\s*(?:19|20)\d\d(?=\s*[)\],;:])"))
+
+
+def _a_citation_s_part_may_go_on(patch: pytest.MonkeyPatch) -> None:
+    going_on = re.compile(organisations._YEAR_AFTER.pattern.rsplit("(?=", 1)[0], re.IGNORECASE)
+    patch.setattr(organisations, "_YEAR_AFTER", going_on)
 
 
 from generated import (  # noqa: E402
@@ -15514,8 +15588,8 @@ def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
-_NOT_SORTED = ("not sorted: neither an article, a book, a web page nor a legal text by its "
-               "shape, so not looked up")  # fmt: skip
+_NOT_SORTED = ("not looked up: the type of work could not be read from the entry (by its shape "
+               "neither an article, a book, a web page nor a legal text)")  # fmt: skip
 
 
 @holds(60, unsorted_references())
@@ -32682,6 +32756,47 @@ BROKEN = {
     "a shortcut reference is never a link, in the property of edits": (
         _a_shortcut_reference_is_never_a_link,
         test_g14_writes_out_an_abbreviation_defined_and_not_used_again,
+    ),
+    # Basile, 2026-11-29, "Organisation citations".
+    "no bracket is a citation's": (
+        _no_bracket_is_a_citation_s,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "any words name a citation's author": (
+        _any_words_name_an_author,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation gives a second meaning": (
+        _a_citation_gives_a_second_meaning,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation is never given again": (
+        _a_citation_is_never_given_again,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation whose words do not name it defines nothing": (
+        _a_citation_whose_words_do_not_name_it_defines_nothing,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "any name in a citation owes no use": (
+        _any_name_in_a_citation_owes_no_use,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "no name in a citation owes no use": (
+        _no_name_in_a_citation_owes_no_use,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a surname cited is a short form": (
+        _a_surname_is_a_short_form,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation's year is four digits": (
+        _a_year_is_four_digits,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    "a citation's part may go on": (
+        _a_citation_s_part_may_go_on,
+        test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
     ),
     # Basile, 2026-11-29, "All three": the Abstract recognised.
     "no title names an Abstract beside the paper's own": (

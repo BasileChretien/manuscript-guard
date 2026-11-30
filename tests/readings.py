@@ -2728,6 +2728,21 @@ def _abbreviations_of_a_pdf() -> Reading:
     return abbreviations
 
 
+@reading("organisations cited")
+def _organisations_cited() -> Reading:
+    """G14's findings on the short forms of authors cited, "(AERA, 2024)", and the definitions
+    read of them (`gates.organisations`; Basile, 2026-11-29)."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    def cited(text: str) -> dict[str, Any]:
+        file = _file(text)
+        told = _told(_judge([file], _Known(frozenset(), frozenset()), Path(".")))
+        return {**told, "definitions": [list(each) for each in file.definitions]}
+
+    _file("")
+    return cited
+
+
 @reading("abstracts read apart")
 def _abstracts_read_apart() -> Reading:
     """Which text G14 reads each Abstract in, of papers whose Abstract no heading names alone:

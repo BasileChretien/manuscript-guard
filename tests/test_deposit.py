@@ -128,6 +128,21 @@ def test_the_preregistration_holds_the_plan_its_records_and_how_to_cite_it(proje
     assert (project / "build" / "deposit" / "zenodo-preregistration.zip").is_file()
 
 
+def test_a_plan_with_only_the_counts_of_its_data_is_still_deposited_in_advance(
+    project: Path,
+) -> None:
+    """#808: a feasibility script's write freezes nothing, so the plan it settled can be
+    deposited as a pre-registration, and the README says that such counts may exist."""
+    from test_corruption import _feasibility_run
+
+    _feasibility_run(unfrozen(project))
+    assert deposit(project, "zenodo", "preregistration") == 0
+    readme = (folder(project, "zenodo-preregistration") / "README.md").read_text(encoding="utf-8")
+    said = " ".join(readme.split())
+    assert "deposited before any results were written from it" in said
+    assert "Counts of what the data hold" in said
+
+
 def test_a_plan_results_were_written_from_is_no_preregistration(project: Path, capsys) -> None:
     assert deposit(project, "osf", "preregistration") == 1
     said = capsys.readouterr().err

@@ -15733,9 +15733,9 @@ beside the code their anchors name ("The Methods against the code"); references 
 What it cannot offer is a number transcribed from a table in a source document, because only the
 project knows that this value came from row 14 of that workbook — that is what its own tracing
 records. A project writes those into `checks/items.json`, and they are asked **first**, because a
-project that went to the trouble knows what it wants asked first. Page images live there too: a
-PDF renderer is a dependency this toolkit does not have and will not take for this, and what a
-checker reads is the quote, which is text the ledger already holds.
+project that went to the trouble knows what it wants asked first. The pages of a cited work are
+the toolkit's own ("The page of the cited work"); a picture of anything else, a scanned table,
+goes in that file.
 
 **A group the project fills is the project's, whole.** Not item by item: the two producers key
 their ids on different inputs, so the same value gets two ids, nothing deduplicates it, and a
@@ -15806,6 +15806,59 @@ person brings back from the browser the answers they gave on the last one, under
 identifier. So importing a file twice adds nothing, and nor does importing it again after a
 later one from the same person, which made its old answer the latest once more (round 1 of
 #455). A person who changes their mind back answers at another time, and that is recorded.
+
+### The page of the cited work
+
+The page showed the passage an author copied out and never the work it came from, so a co-author
+asked whether the source says it had to find the paper elsewhere (#806). Basile chose, on
+2026-11-26, among the cited page as an image with the passage marked, the whole PDF embedded, and
+text alone: the image, with the PDF where no image can be drawn.
+
+`produce` writes, for a value quoted from the literature and for a cited sentence, `sources`: the
+PDF stored for the work and the passage quoted, or an empty passage where the sentence cites a
+work it quotes nothing of. A ledger's quote is looked for in the PDF its entry names, and one
+taken from a text copy in the work's own. `sources` holds a path and no picture, is in no item's
+digest, and is taken out of the page, so `import` and `status` draw nothing and an answer stands
+whatever drew the page. `checking/pages.py` turns it into evidence when a page is written:
+
+- **Where the passage stands** is read from poppler's `pdftotext -bbox-layout`, which gives each
+  word's box and is already read for G6 and G14 (`auditing.pdf_layout`). What is compared is the
+  letters and digits of the passage and of the page, case, ligatures, hyphens, quotation marks
+  and ends of lines folded away, and the points of numbers kept, so that 2.6 is not 26; a passage
+  starts and ends at a word's edge, or at the edge of a number's, so that 14 is not found in 114.
+  Each piece either side of "[...]" is looked for on its own, and a passage that runs on past a
+  column, a figure or a page is found in two parts.
+- **The page is drawn** by `pdftoppm` as a JPEG at 110 dots an inch, each page once, however many
+  items show it; a minute is the limit for one. The passage is outlined by boxes laid over the
+  picture, in hundredths of the page, so one picture serves every passage on it. A page turned on
+  its side is drawn as it is read while its words are placed as it is set, so it has no boxes.
+- **Where the passage's page is not known**, none recorded, too few words, or words the PDF's
+  text does not give, as a scan's, the first page is shown, once in an item, and the item says why
+  (Basile, 2026-11-30, among that, nothing, and the whole PDF).
+- **Without poppler** (none found, Xpdf's `pdftotext`, or a page it does not draw) the PDF itself
+  is carried, opened in a tab of its own at the page its text holds the passage on, and the item
+  says why. The program is the `pdftoppm` beside the `pdftotext` `MANUSCRIPT_GUARD_POPPLER` names,
+  else the one on PATH, and the words are read by the `pdftotext` beside it: Git for Windows puts
+  Xpdf's first on PATH, where MiKTeX's poppler has both.
+- **A file too large to send.** A page is held under 24 MB, and since `build` writes the pages a
+  paper's sources must not stop one from being written. Where they do not fit, the pages are
+  drawn at 90 dots an inch, and those that still do not fit are left out, in the order of the
+  items, the pages a passage is on before the first pages; each item says its page was left out
+  and `checker build` lists the works (Basile, 2026-11-30, among that, refusing the page, and no
+  limit). On two of his papers the pages came to 10 MB (37 drawn) and 4 MB (15 drawn).
+
+Only what an item on the page shows is carried: a work no item quotes or cites is not, nor one
+whose every item someone has checked already (`already`), and a file outside `literature/` never
+is. The page holds copies of paywalled papers, so it says so at its head, `checker build` says the
+files are for the co-authors only, and the scaffold's `.gitignore` leaves `checks/check-*.html`
+out; in a repository that keeps the copies of cited works out of git, `checker build` names a page
+git would take in.
+
+`same_page` compares what is shown of a work by the file's bytes and the passage, and not by the
+picture: two versions of poppler draw two pictures of one page, and the register is not to take a
+row for that. The comparison draws nothing, since drawing a round's pages takes a minute or two.
+So a page written without poppler stays as it is at the next `build` after poppler is installed;
+`checker build` writes it anew.
 
 ### A page for each author, and whose word an answer is
 
@@ -18482,8 +18535,9 @@ to fix is pinned until the fix lands, and the fix changes its test.
   in a private window, for instance — with nothing said. What is saved and sent is the answers
   file. Accepted.
 - **The whole file must fit in mail.** A page is refused over 24 MB, and an image over 4 MB, since
-  a mail server will usually carry no more. A project with many page images sends a round in parts
-  rather than raising the limit.
+  a mail server will usually carry no more. A project with many images of its own sends a round in
+  parts rather than raising the limit; the pages of cited works are drawn smaller and then left
+  out instead.
   Pinned by `tests/test_checking.py::test_an_image_too_large_to_send_is_refused`
   and `tests/test_checking.py::test_a_page_refused_for_its_size_is_not_left_on_disk`.
 - **Every page carries every author's details.** The author items hold each author's e-mail,
@@ -18502,21 +18556,31 @@ to fix is pinned until the fix lands, and the fix changes its test.
   change.
   Pinned by `tests/test_checking.py::test_a_cross_reference_renumbered_stales_the_methods_answers_that_cite_it`
   and `tests/test_checking.py::test_a_claim_keeps_its_identifier_when_a_bound_value_changes`.
-- **The page carries no stored copy of a cited work.** A cited sentence and a value quoted from
-  the literature are shown with the quotes and passages the author recorded, and never with the
-  PDF or a page of it, so a co-author asked whether the work says what the sentence says reads
-  only what the author copied out. Where the computer that builds the page holds no full copy of
+- **On the checker page, a work is shown only from its PDF.** Where a cited work is stored as a
+  saved page or as text, no page of it is shown, and the item has the quotes and passages the
+  author recorded. Where the computer that builds the page holds no full copy of
   a work (none, its abstract alone, or one kept out of git), each item citing it says so, and
   `checker build` lists those works by group and key; a copy counts under the work's filed name
   in `literature/sources/`, as a ledger entry's `source_file`, or as a file the record lists,
   and a file every ledger entry naming it reads at `depth: abstract-only` is the abstract.
-  What is said is outside the digest, so storing the copy later keeps the answers given. A copy
-  stored is not shown either. Whether the page is to carry the PDF, or the cited pages as images
-  with the passage marked, awaits the author's decision.
+  What is said is outside the digest, so storing the copy later keeps the answers given.
   Pinned by `tests/test_checking.py::test_a_cited_statement_and_a_value_whose_work_has_no_copy_say_so`,
   `tests/test_checking.py::test_a_copy_the_ledger_names_under_a_name_of_its_own_is_held`,
   `tests/test_checking.py::test_a_file_the_ledger_reads_as_an_abstract_is_only_the_abstract`
   and `tests/test_checking.py::test_storing_a_copy_later_keeps_the_answers_given_without_it`.
+- **The outlined passage is where its letters first stand.** A passage printed twice, in the
+  Abstract and again in the Results, is outlined at the first, whichever the author read. One the
+  PDF gives in another order than it is read, a table's row for instance, or two columns its
+  text runs together, is not found: the first page is shown, and says so.
+  Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`
+  and `tests/test_source_pages.py::test_a_passage_whose_page_is_not_known_shows_the_first_and_says_why`.
+- **A round's page is not written again because poppler has come or gone.** `build` compares what
+  a page shows of a work by the file and the passage, so a page that carries the PDF whole stays
+  as it is once poppler is installed, until `checker build` writes it.
+  Pinned by `tests/test_source_pages.py::test_the_round_s_pages_are_compared_by_what_they_show_not_how_it_was_drawn`.
+- **A page turned on its side has no outline.** Its picture is the page as it is read, and its
+  words are placed on the page as it is set.
+  Pinned by `tests/test_source_pages.py::test_a_page_cropped_is_outlined_where_its_words_are_and_one_turned_is_not`.
 - **On the checker page, a file's depth is the ledger's.** A stored file is a cited work's
   abstract where every ledger entry naming it reads it at `depth: abstract-only`, and nothing
   reads the file to see which it is: a full text saved later over that file is still said to

@@ -76,13 +76,14 @@ def test_a_release_raises_the_package_s_version_where_it_changed(tool) -> None:
 
 
 def raised_to_a_release_that_is_out(before: str, held_before: str, now: str, held: str) -> bool:
-    """Whether the package's number was raised to one the toolkit had already, or has not
-    reached: a raise run before the toolkit's lines were written (round 2 of #884). A branch
-    behind its base has an older number, and a range of several releases may hold the raise of
-    any of them (round 3)."""
-    raised = r_package.number(held) > r_package.number(held_before)
-    return raised and not (r_package.number(before) < r_package.number(held)
-                           <= r_package.number(now))  # fmt: skip
+    """Whether the package's number was moved to one the toolkit had already, or has not
+    reached: a raise run before the toolkit's lines were written (round 2 of #884). A range of
+    several releases may hold the raise of any of them (round 3). A branch behind its base has
+    the base's older numbers, the toolkit's and the package's, and only there does the package's
+    go down (round 4)."""
+    if held == held_before or r_package.number(now) < r_package.number(before):
+        return False
+    return not (r_package.number(before) < r_package.number(held) <= r_package.number(now))
 
 
 def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
@@ -103,6 +104,8 @@ def test_the_package_s_number_moves_with_a_release_and_to_its_own(tool) -> None:
     ("0.2.518", "0.1.0", "0.2.519", "0.2.518", True),  # and then the lines
     ("0.2.510", "0.1.0", "0.2.520", "0.2.515", False),  # several releases, one of them raising
     ("0.2.519", "0.2.519", "0.2.518", "0.1.0", False),  # a branch behind its base
+    ("0.2.518", "0.2.400", "0.2.518", "0.1.0", True),  # lowered, the toolkit standing
+    ("0.2.518", "0.2.400", "0.2.519", "0.1.0", True),  # lowered by a release
 ])
 def test_only_this_release_s_number_is_one_to_raise_to(
     before, held_before, now, held, caught: bool
@@ -241,6 +244,38 @@ def test_a_raise_that_cannot_tell_what_is_out_is_refused(copied, monkeypatch, ca
     assert copied.main(["raise"]) == 1
     assert "git fetch origin" in capsys.readouterr().err
     assert set(copied.written().values()) == {"0.1.0"}
+
+
+def test_a_raise_waits_for_the_merge_to_be_committed(
+    copied, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """Round 4 of #884: `main`'s own raise, in the files and not yet in the branch, read as this
+    branch's, and the package was raised again with nothing changed."""
+    import subprocess
+
+    def git(*args: str) -> None:
+        who = ["-c", "user.name=a", "-c", "user.email=a@example.org"]
+        subprocess.run(["git", "-C", str(copied.REPO), *who, *args], check=True,
+                       capture_output=True)  # fmt: skip
+
+    git("init", "-q", "-b", "main")
+    (copied.REPO / "a").write_text("one", encoding="utf-8")
+    git("add", "a")
+    git("commit", "-q", "-m", "one")
+    assert not copied.merging()
+    git("checkout", "-q", "-b", "other")
+    (copied.REPO / "b").write_text("two", encoding="utf-8")
+    git("add", "b")
+    git("commit", "-q", "-m", "two")
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--no-ff", "--no-commit", "other")
+    assert copied.merging()
+    _changed(copied)
+    assert copied.main(["raise"]) == 1
+    assert "a merge is under way" in capsys.readouterr().err
+    assert set(copied.written().values()) == {"0.1.0"}
+    git("commit", "-q", "-m", "merged")
+    assert copied.main(["raise"]) == 0 and set(copied.written().values()) == {"9.9.9"}
 
 
 def test_the_tool_refuses_what_it_does_not_know(tool, capsys) -> None:
@@ -537,6 +572,13 @@ def test_a_readme_installs_the_r_package_once(project: Path) -> None:
     said = _readme(project)
     assert said.count("remotes::install_github(") == 1
     assert 'ref = "v0.2.400"' in said and "which release that was is not known" in said
+    # Two that are releases: the newest, by its numbers, and said to be one of them (round 4).
+    document["provenance"]["tool"]["version"] = "0.2.1000"
+    other.write_text(json.dumps(document), encoding="utf-8")
+    write_digest(other)
+    said = _readme(project)
+    assert said.count("remotes::install_github(") == 1 and 'ref = "v0.2.1000"' in said
+    assert "it is the newest of those the sessions above name" in said
 
 
 def test_a_readme_says_what_the_toolkit_is_for_where_r_alone_wrote_the_results(

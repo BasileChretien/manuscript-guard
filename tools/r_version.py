@@ -138,6 +138,12 @@ def at_base(path: str) -> str | None:
     return _git("show", f"{commit}:{path}") if commit else None
 
 
+def merging() -> bool:
+    """Whether a merge is under way and not committed: the branch is still where it was before
+    it, and what `main` raised reads as this branch's (round 4 of #884)."""
+    return bool((_git("rev-parse", "--quiet", "--verify", "MERGE_HEAD") or "").strip())
+
+
 def toolkit_at_base() -> str | None:
     text = at_base("src/manuscript_guard/__init__.py")
     found = TOOLKIT.search(text.replace("\r\n", "\n")) if text is not None else None
@@ -154,6 +160,8 @@ def raised_here(held: dict, release: str) -> bool:
 
 def raise_version() -> str:
     """Give the package this release's number, where it has changed since its own."""
+    if merging():
+        raise NotARelease("a merge is under way: commit it, and run this again")
     held, now, release = record(), digest(), toolkit()
     if now == held["sha256"] and not raised_here(held, release):
         note()

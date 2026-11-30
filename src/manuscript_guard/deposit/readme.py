@@ -84,8 +84,12 @@ def _rerun(
                    if len(numbered) < len(r_versions) else "")  # fmt: skip
         step = "In R, install the package the R scripts write their results with"
         if numbered:
-            step += (": " + ", ".join(f"`{r_package.installed_at(v)}`" for v in numbered)
-                     + ", or the next tag after it where the repository has none of that number"
+            # One command: a second would replace what the first installed (round 4 of #884).
+            newest = max(numbered, key=r_package.number)
+            step += (f": `{r_package.installed_at(newest)}`, or the next tag after it where the "
+                     "repository has none of that number"
+                     + ("; it is the newest of those the sessions above name"
+                        if len(numbered) > 1 else "")
                      + (f". For a script whose session above names another, {unknown}"
                         if unknown else ""))  # fmt: skip
         else:

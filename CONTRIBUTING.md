@@ -71,9 +71,10 @@ pull request that changes it runs `python tools/r_version.py`, which records in
 DESCRIPTION's `Version` alone. The maintainer's bump runs `python tools/r_version.py raise` once
 the four lines are written: where a change waits, it raises the R package's number with them,
 in DESCRIPTION, `R/emit.R` and the record, and where none does it changes nothing. Run before
-the four lines are written, it refuses: the number is still the one `origin/main` has.
+the four lines are written, or before a merge of `main` is committed, it refuses; run `git fetch
+origin` first, since it compares with `origin/main`.
 `tests/test_r_package.py` fails on a change not recorded, and, in CI's `old-against-new` job, on a
-bump that leaves one waiting or a number raised to another release's. A bump green before a pull
+bump that leaves one waiting or a number moved to a release out before the change. A bump green before a pull
 request that changes the package merged is merged with main first: merged as it was, it turns
 `main` red and is not published, and the next bump raises both.
 

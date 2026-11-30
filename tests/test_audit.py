@@ -1403,7 +1403,8 @@ def test_a_name_with_a_digit_is_told_by_its_shape(name: str) -> None:
     "GPT\N{MINUS SIGN}4", "GPT-4=5", "F1", "F1-point", "5-HT2A", "3-core",
     # A measure with a capital inside, a lost space, a unit (round 1 of #897).
     "proBNP300", "PaO280", "SpO295", "SaO295", "SaO-2", "mIoU82", "mAP-82",
-    "TotalCohort412", "XY2-mmol", "Karnofsky80", "KPS-80.5",
+    "TotalCohort412", "XY2-mmol", "meanSpO295", "meanSpO2",
+    "baselineSaO280", "medianIoU82", "HER2-patients", "pO2", "Karnofsky80", "KPS-80.5",
 ])  # fmt: skip
 def test_what_the_shapes_of_a_name_leave_is_a_number(text: str) -> None:
     from manuscript_guard.auditing.names import is_name
@@ -1419,7 +1420,7 @@ def test_a_known_word_is_known_with_its_possessive_or_without() -> None:
     assert not is_name("e5s", ("e5",))
 
 
-@pytest.mark.parametrize("value", ["KPS-80", "inGermany412"])
+@pytest.mark.parametrize("value", ["KPS-80", "inGermany412", "ICU20-beds"])
 def test_a_value_against_a_label_the_lists_lack_is_listed_apart(
     tmp_path: Path, value: str
 ) -> None:
@@ -1444,6 +1445,17 @@ def test_a_name_with_a_digit_is_no_rounding_of_the_outputs(tmp_path: Path) -> No
     assert [c.text for c in report.rounded] == ["4", "50"]
     assert [c.text for c in report.unmatched] == ["4.9"]
     assert report.examined == 9
+    from manuscript_guard.auditing.draft import _checks_of_audit
+    from manuscript_guard.auditing.report import _header
+    from manuscript_guard.auditing.summary import _membership
+
+    assert "2 found only as a rounding of a number there, 1 not found, and 6 not found" in (
+        _header(report)[1])  # fmt: skip
+    assert _membership(report) == ("0 numbers found in the outputs, 2 only as a rounding, 1 not "
+                                   "found (counted by --strict), 6 more read as names with a "
+                                   "digit")  # fmt: skip
+    (_name, said, reported), *_rest = _checks_of_audit(report, [])
+    assert (said.split()[0], reported) == ("9", 9)
 
 
 def test_the_names_with_a_digit_are_listed_once_each_and_not_counted(

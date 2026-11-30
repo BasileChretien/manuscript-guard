@@ -60,16 +60,16 @@ LABELS = _words(
     USD EUR GBP JPY
     """
 )
-#: Labels a capital stands inside of, as printed.
-_MEASURED = _words(
+#: Labels a capital stands inside of, as printed, alone or at a word's end, "meanIoU".
+_MEASURED = tuple(_words(
     """
     eGFR mmHg kPa MPa GPa kHz MHz GHz LDLc HDLc hsCRP proBNP NTproBNP mIoU IoU mAP nDCG pCR
     tPSA fPSA cTnI cTnT hsTnT hsTnI
     """
-)
+))  # fmt: skip
 #: The stems of measures whose own name ends in 2: "SaO2" is the name, and "SaO295" the value
 #: 95 against it, a space lost.
-_ENDS_IN_2 = _words("PaO PaCO SpO SaO SvO FiO PvO PtO EtCO pCO")
+_ENDS_IN_2 = tuple(_words("PaO PaCO SpO SaO SvO FiO PvO PtO EtCO pCO"))
 #: What a number is counted in: "QZ2-fold" is a number, whatever stands before it.
 _UNITS = _words(
     """
@@ -105,10 +105,10 @@ def _named(found: re.Match[str] | None) -> bool:
     letters = found["letters"]
     if letters is None:
         return True  # "F1-score", the one name written out
-    if letters in _ENDS_IN_2:
-        return found[0] == f"{letters}2"
+    if letters.endswith(_ENDS_IN_2):
+        return found[0] in {f"{stem}2" for stem in _ENDS_IN_2}
     unit = found.groupdict().get("word") in _UNITS
-    return not (unit or letters in _MEASURED or _labelled(letters))
+    return not (unit or letters.endswith(_MEASURED) or _labelled(letters))
 
 
 def _labelled(letters: str) -> bool:

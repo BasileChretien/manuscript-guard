@@ -32701,13 +32701,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A name of another shape is reported as a number in no output until it is given to
     `--known`: a word in small letters or with one capital ("e5", "top-50", "Robust04",
     "PM2.5"), a decimal ("GPT-4.1"), a name of letters and digits in turn ("H3K27ac",
-    "GRCh38"), words after a hyphen and a number ("BMP-7-induced"), an "@" ("recall@5"), and
-    a name whose letters are or end in a label or a measure ("ALT-803", "QwikMD54", "mAP50").
-    Pinned by `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+    "GRCh38"), words after a hyphen and a number ("BMP-7-induced"), a word the units hold
+    ("HER2-patients"), two letters ("pO2"), an "@" ("recall@5"), and a name whose letters are
+    or end in a label or a measure ("ALT-803", "QwikMD54", "mAP50"). Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A value typed against a label, a word or a unit the lists lack (`LABELS`, `_MEASURED`,
     `_UNITS`) has a name's shape where that is two or more capitals ("KPS-80") or holds a
-    capital after a small letter ("inGermany412", a space lost): it is listed apart, with its
-    first place's words, and `--strict` passes it (round 1 of #897). Pinned by
+    capital after a small letter ("inGermany412", a space lost), or stands before a unit
+    ("ICU20-beds"): it is listed apart, with its first place's words, and `--strict` passes it
+    (round 1 of #897). Pinned by
     `tests/test_audit.py::test_a_value_against_a_label_the_lists_lack_is_listed_apart`.
   - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
     `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by

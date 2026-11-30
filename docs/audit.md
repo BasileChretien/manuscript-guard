@@ -119,7 +119,7 @@ section in full and every finding with its place, its context and its hint, as o
 
 | Section | What it holds | Counted by `--strict` |
 |---|---|---|
-| Numbers in the outputs | each number against the outputs, and what a match is worth there; a number the outputs hold only at more places than the paper prints it is listed apart as a rounding, and a name with a digit in it, not found, as a name | a number in no output, names apart |
+| Numbers in the outputs | each number against the outputs, and what a match is worth there; a number the outputs hold only at more places than the paper prints it is listed apart as a rounding, and a name with a digit in it, not found, as a name | a number in no output, but for a name and one on a reference line |
 | Arithmetic | a table's totals and the counts they total, a characteristic's categories and their column's n, a flow printed as a nested list; a P and its statistic, an estimate and its interval, an n (%) and its denominator, a mean of whole numbers and its n, a mean and its SD in a row named never negative | a total off, categories over their n, a flow that does not add up under a heading or caption naming a flow |
 | Abstract against Results | each number of the Abstract looked for where the paper reports, and each of its intervals and tests held to its one counterpart there, ending with what a match is worth | an interval or a test that differs from its counterpart |
 | Small cells recoverable by subtraction | each count held back ("<5") that a total beside it gives away, with the count it can only be | one a printed total gives away |
@@ -548,7 +548,13 @@ That measurement is the point. This audit can only ask whether a number appears 
 in the outputs, and in a previous project that question was measured as near-vacuous: 100%
 of integers up to 100 already matched, and of fifteen deliberately corrupted headline
 numbers it caught none. A clean audit report is not a clean paper, and the report says so
-every time. Use `--strict` to exit non-zero on anything unmatched, names (below) apart.
+every time. Use `--strict` to exit non-zero on anything unmatched, but for a
+name (below) and a number on a line read as a reference entry.
+
+Where a number was found only as a rounding, the same three shares are given a second time,
+the roundings counted in, under "What a rounding is worth here" (`what_a_rounding_is_worth`
+in `--json`). Outputs with many decimals hold a rounding of most small whole numbers: a
+count printed as "3" is found where they hold 3.37.
 
 A name with a digit in it, "GPT-4", is in no output and is no number. Not found, it is
 listed apart under "NOT FOUND, READ AS NAMES WITH A DIGIT IN THEM", each name once with its
@@ -565,11 +571,6 @@ the label or the unit: a value against one they lack that has a name's shape, "K
 as printed, if it starts with a letter and holds no "=": `--known e5 Robust04 top-50
 recall@5`. A depth printed wrong, "top-500", is another token and still reported. `check`
 reads its numbers as before: there a name is listed under `terms:` in paper.yaml.
-
-Where a number was found only as a rounding, the same three shares are given a second time,
-the roundings counted in, under "What a rounding is worth here" (`what_a_rounding_is_worth`
-in `--json`). Outputs with many decimals hold a rounding of most small whole numbers: a
-count printed as "3" is found where they hold 3.37.
 
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in
 its sentence is held to that P: the P the statistic gives is worked out over every value

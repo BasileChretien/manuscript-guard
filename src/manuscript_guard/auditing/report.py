@@ -732,12 +732,11 @@ def as_json(report, discrimination) -> str:
         **_package_counts(report.package),
         **_baseline_counts(report.baseline),
     }
-    worth = None
+    worth = rounding = None
     if discrimination is not None and report.compared:
-        worth = {"integers_1_100": discrimination.small_integers,
-                 "integers_1_1000": discrimination.medium_integers,
-                 "two_decimals": discrimination.two_decimals,
-                 "verdict": discrimination.verdict()}  # fmt: skip
+        worth = _worth_json(discrimination)
+        # Only where a number was found as a rounding alone: the roundings counted in.
+        rounding = _worth_json(_worth_of_roundings(report)) if report.rounded else None
     abstract = getattr(report.abstract, "discrimination", None)
     return json.dumps(
         {
@@ -745,12 +744,10 @@ def as_json(report, discrimination) -> str:
             "compared": report.compared,
             "counts": counts,
             "what_a_match_is_worth": worth,
+            **({} if rounding is None else {"what_a_rounding_is_worth": rounding}),
             "abstract_compared": bool(report.abstract and report.abstract.compared),
-            "what_an_abstract_match_is_worth": None if abstract is None else {
-                "integers_1_100": abstract.small_integers,
-                "integers_1_1000": abstract.medium_integers,
-                "two_decimals": abstract.two_decimals,
-                "verdict": abstract.verdict()},
+            "what_an_abstract_match_is_worth":
+                None if abstract is None else _worth_json(abstract),
             **({} if report.package is None else {"package_said": _package_said()}),
             "findings": keyed_json([item.keyed() for item in listed], [
                 placed(item.as_dict(), item.path, item.line,
@@ -761,6 +758,11 @@ def as_json(report, discrimination) -> str:
         # As `check --json`: a pipe on Windows is cp1252.
         ensure_ascii=True,
     )
+
+
+def _worth_json(worth) -> dict:
+    return {"integers_1_100": worth.small_integers, "integers_1_1000": worth.medium_integers,
+            "two_decimals": worth.two_decimals, "verdict": worth.verdict()}  # fmt: skip
 
 
 def _package_said() -> str:
@@ -1164,7 +1166,9 @@ def _header(report) -> list[str]:
             else ""
         )
         rounded = (
-            f", {len(report.rounded)} of them only as a rounding" if report.rounded else ""
+            f", {len(report.rounded)} found only as a rounding of a number there"
+            if report.rounded
+            else ""
         )
         second = (f"{report.examined} numbers read: {report.classified} set aside as "
                   f"conventions and references {SET_ASIDE}, {len(report.matched)} found in the "
@@ -1231,7 +1235,17 @@ def _membership(report, discrimination, show) -> list[str]:
     if not lines:
         lines.append("  Every number compared is in the outputs.")
     lines += ["", *_worth(discrimination)]
+    if report.rounded:
+        worth = _worth(_worth_of_roundings(report))
+        worth[0] = "What a rounding is worth here: the same share, the roundings counted in"
+        lines += ["", *worth[:5]]
     return lines
+
+
+def _worth_of_roundings(report):
+    from manuscript_guard.audit import measure_discrimination
+
+    return measure_discrimination(report.backing_values, report.roundings)
 
 
 def _worth(discrimination) -> list[str]:

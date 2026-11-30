@@ -33705,11 +33705,11 @@ def test_audit_reads_nothing_for_a_deleted_line_break(
 
 def test_audit_does_not_read_text_moved_away(tmp_path: Path) -> None:
     """A tracked move leaves the text at its old place as well as its new one, and the old
-    one ran into its neighbours: "-0.5" beside a "1" moved elsewhere read as -0.51."""
+    one ran into its neighbours: "-0.5" beside a "6" moved elsewhere read as -0.56."""
     from manuscript_guard.audit import audit
 
-    outputs = _outputs(tmp_path, '{"est": -0.51}')
-    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>1</w:t></w:r></w:moveFrom>'
+    outputs = _outputs(tmp_path, '{"est": -0.56}')
+    moved = '<w:moveFrom w:id="1" w:author="a"><w:r><w:t>6</w:t></w:r></w:moveFrom>'
     body = f"<w:p><w:r><w:t>The estimate was -0.5</w:t></w:r>{moved}<w:r><w:t>.</w:t></w:r></w:p>"
     paper = _docx(tmp_path / "paper.docx", body)
     assert [c.text.rstrip(".") for c in audit([paper], [outputs]).unmatched] == ["-0.5"]
@@ -47041,7 +47041,8 @@ def test_a_rounding_is_said_apart_from_a_match(tmp_path: Path) -> None:
     assert [c.normalised for c in report.matched] == ["51.6"], report.matched
     assert [c.normalised for c in report.rounded] == ["3.4"], report.rounded
     shown = render(report, measure_discrimination(report.backing_values))
-    assert "1 found in the outputs, 1 of them only as a rounding, 0 not found." in shown, shown
+    assert ("1 found in the outputs, 1 found only as a rounding of a number there, "
+            "0 not found.") in shown, shown  # fmt: skip
     assert "FOUND ONLY AS A ROUNDING" in shown, shown
 
 

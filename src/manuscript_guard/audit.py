@@ -160,6 +160,9 @@ class AuditReport:
     #: and not counted by --strict, as the Abstract against Results lists its own roundings:
     #: a paper that prints fewer places than its analysis stores is printing, not a defect.
     rounded: list[Candidate] = field(default_factory=list)
+    #: The outputs' numbers a number of the paper is looked for among as a rounding
+    #: (`auditing.roundings.Roundings`), None where nothing was compared.
+    roundings: object = None
     unmatched: list[Candidate] = field(default_factory=list)
     classified: int = 0
     unreadable: list[str] = field(default_factory=list)
@@ -378,11 +381,16 @@ def parts_of(text: str) -> list[str]:
     are the paper's actual results rather than incidental numbers: the ones an audit exists
     to check are the ones it was worst at.
     """
+    return [normalise_number(part) for part in _as_printed(text)]
+
+
+def _as_printed(text: str) -> list[str]:
+    """`parts_of` before it normalises them: a printed zero is a place of the number's, which
+    a rounding of the outputs is held to."""
     stripped = _LABELLED.sub("", text.strip().strip("()[]"), count=1)
     if not _COMPOUND.match(stripped):
-        return [normalise_number(stripped)]
-    found = [normalise_number(part.group(0)) for part in _NUMBER.finditer(stripped)]
-    return found or [normalise_number(stripped)]
+        return [stripped]
+    return [part.group(0) for part in _NUMBER.finditer(stripped)] or [stripped]
 
 
 def _numbers_in(text: str) -> set[str]:
@@ -515,38 +523,6 @@ def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
             skipped.append(f"{given}: does not exist")
 
     return values, used, skipped
-
-
-def roundings_of(values: set[str]) -> set[tuple[str, int]]:
-    """Each coarser form a number in the outputs can be printed as, with its places: the
-    index a number of the paper is looked up in when it is not there as printed.
-
-    A paper prints fewer places than the analysis stored — "3.8" for 3.84, "52%" for 51.6 —
-    and that is what printing is, not a defect. The Abstract against Results has always read
-    a rounding as a match (`auditing.abstract.coarser`); this is the same relation, held
-    over the outputs, so that --against reads one there too (round 1 of #839).
-
-    A whole number rounds to nothing finer than itself, and the outputs hold far more of
-    those than of the rest: skipping one before `coarser` parses it is what keeps a folder
-    of CSVs quick.
-    """
-    from manuscript_guard.auditing.abstract import coarser
-
-    found: set[tuple[str, int]] = set()
-    for value in values:
-        if "." in value:
-            found |= coarser(value)
-    return found
-
-
-def _rounded(part: str, values: set[str], roundings: set[tuple[str, int]]) -> bool:
-    """Whether one number the paper prints is in the outputs: as printed, or as a rounding of
-    a number there. `part` is normalised, as `parts_of` gives it, so its places are its own
-    digits after the point — "3.8" has one, "52" none."""
-    if part in values:
-        return True
-    _whole, dot, fraction = part.partition(".")
-    return (part, len(fraction) if dot else 0) in roundings
 
 
 # A reference-list entry, recognised by its shape rather than by a heading. citeproc appends
@@ -1777,12 +1753,14 @@ def audit(
     for source in sources[:read]:
         report.registered += named_in(source.path, source.hidden, source.text)
     pieces = []
-    roundings = roundings_of(values)
+    if report.compared:
+        from manuscript_guard.auditing.roundings import Roundings
+
+        report.roundings = Roundings.of(values)
     for source in sources:
         report.read["tables"] = report.read.get("tables", 0) + len(source.tables)
         report.read["headings"] = report.read.get("headings", 0) + len(source.heading_lines)
-        atoms = _read_numbers(report, source, classifier, values, adjusted.get(source.path),
-                              roundings)
+        atoms = _read_numbers(report, source, classifier, values, adjusted.get(source.path))
         _flows(report, source)
         pieces.append(_piece(source, atoms))
     from manuscript_guard.auditing.abstract import against_results
@@ -2021,13 +1999,11 @@ def _flows(report: AuditReport, source: _Source) -> None:
 
 def _read_numbers(
     report: AuditReport, source: _Source, classifier: Classifier, values: set[str],
-    adjusted: object = None, roundings: set[tuple[str, int]] | None = None,
+    adjusted: object = None,
 ) -> list[Atom]:
     """Every number of one source, classified and, where outputs were given, compared; the
     numbers the classifier left unexplained are returned, for the Abstract against Results.
-    `adjusted` is where its paper says its P values are adjusted, None where it does not;
-    `roundings` is `roundings_of` of the outputs, taken once for the run."""
-    roundings = roundings if roundings is not None else set()
+    `adjusted` is where its paper says its P values are adjusted, None where it does not."""
     rendered_only = {
         rule.id for rule in (*classifier.structural, *classifier.conventions) if rule.audit_only
     }
@@ -2090,23 +2066,24 @@ def _read_numbers(
         # Every number the atom carries has to be in the outputs, not just one of them:
         # an interval is accounted for when both its bounds are, and "0.72-0.99" with
         # only 0.72 published is exactly the discrepancy this command is for.
-        parts = parts_of(atom.text)
-        matched = all(part in values for part in parts)
-        # A paper prints fewer places than the analysis stored, and that is printing rather
-        # than a discrepancy: a number found only as a rounding of one in the outputs counts
-        # apart from a match and outside --strict, as the Abstract against Results counts the
-        # same relation (#839). Only where no part is in the outputs exactly, since a hit
-        # says the paper prints what it stored.
-        rounded = not matched and all(_rounded(part, values, roundings) for part in parts)
+        parts = _as_printed(atom.text)
+        stored = [normalise_number(part) in values for part in parts]
+        matched = all(stored)
+        # A number found only as a rounding counts apart from a match and outside --strict, as
+        # the Abstract against Results counts the same relation (#839): each part that is not
+        # in the outputs as it stands is a rounding of a number there.
+        rounded = not matched and all(
+            found or report.roundings.holds(part)
+            for part, found in zip(parts, stored, strict=True)
+        )
         # A line shaped like a reference entry is compared like any other. Its numbers
         # are most likely a volume, a page and a year, so a miss is listed apart from
-        # the findings rather than among them; a hit counts as a reference. The shape
+        # the findings rather than among them, and so is a rounding, which a volume and a
+        # page nearly always are of some number; a hit counts as a reference. The shape
         # used to decide instead, and a caption it accepted hid every number it held.
         if source.by_shape and looks_like_reference(atom.line_text):
             if matched:
                 report.classified += 1
-            elif rounded:
-                report.rounded.append(candidate)
             else:
                 report.reference_like.append(candidate)
         elif matched:
@@ -2339,18 +2316,25 @@ class Discrimination:
         return "Matches carry real information in this project."
 
 
-def measure_discrimination(values: set[str]) -> Discrimination:
-    """What fraction of arbitrary numbers would match this backing set by chance.
+def measure_discrimination(values: set[str], roundings: object = None) -> Discrimination:
+    """What fraction of arbitrary numbers would match this backing set by chance, or be a
+    rounding of a number there where `roundings` is given.
 
     Reported alongside every audit because the alternative is a clean report that means
     nothing. The predecessor project measured 100% of integers up to 100 as already
     "backed"; a check with that property will tell you a paper is fine no matter what is
     in it.
     """
-    small = sum(1 for n in range(1, 101) if str(n) in values) / 100
-    medium = sum(1 for n in range(1, 1001) if str(n) in values) / 1000
+
+    def found(printed: str) -> bool:
+        return normalise_number(printed) in values or (
+            roundings is not None and roundings.holds(printed)
+        )
+
+    small = sum(1 for n in range(1, 101) if found(str(n))) / 100
+    medium = sum(1 for n in range(1, 1001) if found(str(n))) / 1000
     sample = [f"{n / 100:.2f}" for n in range(100, 1000, 7)]
-    decimals = sum(1 for s in sample if normalise_number(s) in values) / len(sample)
+    decimals = sum(1 for s in sample if found(s)) / len(sample)
     return Discrimination(small_integers=small, medium_integers=medium, two_decimals=decimals)
 
 

@@ -119,7 +119,7 @@ section in full and every finding with its place, its context and its hint, as o
 
 | Section | What it holds | Counted by `--strict` |
 |---|---|---|
-| Numbers in the outputs | each number against the outputs, a name with a digit in it not found there listed apart, and what a match is worth there | a number in no output, names apart |
+| Numbers in the outputs | each number against the outputs, and what a match is worth there; a number the outputs hold only at more places than the paper prints it is listed apart as a rounding, and a name with a digit in it, not found, as a name | a number in no output, names apart |
 | Arithmetic | a table's totals and the counts they total, a characteristic's categories and their column's n, a flow printed as a nested list; a P and its statistic, an estimate and its interval, an n (%) and its denominator, a mean of whole numbers and its n, a mean and its SD in a row named never negative | a total off, categories over their n, a flow that does not add up under a heading or caption naming a flow |
 | Abstract against Results | each number of the Abstract looked for where the paper reports, and each of its intervals and tests held to its one counterpart there, ending with what a match is worth | an interval or a test that differs from its counterpart |
 | Small cells recoverable by subtraction | each count held back ("<5") that a total beside it gives away, with the count it can only be | one a printed total gives away |
@@ -495,6 +495,15 @@ number 39,202,616 and silently skips every table), drops the bibliography, class
 conventions and cross-references, and reports every remaining number that appears nowhere
 in your outputs.
 
+A paper prints fewer places than the analysis stored, "3.4" for 3.38 and "52%" for 51.6, so a
+number the outputs hold at more places than the paper prints is found, and listed apart
+under "FOUND ONLY AS A ROUNDING", with where it stands in the paper. It is a match, and a
+weaker one than a number printed exactly: `--strict` does not count it, as it does not count
+the Abstract's roundings. The relation is one way and exact at the places the paper prints:
+3.84 rounds to 3.8 and to 4, and not to 3.9 nor to 3.80, so a stale number is still reported,
+unless it rounds another number there: nothing says which of them it is.
+A number on a line read as a reference entry is never said to be a rounding.
+
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,
 Italian, Turkish and Indonesian ("References", "Literature cited", "Reference list",
 "Referencias", "Kaynakça", "Daftar pustaka" and the like), in a Markdown paper also where
@@ -541,21 +550,26 @@ of integers up to 100 already matched, and of fifteen deliberately corrupted hea
 numbers it caught none. A clean audit report is not a clean paper, and the report says so
 every time. Use `--strict` to exit non-zero on anything unmatched, names (below) apart.
 
-A name with a digit in it, "GPT-4", is in no output and is no number. Not found, it is listed
-apart under "NOT FOUND, READ AS NAMES WITH A DIGIT IN THEM", each name once with its places and
-its first place's words, and `--strict` does not count it. A name is one of four shapes: two or more capitals, a hyphen
-and a whole number ("GPT-4", "ZSM-5"); a capital inside the word and a whole number
-("LLaMA-2", "ResNet50"); a code and words after it ("BM25-only", and "F1-score"); two or more
-capitals and one digit ("TREM2"). A letter first is not enough, since "n=412", "beta2.5" and
-the "B8" a PDF's broken font prints for "≤8" are values: those are reported, as are a
-statistic's or a measure's label against a number ("BMI-27", "eGFR60") and a number against
-a unit ("XY2-fold"), where the audit's lists hold the label or the unit: a value against
-one they lack that has a name's shape, "KPS-80" or "inGermany412" with a space lost, is
-listed as a name, so look the list over. Any other name ("e5", "Robust04", "top-50", "recall@5") is reported
-until you give it to `--known`, exactly as printed, if it starts with a letter and holds no
-"=": `--known e5 Robust04 top-50 recall@5`. A
-depth printed wrong, "top-500", is another token and still reported. `check` reads its
-numbers as before: there a name is listed under `terms:` in paper.yaml.
+A name with a digit in it, "GPT-4", is in no output and is no number. Not found, it is
+listed apart under "NOT FOUND, READ AS NAMES WITH A DIGIT IN THEM", each name once with its
+places and its first place's words, and `--strict` does not count it. A name is one of four
+shapes: two or more capitals, a hyphen and a whole number ("GPT-4", "ZSM-5"); a capital
+inside the word and a whole number ("LLaMA-2", "ResNet50"); a code and words after it
+("BM25-only", and "F1-score"); two or more capitals and one digit ("TREM2"). A letter first
+is not enough, since "n=412", "beta2.5" and the "B8" a PDF's broken font prints for "≤8" are
+values: those are reported, as are a statistic's or a measure's label against a number
+("BMI-27", "eGFR60") and a number against a unit ("XY2-fold"), where the audit's lists hold
+the label or the unit: a value against one they lack that has a name's shape, "KPS-80" or
+"inGermany412" with a space lost, is listed as a name, so look the list over. Any other name
+("e5", "Robust04", "top-50", "recall@5") is reported until you give it to `--known`, exactly
+as printed, if it starts with a letter and holds no "=": `--known e5 Robust04 top-50
+recall@5`. A depth printed wrong, "top-500", is another token and still reported. `check`
+reads its numbers as before: there a name is listed under `terms:` in paper.yaml.
+
+Where a number was found only as a rounding, the same three shares are given a second time,
+the roundings counted in, under "What a rounding is worth here" (`what_a_rounding_is_worth`
+in `--json`). Outputs with many decimals hold a rounding of most small whole numbers: a
+count printed as "3" is found where they hold 3.37.
 
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in
 its sentence is held to that P: the P the statistic gives is worked out over every value

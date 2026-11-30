@@ -279,12 +279,12 @@ def _checks_of_audit(report, items: list[Item]) -> list[tuple[str, str, int]]:
     tables = read.get("tables", 0)
     checks: list[tuple[str, str, int]] = []
     if report.compared:
-        apart = len(report.reference_like) + len(report.names)
-        compared = len(report.matched) + len(report.unmatched) + apart
+        compared = (len(report.matched) + len(report.rounded) + len(report.unmatched)
+                    + len(report.reference_like) + len(report.names))
         among = _n(len(report.backing_files), "output")
         checks.append(("Numbers against the outputs",
                        _read(compared, "number", more=f"looked for among {among}"),
-                       len(report.unmatched) + apart))  # fmt: skip
+                       compared - len(report.matched)))  # fmt: skip
     beside = read.get("tests", 0) + read.get("intervals", 0) + read.get("shares", 0)
     checks += [
         ("Tests, intervals and n (%) against the numbers beside them",

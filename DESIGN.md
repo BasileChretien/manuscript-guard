@@ -11110,6 +11110,14 @@ the backing set the user actually supplied. On the worked example, pointed at th
 it reports 100% chance-match on every integer and says a match means almost nothing. Pointed
 at the analysis outputs, 24%. A clean report cannot be mistaken for a clean paper.
 
+A number the outputs hold at more places than the paper prints is found as a rounding and
+listed apart, not counted by `--strict` (#839, proposed and first written by LUgABeEEE in
+#842; Basile, 2026-11-30). It is the relation the Abstract against Results takes for one
+(`abstract.coarser`), at the places printed, trailing zeros included: 3.84 is not 3.80. What
+a match is worth is measured a second time with the roundings in, since outputs at full
+precision hold a rounding of most small whole numbers. `auditing/roundings.py` looks a
+printed number up among the sorted outputs rather than writing out each output's forms.
+
 Making it usable on real documents needed four things, three of them lessons from the
 predecessor:
 
@@ -29593,6 +29601,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_flows.py::test_a_review_s_sources_and_duplicates_under_identified_fail_as_exclusions`.
   - No property draws a Word list's levels; the Word reader is held by examples only (round
     2 of #472, finding 6). Accepted.
+
+- **A number found in the outputs only as a rounding is one of any of their numbers** (#839,
+  `auditing/roundings.py`). Accepted.
+  - A whole number, a count among them, is a rounding of any stored decimal near it: "3
+    patients" is found where the outputs hold 3.37, and "0 died" where they hold 0.0312.
+    The report says what a rounding is worth there, and `--strict` passes it.
+    Pinned by `tests/test_audit_roundings.py::test_a_count_is_found_as_a_rounding_of_a_decimal_near_it`.
+  - So is a stale number that rounds another: "3.9" for 3.84, where the outputs hold 3.92 too.
+    Pinned by `tests/test_audit_roundings.py::test_a_stale_number_that_rounds_another_is_found`.
+  - A stored number is read at ten places at most (`audit.normalise_number`), so a paper
+    printing more has no rounding there, and one of less than 1e-9, whose exponent that form
+    does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
+    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
+    and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
+  - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
+    "51.6%".
+    Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.
 
 - **The Abstract is held to the Results by weak membership** (Task 3, PR 3,
   `auditing/abstract.py`). Accepted.

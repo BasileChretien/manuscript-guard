@@ -1430,6 +1430,22 @@ def test_a_value_against_a_label_the_lists_lack_is_listed_apart(
     assert (report.unmatched, [c.text for c in report.names]) == ([], [value])
 
 
+def test_a_name_with_a_digit_is_no_rounding_of_the_outputs(tmp_path: Path) -> None:
+    """A name's digit is no quantity: "GPT-4" stays a name where the outputs hold 4.3, which
+    the plain 4 rounds, and so does one Python would read as a number, "NaN2" (#842
+    and #897 together)."""
+    outputs, paper = tmp_path / "out.json", tmp_path / "paper.md"
+    outputs.write_text('{"a": 4.3, "b": -4.2, "c": 2.4, "d": 50.2}', encoding="utf-8")
+    paper.write_text("GPT-4, TREM2, LLaMA-2, NaN2 and F1-score at top-50 gave 4, 50 and 4.9.",
+                     encoding="utf-8")  # fmt: skip
+    report = audit([paper], [outputs], known=("top-50", "F1"))
+    assert [c.text for c in report.names] == [
+        "GPT-4", "TREM2", "LLaMA-2", "NaN2", "F1-score", "top-50"]  # fmt: skip
+    assert [c.text for c in report.rounded] == ["4", "50"]
+    assert [c.text for c in report.unmatched] == ["4.9"]
+    assert report.examined == 9
+
+
 def test_the_names_with_a_digit_are_listed_once_each_and_not_counted(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

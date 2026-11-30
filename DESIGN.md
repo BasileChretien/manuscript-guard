@@ -32774,6 +32774,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     ("ICU20-beds"): it is listed apart, with its first place's words, and `--strict` passes it
     (round 1 of #897). Pinned by
     `tests/test_audit.py::test_a_value_against_a_label_the_lists_lack_is_listed_apart`.
+  - A name with a footnote's dagger, "GPT-4†", or a sign of an approximation before it is
+    read with its mark, which is taken off a value alone (#888), so it is reported as a number
+    in no output. An asterisk, a comma or a bracket around a name is trimmed. Pinned by
+    `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
     `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.

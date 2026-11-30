@@ -1515,6 +1515,8 @@ def test_a_name_with_a_digit_is_told_by_its_shape(name: str) -> None:
     # Names of another shape, for `--known`.
     "e5", "top-50", "Robust04", "PM2.5", "GPT-4.1", "H3K27ac", "GRCh38", "BMP-7-induced",
     "recall@5", "ALT-803", "QwikMD54", "e5-large-v2", "BMP-2/7", "mAP50", "nDCG10",
+    # A mark around one, which is taken off a value alone (#888).
+    "GPT-4†", "GPT-4)†", "GPT-4**†", "≈GPT-4",
     # Values, and what is no name.
     "n=412", "p=0.03", "beta2.5", "B8", "B8-point", "412", "0.27", "Smith1", "i-1", "OR-2",
     "BMI7", "eGFR60", "meanAge65", "XY2-fold", "MAY-2019", "GPT\N{EN DASH}4",

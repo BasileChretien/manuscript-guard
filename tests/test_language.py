@@ -451,6 +451,20 @@ def test_a_latex_paper_whose_titles_are_typed_in_bold_is_read_as_it_was(
     assert _latex_findings(tmp_path, long) == []
 
 
+def test_what_g14_reads_beside_an_abstract_no_heading_names(project: Path) -> None:
+    """Known gaps (pdf-biol-2, docx-psych-2)."""
+    side = ("The dunes\n\nEdited by: A. Author, Quiet Elm Institute (QEI), Fen\n\nThe quiet ember "
+            "field (QEF) was read; QEF fell.\n\nKeywords: quiet ember field (QEF), dunes\n\n"
+            "# Introduction\n\nIt held.\n")  # fmt: skip
+    assert [(code, said.split()[0]) for code, said in _pdf_findings(side)] == [
+        ("abbreviation-unused", "QEI"), ("abbreviation-redefined", "QEF")]  # fmt: skip
+    defined = "The expected a posteriori score (EAP) was read. The EAP rose.\n\n"
+    row = "| Term | Long form |\n| --- | --- |\n| EAP | Expected a posteriori |\n\n"
+    report = written(project, f"# Translational Abstract\n\n{defined}# Introduction\n\n{row}"
+                     f"# Methods\n\n{defined}")  # fmt: skip
+    assert codes(report) == {"abbreviation-used-before-defined"}
+
+
 def test_a_visual_abstract_in_a_pdf_takes_no_main_text() -> None:
     """Round 1 of #875: a "Visual Abstract" that labels a figure stood in the Introduction, and
     the text after it, to the next heading, was read as an Abstract's."""

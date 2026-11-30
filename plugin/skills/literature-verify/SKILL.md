@@ -65,9 +65,10 @@ DOI link. `--no-fetch` asks the web nothing; `--dry-run` fetches nothing.
 
 For each work still wanted, where a tool that drives the user's own browser is connected (a
 browser extension, not a separate headless browser), open its link there, so their library's
-session applies, and download
-the PDF only where the page offers it; then run `sync-sources --inbox <the downloads
-folder>`, which files each PDF that shows a cited work and leaves the rest. How, and what
+session applies, and save the article with its PDF through their Zotero Connector, only where
+the page offers it; then run `sync-sources` again. With no Connector, download the PDF and run
+`sync-sources --inbox <the downloads folder>`, which files each PDF that shows a cited work and
+leaves the rest. How, and what
 never to do there: [references/browser-retrieval.md](references/browser-retrieval.md). Where
 there is no such browser, or the page offers no PDF, give the user the list and ask them for
 the PDFs they can get. Save what you can actually read:

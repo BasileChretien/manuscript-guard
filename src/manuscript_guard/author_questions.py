@@ -109,7 +109,7 @@ def only_a_mark(text: str) -> bool:
 def filled(value: object) -> bool:
     """Whether a field holds an answer: text that is no placeholder, or a list of such."""
     if isinstance(value, str):
-        return not (_NOTHING.fullmatch(value) or _ONLY.fullmatch(value) or _MARKED.search(value))
+        return not (_ONLY.fullmatch(value) or only_a_mark(value) or _MARKED.search(value))
     if isinstance(value, list):
         return bool(value) and all(filled(one) for one in value)
     return False

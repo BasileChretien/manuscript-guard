@@ -221,7 +221,8 @@ _OF = r"(?:work|study|research|paper|project)"
 #: Wellcome Trust", nor "public agencies", which is funding of one kind (rounds 2 and 3 of #902).
 _SECTORS = r" in the public, commercial,? (?:or|and) not-for-profit sectors"
 _FROM = (rf"(?:any (?:source|funder|sponsor|funding (?:source|agency|agencies|body|bodies))s?"
-         rf"(?:{_SECTORS})?|funding agencies{_SECTORS})")  # fmt: skip
+         rf"(?:{_SECTORS})?|(?:funders|funding (?:sources|agencies|bodies)){_SECTORS})"
+         )  # fmt: skip
 _DENIES = (rf"(?:(?:(?:this|the|our) (?:{_OF}|author(?:s|\(s\))?)|there (?:was|is)|i|we|"
            r"has|have) )*"
            r"(?:{0})(?: (?:was|were|is|has been) (?:received|obtained|provided|used|available))?"

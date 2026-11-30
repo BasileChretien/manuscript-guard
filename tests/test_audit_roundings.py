@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import random
-import time
 from pathlib import Path
 
 import pytest
@@ -245,14 +244,18 @@ def test_no_number_without_a_decimal_point_is_kept_to_be_rounded(stored: str) ->
     assert Roundings.of({stored}) == Roundings()
 
 
-@pytest.mark.timing
-def test_outputs_at_full_precision_are_looked_up_in_a_moment() -> None:
-    """Expanding each stored number into every form it rounds to took ten seconds for 20,000
-    numbers of 16 digits, and a folder of CSVs holds many more."""
+def _at_full_precision(count: int) -> set[str]:
     draw = random.Random(1)
-    values = {normalise_number(repr(draw.random() * 100)) for _ in range(100_000)}
-    started = time.perf_counter()
-    roundings = Roundings.of(values)
-    for n in range(2_000):
-        roundings.holds(f"{n / 100:.2f}")
-    assert time.perf_counter() - started < 10
+    return {normalise_number(repr(draw.random() * 100)) for _ in range(count)}
+
+
+def test_the_outputs_are_looked_up_in_linear_time(assert_linear) -> None:
+    """Expanding each stored number into every form it rounds to took ten seconds for 20,000
+    numbers of 16 digits, and looking each printed number up by a scan would be quadratic."""
+
+    def read(values: set[str]) -> None:
+        roundings = Roundings.of(values)
+        for n in range(len(values)):
+            roundings.holds(f"{n % 10_000 / 100:.2f}")
+
+    assert_linear(_at_full_precision, read, 200, "the outputs' roundings, by stored number")

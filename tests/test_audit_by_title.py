@@ -239,8 +239,37 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     (f"{CORMACK} In 24th Annual Meeting of the Example Association. Boston, MA: EA.",
      by_title.CONFERENCE),
     (f"{CORMACK} [Conference paper]. SIGCHI, New Orleans, Louisiana.", by_title.CONFERENCE),
+    # With no "In", a title and a subtitle open with it too: sorted as before #899.
     (f"{CORMACK} Proceedings of the 2021 CHI Conference on Human Factors, 1-15.",
-     by_title.CONFERENCE),
+     by_title.OTHER),
+    ("Lewiecki, E.M. and Bilezikian, J.P. Proceedings of the 2017 Santa Fe Bone Symposium: "
+     "insights. Journal of Clinical Densitometry, 21(1):3-21, 2018.", by_title.ARTICLE),
+    ("Ross, K. and Smith, J., editors (2019). Proceedings of the 5th International Conference "
+     "on Ghosts. Springer.", by_title.BOOK),
+    ("Jones K, editor. Hepatology today. Proceedings of the 5th International Conference on "
+     "Hepatology. Amsterdam: Elsevier; 1990.", by_title.BOOK),
+    ("Lewiecki EM. Bone disease in 2017. Proceedings of the Santa Fe Bone Symposium. J Clin "
+     "Densitom. 2018;21(1):3-21.", by_title.ARTICLE),
+    ("Smith J. Osteoporosis: where are we now? Proceedings of the 2017 Santa Fe Bone Symposium. "
+     "J Clin Densitom. 2018;21(1):3-21.", by_title.ARTICLE),
+    # A journal's initials after "In Proceedings of", and a legislature (round 4 of #899).
+    (f"{CORMACK} In Proceedings of the IMechE, 223(4), 1-9.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the VLDB Endowment, 12(3), 45-67.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of SIGIR '09, pp. 758-759.", by_title.CONFERENCE),
+    # An article by its volume is one where initials alone would make it a conference paper, and
+    # a legal text always (round 5 of #899).
+    ("Smith J, Lee K. Wear of joints. In Proceedings of the IMechE 2009;223(4):1-9.",
+     by_title.ARTICLE),
+    (f"{CORMACK} In Proc. ICE, 2009, 162(1), 3-12.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the IMechE, volume 223(4), 1-9.", by_title.ARTICLE),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress of the United "
+     "States. Public Law 116-136.", by_title.LEGAL),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress 1st Session. "
+     "Public Law 116-136.", by_title.LEGAL),
+    (f"{CORMACK} In Proc. SIGIR, 2009.", by_title.CONFERENCE),
+    (f"{CORMACK} In 3rd Congress on Records (pp. 1-9). IEEE.", by_title.CONFERENCE),
+    ("U.S. House of Representatives. CARES relief package. In 116th Congress (2019-2020). "
+     "Public Law 116-136.", by_title.LEGAL),
     # The rules read nothing but what stands right after the title; a journal's proceedings, a
     # book or a chapter about meetings and a thesis are none.
     (f"{CORMACK} Proceedings of the National Academy of Sciences, 122(26), e24.",
@@ -265,8 +294,50 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
      "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
      by_title.OTHER),
+    # ACL's and ACM's, whose year before the title is read as the title (DESIGN.md, Known gaps).
     ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
      "4171-4186.", by_title.OTHER),
+    ("Ann Devlin and Kim Lee. 2019. Pre-training of things. In Proceedings of the 5th Workshop "
+     "on Things. ACM, New York, NY, USA, 1-10.", by_title.BOOK),
+    # Authors or a title that hold a stop, so that the title is not read to its end: sorted as
+    # before #899.
+    ("Vaswani, A. et al. Attention is all you need. In Advances in Neural Information "
+     "Processing Systems 5998-6008 (Curran, 2017).", by_title.OTHER),
+    ("Kalchbrenner, N. & van den Oord, A. A model of text. In Proceedings of the 5th Workshop "
+     "on Text, pp. 1-9.", by_title.OTHER),
+    ("Ross, K. (2019). Ghosts. A review. In Proceedings of the 5th Workshop on Ghosts.",
+     by_title.OTHER),
+    # A title that opens with "In", one with a stop inside its brackets, and books and chapters
+    # of a meeting's matter (round 3 of #899).
+    ("Ross K. 2019. In search of the 1919 Paris Peace Conference. London: Example Press.",
+     by_title.BOOK),
+    ("Smith J. 2018. In vivo imaging: report of the 2017 annual meeting of the society. J Nucl "
+     "Med. 59(3):45-47.", by_title.ARTICLE),
+    ("Dupont J. [Depression in adolescents. A review]. Ugeskr Laeger. 2019;181:100-5.",
+     by_title.ARTICLE),
+    ("Dupont J. [Depression in adolescents? A review]. Ugeskr Laeger. 2019;181:100-5.",
+     by_title.ARTICLE),
+    (f"{CORMACK} In International Diplomacy at the Congress of Vienna (pp. 1-9). Oxford "
+     "University Press.", by_title.BOOK),
+    (f"{CORMACK} In Proc. IEEE 2012 Int. Conf. Robot. Autom., pp. 1-9.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the IEEE 2004 INFOCOM (pp. 1-9).", by_title.OTHER),
+    (f"{CORMACK} In Proc. Natl Acad Sci USA, 104(3), 2785-2790.", by_title.ARTICLE),
+    (f"{CORMACK} In PROCEEDINGS OF IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the Royal Society B, 285(3), 1-9.", by_title.ARTICLE),
+    # Proceedings named last, or by IEEE, and a national conference's.
+    (f"{CORMACK} In AMIA Annual Symposium Proceedings (Vol. 2017, p. 979). American Medical "
+     "Informatics Association.", by_title.CONFERENCE),
+    (f"{CORMACK} In: AMIA Annual Symposium Proceedings. 2017.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings IEEE INFOCOM 2004 (pp. 1-9).", by_title.CONFERENCE),
+    (f"{CORMACK} In: Proc. Natl. Conf. Artif. Intell., 2008, pp. 1-6.", by_title.CONFERENCE),
+    (f"{CORMACK} In Proceedings of the National Academic Conference (pp. 1-6).",
+     by_title.CONFERENCE),
+    (f"{CORMACK} In 2016 ACM Learning at Scale Conference, pages 1-9.", by_title.OTHER),
+    (f"{CORMACK} In Proc. of the IEEE, 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proceedings of the IEEE 86(11), 2278-2324.", by_title.ARTICLE),
+    (f"{CORMACK} In Proc. Natl. Acad. Sci. USA, 104(3), 2785-2790.", by_title.ARTICLE),
+    ("Ross K. 2019a. Proceedings of the Bretton Woods Conference: a history. London: Example "
+     "Press.", by_title.BOOK),
     # A book whose own title is a meeting's, where the year or "(Eds.)" is read as the title,
     # proceedings of a court, a journal of that name and a meeting that is a book's matter are
     # none (round 1 of #899).

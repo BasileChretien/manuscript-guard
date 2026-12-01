@@ -16128,6 +16128,14 @@ def _any_stop_ends_a_title(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "ends_a_title", lambda title, after: True)
 
 
+def _no_stop_is_an_abbreviation_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_ABBREVIATED", re.compile("(?!)"))
+
+
+def _a_body_gives_a_bare_year(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "a_body", lambda authors, family: False)
+
+
 def _only_a_small_word_ends_a_title(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "_A_NAME", re.compile("(?!)"))
 
@@ -38638,6 +38646,14 @@ BROKEN = {
     ),
     "only a small word ends a title before a volume and a colon": (
         _only_a_small_word_ends_a_title,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "no stop is an abbreviation's before a volume and a colon": (
+        _no_stop_is_an_abbreviation_s,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a body gives a bare year before a volume and a colon": (
+        _a_body_gives_a_bare_year,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "no journal is joined to a title by a comma": (

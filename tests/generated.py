@@ -18452,6 +18452,11 @@ ENTRIES_BY_THEIR_VOLUME = {
                       "not sorted", False),
     "given names first": ("{d}. {a}, {k}. {b} ({year}) {t}. {long} {vol}:{page}-{last}.",
                           "not sorted", False),
+    "a bare year after a body, a state's initials": (
+        "Statistics NZ. {year}. {t}. {long} {vol}:{page}-{last}.", "not sorted", False),
+    "an abbreviation's stop in the title": (
+        "{a} {d} ({year}) A new gene of rice cv. Nipponbare in the dark. {long} {vol}:{page}.",
+        "not sorted", False),
     "a bare year after a body": (
         "Open Records Collaboration. {year}. {t}. {long} {vol}:{page}-{last}.",
         "not sorted", False),

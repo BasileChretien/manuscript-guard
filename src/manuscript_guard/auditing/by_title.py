@@ -944,7 +944,8 @@ def _by_volume_and_pages(text: str) -> bool:
                 and _first_family(text[: bracketed.start()]) == authors.family
                 and _apart(text, authors.end, end) is not None)  # fmt: skip
     styled = _with_bare_year(text)
-    if styled is None:
+    if styled is None or volume_colon.a_body(
+            text[: text.index(str(styled.year))], styled.family):  # fmt: skip
         return False
     if text[styled.start - 1: styled.start] not in ("'", "\u2018", "`", '"', "\u201c"):
         return _apart(text, styled.start, end) is not None

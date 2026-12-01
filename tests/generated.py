@@ -18368,16 +18368,184 @@ def entries_by_their_end(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
                                                         int | None]]:  # fmt: skip
     """Each of `ENTRIES_BY_THEIR_END`, in an order drawn, as `unidentified_entries` gives its own:
     every kind in every example, the titles and the first authors' names in turn."""
+    return _entries_drawn(draw, ENTRIES_BY_THEIR_END)
+
+
+def _entries_drawn(draw: st.DrawFn, shapes: dict[str, tuple[str, str, bool]]) -> list[
+        tuple[str, str, str | None, str | None, int | None]]:  # fmt: skip
     titles = draw(st.permutations(UNIDENTIFIED_TITLES))
     families = draw(st.permutations(UNIDENTIFIED_FAMILIES))
     drawn = []
-    for at, (shape, kind, read) in enumerate(ENTRIES_BY_THEIR_END.values()):
+    for at, (shape, kind, read) in enumerate(shapes.values()):
         needed = {name for _text, name, *_rest in Formatter().parse(shape) if name}
         fill = {name: draw(part) for name, part in _END_PARTS.items() if name in needed}
         fill |= {"a": families[at % len(families)], "t": titles[at % len(titles)]}
         drawn.append((shape.format(**fill), kind) + (
             (fill["t"], fill["a"], fill["year"]) if read else (None, None, None)))  # fmt: skip
     return draw(st.permutations(drawn))
+
+
+#: Entries that end with a volume, a colon and pages, "Blood 99: 3838\u20133843.", each with its
+#: kind and whether its title is read (`auditing.volume_colon`): the three shapes that give the
+#: end, and what gives it and is no such article.
+ENTRIES_BY_THEIR_VOLUME = {
+    "a year in brackets": (
+        "{a} {d}{e}, {b} {k} ({year}) {t}. {long} {vol}: {page}\u2013{last}.", "article", True),
+    "a year in brackets, one author": ("{a} {d} ({year}) {t}. {journal} {vol}:{page}",
+                                       "article", True),
+    "a year in brackets, et al.": (
+        "{a} {d}, {b} {k}, {c} {j}, et al. ({year}) {t}. {journal} {vol}: F{page}\u2013{last}.",
+        "article", True),
+    "a year in brackets, et al, a supplement": (
+        "{a} {d}, {b} {k} et al ({year}). {t}. {long} {vol} Suppl {issue}: S{page}\u2013{last}.",
+        "article", True),
+    "a year in brackets, a lettered page after an issue": (
+        "{a} {d} and {b} {k} ({year}) {t}. {journal} {vol}({issue}):R{page}\u2013R{last}.",
+        "article", True),
+    "a year in brackets, APA's names": (
+        "{a}, {d}.{e}., & {b}, {k}. ({year}). {t}. {long} {vol}:{page}\u2013{last}",
+        "article", True),
+    "a year in brackets, a name's initial with no stop": (
+        "{a}, {d} ({year}) {t}. {journal} {vol}:{page}-{last}.", "article", True),
+    "a year in brackets, a journal of capitals": (
+        "{a} {d} ({year}) {t}. Proc Natl Acad Sci U S A {vol}: {page}\u2013{last}.",
+        "article", True),
+    "a colon": ("{a} {d}, {b} {k}, {c} {j}: {t}. {long} {year}, {vol}:{page}-{last}.",
+                "article", True),
+    "a colon, one author": ("{a} {d}: {t}. {journal} {year}, {vol}:{page}.", "article", True),
+    "a colon, et al": ("{a} {d}, {b} {k}, et al: {t}. {journal} {year}, {vol}:S{page}-S{last}.",
+                       "article", True),
+    "a colon, an issue": (
+        "{a} {d}{e}, {b} {k}: {t}. {long} {year}, {vol}({issue}):{page}-{last}.", "article", True),
+    "a bare year": ("{a} {d}{e}. {year}. {t}. {long} {vol}:{page}\u2013{last}.", "article", True),
+    "a bare year, a title in marks": (
+        "{a}, {d}. {e}., and {b}, {k}. {year}. \u201c{t}.\u201d {long} "
+        "{vol}.{issue}: {page}-{last}.",
+        "article", True),
+    "a bare year, a number": (
+        '{a}, {d}. {year}. "{t}." {long} {vol}, no. {issue} : {page}-{last}.', "article", True),
+    "a title that ends with a name": (
+        "{a} {d} ({year}) {t} in urban Canada. {journal} {vol}:{page}-{last}.", "article", False),
+    # The end, and no such article.
+    "a body": ("Example Renal Data System ({year}) {t}. {long} {vol}: {page}\u2013{last}.",
+               "not sorted", False),
+    "a body, a state's initials": ("Diabetes UK ({year}) {t}. {long} {vol}:{page}-{last}.",
+                                   "not sorted", False),
+    "a body, its own initials": (
+        "World Health Assembly WHA ({year}) {t}. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a group among the people": (
+        "{a} {d}, Example Consortium, {b} {k} ({year}) {t}. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a group before a colon": (
+        "{a} {d}, Example Consortium: {t}. {long} {year}, {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a body before a colon": ("Example Agency: {t}. {long} {year}, {vol}:{page}-{last}.",
+                              "not sorted", False),
+    "a title before a colon": (
+        "Vitamin D: an overview of records. {long} {year}, {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a title in capitals before a colon": (
+        "Vitamin D: Records of care in things. {long} {year}, {vol}:{page}-{last}.",
+        "not sorted", False),
+    "names in full": ("{a}, Maria & {b}, Anna ({year}). {t}. {long} {vol}: {page}\u2013{last}.",
+                      "not sorted", False),
+    "given names first": ("{d}. {a}, {k}. {b} ({year}) {t}. {long} {vol}:{page}-{last}.",
+                          "not sorted", False),
+    "a bare year after a body, a state's initials": (
+        "Statistics NZ. {year}. {t}. {long} {vol}:{page}-{last}.", "not sorted", False),
+    "an abbreviation's stop in the title": (
+        "{a} {d} ({year}) A new gene of rice cv. Nipponbare in the dark. {long} {vol}:{page}.",
+        "not sorted", False),
+    "a bare year after a body": (
+        "Open Records Collaboration. {year}. {t}. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "no title, a journal with stops": (
+        "{a} {d}, {b} {k} ({year}) Biophys. J. Records {vol}:{page}-{last}.", "not sorted", False),
+    "no title": ("{a} {d}, {b} {k} ({year}) {long} {vol}:{page}-{last}.", "not sorted", False),
+    "a journal's words for a title": (
+        "{a} {d}, {b} {k} ({year}) Example Structure Modeling. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "no title, a colon": ("{a} {d}, {b} {k}: {long} {year}, {vol}:{page}-{last}.",
+                          "not sorted", False),
+    "a chapter": ("{a} {d} ({year}) {t}. In Records of care {vol}:{page}-{last}.",
+                  "not sorted", False),
+    "a chapter in a handbook": ("{a} {d} ({year}) {t}. Handbook of Records {vol}:{page}-{last}.",
+                                "not sorted", False),
+    "a meeting": ("{a} {d} ({year}) {t}. Symposium on Records {vol}:{page}-{last}.",
+                  "not sorted", False),
+    "a book's part": ("{a} {d} ({year}) {t}. Records of care, Chapter {issue}:{page}-{last}.",
+                      "not sorted", False),
+    "a law": ("{a} {d} ({year}) {t}. Example Code, Title {vol}:{page}.", "not sorted", False),
+    "a verse": ("{a} {d} ({year}) {t}. Exodus {issue}:{page}-{last}.", "not sorted", False),
+    "a ratio": ("{a} {d} ({year}) {t}. Sand and gravel at {issue}:1.", "not sorted", False),
+    "scripture in short": ("{a} {d} ({year}) {t}. 1 Cor {issue}:{page}-{last}.",
+                           "not sorted", False),
+    "a standard and its year": ("{a} {d} ({year}) {t}. Example Norm {vol}:{year}.",
+                                "not sorted", False),
+    "initials apart": ("{a} {d} {e}, {b} {k} ({year}) {t}. {long} {vol}:{page}-{last}.",
+                       "not sorted", False),
+    "initials apart before a colon": (
+        "{a} {d} {e}, {b} {k}: {t}. {long} {year}, {vol}:{page}-{last}.", "not sorted", False),
+    "a journal after a comma and a stop in the title": (
+        "{a} {d} ({year}) Growth of resistant E. coli in hospital, {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a journal after a comma and a title's second part": (
+        "{a} {d}: Records of care. A review of things in hospital, {long} {year}, "
+        "{vol}:{page}-{last}.", "not sorted", False),
+    "a title that ends with a letter": (
+        "{a} {d} ({year}) Records of care and vitamin D. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a journal's stop after a title with none": (
+        "{a} {d} ({year}) Bonds of things in cells Neurosci. Lett {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a journal of one abbreviation": (
+        "{a} {d} ({year}) {t}. Gastroenterol. {vol}:{page}-{last}.", "not sorted", False),
+    "a chapter in small letters": (
+        "{a} {d} ({year}) {t}. In records of care {vol}:{page}-{last}.", "not sorted", False),
+    "a chapter after a main title and a subtitle": (
+        "{a} {d} ({year}) Are bonds things? A review of care. In Records of care {vol}:{page}.",
+        "not sorted", False),
+    "in a book after a comma in a subtitle": (
+        "{a} {d} ({year}) Are bonds things? Bonds, in Records of care. {long} {vol}:{page}.",
+        "not sorted", False),
+    "a book between a main title and a journal": (
+        "{a} {d} ({year}) Are bonds things? Handbook of Records. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "an abbreviation's stop and a journal after a comma": (
+        "{a} {d} ({year}) A new gene of rice cv. Nipponbare, {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a law after a title in marks": (
+        '{a}, {d}. {year}. "{t}." C.F.R. {vol}:{page}.', "not sorted", False),
+    "a journal with stops": ("{a} {d} ({year}) {t}. {abbreviated} {vol}:{page}-{last}.",
+                             "not sorted", False),
+    "a journal with stops after a colon": (
+        "{a} {d}, {b} {k}: {t}. {abbreviated} {year}, {vol}:{page}-{last}.", "not sorted", False),
+    "a stop of a journal's own alone": (
+        "{a} {d} ({year}) Bonds of things in cells J. Neurosci. {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a volume that is a year": ("{a} {d}, {b} {k} ({year}) {t}. {long} {year}:e{page}.",
+                                "not sorted", False),
+    "something after the pages": (
+        "{a} {d} ({year}) {t}. {long} {vol}:{page}-{last}, {b} et al., {year}.",
+        "not sorted", False),
+    "no space before the volume": ("{a} {d} ({year}) {t}. {journal}{vol}:{page}-{last}",
+                                   "not sorted", False),
+    "no year": ("{a} {d}, {b} {k}. {t}. {long} {vol}:{page}-{last}.", "not sorted", False),
+    # Sorted by another mark, as it was.
+    "an official journal": ("{a} {d} ({year}) {t}. Federal Register {vol}: {page}-{last}.",
+                            "legal text", False),
+    "an address": ("{a} {d} ({year}) {t}. {long} {vol}:{page}. https://example.org/a",
+                   "web page", False),
+    "a publisher": ("{a} {d} ({year}) {t}. Example Press {vol}: {page}-{last}.", "book", False),
+}
+
+
+@st.composite
+def entries_by_their_volume(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
+                                                           int | None]]:  # fmt: skip
+    """Each of `ENTRIES_BY_THEIR_VOLUME`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_BY_THEIR_VOLUME)
 
 
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
@@ -23521,6 +23689,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "word reference lists": entries_styled_as_headings().map(lambda drawn: drawn[0]),
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
+    "entries by their volume": entries_by_their_volume().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),
     "whole-number means": mean_tables().map(
         lambda drawn: {"text": drawn[0], "labels": drawn[1]}

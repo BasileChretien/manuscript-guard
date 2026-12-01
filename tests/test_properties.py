@@ -15591,6 +15591,31 @@ def test_an_entry_is_read_by_its_end_and_its_people(
         assert title in said.titles, text
 
 
+from generated import entries_by_their_volume  # noqa: E402
+
+from manuscript_guard.auditing import volume_colon as volume_colon_module  # noqa: E402
+
+
+@holds(100, entries_by_their_volume())
+def test_an_entry_is_read_by_its_volume_a_colon_and_its_pages(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article that ends with its volume, a colon and its pages is one by each of three
+    shapes, one author or several, and its title, first author and year are read, with its issue
+    too where a colon ends its authors; a body, a group, an entry with no title, a chapter, a
+    meeting, a book's part, a law, a verse, a ratio, a year for a volume and spaces lost are
+    none, and what another mark sorts is sorted so (`auditing.volume_colon`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
 def _unaccented(text: str) -> str:
     import unicodedata
 
@@ -16007,6 +16032,172 @@ def _an_end_comes_before_every_mark(patch: pytest.MonkeyPatch) -> None:
         return marks(text)
 
     patch.setattr(by_title_module, "_by_its_marks", first)
+
+
+def _no_article_is_known_by_its_volume(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_by_volume_and_pages", lambda text: False)
+
+
+def _no_authors_end_at_a_colon(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_after_a_colon", lambda text: None)
+
+
+def _no_bracketed_names_at(at: int):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        kept = list(volume_colon_module._BRACKETED)
+        del kept[at]
+        patch.setattr(volume_colon_module, "_BRACKETED", tuple(kept))
+
+    return patched
+
+
+def _a_colon_comes_before_any_title(patch: pytest.MonkeyPatch) -> None:
+    """A title that opens with a small letter after a colon, "Vitamin D: an overview"."""
+    patch.setattr(volume_colon_module, "_NO_PERSON", re.compile("(?!)"))
+    patch.setattr(volume_colon_module, "_COLON", (
+        re.compile(volume_colon_module._list(volume_colon_module._PERSON) + r":\s"),))
+
+
+def _any_word_is_a_family_name(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_NO_PERSON", re.compile("(?!)"))
+
+
+def _any_name_and_initials_are_a_person_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_a_person", lambda one: True)
+
+
+def _a_body_s_own_initials_are_a_person_s(patch: pytest.MonkeyPatch) -> None:
+    person = volume_colon_module._a_person
+    patch.setattr(volume_colon_module, "_a_person", lambda one: person(one) or (
+        one["initials"] not in volume_colon_module._OF_A_STATE
+        and not volume_colon_module._NO_PERSON.search(one["family"])))
+
+
+def _a_volume_s_authors_are_the_year_s(patch: pytest.MonkeyPatch) -> None:
+    """All that stands before a year in brackets taken for people."""
+    people = volume_colon_module.people
+
+    def anyone(text: str, colon: bool) -> Any:
+        found = by_title_module._bracket_year(text)
+        if colon or found is None:
+            return people(text, colon)
+        family = by_title_module._first_family(text[: found.start()])
+        return volume_colon_module.People(family, found.end())
+
+    patch.setattr(volume_colon_module, "people", anyone)
+
+
+def _no_word_before_a_volume_is_refused(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_NO_JOURNAL", re.compile("(?!)"))
+
+
+def _a_book_of_parts_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_NOT_IN_ONE", re.compile("(?!)"))
+
+
+def _a_volume_s_journal_is_read_in_a_book(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_IN", re.compile("(?!)"))
+
+
+def _in_a_book_after_the_first_part_is_a_title_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_IN_A_NAME", re.compile("(?!)"))
+
+
+def _a_volume_s_title_is_any_part(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "a_title", lambda title: True)
+
+
+def _a_volume_s_title_needs_no_journal(patch: pytest.MonkeyPatch) -> None:
+    apart = by_title_module._apart
+
+    def alone(text: str, start: int, end: Any) -> Any:
+        body = text[start : end.journal].strip()
+        whole = len(by_title_module._parts(body)) == 1
+        return apart(text, start, end) or ((body,) if whole else None)
+
+    patch.setattr(by_title_module, "_apart", alone)
+
+
+def _the_end_rewritten(old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        for name in ("_END", "_YEAR_AND_END"):
+            pattern = getattr(volume_colon_module, name).pattern
+            assert old in pattern
+            patch.setattr(volume_colon_module, name, re.compile(pattern.replace(old, new)))
+
+    return patched
+
+
+def _any_stop_ends_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "ends_a_title", lambda title: True)
+
+
+def _a_body_gives_a_bare_year(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "a_body", lambda authors, family: False)
+
+
+def _only_a_small_word_ends_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_A_NAME", re.compile("(?!)"))
+
+
+def _a_journal_without(mark: str):
+    """A journal's `mark` not seen."""
+
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        journal = volume_colon_module.a_journal
+        patch.setattr(volume_colon_module, "a_journal", lambda found, name, after: journal(
+            found, name.replace(mark, ""), after))
+
+    return patched
+
+
+def _a_book_before_a_journal_is_not_seen(patch: pytest.MonkeyPatch) -> None:
+    journal = volume_colon_module.a_journal
+    patch.setattr(volume_colon_module, "a_journal", lambda found, name, after: journal(
+        found, name, name))
+
+
+def _a_title_ends_at_the_first_of_several_stops(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_main_titles", lambda body, parts: True)
+
+
+def _scripture_in_short_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_SCRIPTURE", re.compile("(?!)"))
+
+
+def _a_letter_is_a_word_of_a_family_name(patch: pytest.MonkeyPatch) -> None:
+    person = volume_colon_module._a_person
+
+    def patched(one: Any) -> bool:
+        family = re.sub(r"\s[A-Z]$", "", one["family"])
+        return person({"family": family, "initials": one["initials"]})
+
+    patch.setattr(volume_colon_module, "_a_person", patched)
+
+
+def _a_colon_s_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    end = volume_colon_module.end
+
+    def none(text: str, year: bool) -> Any:
+        found = end(text, year)
+        return found and dataclasses.replace(found, year=None)
+
+    patch.setattr(volume_colon_module, "end", none)
+
+
+def _a_volume_comes_before_every_mark(patch: pytest.MonkeyPatch) -> None:
+    marks = by_title_module._by_its_marks
+
+    def first(text: str) -> by_title_module.Sorted:
+        if by_title_module._by_volume_and_pages(text):
+            return by_title_module.Sorted(by_title_module.ARTICLE)
+        return marks(text)
+
+    patch.setattr(by_title_module, "_by_its_marks", first)
+
+
+def _no_bare_year_before_a_volume(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_with_bare_year", lambda text: None)
 
 
 from generated import unsorted_references  # noqa: E402
@@ -38388,6 +38579,132 @@ BROKEN = {
     "an article's end comes before every mark": (
         _an_end_comes_before_every_mark,
         test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "no article is known by its volume and a colon": (
+        _no_article_is_known_by_its_volume,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "no authors end at a colon": (
+        _no_authors_end_at_a_colon,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a year in brackets follows no names and bare initials": (
+        _no_bracketed_names_at(0),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a year in brackets follows no inverted names": (
+        _no_bracketed_names_at(1),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a colon comes before any title": (
+        _a_colon_comes_before_any_title,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "any word before initials is a family name": (
+        _any_word_is_a_family_name,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "any name and initials are a person's": (
+        _any_name_and_initials_are_a_person_s,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a body's own initials are a person's": (
+        _a_body_s_own_initials_are_a_person_s,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "what stands before a year in brackets is people": (
+        _a_volume_s_authors_are_the_year_s,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a bare year is before no volume and colon": (
+        _no_bare_year_before_a_volume,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "any word is a journal's before a volume and a colon": (
+        _no_word_before_a_volume_is_refused,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a book of parts is a journal by its volume": (
+        _a_book_of_parts_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a journal by its volume is in a book": (
+        _a_volume_s_journal_is_read_in_a_book,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "in a book after a title's first part is the title's": (
+        _in_a_book_after_the_first_part_is_a_title_s,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "any part is a title before a volume and a colon": (
+        _a_volume_s_title_is_any_part,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a title by its volume needs no journal": (
+        _a_volume_s_title_needs_no_journal,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a volume before a colon is a year": (
+        _the_end_rewritten(
+            rf"(?!{volume_colon_module._YEAR}(?!\d))", ""),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "anything follows the pages after a colon": (
+        _the_end_rewritten(r"\.?\s*$", ""),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "no space stands before a volume and a colon": (
+        _the_end_rewritten(r"(?P<at>\s+)", r"(?P<at>\s*)"),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a colon's year is not read": (
+        _a_colon_s_year_is_not_read,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "any stop ends a title before a volume and a colon": (
+        _any_stop_ends_a_title,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "only a small word ends a title before a volume and a colon": (
+        _only_a_small_word_ends_a_title,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a journal before a volume and a colon holds stops": (
+        _a_journal_without("."),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a book before a journal by its volume is not seen": (
+        _a_book_before_a_journal_is_not_seen,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a title before a volume ends at the first of several stops": (
+        _a_title_ends_at_the_first_of_several_stops,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a body gives a bare year before a volume and a colon": (
+        _a_body_gives_a_bare_year,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "no journal is joined to a title by a comma": (
+        _a_journal_without(","),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "scripture in short is a journal": (
+        _scripture_in_short_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a letter is a word of a family name": (
+        _a_letter_is_a_word_of_a_family_name,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "one page after a colon is a year": (
+        _the_end_rewritten(
+            rf"(?!{volume_colon_module._YEAR}\.?\s*$)", ""),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a volume and a colon come before every mark": (
+        _a_volume_comes_before_every_mark,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "et al. is part of the family name": (
         _et_al_is_the_family_name_s,

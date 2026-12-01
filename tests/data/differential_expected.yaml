@@ -188,6 +188,12 @@ expected:
       read, where the base sorted it as nothing, or as a book by an author's name; and a last
       author after a stop, "& Ritchie, K." or "et al.", is read with the others in every kind, where
       the base read them as the title (follow-up of #890; Basile, 2026-11-30). The reading is new
+  - reading: entries by their volume
+    why: >-
+      an article that ends with its volume, a colon and its pages, after people's names and a
+      year, is sorted as one where the base sorted it as nothing; and the title of one whose
+      authors end at a colon, BMC's style, is read, with its first author and year, where the base
+      read its journal's text as the title (Basile, 2026-12-01). The reading is new
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

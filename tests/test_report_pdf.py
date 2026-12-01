@@ -128,7 +128,7 @@ def test_where_each_check_stands_is_read_from_what_it_found() -> None:
                               references=[], lookups=None, journal=None, causal=None,
                               baseline=None, cited=None, self_citation=None, package=None,
                               examined=12, unreadable=[], reference_like=[], rounded=[], names=[],
-                              sds_off=[],
+                              as_percentage=[], sds_off=[],
                               binary_off=[])  # fmt: skip
     said = standings(nothing)
     assert said == {"Numbers in the outputs": NOT_RUN, "Arithmetic": CLEAR,

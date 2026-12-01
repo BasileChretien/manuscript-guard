@@ -121,10 +121,12 @@ def _membership(report) -> str:
         return "not run: no outputs were given to compare the numbers with (--against)"
     said = (f"{_n(len(report.matched), 'number')} found in the outputs, "
             f"{len(report.unmatched)} not found")  # fmt: skip
-    if report.rounded:
-        # A rounding is a match, and a weaker one: said apart, as the Abstract's is.
-        said = (f"{_n(len(report.matched), 'number')} found in the outputs, "
-                f"{len(report.rounded)} only as a rounding, "
+    # A rounding is a match, and a weaker one, and a percentage of a proportion weaker still:
+    # said apart, as the Abstract's roundings are.
+    apart = [f"{len(listed)} only as a {name}, " for listed, name in (
+        (report.rounded, "rounding"), (report.as_percentage, "percentage")) if listed]  # fmt: skip
+    if apart:
+        said = (f"{_n(len(report.matched), 'number')} found in the outputs, {''.join(apart)}"
                 f"{len(report.unmatched)} not found")  # fmt: skip
     said += " (counted by --strict)" if report.unmatched else ""
     return said + (f", {len(report.names)} more read as names with a digit" if report.names else "")
@@ -441,8 +443,8 @@ def standings(report) -> dict[str, str]:
         return LOOK if numbers and unread and said == CLEAR else said
 
     out = {MEMBERSHIP: NOT_RUN if not report.compared else of(
-               bool(report.unmatched),
-               bool(report.reference_like or report.rounded or report.names),
+               bool(report.unmatched), bool(report.reference_like or report.rounded
+                                            or report.as_percentage or report.names),
                numbers=True),
            "Arithmetic": of(bool(report.sums_off or report.over_n or report.flows_broken),
                             bool(report.over_n_rounding or report.disagreements

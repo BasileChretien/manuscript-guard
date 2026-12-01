@@ -59,8 +59,8 @@ twice: every count passes and every estimate fails.
 
 **Match what the paper prints.** Separators, a trailing `%` and trailing zeros are removed,
 and non-integers are compared to 10 decimal places. `3.84` in the paper is found for
-`3.843972469205093` in a log only as a rounding, listed apart and not counted, and `36.4%`
-does not match `0.364`. Point it at rounded tables and formatted output where they exist.
+`3.843972469205093` in a log only as a rounding, and `36.4%` for `0.364` only as a
+percentage, each listed apart and not counted. Point it at formatted output where it exists.
 
 **Include every source of quoted values.** Literature values, numbers from a collaborator's
 analysis, figures taken from a protocol: anything not in `--against` comes back unmatched.
@@ -182,11 +182,11 @@ they do not); `--details` gives every section and every
 place in full, and `--json` everything for a script. A place in a .docx is its heading and
 its paragraph under it, "Methods, paragraph 3". Numbers in the outputs lists the
 unmatched numbers by file, up to 40 per file and then only a count, then those `FOUND ONLY AS
-A ROUNDING`, weaker than a match, those on lines read as reference entries, then the names with a digit in them ("GPT-4", or a word
+A ROUNDING` or `AS A PERCENTAGE`, weaker than a match, those on lines read as reference entries, then the names with a digit in them ("GPT-4", or a word
 given to `--known`), not counted, followed by `What a match is worth here`: the
 share of integers 1–100, of integers 1–1000, and of two-decimal values that would match by
-chance against this backing set, with a verdict, and again with the roundings counted in
-where one is listed: tell the author both. Arithmetic lists the numbers that do not
+chance against this backing set, with a verdict, and again for roundings and percentages
+where one is listed: tell the author each. Arithmetic lists the numbers that do not
 fit the ones beside them, a P and its statistic or an n (%) and its denominator, which
 needs no outputs, and apart a table's total its counts do not add up to and a flow printed
 as a nested list that does not add up, with notes on what it read as overlapping or did not

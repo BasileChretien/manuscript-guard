@@ -554,7 +554,7 @@ def test_a_stored_number_past_24_characters_is_kept_as_written(tmp_path: Path) -
     parsed.write_text(f"[{stored}]", encoding="utf-8")
     report = audit([paper], [parsed])
     assert [c.text for c in report.matched] == ["41"]
-    assert [c.text for c in report.rounded] == ["0.516", "0.0000516"]
+    assert [c.text.rstrip(".") for c in report.rounded] == ["0.516", "0.0000516"]
 
 
 def test_a_number_the_outputs_hold_at_full_precision_is_found(tmp_path: Path) -> None:
@@ -780,10 +780,20 @@ def test_a_value_written_with_a_mark_is_still_that_value(
     assert [c.text for c in audit([paper], [outputs]).unmatched] == []
 
 
-@pytest.mark.parametrize("atom", ["3×–4×", "0.72†–0.82†", "±0.1-to-±0.3"])
-def test_a_mark_between_two_bounds_is_part_of_them(atom: str) -> None:
-    """A known gap: a mark comes off an atom's ends, and neither bound is read."""
-    assert len(parts_of(atom)) == 1
+@pytest.mark.parametrize(
+    ("atom", "parts"),
+    [
+        ("3×–4×", ["3×–4"]),
+        ("0.72†–0.82†", ["0.72†–0.82"]),
+        ("±0.1-to-±0.3", ["0.1-to-±0.3"]),
+        ("3.42.†", ["3.42."]),
+        # `×` joins two numbers, and a hyphen after it is their dash.
+        ("3×-4×", ["3", "4"]),
+    ],
+)
+def test_a_mark_between_two_bounds_is_part_of_them(atom: str, parts: list[str]) -> None:
+    """A known gap: a mark comes off an atom's ends, and no bound beside one is read."""
+    assert parts_of(atom) == parts
 
 
 @pytest.mark.parametrize(("prose", "stored", "found"), [

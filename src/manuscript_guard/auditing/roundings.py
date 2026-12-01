@@ -50,18 +50,30 @@ class Roundings:
     def holds(self, printed: str) -> bool:
         """Whether a number the paper prints, as it prints it, is a rounding of one of the
         outputs' that has more places than it."""
+        return self.nearest(printed) is not None
+
+    def nearest(self, printed: str) -> str | None:
+        """The nearest of those it is a rounding of."""
         printed = _DASHED.sub("-", printed)
         read = _decimal(printed)
         if read is None or read[1] >= self.most:
-            return False
+            return None
         value, places = read
         if not self.values[0] - 1 < value < self.values[-1] + 1:
-            return False  # and a number of absurd size is never reckoned with
+            return None  # and a number of absurd size is never reckoned with
         # Half a unit of its own last place, and of that of a number with one place more.
         reach = Decimal(5).scaleb(-places - 1) + Decimal(5).scaleb(-places - 2)
-        at = bisect_left(self.values, value - reach)
-        while at < len(self.values) and self.values[at] <= value + reach:
+        after = bisect_left(self.values, value)
+        before = after - 1
+        while True:
+            # Outwards from it, the nearer of the two sides first: the first that agrees.
+            below = value - self.values[before] if before >= 0 else reach + 1
+            above = self.values[after] - value if after < len(self.values) else reach + 1
+            if min(below, above) > reach:
+                return None
+            if below < above:
+                at, before = before, before - 1
+            else:
+                at, after = after, after + 1
             if self.places[at] > places and agree(printed, self.printed[at]):
-                return True
-            at += 1
-        return False
+                return self.printed[at]

@@ -11258,6 +11258,13 @@ trimmed there, the "3×" of "grade 3× more often" was the label "grade 3" and a
 in the text passed G2 (Basile, 2026-11-30). `check`'s atoms and the findings' keys are
 therefore what they were.
 
+A percentage whose outputs hold the proportion, "38%" for 0.382, is found apart, as one
+(#888; Basile, 2026-11-30). No unit of the outputs is read, so 0.382 may be 0.382%: the finding
+names the number stored, `--strict` does not count it, and what it is worth is measured over
+percentages alone. A hundred proportions at full precision hold some 63% of the whole
+percentages and 10% of those of one decimal. A match and a rounding come first, and only numbers stored
+from 0 to 1 are read so, where the paper types the percent sign at the number.
+
 Making it usable on real documents needed four things, three of them lessons from the
 predecessor:
 
@@ -29856,35 +29863,58 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_roundings.py::test_a_count_is_found_as_a_rounding_of_a_decimal_near_it`.
   - So is a stale number that rounds another: "3.9" for 3.84, where the outputs hold 3.92 too.
     Pinned by `tests/test_audit_roundings.py::test_a_stale_number_that_rounds_another_is_found`.
+
+- **What `audit --against` reads of a number, the outputs' and the paper's** (#888; #842, #891,
+  #911). Accepted.
   - A number of 24 characters or fewer, thousands commas, spaces and `%` aside, is read at ten
-    places at most (`audit.normalise_number`), stored or printed: a paper printing more has no
-    rounding there, and is found where the first ten agree. Of one stored below 1e-9, what ten
-    places make decides. 4e-11 is the number 0, 9.6e-10 is 1e-09 and is rounded as any other,
-    and 1e-10 to 9e-10, whose exponent the form does not keep, is rounded by nothing: "0.000"
-    for 7.3e-10 is reported.
+    places at most (`audit.normalise_number`): a paper printing more has no rounding there, and
+    is found where the first ten agree. Of one stored below 1e-9, what ten places make decides.
+    4e-11 is the number 0, 9.6e-10 is 1e-09 and is rounded as any other, and 1e-10 to 9e-10,
+    whose exponent the form does not keep, is rounded by nothing: "0.000" for 7.3e-10 is
+    reported.
     Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`,
     `tests/test_audit_roundings.py::test_a_stored_number_near_1e_9_is_rounded_where_its_exponent_is_kept`
     and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
-  - A longer one is kept as it is written, as SQL and `decimal` print 28 or 38 digits, but in
-    JSON, whose numbers are parsed: "41" is a rounding of 41 printed with 25 zeros and no match
-    of it, and nothing is a rounding of one whose exponent is written E-5.
+  - A longer one is kept as it is written, as SQL and `decimal` print 28 or 38 digits, where
+    JSON does not parse it: "41" is a rounding of 41 printed with 25 zeros and no match of it,
+    and nothing is a rounding of one whose exponent is written E-5.
     Pinned by `tests/test_audit.py::test_a_stored_number_past_24_characters_is_kept_as_written`.
-  - A stored number of 16 decimals or more that does not stand alone is an identifier's where
-    all that is closed up against its digits is digits and hexadecimal letters:
-    `0.5161290322580645ab` and `run_5.5161290322580645` are not read, and, with a unit or an
-    underscore behind, `0.5161290322580645cm` and `run_5.5161290322580645ms` are. One with an
-    exponent and a unit is not.
+  - A long stored number that does not stand alone may be taken for an identifier, as
+    `0.5161290322580645ab`, `run_5.5161290322580645` and `5.1612903225806454e-05ms` are, or not,
+    as `0.5161290322580645cm` and `run_5.5161290322580645ms` are not.
     Pinned by `tests/test_audit.py::test_a_stored_decimal_of_sixteen_digits_or_more_is_read`.
-  - A mark is taken off the ends of what is typed and not from between two bounds: "3×–4×"
-    and "0.72†–0.82†" are reported where the outputs hold each bound (#891).
+  - A mark is taken off the ends of what is typed and not from between two bounds: "3×–4×" and
+    "0.72†–0.82†" are reported where the outputs hold each bound. `×` before a hyphen joins two
+    bounds, so "3×-4×" is read. A full stop between a value and its mark, "3.42.†", leaves it
+    reported.
     Pinned by `tests/test_audit.py::test_a_mark_between_two_bounds_is_part_of_them`.
   - A suffix or a sign that is no value's is taken off as one that is: the "10-fold" of a
-    cross-validation is looked for as 10, "1-to-1" as 1, and the "3.4×" of "3.4× 10⁻⁵" as 3.4
-    (#891).
+    cross-validation is looked for as 10, "1-to-1" as 1, and the "3.4×" of "3.4× 10⁻⁵" as 3.4.
     Pinned by `tests/test_audit.py::test_a_mark_that_is_no_value_s_leaves_its_number_to_be_found`.
-  - A share stored as a proportion, 0.516, is no rounding of "52%", as it was no match of
-    "51.6%".
-    Pinned by `tests/test_audit_roundings.py::test_a_percentage_is_no_rounding_of_a_proportion`.
+  - A magnitude's letter or word is not read, "1.4M" and "1.4 million" for a stored 1400000
+    (Basile, 2026-11-30). M is molar and K a kelvin, and of the 13 such numbers of 59 Word
+    papers seven were molar or a label.
+    Pinned by `tests/test_audit_percentages.py::test_a_magnitude_is_not_read`.
+
+- **A percentage found in the outputs only as a proportion is one of any of theirs** (#888,
+  `auditing/percentages.py`). Accepted.
+  - A stale percentage is found where it is a hundred times another proportion, and where
+    the number stored is itself a percentage or no share at all, an R squared. The report
+    names the number stored and says what such a percentage is worth there.
+    Pinned by `tests/test_audit_percentages.py::test_a_stale_percentage_that_is_another_proportion_s_is_found_so`
+    and `tests/test_audit_percentages.py::test_a_stored_number_s_own_percent_sign_is_not_read`.
+  - One typed with a decimal comma is not found so, "3,8%" for 0.038.
+    Pinned by `tests/test_audit_percentages.py::test_a_decimal_comma_is_no_bound_of_an_interval_found_so`.
+  - In LaTeX, one is found so only in plain text: after a word of two letters or more and a
+    space, in a bracket after a word or a number, or in a table's cell. After a command, a
+    brace, a formula's sign, a digit or a minus it is reported, since it may print closed up
+    to it, "3{,}8\%" and "$- 8\%$", and so are "$38\%$", "\textbf{38\%}", "a 38\%" and
+    "n=12, 38\%" (Basile, 2026-12-01). Of 554 percentages of the corpus's LaTeX papers, 396
+    stand in plain text.
+    Pinned by `tests/test_audit_percentages.py::test_a_latex_percentage_not_in_plain_text_is_reported`.
+  - Only a percent sign typed at the number says it is a percentage: one in a column's
+    header, or the word "percent", leaves it reported.
+    Pinned by `tests/test_audit_percentages.py::test_a_percentage_under_a_column_s_percent_sign_or_in_words_is_not_found_so`.
 
 - **The Abstract is held to the Results by weak membership** (Task 3, PR 3,
   `auditing/abstract.py`). Accepted.

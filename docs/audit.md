@@ -119,7 +119,7 @@ section in full and every finding with its place, its context and its hint, as o
 
 | Section | What it holds | Counted by `--strict` |
 |---|---|---|
-| Numbers in the outputs | each number against the outputs, and what a match is worth there; a number the outputs hold only at more places than the paper prints it is listed apart as a rounding, and a name with a digit in it, not found, as a name | a number in no output, but for a name and one on a reference line |
+| Numbers in the outputs | each number against the outputs, and what a match is worth there; a number the outputs hold only at more places than the paper prints it is listed apart as a rounding, a percentage they hold only as a proportion as one, and a name with a digit in it, not found, as a name | a number in no output, but for a name and one on a reference line |
 | Arithmetic | a table's totals and the counts they total, a characteristic's categories and their column's n, a flow printed as a nested list; a P and its statistic, an estimate and its interval, an n (%) and its denominator, a mean of whole numbers and its n, a mean and its SD in a row named never negative | a total off, categories over their n, a flow that does not add up under a heading or caption naming a flow |
 | Abstract against Results | each number of the Abstract looked for where the paper reports, and each of its intervals and tests held to its one counterpart there, ending with what a match is worth | an interval or a test that differs from its counterpart |
 | Small cells recoverable by subtraction | each count held back ("<5") that a total beside it gives away, with the count it can only be | one a printed total gives away |
@@ -518,15 +518,26 @@ the Abstract's roundings. The relation is one way and exact at the places the pa
 unless it rounds another number there: nothing says which of them it is.
 A number on a line read as a reference entry is never said to be a rounding. An output's
 number is read at the 16 or 17 digits a program prints, 0.5161290322580645 for 16/31; a run of
-16 digits or hexadecimal letters that is no number's decimals and stands between spaces or
-punctuation is an identifier, and not read. Outside JSON, one of more than 24 characters is
-compared as it is written, trailing zeros and exponent included.
+16 digits or hexadecimal letters that is no number's decimals, between spaces or punctuation
+other than an underscore, is an identifier, and not read. Where JSON does not parse it, one of
+more than 24 characters is compared as it is written, trailing zeros and exponent included.
 
-A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a footnote's
-`†`, `‡`, `§` or `¶` behind, a bracket between or not, the suffix of "3.4-fold", and the word of "0.27-to-1.00", read as
-its two bounds. "±0.51" is found where the outputs hold 0.51. A word closed up between two
-numbers, "2to3", is a name, a mark inside a range, "3×–4×", leaves it reported, and "1.4M" is
-read as it is typed.
+A percentage whose outputs hold the proportion, "38%" for 0.382, is listed apart under
+"FOUND ONLY AS A PERCENTAGE", with the number stored, as it is compared: "38%, found only as
+a percentage of 0.382". It is found as it stands or as a rounding, among the numbers stored
+from 0 to 1, where `%` is typed against the number or a space from it. One typed with a
+decimal comma, "3,8%", is not, nor, in LaTeX, one not in plain text: it is found after a
+word, in a bracket or in a table's cell, and not after a command, a brace, a formula's sign,
+a digit or a minus. No unit of the outputs is read, so it is weaker than a rounding:
+`--strict` does not count it, and the share of all percentages that are of a number there is
+given beside it ("What a percentage is worth here", `what_a_percentage_is_worth` in
+`--json`).
+
+A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a
+footnote's `†`, `‡`, `§` or `¶` behind, a bracket between or not, the suffix of "3.4-fold",
+and the word of "0.27-to-1.00", read as its two bounds. "±0.51" is found where the outputs
+hold 0.51. A word closed up between two numbers, "2to3", is a name, a mark inside a range,
+"0.72†–0.82†", leaves it reported, and "1.4M" is read as it is typed.
 
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,
 Italian, Turkish and Indonesian ("References", "Literature cited", "Reference list",

@@ -172,6 +172,12 @@ class AuditReport:
     #: The outputs' numbers a number of the paper is looked for among as a rounding
     #: (`auditing.roundings.Roundings`), None where nothing was compared.
     roundings: object = None
+    #: Each percentage found in the outputs only as a proportion there, 38% for 0.382, with
+    #: the proportion (#888). A weaker match still, since no unit of the outputs is read:
+    #: listed apart and not counted by --strict.
+    as_percentage: list[tuple[Candidate, str]] = field(default_factory=list)
+    #: The outputs' numbers it is looked for among (`auditing.percentages.Percentages`).
+    percentages: object = None
     unmatched: list[Candidate] = field(default_factory=list)
     classified: int = 0
     unreadable: list[str] = field(default_factory=list)
@@ -312,8 +318,9 @@ class AuditReport:
     @property
     def examined(self) -> int:
         return (
-            len(self.matched) + len(self.rounded) + len(self.unmatched)
-            + len(self.reference_like) + len(self.names) + self.classified + self.uncompared
+            len(self.matched) + len(self.rounded) + len(self.as_percentage)
+            + len(self.unmatched) + len(self.reference_like) + len(self.names)
+            + self.classified + self.uncompared
         )
 
 
@@ -361,10 +368,10 @@ def normalise_number(text: str) -> str:
 
 
 #: An atom made of numbers and the characters that join them: "0.72–0.82", "2000-3999",
-#: "77/412", "1.2 ± 0.3". Deliberately not general — an atom carrying any letter but those of
-#: `_FOLD` and `_TO` is left alone, because splitting one would let an email address or a
-#: model name match on whatever digit it happens to contain, and a false match is
-#: worse than an unexplained number.
+#: "77/412", "1.2 ± 0.3". Deliberately not general — an atom carrying any letter but the `x`
+#: that joins two numbers and those of `_FOLD` and `_TO` is left alone, because splitting one
+#: would let an email address or a model name match on whatever digit it happens to contain,
+#: and a false match is worse than an unexplained number.
 #:
 #: A short statistical label closed up against its own number — "n=8,393", "p=0.03", "df=2" —
 #: is stripped first. Written with spaces it is already two tokens and reads correctly;
@@ -387,11 +394,11 @@ _COMPOUND = re.compile(
 #: What a paper writes around a value and is no part of it (#888): the sign of a half-width
 #: or of an approximation in front, "±0.51" and "≈3.42", and behind it the times sign of a
 #: ratio, "3.4×", or a footnote's mark, "**3.42**†", with the emphasis, the bracket, "(3.4)†",
-#: or the comma of two marks between. Taken off only where a number is looked for in the
-#: outputs. Trimmed from every atom (`text.tokens`) they moved `check`: the "3×" of "in grade
-#: 3× more often" was filed as the label "grade 3".
+#: the comma of two marks or the emphasis before a percent sign, "**38**%", between. Taken off
+#: only where a number is looked for in the outputs. Trimmed from every atom (`text.tokens`)
+#: they moved `check`: the "3×" of "in grade 3× more often" was filed as the label "grade 3".
 _MARK_BEFORE = "±≈≃*_(["
-_MARK_AFTER = "×†‡§¶*_^)],"
+_MARK_AFTER = "×†‡§¶*_^)],%"
 #: "a 3.4-fold rise": the unit a ratio is expressed in, as `%` is a share's.
 _FOLD = re.compile(r"(?i)[-\u2010\u2011–]?folds?$")
 #: "0.27-to-1.00": the bounds of a range, its word hyphened to both. Closed up without the
@@ -1786,9 +1793,11 @@ def audit(
         report.registered += named_in(source.path, source.hidden, source.text)
     pieces = []
     if report.compared:
+        from manuscript_guard.auditing.percentages import Percentages
         from manuscript_guard.auditing.roundings import Roundings
 
         report.roundings = Roundings.of(values)
+        report.percentages = Percentages.of(values)
     for source in sources:
         report.read["tables"] = report.read.get("tables", 0) + len(source.tables)
         report.read["headings"] = report.read.get("headings", 0) + len(source.heading_lines)
@@ -2113,6 +2122,8 @@ def _read_numbers(
             found or report.roundings.holds(part)
             for part, found in zip(parts, stored, strict=True)
         )
+        proportions = [] if matched or rounded else _proportions(
+            report, atom, parts, source)  # fmt: skip
         # A line shaped like a reference entry is compared like any other. Its numbers
         # are most likely a volume, a page and a year, so a miss is listed apart from
         # the findings rather than among them, and so is a rounding, which a volume and a
@@ -2130,9 +2141,26 @@ def _read_numbers(
             report.names.append(candidate)
         elif rounded:
             report.rounded.append(candidate)
+        elif proportions:
+            report.as_percentage.append((candidate, " and ".join(proportions)))
         else:
             report.unmatched.append(candidate)
     return unexplained
+
+
+def _proportions(
+    report: AuditReport, atom: Atom, parts: list[str], source: _Source
+) -> list[str]:
+    """The proportions of the outputs the numbers of an atom typed with a percent sign are
+    percentages of, or nothing where one of them is of none: each bound of "72-82%"."""
+    from manuscript_guard.auditing.percentages import stands_alone, typed_after
+
+    if not typed_after(atom.text, source.hidden, atom.end) or not stands_alone(
+        source.text, source.hidden, atom.start, source.latex is not None
+    ):
+        return []
+    found = [report.percentages.proportion(part) for part in parts]
+    return [one for one in found if one] if all(found) else []
 
 
 def _whole_number_means(report: AuditReport, path: Path, tables: list[Table]) -> list[Disagreement]:

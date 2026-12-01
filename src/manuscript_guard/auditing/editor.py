@@ -359,6 +359,9 @@ KINDS: tuple[Kind, ...] = (
     Kind("in-outputs-rounded", COPYEDIT,
          "A number in the paper that the outputs hold, at more places than the paper prints "
          "it.", _codes("audit", "found-only-as-a-rounding")),
+    Kind("in-outputs-as-percentage", COPYEDIT,
+         "A percentage in the paper that the outputs hold only as a proportion.",
+         _codes("audit", "found-only-as-a-percentage")),
     # ---------------------------------------------------------- what the check read
     Kind("unread", READ, "What could not be read.",
          _codes("audit", "unreadable", "output-not-read", "nothing-read")),

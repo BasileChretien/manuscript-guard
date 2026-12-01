@@ -220,6 +220,12 @@ def items(report) -> list[Item]:
         for c in report.rounded
     ]  # fmt: skip
     found += [
+        of_number(Item(MEMBERSHIP, "audit", "found-only-as-a-percentage", f"{c.text} is in the "
+                       f"outputs only as a percentage of {of}", INFO, False,
+                       c.source, c.line, c.context), c)
+        for c, of in report.as_percentage
+    ]  # fmt: skip
+    found += [
         of_number(Item(MEMBERSHIP, "audit", "not-found-on-a-reference-line", f"{c.text} is in "
                        "no output given, on a line read as a reference entry", WARN, False,
                        c.source, c.line, c.context), c)
@@ -714,6 +720,8 @@ def as_json(report, discrimination) -> str:
         "matched": len(report.matched),
         # Found only as a rounding of a number in the outputs: a match, not counted.
         "found_only_as_a_rounding": len(report.rounded),
+        # Found only as a percentage of a proportion in the outputs: weaker, and not counted.
+        "found_only_as_a_percentage": len(report.as_percentage),
         "not_found": len(report.unmatched),
         "not_found_on_reference_lines": len(report.reference_like),
         "not_found_names": len(report.names),
@@ -739,11 +747,16 @@ def as_json(report, discrimination) -> str:
         **_package_counts(report.package),
         **_baseline_counts(report.baseline),
     }
-    worth = rounding = None
+    worth = rounding = percentage = None
     if discrimination is not None and report.compared:
         worth = _worth_json(discrimination)
         # Only where a number was found as a rounding alone: the roundings counted in.
         rounding = _worth_json(_worth_of_roundings(report)) if report.rounded else None
+        if report.as_percentage:
+            share = _worth_of_percentages(report)
+            percentage = {"whole_percentages": share.whole,
+                          "one_decimal_percentages": share.one_decimal,
+                          "verdict": share.verdict()}  # fmt: skip
     abstract = getattr(report.abstract, "discrimination", None)
     return json.dumps(
         {
@@ -752,6 +765,7 @@ def as_json(report, discrimination) -> str:
             "counts": counts,
             "what_a_match_is_worth": worth,
             **({} if rounding is None else {"what_a_rounding_is_worth": rounding}),
+            **({} if percentage is None else {"what_a_percentage_is_worth": percentage}),
             "abstract_compared": bool(report.abstract and report.abstract.compared),
             "what_an_abstract_match_is_worth":
                 None if abstract is None else _worth_json(abstract),
@@ -1179,6 +1193,9 @@ def _header(report) -> list[str]:
             if report.rounded
             else ""
         )
+        if report.as_percentage:
+            rounded += (f", {len(report.as_percentage)} found only as a percentage of a "
+                        "proportion there")  # fmt: skip
         second = (f"{report.examined} numbers read: {report.classified} set aside as "
                   f"conventions and references {SET_ASIDE}, {len(report.matched)} found in the "
                   f"outputs{rounded}, {len(report.unmatched)} not found{apart}.")  # fmt: skip
@@ -1223,6 +1240,9 @@ def _membership(report, discrimination, show) -> list[str]:
                 lines.append(f"      {candidate.context}")
             if len(listed) > LISTED:
                 lines.append(f"    (+{len(listed) - LISTED} more)")
+    if report.as_percentage:
+        lines += [""] if lines else []
+        lines += _as_percentages(report, show)
     if report.reference_like:
         lines += [""] if lines else []
         lines.append(
@@ -1251,7 +1271,41 @@ def _membership(report, discrimination, show) -> list[str]:
         worth = _worth(_worth_of_roundings(report))
         worth[0] = "What a rounding is worth here: the same share, the roundings counted in"
         lines += ["", *worth[:5]]
+    if report.as_percentage:
+        share = _worth_of_percentages(report)
+        lines += [
+            "",
+            "What a percentage is worth here: the share of all percentages that are of a number "
+            "there by chance, the roundings counted in",
+            f"  whole, 1% to 100%            {share.whole:6.0%}",
+            f"  one decimal, 0.1% to 99.9%   {share.one_decimal:6.0%}",
+            f"  {share.verdict()}",
+        ]
     return lines
+
+
+def _as_percentages(report, show) -> list[str]:
+    lines = ["FOUND ONLY AS A PERCENTAGE — the outputs hold a number from 0 to 1 it is a "
+             "percentage of, as it stands or rounded, and no unit of theirs is read (not "
+             "counted by --strict):"]  # fmt: skip
+    by_source: dict[Path, list] = {}
+    for candidate, of in report.as_percentage:
+        by_source.setdefault(candidate.source, []).append((candidate, of))
+    for source, listed in by_source.items():
+        lines.append(f"  {show(source)}")
+        for candidate, of in listed[:LISTED]:
+            lines.append(f"    {show.at(source, candidate.line)}: {candidate.text}, found only "
+                         f"as a percentage of {of}")  # fmt: skip
+            lines.append(f"      {candidate.context}")
+        if len(listed) > LISTED:
+            lines.append(f"    (+{len(listed) - LISTED} more)")
+    return lines
+
+
+def _worth_of_percentages(report):
+    from manuscript_guard.auditing.percentages import measure
+
+    return measure(report.percentages)
 
 
 def _names(report, show) -> list[str]:

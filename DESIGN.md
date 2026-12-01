@@ -11730,6 +11730,24 @@ On the corpus's 146 papers, 731 entries were of a type not read and about 24 of 
 conference papers; 14 are now read, and 5 more that were sorted as a chapter, a book or an
 article are said as what they are.
 
+**An article that ends with its volume, its pages and its year in brackets** (Basile,
+2026-11-30, "All three styles"), "Proc. Natl Acad. Sci. USA 104, 3089–3094 (2007).", is one where
+nothing else sorts it and the entry opens with people, each read to the last by a closed grammar
+of three styles (`auditing/closing_year.py`): Nature's, "Evans, E. & Ritchie, K. Title.", with "et
+al." too; the Lecture Notes', "Ali, A., Rui, Y.: Title."; and Science's, "J. Kelly, K. Adeli, Title."
+A title and a journal stand apart after them, with a word in small letters in the title, after its
+last comma too, where a journal's abbreviation would stand ("masses, Phys. Rev. Lett."); and in
+Science's style, where a comma alone ends the authors and a group or a name in full may follow it,
+with no comma in the title but after a colon, and before a journal of one word or with no word in
+small letters, or a title that ends in "?" (rounds 1 and 2 of #920). The year is the one at the end, not a page "1541–1555"
+before it. A law, a body's report, a group among the people, a chapter "In" a book after a stop, a
+book's part, a newspaper's date and a range of years are none. On the tuning corpus 104 of 717
+entries of a type not read had this end, in six papers; 103 are now articles (the paper cuts the
+other's title short), where 5 had their title, first author and year read. **A last author after a
+stop is read with the others, in every kind** (the same day): "& Ritchie, K." and "et al." were read as the title of 32 entries
+already sorted, articles, chapters and books, and "& Springer, T. A." made an article a book. Two
+entries sorted as chapters and one not sorted are conference papers now that their title is read.
+
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
 (`lookup/unidentified.crossref`, `query.bibliographic` with the title, the first author's
@@ -32299,8 +32317,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     sent to Crossref with no answer; the note on each says so. Accepted.
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
-  - A conference paper is known only where the title before it is read: not after authors
-    joined by "&" or "and" after a stop, or ended by "et al." with no year after it; nor where
+  - A conference paper is known only where the title before it is read: not where
     the title holds a full stop; nor by "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
     by its other marks or as a type not read. A meeting with no year, number, "Annual" or
     "International" among its name's words, "In Learning on graphs conference", or whose
@@ -32343,6 +32360,33 @@ What papers converted from Word showed (see "What papers converted from Word sho
     a book whose title holds a web page's or a law's words, "Smith J. 2019. How patients accessed
     care.", is a web page or a legal text. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - An article by its volume, its pages and its year in brackets at its end is known only where
+    all its authors are people in one of the three styles of `auditing/closing_year.py`. Not read
+    are, for instance, a body or a group among the authors ("Example Consortium"), a suffix
+    ("King, M. L., Jr."), an initial of more letters than one or in small letters ("Th.", "J-h."),
+    two family names after the first author's initials ("J. Garcia Lopez", in Science's style), a
+    title in quotation marks, one with no word of three small letters ("Protein Structure
+    Modeling", "Localization in PbSe") after its last comma, one that opens with a small word after
+    "et al.", with a journal's word ("Journal", "Annals") or with "In" and a capital, one right
+    after an initial that opens with an initial or a small word ("B. S. aureus", "B. de novo"), in
+    Science's style an entry that gives an issue, and an entry with no title. Nor is a volume and a first page that both read as
+    years ("2015, 1541–1550 (2015)"). Nor are other
+    ends: a comma before the volume ("Nature, 423, 190–193 (2003)"), a colon before the pages, no
+    pages, an address, the year in brackets before the pages, and "(1995). Title. Journal 4,
+    167–207.". Each is sorted as it was. Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_with_no_such_end_or_people_is_sorted_as_before`.
+  - What gives that end and opens with people is an article whatever it is: a report in a series,
+    "Roe, A. Title. Tech. Rep. Ser. 916, 1–149 (2003)", and a book's part named by no word that is
+    listed. It is looked up, and said to have none found. A title that ends in two capitals
+    before a journal's initial, "in the UK. J. Phys. Chem. B 3", is read with that initial. A journal
+    in small letters is taken for a title, "Roe, A. & Lee, B. J. gen. Physiol. 72", or stays in it
+    after a comma, as ", in Current topics in cell. Biol. 12" does; and in Science's style a group or
+    a name with a small word before a title with none, "J. Roe, European alliance against
+    depression. Protein Structure Modeling. Nature 489", is the title read. Accepted.
+  - A last author after a stop is read with the others where they are "et al." or a family name, a
+    comma and dotted initials. "& Jones K", "& the Example Group" and "& Ritchie, K. (eds)", whose
+    "(eds)" stays in the title, are not, for instance, and the title read is theirs still. Pinned by
+    `tests/test_audit_by_title.py::test_the_last_author_after_a_stop_is_read_with_the_others`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed

@@ -2633,6 +2633,14 @@ def _reference_sorting() -> Reading:
     return read
 
 
+@reading("entries by their end")
+def _entries_by_their_end() -> Reading:
+    """`reference sorting`, of entries that end with a volume, pages and a year in brackets or whose
+    last author follows a stop (`auditing.closing_year`): apart, since every one of them
+    changed, and the two would excuse each other."""
+    return _reference_sorting()
+
+
 @reading("audit references not sorted")
 def _audit_references_not_sorted() -> Reading:
     """The notes the audit gives on Markdown papers' entries with no DOI and no PMID, nothing

@@ -445,8 +445,10 @@ finding quotes the one counted. An entry whose title its reader does not find, a
 list that gives the title between commas, is not compared.
 The editor's report asks it of the authors, with its record (Basile, 2026-11-27).
 An entry with neither a DOI nor a PMID is listed at its place and sorted by its shape: a
-journal article, a book, a chapter or a conference paper ("In Proceedings of ...", "In 2018 IEEE
-... Conference on ...", "[Conference paper]"); an article or a conference paper, where initials
+journal article (a year and a volume, a volume and its pages, or, after people's names, a
+volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003)."), a book, a chapter
+or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on ...",
+"[Conference paper]"); an article or a conference paper, where initials
 and a year alone stand after the title ("ACL 2024."); a web page or a legal or official text,
 listed as "no DOI expected" with what in it says so (an access date, a web address, "Arrêté", an
 official journal); or of a type that could not be read, to check by hand. Those are one note for the
@@ -462,7 +464,8 @@ Chicago's and CSE's the part after the year ("Ann Devlin and Kim Lee. 2019. Titl
 names in full, "Ann Devlin and Kim Lee", the last is read only before "In Proceedings ..." or a
 meeting, and after a middle initial, "Aidan N. Gomez and Illia Polosukhin", there or where the
 title stands in quotation marks. "et al." is no part
-of a family name.
+of a family name. A last author after a stop, "Evans, E. & Ritchie, K. Title" or "Marshall, B. T. et
+al. Title", is none of the title.
 With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
 when it is a near-exact match: the same title once case, punctuation and accents are folded,

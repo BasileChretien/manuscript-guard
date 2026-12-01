@@ -18257,6 +18257,129 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
     return draw(st.permutations(drawn))
 
 
+#: Entries that end with a volume, pages and a year in brackets, "Nature 423, 190\u2013193 (2003).",
+#: or whose last author follows a stop, each with its kind and whether its title is read
+#: (`auditing.closing_year`): the three styles that give the end, with one author and several; what
+#: gives the end and is no such article; and the authors after a stop in other kinds.
+ENTRIES_BY_THEIR_END = {
+    "Nature's, two authors": (
+        "{a}, {d}. & {b}, {k}. {t}. {abbreviated} {vol}, {page}\u2013{last} ({year}).",
+        "article", True),
+    "Nature's, three authors joined by and": (
+        "{a}, {d}. {e}., {b}, {k}. and {c}, {j}. {t}. {abbreviated} {vol}, {page}\u2013{last} "
+        "({year})", "article", True),
+    "Nature's, et al.": ("{a}, {d}. {e}. et al. {t}. {abbreviated} {vol}, e{page} ({year}).",
+                         "article", True),
+    "Nature's, one author, a stop before the year": (
+        "{a}, {d}. {t}. {journal} {vol}, {page}-{last}. ({year}).", "article", True),
+    "Nature's, an author named as a publisher": (
+        "{a}, {d}. & Springer, T. A. {t}. {journal} {vol}, {page}\u2013{last} ({year}).",
+        "article", True),
+    "Nature's, a page as a year": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {other}\u2013{otherlast} ({year}).",
+        "article", True),
+    "the Lecture Notes'": (
+        "{a}, {d}., {b}, {k}.{e}.: {t}. {long} {vol}, {page}\u2013{last} ({year})",
+        "article", True),
+    "the Lecture Notes', an issue, et al.": (
+        "{a}, {d}., {b}, {k}., et al.: {t}. {long} {vol}({issue}), {page} ({year})",
+        "article", True),
+    "Science's": ("{d}. {e}. {a}, {k}. {b}, {j}. {c}, {t}. {abbreviated} {vol}, {page}\u2013{last} "
+                  "({year}).", "article", True),
+    "Science's, joined by and": ("{d}. {a}, and {k}. {b}, {t}. {journal} {vol}, e{page} ({year}).",
+                                 "article", True),
+    # The end, and no such article.
+    "a body's report": (
+        "Example Health Agency. {t}. {abbreviated} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a group among the people": (
+        "{a}, {d}., Example Consortium & {b}, {k}. {t}. {journal} {vol}, "
+        "{page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "no title, a journal with stops": (
+        "{a}, {d}. & {b}, {k}. {abbreviated} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a group in Science's style": (
+        "{d}. {a}, Example Consortium, {t}. {journal} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a name in full in Science's style": (
+        "{d}. {a}, Maria {b}, {t}. {journal} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a journal after a comma": (
+        "{a}, {d}. & {b}, {k}. Records of care, {abbreviated} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a chapter with no title of its own": (
+        "{a}, {d}. & {b}, {k}. In Handbook of records. Ser. {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a journal's words and no title": (
+        "{a}, {d}. & {b}, {k}. Comptes rendus Acad. Sci. Paris {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a body, its initials after it": (
+        "Congress, U.S. {t}. {long} {vol}, {page}\u2013{last} ({year}).", "not sorted", False),
+    "no title": ("{a}, {d}. & {b}, {k}. {long} {vol}, {page}\u2013{last} ({year}).",
+                 "not sorted", False),
+    "a book's part": ("{a}, {d}. {t}. Chapter {issue}, {page}\u2013{last} ({year}).",
+                      "not sorted", False),
+    "a chapter": ("{a}, {d}. & {b}, {k}. {t}. In Handbook of records {vol}, {page}\u2013{last} "
+                  "({year}).", "not sorted", False),
+    "a newspaper's date": ("{a}, {d}. {t}. Example Times March {issue}, {page} ({year}).",
+                           "not sorted", False),
+    "a range of years": ("{a}, {d}. Letters home. Paris {other}, {otherlast} ({year}).",
+                         "not sorted", False),
+    "an official journal": ("{a}, {d}. & {b}, {k}. {t}. Federal Register {vol}, {page}\u2013{last} "
+                            "({year}).", "legal text", False),
+    # A last author after a stop, in other kinds.
+    "an article by its issue": (
+        "{a}, {d}., {b}, {k}. & {c}, {j}. {t}. {journal} {vol} ({issue}), {page}-{last}. ({year})",
+        "article", True),
+    "a book, et al.": ("{a}, {d}. et al. {t}. London: Example Press; {year}.", "book", True),
+    "a year after the names": (
+        "{a},{d}., Sch\u00a8 ubeler,{e}. and {c},{k}. ({year}) {t}. {long}, {vol}, {page}-{last}.",
+        "article", True),
+    "a chapter, its last author after a stop": (
+        "{a}, {d}. & {b}, {k}. {t}. In: {c} {j}, editor. Handbook of reports. Paris: Example "
+        "Press; {year}.", "chapter", True),
+    "a conference paper, et al.": (
+        "{a}, {d}. et al. {t}. In Proceedings of the 5th Conference on Records, pp. {page}-{last}, "
+        "{year}.", "conference paper", True),
+}
+_END_PARTS = {
+    "year": st.integers(1970, 2024),
+    "b": st.sampled_from(("Ritchie", "van den Oord", "Ben David", "M\u00fcller")),
+    "c": st.sampled_from(("Vogel", "O'Neill", "Salama-Alber")),
+    "d": st.sampled_from("JKMH"),
+    "e": st.sampled_from("ABL"),
+    "j": st.sampled_from("JKMH"),
+    "k": st.sampled_from("JKMH"),
+    "journal": st.sampled_from(("Nature", "Elife", "Scientific Reports", "Cell")),
+    "abbreviated": st.sampled_from(("Biophys. J.", "Proc. Natl Acad. Sci. USA", "Phys. Rev. E")),
+    "long": st.sampled_from(_LONG_JOURNALS),
+    "vol": st.integers(1, 400),
+    "issue": st.integers(1, 12),
+    "page": st.integers(1, 900),
+    "last": st.integers(901, 999),
+    "other": st.integers(1800, 1960),
+    "otherlast": st.integers(1961, 1969),
+}
+
+
+@st.composite
+def entries_by_their_end(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
+                                                        int | None]]:  # fmt: skip
+    """Each of `ENTRIES_BY_THEIR_END`, in an order drawn, as `unidentified_entries` gives its own:
+    every kind in every example, the titles and the first authors' names in turn."""
+    titles = draw(st.permutations(UNIDENTIFIED_TITLES))
+    families = draw(st.permutations(UNIDENTIFIED_FAMILIES))
+    drawn = []
+    for at, (shape, kind, read) in enumerate(ENTRIES_BY_THEIR_END.values()):
+        needed = {name for _text, name, *_rest in Formatter().parse(shape) if name}
+        fill = {name: draw(part) for name, part in _END_PARTS.items() if name in needed}
+        fill |= {"a": families[at % len(families)], "t": titles[at % len(titles)]}
+        drawn.append((shape.format(**fill), kind) + (
+            (fill["t"], fill["a"], fill["year"]) if read else (None, None, None)))  # fmt: skip
+    return draw(st.permutations(drawn))
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -23397,6 +23520,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "reference census": commented_numbered_citations().map(lambda drawn: drawn[0]),
     "word reference lists": entries_styled_as_headings().map(lambda drawn: drawn[0]),
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
+    "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),
     "whole-number means": mean_tables().map(
         lambda drawn: {"text": drawn[0], "labels": drawn[1]}

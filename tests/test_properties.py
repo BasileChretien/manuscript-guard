@@ -16128,10 +16128,6 @@ def _any_stop_ends_a_title(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "ends_a_title", lambda title, after: True)
 
 
-def _no_stop_is_an_abbreviation_s(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(volume_colon_module, "_ABBREVIATED", re.compile("(?!)"))
-
-
 def _a_body_gives_a_bare_year(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "a_body", lambda authors, family: False)
 
@@ -16141,7 +16137,27 @@ def _only_a_small_word_ends_a_title(patch: pytest.MonkeyPatch) -> None:
 
 
 def _no_journal_is_joined_to_a_title(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(volume_colon_module, "joined", lambda last: False)
+    ends = volume_colon_module.ends_a_title
+    patch.setattr(volume_colon_module, "ends_a_title", lambda title, journal: ends(
+        title, journal.replace(",", " ")))
+
+
+def _a_journal_holds_stops(patch: pytest.MonkeyPatch) -> None:
+    ends = volume_colon_module.ends_a_title
+    patch.setattr(volume_colon_module, "ends_a_title", lambda title, journal: ends(
+        title, journal.replace(".", "")))
+
+
+def _a_title_ends_at_the_first_of_several_stops(patch: pytest.MonkeyPatch) -> None:
+    def first(text: str, start: int, end: Any) -> Any:
+        body = text[start : end.journal]
+        parts = by_title_module._parts(body)
+        if len(parts) < 2 or not volume_colon_module.ends_a_title(
+                body[: parts[0][1]], body[parts[-2][1] :].strip()):  # fmt: skip
+            return None
+        return (by_title_module._without_marks(body[: parts[0][1]]),)
+
+    patch.setattr(by_title_module, "_apart", first)
 
 
 def _scripture_in_short_is_a_journal(patch: pytest.MonkeyPatch) -> None:
@@ -38648,8 +38664,12 @@ BROKEN = {
         _only_a_small_word_ends_a_title,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
-    "no stop is an abbreviation's before a volume and a colon": (
-        _no_stop_is_an_abbreviation_s,
+    "a journal before a volume and a colon holds stops": (
+        _a_journal_holds_stops,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a title before a volume ends at the first of several stops": (
+        _a_title_ends_at_the_first_of_several_stops,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "a body gives a bare year before a volume and a colon": (

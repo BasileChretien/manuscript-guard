@@ -910,16 +910,17 @@ def _after_a_colon(text: str) -> _Styled | None:
 
 
 def _apart(text: str, start: int, end: volume_colon.End) -> tuple[str, ...] | None:
-    """Each title the title from `start` may be, as `Cited.titles`, where its first part is one
-    and stands apart from a journal that ends at `end`; or None."""
+    """Each title the title from `start` may be, as `Cited.titles`, where one stop stands between
+    it and a journal that ends at `end` (`volume_colon.ends_a_title`), after a main title that
+    ends in "?" or "!" or not; or None."""
     body = text[start:end.journal]
     parts = _parts(body)
-    ends = [stop for at, stop in parts[:-1]
-            if volume_colon.ends_a_title(body[at:stop], body[stop:].lstrip())]  # fmt: skip
-    if not ends or ends[0] != parts[0][1] or "[" in body or _IN_A_NAME.match(body):
+    if len(parts) not in (2, 3) or "[" in body or _IN_A_NAME.match(body):
         return None
-    last = body[ends[-1]:].strip()
-    if not volume_colon.a_journal(end, body[ends[0]:].strip(), last) or volume_colon.joined(last):
+    title, journal = body[:parts[-2][1]], body[parts[-2][1]:].strip()
+    if any(body[stop - 1] not in "?!" for _at, stop in parts[:-2]):
+        return None
+    if not volume_colon.ends_a_title(title, journal) or not volume_colon.a_journal(end, journal):
         return None
     titles = tuple(dict.fromkeys(
         _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
@@ -952,7 +953,7 @@ def _by_volume_and_pages(text: str) -> bool:
     title = styled.titles[0]
     journal = text[text.index(title, styled.start) + len(title): end.journal]
     journal = journal.strip(" .,?!'\"\u2019\u201d")
-    return volume_colon.a_journal(end, journal, journal)
+    return volume_colon.a_journal(end, journal)
 
 
 def _styled(text: str) -> _Styled | None:

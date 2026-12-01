@@ -18391,7 +18391,7 @@ def _entries_drawn(draw: st.DrawFn, shapes: dict[str, tuple[str, str, bool]]) ->
 ENTRIES_BY_THEIR_VOLUME = {
     "a year in brackets": (
         "{a} {d}{e}, {b} {k} ({year}) {t}. {long} {vol}: {page}\u2013{last}.", "article", True),
-    "a year in brackets, one author": ("{a} {d} ({year}) {t}. {abbreviated} {vol}:{page}",
+    "a year in brackets, one author": ("{a} {d} ({year}) {t}. {journal} {vol}:{page}",
                                        "article", True),
     "a year in brackets, et al.": (
         "{a} {d}, {b} {k}, {c} {j}, et al. ({year}) {t}. {journal} {vol}: F{page}\u2013{last}.",
@@ -18412,7 +18412,7 @@ ENTRIES_BY_THEIR_VOLUME = {
         "article", True),
     "a colon": ("{a} {d}, {b} {k}, {c} {j}: {t}. {long} {year}, {vol}:{page}-{last}.",
                 "article", True),
-    "a colon, one author": ("{a} {d}: {t}. {abbreviated} {year}, {vol}:{page}.", "article", True),
+    "a colon, one author": ("{a} {d}: {t}. {journal} {year}, {vol}:{page}.", "article", True),
     "a colon, et al": ("{a} {d}, {b} {k}, et al: {t}. {journal} {year}, {vol}:S{page}-S{last}.",
                        "article", True),
     "a colon, an issue": (
@@ -18493,6 +18493,12 @@ ENTRIES_BY_THEIR_VOLUME = {
     "a journal after a comma and a title's second part": (
         "{a} {d}: Records of care. A review of things in hospital, {long} {year}, "
         "{vol}:{page}-{last}.", "not sorted", False),
+    "a journal of one abbreviation": (
+        "{a} {d} ({year}) {t}. Gastroenterol. {vol}:{page}-{last}.", "not sorted", False),
+    "a journal with stops": ("{a} {d} ({year}) {t}. {abbreviated} {vol}:{page}-{last}.",
+                             "not sorted", False),
+    "a journal with stops after a colon": (
+        "{a} {d}, {b} {k}: {t}. {abbreviated} {year}, {vol}:{page}-{last}.", "not sorted", False),
     "a stop of a journal's own alone": (
         "{a} {d} ({year}) Bonds of things in cells J. Neurosci. {vol}:{page}-{last}.",
         "not sorted", False),

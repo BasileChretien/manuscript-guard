@@ -10,7 +10,8 @@ F1006-1013.", its year given before them (Basile, 2026-12-01). Three shapes give
 In the first two all the authors are people by their family name and initials, read to the last
 by a closed grammar: a body, a group, a law and an entry with no author open with no such list.
 What stands before the volume is a journal's name by no word that a book's part, a law, a verse,
-a ratio or a time of day gives (`a_journal`), and the volume is no year.
+a ratio or a time of day gives (`a_journal`), and the volume is no year; and the title ends at a
+stop that no abbreviation's, initial's nor journal's can be (`ends_a_title`).
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from manuscript_guard.auditing.closing_year import (
 )
 
 #: A person's initials with no stops, "S" or "AJ" or "J-P"; not four, as a body's are.
-_BARE = rf"{_CAPITAL}(?:-?{_CAPITAL}){{0,2}}(?![\w-])"
+_BARE = rf"{_CAPITAL}(?:-?{_CAPITAL}){{0,2}}(?![\w'\u2019-])"
 _PERSON = rf"{_FAMILY}\s{_BARE}"
 _INVERTED = rf"{_FAMILY},\s(?:{_INITIALS}|{_BARE})"
 _ET_AL = r"(?:,?\s+et\s+al\.?)?"
@@ -43,7 +44,7 @@ def _list(person: str) -> str:
 
 #: What ends the authors: the year in brackets, or a colon and a title that opens with a capital
 #: or a digit, so that "Vitamin D: an overview" opens with none.
-_BEFORE_YEAR = rf"\s\((?P<year>{_YEAR})[a-z]?\)[.,:]?\s+(?=[^\W_])"
+_BEFORE_YEAR = rf"\s\((?P<year>{_YEAR})[a-z]?\)[.,]?\s+(?=[^\W_])"
 _BEFORE_TITLE = rf":\s(?={_CAPITAL}|\d)"
 _BRACKETED: tuple[re.Pattern[str], ...] = (
     re.compile(_list(_PERSON) + _BEFORE_YEAR),
@@ -58,47 +59,71 @@ _NO_PERSON = re.compile(
     r"Authority|Federation|Academy|College|Hospital|Vitamin|Hepatitis|Influenza|Protein|Type|"
     r"Part|Volume|Phase|Grade|Class|Stage|Appendix|Chapter|Section|Factor|Coenzyme|Cytochrome|"
     r"Immunoglobulin|Complement|Interleukin|Cyclosporin|Botulinum|Streptococcus|Article|"
-    r"Title|Act|Level|Table|Figure|Category)\b"
+    r"Title|Act|Level|Table|Figure|Category|Jr|Sr)\b"
 )
-#: A state's initials, which a body's name ends with, "Diabetes UK".
-_OF_A_STATE = frozenset({"UK", "GB", "US", "USA", "EU", "UN"})
-_EACH = re.compile(rf"(?P<family>{_FAMILY}),?\s(?P<initials>{_INITIALS}|{_BARE})")
+#: A state's initials, which a body's name ends with, "Diabetes UK" or "Statistics NZ".
+_OF_A_STATE = frozenset({"UK", "GB", "US", "USA", "EU", "UN", "NZ"})
+#: Each person of a list, by whether a comma stands before their initials.
+_EACH = tuple(re.compile(rf"(?P<family>{_FAMILY}){comma}\s(?P<initials>{_INITIALS}|{_BARE})")
+              for comma in ("", ","))  # fmt: skip
 
 #: The end: the journal's last word, a volume that is no year, its issue where it is given, a
 #: colon and the pages or the article's number; and, after a colon's authors, the year before it.
-_WORD = r"(?<![\w'’-])(?P<word>[^\W\d_][^\W_]*(?:['’-][^\W_]+)*)[.)]?"
-_ISSUE = (r"(?:\s?\([\w./ –-]{1,15}\)|\.\d{1,2}(?:[-–]\d{1,2})?|\sSuppl\.?(?:\s\d{1,2})?|"
-          r",\sno\.\s\d{1,3}(?:[-–]\d{1,3})?)?")  # fmt: skip
-_PAGES = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}){_ISSUE}\s?:\s?{_PAGE}"
-          rf"(?:\s?[-‐-–]\s?{_PAGE})?\.?\s*$")  # fmt: skip
+_WORD = r"(?<![\w'\u2019-])(?P<word>[^\W\d_][^\W_]*(?:['\u2019-][^\W_]+)*)[.)]?"
+_ISSUE = (r"(?:\s?\([\w./ \u2013-]{1,15}\)|\.\d{1,2}(?:[-\u2013]\d{1,2})?|\sSuppl\.?(?:\s\d{1,2})?|"
+          r",\sno\.\s\d{1,3}(?:[-\u2013]\d{1,3})?)?")  # fmt: skip
+#: One page that is a year is a standard's, "ISO 9001:2008".
+_PAGES = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}){_ISSUE}\s?:\s?(?!{_YEAR}\.?\s*$){_PAGE}"
+          rf"(?:\s?[-\u2010-\u2013]\s?{_PAGE})?\.?\s*$")  # fmt: skip
 _END = re.compile(rf"{_WORD}(?P<at>\s+){_PAGES}")
 _YEAR_AND_END = re.compile(rf"{_WORD}(?P<at>\s+)(?P<year>{_YEAR}),\s{_PAGES}")
 #: A word that the numbers after it make no volume and pages of: a part of a book, of a law or of
-#: a report, a patent, a month, a ratio, a score or a time of day, and a book of scripture.
+#: a report, a standard, a patent, a month, a ratio, a score or a time of day, and a book of
+#: scripture.
 _NO_JOURNAL = re.compile(
     r"(?:chapters?|chap|ch|parts?|sections?|volumes?|vols?|tables?|figures?|fig|pages?|pp?|nos?|"
     r"edition|edn|session|titles?|articles?|arts?|codes?|regulations?|rules?|acts?|paragraphs?|"
-    r"clauses?|stat|patents?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|"
+    r"clauses?|patents?|books?|band|bd|tomes?|tomos?|teil|annex(?:es)?|appendix|appendices|issue|"
+    r"number|lecture|module|unit|level|item|step|day|week|version|standard|"
+    r"iso|iec|bs|din|astm|ansi|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|"
     r"aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
     r"mon(?:day)?|tues?(?:day)?|wed(?:nesday)?|thurs?(?:day)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|"
-    r"ratios?|proportions?|scales?|dilutions?|diluted|odds|scores?|won|lost|about|approximately|"
+    r"randomi[sz](?:ation|ed)|allocation|mixtures?|mix|ratios?|proportions?|"
+    r"scales?|dilutions?|diluted|odds|scores?|won|lost|about|approximately|"
     # In small letters: "Proc Natl Acad Sci U S A" and "Phys Rev A" are journals.
     r"(?-i:at|by|of|in|to|or|and|the|an?|from|on|for|with|per|is|was|times)|"
-    r"genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|"
+    r"genesis|exodus|leviticus|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|"
     r"ezra|nehemiah|esther|job|psalms?|proverbs|ecclesiastes|isaiah|jeremiah|lamentations|"
     r"ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|"
     r"zechariah|malachi|matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|"
     r"philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|"
-    r"revelation|qur['’]?an|koran|surah?)",
+    r"revelation|qur['\u2019]?an|koran|surah?)",
     re.IGNORECASE,
 )
 #: What stands where a journal would and is none: a book of parts by many, a meeting, a patent, a
 #: thesis, or two sides.
 _NOT_IN_ONE = re.compile(
     r"\b(?:Handbook|Encyclop\w+|Textbook|Treatise|Dictionary|Conferences?|Conf|Symposi(?:um|a)|"
-    r"Symp|Workshops?|Congress|Meetings?|Patents?|Thesis|Dissertation)\b|\bvs?\b"
+    r"Symp|Workshops?|Congress|Meetings?|Patents?|Thesis|Dissertation|Official Journal)\b|"
+    r"\bvs?\b|\bFed(?:eral)?\.?\s+Reg|\bOff\.?\s+J\b"
+)
+#: A book of scripture in short, which a journal's last word may be too, "Physiol Rev", where it
+#: is all that stands before its chapter and its verses.
+_SCRIPTURE = re.compile(
+    r"(?:[1-3]\s)?(?:Gen|Exod?|Lev|Num|Deut|Josh|Judg|Sam|Kgs|Chr(?:on)?|Neh|Pss?|Prov|Eccl|Isa|Jer|"
+    r"Lam|Ezek|Dan|Hos|Mic|Nah|Hab|Zeph|Hag|Zech|Mal|Matt?|Mt|Mk|Lk|Jn|Rom|Cor|Gal|Eph|Phil|Col|"
+    r"Thess|Tim|Heb|Jas|Pet|Rev)\.?"
 )
 _IN = re.compile(r"(?:^|[.,?!]\s+)[Ii]n:?\s")
+
+
+#: A name that ends a title, and how the words of a journal's abbreviation end.
+_A_NAME = re.compile(rf"{_CAPITAL}[a-z\u00df-\u00f6\u00f8-\u00ff]{{4,}}")
+_SHORT = re.compile(
+    r"(?:[chiprst]ol|sci|chem|phys|med|surg|commun|environ|eng|engl|appl|mater|natl|proc|rev|clin|"
+    r"exp|immun|genet|lett|assoc|techn|trans|annu|intern|struct|theor|nat|syst|educ|psych)$",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -113,23 +138,23 @@ class People:
 def people(text: str, colon: bool) -> People | None:
     """The authors `text` opens with, up to a colon, or else to a year in brackets, where all
     are people by their family name and initials; or None."""
-    for style in _COLON if colon else _BRACKETED:
+    for style, each in zip(_COLON if colon else _BRACKETED, _EACH, strict=False):
         found = style.match(text)
-        if found is not None and all(map(_a_person, _EACH.finditer(found.group()))):
+        if found is not None and all(map(_a_person, each.finditer(found.group()))):
             return People(found["family"], found.end())
     return None
 
 
 def _a_person(one: re.Match[str]) -> bool:
     """Whether a family name and its initials are a person's, and no body's: "Diabetes UK",
-    "World Health Organization WHO", "WHO EUR" or "Example Study Group A"."""
+    "World Health Organization WHO", "WHO EUR" or "Example Study Group A"; nor is one letter a
+    word of a family name, as in "Smith J A", whose initials stand apart."""
     family, initials = one["family"], re.sub(r"[\W_]", "", one["initials"])
     words = [word for word in family.split() if word[0].isupper()]
     if _NO_PERSON.search(family) or initials in _OF_A_STATE:
         return False
     own = "".join(word[0] for word in words)
-    return not (len(words) > 1 and own == initials) and not any(
-        len(word) > 1 and word.isupper() for word in words)  # fmt: skip
+    return not (len(words) > 1 and own == initials) and not any(map(str.isupper, words))
 
 
 @dataclass(frozen=True)
@@ -150,12 +175,34 @@ def end(text: str, year: bool) -> End | None:
     return End(found.start("at"), found["word"], int(found["year"]) if year else None)
 
 
-def a_journal(found: End, journal: str) -> bool:
+def a_journal(found: End, journal: str, last: str) -> bool:
     """Whether `journal`, what stands between a title and `found`, is a journal's name by its
-    last word and by no word of what is none."""
+    last word and by no word of what is none; `last` is what stands after its last stop that ends
+    a title, all of it where none does."""
     return (not _NO_JOURNAL.fullmatch(found.word) and _NOT_IN_ONE.search(journal) is None
-            and _IN.search(journal) is None
+            and _IN.search(journal) is None and _SCRIPTURE.fullmatch(last) is None
             and re.match(r"[^\W_]", journal) is not None)  # fmt: skip
+
+
+def ends_a_title(title: str, after: str) -> bool:
+    """Whether the stop that ends `title`, before `after`, ends one, and is no initial's, "The life
+    of John A. Smith", nor a journal's, "Bonds of things in cells J. Neurosci.": what is after it
+    opens with no small letter, and it is no full stop, or follows a word that opens with a small
+    letter or a digit, or, before a journal with no stops, a name of five letters or more that
+    ends as no journal's abbreviation does, "in Canada. Health Place" (round 1's review)."""
+    word = title.split()[-1].strip("([{'\"\u2018\u201c.)]}") if title.split() else ""
+    if after[:1].islower():
+        return False
+    if title.endswith(("?", "!")) or word[:1].islower() or word[:1].isdigit():
+        return True
+    return "." not in after and _A_NAME.fullmatch(word) is not None and not _SHORT.search(word)
+
+
+def joined(last: str) -> bool:
+    """Whether `last`, what stands after the last stop that ends a title, holds a title's words
+    and, after a comma, a journal: "A review of things in hospital, J Clin Microbiol"."""
+    before, comma, _journal = last.rpartition(",")
+    return bool(comma) and _OF_A_TITLE.search(before) is not None
 
 
 def a_title(title: str) -> bool:
@@ -165,4 +212,4 @@ def a_title(title: str) -> bool:
             and _OF_A_TITLE.search(title.rpartition(",")[2]) is not None)  # fmt: skip
 
 
-__all__ = ["End", "People", "a_journal", "a_title", "end", "people"]
+__all__ = ["End", "People", "a_journal", "a_title", "end", "ends_a_title", "joined", "people"]

@@ -910,12 +910,16 @@ def _after_a_colon(text: str) -> _Styled | None:
 
 
 def _apart(text: str, start: int, end: volume_colon.End) -> tuple[str, ...] | None:
-    """Each title the title from `start` may be, as `Cited.titles`, where it stands apart from a
-    journal that ends at `end`; or None."""
+    """Each title the title from `start` may be, as `Cited.titles`, where its first part is one
+    and stands apart from a journal that ends at `end`; or None."""
     body = text[start:end.journal]
     parts = _parts(body)
-    if len(parts) < 2 or "[" in body or _IN_A_NAME.match(body) or not volume_colon.a_journal(
-            end, body[parts[0][1]:].strip()):  # fmt: skip
+    ends = [stop for at, stop in parts[:-1]
+            if volume_colon.ends_a_title(body[at:stop], body[stop:].lstrip())]  # fmt: skip
+    if not ends or ends[0] != parts[0][1] or "[" in body or _IN_A_NAME.match(body):
+        return None
+    last = body[ends[-1]:].strip()
+    if not volume_colon.a_journal(end, body[ends[0]:].strip(), last) or volume_colon.joined(last):
         return None
     titles = tuple(dict.fromkeys(
         _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
@@ -936,17 +940,18 @@ def _by_volume_and_pages(text: str) -> bool:
     authors = volume_colon.people(text, colon=False)
     if authors is not None:
         bracketed = _bracket_year(text)
-        read = bracketed is not None and bracketed.end() == authors.end
-        family = _first_family(text[: bracketed.start()]) if bracketed else ""
-        return read and family == authors.family and _apart(text, authors.end, end) is not None
+        return (bracketed is not None
+                and _first_family(text[: bracketed.start()]) == authors.family
+                and _apart(text, authors.end, end) is not None)  # fmt: skip
     styled = _with_bare_year(text)
     if styled is None:
         return False
+    if text[styled.start - 1: styled.start] not in ("'", "\u2018", "`", '"', "\u201c"):
+        return _apart(text, styled.start, end) is not None
     title = styled.titles[0]
-    after = text[text.index(title, styled.start) + len(title): end.journal]
-    quoted = text[styled.start - 1: styled.start] in ("'", "‘", "`", '"', "“")
-    journal = after.lstrip(" .,?!'\"’”")
-    return volume_colon.a_journal(end, journal) and (quoted or volume_colon.a_title(title))
+    journal = text[text.index(title, styled.start) + len(title): end.journal]
+    journal = journal.strip(" .,?!'\"\u2019\u201d")
+    return volume_colon.a_journal(end, journal, journal)
 
 
 def _styled(text: str) -> _Styled | None:

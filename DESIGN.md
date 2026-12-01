@@ -11755,10 +11755,12 @@ Title.", with APA's names too; a colon after the authors and the year before the
 "Story M, French S: Title. Future Child 2006, 16:109–142."; and a year with no brackets, read as
 before, "Barbui C. 2016. Title. BMC Medicine 14:63". In the first two every author is read as a
 person by their family name and initials, up to three, and no body ("Diabetes UK") or title ("Vitamin
-D") with the shape of one. The title and the journal stand apart, the title held to a word in small
-letters as above; the word before the volume is no book's part, law, month, book of scripture nor
-what stands before a ratio; the journal names no handbook or meeting and is not "In" a book; and the
-volume is no year, 1500 to 2099. A title after a colon was its journal's text till then, "Health Rep
+D") with the shape of one. The title is held to a word in small letters as above, and ends at a stop
+after a word that opens with a small letter or a digit, or a name before a journal with no stops
+("in Canada. Health Place"), since an initial's stop ("E. coli") or a journal's own ("in cells J.
+Neurosci.") ends none (round 1); the word before the volume is no book's part, law, standard, month,
+book of scripture nor what stands before a ratio; the journal names no handbook or meeting and is
+not "In" a book; and neither the volume nor one page alone is a year, 1500 to 2099. A title after a colon was its journal's text till then, "Health Rep
 2011, 22(1):15–23", and is read for an article already sorted by its issue too. On the tuning corpus
 (issue #890's capture) 148 entries not sorted held a volume, a colon and pages, in 17
 papers; 74, in nine, are articles now, where 62 had their title, first author and year read, and 27
@@ -32406,11 +32408,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_by_title.py::test_the_last_author_after_a_stop_is_read_with_the_others`.
   - An article by its volume, a colon and its pages at its end is known only by the three shapes of
     `auditing/volume_colon.py`. Not read are, for instance, a body or a group among the authors, a
-    suffix ("King ML Jr"), initials of four letters, a family name in capitals ("SMITH J"), a state's
+    suffix ("King ML Jr"), initials of four letters or apart ("Smith J A"), a family name in capitals ("SMITH J"), a state's
     initials ("Diabetes UK"), names in full ("Kranz, Dieter & Roe, Bernd (2005)"), given names first
     ("J. Roe, K. Lee (2005)"), a title in marks or with brackets "[", with no word of three small
-    letters after its last comma ("Youth in things of Ontario, Canada"), one that opens with a small
-    letter after a colon, one that opens with a journal's word, an entry with no title or whose PDF
+    letters after its last comma ("Youth in things of Ontario, Canada"), one that holds an initial's
+    stop ("Growth of E. coli in the gut"), one that ends with capitals ("vitamin D", "HIV") or, before
+    a journal with stops, with a name, one that opens with a small letter after a colon, one that opens with a journal's word, an entry with no title or whose PDF
     lost its spaces, a volume that reads as a year ("Biochim Biophys Acta 1802:3–10"), a journal named
     as a book of scripture ("Genesis 38:45–53"), a "Symposium" or a "Handbook", anything after the
     pages, the year last ("Genetics, 145:847–855, 1997"), in brackets after the journal, or before
@@ -32423,8 +32426,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     report in a series, "Roe A (2003) Title. Tech Rep Ser 916:1–149", a book's volume named by its
     place, "Academic, London 3:45", and a title word before one letter that is not listed, "Pathway
     B: Records of care." A title a PDF cut at a line's end, "nephropa- thy", is looked up as it
-    stands and not found, as in every style, and "in the UK. J. Phys. Chem. B 3:57" is read with the
-    journal's initial, as above. Accepted.
+    stands and not found, as in every style. A journal's word of five letters or more with a stop,
+    right after a title with none, before another with none, "in cells Dermatitis. Today 3:45", ends
+    the title. Accepted.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed

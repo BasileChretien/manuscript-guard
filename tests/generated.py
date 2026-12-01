@@ -18424,6 +18424,8 @@ ENTRIES_BY_THEIR_VOLUME = {
         "article", True),
     "a bare year, a number": (
         '{a}, {d}. {year}. "{t}." {long} {vol}, no. {issue} : {page}-{last}.', "article", True),
+    "a title that ends with a name": (
+        "{a} {d} ({year}) {t} in urban Canada. {journal} {vol}:{page}-{last}.", "article", False),
     # The end, and no such article.
     "a body": ("Example Renal Data System ({year}) {t}. {long} {vol}: {page}\u2013{last}.",
                "not sorted", False),
@@ -18456,6 +18458,9 @@ ENTRIES_BY_THEIR_VOLUME = {
     "no title, a journal with stops": (
         "{a} {d}, {b} {k} ({year}) Biophys. J. Records {vol}:{page}-{last}.", "not sorted", False),
     "no title": ("{a} {d}, {b} {k} ({year}) {long} {vol}:{page}-{last}.", "not sorted", False),
+    "a journal's words for a title": (
+        "{a} {d}, {b} {k} ({year}) Example Structure Modeling. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
     "no title, a colon": ("{a} {d}, {b} {k}: {long} {year}, {vol}:{page}-{last}.",
                           "not sorted", False),
     "a chapter": ("{a} {d} ({year}) {t}. In Records of care {vol}:{page}-{last}.",
@@ -18469,6 +18474,23 @@ ENTRIES_BY_THEIR_VOLUME = {
     "a law": ("{a} {d} ({year}) {t}. Example Code, Title {vol}:{page}.", "not sorted", False),
     "a verse": ("{a} {d} ({year}) {t}. Exodus {issue}:{page}-{last}.", "not sorted", False),
     "a ratio": ("{a} {d} ({year}) {t}. Sand and gravel at {issue}:1.", "not sorted", False),
+    "scripture in short": ("{a} {d} ({year}) {t}. 1 Cor {issue}:{page}-{last}.",
+                           "not sorted", False),
+    "a standard and its year": ("{a} {d} ({year}) {t}. Example Norm {vol}:{year}.",
+                                "not sorted", False),
+    "initials apart": ("{a} {d} {e}, {b} {k} ({year}) {t}. {long} {vol}:{page}-{last}.",
+                       "not sorted", False),
+    "initials apart before a colon": (
+        "{a} {d} {e}, {b} {k}: {t}. {long} {year}, {vol}:{page}-{last}.", "not sorted", False),
+    "a journal after a comma and a stop in the title": (
+        "{a} {d} ({year}) Growth of resistant E. coli in hospital, {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a journal after a comma and a title's second part": (
+        "{a} {d}: Records of care. A review of things in hospital, {long} {year}, "
+        "{vol}:{page}-{last}.", "not sorted", False),
+    "a stop of a journal's own alone": (
+        "{a} {d} ({year}) Bonds of things in cells J. Neurosci. {vol}:{page}-{last}.",
+        "not sorted", False),
     "a volume that is a year": ("{a} {d}, {b} {k} ({year}) {t}. {long} {year}:e{page}.",
                                 "not sorted", False),
     "something after the pages": (

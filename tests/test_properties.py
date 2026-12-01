@@ -16124,6 +16124,32 @@ def _the_end_rewritten(old: str, new: str):
     return patched
 
 
+def _any_stop_ends_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "ends_a_title", lambda title, after: True)
+
+
+def _only_a_small_word_ends_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_A_NAME", re.compile("(?!)"))
+
+
+def _no_journal_is_joined_to_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "joined", lambda last: False)
+
+
+def _scripture_in_short_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_SCRIPTURE", re.compile("(?!)"))
+
+
+def _a_letter_is_a_word_of_a_family_name(patch: pytest.MonkeyPatch) -> None:
+    person = volume_colon_module._a_person
+
+    def patched(one: Any) -> bool:
+        family = re.sub(r"\s[A-Z]$", "", one["family"])
+        return person({"family": family, "initials": one["initials"]})
+
+    patch.setattr(volume_colon_module, "_a_person", patched)
+
+
 def _a_colon_s_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
     end = volume_colon_module.end
 
@@ -38604,6 +38630,31 @@ BROKEN = {
     ),
     "a colon's year is not read": (
         _a_colon_s_year_is_not_read,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "any stop ends a title before a volume and a colon": (
+        _any_stop_ends_a_title,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "only a small word ends a title before a volume and a colon": (
+        _only_a_small_word_ends_a_title,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "no journal is joined to a title by a comma": (
+        _no_journal_is_joined_to_a_title,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "scripture in short is a journal": (
+        _scripture_in_short_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a letter is a word of a family name": (
+        _a_letter_is_a_word_of_a_family_name,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "one page after a colon is a year": (
+        _the_end_rewritten(
+            rf"(?!{volume_colon_module._YEAR}\.?\s*$)", ""),
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "a volume and a colon come before every mark": (

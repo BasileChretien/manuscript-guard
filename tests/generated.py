@@ -18370,7 +18370,7 @@ _END_PARTS = {
 #: a family name and initials, `{s}` one of few letters.
 ENTRIES_IN_ABNT = {
     "a number and pages, et al.": (
-        "{p} et al. {t}. {abbreviated}, v. {vol}, n. {issue}, p. {page}\u2013{last}, {year}.",
+        "{p} et al. {t}. Rev. Bras. Bot., v. {vol}, n. {issue}, p. {page}\u2013{last}, {year}.",
         "article", True),
     "three authors, a page": (
         "{p}; {q}; COSTA, P.-P. {t}. {journal}, v. {vol}, p. {page}, {year}.", "article", True),
@@ -18419,8 +18419,10 @@ ENTRIES_IN_ABNT = {
         "{p} Records of E. coli in things. {long}, v. {vol}, p. {page}, {year}.", "not sorted",
         False),
     "a title with a stop, a journal with stops": (
-        "{p} Records of things sp. {abbreviated}, v. {vol}, p. {page}, {year}.", "not sorted",
+        "{p} Records of things sp. Rev. Bras. Bot., v. {vol}, p. {page}, {year}.", "not sorted",
         False),
+    "a second sentence in capitals": (
+        "{p} {t}. Systematic Review. {long}, v. {vol}, p. {page}, {year}.", "not sorted", False),
     "a second sentence": ("{p} {t}. Evidence from things. {long}, v. {vol}, p. {page}, {year}.",
                           "not sorted", False),
     "a place and a publisher": ("{p} {t}. S\u00e3o Paulo: Atlas, v. {vol}, p. {page}, {year}.",

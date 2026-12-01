@@ -659,8 +659,13 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
     ("ROE, J. Um caso de coisas. Rev. Bras. Bot., v. 2, p. 3, 2010.",
      ("Um caso de coisas", "ROE", 2010)),
     ("ROE, J. Um caso de IoT. e-Comp\u00f3s, v. 2, p. 3, 2010.", ("Um caso de IoT", "ROE", 2010)),
-    ("ROE, J. Um caso (o de AI). Folha de S. Paulo, v. 2, p. 3, 2010.",
+    ("ROE, J. Um caso (o de AI). Em Quest\u00e3o, v. 2, n. 1\u20132, p. 3, 2010.",
      ("Um caso (o de AI)", "ROE", 2010)),
+    ("ROE, Washington. Um estudo de IA. Estudos, v. 2, p. 3, 2010.",
+     ("Um estudo de IA", "ROE", 2010)),
+    # An initial before a capital is the author's, whatever it is: "D. Pedro II" (round 1 of #925).
+    ("ROE, J. D. Pedro II e a rep\u00fablica. Estudos, v. 2, p. 3, 2010.",
+     ("Pedro II e a rep\u00fablica", "ROE", 2010)),
     ("ROE, J. Coisas desde 1968. Estudos, v. 2, p. 3, 2010.", ("Coisas desde 1968", "ROE", 2010)),
     ("ROE, J. Casos de uma lei. Estudos, v. 2, p. 3, 2010.", ("Casos de uma lei", "ROE", 2010)),
     # A colon a journal's name holds, and a title that opens with no name.
@@ -692,6 +697,8 @@ def test_an_article_in_abnt_is_read(text: str, read: tuple[str, str, int]) -> No
     "BRASIL. Lei de acesso a coisas. Estudos, v. 2, p. 3, 2010.",
     "S\u00c3O PAULO (Estado). Lei de acesso a coisas. Estudos, v. 2, p. 3, 2010.",
     "MINAS GERAIS, Tribunal de Justi\u00e7a. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "USP, Escola Polit\u00e9cnica. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "BRASIL, Casa Civil. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "OECD, Paris. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "OECD, Paris; ROE, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "CONSELHO NACIONAL, Recife. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
@@ -716,6 +723,10 @@ def test_an_article_in_abnt_is_read(text: str, read: tuple[str, str, int]) -> No
     # A title that holds a stop, a second sentence, and a title alone that holds one.
     "ROE, J. O caso da E. coli em coisas. Estudos, v. 2, p. 3, 2010.",
     "ROE, J. O caso de Azospirillum sp. Estudos. Revista, v. 2, p. 3, 2010.",
+    "ROE, J. Smart Cities in Brazil. A Systematic Review. Smart Cities, v. 6, p. 3, 2023.",
+    "ROE, J. Smart Cities in Brazil. A Review. J. Things., v. 6, p. 3, 2023.",
+    "ROE, J. Uma homenagem ao Prof. Silva. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Folha de S. Paulo, v. 2, p. 3, 2010.",
     "ROE, J. Um estudo do sr. Silva em coisas. Estudos, v. 2, p. 3, 2010.",
     "ROE, J. Um caso de coisas. Outro caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "ROE, J. O caso da E. coli em coisas, v. 2, p. 3, 2010.",
@@ -761,6 +772,8 @@ def test_what_another_mark_sorts_is_no_abnt_article(text: str, kind: str) -> Non
     ("LI, D., WU, H. A study of things. Teach. 2019;1:2.", "LI"),
     # A family name read already is the same, and initials and a body's are none.
     ("SILVA LUZ, M. Um caso de coisas. London: Example Press; 2019.", "SILVA"),
+    # In ABNT's form a name is read whole, whatever else sorts the entry.
+    ("SILVA LUZ, M. Um caso de coisas. Example Press, v. 2, p. 3, 2010.", "SILVA LUZ"),
     ("Ross KL, M. A study of things. Teach. 2019;1:2.", "Ross"),
     ("WHO. A study of things. Teach. 2019;1:2.", ""),
     ("FAO (2011) A study of things. Rome: Example Press; 2011.", ""),

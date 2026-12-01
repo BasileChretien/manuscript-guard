@@ -16064,8 +16064,8 @@ def _any_stop_ends_an_abnt_title(patch: pytest.MonkeyPatch) -> None:
 def _an_abnt_journal_may_hold_a_sentence(patch: pytest.MonkeyPatch) -> None:
     """What follows the title's first part is the journal, however many stops it holds."""
     title = abnt_module.a_title
-    patch.setattr(abnt_module, "a_title", lambda parts: title([*parts[:-2], parts[-1]] if len(
-        parts) > 2 and not parts[-3].endswith(("?", "!")) else parts))
+    patch.setattr(abnt_module, "a_title", lambda parts: title(
+        [*parts[:-2], parts[-1]] if len(parts) > 2 and not parts[-1].endswith(".") else parts))
 
 
 def _an_abnt_journal_has_no_colon(patch: pytest.MonkeyPatch) -> None:

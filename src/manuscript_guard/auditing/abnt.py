@@ -40,12 +40,13 @@ _PEOPLE = re.compile(
 #: The words of a body, which stand where given names do, "MINAS GERAIS, Tribunal de Justi\u00e7a.",
 #: or in its name, and a place it may stand with, "OECD, Paris.".
 _BODY = re.compile(
-    r"\b(?:Ag\u00eancia|Assembl[e\u00e9]ia|Associa\u00e7\u00e3o|Banco|C\u00e2mara|Centro|Comiss\u00e3o|Comit\u00ea|"
-    r"Congresso|Conselho|Departamento|Empresa|Estado|Faculdade|Fund\w+|Governo|Grupo|Institut\w+|"
-    r"Juizado|Minist\u00e9rio|Organiza\u00e7\u00e3o|Prefeitura|Presid\u00eancia|Procuradoria|Secretaria|"
-    r"Senado|Sociedade|Superior|Supremo|Tribunal|Universidade)(?!\w)"
+    r"\b(?:Ag\u00eancia|Assembl[e\u00e9]ia|Associa\u00e7\u00e3o|Banco|C\u00e2mara|Casa Civil|"
+    r"Centro|Comiss\u00e3o|Comit\u00ea|Congresso|Conselho|Coordena\w+|Departamento|Diretoria|"
+    r"Empresa|Escola|Estado|Faculdade|Fund\w+|Governo|Grupo|Institut\w+|Juizado|"
+    r"Minist\u00e9rio|Organiza\u00e7\u00e3o|Prefeitura|Presid\u00eancia|Procuradoria|"
+    r"Secretaria|Senado|Sociedade|Superior|Supremo|Tribunal|Universidade)(?!\w)"
     r"|,\s(?:Bras\u00edlia|Genebra|Geneva|Lisboa|London|Londres|Nova York|Paris|Rio de Janeiro|"
-    r"Roma|S\u00e3o Paulo|Washington)[.;]",
+    r"S\u00e3o Paulo)[.;]",
     re.IGNORECASE,
 )
 _MONTH = (r"(?:jan(?:eiro)?|fev(?:ereiro)?|mar(?:\u00e7o)?|abr(?:il)?|maio?|jun(?:ho)?|jul(?:ho)?|"
@@ -56,7 +57,7 @@ _PAGE = r"[A-Za-z]{0,3}\d{1,9}"
 #: The end: a volume, an issue's number, pages or an article's number, the month and the year.
 _END = re.compile(
     r",\sv\.\s?\d{1,4}"
-    r"(?P<number>,\sn\.\s?(?:\d[\w/-]{0,11}|esp(?:ecial)?\.?))?"
+    r"(?P<number>,\sn\.\s?(?:\d[\w/\u2013-]{0,11}|esp(?:ecial)?\.?))?"
     rf"(?P<pages>,\sp\.\s?{_PAGE}(?:\s?[-\u2010-\u2013]\s?{_PAGE})?)?"
     rf",\s(?:{_MONTH}(?:\s?[/-]\s?{_MONTH})?\s)?(?P<year>{_YEAR})[a-z]?\."
     r"(?:\sISSN:?\s\d{4}-\d{3}[\dXx]\.?)?\s*$",
@@ -80,6 +81,8 @@ _ENDS = tuple(
     )
     for least in (3, 4)
 )
+#: What a second sentence opens with, "A Systematic Review.", and no journal's abbreviation.
+_ARTICLE = re.compile(r"(?:^|\s)(?:An?|The|Uma?|Os?|As|El|La|Los|Las)\s")
 #: What a journal's name opens with: a capital or a digit, or a small letter before one, "e-Comp",
 #: "mBio".
 _OPENS_A_JOURNAL = re.compile(rf"(?:[a-z]{{1,3}}-?(?={_CAPITAL})|npj\s)?(?:{_CAPITAL}|\d)")
@@ -89,7 +92,7 @@ _ITS_COLON = re.compile(r"\b(?:Journal|Revista|Physica|Research|Acta)\b[^:]*(?P<
 #: What is no journal after a title: a chapter's "In", an edition, editors, a medium or a place and
 #: its publisher, a meeting, a thesis, a report, a publisher, or an official journal.
 _NO_JOURNAL = re.compile(
-    r"[:\[]|\bed\.|\((?:Eds?|Orgs?|Coords?)\b|(?:^|[.?!]\s+)(?:In|Em)\s(?!vi(?:tro|vo)\b)|"
+    r"[:\[]|\bed\.|\((?:Eds?|Orgs?|Coords?)\b|(?:^|[.?!]\s+)In\s(?!vi(?:tro|vo)\b)|"
     r"\b(?:Congresso|Simp\u00f3sio|Semin\u00e1rio|Encontro|Confer\u00eancia|Jornadas?|"
     r"Col\u00f3quio|Congress|Conference(?! Series)|Symposium|Workshop|Meeting|Editora|"
     r"Edi\u00e7\u00f5es|Livraria|Tese|Disserta\u00e7\u00e3o|Monografia|Relat\u00f3rio|"
@@ -127,12 +130,15 @@ def a_title(parts: list[str]) -> bool:
     journal: the title's first part has a word in small letters or four words and no journal's word
     first, a main title that ends in "?" or "!" may stand before it, and the journal names no book,
     meeting, thesis or report (`_NO_JOURNAL`). A title that holds a stop, "E. coli in things" or a
-    second sentence, is not told from one that its stop ends, and is none."""
+    second sentence, is not told from one that its stop ends, and is none; a journal holds a stop
+    only where it ends with one, "Rev. Bras. Bot."."""
     last = 0
     while last < len(parts) - 2 and parts[last].endswith(("?", "!")):
         last += 1
     title, journal = parts[0], " ".join(parts[last + 1 :])
-    if len(parts) - last > 2 and _OF_A_TITLE.search(journal):
+    if len(parts) - last > 2 and (
+        not journal.endswith(".") or _OF_A_TITLE.search(journal) or _ARTICLE.search(journal)
+    ):
         return False
     if not parts[last].endswith(("?", "!")) and not _ENDS[len(parts) - last > 2].search(
         parts[last]

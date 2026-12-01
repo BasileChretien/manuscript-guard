@@ -11776,15 +11776,17 @@ it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's nu
 ("Pages or number"), a month, its year and an ISSN, and of the people it opens with: family names in
 capitals, accented letters that a program left small too ("JOãO"), with initials or with given names
 in full ("SILVA, João Carlos da", "Full given names too"), a semicolon between them. One full stop
-ends the title, after a word that no short abbreviation is, and the journal holds no word in small
-letters where it holds a stop: so a title that holds one ("E. coli", a second sentence) is left
-unread. A body, with or without a place ("OECD, Paris."), a law, an official journal, a place and a
+ends the title, after a word that no short abbreviation is, and a journal holds a stop only where it
+ends with one, "Rev. Bras. Bot.", and holds no word in small letters: so a title that holds one ("E.
+coli", a second sentence) is left unread. A body, with or without a place or a unit by a word that is
+listed ("OECD, Paris.", "USP, Escola Politécnica."), a law, an official journal, a place and a
 publisher, an edition, a meeting, a thesis and a report are none. The year is the one at the end, not
 a page "1719–1743" before it. On the tuning corpus (issue #890's capture) 67 entries not sorted gave a
 volume so, all in `docx-socio-2`; 65 are articles now, where 47 had their title, first author and
 year read. **A family name of two to four letters in capitals is one, in every kind** ("Every kind of
 entry"), before a comma and dotted initials, "TANG, B.": it was read as initials, so that the entry
-could match nothing. Only a first author that was not read changes.
+could match nothing. By this rule only a first author that was not read changes; in ABNT's form a
+name is read whole, "SILVA LUZ, M.", whatever else sorts the entry.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
@@ -32459,8 +32461,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the people, a person whose name holds a body's word ("CENTRO, J."), a family name of four words,
     a title in quotation marks, one of three words or fewer with none of three small letters
     ("Cidades Inteligentes"), one that opens with an initial, a small letter or a journal's word, one
-    whose last word is of two letters or fewer, one that holds a full stop ("E. coli", "sr. Silva", a
-    second sentence), a journal after a comma, one with a colon that is not known, an entry with no
+    whose last word is of two small letters or fewer, one that holds a full stop ("E. coli", "sr. Silva", a
+    second sentence), a journal with a stop that does not end with one ("Folha de S. Paulo"), one
+    after a comma, one with a colon that is not known, an entry with no
     journal, a volume that is no number, a volume alone, and anything after the year but an ISSN, an
     address among it ("Disponível em: ..."), by which it is a web page. Each is sorted as it was.
     Pinned by
@@ -32468,11 +32471,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_audit_by_title.py::test_what_another_mark_sorts_is_no_abnt_article`.
   - What opens with people and ends so is an article whatever it is: a book's volume named by its
     publisher alone, "Brasiliense, v. 2, p. 3, 2010", or by its place, a newspaper's piece, a
-    proceedings series, and a body in capitals with a place that is not listed, "PETROBRAS, Recife.".
-    It is looked up, and said to have none found. Accepted.
+    proceedings series, and a body in capitals with a place or a unit that is not listed, "PETROBRAS,
+    Recife.". An initial before a capital is the author's, "ROE, J. D. Pedro II e a república", and
+    the title is read without it. A particle after the given names, "SILVA, João Carlos da", is no
+    part of the family name, so a record that gives "da Silva" does not match. Each is looked up, and
+    said to have none found. Accepted.
   - A family name of few capitals is read only before a comma and a dotted initial: "WU H" is none,
     and a body's initials with some after them, "ITU-T, T. S.", are read as a name. Where capitals
-    follow another name, "SILVA LUZ, M.", the first is the family name read, as before. Pinned by
+    follow another name in another form, "SILVA LUZ, M. Title. London: Example Press; 2019", the first
+    is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a

@@ -41,7 +41,7 @@ _STYLES: tuple[re.Pattern[str], ...] = (
                r"(?:,?\s+et\s+al\.)?:\s+"),
     # Nature's.
     re.compile(rf"(?P<family>{_FAMILY}),\s?{_INITIALS}(?:,\s+{_FAMILY_FIRST})*"
-               rf"(?:,?\s+et\s+al\.\s+(?=[^\W_])|(?:,?\s+(?:&|and)\s+{_FAMILY_FIRST})?\s+"
+               rf"(?:,?\s+et\s+al\.\s+(?=[^\W_])(?![a-z]{{2,}}\s)|(?:,?\s+(?:&|and)\s+{_FAMILY_FIRST})?\s+"
                rf"(?=[^\W_])(?!(?:and|et)\s|{_NO_TITLE}))"),
     # Science's: a comma after the last author, then a title that opens with a capital. The first
     # author's family name is one word: "J. Robert Smith" is read by no form.
@@ -49,29 +49,27 @@ _STYLES: tuple[re.Pattern[str], ...] = (
                rf"(?:,?\s+(?:&|and)\s+{_GIVEN_FIRST})?(?:,?\s+et\s+al\.)?,\s+"
                rf"(?={_CAPITAL}(?![\w-]{{0,3}}\.)|\d)"),
 )  # fmt: skip
-#: A word of a title that no name and no journal's abbreviation holds: in small letters, of three
-#: letters or more, and no word that joins others.
+#: A word of a title that no name in full and few journals' abbreviations hold: in small letters,
+#: of three letters or more, and no particle of a name nor a word that joins others.
 _OF_A_TITLE = re.compile(
-    r"(?<![\w.'\u2019-])(?!(?:and|the|for|from|with|des|der|den|und|van|von|del|dos|les|npj)\b)"
-    r"[a-z\u00df-\u00f6\u00f8-\u00ff]{3,}"
+    r"(?<![\w.'\u2019-])(?!(?:and|the|for|from|with|des|der|den|und|f\u00fcr|van|von|del|della|dos|les|"
+    r"bin|ten|ter|npj)\b)[a-z\u00df-\u00f6\u00f8-\u00ff]{3,}"
 )
-#: What a group among the authors is named by.
-_GROUP = re.compile(
-    r"\b(?:groups?|consorti\w+|collaborat\w+|committees?|teams?|networks?|investigators?|"
-    r"society|association|panel|task force|projects?|programmes?|programs?|councils?|"
-    r"initiatives?|boards?|authors|members|contributors)\b",
-    re.IGNORECASE,
+#: A journal's first word, where the title was to stand.
+_A_JOURNAL = re.compile(
+    r"(?:Journal|Annals|Annales|Archiv\w*|Bulletin|Comptes|Zeitschrift|Proceedings|Transactions|"
+    r"Acta|Revista|Revue|Rendiconti)\b"
 )
-#: The rest of a list of names, where a title was to stand: "Example Group, and L. Roe."
-_MORE_NAMES = re.compile(rf"[^.?!]*(?:,|\band|&)\s+{_GIVEN_FIRST}\.\s")
 #: A body's initials, which no person's are: "U.S. Congress" or "Congress, U.S.".
-_BODY = re.compile(r"(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\.|[^,.]+,\s*(?:U\.S|U\.K|E\.U|U\.N)\.")
+_BODY = re.compile(
+    r"(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\.|[^,.]+,\s*(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\."
+)
 _PAGE = r"[A-Za-z]{0,4}\d{1,9}(?:\.?[A-Za-z]\d{0,3})?"
 #: The end, and the word before it: a volume, its issue where it is given, its pages or its
 #: article's number, and its year in brackets, which a stop may come before.
 _END = re.compile(
     rf"(?P<word>[^\W\d_][^\W\d_'\u2019-]*)[.)]?\s+(?P<volume>\d{{1,4}})"
-    rf"\s?(?:\([\w./\u2013-]{{1,12}}\))?,\s(?P<page>{_PAGE})"
+    rf"(?P<issue>\s?\([\w./\u2013-]{{1,12}}\))?,\s(?P<page>{_PAGE})"
     rf"(?P<last>\s?[-\u2010-\u2013]\s?{_PAGE})?\.?\s\((?P<year>{_YEAR})\)\.?\s*$"
 )
 #: A word that a number after it is no volume of: a part of a book or a report, or a month.
@@ -104,21 +102,31 @@ def read(text: str) -> End | None:
         authors = style.match(text)
         if authors is not None and authors.end() < end.start("word"):
             comma = authors.group().rstrip().endswith(",")
+            if comma and end["issue"]:
+                # Sorted by its issue, and read as it was: its authors may end at a stop.
+                continue
             return End(
                 authors["family"], authors.end(), end.start("volume"), int(end["year"]), comma
             )
     return None
 
 
-def a_title(end: End, after: str, title: str) -> bool:
-    """Whether `title`, the first part of `after`, what stands after the authors of `end` and before
-    the volume, is a title: one with a word in small letters (`_OF_A_TITLE`), and no rest of a
-    list of names; and, in Science's style, where a comma alone stands before it, with such a
-    word before its own first comma, where no group is named, "Example Consortium, Bonds"."""
-    if _MORE_NAMES.match(after) or _OF_A_TITLE.search(title) is None:
+def a_title(end: End, title: str, journal: str) -> bool:
+    """Whether `title`, the first part after the authors of `end`, is a title, before `journal`, the
+    parts after it: one with a word in small letters (`_OF_A_TITLE`), after its last comma too,
+    where a journal's abbreviation would stand, "masses, Phys. Rev. Lett.", and that opens with no
+    journal's word.
+
+    In Science's style, where a comma alone stands before it, what follows may be a group or a
+    name in full. It is then a title only with no comma, but after a colon, and before a journal
+    of one word or with no word in small letters, "Nature" or "N. Engl. J. Med.", or after a
+    question mark (round 2 of #920)."""
+    if _A_JOURNAL.match(title) or _OF_A_TITLE.search(title.rpartition(",")[2]) is None:
         return False
-    first = title.partition(",")[0]
-    return not end.comma or (_OF_A_TITLE.search(first) is not None and _GROUP.search(first) is None)
+    if not end.comma:
+        return True
+    alone = len(journal.split()) == 1 or _OF_A_TITLE.search(journal) is None
+    return "," not in title.partition(":")[0] and (alone or title.endswith("?"))
 
 
 def _a_date(end: re.Match[str]) -> bool:

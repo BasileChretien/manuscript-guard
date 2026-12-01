@@ -11728,12 +11728,15 @@ article are said as what they are.
 nothing else sorts it and the entry opens with people, each read to the last by a closed grammar
 of three styles (`auditing/closing_year.py`): Nature's, "Evans, E. & Ritchie, K. Title.", with "et
 al." too; the Lecture Notes', "Ali, A., Rui, Y.: Title."; and Science's, "J. Kelly, K. Adeli, Title."
-A title and a journal stand apart after them, the title with a word in small letters, which no
-name in full and no journal's abbreviation has (round 1 of #920), and the year is the one at the
-end, not a page "1541–1555" before it. A law, a body's report, a group among the people, a chapter "In" a book, a
+A title and a journal stand apart after them, with a word in small letters in the title, after its
+last comma too, where a journal's abbreviation would stand ("masses, Phys. Rev. Lett."); and in
+Science's style, where a comma alone ends the authors and a group or a name in full may follow it,
+with no comma in the title but after a colon, and before a journal of one word or with no word in
+small letters (rounds 1 and 2 of #920). The year is the one at the end, not a page "1541–1555"
+before it. A law, a body's report, a group among the people, a chapter "In" a book, a
 book's part, a newspaper's date and a range of years are none. On the tuning corpus 104 of 717
-entries of a type not read had this end, in six papers; all 104 are now articles, where 5 had
-their title, first author and year read. **A last author after a stop is read with the others, in
+entries of a type not read had this end, in six papers; 103 are now articles (the paper cuts the
+other's title short), where 5 had their title, first author and year read. **A last author after a stop is read with the others, in
 every kind** (the same day): "& Ritchie, K." and "et al." were read as the title of 32 entries
 already sorted, articles, chapters and books, and "& Springer, T. A." made an article a book. Two
 entries sorted as chapters and one not sorted are conference papers now that their title is read.
@@ -32331,11 +32334,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     all its authors are people in one of the three styles of `auditing/closing_year.py`. Not read
     are, for instance, a body or a group among the authors ("Example Consortium"), a suffix
     ("King, M. L., Jr."), an initial of more letters than one or in small letters ("Th.", "J-h."),
-    two family names after initials ("J. Garcia Lopez", in Science's style), a title in quotation
-    marks, or in Science's style in a small letter, one with no word of three small letters
-    ("Protein Structure Modeling", "Localization in PbSe"), in Science's style with none before its
-    first comma, or with one there that names a group ("Working groups of care"), one that opens with "In" and a
-    capital, one right after an initial that opens with an initial or a small word ("B. S. aureus",
+    two family names after the first author's initials ("J. Garcia Lopez", in Science's style), a
+    title in quotation marks, one with no word of three small letters ("Protein Structure
+    Modeling", "Localization in PbSe") after its last comma, one that opens with a small word after
+    "et al.", with a journal's word ("Journal", "Annals") or with "In" and a capital, one right after an initial that opens with an initial or a small word ("B. S. aureus",
     "B. de novo"), and an entry with no title. Nor is a volume and a first page that both read as
     years ("2015, 1541–1550 (2015)"). Nor are other
     ends: a comma before the volume ("Nature, 423, 190–193 (2003)"), a colon before the pages, no

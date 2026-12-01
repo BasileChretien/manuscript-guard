@@ -18305,6 +18305,15 @@ ENTRIES_BY_THEIR_END = {
     "a name in full in Science's style": (
         "{d}. {a}, Maria {b}, {t}. {journal} {vol}, {page}\u2013{last} ({year}).",
         "not sorted", False),
+    "a journal after a comma": (
+        "{a}, {d}. & {b}, {k}. Records of care, {abbreviated} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a chapter with no title of its own": (
+        "{a}, {d}. & {b}, {k}. In Handbook of records. Ser. {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a journal's words and no title": (
+        "{a}, {d}. & {b}, {k}. Comptes rendus Acad. Sci. Paris {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
     "a body, its initials after it": (
         "Congress, U.S. {t}. {long} {vol}, {page}\u2013{last} ({year}).", "not sorted", False),
     "no title": ("{a}, {d}. & {b}, {k}. {long} {vol}, {page}\u2013{last} ({year}).",

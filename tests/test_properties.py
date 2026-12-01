@@ -15961,10 +15961,25 @@ def _a_title_needs_no_word_of_one(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_group_is_a_title(patch: pytest.MonkeyPatch) -> None:
-    """Round 1 of #920: what follows the first comma after the people is not read."""
+    """Round 1 of #920: what follows the people's last comma is the title, whatever it is."""
     title = closing_year_module.a_title
-    patch.setattr(closing_year_module, "a_title", lambda end, after, said: title(
-        dataclasses.replace(end, comma=False), after, said))
+    patch.setattr(closing_year_module, "a_title", lambda end, said, journal: title(
+        dataclasses.replace(end, comma=False), said, journal))
+
+
+def _a_journal_after_a_comma_is_the_title_s(patch: pytest.MonkeyPatch) -> None:
+    """Round 2 of #920: "masses, Phys. Rev. Lett. 12, 345 (2007)." """
+    title = closing_year_module.a_title
+    patch.setattr(closing_year_module, "a_title", lambda end, said, journal: title(
+        dataclasses.replace(end, comma=False), said.replace(",", " "), journal))
+
+
+def _in_and_a_name_open_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_IN_A_NAME", re.compile("(?!)"))
+
+
+def _a_journal_s_word_opens_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(closing_year_module, "_A_JOURNAL", re.compile("(?!)"))
 
 
 def _a_body_s_initials_are_a_person_s(patch: pytest.MonkeyPatch) -> None:
@@ -38175,6 +38190,18 @@ BROKEN = {
     ),
     "a group among the people is the title's": (
         _a_group_is_a_title,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "a journal after a comma is the title's": (
+        _a_journal_after_a_comma_is_the_title_s,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "In and a name open a title": (
+        _in_and_a_name_open_a_title,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "a journal's word opens a title": (
+        _a_journal_s_word_opens_a_title,
         test_an_entry_is_read_by_its_end_and_its_people,
     ),
     "a body's initials are a person's": (

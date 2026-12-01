@@ -886,7 +886,7 @@ def _by_its_end(text: str) -> _Styled | None:
         return None
     titles = tuple(dict.fromkeys(
         _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
-    if not closing_year.a_title(end, body, titles[0]):
+    if not closing_year.a_title(end, titles[0], body[parts[0][1]:].strip()):
         return None
     return _Styled(end.family, titles, end.title + parts[0][0], end.year)
 

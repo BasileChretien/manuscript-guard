@@ -733,6 +733,23 @@ def test_an_article_that_ends_with_its_volume_pages_and_year_is_read(
     "Geological Survey, U.S. Report of things. Example Record 12, 3-30 (2008).",
     "Roe, A. Bonds of things. Handbook of records. Ch. 3, 45-67 (2007).",
     "Roe, A. Letters home from war. Paris 1914, 1916-1918 (1920).",
+    # Round 2 of #920: a journal or a book after a comma, a group and a name that the words of a
+    # name are in, a journal's words, and a body, its initials apart.
+    "S. Durr, Z. Fodor, Ab initio determination of masses, Phys. Rev. Lett. 12, 345 (2007).",
+    "Durr, S. & Fodor, Z. Determination of hadron masses, J. Chem. Phys. 12, 345 (2007).",
+    "Durr, S., Fodor, Z.: Determination of hadron masses, J. Chem. Phys. 12, 345 (2007)",
+    "J. Roe, Bonds of things, in Proc. Symp. Pure Math. 12, 3-45 (2007).",
+    "Roe, A. Bonds of things, in Proc. Symp. Pure Math. 12, 3-45 (2007).",
+    "Roe, A. & Lee, B. In Handbook of records. Ser. 12, 3-45 (2007).",
+    "J. Roe, European alliance against depression, Bonds of things. Nature 489, 57 (2012).",
+    "J. Roe, European alliance against depression. Bonds of things. Nature 489, 57 (2012).",
+    "J. Roe, Ahmad bin Hassan, Bonds of things. Nature 489, 57-74 (2012).",
+    "J. Roe, Ahmad bin Hassan. Bonds of things. Nature 489, 57-74 (2012).",
+    "Roe, A. & Lee, B. Comptes rendus Acad. Sci. Paris 245, 1-3 (1957).",
+    "Roe, A. & Lee, B. Zeitschrift f\u00fcr anorg. allg. Chem. 330, 1-9 (1988).",
+    "Roe, A. et al. on behalf of the Example Group. Bonds of things. Nature 489, 57 (2012).",
+    "Roe, A. et al. for the Example Group. Bonds of things. Nature 489, 57-74 (2012).",
+    "Congress, U. S. Report of things. Example Record 12, 3-30 (2008).",
 ])  # fmt: skip
 def test_an_entry_with_no_such_end_or_people_is_sorted_as_before(text: str) -> None:
     assert by_title.sort(text).kind == by_title.OTHER
@@ -749,6 +766,9 @@ def test_an_entry_with_no_such_end_or_people_is_sorted_as_before(text: str) -> N
     "J. Kelly, K. Adeli, Maria Lee. Bonds of things. Nature 489(3), 57-74 (2012).",
     "J. Kelly, Maria van der Berg. Bonds of things. Nature 489(3), 57-74 (2012).",
     "J. Kelly, Working group on care. Bonds of things. Nature 489(3), 57-74 (2012).",
+    # Round 2 of #920: a group that no list of words names.
+    "J. Kelly, K. Adeli, European alliance against depression. Bonds of things. Nature 489(3), "
+    "57-74 (2012).",
     "Ng, M. C., & Le, K. (2012). Bonds of things. Nature 489, 57-74 (2012).",
     "K. Roe, J-h. Lee, and A. Ng. Bonds of things. Nature 489(3), 57-74 (2012).",
     "Roe, A.; Lee, B. Bonds of things. Nature 489(3), 57-74 (2012).",

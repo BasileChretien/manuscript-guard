@@ -181,6 +181,13 @@ expected:
       title, so that its conference paper is known too; "et al." is no part of a family name
       (follow-up of #890; Basile, 2026-11-30). The inputs now hold each shape, and a title in
       capitals before its year, which is read as it was
+  - reading: entries by their end
+    why: >-
+      an article that ends with its volume, its pages and its year in brackets, after people's
+      names in one of three styles, is sorted as one and its title, first author and year are
+      read, where the base sorted it as nothing, or as a book by an author's name; and a last
+      author after a stop, "& Ritchie, K." or "et al.", is read with the others in every kind, where
+      the base read them as the title (follow-up of #890; Basile, 2026-11-30). The reading is new
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

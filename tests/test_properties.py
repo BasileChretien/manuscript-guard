@@ -15564,6 +15564,33 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
         assert title in said.titles, text
 
 
+from generated import entries_by_their_end  # noqa: E402
+
+from manuscript_guard.auditing import closing_year as closing_year_module  # noqa: E402
+
+
+@holds(100, entries_by_their_end())
+def test_an_entry_is_read_by_its_end_and_its_people(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article that ends with its volume, its pages and its year in brackets is one in each of
+    three styles of authors, one author or several, and its title, first author and year are
+    read; a body's report, a list with a group in it, an entry with no title, a book's part, a
+    chapter, dates and an official text that end so are none; and a last author after a
+    stop, "& Ritchie, K." or "et al.", is none of the title in any kind
+    (`auditing.closing_year`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+        assert title in said.titles, text
+
+
 def _unaccented(text: str) -> str:
     import unicodedata
 
@@ -15868,6 +15895,87 @@ def _a_retracted_work_s_flag_stays_in_its_title(patch: pytest.MonkeyPatch) -> No
 
 def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_same_title", lambda said, work: True)
+
+
+def _no_article_is_known_by_its_end(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_by_its_end", lambda text: None)
+
+
+def _no_style_at(at: int):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        kept = list(closing_year_module._STYLES)
+        del kept[at]
+        patch.setattr(closing_year_module, "_STYLES", tuple(kept))
+
+    return patched
+
+
+def _an_author_after_a_stop_opens_the_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(closing_year_module, "continued", lambda text, end: (end, None))
+
+
+def _the_year_after_the_last_author_is_the_title_s(patch: pytest.MonkeyPatch) -> None:
+    pattern = closing_year_module._CONTINUED.pattern
+    cut = pattern.index(r"(?:\s*\((?:(?P<year>")
+    patch.setattr(closing_year_module, "_CONTINUED", re.compile(
+        pattern[:cut] + "(?P<year>(?!))?"))  # fmt: skip
+
+
+def _any_authors_give_the_end(patch: pytest.MonkeyPatch) -> None:
+    """The first part of the entry taken for its authors, whoever they are."""
+    styles = closing_year_module._STYLES
+    patch.setattr(closing_year_module, "_STYLES", (
+        *styles, re.compile(r"(?P<family>[^.,]+)[.,][^.]*\s+(?:[A-Z]\.\s+)*")))  # fmt: skip
+
+
+def _a_part_of_a_book_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(closing_year_module, "_NO_JOURNAL", re.compile("(?!)"))
+
+
+def _years_are_a_volume_and_a_page(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(closing_year_module, "_a_date", lambda end: False)
+
+
+def _a_journal_is_read_in_a_book(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_IN_A_BOOK", re.compile("(?!)"))
+
+
+def _a_journal_alone_is_the_title(patch: pytest.MonkeyPatch) -> None:
+    """The end read with no title apart from the journal."""
+    read = by_title_module._by_its_end
+
+    def alone(text: str) -> Any:
+        end = closing_year_module.read(text)
+        if read(text) is not None or end is None:
+            return read(text)
+        title = text[end.title : end.journal].strip()
+        whole = len(by_title_module._parts(title)) == 1
+        return by_title_module._Styled(end.family, (title,), end.title, end.year) if whole else None
+
+    patch.setattr(by_title_module, "_by_its_end", alone)
+
+
+def _the_first_year_after_the_title_is_the_end_s(patch: pytest.MonkeyPatch) -> None:
+    read = closing_year_module.read
+
+    def first(text: str) -> Any:
+        end = read(text)
+        found = end and by_title_module._A_YEAR.search(text, end.title)
+        return dataclasses.replace(end, year=int(found.group(1))) if found else end
+
+    patch.setattr(closing_year_module, "read", first)
+
+
+def _an_end_comes_before_every_mark(patch: pytest.MonkeyPatch) -> None:
+    """An article by its end whatever else the entry says, a legal text's journal among it."""
+    marks = by_title_module._by_its_marks
+
+    def first(text: str) -> by_title_module.Sorted:
+        if by_title_module._by_its_end(text) is not None:
+            return by_title_module.Sorted(by_title_module.ARTICLE)
+        return marks(text)
+
+    patch.setattr(by_title_module, "_by_its_marks", first)
 
 
 from generated import unsorted_references  # noqa: E402
@@ -37996,6 +38104,58 @@ BROKEN = {
     "a given name in full is part of the family name": (
         _a_given_name_is_the_family_name_s,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "no article is known by its end": (
+        _no_article_is_known_by_its_end,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "the Lecture Notes' authors are not read": (
+        _no_style_at(0),
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "Nature's authors are not read": (
+        _no_style_at(1),
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "Science's authors are not read": (
+        _no_style_at(2),
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "an author after a stop opens the title": (
+        _an_author_after_a_stop_opens_the_title,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "the year after a last author is the title's": (
+        _the_year_after_the_last_author_is_the_title_s,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "any authors give an article's end": (
+        _any_authors_give_the_end,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "a part of a book is a journal": (
+        _a_part_of_a_book_is_a_journal,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "years are a volume and a page": (
+        _years_are_a_volume_and_a_page,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "a journal is read in a book": (
+        _a_journal_is_read_in_a_book,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "a journal alone is the title": (
+        _a_journal_alone_is_the_title,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "the first year after a title is its end's": (
+        _the_first_year_after_the_title_is_the_end_s,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "an article's end comes before every mark": (
+        _an_end_comes_before_every_mark,
+        test_an_entry_is_read_by_its_end_and_its_people,
     ),
     "et al. is part of the family name": (
         _et_al_is_the_family_name_s,

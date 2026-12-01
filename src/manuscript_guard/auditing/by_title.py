@@ -23,6 +23,8 @@ replaced his choice of 2026-11-11 to make no title search).
 * an article or a conference paper, by a name of initials and a year alone after its title,
   "ACL 2024." or "SIGIR 2009, 758-759.": a journal's initials and year, "BMJ 2019.", have the
   same shape;
+* an article again, by a volume, pages and a year in brackets at its end, "Nature 423, 190-193
+  (2003).", after people's names (`_by_its_end`; Basile, 2026-11-30);
 * a web page again: one that gives a web address and nothing a journal or a publisher adds;
 * anything else is not sorted, and is to be checked by hand.
 
@@ -36,9 +38,10 @@ first author's family name and its year. The title is the part after the authors
 at the first full stop not inside a run of initials ("Ross K. L."), or, after "(2019)." in
 an author-year entry, the part after the year; a title in quotes is the quoted part. The
 year is the one in brackets after the authors, or else the first year after the title, an
-access date and a web address left out. Two styles are read before that, by a closed form
+access date and a web address left out. Some styles are read before that, by a closed form
 (`_styled`; Basile, 2026-11-30): IEEE's, whose title stands in quotation marks between commas,
-and ACL's, ACM's and Chicago's, whose year stands before the title with no brackets.
+ACL's, ACM's and Chicago's, whose year stands before the title with no brackets, and those that
+end with a volume, pages and a year in brackets (`closing_year`).
 
 **A match is near-exact** (`near_exact`): the work's title, or its title and subtitle, the
 same as the entry's once case, punctuation and accents are folded (`fold`); the work's first
@@ -64,6 +67,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+
+from manuscript_guard.auditing import closing_year
 
 ARTICLE = "article"
 BOOK = "book"
@@ -308,6 +313,8 @@ def _by_its_marks(text: str) -> Sorted:
     found = _legal_or_web(text)
     if found is not None:
         return found
+    if _by_its_end(text) is not None:
+        return Sorted(ARTICLE, "it ends with a volume, its pages and its year")
     if _URL.search(text):
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     return Sorted(OTHER)
@@ -496,22 +503,24 @@ def _authors_end(text: str) -> int:
     bracketed = _bracket_year(text)
     if bracketed is not None:
         return bracketed.end()
-    return _authors_stop(text) or 0
+    return _authors_stop(text)[0] or 0
 
 
-def _authors_stop(text: str) -> int | None:
+def _authors_stop(text: str) -> tuple[int | None, int | None]:
     """Where an entry with no year in brackets ends its authors: at its first stop, or, where
     it opens with an initial, as a BibTeX style prints a given name first ("K. L. Ross.
-    Ghosts ..."), at the first stop after a word that is no initial."""
+    Ghosts ..."), at the first stop after a word that is no initial; and after a last author
+    who follows that stop, "& Ritchie, K." or "et al.", and the year in brackets after them
+    (`closing_year.continued`), which is given too."""
     stops = _stops(text)
     if not stops:
-        return None
+        return None, None
     if _GIVEN_FIRST.match(text):
         for end in stops:
             words = text[:end].rstrip(".?! ").split()
             if words and not _INITIAL.fullmatch(words[-1].rstrip(".")):
-                return end
-    return stops[0]
+                return closing_year.continued(text, end)
+    return closing_year.continued(text, stops[0])
 
 
 def _bracket_year(text: str) -> re.Match[str] | None:
@@ -571,6 +580,8 @@ class _Styled:
     year: int | None
 
 
+#: "In" a book's name, where a journal was to stand.
+_IN_A_BOOK = re.compile(r"[Ii]n:?\s")
 #: A title's quotation marks in the two styles, the closing one by the opening one; a .bbl's
 #: are TeX's.
 _MARKS = {"\u201c": "\u201d", '"': '"', "``": "''"}
@@ -757,7 +768,7 @@ def _in_ieee(text: str) -> _Styled | None:
             or re.match(_DOTTED_BODY, text)):  # fmt: skip
         return None
     authors = found["authors"].rstrip(".")
-    if _authors_stop(authors + ".") not in (None, len(authors) + 1):
+    if _authors_stop(authors + ".")[0] not in (None, len(authors) + 1):
         return None
     names = _listed(authors)[0]
     family = _after_initials(names[0].split(), 0)
@@ -838,7 +849,7 @@ def _with_bare_year(text: str) -> _Styled | None:
     if first is None:
         return None
     names, commas = _listed(authors)
-    one = _authors_stop(authors + ".") in (None, len(authors) + 1)
+    one = _authors_stop(authors + ".")[0] in (None, len(authors) + 1)
     people = first.plain and one and _people_after(names[first.names:], commas[first.names:])
     # With a stop inside the authors, what follows the year may be a meeting's place, "Rigor.
     # 2014. Tokyo. In Proceedings ...", "Rio de Janeiro, Brazil" or "Salt Lake City, Utah, USA".
@@ -850,11 +861,34 @@ def _with_bare_year(text: str) -> _Styled | None:
     return _Styled(first.family, titles, found.end() + parts[0][0], year)
 
 
+def _by_its_end(text: str) -> _Styled | None:
+    """An article that ends with its volume, its pages and its year in brackets, its authors
+    read by one of the three styles that give that end (`closing_year.read`), with a title
+    and a journal apart before it, the journal not "In" a book's name; or None."""
+    end = closing_year.read(text)
+    if end is None:
+        return None
+    body = text[end.title:end.journal]
+    parts = _parts(body)
+    if len(parts) < 2 or closing_year.more_names(body) or any(
+            _IN_A_BOOK.match(body, start) for start, _end in parts):  # fmt: skip
+        return None
+    # A title in quotation marks is read by them (`_cited_by_parts`).
+    if body.lstrip()[:1] in _QUOTES or body.lstrip().startswith(tuple(_MARKS)):
+        return None
+    titles = tuple(dict.fromkeys(
+        _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
+    if not titles[0]:
+        return None
+    return _Styled(end.family, titles, end.title + parts[0][0], end.year)
+
+
 def _styled(text: str) -> _Styled | None:
-    """The entry `text` read by the closed form of IEEE's style, or of those whose year stands
-    before the title with no brackets, or None. Strict (Basile, 2026-11-30): what is in neither
-    form is read as before (`_cited_by_parts`)."""
-    return _in_ieee(text) or _with_bare_year(text)
+    """The entry `text` read by the closed form of IEEE's style, of those whose year stands
+    before the title with no brackets, or of those that end with their volume, pages and year,
+    or None. Strict (Basile, 2026-11-30): what is in no such form is read as before
+    (`_cited_by_parts`)."""
+    return _in_ieee(text) or _with_bare_year(text) or _by_its_end(text)
 
 
 def cited(text: str) -> Cited | None:
@@ -871,10 +905,10 @@ def _cited_by_parts(text: str) -> Cited | None:
     if bracketed is not None:
         authors, start, year = text[: bracketed.start()], bracketed.end(), int(bracketed.group(1))
     else:
-        end = _authors_stop(text)
+        end, year = _authors_stop(text)
         if end is None:
             return None
-        authors, start, year = text[:end], end, None
+        authors, start = text[:end], end
     parts = [(max(s, start), e) for s, e in _parts(text) if e > start]
     parts = [(s + len(text[s:e]) - len(text[s:e].lstrip()), e) for s, e in parts
              if text[s:e].strip()]  # fmt: skip

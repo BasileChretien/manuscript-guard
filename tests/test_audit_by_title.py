@@ -315,12 +315,12 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("United Kingdom. 2010. Equality Act 2010, chapter 15. London: The Stationery Office.",
      by_title.LEGAL),
     ("Smith J. 2019. How patients accessed care. London: Example Press.", by_title.WEB),
-    # Authors or a title that hold a stop, so that the title is not read to its end: sorted as
-    # before #899.
+    # Authors after a stop, read since 2026-11-30, and a title that holds a stop, which is not read
+    # to its end: sorted as before #899.
     ("Vaswani, A. et al. Attention is all you need. In Advances in Neural Information "
-     "Processing Systems 5998-6008 (Curran, 2017).", by_title.OTHER),
+     "Processing Systems 5998-6008 (Curran, 2017).", by_title.CONFERENCE),
     ("Kalchbrenner, N. & van den Oord, A. A model of text. In Proceedings of the 5th Workshop "
-     "on Text, pp. 1-9.", by_title.OTHER),
+     "on Text, pp. 1-9.", by_title.CONFERENCE),
     ("Ross, K. (2019). Ghosts. A review. In Proceedings of the 5th Workshop on Ghosts.",
      by_title.OTHER),
     # A title that opens with "In", one with a stop inside its brackets, and books and chapters
@@ -371,6 +371,19 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     # A subtitle after a question mark is the title's.
     ("Ross, K. (2019). Is it under-reported? A review of reports. In Proceedings of the 5th "
      "Conference on Reports (pp. 1-9).", by_title.CONFERENCE),
+    # What main sorted otherwise by authors after a stop read as the title (Basile, 2026-11-30).
+    ("Kim, J. & Springer, T. A. A mechanism of things. Nature 466, 992\u2013995 (2010).",
+     by_title.ARTICLE),
+    ("Roe, I. et al. Detection of things. In: Annual Workshop and Conference on Records. [S.l.: "
+     "s.n.], 2019. p. 1-9.", by_title.CONFERENCE),
+    # What it sorted is sorted so still, whatever its end.
+    ("Roe, A. & Lee, B. Detection of things. In: Ross K, editor. Handbook 12, 3\u20139 (2010).",
+     by_title.CHAPTER),
+    ("Roe, A. & Lee, B. Detection of things. Official Journal of the European Union 12, 3\u20139 "
+     "(2010).", by_title.LEGAL),
+    ("Roe, A. Detection of things. Example Press 12, 3\u20139 (2010).", by_title.BOOK),
+    ("Directive on things. Off. J. L 312, 3-30 (2008).", by_title.LEGAL),
+    ("Van Emden, H. F. & Harrington, R. (eds) Aphids as pests (Cabi, 2017).", by_title.BOOK),
 ])  # fmt: skip
 def test_each_shape_is_sorted(text: str, kind: str) -> None:
     assert by_title.sort(text).kind == kind
@@ -611,6 +624,144 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
 def test_et_al_is_no_part_of_a_family_name(text: str, family: str) -> None:
     """Basile, 2026-11-30: "Everywhere", in any style."""
     assert by_title.cited(text).family == family
+
+
+@pytest.mark.parametrize(("text", "read"), [
+    # Nature's.
+    ("Carvalho, A. L. et al. Evidence for a dual mode. Proc. Natl Acad. Sci. USA 104, "
+     "3089\u20133094 (2007).", ("Evidence for a dual mode", "Carvalho", 2007)),
+    ("Evans, E. & Ritchie, K. Strength of bonds. Biophys. J. 72, 1541\u20131555 (1997).",
+     ("Strength of bonds", "Evans", 1997)),
+    ("Thomas, W. E., Vogel, V. & Sokurenko, E. V. Catch bonds. Methods Mol. Biol. 1886, "
+     "163\u2013189 (2019).", ("Catch bonds", "Thomas", 2019)),
+    ("Bell, G. I. Models for cells. Science 200, 618\u2013627 (1978)",
+     ("Models for cells", "Bell", 1978)),
+    ("Ben David, Y. et al. Systems of the gut. Mol. Cell 70, 695\u2013706.e5 (2018).",
+     ("Systems of the gut", "Ben David", 2018)),
+    ("van der Berg, J.-P., d\u2019Angelo, M. and \u0160id\u00e1k, \u017d. Is it fog? A review. "
+     "Elife 4, e10319 (2015).", ("Is it fog?", "van der Berg", 2015)),
+    ("Holland, J. M. et al. The dynamics of P. madidus in the UK. Int. J. Ecol. 30, 35-53 "
+     "(2004).", ("The dynamics of P. madidus in the UK", "Holland", 2004)),
+    ("Roe, A., Lee, B., et al. Bonds of things. Sci. Adv. 3, eaaq0508 (2017).",
+     ("Bonds of things", "Roe", 2017)),
+    ("Rubin, D. B. Imputation after years. J. Am. Stat. Assoc. 91, 473\u2013489. (1996).",
+     ("Imputation after years", "Rubin", 1996)),
+    ("Roe, A. & Lee, B. Bonds of things. Scientific Reports 6, 38292 (2016).",
+     ("Bonds of things", "Roe", 2016)),
+    ("Roe, A. & Lee, B. Bonds of things. Sci. Rep. 6, 38292 (2016).",
+     ("Bonds of things", "Roe", 2016)),
+    # The volume is a year.
+    ("Roe, A. & Lee, B. Bonds of things. J. Nanotechnol. 2018, 9380573 (2018).",
+     ("Bonds of things", "Roe", 2018)),
+    # The Lecture Notes'.
+    ("Ali, A., Rui, Y.: Review on things: synthesis. Frontiers in Chemistry 9, 629054 (2021)",
+     ("Review on things: synthesis", "Ali", 2021)),
+    ("Manley, M.E., May, A.F., et al.: Localization in PbSe. Nature communications 10, 1928 "
+     "(2019)", ("Localization in PbSe", "Manley", 2019)),
+    ("d\u2019Angelo, M., Lecis, N.: Materials: a review. Energies 16(17), 6409 (2023)",
+     ("Materials: a review", "d\u2019Angelo", 2023)),
+    # Science's.
+    ("J. Kelly, T. Sadeghieh, K. Adeli, Peer review: benefits, critiques, & A guide. EJIFCC. "
+     "25, 227\u2013243 (2014).", ("Peer review: benefits, critiques, & A guide", "Kelly", 2014)),
+    ("H. B. G. Casimir, On the attraction of plates. Proc. Kon. Ned. Acad. 51, 793-795 (1948).",
+     ("On the attraction of plates", "Casimir", 1948)),
+    ("N. Black, S. van Rooyen, and F. Godlee, What makes a good review? JAMA. 280, 231\u2013233 "
+     "(1998).", ("What makes a good review?", "Black", 1998)),
+])  # fmt: skip
+def test_an_article_that_ends_with_its_volume_pages_and_year_is_read(
+    text: str, read: tuple[str, str, int],
+) -> None:
+    """The three styles of `auditing.closing_year` (Basile, 2026-11-30), each an article, its
+    year the one in brackets at its end and no page or volume."""
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # No people, or not all read: a body, a group among people, a suffix, no author, two words
+    # of which one may be a given name, a title in a small letter after a comma.
+    "Example Health Agency. Report of things. Tech. Rep. Ser. 916, 1\u2013149 (2003).",
+    "Roe, A., Example Consortium & Lee, B. Bonds of things. Nature 489, 57\u201374 (2012).",
+    "Roe, A. & the Example Consortium. Bonds of things. Nature 489, 57\u201374 (2012).",
+    "King, M. L., Jr. & Lee, B. Bonds of things. Nature 489, 57\u201374 (2012).",
+    "U.S. Congress, Report of things. Example Record 12, 3\u201330 (2008).",
+    "Bonds of things. Nature 489, 57\u201374 (2012).",
+    "J. Robert Smith, Bonds of things. Nature 489, 57\u201374 (2012).",
+    "J. Roe, bonds of things. Nature 489, 57\u201374 (2012).",
+    # No title, and no journal.
+    "Roe, A. & Lee, B. Nature 489, 57\u201374 (2012).",
+    "J. Roe, K. Lee, Nature 489, 57\u201374 (2012).",
+    "Roe, A., Lee, B.: Nature 489, 57\u201374 (2012)",
+    # A chapter, a part of a book, and dates.
+    "Roe, A. & Lee, B. Bonds of things. In Handbook of records 12, 3\u201345 (2007).",
+    "Roe, A. & Lee, B. Bonds of things. in Trends of Records 12, 3\u201345 (2007).",
+    "Roe, A. Bonds of things. Chapter 3, 45\u201367 (2007).",
+    "Roe, A. Bonds of things. Records, part 3, 45\u201367 (2007).",
+    "Roe, A. Bonds of things. Example Times March 12, 2019 (2019).",
+    "Roe, A. Bonds of things. Example Times Sept. 14, 18 (2019).",
+    "Roe, A. Letters home. Paris 1914, 1918 (1920).",
+    "Roe, A. Letters home. Example City 12, 2019 (2019).",
+    "Roe, A. Bonds of things (Example Society, 2007).",
+    "Roe, A. Bonds of things. Example Society (2007).",
+    # Another end.
+    "Roe, A. Bonds of things. Nature 489 (2012) 57\u201374.",
+    "Roe, A. Bonds of things. Nature (2012).",
+    "Roe, A. Bonds of things. arXiv:2408.04665 (2024).",
+    # A title that opens with a word in small letters, or an initial, after an initial.
+    "Roe, A. & Lee, B. S. aureus of things. Nature 489, 57\u201374 (2012).",
+    "Roe, A. & Lee, B. de novo things. Nature 489, 57-74 (2012).",
+])  # fmt: skip
+def test_an_entry_with_no_such_end_or_people_is_sorted_as_before(text: str) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+
+
+@pytest.mark.parametrize("text", [
+    # An article by its issue, whose authors or title are read by no form of the end: as before.
+    "J. Kelly, K. Adeli Smith, and L. Roe. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "J. Kelly, Example Study Group, and L. Roe. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "J. Kelly, K. Adeli. Bonds of things, Of Records. Nature 489(3), 57-74 (2012).",
+    "K. L. Ross. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "Ng, M. C., & Le, K. (2012). Bonds of things. Nature 489, 57-74 (2012).",
+    "K. Roe, J-h. Lee, and A. Ng. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "Roe, A.; Lee, B. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "Roe, A. 'Bonds. A review of things', J. Records 489(3), 57-74 (2012).",
+    'Roe, A. "Bonds. A review of things", J. Records 489(3), 57-74 (2012).',
+])  # fmt: skip
+def test_an_entry_of_another_style_with_that_end_is_read_as_before(text: str) -> None:
+    assert by_title._styled(text) is None
+    assert by_title.cited(text) == by_title._cited_by_parts(text)
+
+
+@pytest.mark.parametrize(("text", "read"), [
+    ("Roe, A., Lee, B. & Konzak, C. F. A code for cereals. Weed Res. 14 (6), 415-421.",
+     ("A code for cereals", "Roe", None)),
+    ("Case, B. et al. A compendium of translations. Example Press, Washington, DC (2025).",
+     ("A compendium of translations", "Case", 2025)),
+    ("Tiwari,V.K., Sch\u00a8 ubeler,D. and Beisel,C. (2011) A function of cells. Nat. Genet., 44, "
+     "94-100.", ("A function of cells", "Tiwari", 2011)),
+    ("Yamada,D., P\u00b4 erez,R. et al. (2009) The kinase of cells. Oncogene, 28, 2535-2544.",
+     ("The kinase of cells", "Yamada", 2009)),
+    ("Brown, R.H., Stewart, M.E. & Auyeung, B. (in press). Validation of a measure. Eur J "
+     "Psychol.", ("Validation of a measure", "Brown", None)),
+    ("Roe, I. & Lee, B. et al. Detection of things. In: Ross K, editor. Records. Paris: Example "
+     "Press; 2019.", ("Detection of things", "Roe", 2019)),
+    ("Roe, A. & Lee, B. 2019. Detection of things. Teach, 1(2), 3-4.",
+     ("Detection of things", "Roe", 2019)),
+    # What is no person's name and initials is the title's still.
+    ("Smith J. And Vitamin D, A. K. in things. Teach. 2019;1:2.",
+     ("And Vitamin D, A. K", "Smith", 2019)),
+    ("Smith J. Et alia of things. Teach. 2019;1:2.", ("Et alia of things", "Smith", 2019)),
+    ("Smith J. & others of things. Teach. 2019;1:2.", ("& others of things", "Smith", 2019)),
+    ("Van Emden, H. F. & Harrington, R. (eds) Aphids as pests (Cabi, 2017).",
+     ("(eds) Aphids as pests (Cabi, 2017)", "Van Emden", None)),
+])  # fmt: skip
+def test_the_last_author_after_a_stop_is_read_with_the_others(
+    text: str, read: tuple[str, str, int | None],
+) -> None:
+    """"& Konzak, C. F." and "et al." were the title (Basile, 2026-11-30: in every kind)."""
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
 
 
 # ---------------------------------------------------------------------- the near match

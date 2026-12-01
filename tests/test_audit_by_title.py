@@ -296,8 +296,8 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("C.-Y. Chang, and T.-P. Jung, \u201cEvaluation of artifact removal,\u201d in 2018 40th "
      "Annual International Conference of Engineering (EMBC), pp. 1242-1245, IEEE, 2018.",
      by_title.CONFERENCE),
-    ("Ann Devlin and K. Lee. 2019. Pre-training of things. In Proceedings of NAACL, pages "
-     "4171-4186.", by_title.CONFERENCE),
+    ("Ann Devlin and K. Lee. 2019. Pre-training of things for the understanding of text. In "
+     "Proceedings of NAACL, pages 4171-4186.", by_title.CONFERENCE),
     ("Ann Devlin and Kim Lee. 2019. Pre-training of things. In Proceedings of the 5th Workshop "
      "on Things. ACM, New York, NY, USA, 1-10.", by_title.CONFERENCE),
     ("Ann Devlin, and Kim Lee. 2019. \u201cPre-training of things.\u201d In Proceedings of the "
@@ -459,8 +459,8 @@ def test_a_title_is_read_past_initials_and_an_abbreviation() -> None:
     ("Jan van der Berg, Kim Lee, and Bob Ross. 2019. Pre-training of things. In Proceedings of "
      "ACL, pages 1-9.",
      ("Pre-training of things", "van der Berg", 2019)),
-    ("Ann Devlin, Suharjito, and Kim Lee. 2019. Pre-training of things. In Proceedings of ACL, "
-     "pages 1-9.", ("Pre-training of things", "Devlin", 2019)),
+    ("Ann Devlin, Kim B. Lee, et al. 2019. Pre-training of things for text. In Proceedings of "
+     "ACL, pages 1-9.", ("Pre-training of things for text", "Devlin", 2019)),
     ("van der Berg, Ann J., and Kim Lee. 2010. “Why ask of records.” Stat J 9(1): 6.",
      ("Why ask of records", "van der Berg", 2010)),
     ("van der Berg et al. 2016. \u201cData stewardship of things.\u201d Sci Data 3(1): 1-9.",
@@ -556,6 +556,19 @@ def test_a_title_is_read_in_ieee_s_and_acl_s_styles(
     "Garcia Lopez, K., & Primi, C. 2010. Why ask of records. Stat J 9(1), 6-26.",
     "Garcia Lopez, Maria J., and Kim Lee. 2010. \u201cWhy ask of records.\u201d Stat J 9(1): 6.",
     "Ann Devlin, Suharjito, and Kim Lee. 2019. Pre-training of things. J Things 3(1): 1-9.",
+    # Round 5: the authors of proceedings are read by a name in full where each is in full.
+    "Garcia Lopez, Maria J., and Kim Lee. 2019. \u201cWhy ask of records.\u201d In Proceedings of "
+    "the 5th Conference on Records, 1-9.",
+    "Garcia Lopez, Maria, and Kim Lee. 2019. Why ask of records. In Proceedings of ACL, 1-9.",
+    "Garcia Lopez, K., & Primi, C. 2019. Why ask of records. In Proceedings of ACL, pages 1-9.",
+    "Schmidt Th, Meyer K. 2019. Data champions of things. In Proceedings of ACL, pages 1-9.",
+    "Kim J-hyun, Lee S. 2019. Data champions of things. In Proceedings of ACL, pages 1-9.",
+    "Ann Devlin, Suharjito, and Kim Lee. 2019. Pre-training of things. In Proceedings of ACL, "
+    "pages 1-9.",
+    "Smith J. Rigor and Open Science. 2014. Rio de Janeiro, Brazil. In Proceedings of the 5th "
+    "Conference on Records, pages 1-9.",
+    "Smith J. Rigor and Open Science. 2014. Salt Lake City, Utah, USA. In Proceedings of the 5th "
+    "Conference on Records, pages 1-9.",
     "Smith J. Rigor and Open Science. 2014. New York, NY. In Proceedings of the 5th Conference "
     "on Records, pages 1-9.",
     "Smith J. Rigor and Open Science. 2014. Tokyo. In Proceedings of the 5th Conference on "

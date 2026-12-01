@@ -638,6 +638,16 @@ def _word(word: str) -> bool:
             and not _INITIAL.fullmatch(word))  # fmt: skip
 
 
+def _in_full(words: list[str]) -> bool:
+    """Whether `words` is a name written given name first, "Kim Lee", "Quoc V. Le" or "K. Lee":
+    a family name and its initials, "Meyer K.", a given name alone, "Maria", or initials
+    alone are none, and stand in a list whose first author is inverted or is followed
+    by initials (round 5 of #918)."""
+    return (len(words) > 1 and (_word(words[0]) or _STOPPED.fullmatch(words[0]) is not None)
+            and _WORD.fullmatch(words[-1]) is not None
+            and not _INITIAL.fullmatch(words[-1]))  # fmt: skip
+
+
 def _after_initials(words: list[str], given: int) -> str:
     """The family name after `given` words of a given name and an initial or more, "K.", "C.-Y."
     or "Aidan N.", where it is one name (`_one_name`); or ""."""
@@ -690,7 +700,8 @@ def _first_before_year(authors: str, quoted: bool, conference: bool) -> _First |
     family = _after_initials(words, 1)
     if family:
         return _First(family, 1, plain=False)
-    if conference and len(words) > 1 and _word(words[0]) and _one_name(words[1:], small=True):
+    if (conference and _word(words[0]) and all(_in_full(name.split()) for name in names if name)
+            and _one_name(words[1:], small=True)):  # fmt: skip
         return _First(" ".join(words[1:]), 1, plain=False)
     return None
 
@@ -829,10 +840,11 @@ def _with_bare_year(text: str) -> _Styled | None:
     names, commas = _listed(authors)
     one = _authors_stop(authors + ".") in (None, len(authors) + 1)
     people = first.plain and one and _people_after(names[first.names:], commas[first.names:])
-    # A title in capitals of two words, or of more with a comma, may be the place of a meeting,
-    # "Rigor. 2014. Tokyo. In Proceedings ...", "New York, NY".
+    # With a stop inside the authors, what follows the year may be a meeting's place, "Rigor.
+    # 2014. Tokyo. In Proceedings ...", "Rio de Janeiro, Brazil" or "Salt Lake City, Utah, USA".
     title = titles[0].split()
-    place = len(title) < 3 or ("," in titles[0] and not any(word[0].islower() for word in title))
+    place = not one and not titles[0].endswith(("?", "!")) and (
+        len(title) < 5 or ("," in titles[0] and not any(word[0].islower() for word in title)))
     if not people and (not conference or place):
         return None
     return _Styled(first.family, titles, found.end() + parts[0][0], year)

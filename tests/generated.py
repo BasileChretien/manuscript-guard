@@ -18113,7 +18113,8 @@ UNIDENTIFIED_ENTRIES = {
         "article",
     ),
     "a title in capitals, its year after it": (
-        "{a} {i}. Rigor and Open Science. {year}. {place}: Example Press.",
+        "{a} {i}. Rigor and Open Science. {year}. The press of records of care, Example Press, "
+        "{place}.",
         "book",
     ),
     "an article in a journal named Proceedings": (

@@ -727,7 +727,7 @@ def report(
             (UPDATED, "to replace" if dry_run else "replaced"),
             (UNCHANGED, "unchanged"),
             (KEPT, "kept as they are"),
-            (STORED, "works stored by hand"),
+            (STORED, "stored already"),
         )
         if counts[status]
     ]

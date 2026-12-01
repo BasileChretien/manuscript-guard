@@ -29851,11 +29851,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_roundings.py::test_a_count_is_found_as_a_rounding_of_a_decimal_near_it`.
   - So is a stale number that rounds another: "3.9" for 3.84, where the outputs hold 3.92 too.
     Pinned by `tests/test_audit_roundings.py::test_a_stale_number_that_rounds_another_is_found`.
-  - A stored number is read at ten places at most (`audit.normalise_number`), so a paper
-    printing more has no rounding there, and one of less than 1e-9, whose exponent that form
-    does not keep, is rounded by nothing: "0.000" for 7.3e-10 is reported.
-    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`
+  - A number of 24 characters or fewer, thousands commas, spaces and `%` aside, is read at ten
+    places at most (`audit.normalise_number`), stored or printed: a paper printing more has no
+    rounding there, and is found where the first ten agree. Of one stored below 1e-9, what ten
+    places make decides. 4e-11 is the number 0, 9.6e-10 is 1e-09 and is rounded as any other,
+    and 1e-10 to 9e-10, whose exponent the form does not keep, is rounded by nothing: "0.000"
+    for 7.3e-10 is reported.
+    Pinned by `tests/test_audit_roundings.py::test_a_number_printed_to_more_than_ten_places_rounds_nothing`,
+    `tests/test_audit_roundings.py::test_a_stored_number_near_1e_9_is_rounded_where_its_exponent_is_kept`
     and `tests/test_audit_roundings.py::test_a_number_stored_with_a_long_exponent_is_rounded_by_none`.
+  - A longer one is kept as it is written, as SQL and `decimal` print 28 or 38 digits, but in
+    JSON, whose numbers are parsed: "41" is a rounding of 41 printed with 25 zeros and no match
+    of it, and nothing is a rounding of one whose exponent is written E-5.
+    Pinned by `tests/test_audit.py::test_a_stored_number_past_24_characters_is_kept_as_written`.
+  - A stored number of 16 decimals or more that does not stand alone is an identifier's where
+    all that is closed up against its digits is digits and hexadecimal letters:
+    `0.5161290322580645ab` and `run_5.5161290322580645` are not read, and, with a unit or an
+    underscore behind, `0.5161290322580645cm` and `run_5.5161290322580645ms` are. One with an
+    exponent and a unit is not.
+    Pinned by `tests/test_audit.py::test_a_stored_decimal_of_sixteen_digits_or_more_is_read`.
   - A mark is taken off the ends of what is typed and not from between two bounds: "3×–4×"
     and "0.72†–0.82†" are reported where the outputs hold each bound (#891).
     Pinned by `tests/test_audit.py::test_a_mark_between_two_bounds_is_part_of_them`.

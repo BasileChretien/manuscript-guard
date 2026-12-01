@@ -114,6 +114,15 @@ _NUMBER = re.compile(
 _OPAQUE = re.compile(
     r"\b[0-9a-fA-F]{16,}\b|\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b"
 )
+#: And the decimals of a number, which are no identifier however many the outputs print: Python
+#: prints 93% of the numbers between 0 and 1 at 16 or more, and 16/31, 0.5161290322580645, was
+#: read as the 0 before its point; so was one of 15 and an exponent, whose letter is a sixteenth
+#: hexadecimal digit, 5.161290322580645e-05. Only where the number stands alone: the digits after a
+#: version's points, or a digest's with a point before it, stay an identifier's.
+_IDENTIFIER_OR_DECIMAL = re.compile(
+    r"(?P<decimal>(?<![\w.])\d{0,15}\.(?:\d{16,}|\d{12,}[eE][-+]?\d{1,3})"
+    r"(?!\.?\w))|" + _OPAQUE.pattern
+)
 _MAX_DIGITS = 24
 
 
@@ -414,7 +423,8 @@ def _as_printed(text: str) -> list[str]:
 
 
 def _numbers_in(text: str) -> set[str]:
-    return {normalise_number(m.group(0)) for m in _NUMBER.finditer(_OPAQUE.sub(" ", text))}
+    shown = _IDENTIFIER_OR_DECIMAL.sub(lambda found: found["decimal"] or " ", text)
+    return {normalise_number(m.group(0)) for m in _NUMBER.finditer(shown)}
 
 
 def _json_values(node: object) -> list[str]:

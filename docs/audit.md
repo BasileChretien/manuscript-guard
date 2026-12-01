@@ -509,7 +509,11 @@ weaker one than a number printed exactly: `--strict` does not count it, as it do
 the Abstract's roundings. The relation is one way and exact at the places the paper prints:
 3.84 rounds to 3.8 and to 4, and not to 3.9 nor to 3.80, so a stale number is still reported,
 unless it rounds another number there: nothing says which of them it is.
-A number on a line read as a reference entry is never said to be a rounding.
+A number on a line read as a reference entry is never said to be a rounding. An output's
+number is read at the 16 or 17 digits a program prints, 0.5161290322580645 for 16/31; a run of
+16 digits or hexadecimal letters that is no number's decimals and stands between spaces or
+punctuation is an identifier, and not read. Outside JSON, one of more than 24 characters is
+compared as it is written, trailing zeros and exponent included.
 
 A mark written around a value is no part of it: `±`, `≈` or `≃` in front, `×` or a footnote's
 `†`, `‡`, `§` or `¶` behind, a bracket between or not, the suffix of "3.4-fold", and the word of "0.27-to-1.00", read as

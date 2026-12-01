@@ -503,6 +503,72 @@ def test_a_hex_digest_does_not_overflow(tmp_path: Path) -> None:
     assert normalise_number("4e308000") == "4e308000"
 
 
+@pytest.mark.parametrize(
+    ("text", "held"),
+    [
+        # 16/31 and others as Python, R at 17 digits and Stata's %21.0g print them.
+        ("0.5161290322580645", {"0.5161290323"}),
+        ("a,-0.30000000000000004,b", {"-0.3"}),
+        ("x = 12.345678901234567890;", {"12.3456789012"}),
+        ("1,234.5161290322580645", {"1234.5161290323"}),
+        ("5.1612903225806454e-05 and 5.1612903225806454E+02", {"5.16129e-05", "516.1290322581"}),
+        # 15 decimals and an exponent: with its letter they are 16, and they are not read apart.
+        ("5.161290322580645e-05, 7.3129032258064E+02", {"5.16129e-05", "731.2903225806"}),
+        ("5.1612903225806e25", {"5.1612903225806e+25"}),
+        ("[.5161290322580645, -.5161290322580645]", {"0.5161290323", "-0.5161290323"}),
+        ("It was 0.5161290322580645.\n", {"0.5161290323"}),
+        ("0.5161290322580645ms x 0.5161290322580645_ci", {"0.5161290323"}),
+        ("0.5161290322580645cm x run_5.5161290322580645ms", {"0.5161290323", "5.5161290323"}),
+        ("5.1612903225806454e-05ms", {"5", "-5"}),
+        # A run of digits or of hexadecimal after a point is an identifier's where it goes on,
+        # or where nothing but a name stands before it.
+        ("1.2.5161290322580645", {"1.2"}),
+        ("1.5161290322580645.3", {"1", "0.3"}),
+        ("0.5161290322580645ab12", {"0"}),
+        ("run_5.5161290322580645", {"5"}),
+        ("2.451fb94f87f4e266abf6018bf1ca7204", {"2"}),
+        ("5161290322580645", set()),
+        ("5161290322580645.25", {"0.25"}),
+    ],
+)
+def test_a_stored_decimal_of_sixteen_digits_or_more_is_read(text: str, held: set[str]) -> None:
+    """About 93% of the numbers between 0 and 1 a Python analysis stores are printed at 16
+    decimals or more, and every one was taken for an identifier: 16/31 was the number 0."""
+    from manuscript_guard.audit import _numbers_in
+
+    assert _numbers_in(text) == held
+
+
+def test_a_stored_number_past_24_characters_is_kept_as_written(tmp_path: Path) -> None:
+    """A known gap: the normal form reads no longer one. Zeros and an exponent stay in it."""
+    stored = "41." + "0" * 25 + ", 0.5161290322580645161290322581, 5.161290322580645161290322581E-5"
+    (tmp_path / "out.txt").write_text(stored, encoding="utf-8")
+    paper = tmp_path / "paper.md"
+    paper.write_text("It was 41, then 0.516, then 0.0000516.\n", encoding="utf-8")
+    report = audit([paper], [tmp_path / "out.txt"])
+    assert report.matched == []
+    assert [c.text for c in report.rounded] == ["41", "0.516"]
+    assert [c.text for c in report.unmatched] == ["0.0000516"]
+    # JSON's are parsed: they are no longer than Python prints one.
+    parsed = tmp_path / "out.json"
+    parsed.write_text(f"[{stored}]", encoding="utf-8")
+    report = audit([paper], [parsed])
+    assert [c.text for c in report.matched] == ["41"]
+    assert [c.text for c in report.rounded] == ["0.516", "0.0000516"]
+
+
+def test_a_number_the_outputs_hold_at_full_precision_is_found(tmp_path: Path) -> None:
+    (tmp_path / "out.json").write_text(json.dumps({"share": 16 / 31, "p": 0.1 + 0.2}),
+                                       encoding="utf-8")  # fmt: skip
+    paper = tmp_path / "paper.md"
+    paper.write_text("The gain was 0.3, then 0.52, then 0.53. None, 0 of them, left.\n",
+                     encoding="utf-8")  # fmt: skip
+    report = audit([paper], [tmp_path / "out.json"])
+    assert [c.text for c in report.matched] == ["0.3"]
+    assert [c.text for c in report.rounded] == ["0.52", "0"]
+    assert [c.text for c in report.unmatched] == ["0.53"]
+
+
 def test_digests_are_kept_out_of_the_backing_set(tmp_path: Path) -> None:
     """Their digit fragments would match anything and inflate the honesty statistic."""
     path = tmp_path / "r.json"

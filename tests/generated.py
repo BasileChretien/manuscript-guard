@@ -18338,6 +18338,36 @@ def backing_points(draw: st.DrawFn) -> tuple[str, set[str]]:
     return " x ".join(tokens), expected
 
 
+#: How outputs print a number at 16 decimals or more, and what holds as long a run of digits
+#: and is none: `{d}` the decimals, `{h}` hexadecimal.
+LONG_DECIMALS = ("7.{d}", "-7.{d}", "a,7.{d},b", "[7.{d}]", "x=7.{d};", "7.{d}.\n", "1,237.{d}",
+                 ".{d}", "7.{d}e-02", "7.{d}E+02", "7.{s}e-02", "7.{s}E+02")  # fmt: skip
+LONG_IDENTIFIERS = ("4.7.{d}", "7.{d}.4", "7.{d}ab", "run_7.{d}", "7.{h}", "{d}", "{h}",
+                    "v7.{d}")  # fmt: skip
+
+
+@st.composite
+def long_decimals(draw: st.DrawFn) -> tuple[list[tuple[str, float]], list[str]]:
+    """Each way above a number is printed, with the number, and each identifier."""
+
+    def decimals() -> str:
+        # Always digits `normalise_number` takes, 24 in all, and none so small that its normal
+        # form is an exponent whose zero it does not keep ("7e-1" for 7.3e-10).
+        return "1" + draw(st.text("0123456789", min_size=15, max_size=16)) + "1"
+
+    numbers = []
+    for way in draw(st.permutations(LONG_DECIMALS)):
+        # `{s}`: short of 16 by one, which the exponent's letter makes up.
+        digits = decimals()[:15] if "{s}" in way else decimals()
+        whole = "1237" if "1,23" in way else "0" if way.startswith(".") else "7"
+        value = float(f"{'-' if way.startswith('-') else ''}{whole}.{digits}")
+        value *= 0.01 if "e-02" in way else 100 if "E+02" in way else 1
+        numbers.append((way.format(d=digits, s=digits), value))
+    letters = st.text("0123456789abcdef", min_size=16, max_size=40)
+    hexadecimal = draw(letters.map(lambda run: "a" + run + "f"))
+    return numbers, [way.format(d=decimals(), h=hexadecimal) for way in LONG_IDENTIFIERS]
+
+
 #: Paragraphs of a .docx or text of a figure with HTML's comment markers printed as typed,
 #: `{n}` and `{m}` numbers each listed, `{u}` one in an address, which is masked.
 PRINTED_MARKERS = {

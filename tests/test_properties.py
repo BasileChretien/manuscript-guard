@@ -29294,6 +29294,50 @@ def _a_registration_number_s_line_counted_in_the_masked_text(patch: pytest.Monke
     patch.setattr(registration, "named_in", counted)
 
 
+from generated import long_decimals  # noqa: E402
+
+
+@holds(60, long_decimals())
+def test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is(
+    drawn: tuple[list[tuple[str, float]], list[str]],
+) -> None:
+    """A number the outputs print at 16 decimals or more is read, wherever it stands alone,
+    and no run of digits or of hexadecimal as long that is an identifier's: after a
+    version's points, against a word, with a point before it, or alone (`_numbers_in`)."""
+    numbers, identifiers = drawn
+    for text, value in numbers:
+        read = {float(one) for one in audit_module._numbers_in(text)}
+        assert len(read) == 1 and abs(read.pop() - value) <= 1e-9, text
+    for text in identifiers:
+        assert all(len(one) < 6 for one in audit_module._numbers_in(text)), text
+
+
+def _a_long_decimal_is_an_identifier(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_module, "_IDENTIFIER_OR_DECIMAL",
+                  re.compile(f"(?P<decimal>(?!))|{audit_module._OPAQUE.pattern}"))  # fmt: skip
+
+
+def _a_version_s_last_digits_are_a_decimal_s(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?<![\w.])")
+
+
+def _digits_a_word_goes_on_from_are_a_decimal_s(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?!\.?\w)")
+
+
+def _digits_a_point_goes_on_from_are_a_decimal_s(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"(?!\.?\w)", r"(?!\w)")
+
+
+def _a_decimal_s_exponent_makes_it_an_identifier(patch: pytest.MonkeyPatch) -> None:
+    """As at 358ae2ab5: 15 decimals and an `e` were 16 hexadecimal digits."""
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"|\d{12,}[eE][-+]?\d{1,3}")
+
+
+def _a_long_decimal_needs_a_digit_before_its_point(patch: pytest.MonkeyPatch) -> None:
+    _without(patch, "_IDENTIFIER_OR_DECIMAL", r"\d{0,15}", r"\d{1,15}")
+
+
 from generated import marked_values  # noqa: E402
 
 
@@ -29367,6 +29411,30 @@ def _a_mark_is_trimmed_from_every_atom(patch: pytest.MonkeyPatch) -> None:
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
+    "a long decimal is an identifier": (
+        _a_long_decimal_is_an_identifier,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "a version's last digits are a decimal's": (
+        _a_version_s_last_digits_are_a_decimal_s,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "digits a word goes on from are a decimal's": (
+        _digits_a_word_goes_on_from_are_a_decimal_s,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "digits a point goes on from are a decimal's": (
+        _digits_a_point_goes_on_from_are_a_decimal_s,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "a decimal's exponent makes it an identifier": (
+        _a_decimal_s_exponent_makes_it_an_identifier,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
+    "a long decimal needs a digit before its point": (
+        _a_long_decimal_needs_a_digit_before_its_point,
+        test_the_outputs_number_is_read_at_any_number_of_decimals_and_no_identifier_is,
+    ),
     "a label before a number with a digit makes a name": (
         _a_name_s_label_is_not_read,
         test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,

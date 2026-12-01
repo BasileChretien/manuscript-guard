@@ -119,9 +119,9 @@ _SCRIPTURE = re.compile(
     r"Thess|Tim|Heb|Jas|Pet|Rev|Sir|Macc|Tob|Wis|Bar|Esd)\.?"
 )
 #: "In" a book's name: where a journal would open, or after a title's first part, where "In
-#: vitro" opens a subtitle.
+#: vitro" opens a subtitle, and after a stop that ends no part, "Lee B, ed. In Records".
 _IN = re.compile(r"[Ii]n:?\s")
-_IN_A_NAME = re.compile(rf"(?:^|,\s+)[Ii]n(?::|\s+(?:the\s+)?{_CAPITAL})")
+_IN_A_NAME = re.compile(rf"(?:^|[.,]\s+)[Ii]n(?::|\s+(?:the\s+)?{_CAPITAL})")
 #: Two sides, where a journal would stand.
 _SIDES = re.compile(r"\bvs?\b")
 

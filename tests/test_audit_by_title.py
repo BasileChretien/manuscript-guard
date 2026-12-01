@@ -1005,6 +1005,10 @@ def test_an_article_that_ends_with_its_volume_a_colon_and_its_pages_is_read(
     "Roe A (2003) Are bonds things? In the Records of care. Academic 12:345-346.",
     "Roe A (2003) Are bonds things? In \u00c9tudes of care. Academic 12:345-346.",
     "Roe A (2003) Are bonds things? Bonds, in: records of care. Academic 12:345-346.",
+    # A stop that ends no part, before "In" (round 7 of #923).
+    "Roe A (2003) Are bonds things? Lee B, ed. In Records of care. Academic 12:345-346.",
+    "Roe A (2003) Are things cheaper? Costs in the U.S. In Records of care. Academic 12:345-346.",
+    "Roe A: Are bonds things? Lee B, ed. In Records of care. Academic 2003, 12:345-346.",
     "Roe A (2003) Bonds of things. Academic, London 3:45.",
     "Roe A (2003) Bonds of things. In records of care 12:345-346.",
     "Roe A (2003) Are bonds things? In Records of care. Academic 12:345-346.",

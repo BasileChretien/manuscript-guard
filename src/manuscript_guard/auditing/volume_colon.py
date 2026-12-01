@@ -103,12 +103,12 @@ _NO_JOURNAL = re.compile(
     re.IGNORECASE,
 )
 #: What stands where a journal would and is none: a book of parts by many, a meeting, a patent, a
-#: thesis, or two sides.
+#: thesis or a law's publication.
 _NOT_IN_ONE = re.compile(
     r"\b(?:Handbook|Encyclop\w+|Textbook|Treatise|Dictionary|Conferences?|Conf|Symposi(?:um|a)|"
     r"Symp|Workshops?|Congress|Meetings?|Patents?|Thesis|Diss|Dissertations?|Official Journal|OJ|"
     r"CFR|USC)\b|"
-    r"\bvs?\b|\bFed(?:eral)?\.?\s+Reg|\bOff\.?\s+J\b"
+    r"\bFed(?:eral)?\.?\s+Reg|\bOff\.?\s+J\b"
 )
 #: A book of scripture in short, which a journal's last word may be too, "Physiol Rev", where it
 #: is all that stands before its chapter and its verses.
@@ -118,7 +118,12 @@ _SCRIPTURE = re.compile(
     r"Lam|Ezek|Dan|Hos|Mic|Nah|Hab|Zeph|Hag|Zech|Mal|Matt?|Mt|Mk|Lk|Jn|Rom|Cor|Gal|Eph|Phil|Col|"
     r"Thess|Tim|Heb|Jas|Pet|Rev|Sir|Macc|Tob|Wis|Bar|Esd)\.?"
 )
-_IN = re.compile(r"(?:^|[.,?!]\s+)[Ii]n:?\s")
+#: "In" a book's name: where a journal would open, or after a title's first part, where "In
+#: vitro" opens a subtitle.
+_IN = re.compile(r"[Ii]n:?\s")
+_IN_A_NAME = re.compile(r"(?:^|[.,?!]\s+)[Ii]n:?\s+(?:the\s+)?[A-Z]")
+#: Two sides, where a journal would stand.
+_SIDES = re.compile(r"\bvs?\b")
 
 
 #: A name that ends a title, and how the words of a journal's abbreviation end.
@@ -196,7 +201,8 @@ def a_journal(found: End, journal: str, after: str) -> bool:
     if not opens or re.search(r"[.,;]", journal) or (opens.islower() and opens != "npj"):
         return False
     return (re.match(r"[^\W_]", journal) is not None and not _NO_JOURNAL.fullmatch(found.word)
-            and _NOT_IN_ONE.search(after) is None and _IN.search(after) is None
+            and _NOT_IN_ONE.search(after) is None and _IN_A_NAME.search(after) is None
+            and _IN.match(journal) is None and _SIDES.search(journal) is None
             and _SCRIPTURE.fullmatch(journal) is None)  # fmt: skip
 
 

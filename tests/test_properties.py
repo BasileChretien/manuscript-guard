@@ -16099,6 +16099,10 @@ def _a_volume_s_journal_is_read_in_a_book(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "_IN", re.compile("(?!)"))
 
 
+def _in_a_book_after_the_first_part_is_a_title_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_IN_A_NAME", re.compile("(?!)"))
+
+
 def _a_volume_s_title_is_any_part(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "a_title", lambda title: True)
 
@@ -38626,6 +38630,10 @@ BROKEN = {
     ),
     "a journal by its volume is in a book": (
         _a_volume_s_journal_is_read_in_a_book,
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "in a book after a title's first part is the title's": (
+        _in_a_book_after_the_first_part_is_a_title_s,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "any part is a title before a volume and a colon": (

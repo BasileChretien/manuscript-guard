@@ -32417,24 +32417,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     brackets "[", with no word of three small letters after its last comma ("Youth in things of
     Ontario, Canada"), one that holds a full stop that ends a part ("Growth of E. coli in the gut",
     "Synechocystis sp. PCC 6803", a second sentence), a journal with a comma ("Resources,
-    Conservation and Recycling") or with stops ("Biophys. J. 12:3") or with a comma ("Resources,
-    Conservation and Recycling"), a title that ends with capitals ("vitamin D", "HIV"), one that
-    opens with a small letter after a colon, one that opens with a journal's word, an entry with no
-    title or whose PDF lost its spaces, a volume that reads as a year ("Biochim Biophys Acta
-    1802:3–10"), a journal named as a book of scripture ("Genesis 38:45–53"), a "Symposium" or a
-    "Handbook", anything after the pages, the year last ("Genetics, 145:847–855, 1997"), in brackets
-    after the journal, or before the volume after a stop ("J. Pediatr. 2004, 145: S12-S18"). Each is
-    sorted as it was. Pinned by
+    Conservation and Recycling") or with stops ("Biophys. J. 12:3"), a title that ends with capitals
+    ("vitamin D", "HIV"), one that opens with a small letter after a colon, one that opens with a
+    journal's word, an entry with no title or whose PDF lost its spaces, a volume that reads as a
+    year ("Biochim Biophys Acta 1802:3–10"), a journal named as a book of scripture ("Genesis
+    38:45–53"), a "Symposium" or a "Handbook", anything after the pages, the year last ("Genetics,
+    145:847–855, 1997"), in brackets after the journal, or before the volume after a stop ("J.
+    Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by
     `tests/test_audit_by_title.py::test_a_colon_after_no_people_is_read_as_before`.
   - What opens with people and gives a volume, a colon and pages is an article whatever it is: a report
-    in a series, "Roe A (2003) Title. Tech Rep Ser 916:1–149", a book's volume named by its place,
-    "Academic, London 3:45", and a title word before one letter that is not listed, "Pathway B:
+    in a series, "Roe A (2003) Title. Tech Rep Ser 916:1–149", a book's volume named by its
+    publisher, "Academic 3:45", and a title word before one letter that is not listed, "Pathway B:
     Records of care." A title a PDF cut at a line's end, "nephropa- thy", is looked up as it stands
     and not found, as in every style. A journal's word of five letters or more with the only stop,
-    right after a title with none, "in cells Dermatitis. Today 3:45", ends the title. Accepted.
+    right after a title with none, "in cells Dermatitis. Today 3:45", ends the title. A book after a
+    comma in a title's first part stays in it, "Bonds of things, in Records of care things. Academic
+    12:345". Accepted.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed

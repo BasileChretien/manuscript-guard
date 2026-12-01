@@ -18501,6 +18501,14 @@ ENTRIES_BY_THEIR_VOLUME = {
         "not sorted", False),
     "a journal of one abbreviation": (
         "{a} {d} ({year}) {t}. Gastroenterol. {vol}:{page}-{last}.", "not sorted", False),
+    "a chapter in small letters": (
+        "{a} {d} ({year}) {t}. In records of care {vol}:{page}-{last}.", "not sorted", False),
+    "a chapter after a main title and a subtitle": (
+        "{a} {d} ({year}) Are bonds things? A review of care. In Records of care {vol}:{page}.",
+        "not sorted", False),
+    "in a book after a comma in a subtitle": (
+        "{a} {d} ({year}) Are bonds things? Bonds, in Records of care. {long} {vol}:{page}.",
+        "not sorted", False),
     "a book between a main title and a journal": (
         "{a} {d} ({year}) Are bonds things? Handbook of Records. {long} {vol}:{page}-{last}.",
         "not sorted", False),

@@ -32435,7 +32435,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and not found, as in every style. A journal's word of five letters or more with the only stop,
     right after a title with none, "in cells Dermatitis. Today 3:45", ends the title. A book after a
     comma in a title's first part stays in it, "Bonds of things, in Records of care things. Academic
-    12:345". Accepted.
+    12:345", and one after "In" and a small letter, or a case's two sides, after a main title in "?"
+    is its subtitle, "Are bonds things? In advances in records. Academic 12:345". Accepted.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed

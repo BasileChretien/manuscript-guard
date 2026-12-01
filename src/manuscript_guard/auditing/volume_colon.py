@@ -121,7 +121,7 @@ _SCRIPTURE = re.compile(
 #: "In" a book's name: where a journal would open, or after a title's first part, where "In
 #: vitro" opens a subtitle.
 _IN = re.compile(r"[Ii]n:?\s")
-_IN_A_NAME = re.compile(r"(?:^|[.,?!]\s+)[Ii]n:?\s+(?:the\s+)?[A-Z]")
+_IN_A_NAME = re.compile(rf"(?:^|,\s+)[Ii]n(?::|\s+(?:the\s+)?{_CAPITAL})")
 #: Two sides, where a journal would stand.
 _SIDES = re.compile(r"\bvs?\b")
 

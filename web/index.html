@@ -393,6 +393,14 @@
       <button id="save" type="button" class="quiet">Download the report as text</button>
       <pre id="report"></pre>
     </div>
+    <!-- Opens the issue template, empty. No script may write to this address: nothing of the
+         paper is sent by following it (tests/test_web.py). -->
+    <p class="wrongfinding">Is a finding wrong, or a fault missed?
+      <a href="https://github.com/BasileChretien/manuscript-guard/issues/new?template=gate-got-it-wrong.md"
+        target="_blank" rel="noopener noreferrer">Tell the project on GitHub</a>. The form opens
+      empty, in a new tab: nothing of your paper is in it. It needs a GitHub account, and what
+      you post is public: give the shortest text that shows the fault, and for a paper you hold
+      in confidence, change its words first or post nothing.</p>
   </section>
 
   <section class="faq" aria-labelledby="faqhead">

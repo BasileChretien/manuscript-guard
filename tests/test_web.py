@@ -507,6 +507,10 @@ def test_the_report_leads_to_the_form_for_a_wrong_finding_and_carries_nothing() 
     assert 'target="_blank"' in link and 'rel="noopener noreferrer"' in link
     browser = (WEB / "test" / "browser.mjs").read_text(encoding="utf-8")
     assert f'const WRONG_FINDING = "{asked}";' in browser
+    # A script that names the link or the issues' address is seen here, with no browser.
+    for code in WEB.glob("*.js"):
+        text = code.read_text(encoding="utf-8")
+        assert "wrongfinding" not in text and "issues/new" not in text, code.name
     assert browser.count("await wrongFindingHeld(page, one.name);") == 2
     said = " ".join(result[result.index('class="wrongfinding') :].split())
     assert "is public" in said and "GitHub account" in said

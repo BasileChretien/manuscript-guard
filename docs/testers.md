@@ -16,14 +16,14 @@ Allow about fifteen minutes.
    [the audit page](https://basilechretien.github.io/manuscript-guard/audit/). The paper is
    read there and is not uploaded. Put your results files under "More options": JSON, CSV,
    TSV, YAML or text. The paper can be Word, PDF, Markdown or a LaTeX project as a .zip.
-   At a terminal with [uv](https://docs.astral.sh/uv/) the same is:
+   At a terminal with [uv](https://docs.astral.sh/uv/), where a LaTeX paper is its .tex file:
 
    ```bash
    uvx manuscript-guard audit paper.docx --against results/
    ```
 
-   There a PDF needs poppler, and the checks of the writing in a .docx need pandoc
-   ([install](install.md)). The page has both.
+   There a PDF needs `pdftotext` ([install](install.md)), and the checks of the writing in a
+   .docx need [pandoc](https://pandoc.org/installing.html). The page has both.
 2. **Choose one finding that is wrong**, or one fault in the paper that the report missed. A
    missed fault is worth more.
 3. **[Report it](https://github.com/BasileChretien/manuscript-guard/issues/new?template=gate-got-it-wrong.md)**

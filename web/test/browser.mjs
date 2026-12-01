@@ -386,10 +386,21 @@ console.log(failures.length ? `${failures.length} failure(s) in ${browserName}` 
 process.exit(failures.length ? 1 : 0);
 
 // The link to the form for a wrong finding, after a run: the address the page was served with
-// (tests/test_web.py holds the two to be one), to which no script added a word of the paper.
+// (tests/test_web.py holds the two to be one), to which no script added a word of the paper,
+// in the run or as the link is followed: so it is read after a click that goes nowhere.
 async function wrongFindingHeld(page, name) {
-  const addresses = await page.evaluate(() =>
-    [...document.querySelectorAll(".wrongfinding a")].map((link) => link.getAttribute("href")));
+  const addresses = await page.evaluate(() => {
+    const stop = (event) => event.preventDefault();
+    document.addEventListener("click", stop);
+    const read = [...document.querySelectorAll(".wrongfinding a")].map((link) => {
+      for (const kind of ["focus", "pointerdown", "mousedown", "click"]) {
+        link.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true }));
+      }
+      return link.getAttribute("href");
+    });
+    document.removeEventListener("click", stop);
+    return read;
+  });
   if (addresses.length !== 1 || addresses[0] !== WRONG_FINDING) {
     fail(`${name}: the link for a wrong finding leads to ${JSON.stringify(addresses)}`);
   }

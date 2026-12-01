@@ -15922,6 +15922,186 @@ def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_same_title", lambda said, work: True)
 
 
+from generated import entries_in_abnt  # noqa: E402
+
+from manuscript_guard.auditing import abnt as abnt_module  # noqa: E402
+
+
+@holds(100, entries_in_abnt())
+def test_an_entry_in_abnt_is_read_by_its_end_and_its_people(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article in the Brazilian standard's style is one by its volume, its issue or pages and
+    its year, after people by initials or by given names in full, and its title, first author and
+    year are read; a body's, one with no journal or no title, a report, a book, a meeting, a thesis
+    and an official journal that end so are none; and a family name of few letters in capitals
+    before dotted initials is one in any kind, a body's initials none (`auditing.abnt`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+        assert title in said.titles, text
+
+
+def _abnt_people(patch: pytest.MonkeyPatch, part: str, other: str) -> None:
+    """The grammar of ABNT's people with `part` of it, a pattern or the name of one, `other`."""
+    part = getattr(abnt_module, part, part)
+    pattern = abnt_module._PEOPLE.pattern
+    assert part in pattern
+    patch.setattr(abnt_module, "_PEOPLE", re.compile(pattern.replace(part, other)))
+
+
+def _abnt_end(patch: pytest.MonkeyPatch, part: str, other: str) -> None:
+    pattern = abnt_module._END.pattern
+    assert part in pattern
+    patch.setattr(abnt_module, "_END", re.compile(pattern.replace(part, other), re.IGNORECASE))
+
+
+class _AnyEnd:
+    """An end that need give neither an issue nor pages."""
+
+    def __init__(self, search: Any) -> None:
+        self._search = search
+
+    def search(self, text: str) -> Any:
+        end = self._search(text)
+        return end and _AnyMatch(end)
+
+
+class _AnyMatch:
+    def __init__(self, end: Any) -> None:
+        self._end = end
+
+    def __getitem__(self, name: str) -> str:
+        return self._end[name] or "1"
+
+    def start(self) -> int:
+        return self._end.start()
+
+
+def _no_article_is_known_in_abnt(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_in_abnt", lambda text: None)
+
+
+def _a_given_name_in_full_is_no_person_s(patch: pytest.MonkeyPatch) -> None:
+    _abnt_people(patch, "_IN_FULL", "(?!)")
+
+
+def _initials_are_no_abnt_person_s(patch: pytest.MonkeyPatch) -> None:
+    _abnt_people(patch, "_INITIALS", "(?!)")
+
+
+def _an_accented_letter_ends_a_name(patch: pytest.MonkeyPatch) -> None:
+    _abnt_people(patch, "_IN_CAPITALS", abnt_module._CAPITAL)
+
+
+def _a_last_initial_is_no_small_letter(patch: pytest.MonkeyPatch) -> None:
+    _abnt_people(patch, r"|\s[a-z]\.(?=;|\s)", "")
+
+
+def _a_particle_ends_no_abnt_name(patch: pytest.MonkeyPatch) -> None:
+    _abnt_people(patch, "_LAST", "(?!)")
+
+
+def _et_al_ends_no_abnt_people(patch: pytest.MonkeyPatch) -> None:
+    _abnt_people(patch, r"[;,]?\s+et\s+al\.|", "")
+
+
+def _one_person_alone_opens_an_abnt_entry(patch: pytest.MonkeyPatch) -> None:
+    _abnt_people(patch, rf"(?:;\s+{abnt_module._FAMILY},\s{abnt_module._GIVEN})*", "")
+
+
+def _any_words_open_an_abnt_entry(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abnt_module, "_PEOPLE", re.compile(r"(?P<family>[^.,]+)[.,][^.]*\.?\s+"))
+
+
+def _a_body_s_words_are_given_names(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abnt_module, "_BODY", re.compile("(?!)"))
+
+
+def _a_volume_alone_ends_an_article(patch: pytest.MonkeyPatch) -> None:
+    read = abnt_module._END.search
+    patch.setattr(abnt_module, "_END", _AnyEnd(read))
+
+
+def _an_abnt_article_gives_its_pages(patch: pytest.MonkeyPatch) -> None:
+    _abnt_end(patch, "(?:\\s?[-", "(?:(?!)\\s?[-")
+
+
+def _an_abnt_issue_is_a_number(patch: pytest.MonkeyPatch) -> None:
+    _abnt_end(patch, r"|esp(?:ecial)?\.?", "")
+
+
+def _no_month_stands_in_an_abnt_end(patch: pytest.MonkeyPatch) -> None:
+    _abnt_end(patch, abnt_module._MONTH, "(?!)")
+
+
+def _no_issn_follows_an_abnt_end(patch: pytest.MonkeyPatch) -> None:
+    _abnt_end(patch, r"(?:\sISSN:?\s\d{4}-\d{3}[\dXx]\.?)?", "")
+
+
+def _an_address_may_follow_an_abnt_end(patch: pytest.MonkeyPatch) -> None:
+    _abnt_end(patch, r"\s*$", r"(?:\s.*)?$")
+
+
+def _a_journal_alone_is_an_abnt_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abnt_module, "_A_JOURNAL", re.compile("(?!)"))
+
+
+def _any_words_are_an_abnt_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abnt_module, "_NO_JOURNAL", re.compile("(?!)"))
+
+
+def _any_stop_ends_an_abnt_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abnt_module, "_ENDS", (re.compile(""), re.compile("")))
+
+
+def _an_abnt_journal_may_hold_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    """What follows the title's first part is the journal, however many stops it holds."""
+    title = abnt_module.a_title
+    patch.setattr(abnt_module, "a_title", lambda parts: title([*parts[:-2], parts[-1]] if len(
+        parts) > 2 and not parts[-3].endswith(("?", "!")) else parts))
+
+
+def _an_abnt_journal_has_no_colon(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(abnt_module, "_ITS_COLON", re.compile("(?!)"))
+
+
+def _an_abnt_year_is_the_first_after_the_title(patch: pytest.MonkeyPatch) -> None:
+    read = abnt_module.read
+
+    def first(text: str) -> Any:
+        end = read(text)
+        found = end and by_title_module._A_YEAR.search(text, end.title)
+        return dataclasses.replace(end, year=int(found.group(1))) if found else end
+
+    patch.setattr(abnt_module, "read", first)
+
+
+def _an_abnt_end_comes_before_every_mark(patch: pytest.MonkeyPatch) -> None:
+    marks = by_title_module._by_its_marks
+
+    def first(text: str) -> by_title_module.Sorted:
+        if by_title_module._in_abnt(text) is not None:
+            return by_title_module.Sorted(by_title_module.ARTICLE)
+        return marks(text)
+
+    patch.setattr(by_title_module, "_by_its_marks", first)
+
+
+def _few_capitals_are_initials(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_SHORT_CAPITALS", re.compile("(?!)"))
+
+
+def _few_capitals_are_always_a_name(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_SHORT_CAPITALS", re.compile(r"(?P<family>[A-Z]{2,4})\b"))
+
+
 def _no_article_is_known_by_its_end(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_by_its_end", lambda text: None)
 
@@ -38575,6 +38755,106 @@ BROKEN = {
     "a body's initials are a person's": (
         _a_body_s_initials_are_a_person_s,
         test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "no article is known in ABNT's style": (
+        _no_article_is_known_in_abnt,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "a given name in full is no person's": (
+        _a_given_name_in_full_is_no_person_s,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "initials are no ABNT person's": (
+        _initials_are_no_abnt_person_s,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an accented letter ends a name in capitals": (
+        _an_accented_letter_ends_a_name,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "a last initial is no small letter": (
+        _a_last_initial_is_no_small_letter,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "a particle ends no ABNT name": (
+        _a_particle_ends_no_abnt_name,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "et al. ends no ABNT people": (
+        _et_al_ends_no_abnt_people,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "one person alone opens an ABNT entry": (
+        _one_person_alone_opens_an_abnt_entry,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "any words open an ABNT entry": (
+        _any_words_open_an_abnt_entry,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "a body's words are given names": (
+        _a_body_s_words_are_given_names,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "a volume alone ends an article": (
+        _a_volume_alone_ends_an_article,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an ABNT article gives its pages": (
+        _an_abnt_article_gives_its_pages,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an ABNT issue is a number": (
+        _an_abnt_issue_is_a_number,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "no month stands in an ABNT end": (
+        _no_month_stands_in_an_abnt_end,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "no ISSN follows an ABNT end": (
+        _no_issn_follows_an_abnt_end,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an address may follow an ABNT end": (
+        _an_address_may_follow_an_abnt_end,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "a journal alone is an ABNT title": (
+        _a_journal_alone_is_an_abnt_title,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "any words are an ABNT journal": (
+        _any_words_are_an_abnt_journal,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "any stop ends an ABNT title": (
+        _any_stop_ends_an_abnt_title,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an ABNT journal may hold a sentence": (
+        _an_abnt_journal_may_hold_a_sentence,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an ABNT journal has no colon": (
+        _an_abnt_journal_has_no_colon,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an ABNT year is the first after the title": (
+        _an_abnt_year_is_the_first_after_the_title,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "an ABNT end comes before every mark": (
+        _an_abnt_end_comes_before_every_mark,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "few capitals are initials": (
+        _few_capitals_are_initials,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
+    ),
+    "few capitals are always a name": (
+        _few_capitals_are_always_a_name,
+        test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
     ),
     "an article's end comes before every mark": (
         _an_end_comes_before_every_mark,

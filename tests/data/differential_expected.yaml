@@ -188,6 +188,13 @@ expected:
       read, where the base sorted it as nothing, or as a book by an author's name; and a last
       author after a stop, "& Ritchie, K." or "et al.", is read with the others in every kind, where
       the base read them as the title (follow-up of #890; Basile, 2026-11-30). The reading is new
+  - reading: entries in ABNT
+    why: >-
+      an article in the Brazilian standard's style, "Sensors, v. 23, n. 11, p. 5206, 2023.", is
+      sorted as one and its title, first author and year are read, where the base sorted it as
+      nothing; and a family name of two to four letters in capitals before a comma and dotted
+      initials, "TANG, B.", is one in every kind, where the base read it as initials and gave no
+      first author (Basile, 2026-12-01). The reading is new
   - reading: entries by their volume
     why: >-
       an article that ends with its volume, a colon and its pages, after people's names and a

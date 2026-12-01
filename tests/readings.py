@@ -2641,6 +2641,13 @@ def _entries_by_their_end() -> Reading:
     return _reference_sorting()
 
 
+@reading("entries in ABNT")
+def _entries_in_abnt() -> Reading:
+    """`reference sorting`, of entries as the Brazilian standard prints them and of family names of
+    few letters in capitals (`auditing.abnt`): apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
 @reading("entries by their volume")
 def _entries_by_their_volume() -> Reading:
     """`reference sorting`, of entries that end with a volume, a colon and pages

@@ -18363,6 +18363,132 @@ _END_PARTS = {
 }
 
 
+#: Articles as the Brazilian standard prints them, "Sensors, v. 23, n. 11, p. 5206, 2023.", each
+#: with its kind and whether its title is read (`auditing.abnt`): with initials and with given
+#: names in full, one author and several; what has such an end or such people and is no such
+#: article; and a family name of few letters in capitals in other kinds. `{p}` is a first author by
+#: a family name and initials, `{s}` one of few letters.
+ENTRIES_IN_ABNT = {
+    "a number and pages, et al.": (
+        "{p} et al. {t}. {abbreviated}, v. {vol}, n. {issue}, p. {page}\u2013{last}, {year}.",
+        "article", True),
+    "three authors, a page": (
+        "{p}; {q}; COSTA, P.-P. {t}. {journal}, v. {vol}, p. {page}, {year}.", "article", True),
+    "a number alone": ("{p} {t}. {long}, v. {vol}, n. {issue}, {year}.", "article", True),
+    "an article's number and a month": (
+        "{p}; {q} {t}. {journal}, v. {vol}, p.e{page}, set. {year}.", "article", True),
+    "two months, two numbers and an ISSN": (
+        "{p}; {q} et al. {t}. {long}, v. {vol}, n. 1/2, p. {page}-{last}, jan./jun. {year}. ISSN "
+        "1558-177X.", "article", True),
+    "a special number, a place": (
+        "{p} {t}. {long}, S\u00e3o Paulo, v. {vol}, n. esp., p. {page}-{last}, {year}.", "article",
+        True),
+    "a year after a page that reads as one": (
+        "{p} et al. {t}. {journal}, v. {vol}, n. {issue}, p. {other}\u2013{otherlast}, {year}.",
+        "article", True),
+    "a journal with a colon": ("{p} {t}. Physica A: Records, v. {vol}, p. {page}, {year}.",
+                               "article", True),
+    "given names in full": (
+        "{a}, {given}; {b}, Maria de {c}. {t}. {long}, v. {vol}, n. {issue}, p. {page}, {year}.",
+        "article", True),
+    "given names in full, et al.": (
+        "{a}, {given}; et al. {t}. {journal}, v. {vol}, n. {issue}, {year}.", "article", True),
+    "given names and an initial": (
+        "{a}, {given} {d}.; {b}, J. da. {t}. {long}, v. {vol}, p. {page}, {year}.", "article",
+        True),
+    "a last initial in small letters": (
+        "{a}, K. D. L. d.; {q} {t}. {journal}, v. {vol}, n. {issue}, p. {page}, {year}.", "article",
+        True),
+    "a short name": ("{s} et al. {t}. {journal}, v. {vol}, n. {issue}, p. {page}, {year}.",
+                     "article", True),
+    # Such an end or such people, and no such article.
+    "a body, its words": (
+        "MINAS GERAIS, Tribunal de Justi\u00e7a. {t}. {long}, v. {vol}, p. {page}, {year}.",
+        "not sorted", False),
+    "a body's name": ("EXAMPLE AGENCY. {t}. {long}, v. {vol}, p. {page}, {year}.", "not sorted",
+                      False),
+    "a body among the people": (
+        "{p}; GRUPO EXEMPLO. {t}. {long}, v. {vol}, p. {page}, {year}.", "not sorted", False),
+    "no journal": ("{p} {t}. v. {vol}, p. {page}\u2013{last}, {year}.", "not sorted", False),
+    "a journal alone": (
+        "{p} Revista brasileira de Bot\u00e2nica. Nova s\u00e9rie, v. {vol}, p. {page}, {year}.",
+        "not sorted", False),
+    "a report": ("{p} {t}. Keele, v. {vol}, 08 {year}.", "not sorted", False),
+    "a volume alone": ("{p} {t}. {long}, v. {vol}, {year}.", "not sorted", False),
+    "a title with a stop": (
+        "{p} Records of E. coli in things. {long}, v. {vol}, p. {page}, {year}.", "not sorted",
+        False),
+    "a title with a stop, a journal with stops": (
+        "{p} Records of things sp. {abbreviated}, v. {vol}, p. {page}, {year}.", "not sorted",
+        False),
+    "a second sentence": ("{p} {t}. Evidence from things. {long}, v. {vol}, p. {page}, {year}.",
+                          "not sorted", False),
+    "a place and a publisher": ("{p} {t}. S\u00e3o Paulo: Atlas, v. {vol}, p. {page}, {year}.",
+                                "not sorted", False),
+    "an edition": ("{p} {t}. 2. ed. Rio de Janeiro, v. {vol}, p. {page}, {year}.", "not sorted",
+                   False),
+    "a meeting": ("{p} {t}. Anais do Congresso de Registros, v. {vol}, p. {page}, {year}.",
+                  "not sorted", False),
+    "a thesis": ("{p} {t}. Tese de doutorado, v. {vol}, p. {page}, {year}.", "not sorted", False),
+    "an official journal": (
+        "{p} {t}. Di\u00e1rio Oficial, v. {vol}, n. {issue}, p. {page}, {year}.", "not sorted",
+        False),
+    "a law in an official journal": (
+        "{p} {t}. Federal Register, v. {vol}, n. {issue}, p. {page}, {year}.", "legal text", False),
+    "its address": ("{p} {t}. {journal}, v. {vol}, p. {page}, {year}. Dispon\u00edvel em: "
+                    "https://example.org/{vol}.", "web page", False),
+    "a book in volumes": ("{p} {t}. Paris: Example Press, {year}. v. {vol}.", "book", False),
+    "a chapter of a book in volumes": (
+        "{p} {t}. In: COSTA, G. (Ed.). Records. [S.l.: s.n.], {year}. v. {vol}, p. {page}.",
+        "chapter", True),
+    # A family name of few letters in other kinds.
+    "a short name, a book": ("{s} {t}. London: Example Press; {year}.", "book", True),
+    "a short name, a chapter": ("{s} et al. {t}. In: Records. [S.l.: s.n.], {year}.", "chapter",
+                                True),
+    "a short name, a conference paper": (
+        "{s} {t}. In: 2nd international conference on records (ICR). [s.n.], {year}. p. {page}.",
+        "conference paper", True),
+    "a short name, an article by its issue": ("{s} {t}. {journal} {vol}({issue}): {page}, {year}.",
+                                              "article", True),
+    "a body's initials": ("ISO. {t}. London: Example Press; {year}.", "book", True),
+}
+_ABNT_FAMILIES = ("ALAHI", "DE OLIVEIRA", "AL-FUQAHA", "JO\u00e3O", "O'NEILL",
+                  "SILVA J\u00daNIOR")  # fmt: skip
+_ABNT_PARTS = {
+    **_END_PARTS,
+    "b": st.sampled_from(("MARTINS", "BOL\u00edVAR", "DOS SANTOS")),
+    "c": st.sampled_from(("F\u00e1tima", "Lourdes")),
+    "given": st.sampled_from(("Jo\u00e3o", "Ana-Maria", "Jo\u00e3o Carlos", "Lu\u00eds Felipe")),
+    "q": st.sampled_from(("MARTINS, L. M.", "BOL\u00edVAR, M.P.", "DOS SANTOS, A.")),
+    "short": st.sampled_from(("LI", "WU", "TANG", "DA LUZ")),
+}
+
+
+@st.composite
+def entries_in_abnt(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
+                                                   int | None]]:  # fmt: skip
+    """Each of `ENTRIES_IN_ABNT`, in an order drawn, as `unidentified_entries` gives its own: every
+    kind in every example, the titles and the first authors' names in turn."""
+    titles = draw(st.permutations(UNIDENTIFIED_TITLES))
+    families = draw(st.permutations(_ABNT_FAMILIES))
+    drawn = []
+    for at, (shape, kind, read) in enumerate(ENTRIES_IN_ABNT.values()):
+        needed = {name for _text, name, *_rest in Formatter().parse(shape) if name}
+        fill = {name: draw(part) for name, part in _ABNT_PARTS.items() if name in needed}
+        family = families[at % len(families)]
+        if "s" in needed:
+            family = draw(_ABNT_PARTS["short"])
+            fill["s"] = f"{family}, {draw(_ABNT_PARTS['d'])}."
+        if "p" in needed:
+            fill["p"] = f"{family}, {draw(_ABNT_PARTS['d'])}. {draw(_ABNT_PARTS['e'])}."
+        if shape.startswith("ISO"):
+            family = ""
+        fill |= {"a": family, "t": titles[at % len(titles)]}
+        drawn.append((shape.format(**fill), kind) + (
+            (fill["t"], family, fill["year"]) if read else (None, None, None)))  # fmt: skip
+    return draw(st.permutations(drawn))
+
+
 @st.composite
 def entries_by_their_end(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
                                                         int | None]]:  # fmt: skip
@@ -23689,6 +23815,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "word reference lists": entries_styled_as_headings().map(lambda drawn: drawn[0]),
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
+    "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their volume": entries_by_their_volume().map(
         lambda drawn: [one[0] for one in drawn]
     ),

@@ -618,6 +618,163 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
     assert by_title.cited(text) == by_title._cited_by_parts(text)
 
 
+@pytest.mark.parametrize(("text", "read"), [
+    # As docx-socio-2 prints them.
+    ("ADJE, K. D. C. et al. Smart City Based on Open Data: A Survey. IEEE Access, v. 11, p. "
+     "56726\u201356748, 2023.", ("Smart City Based on Open Data: A Survey", "ADJE", 2023)),
+    ("ALAHI, M. E. E. et al. Integration of things: trends. Sensors, v. 23, n. 11, p. 5206, 2023.",
+     ("Integration of things: trends", "ALAHI", 2023)),
+    ("ALBINO, V.; BERARDI, U.; DANGELICO, R. M. Smart Cities: definitions. Journal of Urban "
+     "Technology, v. 22, n. 1, p. 3\u201321, 2015.", ("Smart Cities: definitions", "ALBINO", 2015)),
+    ("ALE, L. et al. Learning for planning in cities. ACM Trans. Internet Technol., v. 21, n. 3, "
+     "2021.", ("Learning for planning in cities", "ALE", 2021)),
+    ("ANTONIALLI, D. M.; KIRA, B. Planejamento urbano do futuro. Revista Brasileira de Estudos "
+     "Urbanos, v. 22, p.e202003, 2020.", ("Planejamento urbano do futuro", "ANTONIALLI", 2020)),
+    ("ASHA, A. et al. Optimized prediction of things. Measurement, v. 210, p. 112505, mar. 2023.",
+     ("Optimized prediction of things", "ASHA", 2023)),
+    ("FARID, A. M.; MARTINS, J. S. B. et al. Drivers of things. IEEE Potentials, v. 40, n. 1, p. "
+     "6\u201310, jan. 2021. ISSN 1558-1772.", ("Drivers of things", "FARID", 2021)),
+    ("FRAN\u00e7A, K. D. L. d.; MARTINS, L. M. Destinos: um estudo. Revista de Turismo, v. 12, n. "
+     "2, p. 208\u2013230, 2024.", ("Destinos: um estudo", "FRAN\u00e7A", 2024)),
+    ("GRACIAS, J. S. et al. Smart Cities A Structured Literature Review. Smart Cities, v. 6, n. 4, "
+     "p. 1719\u20131743, 2023.", ("Smart Cities A Structured Literature Review", "GRACIAS", 2023)),
+    ("JO\u00e3O, B. D. N.; SOUZA, C. L. D. A review of things. Cadernos EBAPE.BR, v. 17, "
+     "p.1115\u20131130, 2020.", ("A review of things", "JO\u00e3O", 2020)),
+    ("SINGH, S. K.; JEONG, Y.-S. Infrastructure of cities. Sustainable Cities and Society, v. 60, "
+     "p. 102252, 2020.", ("Infrastructure of cities", "SINGH", 2020)),
+    ("CHEN, H. et al. A model of things. Complexity, v. 2020, p. 1\u201310, 2020.",
+     ("A model of things", "CHEN", 2020)),
+    # Given names in full (Basile, 2026-12-01).
+    ("SILVA, Jo\u00e3o Carlos da; SOUZA, Maria. Um estudo de caso. Revista, S\u00e3o Paulo, v. 2, "
+     "n. 1/2, p. 3-9, jan./jun. 2010.", ("Um estudo de caso", "SILVA", 2010)),
+    ("DE OLIVEIRA FILHO, Jos\u00e9 A. B.; D'\u00c1VILA, M. da. Um estudo de caso. Estudos, v. 2, "
+     "n. esp., maio/ago. 2010a.", ("Um estudo de caso", "DE OLIVEIRA FILHO", 2010)),
+    ("S\u00c1, Ana-Maria; et al. Um estudo? Uma revis\u00e3o. Estudos, v. 2, n. 3, 2010.",
+     ("Um estudo?", "S\u00c1", 2010)),
+    # A family name that is a place's.
+    ("LISBOA, Jo\u00e3o; ROMA, M. Um estudo de caso. Estudos, v. 2, n. 3, 2010.",
+     ("Um estudo de caso", "LISBOA", 2010)),
+    # A journal with stops, or that opens with a small letter; a title that ends with capitals, a
+    # bracket or a number.
+    ("ROE, J. Um caso de coisas. Rev. Bras. Bot., v. 2, p. 3, 2010.",
+     ("Um caso de coisas", "ROE", 2010)),
+    ("ROE, J. Um caso de IoT. e-Comp\u00f3s, v. 2, p. 3, 2010.", ("Um caso de IoT", "ROE", 2010)),
+    ("ROE, J. Um caso (o de AI). Folha de S. Paulo, v. 2, p. 3, 2010.",
+     ("Um caso (o de AI)", "ROE", 2010)),
+    ("ROE, J. Coisas desde 1968. Estudos, v. 2, p. 3, 2010.", ("Coisas desde 1968", "ROE", 2010)),
+    ("ROE, J. Casos de uma lei. Estudos, v. 2, p. 3, 2010.", ("Casos de uma lei", "ROE", 2010)),
+    # A colon a journal's name holds, and a title that opens with no name.
+    ("LI, D. A study of things. Physica A: Statistical Mechanics, v. 2, p. 3, 2010.",
+     ("A study of things", "LI", 2010)),
+    ("LI, D. In vivo study of things. In Vitro, v. 2, p. S3-S9, 2010.",
+     ("In vivo study of things", "LI", 2010)),
+])  # fmt: skip
+def test_an_article_in_abnt_is_read(text: str, read: tuple[str, str, int]) -> None:
+    """The Brazilian standard's style (Basile, 2026-12-01): pages or an issue's number, initials or
+    given names in full."""
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # No journal, a report, a volume alone, a roman volume, no volume, and something after it.
+    "DIVINO, S.; MAGALH\u00e3ES, R. Cidades de coisas. v. 15, p. 1747\u20131771, 2024.",
+    "KITCHENHAM, B. Procedures for reviews. Keele, UK, Keele Univ., v. 33, 08 2004.",
+    "ROE, J. A study of things. Estudos, v. 2, 2010.",
+    "ROE, J. A study of things. Estudos, v. XII, p. 3, 2010.",
+    "ROE, J. A study of things. Estudos, p. 3, 2010.",
+    "ROE, J. A study of things. Estudos, jan. 2024.",
+    "ROE, J. A study of things. Estudos, v. 2, p. 3, 2010. 120 f.",
+    "ROE, J. A study of things. Estudos, v. 2, p. 3, 2010",
+    # No people, or not all read: a body, a body among people, a suffix, a name that is not in
+    # capitals, an initial before a given name, an organiser, "and".
+    "BRASIL. Lei de acesso a coisas. Estudos, v. 2, p. 3, 2010.",
+    "S\u00c3O PAULO (Estado). Lei de acesso a coisas. Estudos, v. 2, p. 3, 2010.",
+    "MINAS GERAIS, Tribunal de Justi\u00e7a. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "OECD, Paris. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "CONSELHO NACIONAL, Recife. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J.; GRUPO DE ESTUDOS. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J., Jr. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "Roe, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Maria; SILVA, A. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "CENTRO, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "DOS SANTOS DA SILVA, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. (Org.). Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. e SILVA, A. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    # A title that opens with an initial or a small word after an initial, in quotation marks,
+    # with no word in small letters nor four words, or a journal's words.
+    "ROE, J. et al. E. coli de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. A. thaliana de coisas. Estudos, v. 2, p. 3, 2010.",
+    'ROE, J. "Um caso de coisas". Estudos, v. 2, p. 3, 2010.',
+    "ROE, J. Cidades Inteligentes. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de f\u00e9. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Revista brasileira de Bot\u00e2nica. Nova s\u00e9rie, v. 2, p. 3, 2010.",
+    "ROE, J. Estudos de coisas, v. 2, p. 3, 2010.",
+    # A title that holds a stop, a second sentence, and a title alone that holds one.
+    "ROE, J. O caso da E. coli em coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. O caso de Azospirillum sp. Estudos. Revista, v. 2, p. 3, 2010.",
+    "ROE, J. Um estudo do sr. Silva em coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Outro caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. O caso da E. coli em coisas, v. 2, p. 3, 2010.",
+    "ROE, J. Resenha de: SILVA, M. Um livro. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. J. Am. Chem. Soc., v. 2, p. 3, 2010.",
+    # A book, its chapter, a meeting, a thesis, a report and an official journal.
+    "ROE, J. Um caso de coisas. S\u00e3o Paulo: Atlas, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. 2. ed. Rio de Janeiro, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Editora Atlas, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. In Um livro, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Anais do Congresso de Coisas, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Anais..., v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Tese, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Trabalho de conclus\u00e3o de curso, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Cole\u00e7\u00e3o Primeiros Passos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Technical Report, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Di\u00e1rio Oficial, v. 2, p. 3, 2010.",
+])  # fmt: skip
+def test_an_entry_with_no_such_abnt_end_or_people_is_sorted_as_before(text: str) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+    assert by_title._styled(text) is None
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("ROE, J. Um caso de coisas. Federal Register, v. 2, p. 3, 2010.", by_title.LEGAL),
+    ("ROE, J. Um caso de coisas. Example Press, v. 2, p. 3, 2010.", by_title.BOOK),
+    ("ROE, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010. Dispon\u00edvel em: https://example.org",
+     by_title.WEB),
+    ("BARDET, G. L\u2019Urbanisme. Paris: Presses Universitaire de France, 1988. v. 13\u00e8me. "
+     "ISBN 978-2-13-041924-2.", by_title.BOOK),
+    ("COMBES, P.-P.; GOBILLON, L. Chapter 5. In: DURANTON, G. (Ed.). Handbook of things. [S.l.: "
+     "s.n.], 2015. v. 5, p. 247\u2013348.", by_title.CHAPTER),
+])  # fmt: skip
+def test_what_another_mark_sorts_is_no_abnt_article(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
+
+
+@pytest.mark.parametrize(("text", "family"), [
+    ("TANG, B. et al. Computing of things. In: Proceedings of things. [S.l.: s.n.], 2015.", "TANG"),
+    ("CHIN, J.; LAM, I. Services of things. In: 2017 IEEE 26th International Symposium on Things. "
+     "[s.n.], 2017.", "CHIN"),
+    ("DA LUZ, M. Um caso de coisas. London: Example Press; 2019.", "DA LUZ"),
+    ("LI, D., WU, H. A study of things. Teach. 2019;1:2.", "LI"),
+    # A family name read already is the same, and initials and a body's are none.
+    ("SILVA LUZ, M. Um caso de coisas. London: Example Press; 2019.", "SILVA"),
+    ("Ross KL, M. A study of things. Teach. 2019;1:2.", "Ross"),
+    ("WHO. A study of things. Teach. 2019;1:2.", ""),
+    ("FAO (2011) A study of things. Rome: Example Press; 2011.", ""),
+    ("HESA, (2019) A study of things. London: Example Press.", ""),
+    ("CDC, U.S. A study of things. Teach. 2019;1:2.", ""),
+    ("WU H, LI D. A study of things. Teach. 2019;1:2.", ""),
+    ("ITU-T, T. S. A study of things. Geneva: Example Press; 2019.", "ITU-T"),
+])  # fmt: skip
+def test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name(
+    text: str, family: str,
+) -> None:
+    """Basile, 2026-12-01: in every kind of entry; "TANG" was read as initials."""
+    assert by_title.cited(text).family == family
+
+
 @pytest.mark.parametrize(("text", "family"), [
     ("Teperek M et al. Data stewardship. J Cur. 2018;13:141.", "Teperek"),
     ("Smith J, et al. Data stewardship. J Cur. 2018;13:141.", "Smith"),

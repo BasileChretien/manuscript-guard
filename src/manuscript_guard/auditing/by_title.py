@@ -24,7 +24,8 @@ replaced his choice of 2026-11-11 to make no title search).
   "ACL 2024." or "SIGIR 2009, 758-759.": a journal's initials and year, "BMJ 2019.", have the
   same shape;
 * an article again, by a volume, pages and a year in brackets at its end, "Nature 423, 190-193
-  (2003).", after people's names (`_by_its_end`; Basile, 2026-11-30);
+  (2003).", after people's names (`_by_its_end`; Basile, 2026-11-30), or by the Brazilian
+  standard's, "Sensors, v. 23, n. 11, p. 5206, 2023." (`_in_abnt`; Basile, 2026-12-01);
 * a web page again: one that gives a web address and nothing a journal or a publisher adds;
 * an article again, by a volume, a colon and pages at its end, "Blood 99: 3838-3843.", after
   people's names, its year and its title (`_by_volume_and_pages`; Basile, 2026-12-01);
@@ -43,8 +44,8 @@ year is the one in brackets after the authors, or else the first year after the 
 access date and a web address left out. Some styles are read before that, by a closed form
 (`_styled`; Basile, 2026-11-30): IEEE's, whose title stands in quotation marks between commas,
 ACL's, ACM's and Chicago's, whose year stands before the title with no brackets, those that end
-with a volume, pages and a year in brackets (`closing_year`), and BMC's, whose authors end at a
-colon (`volume_colon`).
+with a volume, pages and a year in brackets (`closing_year`), BMC's, whose authors end at a
+colon (`volume_colon`), and the Brazilian standard's (`abnt`).
 
 **A match is near-exact** (`near_exact`): the work's title, or its title and subtitle, the
 same as the entry's once case, punctuation and accents are folded (`fold`); the work's first
@@ -71,7 +72,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from manuscript_guard.auditing import closing_year, volume_colon
+from manuscript_guard.auditing import abnt, closing_year, volume_colon
 
 ARTICLE = "article"
 BOOK = "book"
@@ -318,6 +319,8 @@ def _by_its_marks(text: str) -> Sorted:
         return found
     if _by_its_end(text) is not None:
         return Sorted(ARTICLE, "it ends with a volume, its pages and its year")
+    if _in_abnt(text) is not None:
+        return Sorted(ARTICLE, "it ends with a volume, an issue or pages, and its year")
     if _URL.search(text):
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     if _by_volume_and_pages(text):
@@ -440,6 +443,12 @@ _DOTTED = re.compile(r"(?:^|[\s(])(?:[A-Za-z]\.)+[A-Za-z]$")
 _SHORT = frozenset({"vs", "st", "dr", "no", "vol", "ed", "eds", "pp", "p"})
 #: An initial, "K" or "K." or "KL", which a stop after it may sit inside a run of.
 _INITIAL = re.compile(r"(?:[A-Z]\.?-?){1,4}")
+#: A family name of two to four letters in capitals, as ABNT prints it, with its particle, before
+#: a comma and a person's dotted initials (Basile, 2026-12-01, in every kind).
+_SHORT_CAPITALS = re.compile(
+    r"(?P<family>(?:D[AEIO]S?\s+|L[AE]\s+)?[A-Z](?:-?[A-Z]){1,3}),\s?"
+    r"(?!(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\.)[A-Z]\."
+)
 #: An entry that opens with a given name's initials, "K. L. Ross", "K.L. Ross" or "K. A. van
 #: der Berg", as BibTeX's plain style, IEEE's and abbrv print it.
 _GIVEN_FIRST = re.compile(
@@ -548,7 +557,9 @@ def _bracket_year(text: str) -> re.Match[str] | None:
 
 def _first_family(authors: str) -> str:
     """The first author's family name: the first author's words before their initials,
-    "Ross KL" or "Ross, K. L.", or "" where the entry opens with none."""
+    "Ross KL" or "Ross, K. L.", or "" where the entry opens with none. Two to four capitals are
+    initials, unless a comma and dotted initials stand after them, "TANG, B."
+    (`_SHORT_CAPITALS`)."""
     first = re.split(r"[,;]|\s&\s|\sand\s", authors.strip(" ."), maxsplit=1)[0].strip()
     # "et al." is no part of a name (Basile, 2026-11-30).
     words = re.sub(r"(?<=\S)\s+et\s+al$", "", first).split()
@@ -558,7 +569,10 @@ def _first_family(authors: str) -> str:
     while len(words) > 1 and re.fullmatch(r"(?:[A-Z]\.-?)+", words[0]):
         words.pop(0)
     family = " ".join(words).strip(" .")
-    return "" if not family or _INITIAL.fullmatch(family) else family
+    if family and not _INITIAL.fullmatch(family):
+        return family
+    short = _SHORT_CAPITALS.match(authors.strip())
+    return short["family"] if short else ""
 
 
 def _closing(text: str) -> int:
@@ -962,13 +976,31 @@ def _by_volume_and_pages(text: str) -> bool:
     return volume_colon.a_journal(end, journal, journal)
 
 
+def _in_abnt(text: str) -> _Styled | None:
+    """An article in ABNT's style, its people and its end read by a closed grammar
+    (`abnt.read`), with a title and a journal apart between them; or None."""
+    end = abnt.read(text)
+    if end is None:
+        return None
+    body = text[end.title:end.journal]
+    parts = _parts(body)
+    # A title in quotation marks is read by them (`_cited_by_parts`).
+    if len(parts) < 2 or body[:1] in _QUOTES or body.startswith(tuple(_MARKS)):
+        return None
+    titles = tuple(dict.fromkeys(
+        _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
+    if not abnt.a_title([body[start:stop] for start, stop in parts]):
+        return None
+    return _Styled(end.family, titles, end.title + parts[0][0], end.year)
+
+
 def _styled(text: str) -> _Styled | None:
     """The entry `text` read by the closed form of IEEE's style, of those whose year stands
     before the title with no brackets, of those that end with their volume, pages and year, or
-    of those whose authors a colon ends, or None. Strict (Basile, 2026-11-30): what is in no
-    such form is read as before (`_cited_by_parts`)."""
+    of those whose authors a colon ends, or of ABNT's, or None. Strict (Basile, 2026-11-30):
+    what is in no such form is read as before (`_cited_by_parts`)."""
     return (_in_ieee(text) or _with_bare_year(text) or _by_its_end(text)
-            or _after_a_colon(text))  # fmt: skip
+            or _after_a_colon(text) or _in_abnt(text))  # fmt: skip
 
 
 def cited(text: str) -> Cited | None:

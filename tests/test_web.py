@@ -488,10 +488,11 @@ def _fields() -> set[str]:
 def test_the_report_leads_to_the_form_for_a_wrong_finding_and_carries_nothing() -> None:
     """A reader of the page has no terminal, so `report-issue` is not theirs, and until
     2026-12 the page gave them no way to say that a finding was wrong. The link under the
-    report opens the issue template empty, and that is all its address holds: no script names
-    it or could write to it, so no word of the paper, its name or its findings is sent by
-    following it, nor the page's address as the referrer. It opens a tab of its own, since the
-    report is lost with its page. What is posted there is public, and the words say so."""
+    report opens the issue template, and that is all its address holds, so no word of the
+    paper is sent by following it; `noreferrer` keeps back the page's own address, and it
+    opens a tab of its own, since the report is lost with its page. A browser reads the
+    address again after each run (`wrongFindingHeld`, web/test/browser.mjs). What is posted
+    there is public, and the words say so."""
     page = (WEB / "index.html").read_text(encoding="utf-8")
     start = page.index('<section id="result"')
     result = page[start : page.index("</section>", start)]
@@ -504,12 +505,12 @@ def test_the_report_leads_to_the_form_for_a_wrong_finding_and_carries_nothing() 
         f"?template={template.name}"
     )
     assert 'target="_blank"' in link and 'rel="noopener noreferrer"' in link
-    assert not re.search(r"\bid=", link)
-    for code in WEB.glob("*.js"):
-        text = code.read_text(encoding="utf-8")
-        assert "wrongfinding" not in text and "issues/new" not in text, code.name
+    browser = (WEB / "test" / "browser.mjs").read_text(encoding="utf-8")
+    assert f'const WRONG_FINDING = "{asked}";' in browser
+    assert browser.count("await wrongFindingHeld(page, one.name);") == 2
     said = " ".join(result[result.index('class="wrongfinding') :].split())
-    assert "public" in said and "GitHub account" in said and "in confidence" in said
+    assert "is public" in said and "GitHub account" in said
+    assert "from a paper you hold in confidence, post nothing" in said
 
 
 def test_the_template_asks_a_reader_of_the_page_for_what_they_have() -> None:

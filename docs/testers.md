@@ -14,14 +14,16 @@ Allow about fifteen minutes.
 
 1. **Audit your paper.** In a browser, with nothing installed:
    [the audit page](https://basilechretien.github.io/manuscript-guard/audit/). The paper is
-   read there and is not uploaded. At a terminal with [uv](https://docs.astral.sh/uv/), and
-   with your results:
+   read there and is not uploaded. Put your results files under "More options": JSON, CSV,
+   TSV, YAML or text. The paper can be Word, PDF, Markdown or a LaTeX project as a .zip.
+   At a terminal with [uv](https://docs.astral.sh/uv/) the same is:
 
    ```bash
    uvx manuscript-guard audit paper.docx --against results/
    ```
 
-   The paper can be Word, PDF, Markdown or LaTeX; the results JSON, CSV, TSV, YAML or text.
+   There a PDF needs poppler, and the checks of the writing in a .docx need pandoc
+   ([install](install.md)). The page has both.
 2. **Choose one finding that is wrong**, or one fault in the paper that the report missed. A
    missed fault is worth more.
 3. **[Report it](https://github.com/BasileChretien/manuscript-guard/issues/new?template=gate-got-it-wrong.md)**
@@ -30,11 +32,11 @@ Allow about fifteen minutes.
 
 ## Your paper stays yours
 
-Issues are public. Please do not post a manuscript, a participant's data, or anything from a
-paper you are reviewing. Change the words of a sentence and check that the fault is still
-there: the report is as good. `manuscript-guard report-issue --about audit --flagged
---snippet "…"` runs a snippet alone and says what it gives ([when the tool
-fails](failures.md)).
+Issues are public. Post no manuscript, no participant's data, and nothing from a paper you
+hold in confidence, such as one you are reviewing. From your own paper, change the words and
+the numbers of a sentence and check that the fault is still there: the report is as good.
+`uvx manuscript-guard report-issue --about audit --flagged --snippet "…"` runs a snippet alone
+and says what it gives ([when the tool fails](failures.md)).
 
 ## Who can help most
 

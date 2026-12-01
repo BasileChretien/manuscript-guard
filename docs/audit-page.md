@@ -57,8 +57,9 @@ its results" is `--results`, one heading as the page takes it: the answers to th
 questions for the author ([audit.md](audit.md)).
 
 Under the report a link opens the issue template for a wrong finding, in a new tab, for a
-reader who has no terminal to run `report-issue` in. The form is empty: the link's address is
-written in the page and no script changes it, so nothing of the paper is in it. It is on a
+reader who has no terminal to run `report-issue` in. The link's address is written
+in the page and no script changes it, which a browser test reads after each run, so nothing of
+the paper is in it. It is on a
 [hosted page](hosting-the-audit-page.md) too, since a wrong finding is the tool's fault and not
 the journal's.
 

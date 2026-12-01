@@ -103,7 +103,7 @@ def read(text: str) -> End | None:
         if authors is not None and authors.end() < end.start("word"):
             comma = authors.group().rstrip().endswith(",")
             if comma and end["issue"]:
-                # Sorted by its issue, and read as it was: its authors may end at a stop.
+                # Most are sorted by their issue; read as before: their authors may end at a stop.
                 continue
             return End(
                 authors["family"], authors.end(), end.start("volume"), int(end["year"]), comma

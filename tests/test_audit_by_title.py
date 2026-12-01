@@ -745,6 +745,8 @@ def test_an_article_that_ends_with_its_volume_pages_and_year_is_read(
     "J. Roe, European alliance against depression. Bonds of things. Nature 489, 57 (2012).",
     "J. Roe, Ahmad bin Hassan, Bonds of things. Nature 489, 57-74 (2012).",
     "J. Roe, Ahmad bin Hassan. Bonds of things. Nature 489, 57-74 (2012).",
+    "J. Roe, Ahmad bin Hassan. Protein Structure Modeling. Nature 489, 57 (2012).",
+    "Roe, A. Bonds of things, Zeitschrift f\u00fcr Phys. A 12, 3 (2007).",
     "Roe, A. & Lee, B. Comptes rendus Acad. Sci. Paris 245, 1-3 (1957).",
     "Roe, A. & Lee, B. Zeitschrift f\u00fcr anorg. allg. Chem. 330, 1-9 (1988).",
     "Roe, A. et al. on behalf of the Example Group. Bonds of things. Nature 489, 57 (2012).",

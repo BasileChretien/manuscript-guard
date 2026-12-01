@@ -485,6 +485,49 @@ def _fields() -> set[str]:
     return {" ".join(name.split()) for name in found}
 
 
+def test_the_report_leads_to_the_form_for_a_wrong_finding_and_carries_nothing() -> None:
+    """A reader of the page has no terminal, so `report-issue` is not theirs, and until
+    2026-12 the page gave them no way to say that a finding was wrong. The link under the
+    report opens the issue template, and that is all its address holds, so no word of the
+    paper is sent by following it; `noreferrer` keeps back the page's own address, and it
+    opens a tab of its own, since the report is lost with its page. A browser reads the
+    address again after each run (`wrongFindingHeld`, web/test/browser.mjs). What is posted
+    there is public, and the words say so."""
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    start = page.index('<section id="result"')
+    result = page[start : page.index("</section>", start)]
+    (link,) = [tag for tag in re.findall(r"<a\b[^>]*>", result) if "/issues/" in tag]
+    template = WEB.parent / ".github" / "ISSUE_TEMPLATE" / "gate-got-it-wrong.md"
+    assert template.is_file()
+    asked = re.search(r'href="([^"]*)"', link).group(1)
+    assert asked == (
+        "https://github.com/BasileChretien/manuscript-guard/issues/new"
+        f"?template={template.name}"
+    )
+    assert 'target="_blank"' in link and 'rel="noopener noreferrer"' in link
+    browser = (WEB / "test" / "browser.mjs").read_text(encoding="utf-8")
+    assert f'const WRONG_FINDING = "{asked}";' in browser
+    # A script that names the link or the issues' address is seen here, with no browser.
+    for code in WEB.glob("*.js"):
+        text = code.read_text(encoding="utf-8")
+        assert "wrongfinding" not in text and "issues/new" not in text, code.name
+    assert browser.count("await wrongFindingHeld(page, one.name);") == 2
+    said = " ".join(result[result.index('class="wrongfinding') :].split())
+    assert "is public" in said and "GitHub account" in said
+    assert "from a paper you hold in confidence, post nothing" in said
+
+
+def test_the_template_asks_a_reader_of_the_page_for_what_they_have() -> None:
+    """It asked for what `check` printed and for `manuscript-guard --version`, and a reader of
+    the page has run neither; the first reports from outside were all of what `audit` says."""
+    text = (WEB.parent / ".github" / "ISSUE_TEMPLATE" / "gate-got-it-wrong.md").read_text(
+        encoding="utf-8")  # fmt: skip
+    said = text[text.index("**What manuscript-guard said**") : text.index("**What it should")]
+    assert "`manuscript-guard check`" in said and "`audit`" in said and "audit page" in said
+    version = text[text.index("**Version**") :]
+    assert "`manuscript-guard --version`" in version and "top of the audit page" in version
+
+
 def test_each_box_the_report_names_is_a_box_on_the_page() -> None:
     """The report sends a reader of the page to a box by its name: "Words to leave alone",
     "English of the paper". A box renamed on the page and not in the report would send the

@@ -56,6 +56,13 @@ is `--no-abstract`, "The paper reports no results" is `--no-results`, and "The h
 its results" is `--results`, one heading as the page takes it: the answers to the report's
 questions for the author ([audit.md](audit.md)).
 
+Under the report a link opens the issue template for a wrong finding, in a new tab, for a
+reader who has no terminal to run `report-issue` in. The link's address is written
+in the page and no script changes it, which a browser test reads after each run, so nothing of
+the paper is in it. It is on a
+[hosted page](hosting-the-audit-page.md) too, since a wrong finding is the tool's fault and not
+the journal's.
+
 For a .docx, a box beside the paper's, "Also make a copy with the corrections as tracked
 changes", is the copy `audit --tracked` writes: each correction G14 is sure of (spelling to
 the chosen English, the spacing of P values, signs, intervals and percentages, an

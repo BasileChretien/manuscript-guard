@@ -14,10 +14,14 @@ labels: gate
 paste the manuscript source, results fragment, or table cell here
 ```
 
-**What manuscript-guard said** — the output of `manuscript-guard check`, or
-`manuscript-guard explain <file>` if it is about how a number was classified.
+**What manuscript-guard said** — the output of `manuscript-guard check`, `audit` or `compare`,
+the finding as the audit page's report words it, or `manuscript-guard explain <file>` if it is
+about how a number was classified. Issues are public: post nothing from a paper you hold in
+confidence, and from your own, only the text that shows the fault.
 
 **What it should have said, and why.** If this is a convention of your field rather than a
 bug, say which field and where the convention is written down.
 
-**Version** — `manuscript-guard --version`, and your OS and Python version.
+**Version** — `manuscript-guard --version` (`uvx manuscript-guard --version` if you ran it
+so), and your OS and Python version; or the version at the top of the audit page, and your
+browser.

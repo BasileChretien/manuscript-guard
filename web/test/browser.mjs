@@ -37,6 +37,7 @@ const KNOWN = {
   firefox: ["/usr/bin/firefox", "C:/Program Files/Mozilla Firefox/firefox.exe",
     "/Applications/Firefox.app/Contents/MacOS/firefox"],
 };
+const WRONG_FINDING = "https://github.com/BasileChretien/manuscript-guard/issues/new?template=gate-got-it-wrong.md";
 const executable = given || process.env[browserName.toUpperCase()] ||
   KNOWN[browserName].find((path) => existsSync(path));
 if (!executable) {
@@ -218,6 +219,7 @@ try {
     }
     const elsewhere = result.sent.filter((entry) => !entry.url.startsWith(origin));
     if (elsewhere.length) fail(`${one.name}: the comparison sent ${elsewhere.map((e) => e.url).join(", ")}`);
+    await wrongFindingHeld(page, one.name);
     console.log(`${one.name}: ${wrong.length ? "DIFFERENT" : "same report, notes, exit code and start of the report"}, `
       + `${result.sent.length} requests`);
   }
@@ -295,6 +297,7 @@ try {
     } else if (result.tracked) {
       fail(`${one.name}: a copy with tracked changes was made though none was asked for`);
     }
+    await wrongFindingHeld(page, one.name);
     // The journal's profile and the authors' names the form made (caseHeld, above).
     if (unlike) fail(`${one.name}: ${unlike}`);
     console.log(`${one.name}: ${wrong.length ? "DIFFERENT" : "same report, notes and exit code"}, ` +
@@ -381,6 +384,27 @@ try {
 }
 console.log(failures.length ? `${failures.length} failure(s) in ${browserName}` : `${browserName}: all held`);
 process.exit(failures.length ? 1 : 0);
+
+// The link to the form for a wrong finding, after a run: the address the page was served with
+// (tests/test_web.py holds the two to be one), to which no script added a word of the paper,
+// in the run or as the link is followed: so it is read after a click that goes nowhere.
+async function wrongFindingHeld(page, name) {
+  const addresses = await page.evaluate(() => {
+    const stop = (event) => event.preventDefault();
+    document.addEventListener("click", stop);
+    const read = [...document.querySelectorAll(".wrongfinding a")].map((link) => {
+      for (const kind of ["focus", "pointerdown", "mousedown", "click"]) {
+        link.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true }));
+      }
+      return link.getAttribute("href");
+    });
+    document.removeEventListener("click", stop);
+    return read;
+  });
+  if (addresses.length !== 1 || addresses[0] !== WRONG_FINDING) {
+    fail(`${name}: the link for a wrong finding leads to ${JSON.stringify(addresses)}`);
+  }
+}
 
 // A link with the journal's rules (web/rules.js): the form filled and its link made, shown to
 // copy where the browser does not let the page copy it; a page opened at the link holds the

@@ -994,7 +994,8 @@ features:
     says: >-
       Runs the audit on a .docx, Markdown or PDF paper, or a LaTeX project, in a web
       browser, and the paper is not uploaded anywhere. A journal's rules typed once can be
-      sent as a link that fills them in.
+      sent as a link that fills them in. A link under the report opens the form for a wrong
+      finding, with nothing of the paper in it.
     status: works
     tests: [tests/test_web.py]
     docs: docs/audit-page.md

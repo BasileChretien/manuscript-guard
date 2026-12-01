@@ -542,6 +542,27 @@ def test_what_g14_reads_of_an_abstract_no_heading_names_is_as_design_md_says(
     assert [f.code for f in report.findings] == ["abbreviation-redefined"]
 
 
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("It is open under a Creative Commons Attribution License (CC BY).", []),
+        ("It is open under a Creative Commons licence [CC BY-NC-ND].", []),
+        # Another definition, a use elsewhere and another bracket: as before (round 4 of #879).
+        ("The quick check (CC) was read.", ["unused"]),
+        ("The correlation coefficient (CC) was read. It is under a Creative Commons Attribution "
+         "licence (CC BY).", ["redefined", "unused"]),
+        ("The score of completeness of 0 (CC0) was reached, and CC0 held.", []),
+    ],
+)
+def test_a_licence_s_code_in_a_bracket_is_not_unused(
+    project: Path, text: str, said: list[str]
+) -> None:
+    """Basile, 2026-11-30, "Build the safe form"."""
+    report = written(project, f"# Methods\n\n{text}\n")
+    assert [f.code.removeprefix("abbreviation-") for f in report.findings
+            if f.code != "abbreviation-undefined"] == said, found(report)
+
+
 def test_an_abbreviation_never_defined_is_reported_once(project: Path) -> None:
     report = written(
         project,

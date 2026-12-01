@@ -39887,6 +39887,22 @@ def test_a_definition_given_twice_under_a_pdf_s_unnamed_abstract_is_caught(
     assert found(again) == [("abbreviation-redefined", 7)]
 
 
+def test_a_definition_beside_a_licence_s_code_is_still_held(project: Path) -> None:
+    """A licence's code in a bracket is not unused (Basile, 2026-11-30): ROR, whose only use is
+    cut beside one, still is."""
+    mended = with_ror_defined(project)
+    line = "It is under a Creative Commons Attribution License (CC BY). "
+
+    def warned() -> list[tuple[str, int]]:
+        return [each for each in language_findings(project) if each[0] != "abbreviation-undefined"]
+
+    main_md(project).write_text(mended.replace(ABBREVIATED, line + ABBREVIATED), encoding="utf-8")
+    assert warned() == []
+    cut = mended.replace(ABBREVIATED, line + SPELT_OUT)
+    main_md(project).write_text(cut, encoding="utf-8")
+    assert warned() == [("abbreviation-unused", line_of(cut, "(ROR)"))]
+
+
 def test_a_definition_whose_only_use_was_cut_is_caught(project: Path) -> None:
     mended = with_ror_defined(project)
     cut = mended.replace(ABBREVIATED, SPELT_OUT)

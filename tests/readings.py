@@ -2768,6 +2768,21 @@ def _organisations_cited() -> Reading:
     return cited
 
 
+@reading("licence codes")
+def _licence_codes() -> Reading:
+    """G14's findings on the short forms beside a licence's code (Basile, 2026-11-30, "Build the
+    safe form")."""
+    from manuscript_guard.gates.language import _judge, _Known
+
+    def found(texts: list[str]) -> dict[str, Any]:
+        known = _Known(frozenset(), frozenset())
+        return {f"{at}": _told(_judge([_file(text)], known, Path(".")))
+                for at, text in enumerate(texts)}  # fmt: skip
+
+    _file("")
+    return found
+
+
 @reading("abstracts read apart")
 def _abstracts_read_apart() -> Reading:
     """Which text G14 reads each Abstract in, of papers whose Abstract no heading names alone:

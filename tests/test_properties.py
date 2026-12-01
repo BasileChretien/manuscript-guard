@@ -3099,7 +3099,7 @@ def test_an_abstract_titled_in_bold_is_the_abstract(drawn: list[tuple[str, int]]
         assert sections_module.measure(text).abstract_words == words, text
 
 
-from generated import cited_organisations  # noqa: E402
+from generated import cited_organisations, licence_lines  # noqa: E402
 
 
 @holds(40, cited_organisations())
@@ -3171,6 +3171,41 @@ def _a_year_is_four_digits(patch: pytest.MonkeyPatch) -> None:
 def _a_citation_s_part_may_go_on(patch: pytest.MonkeyPatch) -> None:
     going_on = re.compile(organisations._YEAR_AFTER.pattern.rsplit("(?=", 1)[0], re.IGNORECASE)
     patch.setattr(organisations, "_YEAR_AFTER", going_on)
+
+
+@holds(30, licence_lines())
+def test_a_licence_s_code_is_not_unused(
+    drawn: list[tuple[str, list[tuple[str, str]]]],
+) -> None:
+    """Basile, 2026-11-30, "Build the safe form" (pdf-biol-2, pdf-psych-1, pdf-psych-C1): "(CC
+    BY)" beside its licence's name is not unused where nothing else defines CC, and no
+    correction writes it out; its definition, its uses and every other bracket are read as
+    before (rounds 1 to 4 of #879)."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    for text, expected in drawn:
+        file = _file(0, Path("main.md"), text, [], False)
+        report = language_gate._judge([file], nothing, Path("."))
+        told = [("asked" if f.severity == "info" else f.code.removeprefix("abbreviation-"),
+                 f.message.split()[0]) for f in report.findings
+                if f.code != "abbreviation-undefined"]
+        assert told == expected, text
+        plain = dataclasses.replace(file, licences=frozenset())
+        kept = {f.key for f in report.findings}
+        gone = [f for f in language_gate._judge([plain], nothing, Path(".")).findings
+                if f.key not in kept]  # fmt: skip
+        assert {f.code for f in gone} <= {"abbreviation-unused"}, text
+        edits, before = ([(each.start, each.end, each.new)
+                          for each in language_gate.abbreviation_edits([one], nothing)]
+                         for one in (file, plain))  # fmt: skip
+        assert edits == ([] if gone else before), text
+
+
+def _no_code_is_a_licence_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_LICENCE", re.compile(r"(?P<code>(?!))"))
+
+
+def _cc_in_any_bracket_is_a_licence_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_LICENCE", re.compile(r"[(\[]\s*(?P<code>CC)"))
 
 
 from generated import (  # noqa: E402
@@ -33212,6 +33247,15 @@ BROKEN = {
     "a citation's part may go on": (
         _a_citation_s_part_may_go_on,
         test_a_citation_s_bracket_gives_no_second_meaning_and_an_author_owes_no_use,
+    ),
+    # Basile, 2026-11-30, "Build the safe form".
+    "no code is a licence's": (
+        _no_code_is_a_licence_s,
+        test_a_licence_s_code_is_not_unused,
+    ),
+    "CC in any bracket is a licence's": (
+        _cc_in_any_bracket_is_a_licence_s,
+        test_a_licence_s_code_is_not_unused,
     ),
     # Basile, 2026-11-29, "All three": the Abstract recognised.
     "no title names an Abstract beside the paper's own": (

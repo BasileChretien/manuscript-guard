@@ -2351,6 +2351,34 @@ def cited_organisations(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]]]:
     return text, sorted(each for _sentence, found in sentences for each in found)
 
 
+#: Sentences with a Creative Commons licence's code alone in a bracket (Basile, 2026-11-30,
+#: "Build the safe form"), each with the findings it makes but the undefined, by code and form:
+#: a code is not unused where nothing else defines its form, and is a definition of it as
+#: before; and sentences with a bracket or a CC that is none.
+LICENCE_LINES = (
+    ("It is open under a Creative Commons Attribution Licence (CC BY).", ()),
+    ("It is open under a Creative Commons licence [CC BY-NC-ND].", ()),
+    ("It is open under a Creative Commons licence ( CC\nBY ).", ()),
+    ("The quick check (CC) was read.", (("unused", "CC"),)),
+    ("The quick check (CC 2020) was read.", (("unused", "CC"),)),
+    ("The cost of completeness of care (CC by age) was read.", ()),
+    ("A code of the Creative Commons (CC) held, and the rest (CC BY 4.0) fell.", ()),
+    ("It is a Creative Commons Attribution Licence (CC BY). The quick check (CC) was read; "
+     "CC rose.", (("redefined", "CC"),)),
+    ("The completeness score of 0 (CC0) was read.", (("asked", "CC0"),)),
+)  # fmt: skip
+
+
+@st.composite
+def licence_lines(draw: st.DrawFn) -> list[tuple[str, list[tuple[str, str]]]]:
+    """A Methods section for each of `LICENCE_LINES`, words drawn around it, with G14's findings
+    on it but the undefined, each by its code and its short form."""
+    words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+    after = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+    return [(f"# Methods\n\nThe {words} held. {line} The {after} fell.\n", list(found))
+            for line, found in LICENCE_LINES]  # fmt: skip
+
+
 #: Headings of an Abstract beside the paper's own (Basile, 2026-11-29, "All three"): the word
 #: with words before it, or the name in another language, in emphasis, in a span, numbered,
 #: with its language after it or beside the Abstract's name.
@@ -23310,6 +23338,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
     "organisations cited": cited_organisations().map(lambda drawn: drawn[0]),
+    "licence codes": licence_lines().map(lambda drawn: [text for text, _found in drawn]),
     # Every kind in every input, so that a rule changed for one is seen whatever is drawn.
     "abstracts read apart": st.tuples(
         *(drawn.map(lambda papers, kind=kind: [{"kind": kind, "text": text}

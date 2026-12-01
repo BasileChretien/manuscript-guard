@@ -108,6 +108,12 @@ expected:
       and proteins beside their names, and 6 were): the base warns of it. Every other
       finding on it, and on a form without a digit, is as it was. The entry it replaces, for
       "Hide them", is spent
+  - reading: licence codes
+    why: >-
+      a Creative Commons licence's code alone in a bracket, "a Creative Commons Attribution
+      License (CC BY)", is not reported as unused where nothing else defines its form (Basile,
+      2026-11-30, "Build the safe form": 3 of those judged false in the real-paper corpus), and
+      no correction writes it out. It defines its form as it did. The reading is new
   - reading: organisations cited
     why: >-
       a bracket that opens on a short form and gives a citation's year, "(AERA, 2024)", is an

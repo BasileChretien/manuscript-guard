@@ -5934,7 +5934,9 @@ another meaning, it is reported as no second meaning, and is a use of the form t
 on one unused; it defines the form all the same, since an index's name may hold its letters
 so, "the neuropsychiatric inventory (NPI, 1994)" (rounds 1 and 2 of #878). And a form that only citations define is not unused where each gives an author: an
 organisation's proper name, "International Standards Organization (ISO, 2019)", or a surname
-whose letters the words happen to hold, "(McLeod, 2024)". And a form of the statistical list, where the journal does not
+whose letters the words happen to hold, "(McLeod, 2024)". A licence's code alone in a bracket, "a Creative Commons Attribution
+License (CC BY)", is not unused either where nothing else defines its form, and defines it as
+before (`_LICENCE`; the author, 2026-11-30, "Build the safe form"). And a form of the statistical list, where the journal does not
 ask it defined, is not used before a later definition that only a table's or a figure's own
 text gives, "SD" over a table note's "standard deviation (SD)" (decision D2, narrowed on
 2026-11-27, "Narrow it to displays": the statistical list only; a later definition in the

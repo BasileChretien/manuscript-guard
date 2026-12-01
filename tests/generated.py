@@ -18296,6 +18296,17 @@ ENTRIES_BY_THEIR_END = {
         "{a}, {d}., Example Consortium & {b}, {k}. {t}. {journal} {vol}, "
         "{page}\u2013{last} ({year}).",
         "not sorted", False),
+    "no title, a journal with stops": (
+        "{a}, {d}. & {b}, {k}. {abbreviated} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a group in Science's style": (
+        "{d}. {a}, Example Consortium, {t}. {journal} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a name in full in Science's style": (
+        "{d}. {a}, Maria {b}, {t}. {journal} {vol}, {page}\u2013{last} ({year}).",
+        "not sorted", False),
+    "a body, its initials after it": (
+        "Congress, U.S. {t}. {long} {vol}, {page}\u2013{last} ({year}).", "not sorted", False),
     "no title": ("{a}, {d}. & {b}, {k}. {long} {vol}, {page}\u2013{last} ({year}).",
                  "not sorted", False),
     "a book's part": ("{a}, {d}. {t}. Chapter {issue}, {page}\u2013{last} ({year}).",
@@ -18331,7 +18342,7 @@ _END_PARTS = {
     "e": st.sampled_from("ABL"),
     "j": st.sampled_from("JKMH"),
     "k": st.sampled_from("JKMH"),
-    "journal": st.sampled_from(("Nature", "Elife", "Scientific Reports", "Nature Chapters")),
+    "journal": st.sampled_from(("Nature", "Elife", "Scientific Reports", "Cell")),
     "abbreviated": st.sampled_from(("Biophys. J.", "Proc. Natl Acad. Sci. USA", "Phys. Rev. E")),
     "long": st.sampled_from(_LONG_JOURNALS),
     "vol": st.integers(1, 400),

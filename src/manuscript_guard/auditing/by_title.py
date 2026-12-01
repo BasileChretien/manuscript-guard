@@ -519,8 +519,15 @@ def _authors_stop(text: str) -> tuple[int | None, int | None]:
         for end in stops:
             words = text[:end].rstrip(".?! ").split()
             if words and not _INITIAL.fullmatch(words[-1].rstrip(".")):
-                return closing_year.continued(text, end)
-    return closing_year.continued(text, stops[0])
+                return _continued(text, end)
+    return _continued(text, stops[0])
+
+
+def _continued(text: str, stop: int) -> tuple[int, int | None]:
+    """Where the authors that end at `stop` end (`closing_year.continued`), unless "In" proceedings
+    or a meeting stands right after them, where no title does."""
+    end, year = closing_year.continued(text, stop)
+    return (stop, None) if _in_conference(text[end:].lstrip()) else (end, year)
 
 
 def _bracket_year(text: str) -> re.Match[str] | None:
@@ -570,7 +577,7 @@ def _without_marks(title: str) -> str:
 
 @dataclass(frozen=True)
 class _Styled:
-    """An entry read by the closed form of one of two styles (`_styled`): its first author's
+    """An entry read by the closed form of one of the styles of `_styled`: its first author's
     family name, each title its title may be, as `Cited.titles`, where the title starts, and
     its year."""
 
@@ -582,6 +589,7 @@ class _Styled:
 
 #: "In" a book's name, where a journal was to stand.
 _IN_A_BOOK = re.compile(r"[Ii]n:?\s")
+_IN_A_NAME = re.compile(r"[Ii]n:?\s+(?:the\s+)?[A-Z]")
 #: A title's quotation marks in the two styles, the closing one by the opening one; a .bbl's
 #: are TeX's.
 _MARKS = {"\u201c": "\u201d", '"': '"', "``": "''"}
@@ -870,15 +878,15 @@ def _by_its_end(text: str) -> _Styled | None:
         return None
     body = text[end.title:end.journal]
     parts = _parts(body)
-    if len(parts) < 2 or closing_year.more_names(body) or any(
-            _IN_A_BOOK.match(body, start) for start, _end in parts):  # fmt: skip
+    if len(parts) < 2 or _IN_A_NAME.match(body) or any(
+            _IN_A_BOOK.match(body, start) for start, _end in parts[1:]):  # fmt: skip
         return None
     # A title in quotation marks is read by them (`_cited_by_parts`).
     if body.lstrip()[:1] in _QUOTES or body.lstrip().startswith(tuple(_MARKS)):
         return None
     titles = tuple(dict.fromkeys(
         _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
-    if not titles[0]:
+    if not closing_year.a_title(end, body, titles[0]):
         return None
     return _Styled(end.family, titles, end.title + parts[0][0], end.year)
 
@@ -900,7 +908,7 @@ def cited(text: str) -> Cited | None:
 
 
 def _cited_by_parts(text: str) -> Cited | None:
-    """`cited` by the parts between an entry's stops, where it is in neither closed form."""
+    """`cited` by the parts between an entry's stops, where it is in no closed form."""
     bracketed = _bracket_year(text)
     if bracketed is not None:
         authors, start, year = text[: bracketed.start()], bracketed.end(), int(bracketed.group(1))

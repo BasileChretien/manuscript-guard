@@ -15955,6 +15955,22 @@ def _a_journal_alone_is_the_title(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_by_its_end", alone)
 
 
+def _a_title_needs_no_word_of_one(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #920: a journal's abbreviation, or a name in full, taken for the title."""
+    patch.setattr(closing_year_module, "_OF_A_TITLE", re.compile(r"\w"))
+
+
+def _a_group_is_a_title(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #920: what follows the first comma after the people is not read."""
+    title = closing_year_module.a_title
+    patch.setattr(closing_year_module, "a_title", lambda end, after, said: title(
+        dataclasses.replace(end, comma=False), after, said))
+
+
+def _a_body_s_initials_are_a_person_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(closing_year_module, "_BODY", re.compile("(?!)"))
+
+
 def _the_first_year_after_the_title_is_the_end_s(patch: pytest.MonkeyPatch) -> None:
     read = closing_year_module.read
 
@@ -38151,6 +38167,18 @@ BROKEN = {
     ),
     "the first year after a title is its end's": (
         _the_first_year_after_the_title_is_the_end_s,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "an article's title needs no word of one": (
+        _a_title_needs_no_word_of_one,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "a group among the people is the title's": (
+        _a_group_is_a_title,
+        test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "a body's initials are a person's": (
+        _a_body_s_initials_are_a_person_s,
         test_an_entry_is_read_by_its_end_and_its_people,
     ),
     "an article's end comes before every mark": (

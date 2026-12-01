@@ -11728,8 +11728,9 @@ article are said as what they are.
 nothing else sorts it and the entry opens with people, each read to the last by a closed grammar
 of three styles (`auditing/closing_year.py`): Nature's, "Evans, E. & Ritchie, K. Title.", with "et
 al." too; the Lecture Notes', "Ali, A., Rui, Y.: Title."; and Science's, "J. Kelly, K. Adeli, Title."
-A title and a journal stand apart after them, and the year is the one at the end, not a page
-"1541–1555" before it. A law, a body's report, a group among the people, a chapter "In" a book, a
+A title and a journal stand apart after them, the title with a word in small letters, which no
+name in full and no journal's abbreviation has (round 1 of #920), and the year is the one at the
+end, not a page "1541–1555" before it. A law, a body's report, a group among the people, a chapter "In" a book, a
 book's part, a newspaper's date and a range of years are none. On the tuning corpus 104 of 717
 entries of a type not read had this end, in six papers; all 104 are now articles, where 5 had
 their title, first author and year read. **A last author after a stop is read with the others, in
@@ -32331,8 +32332,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     are, for instance, a body or a group among the authors ("Example Consortium"), a suffix
     ("King, M. L., Jr."), an initial of more letters than one or in small letters ("Th.", "J-h."),
     two family names after initials ("J. Garcia Lopez", in Science's style), a title in quotation
-    marks, or in Science's style in a small letter, one right after an initial that opens with an
-    initial or a small word ("B. S. aureus", "B. de novo"), and an entry with no title. Nor are other
+    marks, or in Science's style in a small letter, one with no word of three small letters
+    ("Protein Structure Modeling", "Localization in PbSe"), in Science's style with none before its
+    first comma, or with one there that names a group ("Working groups of care"), one that opens with "In" and a
+    capital, one right after an initial that opens with an initial or a small word ("B. S. aureus",
+    "B. de novo"), and an entry with no title. Nor is a volume and a first page that both read as
+    years ("2015, 1541–1550 (2015)"). Nor are other
     ends: a comma before the volume ("Nature, 423, 190–193 (2003)"), a colon before the pages, no
     pages, an address, the year in brackets before the pages, and "(1995). Title. Journal 4,
     167–207.". Each is sorted as it was. Pinned by

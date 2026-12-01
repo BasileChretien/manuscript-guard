@@ -384,6 +384,9 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("Roe, A. Detection of things. Example Press 12, 3\u20139 (2010).", by_title.BOOK),
     ("Directive on things. Off. J. L 312, 3-30 (2008).", by_title.LEGAL),
     ("Van Emden, H. F. & Harrington, R. (eds) Aphids as pests (Cabi, 2017).", by_title.BOOK),
+    # No title: what stands after the authors is the proceedings.
+    ("Roe, A. & Lee, B. In Proceedings of the 5th Workshop on Text, pp. 1-9.",
+     by_title.CONFERENCE),
 ])  # fmt: skip
 def test_each_shape_is_sorted(text: str, kind: str) -> None:
     assert by_title.sort(text).kind == kind
@@ -644,6 +647,8 @@ def test_et_al_is_no_part_of_a_family_name(text: str, family: str) -> None:
      "(2004).", ("The dynamics of P. madidus in the UK", "Holland", 2004)),
     ("Roe, A., Lee, B., et al. Bonds of things. Sci. Adv. 3, eaaq0508 (2017).",
      ("Bonds of things", "Roe", 2017)),
+    ("Roe, A. & Lee, B. In vivo imaging of cells. Nature 489, 57-74 (2012).",
+     ("In vivo imaging of cells", "Roe", 2012)),
     ("Rubin, D. B. Imputation after years. J. Am. Stat. Assoc. 91, 473\u2013489. (1996).",
      ("Imputation after years", "Rubin", 1996)),
     ("Roe, A. & Lee, B. Bonds of things. Scientific Reports 6, 38292 (2016).",
@@ -656,8 +661,8 @@ def test_et_al_is_no_part_of_a_family_name(text: str, family: str) -> None:
     # The Lecture Notes'.
     ("Ali, A., Rui, Y.: Review on things: synthesis. Frontiers in Chemistry 9, 629054 (2021)",
      ("Review on things: synthesis", "Ali", 2021)),
-    ("Manley, M.E., May, A.F., et al.: Localization in PbSe. Nature communications 10, 1928 "
-     "(2019)", ("Localization in PbSe", "Manley", 2019)),
+    ("Manley, M.E., May, A.F., et al.: Intrinsic localization in PbSe. Nature communications "
+     "10, 1928 (2019)", ("Intrinsic localization in PbSe", "Manley", 2019)),
     ("d\u2019Angelo, M., Lecis, N.: Materials: a review. Energies 16(17), 6409 (2023)",
      ("Materials: a review", "d\u2019Angelo", 2023)),
     # Science's.
@@ -711,6 +716,23 @@ def test_an_article_that_ends_with_its_volume_pages_and_year_is_read(
     # A title that opens with a word in small letters, or an initial, after an initial.
     "Roe, A. & Lee, B. S. aureus of things. Nature 489, 57\u201374 (2012).",
     "Roe, A. & Lee, B. de novo things. Nature 489, 57-74 (2012).",
+    "Roe, A. et al. E. coli growth of things. Nature 489, 57-74 (2012).",
+    # Round 1 of #920: a group or a name in full in Science's style, a journal alone that has
+    # stops, a body's initials after its name, and a range of years.
+    "J. Roe, Example Consortium, Bonds of things. Nature 489, 57-74 (2012).",
+    "J. Roe, 1000 Genomes Project Consortium, Bonds of things. Nature 489, 57-74 (2012).",
+    "J. Roe, Maria Lee, Bonds of things. Nature 489, 57-74 (2012).",
+    "J. Roe, Writing committee of care, Bonds of things. Nature 489, 57-74 (2012).",
+    "Evans, E. & Ritchie, K. Biophys. J. 72, 1541-1555 (1997).",
+    "Evans, E. & Ritchie, K. Proc. Natl Acad. Sci. USA 104, 3-9 (2007).",
+    "Evans, E., Ritchie, K.: Localization in PbSe. Nature 104, 3-9 (2007)",
+    "Evans, E., Ritchie, K.: J. Am. Chem. Soc. 104, 3-9 (2007)",
+    "E. Evans and K. Ritchie, Biophys. J. 72, 1541 (1997).",
+    "E. Evans, K. Ritchie, Angew. Chem. Int. Ed. 72, 1541 (1997).",
+    "Congress, U.S. Report of things. Example Record 12, 3-30 (2008).",
+    "Geological Survey, U.S. Report of things. Example Record 12, 3-30 (2008).",
+    "Roe, A. Bonds of things. Handbook of records. Ch. 3, 45-67 (2007).",
+    "Roe, A. Letters home from war. Paris 1914, 1916-1918 (1920).",
 ])  # fmt: skip
 def test_an_entry_with_no_such_end_or_people_is_sorted_as_before(text: str) -> None:
     assert by_title.sort(text).kind == by_title.OTHER
@@ -722,6 +744,11 @@ def test_an_entry_with_no_such_end_or_people_is_sorted_as_before(text: str) -> N
     "J. Kelly, Example Study Group, and L. Roe. Bonds of things. Nature 489(3), 57-74 (2012).",
     "J. Kelly, K. Adeli. Bonds of things, Of Records. Nature 489(3), 57-74 (2012).",
     "K. L. Ross. Bonds of things. Nature 489(3), 57-74 (2012).",
+    # Round 1 of #920: a last author that is a group, or in full.
+    "K. L. Ross, Example Study Group. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "J. Kelly, K. Adeli, Maria Lee. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "J. Kelly, Maria van der Berg. Bonds of things. Nature 489(3), 57-74 (2012).",
+    "J. Kelly, Working group on care. Bonds of things. Nature 489(3), 57-74 (2012).",
     "Ng, M. C., & Le, K. (2012). Bonds of things. Nature 489, 57-74 (2012).",
     "K. Roe, J-h. Lee, and A. Ng. Bonds of things. Nature 489(3), 57-74 (2012).",
     "Roe, A.; Lee, B. Bonds of things. Nature 489(3), 57-74 (2012).",
@@ -749,6 +776,9 @@ def test_an_entry_of_another_style_with_that_end_is_read_as_before(text: str) ->
     ("Roe, A. & Lee, B. 2019. Detection of things. Teach, 1(2), 3-4.",
      ("Detection of things", "Roe", 2019)),
     # What is no person's name and initials is the title's still.
+    # Harvard's, whose year follows them after a comma, as it was (round 1 of #920).
+    ("Evans, E. and Ritchie, K., 1997. Strength of bonds. J Records, 72(4), pp.1541-1555.",
+     ("and Ritchie, K., 1997", "Evans", None)),
     ("Smith J. And Vitamin D, A. K. in things. Teach. 2019;1:2.",
      ("And Vitamin D, A. K", "Smith", 2019)),
     ("Smith J. Et alia of things. Teach. 2019;1:2.", ("Et alia of things", "Smith", 2019)),

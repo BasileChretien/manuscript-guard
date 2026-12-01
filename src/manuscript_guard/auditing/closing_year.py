@@ -49,10 +49,23 @@ _STYLES: tuple[re.Pattern[str], ...] = (
                rf"(?:,?\s+(?:&|and)\s+{_GIVEN_FIRST})?(?:,?\s+et\s+al\.)?,\s+"
                rf"(?={_CAPITAL}(?![\w-]{{0,3}}\.)|\d)"),
 )  # fmt: skip
+#: A word of a title that no name and no journal's abbreviation holds: in small letters, of three
+#: letters or more, and no word that joins others.
+_OF_A_TITLE = re.compile(
+    r"(?<![\w.'\u2019-])(?!(?:and|the|for|from|with|des|der|den|und|van|von|del|dos|les|npj)\b)"
+    r"[a-z\u00df-\u00f6\u00f8-\u00ff]{3,}"
+)
+#: What a group among the authors is named by.
+_GROUP = re.compile(
+    r"\b(?:groups?|consorti\w+|collaborat\w+|committees?|teams?|networks?|investigators?|"
+    r"society|association|panel|task force|projects?|programmes?|programs?|councils?|"
+    r"initiatives?|boards?|authors|members|contributors)\b",
+    re.IGNORECASE,
+)
 #: The rest of a list of names, where a title was to stand: "Example Group, and L. Roe."
 _MORE_NAMES = re.compile(rf"[^.?!]*(?:,|\band|&)\s+{_GIVEN_FIRST}\.\s")
-#: A body's initials, which no person's are: "U.S. Congress".
-_BODY = re.compile(r"(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\.")
+#: A body's initials, which no person's are: "U.S. Congress" or "Congress, U.S.".
+_BODY = re.compile(r"(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\.|[^,.]+,\s*(?:U\.S|U\.K|E\.U|U\.N)\.")
 _PAGE = r"[A-Za-z]{0,4}\d{1,9}(?:\.?[A-Za-z]\d{0,3})?"
 #: The end, and the word before it: a volume, its issue where it is given, its pages or its
 #: article's number, and its year in brackets, which a stop may come before.
@@ -63,7 +76,7 @@ _END = re.compile(
 )
 #: A word that a number after it is no volume of: a part of a book or a report, or a month.
 _NO_JOURNAL = re.compile(
-    r"(?:chapters?|chap|parts?|sections?|volumes?|vols?|tables?|figures?|fig|pages?|pp?|nos?|"
+    r"(?:chapters?|chap|ch|parts?|sections?|volumes?|vols?|tables?|figures?|fig|pages?|pp?|nos?|"
     r"edition|edn|session|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|"
     r"aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)",
     re.IGNORECASE,
@@ -73,12 +86,13 @@ _NO_JOURNAL = re.compile(
 @dataclass(frozen=True)
 class End:
     """The first author's family name, where the title starts, after the authors, where the
-    journal ends, before the volume, and the year."""
+    journal ends, before the volume, the year, and whether a comma alone ends the authors."""
 
     family: str
     title: int
     journal: int
     year: int
+    comma: bool
 
 
 def read(text: str) -> End | None:
@@ -89,28 +103,36 @@ def read(text: str) -> End | None:
     for style in _STYLES:
         authors = style.match(text)
         if authors is not None and authors.end() < end.start("word"):
-            return End(authors["family"], authors.end(), end.start("volume"), int(end["year"]))
+            comma = authors.group().rstrip().endswith(",")
+            return End(
+                authors["family"], authors.end(), end.start("volume"), int(end["year"]), comma
+            )
     return None
 
 
-def more_names(after: str) -> bool:
-    """Whether `after`, what stands after the authors read, opens with the rest of their list,
-    "Example Group, and L. Roe." """
-    return _MORE_NAMES.match(after) is not None
+def a_title(end: End, after: str, title: str) -> bool:
+    """Whether `title`, the first part of `after`, what stands after the authors of `end` and before
+    the volume, is a title: one with a word in small letters (`_OF_A_TITLE`), and no rest of a
+    list of names; and, in Science's style, where a comma alone stands before it, with such a
+    word before its own first comma, where no group is named, "Example Consortium, Bonds"."""
+    if _MORE_NAMES.match(after) or _OF_A_TITLE.search(title) is None:
+        return False
+    first = title.partition(",")[0]
+    return not end.comma or (_OF_A_TITLE.search(first) is not None and _GROUP.search(first) is None)
 
 
 def _a_date(end: re.Match[str]) -> bool:
-    """Whether the numbers of `end` are years: "1914, 1918 (1920)" or "12, 2019 (2019)"."""
-    return (
-        not end["last"]
-        and re.fullmatch(_YEAR, end["page"]) is not None
-        and (end["page"] == end["year"] or re.fullmatch(_YEAR, end["volume"]) is not None)
-    )
+    """Whether the numbers of `end` are years: "1914, 1918 (1920)", "1914, 1916-1918 (1920)" or
+    "12, 2019 (2019)"."""
+    if re.fullmatch(_YEAR, end["page"]) is None:
+        return False
+    alone = not end["last"] and end["page"] == end["year"]
+    return alone or re.fullmatch(_YEAR, end["volume"]) is not None
 
 
 _CONTINUED = re.compile(
     rf"\s*(?:(?:&|and)\s+{_FAMILY_FIRST}(?:,?\s+et\s+al\.|(?!\s+{_NO_TITLE}))|et\s+al\.)"
-    r"(?=[\s,]|$)"
+    r"(?=\s|$)"
     # The year of an author-year entry, or an article's to come.
     rf"(?:\s*\((?:(?P<year>{_YEAR})[a-z]?(?:,[^)]{{0,30}})?|in press)\)[.,]?(?=\s))?"
 )
@@ -126,4 +148,4 @@ def continued(text: str, end: int) -> tuple[int, int | None]:
     return found.end(), int(found["year"]) if found["year"] else None
 
 
-__all__ = ["End", "continued", "more_names", "read"]
+__all__ = ["End", "a_title", "continued", "read"]

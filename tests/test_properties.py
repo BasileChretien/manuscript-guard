@@ -15529,9 +15529,12 @@ from generated import unidentified_entries  # noqa: E402
 from manuscript_guard.auditing import by_title as by_title_module  # noqa: E402
 
 
-def _title_read(title: str) -> str:
-    """A title as the entry's first part after its authors reads it: up to a question mark
-    that ends a part, which may end the title or a main title before its subtitle."""
+def _title_read(title: str, text: str) -> str:
+    """A title as the first part of the entry `text` after its authors reads it: up to a question
+    mark that ends a part, which may end the title or a main title before its subtitle; all of
+    one in quotation marks."""
+    if any(f"{opens}{title}" in text for opens in ("\u201c", '"')):
+        return title
     cut = re.search(r"[?!](?=\s)", title)
     return title[: cut.end()] if cut else title
 
@@ -15543,7 +15546,9 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
     """An article in three styles, one that gives its address too, a book in two, a chapter,
     a conference paper in four shapes, initials and a year alone, what holds a meeting's words
     and is no conference paper (issue #890), a web page with its access date, a legal text by
-    its opening word or by its journal and a bare address are each sorted as what they are
+    its opening word or by its journal, a bare address, an article and a conference paper in
+    IEEE's style and in those whose year stands before the title, and a title in capitals
+    before its year are each sorted as what they are
     (`by_title.sort`); and of one that is looked up its title, first author and year are
     read (`by_title.cited`), whatever
     initials, particles, accents, "U.S." or question mark it holds."""
@@ -15554,7 +15559,8 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
             continue
         said = by_title_module.cited(text)
         assert said is not None, text
-        assert (said.title, said.family, said.year) == (_title_read(title), family, year), text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
         assert title in said.titles, text
 
 
@@ -15751,6 +15757,54 @@ def _a_conference_paper_comes_after_a_book_s_marks(patch: pytest.MonkeyPatch) ->
         return found
 
     patch.setattr(by_title_module, "sort", last)
+
+
+def _ieee_s_style_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_in_ieee", lambda text: None)
+
+
+def _a_year_before_the_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_with_bare_year", lambda text: None)
+
+
+def _a_title_in_capitals_is_people_s_names(patch: pytest.MonkeyPatch) -> None:
+    """A stop inside what stands before the year is read past with no "In" proceedings after
+    the title."""
+    patch.setattr(by_title_module, "_before_conference", lambda rest, parts: True)
+
+
+def _a_middle_initial_ends_the_authors(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_before_conference", lambda rest, parts: False)
+
+
+def _quotation_marks_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_in_marks", lambda rest: None)
+
+
+def _the_first_year_is_ieee_s(patch: pytest.MonkeyPatch) -> None:
+    def first(after: str) -> int | None:
+        found = by_title_module._A_YEAR.search(after)
+        return int(found.group(1)) if found else None
+
+    patch.setattr(by_title_module, "_last_year", first)
+
+
+def _a_given_name_is_the_family_name_s(patch: pytest.MonkeyPatch) -> None:
+    read = by_title_module._first_before_year
+
+    def whole(authors: str, quoted: bool, conference: bool) -> Any:
+        found = read(authors, quoted, conference)
+        return found and dataclasses.replace(
+            found, family=by_title_module._first_family(authors))  # fmt: skip
+
+    patch.setattr(by_title_module, "_first_before_year", whole)
+
+
+def _et_al_is_the_family_name_s(patch: pytest.MonkeyPatch) -> None:
+    """The family name as it was read before 2026-11-30."""
+    read = by_title_module._first_family
+    patch.setattr(by_title_module, "_first_family", lambda authors: (
+        read(authors) + (" et al" if authors.rstrip(" .").endswith("et al") else "")))
 
 
 def _no_book_is_known(patch: pytest.MonkeyPatch) -> None:
@@ -37913,6 +37967,38 @@ BROKEN = {
     ),
     "a chapter in a book is known by nothing": (
         _no_chapter_is_known,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "IEEE's style is read by nothing": (
+        _ieee_s_style_is_not_read,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a year with no brackets is read as a title": (
+        _a_year_before_the_title_is_not_read,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a title in capitals before its year is people's names": (
+        _a_title_in_capitals_is_people_s_names,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a middle initial ends the authors before their year": (
+        _a_middle_initial_ends_the_authors,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a title's quotation marks are not read in the two styles": (
+        _quotation_marks_are_not_read,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "the first year after a title in IEEE's style is its year": (
+        _the_first_year_is_ieee_s,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a given name in full is part of the family name": (
+        _a_given_name_is_the_family_name_s,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "et al. is part of the family name": (
+        _et_al_is_the_family_name_s,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "a book is known by nothing": (

@@ -32269,14 +32269,49 @@ What papers converted from Word showed (see "What papers converted from Word sho
     sent to Crossref with no answer; the note on each says so. Accepted.
   - A book or an article that says when it was accessed, with no volume and pages, is a web
     page, and is not looked up. Accepted.
-  - A conference paper is known only where the title before it is read: not in IEEE's style,
-    whose title stands in quotation marks between commas; nor after authors joined by "&" or
-    "and" after a stop, or ended by "et al."; nor in ACL's and ACM's, whose year stands
-    before the title with no brackets; nor where the title holds a full stop; nor by
-    "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
+  - A conference paper is known only where the title before it is read: not after authors
+    joined by "&" or "and" after a stop, or ended by "et al." with no year after it; nor where
+    the title holds a full stop; nor by "Proceedings of ... Conference" with no "In". Each is sorted as it was before the rule,
     by its other marks or as a type not read. A meeting with no year, number, "Annual" or
     "International" among its name's words, "In Learning on graphs conference", or whose
     name holds a small word, "ACM Learning at Scale Conference", is not known. Pinned by
+    `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
+  - IEEE's style and a year before the title with no brackets (ACL's, ACM's, Chicago's, CSE's)
+    are read by a closed form (`by_title._styled`), and only where the first author's family
+    name is read by one of the forms of `by_title._first_before_year`: "Savage JL", "Chiesi,
+    F.", "Radler, Barry T.", "Breiman, Leo", "Buuren, Stef van", "K. W. Bowyer", "Wilkinson et
+    al.", a given name and a middle initial, "Aidan N. Gomez", before "In Proceedings ..." or a
+    meeting, where each author is given name or initials first, a given name and one family
+    name, "Ann Devlin", and before a title in quotation marks "Raileanu, Laura Elena". Not read
+    are, for instance, a suffix in a name in full ("Hal Daumé III", "John Smith Jr."), two
+    family names ("Garcia Lopez K", "Garcia Lopez, K.", "J. Robert Smith"), a particle in
+    capitals after a given name ("Kiet Van Nguyen", "De Vries et al."), an initial with an
+    accent or a small letter ("Dumont É", "Kim J-h", "Schmidt Th, Meyer K."), and a body
+    ("World Bank", "Diabetes UK"). IEEE's authors are each by their initials first, and its
+    title stands in double quotation marks, the only ones of their kind in the entry. A title
+    in no double quotation marks is read where no stop stands inside the authors, or else, as
+    with a middle initial among given names, only before "In Proceedings ..." or a meeting, and
+    there, where a stop stands inside the authors, only a title of five words or more that is
+    no place in capitals ("Salt Lake City, Utah, USA"), or one that ends in "?" or "!". A title
+    that opens as its proceedings do, "In Proceedings of the 5th Conference on Ghosts
+    explained.", and a journal, its volume and its pages where the title was to stand, are not
+    read. The rest is read as it was, the year as the title. Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_not_in_the_styles_closed_forms_is_read_as_before`.
+  - Some names are read by a form they are not in, and the entry is none found: a title in
+    capitals or a body that passes for a person, "Vitamin D. 2019." or, before "In Proceedings
+    ...", "World Bank"; a family name given first with no comma, "Zhang Wei", or there one of
+    two words with two given names, "Garcia Lopez, Maria Jose, and Kim Lee", or with no author
+    that shows the list is inverted, "Garcia Lopez et al." or "Schmidt Th, Meyer Ch"; and one
+    in two capitals or of one letter, "Wei XU" or "Weinan E", taken for initials. Before "In
+    Proceedings ..." a place for a title that the rule does not tell, "Online and Punta Cana,
+    Dominican Republic", after an author and a title in capitals, is read as the title.
+    Accepted.
+  - In IEEE's style the year is the last one before the address, outside pages, a volume and a
+    number marked "pp.", "vol." or "no."; a page not marked so, "B 716 (2012) 1505.", is taken
+    for it, and a year after "Available:" is not read. Accepted.
+  - What the other marks of an entry in these styles say is as it was before its title was read:
+    a book whose title holds a web page's or a law's words, "Smith J. 2019. How patients accessed
+    care.", is a web page or a legal text. Pinned by
     `tests/test_audit_by_title.py::test_each_shape_is_sorted`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a

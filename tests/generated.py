@@ -18012,7 +18012,7 @@ UNIDENTIFIED_ENTRIES = {
     "an article with dotted initials": ("{a} {d}. {e}. {t}. {journal}. {year};{vol}:{page}.",
                                         "article"),
     "an article that also gives its address": (
-        "{a} {i}. {t}. {journal}. {year};{vol}:{page}-{end}. https://example.org/{vol}",
+        "{a} {i} et al. {t}. {journal}. {year};{vol}:{page}-{end}. https://example.org/{vol}",
         "article",
     ),
     "a book": ("{a} {i}. {t}. {place}: {publisher}; {year}.", "book"),
@@ -18114,6 +18114,37 @@ UNIDENTIFIED_ENTRIES = {
         "{meeting} on Records. Springer.",
         "book",
     ),
+    # IEEE's style, the title in quotation marks between commas, and ACL's, CSE's and Chicago's,
+    # the year before the title with no brackets; and a title in capitals before its year, which
+    # has the shape of a given name with a middle initial.
+    "a conference paper in IEEE's style": (
+        "{d}. {e}. {a} and {k}. {b}, \u201c{t},\u201d in {its} {meeting} on Records ({venue}), pp. "
+        "{page}-{end}, IEEE, {year}.",
+        "conference paper",
+    ),
+    "an article in IEEE's style": (
+        "{d}. {a} et al., \"{t},\" {long}, vol. {vol}, no. {issue}, pp. {page}-{end}, {year}.",
+        "article",
+    ),
+    "a conference paper in ACL's style": (
+        "Ann {d}. {a} and Kim {b}. {year}. {t}. In Proceedings of the {day}th {meeting} on "
+        "Records, pages {page}-{end}.",
+        "conference paper",
+    ),
+    "an article, its year before its title": (
+        "{a} {i}, {b} {j}. {year}. {t}. {journal}. {vol}({issue}):{page}-{end}.",
+        "article",
+    ),
+    "an article in Chicago's style": (
+        "{a}, Ann {d}., and Kim {e}. {b}. {year}. \u201c{t}.\u201d {long} "
+        "{vol}({issue}):{page}-{end}.",
+        "article",
+    ),
+    "a title in capitals, its year after it": (
+        "{a} {i}. Rigor and Open Science. {year}. The press of records of care, Example Press, "
+        "{place}.",
+        "book",
+    ),
     "an article in a journal named Proceedings": (
         "{a} {i}. {t}. Proceedings of the Example Academy. {year};{vol}:{page}-{end}.",
         "article",
@@ -18204,8 +18235,8 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
                  "gazette": gazettes[gazetted % len(gazettes)]}  # fmt: skip
         if "law_name" in needed:
             fill["law_name"] = laws[lawed % len(laws)].format(**fill)
-        # What an edited volume and a year with no brackets are read to give is no title.
-        unread = any(mark in shape for mark in ("(Eds.)", "{year}a.", "{a} {i}. {year}."))
+        # What an edited volume, and a title that opens as its proceedings do, give is no title.
+        unread = any(mark in shape for mark in ("(Eds.)", "{a} {i}. {year}. In the 5th"))
         searched = kind not in ("web page", "legal text") and not unread
         named += searched and "{a}" in shape
         titled += searched and "{t}" in shape
@@ -18215,6 +18246,8 @@ def unidentified_entries(draw: st.DrawFn) -> list[tuple[str, str, str | None, st
                  if "{law_name} explained" in shape else f"A practical guide to the "
                  f"{fill['law_name']}" if "guide to the" in shape else "A history made in "
                  "the 5th International Conference on Records" if "A history" in shape
+                 else f"Proceedings of the Example {fill['meeting']}: a history"
+                 if "{year}a." in shape else "Rigor and Open Science" if "Rigor" in shape
                  else fill["t"])  # fmt: skip
         # That book's author, whose name opens with a law's word and a hyphen.
         family = ("Ley-Cooper" if shape.startswith("Ley-Cooper") else fill["country"]

@@ -47325,6 +47325,46 @@ def test_an_audit_holds_a_conference_paper_to_its_title_as_an_article(
     assert [FUSION["DOI"] in message for message in said] == [True] * 3 + [False] * 2, said
 
 
+def test_an_audit_holds_an_entry_in_ieee_s_or_acl_s_style_to_its_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a paper cited with an invented title, of a real first author and year, in
+    IEEE's style and in ACL's and Chicago's, whose titles were not read, so that nothing was asked
+    of them (follow-up of #890). `audit --lookup` must take none for the work Crossref has, and
+    take each with its title right; a title in capitals before its year is read as it was."""
+    from test_audit_by_title import FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(title: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"G. V. Cormack and C. Clarke, \u201c{title},\u201d in *2009 32nd Annual Conference "
+            "on Retrieval*, pp. 758-759, ACM, 2009.\n\n"
+            f"Gordon V. Cormack and Charles Clarke. 2009. {title}. In *Proceedings of the 32nd "
+            "Conference on Retrieval*, pages 758-759.\n\n"
+            f"Cormack, Gordon V., and Charles Clarke. 2009. \u201c{title}.\u201d *Example Journal* "
+            "12(3):758-759.\n\n"
+            f"Cormack GV, Clarke C. 2009. {title}. *Example Journal* 12(3):758-759.\n\n"
+            "Cormack G. Rank Fusion and Open Science. 2009. London: Example Press.\n",
+            encoding="utf-8")  # fmt: skip
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    said = found("Reciprocal rank fusion beats every classifier known")
+    assert len(said) == 5 and all("none found by its title" in one for one in said), said
+    said = found("Reciprocal rank fusion outperforms Condorcet")
+    assert [FUSION["DOI"] in message for message in said] == [True] * 4 + [False], said
+
+
 # ------------------------------------------------- a number printed at fewer places than stored
 #
 # A paper prints fewer digits than the analysis stored — "3.4" for 3.38, "52%" for 51.6 — and

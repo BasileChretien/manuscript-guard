@@ -1256,6 +1256,10 @@ def test_the_pdf_of_a_second_item_is_copied_and_both_are_named(
     assert "@smith2020 and @again2020 are items of Zotero's for one DOI" in said
     assert "keep the citation key smith2020" in said
     assert "other2021" not in said, "its DOI only begins as the work's does"
+    # Run again, the copy is the command's, and nobody's hand stored it.
+    assert run(paper, monkeypatch, fake, "--no-fetch") == 0
+    assert "1 cited work: 1 stored already" in capsys.readouterr().out
+    assert record(paper)["files"]["smith2020.pdf"]["from"] == "zotero"
     # Merged, the cited item has the file: the same bytes, and nothing more to say.
     fake.held[1] = {"smith2020": fake.held[1]["again2020"]}
     assert run(paper, monkeypatch, fake, "--no-fetch") == 0

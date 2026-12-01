@@ -2655,6 +2655,22 @@ def _entries_by_their_volume() -> Reading:
     return _reference_sorting()
 
 
+@reading("works taken by their titles")
+def _works_taken_by_their_titles() -> Reading:
+    """Whether the audit takes Crossref's work for the entry beside it, by its title, its first
+    author and its year (`auditing.by_title.near_exact`)."""
+    from manuscript_guard.auditing.by_title import cited, near_exact
+
+    def read(given: list[tuple[str, dict[str, Any]]]) -> list[bool | None]:
+        found = []
+        for text, work in given:
+            said = cited(text)
+            found.append(None if said is None else near_exact(said, work))
+        return found
+
+    return read
+
+
 @reading("audit references not sorted")
 def _audit_references_not_sorted() -> Reading:
     """The notes the audit gives on Markdown papers' entries with no DOI and no PMID, nothing

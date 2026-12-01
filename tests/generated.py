@@ -9609,8 +9609,9 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
     under half its words and both together half or more. An entry whose title is its
     record's whole title, a colon and a subtitle the record does not hold, as long as the
     title and more; one whose title is another work's main title, a colon and its own words;
-    one that says it is in English, held to another work's title; and one whose record keeps
-    a short title and its subtitle apart, given whole before a second colon. Each is (entry,
+    one that says it is in English, held to another work's title; one whose record keeps
+    a short title and its subtitle apart, given whole before a second colon; and one whose words
+    are each cut at a line's end (`auditing.by_title._with_words_joined`). Each is (entry,
     Crossref's title,
     its subtitle, OpenAlex's title or "", whether it is said). Every example holds one of
     each, so a rule broken for one kind is seen whatever the seed."""
@@ -9661,6 +9662,8 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
         (entry.replace(title, colon), " ".join(words[:3]), "", "", True),
         (entry.replace(f"{title}.", f"{title} (in English)."), " ".join(other[:n]), "", "", True),
         (entry.replace(title, apart), " ".join(words[:2]), " ".join(words[2:4]), "", False),
+        (entry.replace(title, " ".join(f"{w[:3]}- {w[3:]}" for w in title.split())), title, "", "",
+         False),
     ]
 
 
@@ -18676,6 +18679,76 @@ def entries_by_their_volume(draw: st.DrawFn) -> list[tuple[str, str, str | None,
     return _entries_drawn(draw, ENTRIES_BY_THEIR_VOLUME)
 
 
+#: A title's words cut at a line's end as a PDF's text keeps them (`auditing.by_title`), by kind:
+#: the title typed, the one registered, and whether the work is the entry's. `{w[n]}` are words,
+#: `{c[n]}` word n cut where drawn, "nephropa- thy", `{h[n]}` and `{s[n]}` by a hyphen proper and a
+#: soft one, `{o[n]}` elsewhere, by a space; `{W}` is word 2 with a capital.
+CUT_TITLES = {
+    "a word cut": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "the first word cut": ("{c[0]} {w[1]} {w[2]}", "{w[0]} {w[1]} {w[2]}", True),
+    "the last word cut": ("{w[0]} {w[1]} {c[2]}", "{w[0]} {w[1]} {w[2]}", True),
+    "each word cut": ("{c[0]} {c[1]} {c[2]} {c[3]} {c[4]} {c[5]}",
+                      "{w[0]} {w[1]} {w[2]} {w[3]} {w[4]} {w[5]}", True),
+    "a compound": ("{w[0]} {w[1]}- {w[2]} {w[3]}", "{w[0]} {w[1]}-{w[2]} {w[3]}", True),
+    "a hyphen hung": ("{w[0]} {w[1]}- and {w[2]} {w[3]}", "{w[0]} {w[1]}- and {w[2]} {w[3]}", True),
+    "a compound, then a word cut": ("{w[0]}- {w[1]} {w[2]} {c[3]}", "{w[0]}-{w[1]} {w[2]} {w[3]}",
+                                    True),
+    "a word cut, then a compound": ("{c[0]} {w[1]} {w[2]}- {w[3]}", "{w[0]} {w[1]} {w[2]}-{w[3]}",
+                                    True),
+    "five compounds, then a word cut": (
+        "{w[0]}- {w[1]}- {w[2]}- {w[3]}- {w[4]}- {w[5]} {c[6]}",
+        "{w[0]}-{w[1]}-{w[2]}-{w[3]}-{w[4]}-{w[5]} {w[6]}", True),
+    "cut by a hyphen proper": ("{w[0]} {h[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "cut by a soft hyphen": ("{w[0]} {s[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "cut before an accent": ("{w[0]} {w[1]} d- \u00e9cline {w[2]}",
+                             "{w[0]} {w[1]} d\u00e9cline {w[2]}", True),
+    "cut after an accent": ("{w[0]} {w[1]} r\u00e9- gion {w[2]}",
+                            "{w[0]} {w[1]} r\u00e9gion {w[2]}", True),
+    "cut after a stop the title holds": (
+        "{w[0]} of the U.S. FDA {c[1]} {w[2]}", "{w[0]} of the U.S. FDA {w[1]} {w[2]}", True),
+    "another word's end": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {w[1]}ly {w[2]} {w[3]}", False),
+    "cut elsewhere": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {o[1]} {w[2]} {w[3]}", False),
+    "a word more": ("{w[0]} {c[1]} {w[2]}", "{w[0]} {w[1]} {w[2]} {w[3]}", False),
+    "no space": ("{w[0]} {w[1]}-{w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a space before": ("{w[0]} {w[1]} - {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "no hyphen": ("{w[0]} {w[1]} {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a dash": ("{w[0]} {w[1]}\u2013 {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a capital after": ("{w[0]} {w[1]}- {W} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a digit after": ("{w[0]} {w[1]}- 13 {w[2]}", "{w[0]} {w[1]}13 {w[2]}", False),
+    "a digit before": ("{w[0]} 12- {w[1]} {w[2]}", "{w[0]} 12{w[1]} {w[2]}", False),
+}  # fmt: skip
+
+
+@st.composite
+def cut_titles(draw: st.DrawFn) -> list[tuple[str, str, dict[str, Any], bool]]:
+    """Each kind of `CUT_TITLES`, its words and each cut drawn, as `(kind, entry, Crossref's work,
+    whether it is the entry's)`; and for one with a word cut, the same work of another year and by
+    another first author, which are not."""
+    family = draw(st.sampled_from(UNIDENTIFIED_FAMILIES))
+    year = draw(st.integers(1970, 2024))
+    words = draw(st.permutations(_TITLED))[:7]
+    at = [draw(st.integers(1, len(word) - 1)) for word in words]
+    parts = {"w": words, "W": words[2].capitalize()}
+    for name, sign in (("c", "- "), ("h", "\u2010 "), ("s", "\u00ad ")):
+        parts[name] = [word[:n] + sign + word[n:] for word, n in zip(words, at, strict=True)]
+    elsewhere = [n - 1 if n > 1 else n + 1 for n in at]
+    parts["o"] = [word[:n] + " " + word[n:] for word, n in zip(words, elsewhere, strict=True)]
+    drawn = []
+    for kind, (typed, registered, taken) in CUT_TITLES.items():
+        typed, registered = typed.format(**parts), registered.format(**parts)
+        typed = typed[0].upper() + typed[1:]
+        entry = f"{family} K, Nesje K. {typed}. Example J. {year};8(3):45-56."
+        work = {"doi": "10.5555/registered", "title": registered, "subtitle": None,
+                "authors": [{"family": family, "given": "K"}],
+                "years": {"issued": year}}  # fmt: skip
+        drawn.append((kind, entry, work, taken))
+        if kind == "a word cut":
+            others = [{"family": "Okafor"}, *work["authors"]]
+            drawn += [("another year", entry, {**work, "years": {"issued": year + 2}}, False),
+                      ("another first author", entry, {**work, "authors": others}, False)]
+    return draw(st.permutations(drawn))
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -23820,6 +23893,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their volume": entries_by_their_volume().map(
         lambda drawn: [one[0] for one in drawn]
+    ),
+    "works taken by their titles": cut_titles().map(
+        lambda drawn: [[entry, work] for _kind, entry, work, _taken in drawn]
     ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),
     "whole-number means": mean_tables().map(

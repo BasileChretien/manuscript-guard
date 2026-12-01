@@ -48,7 +48,8 @@ with a volume, pages and a year in brackets (`closing_year`), BMC's, whose autho
 colon (`volume_colon`), and the Brazilian standard's (`abnt`).
 
 **A match is near-exact** (`near_exact`): the work's title, or its title and subtitle, the
-same as the entry's once case, punctuation and accents are folded (`fold`); the work's first
+same as the entry's once case, punctuation and accents are folded (`fold`), a word cut at a
+line's end, "nephropa- thy", the word joined too (`_with_words_joined`); the work's first
 author's family name the first word or words of the entry, folded the same way; and, where
 the entry gives a year, one of the work's years that year. Crossref's search keeps no
 notice, review or part of a work (`gates.searched._a_work`). Two works that match, with two
@@ -1063,6 +1064,27 @@ def fold(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text))
 
 
+#: Where a title's word may be cut at a line's end, "nephropa- thy", before a letter: a small one
+#: where it is (`_with_words_joined`).
+_CUT = re.compile(r"(?<=[^\W\d_])[-\u2010\u00ad]\s+(?=[^\W\d_])")
+
+
+def _with_words_joined(title: str) -> re.Pattern[str] | None:
+    """`title` folded, each place a word may be cut at a line's end the one word or two, whatever
+    the others are: "Structure- immunogenicity of sen- sitive assays" is "structure
+    immunogenicity of sensitive assays" too, and it is never only the words joined, since nothing
+    in the text tells a cut from a compound (Basile, 2026-12-01). None where no word may be cut."""
+    title = unicodedata.normalize("NFKC", title)
+    parts, start = [], 0
+    for cut in _CUT.finditer(title):
+        if title[cut.end()].islower():
+            parts.append(title[start:cut.start()])
+            start = cut.end()
+    if not parts:
+        return None
+    return re.compile(" ?".join(re.escape(fold(part)) for part in (*parts, title[start:])))
+
+
 def near_exact(said: Cited, work: dict[str, Any]) -> bool:
     """Whether Crossref's `work` is the entry read as `said`: the same title, the same first
     author's family name, and the same year where the entry gives one."""
@@ -1073,14 +1095,17 @@ def near_exact(said: Cited, work: dict[str, Any]) -> bool:
 def _same_title(said: Cited, work: dict[str, Any]) -> bool:
     """The work's title, or its title and subtitle, one of the entry's, folded, without the
     flag a registry puts before a retracted or withdrawn work's title, "RETRACTED:", as
-    `gates.searched` takes it off (round 1 of #650): the works most worth finding."""
+    `gates.searched` takes it off (round 1 of #650): the works most worth finding. A word cut
+    at a line's end is the word joined too (`_with_words_joined`)."""
     from manuscript_guard.gates.searched import _FLAG
 
     wanted = {fold(title) for title in said.titles} - {""}
     whole = ": ".join(t for t in (work.get("title"), work.get("subtitle")) if t)
     titles = {fold(_FLAG.sub("", t)) for t in (whole, work.get("title"),
                                                work.get("original_title")) if t}  # fmt: skip
-    return bool(wanted & titles)
+    return bool(wanted & titles) or any(
+        spelt.fullmatch(one) for spelt in map(_with_words_joined, said.titles) if spelt
+        for one in titles)  # fmt: skip
 
 
 def _same_first_author(said: Cited, work: dict[str, Any]) -> bool:

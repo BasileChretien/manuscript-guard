@@ -11811,7 +11811,16 @@ whole, and the flag a registry puts before a retracted or withdrawn work's title
 the work lists the first author's the entry is read to give, folded the same way, so that an
 entry with its given names first, "K. L. Ross.", is matched by "Ross" (round 1 of #650: it
 had been held to the entry's opening words, and never matched); and, where the entry gives a
-year, one of the work's years that year. Crossref's score is not read. A notice, a peer review
+year, one of the work's years that year. A word of the entry's title cut at a line's end, a
+letter, a hyphen, a space and a small letter, "nephropa- thy", is compared as the two parts and as
+the word joined, each such place on its own, in text from every format, since nothing in the text
+tells a cut from a compound ("Three- dimensional") or a hyphen hung ("first- and second-trimester")
+and a Word paper holds one too, pasted (Basile, 2026-12-01; `_with_words_joined`). In the tuning
+papers 41 of 1,540 titles looked up held such a place, 25 a word cut: Crossref's work was taken for
+none of the 25, and is for 22. The three others are an author's suffix, "Alley WR Jr", a name
+registered with its degrees, and a superscript registered without its brackets. The title sent to
+Crossref is as printed: joined, it found the same 22. The note on a DOI's title below reads the same
+comparison, which can only clear an entry. Crossref's score is not read. A notice, a peer review
 or a part of a work is never the work (`gates/searched._a_work`). Two works that match, with two DOIs, are neither taken. A
 work taken is said as "found by its title: DOI …", and its DOI is then asked of the
 registries as an entry's own DOI is (`by_title.look_up_all`), so a retraction, a withdrawal or
@@ -32450,8 +32459,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - What opens with people and gives a volume, a colon and pages is an article whatever it is: a report
     in a series, "Roe A (2003) Title. Tech Rep Ser 916:1–149", a book's volume named by its
     publisher, "Academic 3:45", and a title word before one letter that is not listed, "Pathway B:
-    Records of care." A title a PDF cut at a line's end, "nephropa- thy", is looked up as it stands
-    and not found, as in every style. A journal's word of five letters or more with the only stop,
+    Records of care." A journal's word of five letters or more with the only stop,
     right after a title with none, "in cells Dermatitis. Today 3:45", ends the title. A book after a
     comma in a title's first part stays in it, "Bonds of things, in Records of care things. Academic
     12:345", and one after "In" and a small letter, or a case's two sides, after a main title in "?"
@@ -32485,6 +32493,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     follow another name in another form, "SILVA LUZ, M. Title. London: Example Press; 2019", the first
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
+  - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
+    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
+    are kept by the words they share with it, so a title over a third of whose words are cut finds
+    none; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
+    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed

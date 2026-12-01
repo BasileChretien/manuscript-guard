@@ -471,7 +471,8 @@ al. Title", is none of the title. In BMC's style the title is the part after the
 ("Story M, French S: Title. Future Child 2006, 16:109–142.").
 With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
-when it is a near-exact match: the same title once case, punctuation and accents are folded,
+when it is a near-exact match: the same title once case, punctuation and accents are folded, a
+word cut at a line's end ("nephropa- thy") read as the two parts or as the word joined,
 the same first author's family name, and the same year where the entry gives one. A work taken
 is shown as "found by its title: DOI …", and that DOI is then looked up for a retraction, a
 withdrawal or an expression of concern like the others. Where Crossref has no such work, or

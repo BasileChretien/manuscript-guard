@@ -446,7 +446,8 @@ list that gives the title between commas, is not compared.
 The editor's report asks it of the authors, with its record (Basile, 2026-11-27).
 An entry with neither a DOI nor a PMID is listed at its place and sorted by its shape: a
 journal article (a year and a volume, a volume and its pages, or, after people's names, a
-volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003)."), a book, a chapter
+volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003).", or, with its year
+before them, a volume, a colon and pages, "Blood 99: 3838–3843."), a book, a chapter
 or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on ...",
 "[Conference paper]"); an article or a conference paper, where initials
 and a year alone stand after the title ("ACL 2024."); a web page or a legal or official text,
@@ -465,7 +466,8 @@ names in full, "Ann Devlin and Kim Lee", the last is read only before "In Procee
 meeting, and after a middle initial, "Aidan N. Gomez and Illia Polosukhin", there or where the
 title stands in quotation marks. "et al." is no part
 of a family name. A last author after a stop, "Evans, E. & Ritchie, K. Title" or "Marshall, B. T. et
-al. Title", is none of the title.
+al. Title", is none of the title. In BMC's style the title is the part after the authors' colon
+("Story M, French S: Title. Future Child 2006, 16:109–142.").
 With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
 when it is a near-exact match: the same title once case, punctuation and accents are folded,

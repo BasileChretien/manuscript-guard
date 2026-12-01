@@ -2641,6 +2641,13 @@ def _entries_by_their_end() -> Reading:
     return _reference_sorting()
 
 
+@reading("entries by their volume")
+def _entries_by_their_volume() -> Reading:
+    """`reference sorting`, of entries that end with a volume, a colon and pages
+    (`auditing.volume_colon`): apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
 @reading("audit references not sorted")
 def _audit_references_not_sorted() -> Reading:
     """The notes the audit gives on Markdown papers' entries with no DOI and no PMID, nothing

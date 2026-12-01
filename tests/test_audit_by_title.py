@@ -693,6 +693,7 @@ def test_an_article_in_abnt_is_read(text: str, read: tuple[str, str, int]) -> No
     "S\u00c3O PAULO (Estado). Lei de acesso a coisas. Estudos, v. 2, p. 3, 2010.",
     "MINAS GERAIS, Tribunal de Justi\u00e7a. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "OECD, Paris. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "OECD, Paris; ROE, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "CONSELHO NACIONAL, Recife. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "ROE, J.; GRUPO DE ESTUDOS. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "ROE, J., Jr. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",

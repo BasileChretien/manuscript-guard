@@ -45,7 +45,7 @@ _BODY = re.compile(
     r"Juizado|Minist\u00e9rio|Organiza\u00e7\u00e3o|Prefeitura|Presid\u00eancia|Procuradoria|Secretaria|"
     r"Senado|Sociedade|Superior|Supremo|Tribunal|Universidade)(?!\w)"
     r"|,\s(?:Bras\u00edlia|Genebra|Geneva|Lisboa|London|Londres|Nova York|Paris|Rio de Janeiro|"
-    r"Roma|S\u00e3o Paulo|Washington)\.",
+    r"Roma|S\u00e3o Paulo|Washington)[.;]",
     re.IGNORECASE,
 )
 _MONTH = (r"(?:jan(?:eiro)?|fev(?:ereiro)?|mar(?:\u00e7o)?|abr(?:il)?|maio?|jun(?:ho)?|jul(?:ho)?|"

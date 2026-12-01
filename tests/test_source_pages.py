@@ -187,7 +187,78 @@ def test_a_passage_ends_before_a_reference_s_number_and_starts_inside_a_line_of_
 def test_a_sign_is_no_letter() -> None:
     """A limit (DESIGN.md, Known gaps)."""
     assert _stands("the mean change was 14 points", ["the mean change was -14 points"])
-    assert _stands("a difference with p<0.05 was found", ["a difference with p>0.05 was found"])
+
+
+LESS = "a difference with p{}0.05 was found"
+
+
+@pytest.mark.parametrize("more", [">", " > ", ">=", " > = ", "≥",
+                                  " ≧ ",
+                                  "⩾",
+                                  "＞"])  # fmt: skip
+@pytest.mark.parametrize("less", ["<", " < ", "<=", "≤",
+                                  "≦",
+                                  " ⩽ ",
+                                  "＜"])  # fmt: skip
+def test_a_passage_is_not_outlined_where_a_comparison_says_the_opposite(
+    less: str, more: str
+) -> None:
+    """Found by holding #898 to #895: p < 0.05 was outlined on p > 0.05."""
+    less, more = LESS.format(less), LESS.format(more)
+    for one, other in ((less, more), (more, less)):
+        assert _stands(one, [other]) == []
+        assert _stands(one, [one]) and _stands(one, [other, "", one])
+        assert [number for number, _ in _stands(one, [other], [one])] == [2]
+        cut = one.index("p")
+        assert _stands(one, [one[:cut]], [one[cut:]])
+        assert _stands(one, [other[:cut]], [other[cut:]]) == []
+        assert _stands(one, [other[: cut + 4]], [other[cut + 4 :]]) == []
+
+
+@pytest.mark.parametrize("printed", ["=", "", " , ", " ≤ ", "<=", " < = "])
+def test_a_comparison_the_page_does_not_contradict_loses_no_passage(printed: str) -> None:
+    """Taken as written, a sign lost a passage found before (round 1 of #907): a font can give
+    another character for one, or none. A limit (DESIGN.md, Known gaps): less is not told from
+    less or equal, nor from equal."""
+    assert _stands(LESS.format("<"), [LESS.format(printed)])
+    assert _stands("0.05 was the level that was set", ["p>0.05 was the level that was set"])
+    assert _stands("the dose was then changed ->", ["the dose was then changed -> <5 mg"])
+    short = "the difference between the arms was large [...] p < 0.05"
+    assert _stands(short, ["the difference between the arms was large, p > 0.05"])
+
+
+def test_a_sign_of_a_page_s_foot_is_no_sign_of_its_text() -> None:
+    """Round 1 of #908: a foot's sign stood for the text's at a page's end."""
+    for foot in ("_> Next page", "_<https://j.org>"):
+        assert _stands(LESS.format("<"), ["a difference with p", "", foot],
+                       ["<0.05 was found", "", foot])  # fmt: skip
+        assert _stands(LESS.format("<"), ["a difference with p <", "", foot],
+                       ["0.05 was found", "", foot])  # fmt: skip
+        assert not _stands(LESS.format("<"), ["a difference with p >", "", foot],
+                           ["0.05 was found", "", foot])  # fmt: skip
+        assert not _stands(LESS.format("<"), ["a difference with p", "", foot],
+                           [">0.05 was found", "", foot])  # fmt: skip
+
+
+def test_a_running_head_s_comparison_is_compared() -> None:
+    """Round 2 of #908: a passage that stands in a head was outlined whatever its sign says."""
+    head = "^Statins in patients aged ≥75 years"
+    pages = ([head, "", "Some text."], [head, "", "More words."])
+    assert _stands("Statins in patients aged <75 years", *pages) == []
+    assert _stands("Statins in patients aged >75 years", *pages)
+    assert [number for number, _ in _stands("Statins in patients aged <75 years", *pages, [
+        "Statins in patients aged <75 years"])] == [3]  # fmt: skip
+
+
+def test_two_passages_of_opposite_comparisons_are_two(project: Path, drawn, monkeypatch) -> None:
+    """Round 1 of #908: the second was taken for the first, and its page was not shown."""
+    less, more = (f"The risk was higher in patients aged {one} 65 years" for one in ("<", ">="))
+    markup = _markup(["The title."], [less], [more])
+    monkeypatch.setattr(source_pages.SourcePages, "_placed",
+                        lambda self, path: source_pages._pages(markup))  # fmt: skip
+    _held, (shown,) = _carry(project, [f"a: {more}", f"a: {less}"])
+    assert [block["caption"] for block in shown] == [
+        "@a, a.pdf, page 3 of the PDF", "@a, a.pdf, page 2 of the PDF"]
 
 
 def test_of_two_pdfs_of_a_work_the_first_is_looked_in(stored: Path) -> None:

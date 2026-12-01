@@ -18906,13 +18906,16 @@ to fix is pinned until the fix lands, and the fix changes its test.
   Abstract and again in the Results, is outlined at the first, whichever the author read. One the
   PDF gives in another order than it is read, a table's row for instance, or two columns its
   text runs together, is not found, nor one broken by a figure, a footnote or a page's head that
-  no other page has: the first page is shown, and says so. A sign is no letter, the
-  minus and those of a comparison among them, so a passage is outlined where the source prints it
-  with the other sign, "p > 0.05" for "p < 0.05", if that stands first; and of a work
+  no other page has: the first page is shown, and says so. A sign is no letter, so
+  a passage is outlined where the source prints it with the other, a minus or none, if that stands
+  first; but not where a comparison points the other way, "p > 0.05" for "p < 0.05", though less is
+  not told from less or equal, nor from equal, nor from a sign the PDF's text does not give, and a
+  comparison in a piece too short to look for is not compared; and of a work
   stored in two PDFs the first alone is looked in.
   Pinned by `tests/test_source_pages.py::test_a_passage_printed_twice_is_outlined_where_it_stands_first`,
   `tests/test_source_pages.py::test_a_passage_is_pieced_together_over_nothing_but_what_pages_repeat`,
   `tests/test_source_pages.py::test_a_sign_is_no_letter`,
+  `tests/test_source_pages.py::test_a_comparison_the_page_does_not_contradict_loses_no_passage`,
   `tests/test_source_pages.py::test_of_two_pdfs_of_a_work_the_first_is_looked_in`
   and `tests/test_source_pages.py::test_a_passage_whose_page_is_not_known_shows_the_first_and_says_why`.
 - **A round's page is not written again because poppler has come or gone.** `build` compares what

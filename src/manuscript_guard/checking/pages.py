@@ -95,6 +95,25 @@ def letters(text: str) -> str:
     return "".join("." if ch == _KEPT else ch for ch in marked if ch.isalnum() or ch == _KEPT)
 
 
+#: The signs of a comparison, by the way they point: less, then more.
+_POINTS = {sign: way for way, signs in (
+    (-1, "<\N{LESS-THAN OR EQUAL TO}\N{LESS-THAN OVER EQUAL TO}\N{LESS-THAN OR SLANTED EQUAL TO}"),
+    (1, ">\N{GREATER-THAN OR EQUAL TO}\N{GREATER-THAN OVER EQUAL TO}"
+        "\N{GREATER-THAN OR SLANTED EQUAL TO}"),
+) for sign in signs}  # fmt: skip
+
+
+def comparisons(text: str) -> dict[int, set[int]]:
+    """The ways the signs of comparison in a text point, by how many of its letters stand before
+    them; a full-width sign is the sign."""
+    found: dict[int, set[int]] = {}
+    for at, ch in enumerate(text):
+        way = _POINTS.get(unicodedata.normalize("NFKC", ch))
+        if way is not None:
+            found.setdefault(len(letters(text[:at])), set()).add(way)
+    return found
+
+
 def renderer() -> str | None:
     """Poppler's `pdftoppm`: the one beside the `pdftotext` MANUSCRIPT_GUARD_POPPLER names, else
     the one on PATH; None where there is neither."""
@@ -135,12 +154,35 @@ class _Page:
     #: foot's and its number's, which the PDF's other pages repeat.
     body_start: int = 0
     body_end: int = 0
+    #: Where in the letters each sign of a comparison stands, and the ways those there point: the
+    #: page's own text's, and those of its running head and foot.
+    points: dict[int, set[int]] = field(default_factory=dict)
+    repeated: dict[int, set[int]] = field(default_factory=dict)
 
-    def add(self, said: str, line: int, box: tuple[float, float, float, float]) -> None:
-        """A word of the page, by its letters."""
+    def add(self, word: str, line: int, box: tuple[float, float, float, float],
+            own: bool = True) -> None:  # fmt: skip
+        """A word of the page, by its letters; `own` unless it is of what its pages repeat."""
+        said = letters(word)
+        there = self.points if own else self.repeated
+        for at, ways in comparisons(word).items():
+            there.setdefault(len(self.text) + at, set()).update(ways)
+        if not said:
+            return
         self.owner += [len(self.words)] * len(said)
         self.words.append((line, box))
         self.text += said
+
+    def denies(self, asked: dict[int, set[int]], at: int, over: bool = False) -> bool:
+        """Whether the signs of the page, where a piece standing at `at` has one, point the other
+        way: p > 0.05 for p < 0.05. Not those of its running head or foot for a piece that runs
+        `over` the page's end, past them."""
+        for offset, ways in asked.items():
+            printed = self.points.get(at + offset, set())
+            if not over:
+                printed = printed | self.repeated.get(at + offset, set())
+            if printed and printed.isdisjoint(ways):
+                return True
+        return False
 
     def joined(self, at: int) -> bool:
         """Whether the letters either side of a place are one word's letters, or one number's,
@@ -186,9 +228,7 @@ def _pages(markup: str) -> list[_Page]:
             if own and not begun:
                 page.body_start, begun = len(page.text), True
             for word in line.words:
-                said = letters(word.text)
-                if said:
-                    page.add(said, number, (word.x0, word.y0, word.x1, word.y1))
+                page.add(word.text, number, (word.x0, word.y0, word.x1, word.y1), own)
             if own:
                 page.body_end = len(page.text)
         pages.append(page)
@@ -201,31 +241,41 @@ def _pages_of_text(text: str) -> list[_Page]:
     for number, said in enumerate(text.split("\f"), 1):
         page = _Page(number, 0.0, 0.0)
         for word in said.split():
-            page.add(letters(word), 0, (0.0, 0.0, 0.0, 0.0))
+            page.add(word, 0, (0.0, 0.0, 0.0, 0.0))
         page.body_end = len(page.text)
         pages.append(page)
     return pages
 
 
-def _find(page: _Page, wanted: str, start: int = 0) -> int:
-    """Where `wanted` stands on the page, from `start` on, or -1: not from the middle of a word
-    or a number, so that 14 is not found in 114. A reference's number set after a word is no
-    part of it ("patients.12")."""
+@dataclass(frozen=True)
+class _Piece:
+    """A run of a passage's words: its letters, and the comparisons among them."""
+
+    letters: str
+    asked: dict[int, set[int]]
+
+
+def _find(page: _Page, piece: _Piece, start: int = 0) -> int:
+    """Where a piece stands on the page, from `start` on, or -1: not from the middle of a word
+    or a number, so that 14 is not found in 114, nor where a comparison points the other way. A
+    reference's number set after a word is no part of it ("patients.12")."""
+    wanted = piece.letters
     at = page.text.find(wanted, start)
     while at >= 0:
-        if not page.joined(at) and not page.joined(at + len(wanted)):
+        if not (page.joined(at) or page.joined(at + len(wanted)) or page.denies(piece.asked, at)):
             return at
         at = page.text.find(wanted, at + 1)
     return -1
 
 
-def _pieces(passage: str) -> list[str]:
-    """The letters of each piece of a passage long enough to say where it stands: the author's
+def _pieces(passage: str) -> list[_Piece]:
+    """Each piece of a passage long enough to say where it stands: the author's
     "[...]" parts it, and "[sic]" is no word of it."""
     from manuscript_guard.gates.quotations import _ELIDED, _SIC
 
-    pieces = (letters(piece) for piece in _ELIDED.split(_SIC.sub(" ", passage)))
-    return [piece for piece in pieces if len(piece) >= SHORTEST]
+    pieces = (_Piece(letters(piece), comparisons(piece))
+              for piece in _ELIDED.split(_SIC.sub(" ", passage)))  # fmt: skip
+    return [piece for piece in pieces if len(piece.letters) >= SHORTEST]
 
 
 def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
@@ -244,31 +294,35 @@ def stands(pages: list[_Page], passage: str) -> list[tuple[_Page, int, int]]:
     return found
 
 
-def _one_piece(pages: list[_Page], wanted: str, index: int, start: int
+def _one_piece(pages: list[_Page], piece: _Piece, index: int, start: int
                ) -> list[tuple[_Page, int, int]]:  # fmt: skip
     """Where one piece first stands, from a place on: one place, or two where it runs on over a
     page's end."""
     for at, page in enumerate(pages[index:], index):
-        first = _find(page, wanted, start if at == index else 0)
+        first = _find(page, piece, start if at == index else 0)
         if first >= 0:
-            return [(page, first, first + len(wanted))]
-        over = _over_the_end(page, pages[at + 1], wanted) if at + 1 < len(pages) else []
+            return [(page, first, first + len(piece.letters))]
+        over = _over_the_end(page, pages[at + 1], piece) if at + 1 < len(pages) else []
         if over and over[0][1] >= (start if at == index else 0):
             return over
     return []
 
 
-def _over_the_end(page: _Page, after: _Page, wanted: str) -> list[tuple[_Page, int, int]]:
+def _over_the_end(page: _Page, after: _Page, piece: _Piece) -> list[tuple[_Page, int, int]]:
     """Where a piece stands over a page's end: its first letters end the page's text and the rest
     starts the next page's, nothing between the two but what the PDF's pages repeat, a running
     head or foot and a page's number. Nothing else is passed over: pieced together round a block
     of the page, a source that says otherwise was shown with the passage outlined (rounds 1 and 2
     of #898)."""
+    wanted = piece.letters
     joined = page.text[: page.body_end] + after.text[after.body_start :]
     first = joined.find(wanted, max(0, page.body_end - len(wanted) + 1))
     size = page.body_end - first
     end = after.body_start + len(wanted) - size
     if first < 0 or not 0 < size < len(wanted) or page.joined(first) or after.joined(end):
+        return []
+    before = after.body_start - size
+    if page.denies(piece.asked, first, over=True) or after.denies(piece.asked, before, over=True):
         return []
     return [(page, first, page.body_end), (after, after.body_start, end)]
 
@@ -346,6 +400,8 @@ class SourcePages:
                 self._digests[path] = ""
         held = self._digests[path]
         said = f"{held} {letters(passage)}"
+        asked = sorted((at, *sorted(ways)) for at, ways in comparisons(passage).items())
+        said += f" {asked}" if asked else ""
         return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16] if held else ""
 
     def file(self, named: str) -> Path | None:

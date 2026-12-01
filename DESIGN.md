@@ -11756,19 +11756,19 @@ Title.", with APA's names too; a colon after the authors and the year before the
 before, "Barbui C. 2016. Title. BMC Medicine 14:63". In the first two every author is read as a
 person by their family name and initials, up to three with no stops, and no body ("Diabetes UK") or
 title ("Vitamin D") with the shape of one. The title is held to a word in small letters as above.
-One full stop stands between it and a journal printed with none, after a main title that ends in "?"
-or "!" or not, and it follows a word that opens with a small letter or a digit, or a name ("in
-Canada. Health Place"): so neither an initial's stop ("E. coli"), an abbreviation's ("sp. PCC 6803")
-nor a journal's own ("cells, Acta orthop. Scand.") is taken for the title's, which a list of
-abbreviations did not keep out (three reviews of #923); the word before the volume is no book's
-part, law, standard, month, book of scripture nor what stands before a ratio; the journal names no
-handbook or meeting and is not "In" a book; and neither the volume nor one page alone is a year,
-1500 to 2099. A title after a colon was its journal's text till then, "Health Rep 2011,
-22(1):15–23", and is read for an article already sorted by its issue too. On the tuning corpus
-(issue #890's capture) 148 entries not sorted held a volume, a colon and pages, in 17 papers; 72, in
-nine, are articles now, where 60 had their title, first author and year read, and 27 already
-articles in one paper have a title where they had a journal. About 30 whose PDF lost its spaces are
-left unread, since they would be said to be found nowhere (his answer).
+One full stop stands between it and a journal printed with no stop, comma or semicolon, after a main
+title that ends in "?" or "!" or not, and it follows a word that opens with a small letter or a
+digit, or a name ("in Canada. Health Place"): so neither an initial's stop ("E. coli"), an
+abbreviation's ("sp. PCC 6803, DNA Res") nor a journal's own ("cells, Acta orthop. Scand.") is taken
+for the title's, which a list of abbreviations did not keep out (reviews of #923); the word before
+the volume is no book's part, law, standard, month, book of scripture nor what stands before a
+ratio; the journal names no handbook or meeting and is not "In" a book; and neither the volume nor
+one page alone is a year, 1500 to 2099. A title after a colon was its journal's text till then,
+"Health Rep 2011, 22(1):15–23", and is read for an article already sorted by its issue too. On the
+tuning corpus (issue #890's capture) 148 entries not sorted held a volume, a colon and pages, in 17
+papers; 71, in nine, are articles now, where 59 had their title, first author and year read, and 27
+already articles in one paper have a title where they had a journal. About 30 whose PDF lost its
+spaces are left unread, since they would be said to be found nowhere (his answer).
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
@@ -32416,13 +32416,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     & Roe, Bernd (2005)"), given names first ("J. Roe, K. Lee (2005)"), a title in marks or with
     brackets "[", with no word of three small letters after its last comma ("Youth in things of
     Ontario, Canada"), one that holds a full stop that ends a part ("Growth of E. coli in the gut",
-    "Synechocystis sp. PCC 6803", a second sentence), a journal printed with stops ("Biophys. J.
-    12:3"), a title that ends with capitals ("vitamin D", "HIV"), one that opens with a small letter
-    after a colon, one that opens with a journal's word, an entry with no title or whose PDF lost
-    its spaces, a volume that reads as a year ("Biochim Biophys Acta 1802:3–10"), a journal named as
-    a book of scripture ("Genesis 38:45–53"), a "Symposium" or a "Handbook", anything after the
-    pages, the year last ("Genetics, 145:847–855, 1997"), in brackets after the journal, or before
-    the volume after a stop ("J. Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
+    "Synechocystis sp. PCC 6803", a second sentence), a journal with a comma ("Resources,
+    Conservation and Recycling") or with stops ("Biophys. J. 12:3") or with a comma ("Resources,
+    Conservation and Recycling"), a title that ends with capitals ("vitamin D", "HIV"), one that
+    opens with a small letter after a colon, one that opens with a journal's word, an entry with no
+    title or whose PDF lost its spaces, a volume that reads as a year ("Biochim Biophys Acta
+    1802:3–10"), a journal named as a book of scripture ("Genesis 38:45–53"), a "Symposium" or a
+    "Handbook", anything after the pages, the year last ("Genetics, 145:847–855, 1997"), in brackets
+    after the journal, or before the volume after a stop ("J. Pediatr. 2004, 145: S12-S18"). Each is
+    sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by

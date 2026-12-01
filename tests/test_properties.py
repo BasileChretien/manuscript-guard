@@ -16125,7 +16125,7 @@ def _the_end_rewritten(old: str, new: str):
 
 
 def _any_stop_ends_a_title(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(volume_colon_module, "ends_a_title", lambda title, after: True)
+    patch.setattr(volume_colon_module, "ends_a_title", lambda title: True)
 
 
 def _a_body_gives_a_bare_year(patch: pytest.MonkeyPatch) -> None:
@@ -16136,28 +16136,25 @@ def _only_a_small_word_ends_a_title(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "_A_NAME", re.compile("(?!)"))
 
 
-def _no_journal_is_joined_to_a_title(patch: pytest.MonkeyPatch) -> None:
-    ends = volume_colon_module.ends_a_title
-    patch.setattr(volume_colon_module, "ends_a_title", lambda title, journal: ends(
-        title, journal.replace(",", " ")))
+def _a_journal_without(mark: str):
+    """A journal's `mark` not seen."""
+
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        journal = volume_colon_module.a_journal
+        patch.setattr(volume_colon_module, "a_journal", lambda found, name, after: journal(
+            found, name.replace(mark, ""), after))
+
+    return patched
 
 
-def _a_journal_holds_stops(patch: pytest.MonkeyPatch) -> None:
-    ends = volume_colon_module.ends_a_title
-    patch.setattr(volume_colon_module, "ends_a_title", lambda title, journal: ends(
-        title, journal.replace(".", "")))
+def _a_book_before_a_journal_is_not_seen(patch: pytest.MonkeyPatch) -> None:
+    journal = volume_colon_module.a_journal
+    patch.setattr(volume_colon_module, "a_journal", lambda found, name, after: journal(
+        found, name, name))
 
 
 def _a_title_ends_at_the_first_of_several_stops(patch: pytest.MonkeyPatch) -> None:
-    def first(text: str, start: int, end: Any) -> Any:
-        body = text[start : end.journal]
-        parts = by_title_module._parts(body)
-        if len(parts) < 2 or not volume_colon_module.ends_a_title(
-                body[: parts[0][1]], body[parts[-2][1] :].strip()):  # fmt: skip
-            return None
-        return (by_title_module._without_marks(body[: parts[0][1]]),)
-
-    patch.setattr(by_title_module, "_apart", first)
+    patch.setattr(by_title_module, "_main_titles", lambda body, parts: True)
 
 
 def _scripture_in_short_is_a_journal(patch: pytest.MonkeyPatch) -> None:
@@ -38665,7 +38662,11 @@ BROKEN = {
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "a journal before a volume and a colon holds stops": (
-        _a_journal_holds_stops,
+        _a_journal_without("."),
+        test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "a book before a journal by its volume is not seen": (
+        _a_book_before_a_journal_is_not_seen,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "a title before a volume ends at the first of several stops": (
@@ -38677,7 +38678,7 @@ BROKEN = {
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "no journal is joined to a title by a comma": (
-        _no_journal_is_joined_to_a_title,
+        _a_journal_without(","),
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
     ),
     "scripture in short is a journal": (

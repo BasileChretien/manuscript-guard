@@ -118,7 +118,7 @@ _SCRIPTURE = re.compile(
     r"Lam|Ezek|Dan|Hos|Mic|Nah|Hab|Zeph|Hag|Zech|Mal|Matt?|Mt|Mk|Lk|Jn|Rom|Cor|Gal|Eph|Phil|Col|"
     r"Thess|Tim|Heb|Jas|Pet|Rev|Sir|Macc|Tob|Wis|Bar|Esd)\.?"
 )
-_IN = re.compile(r"[Ii]n:?\s")
+_IN = re.compile(r"(?:^|[.,?!]\s+)[Ii]n:?\s")
 
 
 #: A name that ends a title, and how the words of a journal's abbreviation end.
@@ -163,8 +163,8 @@ def _a_person(one: re.Match[str]) -> bool:
 
 def a_body(authors: str, family: str) -> bool:
     """Whether `authors`, read up to a year with no brackets, whose first has the family name
-    `family`, hold a body by the words or the state's initials `_a_person` refuses: "Statistics
-    NZ. 2003." """
+    `family`, are a body's by a word of that name, or hold a state's initials: "Statistics NZ.
+    2003." """
     return _NO_PERSON.search(family) is not None or any(
         word.strip(".,") in _OF_A_STATE for word in authors.split())  # fmt: skip
 
@@ -187,27 +187,25 @@ def end(text: str, year: bool) -> End | None:
     return End(found.start("at"), found["word"], int(found["year"]) if year else None)
 
 
-def a_journal(found: End, journal: str) -> bool:
-    """Whether `journal`, what stands between a title and `found`, is a journal's name by its
-    last word and by no word of what is none."""
-    return (not _NO_JOURNAL.fullmatch(found.word) and _NOT_IN_ONE.search(journal) is None
-            and _IN.match(journal) is None and _SCRIPTURE.fullmatch(journal) is None
-            and re.match(r"[^\W_]", journal) is not None)  # fmt: skip
-
-
-def ends_a_title(title: str, journal: str) -> bool:
-    """Whether the stop between `title` and `journal`, the only full stop of either, ends the
-    title: the journal has none, opens with a word that holds a capital, and holds no title's words
-    before a comma, and the stop is no full stop, or follows a word that opens with a small letter
-    or a digit, or a name of five letters or more that ends as no journal's abbreviation does, "in
-    Canada. Health Place". So neither an initial's stop, "E. coli", nor an abbreviation's, "sp.
-    PCC 6803", nor a journal's, "Acta orthop. Scand.", is taken for the title's (reviews of
-    #923)."""
-    before, comma, _last = journal.rpartition(",")
+def a_journal(found: End, journal: str, after: str) -> bool:
+    """Whether `journal`, what stands before `found`, is a journal's name: it holds no stop, comma
+    nor semicolon, opens with no word in small letters but "npj", and neither its last word nor a
+    word of `after`, all that stands after the title's first part, is of what is no journal. So a
+    journal after a comma, "PCC 6803, DNA Res", is none (reviews of #923)."""
     opens = journal.split()[0] if journal else ""
-    if "." in journal or (opens.islower() and opens != "npj") or (
-            comma and _OF_A_TITLE.search(before)):  # fmt: skip
+    if not opens or re.search(r"[.,;]", journal) or (opens.islower() and opens != "npj"):
         return False
+    return (re.match(r"[^\W_]", journal) is not None and not _NO_JOURNAL.fullmatch(found.word)
+            and _NOT_IN_ONE.search(after) is None and _IN.search(after) is None
+            and _SCRIPTURE.fullmatch(journal) is None)  # fmt: skip
+
+
+def ends_a_title(title: str) -> bool:
+    """Whether the stop that ends `title`, the only full stop between it and a journal, is the
+    title's: it is no full stop, or follows a word that opens with a small letter or a digit, or a
+    name of five letters or more that ends as no journal's abbreviation does, "in Canada. Health
+    Place". With `a_journal`, neither an initial's stop, "E. coli", nor an abbreviation's, "sp. PCC
+    6803", nor a journal's, "Acta orthop. Scand.", is taken for it (reviews of #923)."""
     word = title.split()[-1].strip("([{'\"\u2018\u201c.)]}") if title.split() else ""
     if title.endswith(("?", "!")) or word[:1].islower() or word[:1].isdigit():
         return True

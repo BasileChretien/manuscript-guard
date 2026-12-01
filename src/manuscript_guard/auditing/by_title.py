@@ -918,13 +918,19 @@ def _apart(text: str, start: int, end: volume_colon.End) -> tuple[str, ...] | No
     if len(parts) not in (2, 3) or "[" in body or _IN_A_NAME.match(body):
         return None
     title, journal = body[:parts[-2][1]], body[parts[-2][1]:].strip()
-    if any(body[stop - 1] not in "?!" for _at, stop in parts[:-2]):
+    if not _main_titles(body, parts[:-2]) or not volume_colon.ends_a_title(title):
         return None
-    if not volume_colon.ends_a_title(title, journal) or not volume_colon.a_journal(end, journal):
+    if not volume_colon.a_journal(end, journal, body[parts[0][1]:].strip()):
         return None
     titles = tuple(dict.fromkeys(
         _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
     return titles if volume_colon.a_title(titles[0]) else None
+
+
+def _main_titles(body: str, parts: list[tuple[int, int]]) -> bool:
+    """Whether each of `parts` of `body` ends as a main title before a subtitle may, in "?" or
+    "!"."""
+    return all(body[stop - 1] in "?!" for _start, stop in parts)
 
 
 def _by_volume_and_pages(text: str) -> bool:
@@ -952,8 +958,8 @@ def _by_volume_and_pages(text: str) -> bool:
         return _apart(text, styled.start, end) is not None
     title = styled.titles[0]
     journal = text[text.index(title, styled.start) + len(title): end.journal]
-    journal = journal.strip(" .,?!'\"\u2019\u201d")
-    return volume_colon.a_journal(end, journal)
+    journal = journal.lstrip(" .,?!'\"\u2019\u201d").strip()
+    return volume_colon.a_journal(end, journal, journal)
 
 
 def _styled(text: str) -> _Styled | None:

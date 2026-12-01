@@ -18493,8 +18493,22 @@ ENTRIES_BY_THEIR_VOLUME = {
     "a journal after a comma and a title's second part": (
         "{a} {d}: Records of care. A review of things in hospital, {long} {year}, "
         "{vol}:{page}-{last}.", "not sorted", False),
+    "a title that ends with a letter": (
+        "{a} {d} ({year}) Records of care and vitamin D. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a journal's stop after a title with none": (
+        "{a} {d} ({year}) Bonds of things in cells Neurosci. Lett {vol}:{page}-{last}.",
+        "not sorted", False),
     "a journal of one abbreviation": (
         "{a} {d} ({year}) {t}. Gastroenterol. {vol}:{page}-{last}.", "not sorted", False),
+    "a book between a main title and a journal": (
+        "{a} {d} ({year}) Are bonds things? Handbook of Records. {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "an abbreviation's stop and a journal after a comma": (
+        "{a} {d} ({year}) A new gene of rice cv. Nipponbare, {long} {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a law after a title in marks": (
+        '{a}, {d}. {year}. "{t}." C.F.R. {vol}:{page}.', "not sorted", False),
     "a journal with stops": ("{a} {d} ({year}) {t}. {abbreviated} {vol}:{page}-{last}.",
                              "not sorted", False),
     "a journal with stops after a colon": (

@@ -11777,8 +11777,9 @@ it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's nu
 capitals, accented letters that a program left small too ("JOãO"), with initials or with given names
 in full ("SILVA, João Carlos da", "Full given names too"), a semicolon between them. One full stop
 ends the title, after a word that no short abbreviation is, and a journal holds a stop only where it
-ends with one, "Rev. Bras. Bot.", and holds no word in small letters: so a title that holds one ("E.
-coli", a second sentence) is left unread. A body, with or without a place or a unit by a word that is
+ends with one, "Rev. Bras. Bot.", and holds no word in small letters nor an article: so a title that
+holds one ("E. coli", a second sentence) is left unread, but before a journal with stops where what
+follows it is in capitals. A body, with or without a place or a unit by a word that is
 listed ("OECD, Paris.", "USP, Escola Politécnica."), a law, an official journal, a place and a
 publisher, an edition, a meeting, a thesis and a report are none. The year is the one at the end, not
 a page "1719–1743" before it. On the tuning corpus (issue #890's capture) 67 entries not sorted gave a
@@ -32462,7 +32463,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     a title in quotation marks, one of three words or fewer with none of three small letters
     ("Cidades Inteligentes"), one that opens with an initial, a small letter or a journal's word, one
     whose last word is of two small letters or fewer, one that holds a full stop ("E. coli", "sr. Silva", a
-    second sentence), a journal with a stop that does not end with one ("Folha de S. Paulo"), one
+    second sentence), a journal with a stop that does not end with one ("Folha de S. Paulo", or
+    "Rev. Bras. Bot., São Paulo") or that holds an article's word ("J. Polym. Sci. A Polym. Chem."), one
     after a comma, one with a colon that is not known, an entry with no
     journal, a volume that is no number, a volume alone, and anything after the year but an ISSN, an
     address among it ("Disponível em: ..."), by which it is a web page. Each is sorted as it was.
@@ -32472,7 +32474,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - What opens with people and ends so is an article whatever it is: a book's volume named by its
     publisher alone, "Brasiliense, v. 2, p. 3, 2010", or by its place, a newspaper's piece, a
     proceedings series, and a body in capitals with a place or a unit that is not listed, "PETROBRAS,
-    Recife.". An initial before a capital is the author's, "ROE, J. D. Pedro II e a república", and
+    Recife." or "FAO, Roma.", and a chapter "Em" a book with no colon. A title that holds a stop, in
+    capitals after it, before a journal with stops, "Smart cities in Brazil. Systematic Review. J.
+    Urban Technol.", is asked for up to the stop. An initial before a capital is the author's, "ROE, J. D. Pedro II e a república", and
     the title is read without it. A particle after the given names, "SILVA, João Carlos da", is no
     part of the family name, so a record that gives "da Silva" does not match. Each is looked up, and
     said to have none found. Accepted.

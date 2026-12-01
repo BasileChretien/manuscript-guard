@@ -81,7 +81,7 @@ _ENDS = tuple(
     )
     for least in (3, 4)
 )
-#: What a second sentence opens with, "A Systematic Review.", and no journal's abbreviation.
+#: What a second sentence opens with, "A Systematic Review.", and few journals' abbreviations hold.
 _ARTICLE = re.compile(r"(?:^|\s)(?:An?|The|Uma?|Os?|As|El|La|Los|Las)\s")
 #: What a journal's name opens with: a capital or a digit, or a small letter before one, "e-Comp",
 #: "mBio".
@@ -130,8 +130,8 @@ def a_title(parts: list[str]) -> bool:
     journal: the title's first part has a word in small letters or four words and no journal's word
     first, a main title that ends in "?" or "!" may stand before it, and the journal names no book,
     meeting, thesis or report (`_NO_JOURNAL`). A title that holds a stop, "E. coli in things" or a
-    second sentence, is not told from one that its stop ends, and is none; a journal holds a stop
-    only where it ends with one, "Rev. Bras. Bot."."""
+    second sentence, is not told from one that its stop ends, and is none before a journal that
+    does not end with a stop, as "Rev. Bras. Bot." does."""
     last = 0
     while last < len(parts) - 2 and parts[last].endswith(("?", "!")):
         last += 1

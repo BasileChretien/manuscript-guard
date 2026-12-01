@@ -663,6 +663,17 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
      ("Um caso (o de AI)", "ROE", 2010)),
     ("ROE, Washington. Um estudo de IA. Estudos, v. 2, p. 3, 2010.",
      ("Um estudo de IA", "ROE", 2010)),
+    # A title in capitals that holds a stop is cut there before a journal with stops, and the whole
+    # of it stands among its titles (round 2 of #925).
+    ("ROE, J. Smart cities in Brazil. Systematic Review. J. Urban Technol., v. 6, p. 3, 2023.",
+     ("Smart cities in Brazil", "ROE", 2023)),
+    ("ROE, J. Uma homenagem ao Prof. Silva. Rev. Bras. Bot., v. 2, p. 3, 2010.",
+     ("Uma homenagem ao Prof", "ROE", 2010)),
+    # A chapter "Em" a book with no colon, which a journal may open with.
+    ("ROE, J. Um caso de coisas. Em Cidades Digitais, v. 2, p. 33-40, 2010.",
+     ("Um caso de coisas", "ROE", 2010)),
+    ("FAO, Roma. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+     ("Um caso de coisas", "FAO", 2010)),
     # An initial before a capital is the author's, whatever it is: "D. Pedro II" (round 1 of #925).
     ("ROE, J. D. Pedro II e a rep\u00fablica. Estudos, v. 2, p. 3, 2010.",
      ("Pedro II e a rep\u00fablica", "ROE", 2010)),
@@ -727,6 +738,8 @@ def test_an_article_in_abnt_is_read(text: str, read: tuple[str, str, int]) -> No
     "ROE, J. Smart Cities in Brazil. A Review. J. Things., v. 6, p. 3, 2023.",
     "ROE, J. Uma homenagem ao Prof. Silva. Estudos, v. 2, p. 3, 2010.",
     "ROE, J. Um caso de coisas. Folha de S. Paulo, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Rev. Bras. Bot., S\u00e3o Paulo, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. J. Polym. Sci. A Polym. Chem., v. 2, p. 3, 2010.",
     "ROE, J. Um estudo do sr. Silva em coisas. Estudos, v. 2, p. 3, 2010.",
     "ROE, J. Um caso de coisas. Outro caso de coisas. Estudos, v. 2, p. 3, 2010.",
     "ROE, J. O caso da E. coli em coisas, v. 2, p. 3, 2010.",

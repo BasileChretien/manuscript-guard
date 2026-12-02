@@ -2655,6 +2655,14 @@ def _entries_by_their_volume() -> Reading:
     return _reference_sorting()
 
 
+@reading("entries by a year and a volume")
+def _entries_by_a_year_and_a_volume() -> Reading:
+    """`reference sorting`, of entries with a year right by a volume and its pages, and of those
+    that end with a volume, a comma and pages (`by_title._ARTICLE`, `auditing.volume_colon`):
+    apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
 @reading("audit references not sorted")
 def _audit_references_not_sorted() -> Reading:
     """The notes the audit gives on Markdown papers' entries with no DOI and no PMID, nothing

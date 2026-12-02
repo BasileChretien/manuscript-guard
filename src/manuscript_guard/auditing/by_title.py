@@ -129,10 +129,23 @@ _YEAR = r"(?:1[5-9]\d{2}|20\d{2})"
 _CHAPTER = re.compile(
     r"\bIn:\s*\S|\bIn\s+[^()]{1,200}?\((?:Eds?|eds?)\.?\)|\bIn\s+[^()]{1,200}?,\s*(?:editors?|eds?\.)"
 )
+#: A page or an article's number after a year and a volume: "R99", "1203S", "e202215582".
+_NUMBERED = r"[A-Za-z]{0,4}\d{1,9}[A-Za-z]?"
 _ARTICLE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("it gives a year, then a volume", re.compile(
         rf"(?<!\d){_YEAR}[a-z]?(?:\s+[A-Z][a-z]{{2,8}}\.?(?:\s+\d{{1,2}})?"
         r"(?:\s*[-\u2013]\s*[A-Z]?[a-z]{0,8}\.?\s*\d{0,2})?)?\s*;\s*\(?\d")),
+    # A year right before a volume and its pages, in two more forms (Basile, 2026-12-02): in
+    # brackets before a colon's, "Front Oncol (2021) 11:644895", and before a comma's whose
+    # pages hold letters or an article's long number, "BMJ 2017, 357, j1794". Nothing but a
+    # stop or the entry's end follows the pages: "(2019) 2:1 randomisation" opens a
+    # title, and "in 2019, 12, 14 and 20 patients" gives none.
+    ("it gives a year in brackets, then a volume and its pages", re.compile(
+        rf"\({_YEAR}\)\s*\d{{1,4}}(?:\s*\([^()]{{1,15}}\)|\s+Suppl\.?(?:\s*\d{{1,2}})?)?\s*:\s*"
+        rf"{_NUMBERED}(?:\s*[-\u2013]\s*{_NUMBERED})?(?=\s*(?:[.;]|$))")),
+    ("it gives a year, then a volume and its pages", re.compile(
+        rf"(?<![\w/]){_YEAR},\s*\d{{1,4}}(?:\s*\([^()]{{1,15}}\))?,\s*"
+        rf"{_NUMBERED}(?:\s*[-\u2013]\s*{_NUMBERED})?(?=\s*(?:\.|$))")),
     ("it gives a volume and its issue before its pages", re.compile(
         r"(?<![\w/])\d{1,4}\s*\(\s*[\w./\u2013-]{1,15}\s*\)\s*[:,]\s*(?:pp?\.\s*)?[eE]?\d")),
     ("it gives a volume and pages", re.compile(
@@ -325,6 +338,8 @@ def _by_its_marks(text: str) -> Sorted:
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     if _by_volume_and_pages(text):
         return Sorted(ARTICLE, "it ends with a volume, a colon and its pages")
+    if _by_volume_a_comma_and_pages(text):
+        return Sorted(ARTICLE, "it ends with a volume, a comma and its pages")
     return Sorted(OTHER)
 
 
@@ -956,8 +971,21 @@ def _by_volume_and_pages(text: str) -> bool:
     if _after_a_colon(text) is not None:
         return True
     end = volume_colon.end(text, year=False)
-    if end is None:
-        return False
+    return end is not None and _a_year_before(text, end)
+
+
+def _by_volume_a_comma_and_pages(text: str) -> bool:
+    """Whether `text` ends with a volume, a comma and its pages, "Eur J Clin Nutr 67, 868-874.",
+    and opens with its authors and its year as the last two shapes of `_by_volume_and_pages`
+    give them, read as with a colon (Basile, 2026-12-02). Authors up to a colon give their year
+    before the volume, "2006, 16, 109-142", by which they were sorted already."""
+    end = volume_colon.comma_end(text)
+    return end is not None and _a_year_before(text, end)
+
+
+def _a_year_before(text: str, end: volume_colon.End) -> bool:
+    """Whether `text`, whose journal ends at `end`, opens with people and a year in brackets,
+    or with a year with no brackets, and has a title and a journal apart after them."""
     authors = volume_colon.people(text, colon=False)
     if authors is not None:
         bracketed = _bracket_year(text)

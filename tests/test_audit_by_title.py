@@ -1251,7 +1251,6 @@ def test_an_article_that_ends_with_its_volume_a_colon_and_its_pages_is_read(
     "Roe A, Lee B: Bonds of things. Nature 2003, 489:57-74, Lee et al., 2007.",
     "Roe A, Lee B. Bonds of things. Nature 489:57-74.",
     "John Wakeley and John Hey. Estimating things. Genetics, 145:847\u2013855, 1997.",
-    "Roe A, Lee B. Bonds of things. Am J Trop Med Hyg (1996) 55:121\u20136.",
     "Roe A, Lee B. Bonds of things. J. Pediatr. 2004, 145: S12-S18.",
     "Roe A, Lee B: Bonds of things. Nature 489:57-74.",
 ])  # fmt: skip
@@ -1295,6 +1294,103 @@ def test_another_mark_comes_before_a_colon_and_pages(text: str, kind: str) -> No
 def test_a_colon_after_no_people_is_read_as_before(text: str) -> None:
     assert by_title._styled(text) is None
     assert by_title.cited(text) == by_title._cited_by_parts(text)
+
+
+@pytest.mark.parametrize(("text", "read"), [
+    # The year in brackets right before a volume, a colon and pages, as Frontiers prints it.
+    ("Xiao Y, Shao Y, Yu X, Zhou G. The epidemic status of lung cancer in a city. Front Med "
+     "(2012) 6:388-94.", ("The epidemic status of lung cancer in a city", "Xiao", 2012)),
+    ("Brook RD. Cardiovascular effects of air pollution. Clin Sci. (2008) 115:175-87.",
+     ("Cardiovascular effects of air pollution", "Brook", 2008)),
+    ("Zhou Y, Ge F, et al. Unique profile of driver gene mutations. Front Oncol (2021) "
+     "11:644895. doi: 10.3389/fonc.2021.644895",
+     ("Unique profile of driver gene mutations", "Zhou", 2021)),
+    ("Fathi AT, Li S, et al. A phase I study of things. Blood (2020) 136 (Supplement 1):4-5.",
+     ("A phase I study of things", "Fathi", 2020)),
+    ("Deshpande GC, Cai W. Use of lipids in neonates. JPEN J Parenter Enteral Nutr. (2020) 44 "
+     "Suppl 1:S45-54.", ("Use of lipids in neonates", "Deshpande", 2020)),
+    ("Roe A, Lee B. Bonds of things. Am J Trop Med Hyg (1996) 55:121-6.",
+     ("Bonds of things", "Roe", 1996)),
+    # A year, a volume and pages with letters or an article's long number, as MDPI prints it.
+    ("Rai, S.K.; Fung, T.T.; Choi, H.K. The diet and the risk of gout in men: Prospective "
+     "cohort study. BMJ 2017, 357, j1794. [CrossRef] [PubMed]",
+     ("The diet and the risk of gout in men: Prospective cohort study", "Rai", 2017)),
+    ("Paganetti, H. Range uncertainties in proton therapy. Phys. Med. Biol. 2012, 57, "
+     "R99-R117. [CrossRef]", ("Range uncertainties in proton therapy", "Paganetti", 2012)),
+    ("Briefel, R.R.; Alaimo, K. Dietary methods research in the survey. Am. J. Clin. Nutr. "
+     "1997, 65, 1203S-1209S.", ("Dietary methods research in the survey", "Briefel", 1997)),
+    ("Zhang, Z.; Cui, D. Access to disentangled polyethylene. Angew. Chem. Int. Ed. 2023, 62, "
+     "e202215582.", ("Access to disentangled polyethylene", "Zhang", 2023)),
+    ("Cai, R.; Shi, G. Mechanical properties of mortar. J. Mater. Civ. Eng. 2025, 37, "
+     "04024451.", ("Mechanical properties of mortar", "Cai", 2025)),
+    # The year before the title, and a volume, a comma and pages at the end.
+    ("Duffey KJ, Pereira RA & Popkin BM (2013) Prevalence and energy intake from snacking in "
+     "Brazil: analysis of the first survey. Eur J Clin Nutr 67, 868-874.",
+     ("Prevalence and energy intake from snacking in Brazil: analysis of the first survey",
+      "Duffey", 2013)),
+    ("Malik VS, Pan A, Willett WC et al. (2013) Sugar-sweetened beverages and weight gain in "
+     "children. Am J Clin Nutr 98, 1084-1102.",
+     ("Sugar-sweetened beverages and weight gain in children", "Malik", 2013)),
+    ("Visbal, A.L., Leighl, N.B., and Shepherd, F.A. (2005). Adjuvant chemotherapy for lung "
+     "cancer. Chest 128, 2933-2943.", ("Adjuvant chemotherapy for lung cancer", "Visbal", 2005)),
+    ("Wood W & Neal DT (2007) A new look at habits and the habit-goal interface. Psychol Rev "
+     "114, 843-863.", ("A new look at habits and the habit-goal interface", "Wood", 2007)),
+    ("Barbui C. 2016. Sharing all types of data. BMC Medicine 14, 63",
+     ("Sharing all types of data", "Barbui", 2016)),
+])  # fmt: skip
+def test_an_article_with_a_year_right_by_its_volume_is_read(
+    text: str, read: tuple[str, str, int],
+) -> None:
+    """A year in brackets before a volume, a colon and pages; a year, a volume and lettered
+    pages; and a volume, a comma and pages at the end, the year before the title (Basile,
+    2026-12-02)."""
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # A ratio, a time of day and numbers of a title after a year: no pages.
+    "Roe A (2019) 2:1 mixtures of sand and gravel in roads. Example House.",
+    "Roe A. Bonds of things. Broadcast of the first of May (2019) 11:30 to midnight.",
+    "Roe A. Records of care in 2019, 12, R14 and others at home. Example House.",
+    # A comma and pages at the end, and no people all read, no title, no journal apart: a
+    # body, a group, names in full, a journal with stops or one stop of its own, a chapter, a
+    # handbook, a report's part, a day and its year, a year for a volume, a number with a
+    # comma in it, something after the pages, and no year.
+    "United States Renal Data System (1999) Excerpts of the report. Am J Kidney Dis 34, 1-176.",
+    "Roe A, Example Consortium, Lee B (2003) Bonds of things. Nature 489, 57-74.",
+    "Kranz, Dieter & Roe, Bernd (2005). Blended Learning und mehr. Zeitschrift 10, 1.",
+    "Tang, D., and Fu, X. (2023) Fasting: from physiology to pathology. Adv. Sci. 10, 2204487",
+    "Di Francesco, A., and de Cabo, R. (2018) A time to fast. Science. 362, 770-775",
+    "Roe A, Lee B (2003) Nature 489, 57-74.",
+    "Roe A (2003) Bonds of things. In Records of care 12, 345-346.",
+    "Roe A (2003) Bonds of things. Handbook of Records 12, 345-346.",
+    "Roe A (2003) Bonds of things. Example Reports part 2, 15-30.",
+    "Roe A (2003) Bonds of things. Example Gazette 12, 2003.",
+    "Zhou, J., and Rossi, J. (2011) Development of aptamers for delivery. J Vis Exp 2011, 2954.",
+    "Roe A (2003) Bonds of things. Census of people 12,345.",
+    "Roe A, Lee B (2003) Bonds of things. Nature 489, 57-74, Lee et al., 2007.",
+    "Roe A, Lee B. Bonds of things. Nature 489, 57-74.",
+])  # fmt: skip
+def test_an_entry_with_such_numbers_and_no_such_article_is_sorted_as_before(text: str) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    # What another mark sorts is sorted so still: a chapter before every article's mark, and a
+    # publisher, an official journal and an address before a comma's end.
+    ("Roe A. Bonds of things. In: Lee B (ed) Records of care (2003) 12:345-346.",
+     by_title.CHAPTER),
+    ("Roe A (2003) Bonds of things. Example Press 68, 12-19.", by_title.BOOK),
+    ("Roe A, Lee B (2003) Bonds of things. Federal Register 68, 12-19.", by_title.LEGAL),
+    ("Roe A (2003) Bonds of things. Records 12, 345-346. https://example.org/a", by_title.WEB),
+    # An article by a year right before its volume gives its address too, as by a semicolon.
+    ("Roe A. Bonds of things. Records (2003) 12:345-346. https://example.org/a",
+     by_title.ARTICLE),
+])  # fmt: skip
+def test_another_mark_comes_before_a_comma_and_pages(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
 
 
 # ---------------------------------------------------------------------- the near match

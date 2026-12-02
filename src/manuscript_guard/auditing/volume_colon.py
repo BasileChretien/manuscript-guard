@@ -77,6 +77,8 @@ _PAGES = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}){_ISSUE}\s?:\s?(?!{_YEAR}\.?\
           rf"(?:\s?[-\u2010-\u2013]\s?{_PAGE})?\.?\s*$")  # fmt: skip
 _END = re.compile(rf"{_WORD}(?P<at>\s+){_PAGES}")
 _YEAR_AND_END = re.compile(rf"{_WORD}(?P<at>\s+)(?P<year>{_YEAR}),\s{_PAGES}")
+#: The end with a comma where the colon stands, "Eur J Clin Nutr 67, 868-874.", a space after it.
+_COMMA_END = re.compile(_END.pattern.replace(r"\s?:\s?", r",\s"))
 #: A word that the numbers after it make no volume and pages of: a part of a book, of a law or of
 #: a report, a standard, a patent, a month, a ratio, a score or a time of day, and a book of
 #: scripture.
@@ -192,6 +194,12 @@ def end(text: str, year: bool) -> End | None:
     return End(found.start("at"), found["word"], int(found["year"]) if year else None)
 
 
+def comma_end(text: str) -> End | None:
+    """The end of `text` with a comma before its pages and no year before its volume, or None."""
+    found = _COMMA_END.search(text)
+    return found and End(found.start("at"), found["word"])
+
+
 def a_journal(found: End, journal: str, after: str) -> bool:
     """Whether `journal`, what stands before `found`, is a journal's name: it holds no stop, comma
     nor semicolon, opens with no word in small letters but "npj", and neither its last word nor a
@@ -226,4 +234,5 @@ def a_title(title: str) -> bool:
             and _OF_A_TITLE.search(last) is not None)  # fmt: skip
 
 
-__all__ = ["End", "People", "a_body", "a_journal", "a_title", "end", "ends_a_title", "people"]
+__all__ = ["End", "People", "a_body", "a_journal", "a_title", "comma_end", "end", "ends_a_title",
+           "people"]

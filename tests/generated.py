@@ -18676,6 +18676,117 @@ def entries_by_their_volume(draw: st.DrawFn) -> list[tuple[str, str, str | None,
     return _entries_drawn(draw, ENTRIES_BY_THEIR_VOLUME)
 
 
+#: Entries with a year right by a volume and its pages, each with its kind and whether its title
+#: is read (Basile, 2026-12-02): the year in brackets before a volume, a colon and pages, "Front
+#: Oncol (2021) 11:644895", a year, a volume and pages with letters or an article's long number,
+#: "BMJ 2017, 357, j1794", and, the year before the title, a volume, a comma and pages at the
+#: end, "Eur J Clin Nutr 67, 868-874." (`auditing.volume_colon`); and what gives such numbers
+#: and is no such article.
+ENTRIES_BY_A_YEAR_AND_A_VOLUME = {
+    # The year in brackets, then a volume, a colon and pages.
+    "a year in brackets before a volume": (
+        "{a} {d}{e}, {b} {k}. {t}. {journal} ({year}) {vol}:{page}\u2013{last}.", "article", True),
+    "a year in brackets after a journal's stop": (
+        "{a} {d}, {b} {k}, et al. {t}. {abbreviated} ({year}) {vol}:{page}-{last}. Epub ahead",
+        "article", True),
+    "a year in brackets before an article's number": (
+        "{a} {d}. {t}. {long} ({year}) {vol}:e{last}{page}", "article", True),
+    "a year in brackets before a supplement in words": (
+        "{a} {d}{e}. {t}. {journal} ({year}) {vol} (Supplement {issue}):{page}-{last}.",
+        "article", True),
+    "a year in brackets before a supplement": (
+        "{a} {d}, {b} {k}. {t}. {long} ({year}) {vol} Suppl {issue}:S{page}-{last}.",
+        "article", True),
+    "a year in brackets before a volume, an address after": (
+        "{a} {d}. {t}. {journal} ({year}) {vol}:{page}. https://example.org/a",
+        "article", True),
+    # A year, a volume and pages with letters or a long number.
+    "a lettered page after a year and a volume": (
+        "{a}, {d}.{e}.; {b}, {k}. {t}. {abbreviated} {year}, {vol}, R{page}\u2013R{last}.",
+        "article", True),
+    "a letter after a page": (
+        "{a}, {d}.; {b}, {k}.; {c}, {j}. {t}. {long} {year}, {vol}, {page}S-{last}S. [CrossRef]",
+        "article", True),
+    "an article's long number after a year and a volume": (
+        "{a}, {d}. {t}. {journal} {year}, {vol}, 0{year}{last}.", "article", True),
+    "a page of small letters after an issue": (
+        "{a}, {d}.{e}. {t}. {long} {year}, {vol} ({issue}), uhae{page}.", "article", True),
+    # The year before the title, and a volume, a comma and pages at the end.
+    "a comma, a year in brackets": (
+        "{a} {d}{e}, {b} {k} & {c} {j} ({year}) {t}. {long} {vol}, {page}\u2013{last}.",
+        "article", True),
+    "a comma, one author": ("{a} {d} ({year}) {t}. {journal} {vol}, {page}", "article", True),
+    "a comma, et al.": (
+        "{a} {d}, {b} {k} et al. ({year}) {t}. {long} {vol}, {page}-{last}.", "article", True),
+    "a comma, APA's names": (
+        "{a}, {d}.{e}., & {b}, {k}. ({year}). {t}. {long} {vol}, e{page}{last}.",
+        "article", True),
+    "a comma, a bare year": ("{a} {d}{e}. {year}. {t}. {long} {vol}, {page}-{last}.",
+                             "article", True),
+    "a comma, a supplement": (
+        "{a} {d} ({year}) {t}. {long} {vol} Suppl {issue}, S{page}-S{last}.", "article", True),
+    # The numbers, and no such article.
+    "a ratio opens a title after a year in brackets": (
+        "{a} {d} ({year}) {issue}:1 mixtures of sand and gravel in roads. Example House.",
+        "not sorted", False),
+    "a time of day after a year in brackets": (
+        "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30 to midnight.",
+        "not sorted", False),
+    "numbers after a year in a title": (
+        "{a} {d}. Records of care in {year}, {issue}, R{page} and others at home. Example House.",
+        "not sorted", False),
+    "a comma, a body": ("Example Renal Data System ({year}) {t}. {long} {vol}, {page}-{last}.",
+                        "not sorted", False),
+    "a comma, a group among the people": (
+        "{a} {d}, Example Consortium, {b} {k} ({year}) {t}. {long} {vol}, {page}-{last}.",
+        "not sorted", False),
+    "a comma, names in full": (
+        "{a}, Maria & {b}, Anna ({year}). {t}. {long} {vol}, {page}-{last}.", "not sorted", False),
+    "a comma, no title": ("{a} {d}, {b} {k} ({year}) {long} {vol}, {page}-{last}.",
+                          "not sorted", False),
+    "a comma, a chapter": ("{a} {d} ({year}) {t}. In Records of care {vol}, {page}-{last}.",
+                           "not sorted", False),
+    "a comma, a handbook": ("{a} {d} ({year}) {t}. Handbook of Records {vol}, {page}-{last}.",
+                            "not sorted", False),
+    "a comma, a book's part": (
+        "{a} {d} ({year}) {t}. Records of care, Chapter {issue}, {page}-{last}.",
+        "not sorted", False),
+    "a comma, a report's part": (
+        "{a} {d} ({year}) {t}. Example Reports part {issue}, {page}-{last}.",
+        "not sorted", False),
+    "a comma, a day and its year": ("{a} {d} ({year}) {t}. Example Gazette {issue}, {year}.",
+                                    "not sorted", False),
+    "a comma, a volume that is a year": (
+        "{a} {d}, {b} {k} ({year}) {t}. {long} {year}, e{page}.", "not sorted", False),
+    "a comma, a journal with stops": (
+        "{a} {d} ({year}) {t}. {abbreviated} {vol}, {page}-{last}.", "not sorted", False),
+    "a comma, a journal's stop before its volume": (
+        "{a} {d} ({year}) {t}. Science. {vol}, {page}-{last}.", "not sorted", False),
+    "a comma, something after the pages": (
+        "{a} {d} ({year}) {t}. {long} {vol}, {page}-{last}, {b} et al., {year}.",
+        "not sorted", False),
+    "a comma, no space after it": ("{a} {d} ({year}) {t}. {long} {vol},{page}-{last}.",
+                                   "not sorted", False),
+    "a comma, no year": ("{a} {d}, {b} {k}. {t}. {long} {vol}, {page}-{last}.",
+                         "not sorted", False),
+    # Sorted by another mark, as it was.
+    "a comma, an address": ("{a} {d} ({year}) {t}. {long} {vol}, {page}. https://example.org/a",
+                            "web page", False),
+    "a comma, a publisher": ("{a} {d} ({year}) {t}. Example Press {vol}, {page}-{last}.",
+                             "book", False),
+    "a chapter with a year in brackets before a volume": (
+        "{a} {d}. {t}. In: Records of care ({year}) {vol}:{page}-{last}.", "chapter", False),
+}
+
+
+@st.composite
+def entries_by_a_year_and_a_volume(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_BY_A_YEAR_AND_A_VOLUME`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_BY_A_YEAR_AND_A_VOLUME)
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -23819,6 +23930,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their volume": entries_by_their_volume().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
+    "entries by a year and a volume": entries_by_a_year_and_a_volume().map(
         lambda drawn: [one[0] for one in drawn]
     ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),

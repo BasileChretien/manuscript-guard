@@ -445,9 +445,12 @@ finding quotes the one counted. An entry whose title its reader does not find, a
 list that gives the title between commas, is not compared.
 The editor's report asks it of the authors, with its record (Basile, 2026-11-27).
 An entry with neither a DOI nor a PMID is listed at its place and sorted by its shape: a
-journal article (a year and a volume, a volume and its pages, or, after people's names, a
+journal article (a year and a volume, the year in brackets too, "Front Oncol (2021) 11:644895"; a
+volume and its pages, which after a year may hold letters or an article's long number, "BMJ 2017,
+357, j1794"; or, after people's names, a
 volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003).", or, with its year
-before them, a volume, a colon and pages, "Blood 99: 3838–3843.", or the Brazilian standard's end,
+before them, a volume, a colon or a comma and pages, "Blood 99: 3838–3843." or "Eur J Clin Nutr
+67, 868–874.", or the Brazilian standard's end,
 "Sensors, v. 23, n. 11, p. 5206, 2023."), a book, a chapter
 or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on ...",
 "[Conference paper]"); an article or a conference paper, where initials

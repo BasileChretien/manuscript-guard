@@ -11770,6 +11770,22 @@ papers; 71, in nine, are articles now, where 59 had their title, first author an
 already articles in one paper have a title where they had a journal. About 30 whose PDF lost its
 spaces are left unread, since they would be said to be found nowhere (his answer).
 
+**A year right by a volume and its pages** (Basile, 2026-12-02). The measure of what is read of a
+PDF (docs/corpus.md) put entries not sorted first among what `audit` reads wrong: 1210 in the 200
+open papers. Three shapes, whose title was read right already, are articles now. Two are loose
+marks, as "2016;8" is, since a year right before a volume and pages is as telling: the year in
+brackets before a volume, a colon and pages, "Front Oncol (2021) 11:644895", with a supplement
+between or not, as Frontiers prints it; and a year, a volume and pages that hold letters or an
+article's long number, "BMJ 2017, 357, j1794", as MDPI prints it, where only "e" and six digits
+were read. Nothing but a stop or the entry's end follows the pages, so that "(2019) 2:1 mixtures"
+and "in 2019, 12, R14 and others" give none. The third has no year by its volume and is closed:
+a volume, a comma and pages at the end, "Eur J Clin Nutr 67, 868–874.", after people and a year
+in brackets or a year with no brackets, read as the colon's end is (`auditing/volume_colon.py`),
+with a space after the comma, "12,345" being one number. Of the 1210, 546 are articles now, in 36
+papers (418, 51 and 77 by the three), and three taken for books by a journal's name are articles.
+Journals printed with stops before a comma's end, "Chem. Biol. 12, 25–33.", stay unread, as
+before a colon's.
+
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
 it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's number or pages or both
@@ -32441,9 +32457,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     journal's word, an entry with no title or whose PDF lost its spaces, a volume that reads as a
     year ("Biochim Biophys Acta 1802:3–10"), a journal named as a book of scripture ("Genesis
     38:45–53"), a "Symposium" or a "Handbook", anything after the pages, the year last ("Genetics,
-    145:847–855, 1997"), in brackets after the journal, or before the volume after a stop ("J.
+    145:847–855, 1997"), or before the volume after a stop ("J.
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
+  - An article by its volume, a comma and its pages at its end, its year before its title, is known
+    only as one with a colon is. Not read are a body or a group among the authors, names in full,
+    a journal with stops ("Adv. Sci. 10, 2204487") or with a stop of its own before its volume
+    ("Science. 362, 770–775"), an entry with no title, a journal "In" a book's name, a "Handbook",
+    a report's part ("Example Reports part 2, 15–30"), a day and its year ("Example Gazette 12,
+    2003"), a volume that reads as a year ("J Vis Exp 2011, 2954"), no space after the comma
+    ("12,345"), anything after the pages, and no year; nor, for instance, a journal whose last word
+    is a law's, "Int J Behav Nutr Phys Act 6, 58", initials with a hyphen, "Wang, C-H.", and a year
+    with no brackets and no stop after it, "Platt T. 1986 Title". Each is sorted as it was. Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_with_such_numbers_and_no_such_article_is_sorted_as_before`.
+  - A year in brackets right before two numbers with a colon between them, and a year, a number
+    and a page with letters, sort an article whatever the entry is, where a stop or the entry's
+    end follows: a time of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume
+    and a page. And what opens with people and a year and ends with a word, a number, a comma and
+    a number is an article whatever it is, a report in a series or a house in a street, "Example
+    Street 12, 75005." Accepted.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by
     `tests/test_audit_by_title.py::test_a_colon_after_no_people_is_read_as_before`.

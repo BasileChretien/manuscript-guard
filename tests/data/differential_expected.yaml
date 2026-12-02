@@ -201,6 +201,13 @@ expected:
       year, is sorted as one where the base sorted it as nothing; and the title of one whose
       authors end at a colon, BMC's style, is read, with its first author and year, where the base
       read its journal's text as the title (Basile, 2026-12-01). The reading is new
+  - reading: entries by a year and a volume
+    why: >-
+      an article is sorted as one by a year in brackets right before its volume, a colon and its
+      pages, "Front Oncol (2021) 11:644895", by a year, a volume and pages that hold letters or an
+      article's long number, "BMJ 2017, 357, j1794", and, its year before its title, by a volume, a
+      comma and its pages at its end, "Eur J Clin Nutr 67, 868-874.", where the base sorted each
+      as nothing (Basile, 2026-12-02). The reading is new
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

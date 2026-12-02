@@ -16380,6 +16380,71 @@ def _no_bare_year_before_a_volume(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_with_bare_year", lambda text: None)
 
 
+from generated import entries_by_a_year_and_a_volume  # noqa: E402
+
+
+@holds(100, entries_by_a_year_and_a_volume())
+def test_an_entry_is_sorted_by_a_year_right_by_its_volume(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article is one by a year in brackets right before its volume, a colon and its pages,
+    by a year, a volume and pages that hold letters or an article's long number, and, where its
+    year stands before its title, by a volume, a comma and its pages at its end, after people
+    all read; its title, first author and year are read. A ratio or a time of day after a year,
+    numbers in a title, a body, a group, an entry with no title, a chapter, a book's or a
+    report's part, a date, a year for a volume and a number with a comma in it are none, and
+    what another mark sorts is sorted so (`by_title._ARTICLE`, `auditing.volume_colon`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+#: Why an article is one by each of the two marks that read a year right before a volume.
+_YEAR_IN_BRACKETS = "it gives a year in brackets, then a volume and its pages"
+_YEAR_THEN_PAGES = "it gives a year, then a volume and its pages"
+
+
+def _no_mark_of_an_article(why: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        kept = tuple(one for one in by_title_module._ARTICLE if one[0] != why)
+        assert len(kept) == len(by_title_module._ARTICLE) - 1
+        patch.setattr(by_title_module, "_ARTICLE", kept)
+
+    return patched
+
+
+def _a_mark_of_an_article_rewritten(why: str, old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        marks = []
+        for said, pattern in by_title_module._ARTICLE:
+            if said == why:
+                assert old in pattern.pattern, pattern.pattern
+                pattern = re.compile(pattern.pattern.replace(old, new))
+            marks.append((said, pattern))
+        patch.setattr(by_title_module, "_ARTICLE", tuple(marks))
+
+    return patched
+
+
+def _no_article_ends_with_a_comma_and_pages(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_by_volume_a_comma_and_pages", lambda text: False)
+
+
+def _the_comma_end_rewritten(old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        pattern = volume_colon_module._COMMA_END.pattern
+        assert old in pattern, pattern
+        patch.setattr(volume_colon_module, "_COMMA_END", re.compile(pattern.replace(old, new)))
+
+    return patched
+
+
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
@@ -38895,6 +38960,89 @@ BROKEN = {
     "what stands before a year in brackets is people": (
         _a_volume_s_authors_are_the_year_s,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "no year in brackets stands before a volume and a colon": (
+        _no_mark_of_an_article(_YEAR_IN_BRACKETS),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "anything follows the pages after a year in brackets": (
+        _a_mark_of_an_article_rewritten(_YEAR_IN_BRACKETS, r"(?=\s*(?:[.;]|$))", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no supplement stands after a year in brackets and a volume": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_IN_BRACKETS, r"|\s+Suppl\.?(?:\s*\d{1,2})?", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no supplement in words stands after a year in brackets and a volume": (
+        _a_mark_of_an_article_rewritten(_YEAR_IN_BRACKETS, r"\s*\([^()]{1,15}\)|", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no year stands before a volume and lettered pages": (
+        _no_mark_of_an_article(_YEAR_THEN_PAGES),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "anything follows the pages after a year and a volume": (
+        _a_mark_of_an_article_rewritten(_YEAR_THEN_PAGES, r"(?=\s*(?:\.|$))", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a page after a year and a volume holds no letter": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_THEN_PAGES, by_title_module._NUMBERED, r"[eE]?\d{1,9}"),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a page after a year and a volume holds six digits at most": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_THEN_PAGES, by_title_module._NUMBERED, r"[A-Za-z]{0,4}\d{1,6}[A-Za-z]?"),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no issue stands after a year and a volume before lettered pages": (
+        _a_mark_of_an_article_rewritten(_YEAR_THEN_PAGES, r"(?:\s*\([^()]{1,15}\))?", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no article ends with a volume, a comma and its pages": (
+        _no_article_ends_with_a_comma_and_pages,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a volume before a comma is a year": (
+        _the_comma_end_rewritten(rf"(?!{volume_colon_module._YEAR}(?!\d))", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a page after a comma is a year": (
+        _the_comma_end_rewritten(rf"(?!{volume_colon_module._YEAR}\.?\s*$)", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "anything follows the pages after a comma": (
+        _the_comma_end_rewritten(r"\.?\s*$", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no space follows the comma before the pages": (
+        _the_comma_end_rewritten(r",\s(?!", r",\s?(?!"),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "what stands before a year in brackets is people, before a comma's end": (
+        _a_volume_s_authors_are_the_year_s,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "any word is a journal's before a volume and a comma": (
+        _no_word_before_a_volume_is_refused,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a book of parts is a journal by its volume and a comma": (
+        _a_book_of_parts_is_a_journal,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a journal before a volume and a comma holds stops": (
+        _a_journal_without("."),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a title by its volume and a comma needs no journal": (
+        _a_volume_s_title_needs_no_journal,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a bare year is before no volume and comma": (
+        _no_bare_year_before_a_volume,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
     ),
     "a bare year is before no volume and colon": (
         _no_bare_year_before_a_volume,

@@ -355,10 +355,10 @@ def bold_pointers(draw: st.DrawFn) -> tuple[str, set[int], dict[str, bool]]:
 
 
 #: How a picture that says its display's label and nothing else is written, alone on its
-#: line: `{w}` the label's word and `{n}` its number, `{m}` a number no legend gives, in what
-#: is no text, the name of its file, its title and its attributes.
+#: line: `{w}` the label's word and `{n}` its number, `{m}` a number no legend gives and `{k}`
+#: its kind, in what is no text, the name of its file, its title and its attributes.
 LABEL_PICTURES = ("![{w} {n}](a.svg)", "![{w} {n}](out/{k}{m}.png)", '![{w} {n}](a.svg "{w} {m}")',
-                  '![{w}\N{NO-BREAK SPACE}{n}](a({m}).png){{#fig{m} width="5in"}}')  # fmt: skip
+                  '![{w}\N{NO-BREAK SPACE}{n}](a({m}).png){{#{k}{m} width="5in"}}')  # fmt: skip
 #: The legend under one, `{l}` a word G2 reads as the same, `{t}` and `{T}` its title.
 UNDER_PICTURES = ("**{l} {n}.** {t}", "{l} {n}. {t}", "{l} {n}: {t}", "{l} {n} {T}", "**{l} {n}**",
                   "{l} {n}")  # fmt: skip

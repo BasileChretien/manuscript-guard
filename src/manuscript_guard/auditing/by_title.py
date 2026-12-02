@@ -27,8 +27,9 @@ replaced his choice of 2026-11-11 to make no title search).
   (2003).", after people's names (`_by_its_end`; Basile, 2026-11-30), or by the Brazilian
   standard's, "Sensors, v. 23, n. 11, p. 5206, 2023." (`_in_abnt`; Basile, 2026-12-01);
 * a web page again: one that gives a web address and nothing a journal or a publisher adds;
-* an article again, by a volume, a colon and pages at its end, "Blood 99: 3838-3843.", after
-  people's names, its year and its title (`_by_volume_and_pages`; Basile, 2026-12-01);
+* an article again, by a volume, a colon and pages at its end, "Blood 99: 3838-3843.", or a comma
+  and a first and a last page, "Psychological Science 15, 661-667.", after people's names, its year
+  and its title (`_by_volume_and_pages`; Basile, 2026-12-01);
 * anything else is not sorted, and is to be checked by hand.
 
 The conference paper comes before all but a legal text, so that one that also gives a
@@ -326,6 +327,8 @@ def _by_its_marks(text: str) -> Sorted:
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     if _by_volume_and_pages(text):
         return Sorted(ARTICLE, "it ends with a volume, a colon and its pages")
+    if _by_volume_and_a_comma(text):
+        return Sorted(ARTICLE, "it ends with a volume, a comma and its pages")
     return Sorted(OTHER)
 
 
@@ -924,10 +927,12 @@ def _after_a_colon(text: str) -> _Styled | None:
     return titles and _Styled(authors.family, titles, authors.end, end.year)
 
 
-def _apart(text: str, start: int, end: volume_colon.End) -> tuple[str, ...] | None:
+def _apart(
+    text: str, start: int, end: volume_colon.End, capitals: bool = False
+) -> tuple[str, ...] | None:
     """Each title the title from `start` may be, as `Cited.titles`, where one stop stands between
     it and a journal that ends at `end` (`volume_colon.ends_a_title`), after a main title that
-    ends in "?" or "!" or not; or None."""
+    ends in "?" or "!" or not; with `capitals`, a title in capitals too; or None."""
     body = text[start:end.journal]
     parts = _parts(body)
     if len(parts) not in (2, 3) or "[" in body or _IN_A_NAME.match(body):
@@ -939,7 +944,10 @@ def _apart(text: str, start: int, end: volume_colon.End) -> tuple[str, ...] | No
         return None
     titles = tuple(dict.fromkeys(
         _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
-    return titles if volume_colon.a_title(titles[0]) else None
+    read = volume_colon.a_title(titles[0])
+    if capitals:
+        read = (read or volume_colon.in_capitals(titles[0])) and not volume_colon.a_part(journal)
+    return titles if read else None
 
 
 def _main_titles(body: str, parts: list[tuple[int, int]]) -> bool:
@@ -961,10 +969,7 @@ def _by_volume_and_pages(text: str) -> bool:
         return False
     authors = volume_colon.people(text, colon=False)
     if authors is not None:
-        bracketed = _bracket_year(text)
-        return (bracketed is not None
-                and _first_family(text[: bracketed.start()]) == authors.family
-                and _apart(text, authors.end, end) is not None)  # fmt: skip
+        return _read_after_a_bracket(text, authors, end)
     styled = _with_bare_year(text)
     if styled is None or volume_colon.a_body(
             text[: text.index(str(styled.year))], styled.family):  # fmt: skip
@@ -975,6 +980,27 @@ def _by_volume_and_pages(text: str) -> bool:
     journal = text[text.index(title, styled.start) + len(title): end.journal]
     journal = journal.lstrip(" .,?!'\"\u2019\u201d").strip()
     return volume_colon.a_journal(end, journal, journal)
+
+
+def _by_volume_and_a_comma(text: str) -> bool:
+    """Whether `text` ends with a volume, a comma, a first and a last page, "Psychological Science
+    15, 661-667.", and opens with its authors, all read, its year in brackets and its title, one
+    stop between that and the journal (Basile, 2026-12-01). Its title and its first author are
+    read by what reads them of an entry sorted by another mark."""
+    end = volume_colon.end(text, year=False, comma=True)
+    authors = volume_colon.people_both_ways(text) if end is not None else None
+    return authors is not None and _read_after_a_bracket(text, authors, end, capitals=True)
+
+
+def _read_after_a_bracket(
+    text: str, authors: volume_colon.People, end: volume_colon.End, capitals: bool = False
+) -> bool:
+    """Whether `authors`, up to a year in brackets, are those `_first_family` reads, with a title
+    and a journal apart between them and `end`; a title in capitals too, with `capitals`."""
+    bracketed = _bracket_year(text)
+    return (bracketed is not None
+            and _first_family(text[: bracketed.start()]) == authors.family
+            and _apart(text, authors.end, end, capitals) is not None)  # fmt: skip
 
 
 def _in_abnt(text: str) -> _Styled | None:

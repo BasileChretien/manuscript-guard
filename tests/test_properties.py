@@ -16430,6 +16430,135 @@ def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_same_title", lambda said, work, joined=True: True)
 
 
+from generated import entries_by_their_range  # noqa: E402
+
+
+@holds(100, entries_by_their_range())
+def test_an_entry_is_read_by_its_volume_a_comma_and_its_pages(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article that ends with its volume, a comma, a first and a last page is one after people,
+    printed in one way or in both, and a year in brackets, and its title, first author and year are
+    read, a title in capitals too; a body, a group, an entry with no title, a chapter, a report, a
+    paper, years, a month and one page are none, and what another mark sorts is sorted so
+    (`auditing.volume_colon`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _by_a_range(patch: pytest.MonkeyPatch, part: str, other: str) -> None:
+    """A volume, a comma and pages with `part` of their pattern `other`."""
+    pattern = volume_colon_module._COMMA_END.pattern
+    assert part in pattern
+    patch.setattr(volume_colon_module, "_COMMA_END", re.compile(pattern.replace(part, other)))
+
+
+def _no_article_is_known_by_its_range(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_by_volume_and_a_comma", lambda text: False)
+
+
+def _people_are_printed_in_one_way(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_BOTH_WAYS", re.compile("(?!)"))
+
+
+def _a_person_in_both_ways_is_any_words(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_BOTH_WAYS", re.compile(
+        r"(?P<family>[^.,(]+)[^(]*\s\((?:1[5-9]|20)\d\d\)[.,]?\s+"))
+
+
+def _bare_initials_take_no_stop(patch: pytest.MonkeyPatch) -> None:
+    part = volume_colon_module._EITHER_WAY
+    pattern = volume_colon_module._BOTH_WAYS.pattern
+    assert part in pattern and part.endswith("\\.?)")
+    patch.setattr(volume_colon_module, "_BOTH_WAYS", re.compile(
+        pattern.replace(part, part[: -len("\\.?)")] + ")")))
+
+
+def _one_page_is_a_range(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, volume_colon_module._PAGE + r"\s?[-\u2010-\u2013]\s?", "")
+
+
+def _two_years_are_pages(patch: pytest.MonkeyPatch) -> None:
+    year = volume_colon_module._YEAR
+    _by_a_range(patch, rf"(?!{year}\s?[-\u2010-\u2013]\s?(?:{year}|\d\d)\.?\s*$)", "")
+
+
+def _years_cut_short_are_pages(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, rf"(?:{volume_colon_module._YEAR}|\d\d)", volume_colon_module._YEAR)
+
+
+def _a_journal_is_all_before_its_volume(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_its_journal", lambda text, end: text[:end])
+
+
+def _a_question_ends_no_title_before_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_TITLE_END", re.compile(r"\.(?=\s)"))
+
+
+def _technical_reports_are_a_journal(patch: pytest.MonkeyPatch) -> None:
+    pattern = volume_colon_module._WORKING_PAPERS.pattern
+    assert r"|\bTechnical Reports\b" in pattern
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS",
+                  re.compile(pattern.replace(r"|\bTechnical Reports\b", ""), re.IGNORECASE))
+
+
+def _a_report_series_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    pattern = volume_colon_module._WORKING_PAPERS.pattern
+    assert r"|\bReport\b|" in pattern
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS",
+                  re.compile(pattern.replace(r"|\bReport\b|", "|"), re.IGNORECASE))
+
+
+def _a_year_is_a_range_s_volume(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, rf"(?!{volume_colon_module._YEAR}(?!\d))", "")
+
+
+def _what_follows_a_range_is_nothing(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, r"\.?\s*$", r"(?:,.*|\.?)\s*$")
+
+
+def _a_report_s_number_is_a_volume(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_NO_JOURNAL_BEFORE_A_COMMA", re.compile("(?!)"))
+
+
+def _a_working_paper_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS", re.compile("(?!)"))
+
+
+def _a_title_in_capitals_is_none(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "in_capitals", lambda title: False)
+
+
+def _any_title_in_capitals_is_one(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "in_capitals", lambda title: True)
+
+
+def _a_journal_in_capitals_is_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_OF_A_JOURNAL", re.compile("(?!)"))
+
+
+def _a_journal_s_part_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_ITS_PART", re.compile("(?!)"))
+
+
+def _a_range_comes_before_every_mark(patch: pytest.MonkeyPatch) -> None:
+    marks = by_title_module._by_its_marks
+
+    def first(text: str) -> by_title_module.Sorted:
+        if by_title_module._by_volume_and_a_comma(text):
+            return by_title_module.Sorted(by_title_module.ARTICLE)
+        return marks(text)
+
+    patch.setattr(by_title_module, "_by_its_marks", first)
+
+
 from generated import entries_in_abnt  # noqa: E402
 
 from manuscript_guard.auditing import abnt as abnt_module  # noqa: E402
@@ -16798,10 +16927,10 @@ def _a_volume_s_title_is_any_part(patch: pytest.MonkeyPatch) -> None:
 def _a_volume_s_title_needs_no_journal(patch: pytest.MonkeyPatch) -> None:
     apart = by_title_module._apart
 
-    def alone(text: str, start: int, end: Any) -> Any:
+    def alone(text: str, start: int, end: Any, capitals: bool = False) -> Any:
         body = text[start : end.journal].strip()
         whole = len(by_title_module._parts(body)) == 1
-        return apart(text, start, end) or ((body,) if whole else None)
+        return apart(text, start, end, capitals) or ((body,) if whole else None)
 
     patch.setattr(by_title_module, "_apart", alone)
 
@@ -16866,8 +16995,8 @@ def _a_letter_is_a_word_of_a_family_name(patch: pytest.MonkeyPatch) -> None:
 def _a_colon_s_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
     end = volume_colon_module.end
 
-    def none(text: str, year: bool) -> Any:
-        found = end(text, year)
+    def none(text: str, year: bool, comma: bool = False) -> Any:
+        found = end(text, year, comma)
         return found and dataclasses.replace(found, year=None)
 
     patch.setattr(volume_colon_module, "end", none)
@@ -39646,6 +39775,86 @@ BROKEN = {
     "a body's initials are a person's": (
         _a_body_s_initials_are_a_person_s,
         test_an_entry_is_read_by_its_end_and_its_people,
+    ),
+    "no article is known by its range": (
+        _no_article_is_known_by_its_range,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "people are printed in one way": (
+        _people_are_printed_in_one_way,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a person printed in both ways is any words": (
+        _a_person_in_both_ways_is_any_words,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "bare initials take no stop": (
+        _bare_initials_take_no_stop,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "one page is a range": (
+        _one_page_is_a_range,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "two years are pages": (
+        _two_years_are_pages,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a year is a range's volume": (
+        _a_year_is_a_range_s_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "what follows a range is nothing": (
+        _what_follows_a_range_is_nothing,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "years cut short are pages": (
+        _years_cut_short_are_pages,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a journal is all before its volume": (
+        _a_journal_is_all_before_its_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a question ends no title before a journal": (
+        _a_question_ends_no_title_before_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "technical reports are a journal": (
+        _technical_reports_are_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a report series is a journal": (
+        _a_report_series_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a report's number is a volume": (
+        _a_report_s_number_is_a_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a working paper is a journal": (
+        _a_working_paper_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a title in capitals is none": (
+        _a_title_in_capitals_is_none,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "any title in capitals is one": (
+        _any_title_in_capitals_is_one,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a journal in capitals is a title": (
+        _a_journal_in_capitals_is_a_title,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a journal's part is a journal": (
+        _a_journal_s_part_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a range comes before every mark": (
+        _a_range_comes_before_every_mark,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
     ),
     "no article is known in ABNT's style": (
         _no_article_is_known_in_abnt,

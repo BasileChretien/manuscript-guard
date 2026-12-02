@@ -18706,6 +18706,8 @@ CUT_TITLES = {
                             "{w[0]} {w[1]} r\u00e9gion {w[2]}", True),
     "cut after a stop the title holds": (
         "{w[0]} of the U.S. FDA {c[1]} {w[2]}", "{w[0]} of the U.S. FDA {w[1]} {w[2]}", True),
+    "cut after a stop that ends a part": (
+        "{w[0]} {w[1]}. A {w[2]} of {c[3]}", "{w[0]} {w[1]}. A {w[2]} of {w[3]}", True),
     "another word's end": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {w[1]}ly {w[2]} {w[3]}", False),
     "cut elsewhere": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {o[1]} {w[2]} {w[3]}", False),
     "a word more": ("{w[0]} {c[1]} {w[2]}", "{w[0]} {w[1]} {w[2]} {w[3]}", False),

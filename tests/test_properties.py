@@ -15685,6 +15685,16 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
         said = by_title_module.cited(text)
         assert said is not None, text
         assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        if kind == "a compound":
+            # The same title registered again with the word joined is no second work of it.
+            joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
+            answer = {"candidates": [work, joined]}
+            assert by_title_module.matches(said, answer) == (work["doi"],), text
+
+
+def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_taken", lambda said, works: [
+        kept for kept, work in works if by_title_module.near_exact(said, work)])
 
 
 def _no_word_is_joined(patch: pytest.MonkeyPatch) -> None:
@@ -15694,9 +15704,9 @@ def _no_word_is_joined(patch: pytest.MonkeyPatch) -> None:
 def _the_parts_of_a_cut_word_are_dropped(patch: pytest.MonkeyPatch) -> None:
     same = by_title_module._same_title
 
-    def joined(said: Any, work: dict[str, Any]) -> bool:
+    def joined(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
         return same(dataclasses.replace(said, titles=tuple(
-            by_title_module._CUT.sub("", title) for title in said.titles)), work)
+            by_title_module._CUT.sub("", title) for title in said.titles)), work, False)
 
     patch.setattr(by_title_module, "_same_title", joined)
 
@@ -15739,9 +15749,13 @@ def _a_cut_title_s_other_words_are_not_compared(patch: pytest.MonkeyPatch) -> No
 
 
 def _a_cut_title_s_longer_readings_are_not_joined(patch: pytest.MonkeyPatch) -> None:
-    joined = by_title_module._with_words_joined
-    patch.setattr(by_title_module, "_with_words_joined", lambda title: (
-        None if "U.S." in title else joined(title)))
+    same = by_title_module._same_title
+
+    def first(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
+        return same(said, work, False) or joined and same(
+            dataclasses.replace(said, titles=said.titles[:1]), work)
+
+    patch.setattr(by_title_module, "_same_title", first)
 
 
 def _a_capital_may_open_a_cut_word_s_rest(patch: pytest.MonkeyPatch) -> None:
@@ -15999,7 +16013,7 @@ def _a_retracted_work_s_flag_stays_in_its_title(patch: pytest.MonkeyPatch) -> No
 
 
 def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(by_title_module, "_same_title", lambda said, work: True)
+    patch.setattr(by_title_module, "_same_title", lambda said, work, joined=True: True)
 
 
 from generated import entries_in_abnt  # noqa: E402
@@ -39214,6 +39228,10 @@ BROKEN = {
     ),
     "a cut title's other words are not compared": (
         _a_cut_title_s_other_words_are_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a word joined makes a second work of one the title as printed took": (
+        _a_word_joined_makes_a_second_work,
         test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
     ),
     "a cut title's year is not compared": (

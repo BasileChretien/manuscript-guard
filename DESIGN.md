@@ -32496,7 +32496,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
     registry's title and nowhere else. Crossref is asked for the title as printed and its answers
     are kept by the words they share with it, so a title over a third of whose words are cut finds
-    none; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
+    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
     hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
     `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a

@@ -1441,6 +1441,12 @@ def test_the_limits_of_a_title_s_word_cut_are_as_design_md_says(tmp_path: Path, 
         "Cyto- kines in obstruc- tive nephropa- thy", "CYTOKINES IN OBSTRUCTIVE NEPHROPA- THY",
         "Cytokines in obstructive nephropa\u2013 thy", "Cytokines in obstructive nephropa\u00adthy",
         "Cytokines in obstructive nephropathy"]) == [False] * 4 + [True]  # fmt: skip
+    # Of six words, two cut are a third, and the work is found; three are over it.
+    registries.items = [{**CYTOKINES, "title": ["Cytokines in obstructive nephropathy of older "
+                                                "adults"]}]  # fmt: skip
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cytokines in obstructive nephropa- thy of old- er adults",
+        "Cytokines in obstruc- tive nephropa- thy of old- er adults"]) == [True, False]
     typed = CUT.format("Cytokines in nephropa- thy").replace("Bani-Hani", "Ban- ihani")
     said = by_title.cited(typed)
     assert not by_title.near_exact(said, _cut_work("Cytokines in nephropathy",

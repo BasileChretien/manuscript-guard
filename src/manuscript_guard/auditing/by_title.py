@@ -1085,14 +1085,27 @@ def _with_words_joined(title: str) -> re.Pattern[str] | None:
     return re.compile(" ?".join(re.escape(fold(part)) for part in (*parts, title[start:])))
 
 
-def near_exact(said: Cited, work: dict[str, Any]) -> bool:
+def near_exact(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
     """Whether Crossref's `work` is the entry read as `said`: the same title, the same first
-    author's family name, and the same year where the entry gives one."""
-    return (_same_title(said, work) and _same_first_author(said, work)
+    author's family name, and the same year where the entry gives one; with `joined` false, the
+    title as printed alone, a word cut at a line's end not joined."""
+    return (_same_title(said, work, joined) and _same_first_author(said, work)
             and _same_year(said, work))  # fmt: skip
 
 
-def _same_title(said: Cited, work: dict[str, Any]) -> bool:
+def _taken(said: Cited, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
+    """Of `works`, each a value and the work it is kept for, those near-exact to `said`: those
+    whose title is the entry's as printed where any is, so that a word joined never makes a
+    second work of one main took, which would leave neither taken (round 1 of #933); else
+    those whose title is the entry's with a word cut at a line's end joined."""
+    for joined in (False, True):
+        found = [kept for kept, work in works if near_exact(said, work, joined)]
+        if found:
+            return found
+    return []
+
+
+def _same_title(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
     """The work's title, or its title and subtitle, one of the entry's, folded, without the
     flag a registry puts before a retracted or withdrawn work's title, "RETRACTED:", as
     `gates.searched` takes it off (round 1 of #650): the works most worth finding. A word cut
@@ -1103,7 +1116,7 @@ def _same_title(said: Cited, work: dict[str, Any]) -> bool:
     whole = ": ".join(t for t in (work.get("title"), work.get("subtitle")) if t)
     titles = {fold(_FLAG.sub("", t)) for t in (whole, work.get("title"),
                                                work.get("original_title")) if t}  # fmt: skip
-    return bool(wanted & titles) or any(
+    return bool(wanted & titles) or joined and any(
         spelt.fullmatch(one) for spelt in map(_with_words_joined, said.titles) if spelt
         for one in titles)  # fmt: skip
 
@@ -1127,13 +1140,13 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     """The DOI of each work of Crossref's search `answer` that is the entry's, each once."""
     from manuscript_guard.gates import searched
 
-    found = []
+    works = []
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict) or not isinstance(item.get("doi"), str):
             continue
-        if searched._a_work(searched._crossref(item), said.title) and near_exact(said, item):
-            found.append(item["doi"])
-    return tuple(dict.fromkeys(found))
+        if searched._a_work(searched._crossref(item), said.title):
+            works.append((item["doi"], item))
+    return tuple(dict.fromkeys(_taken(said, works)))
 
 
 def _uninverted(author: Any) -> Any:
@@ -1167,7 +1180,7 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
     Crossref's years are. Its authors are OpenAlex's (`_uninverted`), not the entry's."""
     from manuscript_guard.gates import searched
 
-    found = []
+    works = []
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict):
             continue
@@ -1175,9 +1188,9 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
         authors = [_uninverted(one) for one in listed] if isinstance(listed, list) else []
         work = {**item, "years": {"published": item.get("year")},
                 "authors": _by_the_name_read(said, authors)}  # fmt: skip
-        if searched._a_work(searched._openalex(item), said.title) and near_exact(said, work):
-            found.append({**item, "authors": authors})
-    return found
+        if searched._a_work(searched._openalex(item), said.title):
+            works.append(({**item, "authors": authors}, work))
+    return _taken(said, works)
 
 
 # ------------------------------------------------------------------------ the search

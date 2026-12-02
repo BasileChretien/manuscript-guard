@@ -103,6 +103,7 @@ NOTE_MAKERS = {
 #: Where an arithmetic finding is made with no subject and keyed by its caller, or never
 #: reaches an item that takes its code, each with why.
 KEYED_BY_CALLER = {
+    "auditing/adjusted.py:asked_one_sided": "keyed by its caller, `audit._disagreements`",
     "auditing/adjusted.py:asked_p": "keyed by its caller, `audit._disagreements`",
     "auditing/adjusted.py:asked_share": "keyed by its caller, `audit._disagreements`",
     "audit.py:_flows": "a flow's finding: its item says flow-broken or flow-note, listed",

@@ -6752,7 +6752,8 @@ significance level, the `param.alpha` the analysis emits or 0.05. "p < .05" stan
 anything below 0.05.
 
 A sentence that calls its test one-sided, adjusted or corrected, Welch's,
-sphericity-corrected, exact, permutation or simulated is read and not judged: the P of
+sphericity-corrected, exact, permutation or simulated, or names a test against a margin, an
+equivalence or a non-inferiority one, is read and not judged: the P of
 such a test does not follow from the statistic by the textbook formula. All of it is a
 warning, and in `audit` it is listed apart and not counted by `--strict`, because a test
 can be one of those without its sentence saying so.
@@ -6794,8 +6795,14 @@ simulated, Bayesian or credible is read and judged on neither identity. One that
 P one-sided, or adjusted or corrected for multiplicity, is not judged on the second.
 "Adjusted" alone stands nothing down: it is said of estimates far more often than of P
 values, and an adjusted odds ratio's interval is as symmetric as a crude one's. A P is taken
-as the estimate's own only where no other interval stands between them and nothing near it
-says it is a P for interaction, trend or heterogeneity. The words between a name and its
+as the estimate's own only where no other interval stands between them, nothing near it
+says it is a P for interaction, trend or heterogeneity, and its sentence names no test
+against a margin (Basile, 2026-12-02, "Whole sentence"): "hazard ratio, 0.95; 95% CI, 0.85
+to 1.06; P<0.001 for noninferiority", as the New England Journal of Medicine prints it, was
+read as a contradiction, "noninferiority" being none of the words another test's P goes by,
+where "non-inferiority" was one. Those words are still what `interval_words` reads as
+another test's name, so a claim beyond its interval beside such a P is still said. The words
+between a name and its
 estimate do not run across another estimate's name: "No difference in mortality, HR 0.83"
 names a hazard ratio, held to 1. Bounds whose signs cannot be read
 for sure are not read: "-0.9--0.1" is an en dash in Markdown or a hyphen and a minus.
@@ -11628,7 +11635,27 @@ code `p-inconsistent` or `p-decision-error` as G14 keeps `abbreviation-undefined
 beside the test, which `stats/reported.QUIET` already reads. A smaller P is wrong under any
 adjustment and stays a finding. An interval's P (`p-against-interval`) stays a finding too:
 an adjustment may widen the interval as well as raise the P, or touch only one, and no exact
-rule says which way the two would then disagree. A table whose caption, cells or note says
+rule says which way the two would then disagree. In the same way, a paper that says once that
+its tests are one-sided (`stats/one_sided.py`) has a P that is half the two-sided one, or 1
+less that half, asked about (`question-p-one-sided`; Basile, 2026-12-02, "Ask the author",
+over saying nothing of it): the statement may be about another test, a power calculation's
+alpha or one comparison, and a wrong P may be half of the right one by chance. The rule is
+exact where decision 31's is a direction: both ranges are read over the printed digits, of a P
+given with "=" and to two decimals, since "p < .05" and "p = .2" stand for too much to be
+half of anything. An F or a chi-squared on one degree of freedom is the square of a t or a z
+and has no direction, so only its half is read; on more it has no one-sided P. Over 1,937
+papers of one journal in a public set (scienceverse's, Psychological Science, 2026-12-02), main
+finds 1,018 tests whose P does not fit: 112 of them, in 22 papers, are asked about, and 13 are no
+longer judged, each a test its sentence calls an equivalence test or one-tailed. A sentence that
+reports a statistic, or a P given with "=", of its own states nothing of the paper: "by a
+one-tailed test, t(20) = 2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to
+call one test so says the rest are not; nor does one that says "two-sided" or "two-tailed" in
+the same clause (round 1 of #930). A threshold given with any sign but "=", "significance
+was set at P < .05 (one-tailed)", is the paper's, and states it (round 2); one given with
+"=" states nothing, and one test's own P given as a bound states it too (Known gaps). A P
+an adjustment may explain
+is asked about as that first. A table whose
+caption, cells or note says
 its shares are weighted has a share off its column's n asked about in the audit
 (`question-share-weighted`, `auditing/adjusted.py`); only that table's, where a header says
 it only that column's, and where a row's label says it only that row's. A note opens with a
@@ -11655,7 +11682,8 @@ table off. `check` holds no n
 (%) of a project's tables to a denominator (`gates/custodian.py` reads the margins only for
 the counts a total gives away), so the weighting has nothing to let off there. Both audit
 questions stand at the number, under "Questions for the author" with their place, are
-counted in `--json` as `asked_p_adjusted` and `asked_share_weighted`, and make the
+counted in `--json` as `asked_p_adjusted`, `asked_p_one_sided` and `asked_share_weighted`,
+and make the
 Arithmetic's tile say "N QUESTIONS" where it has nothing else to say. In the corpus run on
 0223ca005 seven P values became questions, six of docx-sport-A3 ("Bonferroni corrections
 were applied where necessary") and one of docx-psych-A3 (the false discovery rate), the
@@ -18629,6 +18657,52 @@ to fix is pinned until the fix lands, and the fix changes its test.
   - A figure given with `--figures` is read as no part of a paper, and its tests under no
     statement. Accepted.
 
+- **A paper's statement that its tests are one-sided is read by its words alone, and for
+  every test.** "One-sided" or "one-tailed" beside a test, a P, a hypothesis, a comparison,
+  a contrast, an alpha, a threshold or significance in a clause that `;`, `:` and the
+  sentence's end end, with no "two-sided" or "two-tailed" in the clause, in a sentence that
+  reports no statistic and no P given with "=". So the alpha of a power
+  calculation, one analysis's being one-tailed and an equivalence procedure's two one-sided
+  tests are each a statement, and every P of the paper
+  that is half the two-sided one is asked about rather than found. A word of negation anywhere
+  in the clause, though it says something else ("one-tailed tests showed no difference"), and
+  a one-sided test called only "directional", leave main's finding.
+  Pinned by `tests/test_one_sided.py::test_a_one_sided_statement_is_read_by_its_words_alone`
+  and `tests/test_one_sided.py::test_a_negated_clause_and_a_directional_test_state_nothing`.
+  - A clause that names a two-sided exception, "All hypotheses were tested one-tailed, except
+    the manipulation check, which was two-tailed", states nothing, and the paper's one-sided
+    P values stay findings. Pinned by
+    `tests/test_one_sided.py::test_a_two_sided_exception_in_the_clause_states_nothing`.
+  - One test's own P given as a bound, beside a statistic other than a t, an F, a
+    chi-squared or a z, or beside none ("r(48) = .30, one-tailed p < .01", "the effect held
+    (one-tailed p < .001)"), is read as the paper's statement, and the paper's other P
+    values that are half the two-sided one are asked about rather than found (round 3 of
+    #930). Pinned by
+    `tests/test_one_sided.py::test_one_test_s_own_bound_p_is_read_as_the_paper_s_statement`.
+  - A threshold given with "=", "the significance level was set at p = .05, one-tailed",
+    is read as one test's P and states nothing, and the paper's one-sided P values stay
+    findings. Pinned by
+    `tests/test_one_sided.py::test_a_threshold_given_with_equals_states_nothing`.
+  - A sign written as an HTML escape, "p &lt; .05", ends the clause at its ";", as any ";"
+    does (`_NEGATION_END`, shared with the statement of an adjustment), so the words on the
+    other side of the sign are not in the clause of "one-tailed": "the threshold was p &lt;
+    .05, one-tailed" states nothing, while "significance was set at p &lt; .05, one-tailed
+    tests" and "one-tailed significance was set at p &lt; .05" state it. Pinned by
+    `tests/test_one_sided.py::test_a_sign_written_as_an_escape_ends_the_clause`.
+  - A bound ("p < .05" of a P that is 0.08 two-sided) and a P printed to one decimal are not
+    asked about, and stay findings. Pinned by
+    `tests/test_one_sided.py::test_a_one_sided_p_is_half_the_two_sided_one_or_one_less_that`.
+- **A sentence that names a test against a margin has no P held to its interval.** One that
+  says "noninferior" or "noninferiority", or names an equivalence test, margin, bound or
+  range, TOST or a test of equivalence, wherever it is in the sentence and whatever of, so a
+  superiority P its interval contradicts is not found beside it (Basile, 2026-12-02, "Whole
+  sentence", at this cost). In a sentence of a t, F, chi-squared or z the same words leave it
+  unjudged, a test that has "Equivalence Test" in its name among them. "Equivalence" alone
+  and "inferior" name none. The estimate is held to its interval as before.
+  Pinned by
+  `tests/test_one_sided.py::test_a_mismatch_in_a_non_inferiority_sentence_is_not_found`
+  and `tests/test_one_sided.py::test_a_test_named_for_equivalence_stands_its_sentence_down`.
+
 - **A table's shares are taken as weighted only where the table says so.** Its caption (a
   legend or pandoc's), a row's label, its note (the paragraph after it, where it opens with
   "Note", "Abbreviations" or a footnote's mark and is no table's caption; in LaTeX, the
@@ -20128,7 +20202,8 @@ Added by the adversarial review, verified and **not** fixed:
   of freedom with a thousands separator, "F(1, 1,234)", are not read. Decimal degrees of
   freedom are read over their digits by the corners of that range, which is exact where the
   P moves one way with each. A t or a z is read as two-sided unless its sentence says
-  otherwise, so a one-sided test the sentence does not call one is reported. A ledger quote
+  otherwise, so a one-sided test neither its sentence nor its paper calls one is reported, and
+  so is one in a ledger quote, of which only the sentence is read. A ledger quote
   and an audited paper are judged at 0.05; only `check` reads `param.alpha`.
   Pinned by `tests/test_stats.py::test_a_p_written_before_its_statistic_is_read_as_the_next_one_s`,
   `tests/test_stats.py::test_a_point_that_groups_thousands_in_a_decimal_comma_paper_is_read_as_a_point`

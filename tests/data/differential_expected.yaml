@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: self-said pictures
+    why: >-
+      a number in a picture's file name, title or attributes, or in its alt text where pandoc
+      prints that nowhere, cites nothing (Basile, 2026-12-02), where the base reads each as a
+      citation: a display no sentence cites passed as cited, and a file named past the legends
+      pointed at nothing
   - reading: labelled pictures
     why: >-
       a picture whose alt text is nothing but its label and the legend of that label in the

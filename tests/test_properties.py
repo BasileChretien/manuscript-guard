@@ -199,6 +199,7 @@ from generated import (
     revisions,
     saved_pages,
     sectioned_plans,
+    self_said_pictures,
     set_hazards,
     share_tables,
     signed_ticks,
@@ -13984,21 +13985,6 @@ def _a_picture_over_its_legend_is_two(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset())
 
 
-def _a_picture_over_its_legend_cites_by_its_file(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard.auditing import displays
-
-    read, over = displays._read, displays._over_their_legends
-
-    def broken(text, path):
-        legends, _cited = read(text, path)
-        with pytest.MonkeyPatch.context() as inner:
-            inner.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset())
-            return legends, read(text, path)[1]
-
-    assert over is displays._over_their_legends
-    patch.setattr(displays, "_read", broken)
-
-
 def _an_alt_text_that_opens_with_a_label_is_one(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
@@ -14104,6 +14090,216 @@ def _a_label_is_the_same_only_in_the_same_words(patch: pytest.MonkeyPatch) -> No
     same = displays._same_label
     patch.setattr(displays, "_same_label", lambda picture, legend: (
         same(picture, legend) and picture.shown == legend.shown))
+
+
+@holds(40, self_said_pictures())
+def test_what_a_picture_says_of_itself_cites_no_display(drawn: dict[str, Any]) -> None:
+    """A number in a picture's file name, title or attributes, or in its alt text where pandoc
+    prints that nowhere, or in a link definition, cites nothing (the author, 2026-12-02): each
+    display that no sentence
+    and no printed caption cites is said to be cited nowhere, and nothing points past the
+    legends, at the supplement, or out of order. A picture's caption pandoc prints cites as a
+    legend's text does."""
+    said = READINGS["self-said pictures"]()(drawn["text"])
+    found = sorted((code, line) for code, line, _message in said["findings"])
+    assert found == sorted(drawn["findings"]), (drawn, said)
+    assert said["notes"] == [] and said["counted"] == 2, (drawn, said)
+    assert said["supplement"] == {} and said["to_supplement"] == [], (drawn, said)
+
+
+def _a_comment_after_a_picture_leaves_it_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    alone = displays._alone
+    patch.setattr(displays, "_alone",
+                  lambda text, shown, found, blanks: alone(shown, shown, found, blanks))
+
+
+def _a_comment_over_a_picture_is_in_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    alone = displays._alone
+    patch.setattr(displays, "_alone",
+                  lambda text, shown, found, blanks: alone(text, text, found, blanks))
+
+
+def _an_escaped_mark_opens_a_picture(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_escaped", lambda text, at: False)
+
+
+def _a_citation_s_bracket_before_a_colon_is_a_definition(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+    from manuscript_guard.text.link_definitions import definitions
+
+    def broken(text, unread):
+        for start, end, _label, _bracket in definitions(text, printing=True):
+            unread = unread[:start] + re.sub(r"[^\n]", " ", unread[start:end]) + unread[end:]
+        return unread
+
+    patch.setattr(displays, "_without_definitions", broken)
+
+
+def _a_div_s_line_is_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_DIV_FENCE", re.compile("(?!)"))
+
+
+def _a_fence_of_backticks_stays_in_the_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_BACKTICKS", re.compile("(?!)"))
+
+
+def _a_fence_of_backticks_over_a_picture_keeps_the_words_over_it(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(typed, shown):
+        lines = typed.split("\n")[:-1]
+        fences = [at for at, line in enumerate(lines) if displays._DIV_FENCE.fullmatch(line)]
+        return "\n".join(shown.split("\n")[fences[-1] + 1 if fences else 0:])
+
+    patch.setattr(displays, "_ahead", broken)
+
+
+def _colons_beside_a_picture_are_a_div_s_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(typed, shown):
+        lines = typed.split("\n")
+        fences = [at for at, line in enumerate(lines) if displays._ends_a_paragraph(line)]
+        return "\n".join(shown.split("\n")[fences[-1] + 1 if fences else 0:])
+
+    patch.setattr(displays, "_ahead", broken)
+
+
+def _a_fence_of_tildes_ends_the_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_BACKTICKS", re.compile(r"[ ]{0,3}(?:`{3,}[^`\n]*|~{3,}.*)"))
+
+
+def _a_link_definition_cites(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_without_definitions", lambda text, unread: unread)
+
+
+def _a_picture_s_file_name_cites(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    unread = displays._unread
+    patch.setattr(displays, "_unread", lambda found: unread(found)[1:])
+
+
+def _a_picture_s_title_cites(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    unread = displays._unread
+
+    def broken(found):
+        (start, end), *rest = unread(found)
+        named = found["target"].split(" ")[0]
+        return [(start, start + len(named)), *rest]
+
+    patch.setattr(displays, "_unread", broken)
+
+
+def _a_picture_s_attributes_cite(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    unread = displays._unread
+    patch.setattr(displays, "_unread", lambda found: unread(found)[:1])
+
+
+def _every_alt_text_is_printed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_alone", lambda text, shown, found, blanks: True)
+
+
+def _no_alt_text_is_printed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_alone", lambda text, shown, found, blanks: False)
+
+
+def _a_picture_alone_on_its_line_is_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(text, shown, found, blanks):
+        opens = text.rfind("\n", 0, found.start()) + 1
+        closes = text.find("\n", found.end())
+        closes = len(text) if closes < 0 else closes
+        return not (text[opens:found.start()] + text[found.end():closes]).strip()
+
+    patch.setattr(displays, "_alone", broken)
+
+
+def _an_unprinted_alt_text_is_no_legend(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    what = displays._what_pictures_say
+
+    def broken(text):
+        unread, unprinted = what(text)
+        for start, end in unprinted:
+            unread = unread[:start] + re.sub(r"[^\n]", " ", unread[start:end]) + unread[end:]
+        return unread, unprinted
+
+    patch.setattr(displays, "_what_pictures_say", broken)
+
+
+def _a_backslash_after_a_picture_leaves_it_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    alone = displays._alone
+
+    def broken(text, shown, found, blanks):
+        rest = text[found.end():]
+        cut = len(rest) - len(rest.lstrip("\\"))
+        return alone(text[:found.end()] + " " * cut + rest[cut:], shown, found, blanks)
+
+    patch.setattr(displays, "_alone", broken)
+
+
+def _a_picture_s_pattern_without(patch: pytest.MonkeyPatch, part: str, put: str = "") -> None:
+    from manuscript_guard.auditing import displays
+
+    assert displays._PICTURES.pattern.count(part) == 1, part
+    patch.setattr(displays, "_PICTURES", re.compile(displays._PICTURES.pattern.replace(part, put)))
+
+
+def _an_alt_text_ends_at_its_line_s_end(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    _a_picture_s_pattern_without(patch, "|" + displays._RUNS_ON + r"|\[", r"|\[")
+
+
+def _a_picture_s_target_ends_at_its_line_s_end(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    _a_picture_s_pattern_without(patch, "|" + displays._RUNS_ON + r")*)\)", r")*)\)")
+
+
+def _a_name_in_angle_brackets_is_read_as_any(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"<[^<>\n]*>|")
+
+
+def _an_alt_text_holds_no_escaped_mark(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"(?P<alt>(?:\\.|", r"(?P<alt>(?:")
+
+
+def _an_alt_text_holds_no_brackets(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"|\[(?:\\.|[^\\\[\]\n])*\]")
+
+
+def _a_file_s_name_holds_no_round_brackets(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"|\([^()\n]*\)")
 
 
 # --------------------------------------------------------------------------------- bindings
@@ -30834,10 +31030,6 @@ BROKEN = {
         _a_picture_over_its_legend_is_two,
         test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
     ),
-    "a picture over its own legend cites by its file's name": (
-        _a_picture_over_its_legend_cites_by_its_file,
-        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
-    ),
     "an alt text that opens with a label is the label": (
         _an_alt_text_that_opens_with_a_label_is_one,
         test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
@@ -30885,6 +31077,102 @@ BROKEN = {
     "a picture's label is its legend's in the same words alone": (
         _a_label_is_the_same_only_in_the_same_words,
         test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture's file name cites": (
+        _a_picture_s_file_name_cites,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a link definition cites": (
+        _a_link_definition_cites,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a comment after a picture leaves it alone": (
+        _a_comment_after_a_picture_leaves_it_alone,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a comment over a picture is in its paragraph": (
+        _a_comment_over_a_picture_is_in_its_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "an escaped mark opens a picture": (
+        _an_escaped_mark_opens_a_picture,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a citation's bracket before a colon is a definition": (
+        _a_citation_s_bracket_before_a_colon_is_a_definition,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a div's line is words in a picture's paragraph": (
+        _a_div_s_line_is_words,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of backticks stays in a picture's paragraph": (
+        _a_fence_of_backticks_stays_in_the_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of backticks over a picture keeps the words over it": (
+        _a_fence_of_backticks_over_a_picture_keeps_the_words_over_it,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "colons beside a picture are a div's line": (
+        _colons_beside_a_picture_are_a_div_s_line,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of tildes ends a picture's paragraph": (
+        _a_fence_of_tildes_ends_the_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's target ends at its line's end": (
+        _a_picture_s_target_ends_at_its_line_s_end,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's name in angle brackets is read as any": (
+        _a_name_in_angle_brackets_is_read_as_any,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's title cites": (
+        _a_picture_s_title_cites,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's attributes cite": (
+        _a_picture_s_attributes_cite,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "an alt text pandoc prints nowhere cites": (
+        _every_alt_text_is_printed,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a caption pandoc prints cites nothing": (
+        _no_alt_text_is_printed,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture alone on its line is alone in its paragraph": (
+        _a_picture_alone_on_its_line_is_alone,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a backslash after a picture leaves it alone": (
+        _a_backslash_after_a_picture_leaves_it_alone,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "an alt text pandoc prints nowhere is no legend": (
+        _an_unprinted_alt_text_is_no_legend,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's alt text ends at its line's end": (
+        _an_alt_text_ends_at_its_line_s_end,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's alt text holds no escaped mark": (
+        _an_alt_text_holds_no_escaped_mark,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's alt text holds no brackets": (
+        _an_alt_text_holds_no_brackets,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's file name holds no round brackets": (
+        _a_file_s_name_holds_no_round_brackets,
+        test_what_a_picture_says_of_itself_cites_no_display,
     ),
     "registration numbers are read in the reference list too": (
         _registration_numbers_read_in_the_reference_list,

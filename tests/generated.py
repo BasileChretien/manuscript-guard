@@ -363,8 +363,8 @@ LABEL_PICTURES = ("![{w} {n}](a.svg)", "![{w} {n}](out/{k}{m}.png)", '![{w} {n}]
 UNDER_PICTURES = ("**{l} {n}.** {t}", "{l} {n}. {t}", "{l} {n}: {t}", "{l} {n} {T}", "**{l} {n}**",
                   "{l} {n}")  # fmt: skip
 #: How a supplementary display is labelled by its picture and by the legend under it, the
-#: word and the number, `{K}` the kind and `{n}` the number: every way of naming the supplement,
-#: on one side and the other.
+#: word and the number, `{K}` the kind and `{n}` the number: four pairs, the word over the S,
+#: the S over the word, JAMA's "e" over the S, and the word and the S over the S.
 SUPPLEMENT_LABELS = (
     (("Supplementary {K}", "{n}"), ("{K}", "S{n}")),
     (("{K}", "S{n}"), ("Supplementary {K}", "{n}")),

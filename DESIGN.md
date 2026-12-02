@@ -11650,10 +11650,10 @@ longer judged, each a test its sentence calls an equivalence test or one-tailed.
 reports a statistic, or a P given with "=", of its own states nothing of the paper: "by a
 one-tailed test, t(20) = 2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to
 call one test so says the rest are not; nor does one that says "two-sided" or "two-tailed" in
-the same clause (round 1 of #930). A threshold given with "<", "significance was set at
-P < .05 (one-tailed)", is the paper's, and states it (round 2); one given with "=" states
-nothing, and one test's own P given with "<" states it too (Known gaps). A P an adjustment
-may explain
+the same clause (round 1 of #930). A threshold given with any sign but "=", "significance
+was set at P < .05 (one-tailed)", is the paper's, and states it (round 2); one given with
+"=" states nothing, and one test's own P given as a bound states it too (Known gaps). A P
+an adjustment may explain
 is asked about as that first. A table whose
 caption, cells or note says
 its shares are weighted has a share off its column's n asked about in the audit

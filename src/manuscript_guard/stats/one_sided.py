@@ -12,8 +12,9 @@ a finding (Basile, 2026-12-02, "Ask the author"; as decision 31 has an adjusted 
   one-sided factors give no P; and in a sentence that reports neither a statistic nor a P
   given with "=" (`_OWN`; rounds 1 and 2 of #930), since "by a one-tailed test, t(20) =
   2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to call one test so
-  says the rest are not; a threshold given with "<", "significance was set at P < .05
-  (one-tailed)", is the paper's, and so is one test's P given so (DESIGN.md, Known gaps).
+  says the rest are not; a threshold given with any sign but "=", "significance was set at
+  P < .05 (one-tailed)", is the paper's, and so is one test's P given so (DESIGN.md, Known
+  gaps).
   Read as exact words, with no scoring; a
   clause ends at `;`, `:` and the sentence's end. A match that is none is passed over, and the
   search goes on after it. The test's own sentence saying so is read already, and the test not

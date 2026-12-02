@@ -62,7 +62,7 @@ def audited(tmp_path: Path, text: str, name: str = "paper.md"):
     "We used one-tailed t tests.",
     "Directional hypotheses were tested with one-tailed tests.",
     "Significance was set at the .05 level, one-tailed.",
-    # A threshold is the paper's (round 2 of #930).
+    # A threshold given with any sign but "=" is the paper's (round 2 of #930).
     "The fMRI threshold was p < .05, one-tailed.",
     "Statistical significance was set at P < .05 (one-tailed).",
     "All tests were one-tailed, and P < .05 was considered significant.",

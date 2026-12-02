@@ -18989,17 +18989,27 @@ SHARES_SAID = (
 
 
 @st.composite
-def interval_levels(draw: st.DrawFn) -> tuple[str, list[tuple[int, bool]]]:
+def interval_levels(
+    draw: st.DrawFn, every: bool = True
+) -> tuple[str, list[tuple[int, bool]]]:
     """A text that says a level in each way above and prints a share or an estimate in each,
     and where each of their percentages starts, with whether it is a level. Every name and
-    every word between is in it, so a rule that lost one is seen in any example."""
+    every word between is in it, so a rule that lost one is seen in any example.
+
+    `every` False is for the readings (`INPUTS`), whose test draws two texts at once: some of
+    the ways, at most 24, since a text of all of them is larger than Hypothesis's health check
+    lets the smallest input of such a test be (round 1 of #932's CI)."""
     ways = [(way, True) for way in LEVEL_SAID] + [(way, False) for way in SHARES_SAID]
     ways += [(f"It is shown with {{l}} {name} there", True)
              for name in (*LEVEL_NAMES, *LEVEL_PLURALS)]  # fmt: skip
     ways += [(f"It is shown with {{l}} {word} {{n}} there", True) for word in LEVEL_BETWEEN]
     ways += [(f"It was {{l}} of the {name}", False) for name in LEVEL_PLURALS]
+    if every:
+        drawn = draw(st.permutations(ways))
+    else:
+        drawn = draw(st.lists(st.sampled_from(ways), min_size=1, max_size=24))
     text, said = "", []
-    for way, level in draw(st.permutations(ways)):
+    for way, level in drawn:
         percent = draw(st.sampled_from(("80%", "90%", "95%", "99%", "99.9%")))
         before, after = way.split("{l}")
         # A bound is no level of another: "80% to 90%" is drawn with any two.
@@ -24024,7 +24034,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "figure script numbers": figure_scripts().flatmap(lambda drawn: st.sampled_from(
         [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
-    "interval levels": interval_levels().map(lambda drawn: drawn[0]),
+    "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
 }
 
 

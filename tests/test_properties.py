@@ -133,6 +133,7 @@ from generated import (
     holds,
     interval_wordings,
     keyword_paragraphs,
+    labelled_pictures,
     laid_out,
     latex_bound,
     latex_cited,
@@ -13951,6 +13952,143 @@ def _a_first_word_with_a_comma_is_a_caption_s(patch: pytest.MonkeyPatch) -> None
 
 def _a_bold_pointer_s_space_is_the_space_bar_s(patch: pytest.MonkeyPatch) -> None:
     _a_set_off_without(patch, r",?[^\S\n]+", ",? +")
+
+
+@holds(40, labelled_pictures())
+def test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it(
+    drawn: dict[str, dict[str, Any]],
+) -> None:
+    """A picture whose alt text is nothing but its label and the legend of that label under it
+    are one table or figure (issue #890): each paper of them is counted, the main text's and
+    the supplement's, and held to the order, and nothing on the picture's line cites one. A
+    picture and a legend that are no such pair are two legends, and a pair whose labels differ
+    leaves every picture of its kind a legend of its own."""
+    read = READINGS["labelled pictures"]()({name: paper["text"] for name, paper in drawn.items()})
+    for name, paper in drawn.items():
+        said = read[name]
+        found = {(code, line) for code, line, _message in said["findings"]}
+        assert found == set(paper["findings"]), (name, paper, said)
+        notes = [f"its {kind} legends read {', '.join(map(str, numbers))}, not 1 to {len(numbers)} "
+                 f"once each, so its {kind}s were not counted"
+                 for kind, numbers in paper["notes"].items()]  # fmt: skip
+        assert said["notes"] == notes, (name, paper, said)
+        assert said["counted"] == (0 if notes else 2), (name, paper, said)
+        assert said["supplement"] == paper["supplement"], (name, paper, said)
+        assert said["to_supplement"] == [], (name, paper, said)
+
+
+def _a_picture_over_its_legend_is_two(patch: pytest.MonkeyPatch) -> None:
+    # Issue #890.
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset())
+
+
+def _a_picture_over_its_legend_cites_by_its_file(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    read, over = displays._read, displays._over_their_legends
+
+    def broken(text, path):
+        legends, _cited = read(text, path)
+        with pytest.MonkeyPatch.context() as inner:
+            inner.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset())
+            return legends, read(text, path)[1]
+
+    assert over is displays._over_their_legends
+    patch.setattr(displays, "_read", broken)
+
+
+def _an_alt_text_that_opens_with_a_label_is_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(line, pointer):
+        found = displays._ALONE.fullmatch(line)
+        return found is not None and " ".join(found["alt"].split()).startswith(pointer.shown)
+
+    patch.setattr(displays, "_labelled_alone", broken)
+
+
+def _an_alt_text_in_bold_is_the_label(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(line, pointer):
+        found = displays._ALONE.fullmatch(line)
+        return found is not None and found["alt"].strip("* ").split() == pointer.shown.split()
+
+    patch.setattr(displays, "_labelled_alone", broken)
+
+
+def _a_link_to_a_picture_is_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_ALONE", re.compile(displays._ALONE.pattern.replace("!", "!?", 1)))
+
+
+def _a_picture_s_target_has_no_brackets(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    nested = r"|\([^()\n]*\)"
+    assert nested in displays._ALONE.pattern
+    patch.setattr(displays, "_ALONE", re.compile(displays._ALONE.pattern.replace(nested, "")))
+
+
+def _any_paragraph_may_stand_between(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(lines, line):
+        return next((at + 1 for at in range(line, len(lines))
+                     if displays._LEGEND.match(lines[at])), 0)  # fmt: skip
+
+    patch.setattr(displays, "_next_paragraph", broken)
+
+
+def _a_picture_need_not_end_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(lines, line):
+        after = next((at for at in range(line, len(lines)) if not lines[at].strip()), len(lines))
+        return next((at + 1 for at in range(after, len(lines)) if lines[at].strip()), 0)
+
+    patch.setattr(displays, "_next_paragraph", broken)
+
+
+def _a_picture_is_the_legend_of_the_one_over_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_PICTURE", re.compile("(?!)"))
+
+
+def _a_panel_is_its_figure(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_same_label", lambda picture, legend: (
+        (picture.supplementary, picture.number) == (legend.supplementary, legend.number)))
+
+
+def _the_supplement_s_label_is_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+    patch.setattr(displays, "_same_label", lambda picture, legend: same(
+        dataclasses.replace(picture, supplementary=False),
+        dataclasses.replace(legend, supplementary=False)))
+
+
+def _a_pair_that_differs_spares_the_others(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    over = displays._over_their_legends
+    patch.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset().union(
+        *(over(lines, legends[at:at + 2]) for at in range(len(legends)))))
+
+
+def _a_label_is_the_same_only_in_the_same_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+    patch.setattr(displays, "_same_label", lambda picture, legend: (
+        same(picture, legend) and picture.shown == legend.shown))
 
 
 # --------------------------------------------------------------------------------- bindings
@@ -30490,6 +30628,58 @@ BROKEN = {
     "a no-break space after a bold pointer is a caption's": (
         _a_bold_pointer_s_space_is_the_space_bar_s,
         test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a picture over its own legend is two legends": (
+        _a_picture_over_its_legend_is_two,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture over its own legend cites by its file's name": (
+        _a_picture_over_its_legend_cites_by_its_file,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "an alt text that opens with a label is the label": (
+        _an_alt_text_that_opens_with_a_label_is_one,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "an alt text in bold is the label alone": (
+        _an_alt_text_in_bold_is_the_label,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a link to a picture is the picture": (
+        _a_link_to_a_picture_is_one,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a labelled picture's file has no brackets in its name": (
+        _a_picture_s_target_has_no_brackets,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "any paragraph stands between a picture and its legend": (
+        _any_paragraph_may_stand_between,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a labelled picture's paragraph goes on": (
+        _a_picture_need_not_end_its_paragraph,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture is the legend of the picture over it": (
+        _a_picture_is_the_legend_of_the_one_over_it,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a panel's picture is its figure's": (
+        _a_panel_is_its_figure,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a supplement's legend is under the main text's picture": (
+        _the_supplement_s_label_is_the_main_text_s,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture over another's legend spares the others": (
+        _a_pair_that_differs_spares_the_others,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture's label is its legend's in the same words alone": (
+        _a_label_is_the_same_only_in_the_same_words,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
     ),
     "registration numbers are read in the reference list too": (
         _registration_numbers_read_in_the_reference_list,

@@ -394,7 +394,10 @@ link to one, and with Word's no-break space between the word and its number. Eve
 pointer is a citation, "Figures 1-3 show", "Figures 1A-C show" and a cross-reference's link
 opening a sentence among them, and so is one in bold that a sentence goes on from, "**Table 1**
 lists the count"; but one in bold followed by a word a caption has, "**Table 1** continued",
-is neither. Counted, the main text's tables and figures are each held to being cited
+is neither. A picture whose alternative text is nothing but its label, `![Figure 1](a.svg)`,
+and the legend of that figure in the next paragraph are one figure, whether the paper is
+Markdown or Word; where one such pair of a kind does not agree, every picture of that kind
+counts as a legend of its own, so that a number stands twice. Counted, the main text's tables and figures are each held to being cited
 (`display-not-cited`), to their first citations coming in the order of their numbers
 (`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
 past the last legend (`pointer-to-nothing`). A pointer to the supplement, "Table S1",

@@ -368,6 +368,14 @@ def _labelled_pictures() -> Reading:
     return lambda papers: {name: displays(text) for name, text in papers.items()}
 
 
+@reading("self-said pictures")
+def _self_said_pictures() -> Reading:
+    """What `audit` says of a paper's tables and figures whose pictures say numbers in their
+    files' names, titles, attributes and alt texts pandoc prints nowhere (Basile,
+    2026-12-02)."""
+    return _audit_displays()
+
+
 @reading("latex displays cited")
 def _latex_displays_cited() -> Reading:
     """What G2 says of a LaTeX document's pointers to the tables and figures it numbers, and
@@ -2677,6 +2685,22 @@ def _entries_by_their_volume() -> Reading:
     """`reference sorting`, of entries that end with a volume, a colon and pages
     (`auditing.volume_colon`): apart, as `entries by their end` is."""
     return _reference_sorting()
+
+
+@reading("works taken by their titles")
+def _works_taken_by_their_titles() -> Reading:
+    """Whether the audit takes Crossref's work for the entry beside it, by its title, its first
+    author and its year (`auditing.by_title.near_exact`)."""
+    from manuscript_guard.auditing.by_title import cited, near_exact
+
+    def read(given: list[tuple[str, dict[str, Any]]]) -> list[bool | None]:
+        found = []
+        for text, work in given:
+            said = cited(text)
+            found.append(None if said is None else near_exact(said, work))
+        return found
+
+    return read
 
 
 @reading("audit references not sorted")

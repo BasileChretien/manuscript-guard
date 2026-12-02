@@ -11811,7 +11811,16 @@ whole, and the flag a registry puts before a retracted or withdrawn work's title
 the work lists the first author's the entry is read to give, folded the same way, so that an
 entry with its given names first, "K. L. Ross.", is matched by "Ross" (round 1 of #650: it
 had been held to the entry's opening words, and never matched); and, where the entry gives a
-year, one of the work's years that year. Crossref's score is not read. A notice, a peer review
+year, one of the work's years that year. A word of the entry's title cut at a line's end, a
+letter, a hyphen, a space and a small letter, "nephropa- thy", is compared as the two parts and as
+the word joined, each such place on its own, in text from every format, since nothing in the text
+tells a cut from a compound ("Three- dimensional") or a hyphen hung ("first- and second-trimester")
+and a Word paper holds one too, pasted (Basile, 2026-12-01; `_with_words_joined`). In the tuning
+papers 42 of 1,605 titles looked up held such a place, 25 a word cut: Crossref's work was taken for
+none of the 25, and is for 22. The three others are an author's suffix, "Alley WR Jr", a name
+registered with its degrees, and a superscript registered without its brackets. The title sent to
+Crossref is as printed: joined, it found the same 22. The note on a DOI's title below reads the same
+comparison, which can only clear an entry. Crossref's score is not read. A notice, a peer review
 or a part of a work is never the work (`gates/searched._a_work`). Two works that match, with two DOIs, are neither taken. A
 work taken is said as "found by its title: DOI …", and its DOI is then asked of the
 registries as an entry's own DOI is (`by_title.look_up_all`), so a retraction, a withdrawal or
@@ -11854,8 +11863,10 @@ one with an entry not sorted and one with several, one list numbered and one not
 first is a name, hides values: on 146 real papers 8,205 of the 71,724 unexplained numbers
 start with a letter, 1,853 of them hold an "=", and one PDF's "≤8" is printed "B8". So a name
 is one of four shapes, whose every token on those papers was read and none was a value, 876
-tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. Left out, for
-the values, labels or citation marks found in them: one capital and a digit, a capitalised
+tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. A token given
+must start with a letter and hold no "=", or be one over a variable, "1/G" (an outside
+tester's paper, issue #890; Basile, 2026-12-02), which holds no result: "412/N" is a count
+and "1/day" a rate. Left out, for the values, labels or citation marks found in them: one capital and a digit, a capitalised
 word and digits ("Smith1"), small letters ("i-1", "post-2018"), a decimal, anything with "=".
 A shape's letters may not be, or end in, a statistic's, a measure's, a month's or a common
 word's (`LABELS`), so that "BMI-27" or "meanAge65", a space lost, stays a number.
@@ -21506,6 +21517,12 @@ Open, recorded as each change landed:
   `tests/test_corruption.py::test_a_caption_typed_above_a_table_is_no_citation_of_it`,
   `tests/test_corruption.py::test_another_paper_s_table_is_read_as_the_paper_s_own`
   and `tests/test_corruption.py::test_a_box_a_section_and_an_equation_are_no_pointers_the_check_counts`.
+  - *A picture placed by hand says a pointer by its file's name, its title and its
+    attributes*, which `audit` reads as none (the author kept this reading, 2026-12-02). The
+    picture leaves the figures uncounted, so it matters only where the name points at a kind
+    still counted: `![The cohort](figures/table3.png)` among tables placed by binding points
+    at a third table. Pinned by
+    `tests/test_corruption.py::test_a_picture_placed_by_hand_says_a_pointer_by_its_file_its_title_and_attributes`.
 - **A ref numbers only what is placed by binding, and only one kind of one document at a
   time.** Where the main text also places a table by hand, or `paper.yaml` sends one of its
   figures as a file, a ref to that kind of that document is refused (`ref-number-unknown`)
@@ -31568,13 +31585,38 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_displays.py::test_a_picture_and_a_legend_that_are_no_exact_pair_are_two_legends_as_before`
     and
     `tests/test_audit_displays.py::test_a_pair_that_does_not_agree_is_no_pair`.
-  - *What a picture says elsewhere is read as a citation*: the name of its file
-    (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
-    ends its line, pandoc's way of printing no caption. A figure no sentence cites then passes
-    as cited, unless its picture and its legend are the pair above: nothing on the picture's
-    line of a pair cites, though its legend's line does, as any legend's.
-    Pinned by
-    `tests/test_audit_displays.py::test_what_a_picture_says_outside_the_exact_pair_is_a_citation`.
+  - *What a picture says of itself, and a link's definition, cite nothing in exact forms*
+    (the author, 2026-12-02): a picture's file name, its title and its attributes, Word's alt
+    text among them, which pandoc writes there under a caption, the title on the next line and
+    the name in angle brackets too; the alt text of a picture not alone in its paragraph,
+    which pandoc prints nowhere (a backslash after it, words or a comment after it, words
+    before it, a pipe table's cell), where a legend is read as before; and a link's
+    definition, read as G14 reads one, a picture's written by reference among them, and not
+    a line whose label holds a `@`, which pandoc prints. A comment or a listing over a
+    picture are blocks of their own, as pandoc reads them, and leave the picture alone; a
+    line shaped as a fence of backticks over or under it ends its paragraph, as a fence of
+    backticks does in pandoc; a fence of tildes after words does not end their paragraph. A
+    fenced div's line, and a line shaped as a fence of backticks that pandoc reads as no
+    fence (in a comment, an R Markdown chunk's header, indented, never closed), are read as
+    ending a paragraph wherever they stand, though pandoc reads an opener in a paragraph as
+    its text, a closer as a block only where a div is open, and those lines as part of the
+    paragraph of the words over them; a picture with nothing else between it and such a line,
+    over it or under it, and nothing else in its paragraph on its other side, is then read as
+    alone, as before, whatever words stand beyond that line. The alt
+    text of a picture alone in its paragraph is the caption pandoc prints, its pointers read
+    as a legend's text is, so that, for instance, a Word picture with no caption, whose alt
+    text pandoc writes alone in its brackets as it writes a caption, cites by it. A picture
+    written by reference has its alt text read as a caption wherever it stands; one alone in
+    a quotation or in a grid table's cell, which pandoc prints as a figure, is read as not
+    alone; and a link's target and a span's attributes, a Word bookmark's among them, cite as
+    before. Of the Word and Markdown papers
+    of the corpus and the robustness sweep, only md-sw-3 has a pointer in a picture outside a
+    legend, nine file names, and none of the corpus's has one in a link's target, a span's
+    attributes or a definition. Pinned by
+    `tests/test_audit_displays.py::test_what_a_picture_says_of_itself_is_no_citation`,
+    `tests/test_audit_displays.py::test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before`
+    and
+    `tests/test_audit_displays.py::test_what_the_reading_of_what_is_not_printed_leaves_as_before`.
   - *A legend in a form the check does not read* is read as a citation, or not at all where
     G2's pointer does not see it: bold set with underscores, which pandoc never writes, and a
     legend set as a heading (`## Figure 2. B`), which round 1 of #837 found. Where it is the
@@ -32522,8 +32564,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - What opens with people and gives a volume, a colon and pages is an article whatever it is: a report
     in a series, "Roe A (2003) Title. Tech Rep Ser 916:1–149", a book's volume named by its
     publisher, "Academic 3:45", and a title word before one letter that is not listed, "Pathway B:
-    Records of care." A title a PDF cut at a line's end, "nephropa- thy", is looked up as it stands
-    and not found, as in every style. A journal's word of five letters or more with the only stop,
+    Records of care." A journal's word of five letters or more with the only stop,
     right after a title with none, "in cells Dermatitis. Today 3:45", ends the title. A book after a
     comma in a title's first part stays in it, "Bonds of things, in Records of care things. Academic
     12:345", and one after "In" and a small letter, or a case's two sides, after a main title in "?"
@@ -32557,6 +32598,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     follow another name in another form, "SILVA LUZ, M. Title. London: Example Press; 2019", the first
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
+  - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
+    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
+    are kept by the words they share with it, so a title over a third of whose words are cut finds
+    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
+    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed
@@ -33318,12 +33365,31 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in no output. An asterisk, a comma or a bracket around a name is trimmed. Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
-    `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
+    `--known`, which the reader may give it to, and is reported (round 1 of #897), but for one
+    over a variable, "1/G". Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - One over a variable is a name to `--known` by its letters alone: a unit neither the units
+    list nor the rates' list holds, "1/W", "1/mmHg" or "1/K", and a capital alone but "L",
+    "1/H" for one over hours, are taken as one where the reader gives them. More than one over
+    a variable ("412/N"), a number after the letters ("1/G2") and a
+    magnitude ("1.4M") are reported though given. Pinned by
+    `tests/test_audit.py::test_one_over_a_variable_is_a_name_only_where_known_exactly` and
+    `tests/test_audit.py::test_what_is_not_one_over_a_variable_is_a_number_though_known`.
   - A word given to `--known` is the reader's own word that it is a name, for every place it
     is printed in that run: a depth printed as given and wrong passes. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
+
+- **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
+  audited paper's tables and figures": the name of a picture's file
+  (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
+  ends its line, pandoc's way of printing no caption, were each read as a citation, so that
+  a figure no sentence cites passed as cited, a file named `fig3.png` pointed at nothing,
+  and one named `figure2.png` above the text cited Figure 2 before Figure 1. The audit reads
+  none of them now, nor a link's definition (the author, 2026-12-02); what it still reads is
+  the open point "What a picture says of itself, and a link's definition, cite nothing in
+  exact forms" above. `check` keeps its reading (G2's "A typed pointer is held to the number
+  of a placement").
 
 - **A link's definition was read as text (2026-11-28).** It stood under "G14 reads a
   definition by its shape": the mask blanked a definition's target, but its label and its

@@ -18921,7 +18921,7 @@ def printed_proportions(
 
 #: An interval's names after its level, the plurals among them, and what may stand between.
 LEVEL_NAMES = (
-    "CI", "ci", "CrI", "CRI", "C.I.", "HDI", "HPD", "confidence interval", "credible interval",
+    "CI", "ci", "Ci", "CrI", "CRI", "C.I.", "HDI", "HPD", "confidence interval", "credible interval",
     "credibility interval", "compatibility interval", "prediction interval",
     "predictive interval", "uncertainty interval", "tolerance interval",
     "high density interval", "highest-posterior-density interval", "confidence limit",

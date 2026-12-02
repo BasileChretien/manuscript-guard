@@ -30,10 +30,11 @@ pieces:
   level: '(?:80|9[059]|99\.9)<<gap>>%'
   # A PDF's text keeps the ligature of "confidence", and the hyphen its line broke at.
   confidence: 'con(?:fi|ﬁ)(?:-<<space>>)?dence'
-  # The short forms in the case they are written in: read in any case, the "cis" of "95% cis
-  # product" was a plural and the "CIS" of "80% CIS patients", carcinoma in situ, one too. CL,
-  # BCI, UI and PI are none: "achieved 95% BCI accuracy", "an 80% CL reduction".
-  interval-short: '(?-i:CIs?|ci|C[rR]Is?|C\.I)\b'
+  # The short forms in the cases they are written in, a title's "Ci" among them: read in any
+  # case, the "cis" of "95% cis product" was a plural and the "CIS" of "80% CIS patients",
+  # carcinoma in situ, one too. CL, BCI, UI and PI are none: "achieved 95% BCI accuracy", "an
+  # 80% CL reduction".
+  interval-short: '(?-i:CIs?|[cC]i|C[rR]Is?|C\.I)\b'
   interval-kind:
     - '<<confidence>>'
     - 'cred(?:ible|ibility)'

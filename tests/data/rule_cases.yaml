@@ -58,6 +58,7 @@ conventions:
       - {text: "A 99% confidence interval was used.", atom: "99%"}
       - {text: "The 90% credible interval excluded one.", atom: "90%"}
       - {text: "Given as 1.2, 95%CI 1.0 to 1.4.", atom: "95%CI"}
+      - {text: "Odds Ratio (95% Ci)", atom: "95%"}
       # The other names of an interval, in papers of the corpus and the robustness pool.
       - {text: "The slope was 0.74, 95% HDI [0.66, 0.81].", atom: "95%"}
       - {text: "Posterior median and 95% HPD (grey).", atom: "95%"}

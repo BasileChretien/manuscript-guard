@@ -24,6 +24,15 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: interval levels
+    why: >-
+      a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
+      Basile, 2026-12-02): a level of 80, 90, 95, 99 or 99.9% is let through before the
+      other names of an interval, in a list after "the", "both" or "with", before
+      "intervals", stated by a sentence that opens on an interval's name, and after the name
+      where no bound follows, where the base reports each; and a share of intervals, a
+      bound, or a short form of something else, "95% cis", is reported where the base let
+      it through as a level
   - reading: numbers against outputs
     why: >-
       a name with a digit in it that is in no output is listed apart, not counted by

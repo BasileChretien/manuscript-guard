@@ -29,8 +29,9 @@ writing one it missed.
   a picture that is not alone in its paragraph, which pandoc prints nowhere: a backslash after
   it (`![Figure 1](a.png)\\`), words or a comment after it, a pipe table's cell. A legend
   there is read as before; the alt text of a picture alone in its paragraph is the caption
-  pandoc prints under it, read as any legend's text is; a comment or a listing over it, a
-  fence of backticks over or under it and a fenced div's lines are blocks of their own. Nor does a
+  pandoc prints under it, read as any legend's text is; a comment or a listing over it are
+  blocks of their own, and a line shaped as a fence of backticks or a fenced div's line over
+  or under it ends its paragraph, wherever it stands (DESIGN.md, Known gaps). Nor does a
   link's definition cite, which pandoc prints nothing of, a picture's written by reference
   among them.
 - **The main text's kinds** are held to ICMJE ("Number tables consecutively in the order of
@@ -94,9 +95,10 @@ _ALONE = re.compile(
 _PICTURE = re.compile(r"!\[[^\]\n]*\]\(")
 #: A line's end that ends no paragraph.
 _RUNS_ON = r"\n(?![^\S\n]*(?:\n|\Z))"
-#: A line that opens or closes a fenced div (`::: {#fig-a}`, `:::`), which pandoc 3.9 reads as
-#: a block, and one that opens a fence of backticks, which ends the paragraph over it, where a
-#: fence of tildes does not.
+#: A line shaped as one that opens or closes a fenced div (`::: {#fig-a}`, `:::`), which pandoc
+#: 3.9 reads as a block, and one shaped as a fence of backticks, which ends the paragraph over
+#: it, where a fence of tildes does not. Either is read so wherever it stands (DESIGN.md,
+#: Known gaps).
 _DIV_FENCE = re.compile(r"[ ]{0,3}:{3,}[^\S\n]*(?:\{[^}\n]*\}|[^\s{}:]+)?[^\S\n]*:*[^\S\n]*")
 _BACKTICKS = re.compile(r"[ ]{0,3}`{3,}[^`\n]*")
 #: A picture wherever it stands, as pandoc reads one: its alt text, which may hold an escaped
@@ -350,10 +352,10 @@ def _alone(text: str, shown: str, found: re.Match, blanks: tuple[tuple[int, int]
     """Whether a picture is alone in its paragraph of `text`, between its blank lines `blanks`
     (each a start and an end), as pandoc reads an implicit figure: nothing before it in its
     paragraph but what `shown` blanks, a comment or a listing on lines of its own, and
-    nothing before a fence of backticks or a fenced div's line over it, which end a paragraph
-    as blocks; and nothing after it up to such a line, a comment, which pandoc reads as part
-    of the paragraph, and a backslash among them. A div's line is read as a block wherever it
-    stands (DESIGN.md, Known gaps)."""
+    nothing before a line shaped as a fence of backticks or a fenced div's line over it,
+    which end a paragraph as blocks; and nothing after it up to such a line, a comment, which
+    pandoc reads as part of the paragraph, and a backslash among them. Such a line is read so
+    wherever it stands (DESIGN.md, Known gaps)."""
     before = bisect.bisect_right([end for _start, end in blanks], found.start()) - 1
     opens = blanks[before][1] if before >= 0 else 0
     after = bisect.bisect_left(blanks, (found.end(), found.end()))

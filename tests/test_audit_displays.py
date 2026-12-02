@@ -249,6 +249,13 @@ def test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before(
     ("Text\n:::\n![As Figure 1 shows](b.png)", []),
     ("![As Figure 1 shows](b.png)\n::: {.notes}\nText\n:::", []),
     ("Text\n::: {#fig-a}\n![As Figure 1 shows](b.png)\n:::", []),
+    # So is a line shaped as a fence of backticks that pandoc reads as no fence, in a comment,
+    # an R Markdown chunk's header, indented, or never closed: the picture under it is read
+    # as alone, though pandoc keeps it in the paragraph of the words over it.
+    ("The flow.\n<!--\n```r\nplot(x)\n```\n-->\n![As Figure 1 shows](b.png)", []),
+    ("The chunk:\n```{r, echo=FALSE}\nplot(x)\n```\n![As Figure 1 shows](b.png)", []),
+    ("The code:\n  ```\n  x\n  ```\n![As Figure 1 shows](b.png)", []),
+    ("The code:\n```\n![As Figure 1 shows](b.png)", []),
     # A link's target and a span's attributes, a Word bookmark's among them, cite as before.
     ("[The flow](#fig1) is drawn.", []),
     ("[]{#fig1 .anchor}The flow is drawn.", []),

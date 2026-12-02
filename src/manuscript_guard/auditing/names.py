@@ -85,6 +85,8 @@ _UNITS = _words(
     km unit units degree degrees dose doses patient patients case cases
     """
 )
+#: What a rate is written per beside `_UNITS`, in its own case: "1/h", "1/s", "1/L", "1/mL".
+_PER = _words("h s d L mL dL uL nL Gy Bq")
 #: The words of one written with capitals inside: "ResNet" is "Res" and "Net".
 _PARTS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 
@@ -106,11 +108,20 @@ def is_name(text: str, known: Iterable[str] = ()) -> bool:
 
 def _may_be_known(plain: str) -> bool:
     """Whether the reader's word makes it a name: a letter first and no "=", or one over a
-    variable. A unit is told by its case, so "1/G" is no gram."""
+    variable, which no unit is (`_per_unit`)."""
     over = _ONE_OVER.fullmatch(plain)
     if over is not None:
-        return over["letters"] not in _UNITS
+        return not _per_unit(over["letters"])
     return plain[:1].isalpha() and "=" not in plain
+
+
+def _per_unit(letters: str) -> bool:
+    """Whether one over these letters is a rate: a unit of `_UNITS` in any case, "1/day",
+    "1/Day", "1/KG", or one of `_PER` as it is written, "1/h", "1/mL". A capital alone is a
+    unit only as `_PER` writes it, so "1/G" is no gram and "1/L" a litre."""
+    return letters in _PER or (
+        letters.lower() in _UNITS and (len(letters) > 1 or letters.islower())
+    )
 
 
 def _named(found: re.Match[str] | None) -> bool:

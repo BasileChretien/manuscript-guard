@@ -611,8 +611,9 @@ the label or the unit: a value against one they lack that has a name's shape, "K
 ("e5", "Robust04", "top-50", "recall@5") is reported until you give it to `--known`, exactly
 as printed, if it starts with a letter and holds no "=": `--known e5 Robust04 top-50
 recall@5`. So is one over a variable, "1/G", until it is given the same way. More than one
-over a variable ("412/N", a count), one over a unit ("1/day", a rate) and a magnitude
-("1.4M") stay numbers, given or not. A depth printed wrong, "top-500", is another token and still reported. `check`
+over a variable ("412/N", a count), one over a unit the audit lists ("1/day", "1/Day", "1/h",
+"1/mL", a rate) and a magnitude ("1.4M") stay numbers, given or not; one over a unit it does
+not list, "1/W", is taken as a name where you give it. A depth printed wrong, "top-500", is another token and still reported. `check`
 reads its numbers as before: there a name is listed under `terms:` in paper.yaml.
 
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in

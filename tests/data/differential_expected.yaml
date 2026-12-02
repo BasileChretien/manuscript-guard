@@ -28,8 +28,9 @@ expected:
     why: >-
       one over a variable, "1/G", given exactly to `--known` is listed apart as a name, where
       the base reports it as a number in no output (an outside tester's paper, issue #890;
-      Basile, 2026-12-02). More than one over a variable, one over a unit and a magnitude are
-      reported as before, though given
+      Basile, 2026-12-02). More than one over a variable, one over a unit the audit lists in any
+      usual case ("1/day", "1/Day", "1/h", "1/mL") and a magnitude are reported as before,
+      though given
   - reading: bold pointers
     why: >-
       a pointer in bold that opens its paragraph is a citation where a word all in small

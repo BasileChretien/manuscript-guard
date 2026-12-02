@@ -15000,6 +15000,19 @@ def _a_known_rate_is_a_name(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(names, "_may_be_known", lambda plain: real(plain) or plain.startswith("1/"))
 
 
+def _a_rate_s_own_case_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_PER", frozenset())
+
+
+def _a_unit_is_read_in_its_listed_case_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_per_unit", lambda letters: letters in names._PER
+                  or letters in names._UNITS)  # fmt: skip
+
+
 def _a_known_magnitude_is_a_name(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import names
 
@@ -30292,6 +30305,14 @@ BROKEN = {
     ),
     "a known magnitude is a name": (
         _a_known_magnitude_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a rate's own case is not read": (
+        _a_rate_s_own_case_is_not_read,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a unit is read in its listed case only": (
+        _a_unit_is_read_in_its_listed_case_only,
         test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
     ),
     "one over a variable is never a name": (

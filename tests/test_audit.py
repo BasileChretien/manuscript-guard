@@ -1609,9 +1609,9 @@ def test_what_the_shapes_of_a_name_leave_is_a_number(text: str) -> None:
     assert is_name(text, (text,)) is (text[0].isalpha() and "=" not in text)
 
 
-@pytest.mark.parametrize("text", ["1/G", "1/n", "1/QZX", "1/df",
-                                  # Units the list lacks: the reader's word is taken.
-                                  "1/h", "1/L"])  # fmt: skip
+@pytest.mark.parametrize("text", ["1/G", "1/n", "1/QZX", "1/df", "1/N", "1/K",
+                                  # A unit neither list holds: the reader's word is taken.
+                                  "1/W", "1/mmHg"])  # fmt: skip
 def test_one_over_a_variable_is_a_name_only_where_known_exactly(text: str) -> None:
     """A reciprocal, "1/G", holds no result, and a reader who meets one that the paper prints
     as a number in no output may give it to `--known` (Basile, 2026-12-02)."""
@@ -1624,7 +1624,8 @@ def test_one_over_a_variable_is_a_name_only_where_known_exactly(text: str) -> No
 
 @pytest.mark.parametrize("text", [
     # A rate, a count over a total, a fraction, a decimal, a magnitude, a number in code.
-    "1/day", "1/kg", "412/N", "2/G", "01/G", "1/3", "1/G2", "0.5/G", "1.4M", "0x1f", "6b",
+    "1/day", "1/kg", "1/Day", "1/KG", "1/Kg", "1/WEEK", "1/g", "1/l", "1/h", "1/s", "1/d", "1/L",
+    "1/mL", "1/dL", "1/Gy", "412/N", "2/G", "01/G", "1/3", "1/G2", "0.5/G", "1.4M", "0x1f", "6b",
     "1/G=3", "n=1/G", "1/", "/G", "1/G/H", "1/\N{GREEK SMALL LETTER GAMMA}",
 ])  # fmt: skip
 def test_what_is_not_one_over_a_variable_is_a_number_though_known(text: str) -> None:

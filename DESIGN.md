@@ -31554,6 +31554,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_displays.py::test_the_supplement_s_legends_listed_alone_do_not_hide_a_legend_unread`
     and
     `tests/test_audit_displays.py::test_a_legend_below_its_picture_with_the_supplement_in_the_file_counts_the_figures`.
+  - *A picture and the legend under it are one figure in one exact form* (issue #890; the
+    author, 2026-12-02): the picture alone on its line, its alt text nothing but the label,
+    the next paragraph a legend of that kind and number, the main text's or the supplement's
+    alike, whichever word names it ("Fig. 1" under `![Figure 1](a.svg)`). An alt text with a
+    stop, bold or a title in it, a link to the picture, a picture under its legend, or over it
+    with a paragraph or another picture between, is a legend of its own as it was, so that a
+    number stands twice and the kind is not counted. One pair of a kind whose labels differ,
+    in their number, their panel or the supplement's S, leaves every picture of that kind a
+    legend of its own; where no number then stands twice, a picture "Figure 1" over a legend
+    "Figure 2" and no other, they are two figures. Of 109 Word papers, the corpus's 59 and
+    the robustness sweep's 50, none has a picture whose alt text is a label alone. Pinned by
+    `tests/test_audit_displays.py::test_a_picture_and_a_legend_that_are_no_exact_pair_are_two_legends_as_before`
+    and
+    `tests/test_audit_displays.py::test_a_pair_that_does_not_agree_is_no_pair`.
+  - *What a picture says elsewhere is read as a citation*: the name of its file
+    (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
+    ends its line, pandoc's way of printing no caption. A figure no sentence cites then passes
+    as cited, unless its picture and its legend are the pair above: nothing on the picture's
+    line of a pair cites, though its legend's line does, as any legend's.
+    Pinned by
+    `tests/test_audit_displays.py::test_what_a_picture_says_outside_the_exact_pair_is_a_citation`.
   - *A legend in a form the check does not read* is read as a citation, or not at all where
     G2's pointer does not see it: bold set with underscores, which pandoc never writes, and a
     legend set as a heading (`## Figure 2. B`), which round 1 of #837 found. Where it is the

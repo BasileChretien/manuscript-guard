@@ -17,6 +17,12 @@ writing one it missed.
   target standing between. Every other pointer is a citation ("as Table 2 shows", "Figures
   1-3 show", a Word cross-reference's link opening a sentence, "**Table 1** lists"), but for
   one G2 reads as a caption and these forms do not ("**Table 1** continued").
+- **A picture and the legend under it are one figure** where the picture stands alone, its
+  alt text is nothing but its label (`![Figure 1](a.svg)`), and the next paragraph is a
+  legend of that kind and number, the main text's or the supplement's alike: the legend
+  counts it, and nothing on the picture's line is a legend or a citation (issue #890; Basile,
+  2026-12-02). One pair of a kind whose labels differ leaves its kind read as though no
+  picture stood over its legend.
 - **The main text's kinds** are held to ICMJE ("Number tables consecutively in the order of
   their first citation in the text"): each cited (`display-not-cited`), the first citations
   in the order of their numbers (`cited-out-of-order`), and none to a number past the last
@@ -69,6 +75,10 @@ _LEGEND = re.compile(
     r"(?:[^\S\n]*\](?:\([^)\n]*\))?(?:\{[^}\n]*\})?)?"
     r"(?:[^\S\n]*[.:|]|[^\S\n]*[\N{EN DASH}\N{EM DASH}-](?![^\S\n]*[\d\[])|[^\S\n]+(?=[A-Z])"
     r"|[^\S\n]*$)"
+)
+#: A picture alone on its line, as pandoc and a person write one, and its alt text.
+_ALONE = re.compile(
+    r"[^\S\n]*!\[(?P<alt>[^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)(?:\{[^}\n]*\})?[^\S\n]*"
 )
 #: A picture, as pandoc writes one: what a figure the file holds may be.
 _PICTURE = re.compile(r"!\[[^\]\n]*\]\(")
@@ -239,7 +249,50 @@ def _read(text: str, path: Path) -> tuple[list[_Pointer], list[_Pointer]]:
             continue
         if pointer.cites:
             cited.append(one)
-    return legends, cited
+    over = _over_their_legends(lines, legends)
+    return ([p for p in legends if p.line not in over], [p for p in cited if p.line not in over])
+
+
+def _over_their_legends(lines: list[str], legends: list[_Pointer]) -> frozenset[int]:
+    """The lines of the pictures that say the label of the legend under them and nothing else,
+    each one figure with it (issue #890). None of a kind where one such picture stands over a
+    legend of its kind with another label, since which of the two is wrong is not said."""
+    at = {legend.line: legend for legend in legends}
+    over: dict[str, set[int]] = {}
+    differing: set[str] = set()
+    for picture in legends:
+        if not _labelled_alone(lines[picture.line - 1], picture):
+            continue
+        legend = at.get(_next_paragraph(lines, picture.line))
+        if (legend is None or legend.kind != picture.kind
+                or _PICTURE.match(lines[legend.line - 1].lstrip())):  # fmt: skip
+            continue
+        if _same_label(picture, legend):
+            over.setdefault(picture.kind, set()).add(picture.line)
+        else:
+            differing.add(picture.kind)
+    return frozenset(line for kind, found in over.items() if kind not in differing
+                     for line in found)  # fmt: skip
+
+
+def _labelled_alone(line: str, pointer: _Pointer) -> bool:
+    """Whether a line is a picture and nothing else, its alt text `pointer` and nothing else."""
+    found = _ALONE.fullmatch(line)
+    return found is not None and " ".join(found["alt"].split()) == pointer.shown
+
+
+def _same_label(picture: _Pointer, legend: _Pointer) -> bool:
+    """Whether two pointers of one kind name one figure as a whole, and not a panel of it."""
+    return ((picture.supplementary, picture.number) == (legend.supplementary, legend.number)
+            and picture.shown[-1:].isdigit() and legend.shown[-1:].isdigit())  # fmt: skip
+
+
+def _next_paragraph(lines: list[str], line: int) -> int:
+    """The line the paragraph after the one of line `line` opens at, where that line ends its
+    own; 0 where it does not, or nothing follows."""
+    if line >= len(lines) or lines[line].strip():
+        return 0
+    return next((at + 1 for at in range(line, len(lines)) if lines[at].strip()), 0)
 
 
 def _a_legend(lines: list[str], line: int) -> bool:

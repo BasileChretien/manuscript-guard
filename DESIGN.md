@@ -12868,9 +12868,11 @@ tolerance interval, a confidence band or bound, a credible band or set, limits o
 a list of levels after "the", "both" or "with" before a plural; "95% intervals", or an
 interval made by a named method; one stated by a sentence that opens on an interval's full
 name, "Confidence intervals are 95%", where the clause ends at the level or a named method
-follows (a sentence opens at the start of the text or of a paragraph, or after a stop, a
-colon or a semicolon and a space: a capital alone, "coverage of Highest Posterior Density
-intervals was 95%", opens none); and one after the name, where no bound follows. Between a level and the name stand
+follows (a sentence opens at the start of the text, after a blank line, or after a stop, a
+question or exclamation mark, a colon or a semicolon, a closing bracket or quote between, and
+then a space, a tab or a line break, or two of them: a capital alone, "coverage of Highest
+Posterior Density intervals was 95%", opens none); and one after the name, where no bound
+follows. Between a level and the name stand
 only named words: how the interval was made, and a few more. The short forms are read in the
 case they are written in, so "95% cis product" and "80% CIS patients" are no levels. On the
 corpus and the robustness pool, none held out, this reads 89 levels more in 13 papers and no
@@ -26732,14 +26734,19 @@ Open, recorded as each change landed:
     intervals", or before a singular; the second of two levels after the name, "CIs at 90%
     and 95%", whose first is read; a stated level whose sentence does not open on an
     interval's full name, "The level of the intervals was 95%", or opens on a short form, "CIs
-    are 95%", or opens a line that nothing shows opens a sentence: after a heading's line in
-    a Word paper, or after a hard wrap; a word between that is not named, or two named words
+    are 95%", or opens where nothing the rule reads shows a sentence opening: after a
+    heading's line, in Markdown or in a Word paper, after a hard wrap, after the emphasis that
+    closes a run-in heading ("**Statistics.** Confidence intervals were 95%"), after a hard
+    line break or a blank line that holds a space, or after three spaces or a no-break space;
+    a word between that is not named, or two named words
     joined by a hyphen, "Newcombe-Wilson"; and a singular "95% interval" with no method before
     it and none of "for", "of", "around" or two bounds in brackets after it.
     Pinned by `tests/test_rules.py::test_a_level_said_otherwise_is_reported`.
   - A percentage beside an interval that is no level is let through where it stands in a
     form named: a share said without "of", "80% bootstrap CIs and 20% Wald CIs"; and "a CI of
-    80%" or "CIs at 80% power", where CI may be a cumulative incidence and 80% a power.
+    80%" or "CIs at 80% power", where CI may be a cumulative incidence and 80% a power; and a
+    stated level after a colon or a semicolon, "Coverage by method: Highest Posterior Density
+    intervals were 95%", where a capital after either is taken to open a sentence.
     Pinned by `tests/test_rules.py::test_a_number_in_a_level_s_form_is_let_through`.
 - **A Bonferroni-corrected or otherwise derived alpha is not a built-in convention.** Only
   the conventional thresholds are. A corrected threshold goes in the project's own

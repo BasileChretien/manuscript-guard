@@ -145,6 +145,10 @@ conventions:
       - {text: "They are drawn below. Prediction intervals are 80%", atom: "80%"}
       - {text: "# Methods\n\nConfidence intervals were 95%.", atom: "95%"}
       - {text: "As said (above). The confidence intervals are 95%.", atom: "95%"}
+      # After a closing bracket or quote, and after two spaces (round 2 of #932).
+      - {text: "Shown (see Table 2.) Confidence intervals were 95%.", atom: "95%"}
+      - {text: "It is \"shown.\" Confidence intervals were 95%.", atom: "95%"}
+      - {text: "Shown.  Confidence intervals were 95%.", atom: "95%"}
     rejects:
       - {text: "Coverage of the confidence interval was 95%.", atom: "95%"}
       - {text: "Coverage rates of confidence intervals were 90%.", atom: "90%"}

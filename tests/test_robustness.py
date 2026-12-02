@@ -941,6 +941,12 @@ STALLS = {
     "target-power": "power" + SPACES + "x",
     "coding-system-code": "MedDRA" + SPACES + "x",
     "balance-criterion": "caliper" + SPACES + "x",
+    # The rules of an interval's level, whose parts each end in a gap (issue #890's comment).
+    "confidence-level": "95%" + SPACES + "x",
+    "confidence-level, its words": "95% " + "profile likelihood ratio " * 1500 + "x",
+    "confidence-level-stated": "Confidence intervals" + SPACES + "x",
+    "confidence-level-trailing": "CI" + SPACES + "of" + SPACES + "95%" + SPACES + "x",
+    "confidence-level-list": "the " + "95%, " * 5000 + "x",
     # How pandoc's own Markdown writer pads a table's cells: 9 s.
     "a padded table": ("| STROBE" + " " * 50 + "| Title and abstract | 1 |\n") * 20,
     # `(?:[A-Z]{1,2}\d*)*` split a run of capitals every way it could: exponential.

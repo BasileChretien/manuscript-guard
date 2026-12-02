@@ -19324,6 +19324,111 @@ def printed_proportions(
     return outputs, f"It was {prose} there.\n", held, lost
 
 
+#: An interval's names after its level, the plurals among them, and what may stand between.
+LEVEL_NAMES = (
+    "CI", "ci", "Ci", "CrI", "CRI", "C.I.", "HDI", "HPD", "confidence interval",
+    "credible interval", "credibility interval", "compatibility interval", "prediction interval",
+    "predictive interval", "uncertainty interval", "tolerance interval", "high density interval",
+    "highest-posterior-density interval", "highest posterior density interval",
+    "confidence limit", "lower confidence limit", "confidence bound", "upper confidence bound",
+    "confidence band", "confidence region", "confidence ellipse", "credible band", "credible set",
+    "credible region", "limits of agreement", "con\N{LATIN SMALL LIGATURE FI}dence interval",
+    "confi-\ndence interval",
+)  # fmt: skip
+LEVEL_PLURALS = (
+    "CIs", "CrIs", "CRIs", "HDIs", "HPDs", "confidence intervals", "credible intervals",
+    "prediction intervals", "highest density intervals", "confidence limits", "confidence bounds",
+    "confidence bands", "confidence regions", "confidence ellipses", "credible bands",
+    "credible regions", "credible sets",
+)  # fmt: skip
+#: Each word `conventions.yaml` lets stand between a level and its interval's name, and some
+#: of them together.
+LEVEL_BETWEEN = (
+    "bootstrap", "bootstrapped", "jackknife", "permutation", "Monte Carlo", "percentile",
+    "quantile", "exact", "binomial", "Wald", "Wilson", "score", "Clopper\N{EN DASH}Pearson",
+    "Agresti-Coull", "Miettinen-Nurminen", "Jeffreys", "Newcombe", "Fieller",
+    "Hartung-Knapp-Sidik-Jonkman", "Hartung\N{EN DASH}Knapp", "HKSJ", "mid-P", "midP",
+    "likelihood", "profile likelihood", "profile-likelihood ratio", "likelihood ratio", "Bayesian",
+    "posterior", "equal-tailed", "equal tailed", "central", "conformal", "simultaneous", "sandwich",
+    "two-sided", "one sided", "two-tailed", "approximate", "asymptotic", "normal-approximation",
+    "normal-theory", "Poisson", "robust", "cluster", "clustered", "cluster-robust", "pointwise",
+    "point-wise", "familywise", "family-wise", "marginal", "conditional", "unconditional",
+    "empirical", "adjusted", "unadjusted", "corrected", "Bonferroni-adjusted",
+    "multiplicity-corrected", "covariate-adjusted", "bias-corrected",
+    "bias-corrected and accelerated bootstrap", "BCa", "BC", "paired", "basic", "studentised",
+    "studentized", "parametric", "nonparametric", "non-parametric", "stratified", "block",
+    "moving block bootstrap", "circular-block", "stationary", "test-set", "model-based",
+    "design-based", "paired bootstrap", "two-sided Wald", "Wilson score", "mid-P exact",
+    "Clopper\N{EN DASH}Pearson exact", "percentile bootstrap", "test-set bootstrap",
+)  # fmt: skip
+#: A level said of an interval otherwise, and a percentage that is a result beside an
+#: interval's name or a word like one: `{l}` the percentage, `{m}` another, `{b}` what stands
+#: between, `{n}` a name and `{s}` a plural.
+LEVEL_SAID = (
+    "It is shown with {l} {n} there", "It is shown with {l} {b} {n} there",
+    "It is shown with {l} {s} there", "It is shown by its {l}-{n} there",
+    "It is shown with {l} and {m} {s} there", "Both the {l}, {m} and 99% {b} {s} are shown",
+    "The {l} intervals overlap", "The {l} bootstrap intervals overlap",
+    "A {l} {b} posterior interval was drawn", "The {l} interval (0.21 to 0.43) is wide",
+    "A {l} interval for the mean", "Confidence intervals are {l} paired bootstrap over queries",
+    "All reported credible intervals were {l}", "The confidence intervals (CIs) are {l}, by it",
+    "It is shown with confidence intervals of {l}", "It is shown with CIs set at {l} (two-sided)",
+)  # fmt: skip
+SHARES_SAID = (
+    "It was {l} of the reported {s}", "It was {l} of {s}", "Of these {l} had wide {s}",
+    "Of these {l} reported a {n}", "It was {l} of the dosing intervals", "The {l} RR intervals",
+    "Of these {l} interval cancers", "It rose after {l} interval training",
+    "It gave a {l} cis product", "Of these {l} CIS patients relapsed",
+    "It had {l} BCI accuracy", "It had a {l} CL reduction", "It had an {l} lower CI",
+    "It was said with {l} confidence", "It was said at {l} confidence level",
+    "Coverage of the confidence interval was {l}", "Rates of the credible intervals were {l}",
+    "Coverage of Highest Posterior Density intervals was {l}",
+    "Its coverage of Bayesian Credible Intervals was {l}",
+    "Confidence intervals were {l} narrower", "Confidence intervals were {l}, {m} of the rest",
+    "The CI was {l}", "The lower confidence limit was {l}",
+    "It had a confidence interval of {l} to {m}", "It had a CI of {l}, {m} there",
+    "It had a credible interval of {l} \N{EN DASH} {m}", "The rate was {l}, {m} CI 0.70 to 0.88",
+    "The rate was {l} and {m} {s} were computed", "It rose compared with {l} and {m} {s}",
+    "It was {l}\n\nConfidence intervals were drawn",
+)  # fmt: skip
+
+
+@st.composite
+def interval_levels(
+    draw: st.DrawFn, every: bool = True
+) -> tuple[str, list[tuple[int, bool]]]:
+    """A text that says a level in each way above and prints a share or an estimate in each,
+    and where each of their percentages starts, with whether it is a level. Every name and
+    every word between is in it, so a rule that lost one is seen in any example.
+
+    `every` False is for the readings (`INPUTS`), whose test draws two texts at once: some of
+    the ways, at most 24, since a text of all of them is larger than Hypothesis's health check
+    lets the smallest input of such a test be (round 1 of #932's CI)."""
+    ways = [(way, True) for way in LEVEL_SAID] + [(way, False) for way in SHARES_SAID]
+    ways += [(f"It is shown with {{l}} {name} there", True)
+             for name in (*LEVEL_NAMES, *LEVEL_PLURALS)]  # fmt: skip
+    ways += [(f"It is shown with {{l}} {word} {{n}} there", True) for word in LEVEL_BETWEEN]
+    ways += [(f"It was {{l}} of the {name}", False) for name in LEVEL_PLURALS]
+    if every:
+        drawn = draw(st.permutations(ways))
+    else:
+        drawn = draw(st.lists(st.sampled_from(ways), min_size=1, max_size=24))
+    text, said = "", []
+    for way, level in drawn:
+        percent = draw(st.sampled_from(("80%", "90%", "95%", "99%", "99.9%")))
+        before, after = way.split("{l}")
+        # A bound is no level of another: "80% to 90%" is drawn with any two.
+        rest = after.format(m=draw(st.sampled_from(("90%", "95%"))),
+                            b=draw(st.sampled_from(LEVEL_BETWEEN)),
+                            n=draw(st.sampled_from(LEVEL_NAMES)),
+                            s=draw(st.sampled_from(LEVEL_PLURALS)))  # fmt: skip
+        gap = draw(st.sampled_from((" ", " ", "\n", "\N{NO-BREAK SPACE}", "  ")))
+        rest = rest.replace(" ", gap, 1)
+        said.append((len(text) + len(before), level))
+        text += f"{before}{percent}{rest}. "
+    return text, said
+
+
 #: Paragraphs of a .docx or text of a figure with HTML's comment markers printed as typed,
 #: `{n}` and `{m}` numbers each listed, `{u}` one in an address, which is masked.
 PRINTED_MARKERS = {
@@ -24501,6 +24606,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "figure script numbers": figure_scripts().flatmap(lambda drawn: st.sampled_from(
         [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
+    "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
 }
 
 

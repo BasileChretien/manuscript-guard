@@ -901,6 +901,22 @@ def _numbers() -> Reading:
     return numbers
 
 
+@reading("interval levels")
+def _interval_levels() -> Reading:
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    def levels(text: str) -> list[list[Any]]:
+        """Each number of the text and the rule it is let through by, or none."""
+        classifier = Classifier.load()
+        scan = classifier.scan(text)
+        return [[atom.text, atom.start, classifier.classify(atom, None, scan).rule]
+                for atom in find_atoms(text, mask(text))]  # fmt: skip
+
+    return levels
+
+
 @reading("typed citations")
 def _typed_citations() -> Reading:
     from manuscript_guard.gates.typed_citations import typed_citation

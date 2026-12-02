@@ -108,6 +108,32 @@ def test_a_value_written_hard_after_a_citation_locator_is_still_caught(project: 
 
 
 @pytest.mark.parametrize(
+    ("probe", "said"),
+    [
+        # Shares of intervals, typed: any three words between let them through until
+        # 2026-12-02 (issue #890's comment, by LUgABeEEE).
+        ("Of them, 90% of the reported CIs excluded the null.", ["'90%'"]),
+        ("Of these, 80% had wide confidence intervals.", ["'80%'"]),
+        # An interval's first bound after its name.
+        ("It had a confidence interval of 80% to {{results.ror.point}}.", ["'80%'"]),
+        # Levels said otherwise, which failed G2.
+        ("Confidence intervals are 95% paired bootstrap over queries.", []),
+        ("The 95% intervals overlap, as do the 90% and 95% credible intervals.", []),
+        ("It is given with its 95% HDI, 95% limits of agreement and 95% uncertainty interval.",
+         []),
+    ],
+)
+def test_a_typed_share_beside_an_interval_fails_and_a_level_passes(
+    project: Path, probe: str, said: list[str]
+) -> None:
+    text = main_md(project).read_text(encoding="utf-8")
+    main_md(project).write_text(f"{text}\n\n# Probe\n\n{probe}\n", encoding="utf-8")
+    report = gate_report(project)
+    found = [(f.code, f.message.split()[0]) for f in report.failures]
+    assert found == [("unclassified-number", quoted) for quoted in said], report.render(project)
+
+
+@pytest.mark.parametrize(
     ("after", "said"),
     [
         ("[p. 3]/9.99", ["'/9.99'"]),  # reported with its slash

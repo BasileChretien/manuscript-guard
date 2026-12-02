@@ -15,7 +15,6 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -129,9 +128,9 @@ def test_the_landing_pages_example_of_a_convention_is_one_the_tool_has_built_in(
     assert "built in" in words and "paper.yaml" in words
     number, example = re.search(r"such as the ([\d.]*\d) of an? (.+?)\.(?:\s|$)", words).groups()
     assert re.search(rf"(?<![\d.]){re.escape(number)}(?![\d.])", example), (number, example)
-    shipped = yaml.safe_load((ROOT / "src" / "manuscript_guard" / "data" / "conventions.yaml")
-                             .read_text(encoding="utf-8"))["conventions"]  # fmt: skip
-    assert any(re.search(rule["pattern"], example) for rule in shipped), (
+    from manuscript_guard.classify import _shipped
+
+    assert any(rule.pattern.search(example) for rule in _shipped()[0]), (
         f"{example!r} is not on the shipped list of conventions"
     )
 

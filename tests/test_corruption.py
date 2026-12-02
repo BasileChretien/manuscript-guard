@@ -23289,6 +23289,10 @@ def _emitted(root: Path, **displays: str) -> None:
          ["p-decision-error"]),
         ("The arms differed, z = 3.30, P = 0.01.", ["p-inconsistent"]),
         ("A one-sided t(23) = 2.45, p = .011, as planned.", []),
+        # A P that is no half of the two-sided one, in a manuscript that says its tests are
+        # one-sided, is a warning still; a half is the question `tests/test_one_sided.py` holds.
+        ("All tests were one-sided. The arms differed, t(23) = 2.45, p = .05.",
+         ["p-inconsistent"]),
         ("<!-- t(23) = 2.45, p = .40 -->", []),
         # A middle dot for the point, as the Lancet sets it, was read as no number, so a
         # paper set that way had none of its tests judged; and degrees of freedom with a

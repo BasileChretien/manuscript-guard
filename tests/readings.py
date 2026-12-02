@@ -2301,6 +2301,14 @@ def _numbers_asked() -> Reading:
     return read
 
 
+@reading("one-sided asked")
+def _one_sided_asked() -> Reading:
+    """What "numbers asked" gives of a paper whose tests are one-sided or against a margin
+    (Basile, 2026-12-02). A reading of its own, so that a change to the one is seen in every
+    paper drawn for it."""
+    return _numbers_asked()
+
+
 @reading("word abstract")
 def _word_abstract() -> Reading:
     """What `audit` says of a Word paper's Abstract against its Results, the paper's body

@@ -733,7 +733,7 @@ features:
       from, and one quantity is not reported under two names.
     status: works
     gates: [G8]
-    tests: [tests/test_relations.py, tests/test_stats.py]
+    tests: [tests/test_relations.py, tests/test_stats.py, tests/test_one_sided.py]
 
   - id: reworded
     stage: check

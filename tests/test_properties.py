@@ -176,6 +176,7 @@ from generated import (
     named_claims,
     named_numbers,
     numbered_displays,
+    one_sided_papers,
     oracle_tables,
     painted_pdfs,
     painted_svgs,
@@ -29023,6 +29024,194 @@ def _the_old_words_are_deleted_whole(patch: pytest.MonkeyPatch) -> None:
                   lambda old, new: [("replace", 0, len(old), 0, len(new))])  # fmt: skip
 
 
+# ----------------------------------- a P a one-sided test explains, and one held to a margin
+
+
+def _one_sided_asked_and_unfit(text: str) -> dict[str, list[int]]:
+    """Where `audit` asks of a Markdown paper's P values as one-sided, and where it says they do
+    not fit; and where G8 asks and warns of its tests', through the path `check` takes; as
+    `one_sided_papers` gives them."""
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.adjusted import ASKED_ONE_SIDED
+    from manuscript_guard.gates import recomputed
+    from manuscript_guard.stats.one_sided import one_sided_tests
+    from manuscript_guard.stats.reported import judge, reported_tests
+    from manuscript_guard.text.masking import mask
+
+    with tempfile.TemporaryDirectory() as folder:
+        paper = Path(folder) / "paper.md"
+        paper.write_text(text, encoding="utf-8")
+        report = audit([paper], None)
+        printed = mask(text)
+        said = recomputed.adjustment_said(Path(folder), [(paper, text, printed, False)],
+                                          one_sided_tests)  # fmt: skip
+        g8 = [recomputed._p_finding(test, verdict, 0.05, None, paper, text, printed, said)
+              for test in reported_tests(printed)
+              if (verdict := judge(test)) is not None and verdict.inconsistent]  # fmt: skip
+    return {
+        ASKED_ONE_SIDED: sorted(d.line for d in report.arithmetic_asked
+                                if d.code == ASKED_ONE_SIDED),
+        UNFIT: sorted(d.line for d in report.disagreements),
+        G8_ASKED: sorted(f.line for f in g8 if f.question),
+        G8_WARNED: sorted(f.line for f in g8 if not f.question)}  # fmt: skip
+
+
+@holds(15, one_sided_papers())
+def test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of(
+    drawn: tuple[dict[str, str], dict[str, dict[str, list[int]]]],
+) -> None:
+    """Basile, 2026-12-02. A paper for each way of saying that its tests are one-sided, in its
+    Methods or its Discussion: a P half the two-sided one, 1 less that half, and half the P of
+    an F on one degree of freedom, are asked about, by the audit and by G8; a P that is
+    neither, 1 less the half of an F's, half the P of an F on two degrees of freedom, a bound
+    and a P printed to one decimal do not fit, and G8 warns of them. A paper that says it of
+    none, but says tests were not one-sided, two-sided rather than one-sided, gives one-sided
+    Bayes factors and calls a debate one-sided, has every one as a number that does not fit.
+    In each, a test against a margin, one its sentence calls one-sided in another spelling,
+    and an interval beside a P against a margin, labelled so or in a sentence that says it,
+    are said nothing of; the same interval in a sentence of no margin, and a test in one where
+    "equivalence" names none, do not fit."""
+    papers, expected = drawn
+    for name, text in papers.items():
+        assert _one_sided_asked_and_unfit(text) == expected[name], (name, text)
+
+
+def _fits_with(patch: pytest.MonkeyPatch, rule) -> None:
+    """`rule` in place of `one_sided.fits`, for the audit and for G8."""
+    from manuscript_guard.gates import recomputed
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "fits", rule)
+    patch.setattr(recomputed, "fits", rule)
+
+
+def _any_p_off_its_statistic_is_one_sided(patch: pytest.MonkeyPatch) -> None:
+    _fits_with(patch, lambda test, verdict: "half")
+
+
+def _a_reversed_one_sided_p_is_found(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    real = one_sided.fits
+    _fits_with(patch, lambda test, verdict: real(test, verdict) if real(
+        test, verdict) == one_sided.HALF else None)  # fmt: skip
+
+
+def _g8_warns_of_every_one_sided_p(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import recomputed
+
+    patch.setattr(recomputed, "fits", lambda test, verdict: None)
+
+
+def _as_directed(test):
+    """The test as a t on its last degrees of freedom: directed, and the square of nothing."""
+    return dataclasses.replace(test, kind="t", df=test.df[-1:])
+
+
+def _an_f_has_a_direction(patch: pytest.MonkeyPatch) -> None:
+    """An F read as a t is: 1 less the half of its P asked about, and half the P of an F on
+    two degrees of freedom."""
+    from manuscript_guard.stats import one_sided
+
+    real = one_sided.fits
+    _fits_with(patch, lambda test, verdict: real(_as_directed(test), verdict))
+
+
+def _a_bound_is_a_one_sided_p(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    real = one_sided.fits
+
+    def fits(test, verdict):
+        if test.sign == "<":
+            return one_sided.HALF if verdict.high / 2 <= verdict.reported_high else None
+        return real(test, verdict)
+
+    _fits_with(patch, fits)
+
+
+def _a_p_to_one_decimal_is_a_one_sided_p(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "_TWO_DECIMALS", 1.0)
+
+
+def _a_negated_one_sided_statement_counts(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "negated", lambda before, after="": False)
+
+
+def _one_sided_never(patch: pytest.MonkeyPatch, name: str) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, name, re.compile(r"(?!)"))
+
+
+def _rather_than_one_sided_counts(patch: pytest.MonkeyPatch) -> None:
+    _one_sided_never(patch, "_RATHER")
+
+
+def _a_one_sided_bayes_factor_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    _one_sided_never(patch, "BAYES")
+
+
+def _one_sided_anything_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "TESTED", re.compile(r""))
+
+
+def _one_test_s_own_sentence_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    """As first written: "By a onetailed test, t(20) = 2.00" said the paper's tests were."""
+    _one_sided_never(patch, "_STATISTIC")
+
+
+def _one_sided_is_read_in_one_spelling(patch: pytest.MonkeyPatch) -> None:
+    """A statement read only as "one-sided" or "one-tailed"."""
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "ONE_SIDED", re.compile(r"\bone-(?:sided|tailed)\b", re.IGNORECASE))
+
+
+def _quiet_without(patch: pytest.MonkeyPatch, words: str, instead: str = r"(?!)") -> None:
+    from manuscript_guard.stats import reported
+
+    assert words in reported.QUIET.pattern
+    patch.setattr(reported, "QUIET", re.compile(
+        reported.QUIET.pattern.replace(words, instead), re.IGNORECASE))  # fmt: skip
+
+
+def _a_test_against_a_margin_is_judged(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import reported
+
+    _quiet_without(patch, reported.MARGIN)
+
+
+def _a_test_s_one_sided_is_read_in_one_spelling(patch: pytest.MonkeyPatch) -> None:
+    """As at 8e7308dbc: "one-sided" and "one-tailed", a hyphen or a space."""
+    from manuscript_guard.stats import reported
+
+    _quiet_without(patch, reported.SIDED, r"one[- ]sided|one[- ]tailed")
+
+
+def _a_p_against_a_margin_is_held_to_its_interval(patch: pytest.MonkeyPatch) -> None:
+    """As at 8e7308dbc: "noninferiority" named no other P, nor did a sentence of a margin."""
+    from manuscript_guard.stats import intervals
+
+    patch.setattr(intervals, "_MARGIN", re.compile(r"(?!)"))
+
+
+def _any_equivalence_is_a_margin(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import intervals, reported
+
+    _quiet_without(patch, r"|(?-i:TOST)", r"|(?-i:TOST)|equivalence")
+    patch.setattr(intervals, "_MARGIN", re.compile(
+        intervals._MARGIN.pattern.replace(r"|(?-i:TOST)", r"|(?-i:TOST)|equivalence"),
+        re.IGNORECASE))  # fmt: skip
+    assert reported.QUIET.search("equivalence")
+
+
 # ------------------------------------- a P an adjustment explains, a share a weighting does
 
 
@@ -39181,6 +39370,70 @@ BROKEN = {
     "a blank line in a comment ends a sentence of what the audit reads": (
         _a_comment_s_blank_line_ends_a_sentence,
         test_the_audit_reads_a_markdown_paper_on_the_lines_it_has,
+    ),
+    "any P off its statistic is asked about as one-sided": (
+        _any_p_off_its_statistic_is_one_sided,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a one-sided P in the other direction is found": (
+        _a_reversed_one_sided_p_is_found,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "G8 warns of every one-sided P": (
+        _g8_warns_of_every_one_sided_p,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "an F's one-sided P has a direction": (
+        _an_f_has_a_direction,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a bound is read as a one-sided P": (
+        _a_bound_is_a_one_sided_p,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a P to one decimal is read as a one-sided P": (
+        _a_p_to_one_decimal_is_a_one_sided_p,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a negated one-sided statement counts": (
+        _a_negated_one_sided_statement_counts,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "rather than one-sided counts as one-sided": (
+        _rather_than_one_sided_counts,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a one-sided Bayes factor is a statement of tests": (
+        _a_one_sided_bayes_factor_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "one-sided anything is a statement of tests": (
+        _one_sided_anything_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a statement beside one test is the whole paper's": (
+        _one_test_s_own_sentence_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a one-sided statement is read in one spelling": (
+        _one_sided_is_read_in_one_spelling,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a test against a margin is judged as one against no effect": (
+        _a_test_against_a_margin_is_judged,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a test its sentence calls one-sided is read in one spelling": (
+        _a_test_s_one_sided_is_read_in_one_spelling,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a P against a margin is held to its interval": (
+        _a_p_against_a_margin_is_held_to_its_interval,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "any equivalence is a test against a margin": (
+        _any_equivalence_is_a_margin,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
     ),
     "a smaller P is let off as a question": (
         _a_smaller_p_is_let_off,

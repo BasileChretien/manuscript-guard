@@ -24,6 +24,17 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: one-sided asked
+    why: >-
+      a P that is half the two-sided one, or 1 less that half, in a paper that says its tests
+      are one-sided is a question to the author, `question-p-one-sided`, where the base gives
+      a number that does not fit (Basile, 2026-12-02, "Ask the author"); a test against a
+      margin, for equivalence or non-inferiority, and one its sentence calls one-sided in
+      another spelling ("onetailed", "1-sided", a non-breaking hyphen) are not judged; and the
+      P of a sentence that names a test against a margin, "P<0.001 for noninferiority", is not
+      held to its interval ("Whole sentence"). Any other P is as it was. The reading is new,
+      what "numbers asked" says of papers drawn for it; "numbers asked", "reported tests",
+      "reported intervals" and "interval words" do not differ
   - reading: numbers against outputs
     why: >-
       a name with a digit in it that is in no output is listed apart, not counted by

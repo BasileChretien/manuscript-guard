@@ -33252,8 +33252,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     over a variable, "1/G". Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - One over a variable is a name to `--known` by its letters alone: a unit neither the units
-    list nor the rates' list holds, "1/W" or "1/mmHg", is taken as one where the reader gives
-    it. More than one over a variable ("412/N"), a number after the letters ("1/G2") and a
+    list nor the rates' list holds, "1/W", "1/mmHg" or "1/K", and a capital alone but "L",
+    "1/H" for one over hours, are taken as one where the reader gives them. More than one over
+    a variable ("412/N"), a number after the letters ("1/G2") and a
     magnitude ("1.4M") are reported though given. Pinned by
     `tests/test_audit.py::test_one_over_a_variable_is_a_name_only_where_known_exactly` and
     `tests/test_audit.py::test_what_is_not_one_over_a_variable_is_a_number_though_known`.

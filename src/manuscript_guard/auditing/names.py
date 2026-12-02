@@ -116,12 +116,14 @@ def _may_be_known(plain: str) -> bool:
 
 
 def _per_unit(letters: str) -> bool:
-    """Whether one over these letters is a rate: a unit of `_UNITS` in any case, "1/day",
-    "1/Day", "1/KG", or one of `_PER` as it is written, "1/h", "1/mL". A capital alone is a
-    unit only as `_PER` writes it, so "1/G" is no gram and "1/L" a litre."""
-    return letters in _PER or (
-        letters.lower() in _UNITS and (len(letters) > 1 or letters.islower())
-    )
+    """Whether one over these letters is a rate: a unit of `_UNITS` or `_PER` in any case,
+    "1/day", "1/Day", "1/KG", "1/h", "1/mL", "1/dl", "1/GY". A capital alone is a variable,
+    "1/G" no gram and "1/H" no hour, but where `_PER` writes the unit so: "1/L", a litre."""
+    if letters in _PER:
+        return True
+    if len(letters) == 1 and letters.isupper():
+        return False
+    return letters.lower() in _UNITS or letters.lower() in {unit.lower() for unit in _PER}
 
 
 def _named(found: re.Match[str] | None) -> bool:

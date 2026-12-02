@@ -14123,6 +14123,42 @@ def _a_comment_over_a_picture_is_in_its_paragraph(patch: pytest.MonkeyPatch) -> 
                   lambda text, shown, found, blanks: alone(text, text, found, blanks))
 
 
+def _an_escaped_mark_opens_a_picture(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_escaped", lambda text, at: False)
+
+
+def _a_citation_s_bracket_before_a_colon_is_a_definition(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+    from manuscript_guard.text.link_definitions import definitions
+
+    def broken(text, unread):
+        for start, end, _label, _bracket in definitions(text, printing=True):
+            unread = unread[:start] + re.sub(r"[^\n]", " ", unread[start:end]) + unread[end:]
+        return unread
+
+    patch.setattr(displays, "_without_definitions", broken)
+
+
+def _a_div_s_line_is_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_DIV_FENCE", re.compile("(?!)"))
+
+
+def _a_fence_of_backticks_stays_in_the_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_BACKTICKS", re.compile("(?!)"))
+
+
+def _a_fence_of_tildes_ends_the_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_BACKTICKS", re.compile(r"[ ]{0,3}(?:`{3,}[^`\n]*|~{3,}.*)"))
+
+
 def _a_link_definition_cites(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
@@ -30846,6 +30882,26 @@ BROKEN = {
     ),
     "a comment over a picture is in its paragraph": (
         _a_comment_over_a_picture_is_in_its_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "an escaped mark opens a picture": (
+        _an_escaped_mark_opens_a_picture,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a citation's bracket before a colon is a definition": (
+        _a_citation_s_bracket_before_a_colon_is_a_definition,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a div's line is words in a picture's paragraph": (
+        _a_div_s_line_is_words,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of backticks stays in a picture's paragraph": (
+        _a_fence_of_backticks_stays_in_the_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of tildes ends a picture's paragraph": (
+        _a_fence_of_tildes_ends_the_paragraph,
         test_what_a_picture_says_of_itself_cites_no_display,
     ),
     "a picture's target ends at its line's end": (

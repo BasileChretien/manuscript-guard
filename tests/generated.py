@@ -476,15 +476,16 @@ def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
 #: its file, under an alt text with brackets in it, escaped or not, and with round brackets in
 #: the name, or in angle brackets with its title on the next line; in its title; in its
 #: attributes, and in Word's alt text under its caption; and in an alt text pandoc prints
-#: nowhere: before a backslash, beside words or a comment, under a line of words, over two
-#: lines, in a pipe table's cell. And the legend itself in an alt text pandoc prints nowhere,
-#: a legend as before; and in a picture written by reference `{r}`, the name of its file and
-#: its title in its definition.
+#: nowhere: before a backslash, beside words or a comment, under a line of words, over a fence
+#: of tildes, over two lines, in a pipe table's cell. And the legend itself in an alt text
+#: pandoc prints nowhere, a legend as before; and in a picture written by reference `{r}`, the
+#: name of its file and its title in its definition.
 SELF_SAID = (
     "![{L}](a.svg){{width=50%}}\\",
     '![{L}][{r}]\n\n[{r}]: out/{k}{m}.png "{p}"',
     '![{t}](<out/({k} {m}.png>\n  "{p}")\n\n{L}',
     "![{p}](a.svg) <!-- {t} -->\n\n{L}",
+    "![{t} as {p}](a.svg)\n~~~\n{t}\n~~~\n\n{L}",
     "![{t} [{t}]](out/{k}{m}.png)\n\n{L}",
     "![{t} \\[{t}\\]](a({k}{m}).png)\n\n{L}",
     '![{t}](a.svg "{p}")\n\n{L}',
@@ -507,9 +508,11 @@ def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
     """A paper whose tables and figures each have a legend and a picture that says a number
     where no reader reads it, or holds the legend where pandoc prints it nowhere, one of every
     form of `SELF_SAID` in each paper: the number of a display no sentence cites, one past the
-    legends, or the supplement's. Its sentences cite some of each kind in order, and under the
-    last display's legend a picture's caption pandoc prints cites the one before it, the
-    tables' under a comment, a block of its own. Its `text`, and the `findings` it must give,
+    legends, or the supplement's. Its sentences cite at least two of each kind in order, the
+    first in a citation's bracket before a colon and the second in a link after an escaped
+    mark, both printed; and under the last display's legend a picture's caption pandoc prints
+    cites the one before it, the tables' in a fenced div under a comment, the figures' over a
+    fence of backticks, each a block of its own. Its `text`, and the `findings` it must give,
     by code and line: each display nothing cites, cited nowhere."""
     titles = draw(st.lists(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3).map(" ".join),
                            min_size=4, max_size=4))  # fmt: skip
@@ -518,7 +521,7 @@ def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
     def one(of: tuple) -> Any:
         return of[next(turn) % len(of)]
 
-    counts = {kind: 8 + draw(st.integers(0, 1)) for kind in ("table", "figure")}
+    counts = {kind: 9 + draw(st.integers(0, 1)) for kind in ("table", "figure")}
     slots = sum(counts.values()) - 2
     forms = [*draw(st.permutations(SELF_SAID)),
              *(draw(st.sampled_from(SELF_SAID)) for _ in range(slots - len(SELF_SAID)))]
@@ -527,17 +530,20 @@ def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
     uncited: list[int] = []
     for kind in ("table", "figure"):
         n, names, word = counts[kind], _NUM_WORDS[False, kind], kind.capitalize()
-        cited = sorted(draw(st.sets(st.integers(1, n - 2))))
+        cited = sorted(draw(st.sets(st.integers(1, n - 2), min_size=2)))
+        paragraphs.append(f"[@{kind[0]}{n}]: {one(tuple(titles))} {one(names)} {cited[0]}.")
         paragraphs.append(" ".join([one(tuple(titles)).capitalize(),
-                                    *(f"{one(names)} {i}," for i in cited)]).rstrip(",") + ".")
+                                    f"\\![see {one(names)} {cited[1]}](https://example.org),",
+                                    *(f"{one(names)} {i}," for i in cited[2:])]).rstrip(",") + ".")
         silent = [i for i in range(1, n + 1) if i not in cited and i != n - 1]
         for i in range(1, n + 1):
             title = one(tuple(titles))
             legend = one(SELF_SAID_LEGENDS).format(W=one(names), n=i, T=title.capitalize())
             if i == n:
-                above = f"<!-- {title} -->\n" if kind == "table" else ""
-                paragraphs.append(f"{legend}\n\n{above}![As {one(names)} {n - 1} shows, "
-                                  f"{one(tuple(titles))}](c.svg)")
+                caption = f"![As {one(names)} {n - 1} shows, {one(tuple(titles))}](c.svg)"
+                paragraphs.append(
+                    f"{legend}\n\n::: {{.panel}}\n<!-- {title} -->\n{caption}\n:::"
+                    if kind == "table" else f"{legend}\n\n{caption}\n```\n{title}\n```")
             else:
                 m = draw(st.sampled_from([*silent, *range(n + 1, n + 10)]))
                 p = draw(st.sampled_from((f"{one(names)} {m}", f"{word} S{m % 9 + 1}",

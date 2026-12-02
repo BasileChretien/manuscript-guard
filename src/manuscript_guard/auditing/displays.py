@@ -29,8 +29,10 @@ writing one it missed.
   a picture that is not alone in its paragraph, which pandoc prints nowhere: a backslash after
   it (`![Figure 1](a.png)\\`), words or a comment after it, a pipe table's cell. A legend
   there is read as before; the alt text of a picture alone in its paragraph is the caption
-  pandoc prints under it, read as any legend's text is. Nor does a link's definition cite,
-  which pandoc prints nothing of, a picture's written by reference among them.
+  pandoc prints under it, read as any legend's text is; a comment or a listing over it, and
+  a fenced div's lines and a fence of backticks under it, are blocks of their own. Nor does a
+  link's definition cite, which pandoc prints nothing of, a picture's written by reference
+  among them.
 - **The main text's kinds** are held to ICMJE ("Number tables consecutively in the order of
   their first citation in the text"): each cited (`display-not-cited`), the first citations
   in the order of their numbers (`cited-out-of-order`), and none to a number past the last
@@ -92,6 +94,11 @@ _ALONE = re.compile(
 _PICTURE = re.compile(r"!\[[^\]\n]*\]\(")
 #: A line's end that ends no paragraph.
 _RUNS_ON = r"\n(?![^\S\n]*(?:\n|\Z))"
+#: A line that opens or closes a fenced div (`::: {#fig-a}`, `:::`), which pandoc 3.9 reads as
+#: a block, and one that opens a fence of backticks, which ends the paragraph over it, where a
+#: fence of tildes does not.
+_DIV_FENCE = re.compile(r"[ ]{0,3}:{3,}[^\S\n]*(?:\{[^}\n]*\}|[^\s{}:]+)?[^\S\n]*:*[^\S\n]*")
+_BACKTICKS = re.compile(r"[ ]{0,3}`{3,}[^`\n]*")
 #: A picture wherever it stands, as pandoc reads one: its alt text, which may hold an escaped
 #: mark, brackets one deep and a line's end, then its file's name and title in round
 #: brackets, which may hold round brackets one deep, a name in angle brackets and a line's end
@@ -342,14 +349,22 @@ def _unread(found: re.Match) -> list[tuple[int, int]]:
 def _alone(text: str, shown: str, found: re.Match, blanks: tuple[tuple[int, int], ...]) -> bool:
     """Whether a picture is alone in its paragraph of `text`, between its blank lines `blanks`
     (each a start and an end), as pandoc reads an implicit figure: nothing before it in its
-    paragraph but what `shown` blanks, a comment or a listing on lines of its own, which
-    pandoc reads as a block; and nothing after it, a comment, which pandoc reads as part of
-    the paragraph, and a backslash among them."""
+    paragraph but what `shown` blanks, a comment or a listing on lines of its own, and a
+    fenced div's lines, which pandoc reads as blocks; and nothing after it up to a fence of
+    backticks or a div's line, a comment, which pandoc reads as part of the paragraph, and a
+    backslash among them."""
     before = bisect.bisect_right([end for _start, end in blanks], found.start()) - 1
     opens = blanks[before][1] if before >= 0 else 0
     after = bisect.bisect_left(blanks, (found.end(), found.end()))
     closes = blanks[after][0] if after < len(blanks) else len(text)
-    return not shown[opens:found.start()].strip() and not text[found.end():closes].strip()
+    ahead = shown[opens:found.start()].split("\n")
+    fences = [at for at, line in enumerate(ahead) if _DIV_FENCE.fullmatch(line)]
+    behind = text[found.end():closes].split("\n")
+    cut = next((at for at, line in enumerate(behind)
+                if at and (_DIV_FENCE.fullmatch(line) or _BACKTICKS.fullmatch(line))),
+               len(behind))  # fmt: skip
+    return (not "".join(ahead[fences[-1] + 1 if fences else 0:]).strip()
+            and not "".join(behind[:cut]).strip())  # fmt: skip
 
 
 def _within(spans: tuple[tuple[int, int], ...], at: int) -> bool:

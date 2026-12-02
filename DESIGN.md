@@ -31530,8 +31530,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     which pandoc prints nowhere (a backslash after it, words or a comment after it, words
     before it, a pipe table's cell), where a legend is read as before; and a link's
     definition, read as G14 reads one, a picture's written by reference among them, and not
-    a line whose label holds a `@`, which pandoc prints. A comment on lines of its own over a
-    picture is a block of its own, as pandoc reads it, and leaves the picture alone. The alt
+    a line whose label holds a `@`, which pandoc prints. A comment or a listing over a
+    picture, a fenced div's lines and a fence of backticks under it are blocks of their own,
+    as pandoc reads them, and leave the picture alone; a fence of tildes under it does not. A
+    line of colons where no div is open, which pandoc prints as text, is read as a div's line
+    all the same. The alt
     text of a picture alone in its paragraph is the caption pandoc prints, its pointers read
     as a legend's text is, so that, for instance, a Word picture with no caption, whose alt
     text pandoc writes alone in its brackets as it writes a caption, cites by it. A picture
@@ -31542,6 +31545,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     of the corpus and the robustness sweep, only md-sw-3 has a pointer in a picture outside a
     legend, nine file names, and none of the corpus's has one in a link's target, a span's
     attributes or a definition. Pinned by
+    `tests/test_audit_displays.py::test_what_a_picture_says_of_itself_is_no_citation`,
     `tests/test_audit_displays.py::test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before`
     and
     `tests/test_audit_displays.py::test_what_the_reading_of_what_is_not_printed_leaves_as_before`.

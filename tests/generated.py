@@ -18877,6 +18877,99 @@ def cut_titles(draw: st.DrawFn) -> list[tuple[str, str, dict[str, Any], bool]]:
     return draw(st.permutations(drawn))
 
 
+#: Entries that end with a volume, a comma, a first and a last page, "Psychological Science 15,
+#: 661\u2013667.", each with its kind and whether its title is read (`auditing.volume_colon`): after
+#: people and a year in brackets, printed in one way or both; what gives the end and is no such
+#: article; and another end.
+ENTRIES_BY_THEIR_RANGE = {
+    "inverted": ("{a}, {d}.{e}., & {b}, {k}. ({year}). {t}. {long} {vol}, {page}\u2013{last}.",
+                 "article", True),
+    "one author": ("{a}, {d}. ({year}). {t}. {journal} {vol}, {page}-{last}", "article", True),
+    "no stop at initials": ("{a} {d}{e}, {b} {k} ({year}) {t}. {long} {vol}, {page}-{last}.",
+                            "article", True),
+    "both ways": (
+        "{a}, {d}.{e}., {b} {k}.{e}., {c} {j}, & {b} {d}. ({year}). {t}. {long} {vol}, "
+        "{page}\u2013{last}.", "article", True),
+    "both ways, a hyphen and a stop": (
+        "{a}, {d}., & {b}, {k}-{j}. ({year}). {t}. {long} {vol}, {page}-{last}.", "article", True),
+    "both ways, et al.": ("{a}, {d}., {b} {k}. et al. ({year}). {t}. {long} {vol}, {page}-{last}.",
+                          "article", True),
+    "a page as a year": (
+        "{a}, {d}. ({year}). {t}. {long} {vol}, {other}-{page}.", "article", True),
+    "a title in capitals": (
+        "{a}, {d}. ({year}). Effects of Direct Instruction and Discovery Learning. {long} {vol}, "
+        "{page}-{last}.", "article", False),
+    # The end, and no such article.
+    "a body": ("Example Renal Data System ({year}). {t}. {long} {vol}, {page}-{last}.",
+               "not sorted", False),
+    "a body's initials": ("Diabetes UK ({year}). {t}. {long} {vol}, {page}-{last}.", "not sorted",
+                          False),
+    "a group among the people": (
+        "{a}, {d}., Example Consortium, & {b} {k}. ({year}). {t}. {long} {vol}, {page}-{last}.",
+        "not sorted", False),
+    "names in full": ("{a}, Maria & {b}, Anna ({year}). {t}. {long} {vol}, {page}-{last}.",
+                      "not sorted", False),
+    "no title": ("{a}, {d}. ({year}). {long} {vol}, {page}-{last}.", "not sorted", False),
+    "a journal's words for a title": (
+        "{a}, {d}. ({year}). Records of the Royal Society of London. Series {vol}, {page}-{last}.",
+        "not sorted", False),
+    "a journal for a title": (
+        "{a}, {d}. ({year}). American Journal of Public Health and Education. {journal} {vol}, "
+        "{page}-{last}.", "not sorted", False),
+    "a title of few capitals": ("{a}, {d}. ({year}). Records of Care. {long} {vol}, {page}-{last}.",
+                                "not sorted", False),
+    "a journal with stops": ("{a}, {d}. ({year}). {t}. {abbreviated} {vol}, {page}-{last}.",
+                             "not sorted", False),
+    "a journal after a comma": (
+        "{a}, {d}. ({year}). Growth of resistant E. coli in hospital, {long} {vol}, {page}-{last}.",
+        "not sorted", False),
+    "a second sentence": ("{a}, {d}. ({year}). {t}. Evidence from care. {long} {vol}, "
+                          "{page}-{last}.", "not sorted", False),
+    "a chapter": ("{a}, {d}. ({year}). {t}. In Records of care {vol}, {page}-{last}.",
+                  "not sorted", False),
+    "a handbook": ("{a}, {d}. ({year}). {t}. Handbook of Records {vol}, {page}-{last}.",
+                   "not sorted", False),
+    "a book's part": ("{a}, {d}. ({year}). {t}. Records of care, Chapter {issue}, {page}-{last}.",
+                      "not sorted", False),
+    "a chapter's number": ("{a}, {d}. ({year}). {t}. Chapter {issue}, {page}-{last}.",
+                           "not sorted", False),
+    "a report": ("{a}, {d}. ({year}). {t}. Technical Report {issue}, {page}-{last}.", "not sorted",
+                 False),
+    "a working paper": ("{a}, {d}. ({year}). {t}. Example Working Paper Series {issue}, "
+                        "{page}-{last}.", "not sorted", False),
+    "a special issue": ("{a}, {d}. ({year}). {t}. Records, Special issue {issue}, {page}-{last}.",
+                        "not sorted", False),
+    "grades": ("{a}, {d}. ({year}). {t}. Lessons for Grade {issue}, 1-9.", "not sorted", False),
+    "a war's years": ("{a}, {d}. ({year}). {t}. World War {issue}, {other}-{otherlast}.",
+                      "not sorted", False),
+    "years after a name": ("{a}, {d}. ({year}). {t}. {journal} {issue}, {other}-{otherlast}.",
+                           "not sorted", False),
+    "a month": ("{a}, {d}. ({year}). {t}. Example Times March {issue}, {page}-{last}.",
+                "not sorted", False),
+    "a volume that is a year": ("{a}, {d}. ({year}). {t}. {long} {year}, {page}-{last}.",
+                                "not sorted", False),
+    "one page": ("{a}, {d}. ({year}). {t}. {long} {vol}, {page}.", "not sorted", False),
+    "something after the pages": (
+        "{a}, {d}. ({year}). {t}. {long} {vol}, {page}-{last}, reprinted.", "not sorted", False),
+    "no year": ("{a}, {d}. {t}. {long} {vol}, {page}-{last}.", "not sorted", False),
+    # Sorted by another mark, as it was.
+    "a comma before the volume": ("{a}, {d}. ({year}). {t}. {long}, {vol}, {page}-{last}.",
+                                  "article", True),
+    "an official journal": ("{a}, {d}. ({year}). {t}. Federal Register {vol}, {page}-{last}.",
+                            "legal text", False),
+    "an address": ("{a}, {d}. ({year}). {t}. {long} {vol}, {page}-{last}. https://example.org/a",
+                   "web page", False),
+    "a publisher": ("{a}, {d}. ({year}). {t}. Example Press {vol}, {page}-{last}.", "book", False),
+}
+
+
+@st.composite
+def entries_by_their_range(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
+                                                          int | None]]:  # fmt: skip
+    """Each of `ENTRIES_BY_THEIR_RANGE`, as `entries_by_their_end` gives its own."""
+    return _entries_drawn(draw, ENTRIES_BY_THEIR_RANGE)
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -24021,6 +24114,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),
+    "entries by their range": entries_by_their_range().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their volume": entries_by_their_volume().map(
         lambda drawn: [one[0] for one in drawn]
     ),

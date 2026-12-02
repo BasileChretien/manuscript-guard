@@ -11777,9 +11777,11 @@ it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's nu
 capitals, accented letters that a program left small too ("JOãO"), with initials or with given names
 in full ("SILVA, João Carlos da", "Full given names too"), a semicolon between them. One full stop
 ends the title, after a word that no short abbreviation is, and a journal holds a stop only where it
-ends with one, "Rev. Bras. Bot.", and holds no word in small letters nor an article: so a title that
-holds one ("E. coli", a second sentence) is left unread, but before a journal with stops where what
-follows it is in capitals. A body, with or without a place or a unit by a word that is
+ends with one, "Rev. Bras. Bot.", and holds no word of three small letters or more nor an
+article, "Rev. Inst. de Med. Trop.": so a title that holds one ("E. coli", a second sentence) is
+left unread, but cut at it before a journal with stops where what follows it holds no word of three
+small letters or more ("Review of IoT"), and one that parts nothing, "vs.", "St.", leaves it read
+whole. A body, with or without a place or a unit by a word that is
 listed ("OECD, Paris.", "USP, Escola Politécnica."), a law, an official journal, a place and a
 publisher, an edition, a meeting, a thesis and a report are none. The year is the one at the end, not
 a page "1719–1743" before it. On the tuning corpus (issue #890's capture) 67 entries not sorted gave a
@@ -11788,6 +11790,21 @@ year read. **A family name of two to four letters in capitals is one, in every k
 entry"), before a comma and dotted initials, "TANG, B.": it was read as initials, so that the entry
 could match nothing. By this rule only a first author that was not read changes; in ABNT's form a
 name is read whole, "SILVA LUZ, M.", whatever else sorts the entry.
+
+**An article that ends with its volume, a comma and a first and a last page** (Basile, 2026-12-01),
+"Klahr, D., & Nigam, M. (2004). The equivalence of learning paths. Psychological Science 15,
+661–667.", is one where nothing else sorts it, by the first of the three shapes above with a comma
+for the colon (`volume_colon.end`'s `comma`): the year in brackets after the authors, every one read
+as a person, where one list may print them in both ways, "Benjamini, Y., & Hochberg Y.". Both pages
+are given ("First and last page"); the volume is no year and the two pages no two years, "World War
+2, 1939–1945"; the word before the volume names no report, paper, war, age, grade, class or the
+like, and the journal is no working paper nor a special issue. The title is held as above, or is one
+in capitals, five words or more with a small one among them and no journal's word, "Effects of
+Direct Instruction and Discovery Learning", before a journal that is no part alone, "Series B",
+after which what stands before the stop is the journal's name. On the tuning corpus (issue #890's
+capture) 7 entries not sorted had this end, in `docx-educ-A3` and `docx-educ-2`; 6 are articles
+now, all with their title, first author and year read. The seventh, "CBE—Life Sci. Educ. 13,
+54–64", has a journal with stops after a title with none, which the rule of #923 keeps out.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
@@ -32505,12 +32522,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - What opens with people and ends so is an article whatever it is: a book's volume named by its
     publisher alone, "Brasiliense, v. 2, p. 3, 2010", or by its place, a newspaper's piece, a
     proceedings series, and a body in capitals with a place or a unit that is not listed, "PETROBRAS,
-    Recife." or "FAO, Roma.", and a chapter "Em" a book with no colon. A title that holds a stop, in
-    capitals after it, before a journal with stops, "Smart cities in Brazil. Systematic Review. J.
+    Recife." or "FAO, Roma.", and a chapter "Em" a book with no colon. A title that holds a stop, with no word of three small letters after it, before a journal with
+    stops, "Smart cities in Brazil. Systematic Review. J.
     Urban Technol.", is asked for up to the stop. An initial before a capital is the author's, "ROE, J. D. Pedro II e a república", and
     the title is read without it. A particle after the given names, "SILVA, João Carlos da", is no
-    part of the family name, so a record that gives "da Silva" does not match. Each is looked up, and
-    said to have none found. Accepted.
+    part of the family name, so a record that gives "da Silva" does not match. Each is looked up, and said to have none found but the chapter, whose title is its own, and the
+    title cut at its stop, whole among the entry's titles where only the query is cut: either is
+    found where the answer holds its work. Accepted.
   - A family name of few capitals is read only before a comma and a dotted initial: "WU H" is none,
     and a body's initials with some after them, "ITU-T, T. S.", are read as a name. Where capitals
     follow another name in another form, "SILVA LUZ, M. Title. London: Example Press; 2019", the first
@@ -32522,6 +32540,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
     hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
     `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
+    - An article by its volume, a comma and its pages is known only where its year stands in brackets
+    after its authors, every one read, and both its pages are given. Not read are, for instance, one
+    page alone ("Cell 4, 105."), two pages that read as years, 1500 to 2099, which may be an
+    article's ("Psychological Review 4, 1990–2001"), a volume that reads as a year, anything after
+    the pages, a body or a group among the authors, a journal with stops ("CBE—Life Sci. Educ. 13,
+    54–64", one of the seven on the tuning corpus) or after a comma, and a title in capitals of
+    fewer than five words or with no small word among them ("Records of Care", "Example Structure
+    Modeling Records Care"), or before a journal's part alone ("Series B"). Each is sorted as it was.
+    Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_with_a_comma_before_its_pages_is_sorted_as_before`
+    and
+    `tests/test_audit_by_title.py::test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read`.
+  - What opens with people and a year in brackets and ends with a volume, a comma and two pages is
+    an article whatever it is: a book's volume named by its publisher, "Academic 3, 45–67", a
+    report in a series named by no word that is listed, "Tech Rep Ser 916, 1–149", and a title
+    word before one letter, "Pathway B: Records of care 4, 1–9". A title a PDF cut at a line's
+    end, "nephropa- thy", is looked up as it stands, as in every style. Accepted.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed

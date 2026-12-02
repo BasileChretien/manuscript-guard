@@ -619,6 +619,109 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
 
 
 @pytest.mark.parametrize(("text", "read"), [
+    # As docx-educ-A3 and docx-educ-2 print them.
+    ("Anderson, J.R., Corbett A.T., Koedinger K, & Pelletier R. (1995). Cognitive tutors: Lessons "
+     "learned. Journal of the Learning Sciences 4, 167\u2013207.",
+     ("Cognitive tutors: Lessons learned", "Anderson", 1995)),
+    ("Benjamini, Y., & Hochberg Y. (1995). Controlling the rate: a powerful approach to testing. J "
+     "R Stat Soc Series B Stat Methodol 57, 289-300.",
+     ("Controlling the rate: a powerful approach to testing", "Benjamini", 1995)),
+    ("Klahr, D., & Carver, S.M. (1988). Objectives in a curriculum: Instruction and transfer. "
+     "Cognitive Psychology 20, 362-404",
+     ("Objectives in a curriculum: Instruction and transfer", "Klahr", 1988)),
+    ("Klahr, D., & Nigam, M. (2004). The Equivalence of Learning Paths in Early Science "
+     "Instruction. Psychological Science 15, 661-667",
+     ("The Equivalence of Learning Paths in Early Science Instruction", "Klahr", 2004)),
+    ("Trigwell, K., Prosser, M., & Taylor, P. (1994). Qualitative Difference in Approaches to "
+     "Teaching First Year University Science. Higher Education 27, 75-84",
+     ("Qualitative Difference in Approaches to Teaching First Year University Science",
+      "Trigwell", 1994)),
+    ("Kriewaldt, J., & Lee, S-J. (2022). Tracking the Extent of Out-of-Field Teaching of "
+     "Geography. Geographical Education 35, 33\u201345.",
+     ("Tracking the Extent of Out-of-Field Teaching of Geography", "Kriewaldt", 2022)),
+    # One author, names with no stops, a page that reads as a year, and a subtitle.
+    ("Roe, A. (2005). Records of care. Cell 4, 1\u20139.", ("Records of care", "Roe", 2005)),
+    ("Roe A, Lee B (2005) Records of care. Scientific Reports 4, e1-e9.",
+     ("Records of care", "Roe", 2005)),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1990-2001.",
+     None),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1541-1555.", None),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1499-1550.",
+     ("Records of care", "Roe", 2005)),
+    ("Roe, A. (2005). Effects of Direct Instruction and Discovery Learning. J Physiol 4, 1-9.",
+     ("Effects of Direct Instruction and Discovery Learning", "Roe", 2005)),
+    ("Roe, A. (2005). Is it care? A review of things. Psychological Review 4, 15-55.",
+     ("Is it care?", "Roe", 2005)),
+])  # fmt: skip
+def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
+    text: str, read: tuple[str, str, int] | None,
+) -> None:
+    """Basile, 2026-12-01: a first and a last page, after people and a year in brackets; two that
+    read as years are none."""
+    if read is None:
+        assert by_title.sort(text).kind == by_title.OTHER
+        return
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # No range, years, a part of a book, a report, a paper, a special issue, ages and a month.
+    "Roe, A. (2005). Records of care. Cell 4, 105.",
+    "Roe, A. (2005). Records of care. Cell 4, e105.",
+    "Roe, A. (2005). Records of war. World War 2, 1939-1945.",
+    "Roe, A. (2005). Records of war. Example City 12, 1914-1918.",
+    "Roe, A. (2005). Records of care. Journal of Affairs, Special issue 2017, 79-84.",
+    "Roe, A. (2005). Records of care. Journal of Affairs Special Issue 4, 79-84.",
+    "Roe, A. (2005). Records of care. Cell 2017, 79-84.",
+    "Roe, A. (2005). Records of care. Chapter 4, 79-84.",
+    "Roe, A. (2005). Records of care. Part 4, 79-84.",
+    "Roe, A. (2005). Records of care. Technical Report 4, 79-84.",
+    "Roe, A. (2005). Records of care. Example Working Paper 4, 79-84.",
+    "Roe, A. (2005). Records of care. Example Working Papers Series 4, 79-84.",
+    "Roe, A. (2005). Records of care. Lessons for Grade 4, 10-12.",
+    "Roe, A. (2005). Records of care. Children aged 4, 6-9.",
+    "Roe, A. (2005). Records of care. Example Times March 4, 6-9.",
+    "Roe, A. (2005). Records of care. Cell 4, 1-9, reprinted.",
+    # No people, or not all read.
+    "Example Agency (2005). Records of care. Cell 4, 1-9.",
+    "Diabetes UK (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A., Example Consortium, & Lee B. (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A., & Lee, Bernd (2005). Records of care. Cell 4, 1-9.",
+    "A. Roe (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A. Records of care. Cell 4, 1-9.",
+    # No title, or a journal for one; a title of few capitals, with a stop, a second sentence, and
+    # a journal with stops or after a comma; a chapter and a handbook.
+    "Roe, A. (2005). Psychological Review of care 4, 1-9.",
+    "Roe, A. (2005). Philosophical Transactions of the Royal Society. Series B 4, 1-9.",
+    "Roe, A. (2005). Philosophical records of the Royal Society. Series B 4, 1-9.",
+    "Roe, A. (2005). American Journal of Public Health and Education. Cell 4, 1-9.",
+    "Roe, A. (2005). Records of the Royal Society of London. Series B 4, 1-9.",
+    "Roe, A. (2005). Records of Care. Cell 4, 1-9.",
+    "Roe, A. (2005). Example Structure Modeling Records Care. Cell 4, 1-9.",
+    "Roe, A. (2005). Growth of E. coli in things. Cell 4, 1-9.",
+    "Roe, A. (2005). Records of care. Evidence from things. Cell 4, 1-9.",
+    "Hester, S., & Nagy, L. (2014). Records of care. CBE\u2014Life Sci. Educ. 13, 54\u201364",
+    "Roe, A. (2005). Records of care in cells, Biophys J 4, 1-9.",
+    "Roe, A. (2005). Records of care. In Books of care 4, 1-9.",
+    "Roe, A. (2005). Records of care. Handbook of Things 4, 1-9.",
+])  # fmt: skip
+def test_an_entry_with_a_comma_before_its_pages_is_sorted_as_before(text: str) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("Roe, A. (2005). Records of care. Cell, 4, 1-9.", by_title.ARTICLE),
+    ("Roe, A. (2005). Records of care. Federal Register 4, 1-9.", by_title.LEGAL),
+    ("Roe, A. (2005). Records of care. Example Press 4, 1-9.", by_title.BOOK),
+    ("Roe, A. (2005). Records of care. Cell 4, 1-9. https://example.org/a", by_title.WEB),
+])  # fmt: skip
+def test_what_another_mark_sorts_is_so_still_before_a_comma(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
+
+
+@pytest.mark.parametrize(("text", "read"), [
     # As docx-socio-2 prints them.
     ("ADJE, K. D. C. et al. Smart City Based on Open Data: A Survey. IEEE Access, v. 11, p. "
      "56726\u201356748, 2023.", ("Smart City Based on Open Data: A Survey", "ADJE", 2023)),

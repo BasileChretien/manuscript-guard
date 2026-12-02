@@ -47382,6 +47382,39 @@ def test_an_audit_holds_a_conference_paper_to_its_title_as_an_article(
     assert [FUSION["DOI"] in message for message in said] == [True] * 3 + [False] * 2, said
 
 
+def test_an_audit_holds_an_article_that_ends_with_a_range_to_its_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a paper cited with an invented title, of a real first author and year, that ends
+    with its volume, a comma and its pages, whose type was not read, so that nothing was asked of
+    it. `audit --lookup` must take none for the work Crossref has, and take it with its title
+    right."""
+    from test_audit_by_title import FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(title: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"Cormack, G.V., & Clarke C. (2009). {title}. *Example Journal* 32, 758-759.\n",
+            encoding="utf-8")  # fmt: skip
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    said = found("Reciprocal rank fusion beats every classifier known")
+    assert len(said) == 1 and "none found by its title" in said[0], said
+    said = found("Reciprocal rank fusion outperforms Condorcet")
+    assert len(said) == 1 and FUSION["DOI"] in said[0], said
+
+
 def test_an_audit_holds_an_article_in_abnt_to_its_title(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

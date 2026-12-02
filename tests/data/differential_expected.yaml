@@ -206,6 +206,11 @@ expected:
       year, is sorted as one where the base sorted it as nothing; and the title of one whose
       authors end at a colon, BMC's style, is read, with its first author and year, where the base
       read its journal's text as the title (Basile, 2026-12-01). The reading is new
+  - reading: entries by their range
+    why: >-
+      an article that ends with its volume, a comma, a first and a last page, "Psychological
+      Science 15, 661-667.", after people's names and a year in brackets, is sorted as one where
+      the base sorted it as nothing (Basile, 2026-12-01). The reading is new
   - reading: works taken by their titles
     why: >-
       a title's word cut at a line's end, "nephropa- thy", is compared with a registry's title as the

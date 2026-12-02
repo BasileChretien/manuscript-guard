@@ -331,6 +331,22 @@ CHANGED = {
         '"',
         "bold pointers",
     ),
+    # A picture that says its label alone is one figure with the legend under it (issue
+    # #890): every drawn paper holds one.
+    "a picture over its legend is two": (
+        "auditing/displays.py",
+        "        if not _labelled_alone(lines[picture.line - 1], picture):\n",
+        "        if picture:\n",
+        "labelled pictures",
+    ),
+    # What a picture says of itself cites nothing (Basile, 2026-12-02): every drawn paper
+    # holds a picture whose file's name says a number.
+    "a picture's file name cites": (
+        "auditing/displays.py",
+        '    spans = [found.span("target")]\n',
+        "    spans = []\n",
+        "self-said pictures",
+    ),
     "a glossary a sentence opens is not read": (
         "gates/glossary.py",
         '    r"[ \\t]*[*_]{0,3}(?:list[ \\t\\n]+of[ \\t\\n]+)?(?:abbreviations|acronyms|glossary)'

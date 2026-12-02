@@ -35,6 +35,7 @@ wants to look harder at a change.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -351,6 +352,219 @@ def bold_pointers(draw: st.DrawFn) -> tuple[str, set[int], dict[str, bool]]:
         legend = BOLD_LEGENDS[(start + number) % len(BOLD_LEGENDS)]
         lines += [filled(legend, number), ""]
     return "\n".join(lines), uncited, cites
+
+
+#: How a picture that says its display's label and nothing else is written, alone on its
+#: line: `{w}` the label's word and `{n}` its number, `{m}` a number no legend gives and `{k}`
+#: its kind, in what is no text, the name of its file, its title and its attributes.
+LABEL_PICTURES = ("![{w} {n}](a.svg)", "![{w} {n}](out/{k}{m}.png)", '![{w} {n}](a.svg "{w} {m}")',
+                  '![{w}\N{NO-BREAK SPACE}{n}](a({m}).png){{#{k}{m} width="5in"}}')  # fmt: skip
+#: The legend under one, `{l}` a word G2 reads as the same, `{t}` and `{T}` its title.
+UNDER_PICTURES = ("**{l} {n}.** {t}", "{l} {n}. {t}", "{l} {n}: {t}", "{l} {n} {T}", "**{l} {n}**",
+                  "{l} {n}")  # fmt: skip
+#: How a supplementary display is labelled by its picture and by the legend under it, the
+#: word and the number, `{K}` the kind and `{n}` the number: four pairs, the word over the S,
+#: the S over the word, JAMA's "e" over the S, and the word and the S over the S.
+SUPPLEMENT_LABELS = (
+    (("Supplementary {K}", "{n}"), ("{K}", "S{n}")),
+    (("{K}", "S{n}"), ("Supplementary {K}", "{n}")),
+    (("e{K}", "{n}"), ("{K}", "S{n}")),
+    (("Supplementary {K}", "S{n}"), ("{K}", "S{n}")),
+)  # fmt: skip
+#: What is no picture over its own legend, `{n}` its number, and how its kind is then read:
+#: its own number twice, every number twice for a picture over a legend of another label
+#: ("all"), the legend's being `{m}` where that is another number, and the supplement's where
+#: it is the supplement's.
+NO_PAIRS = (
+    ("![{w} {n}. {T}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n} {T}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}.](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![**{w} {n}**](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("[{w} {n}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n{T} it.\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n![](c.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n![{l} {n}. {T}](c.svg)", "own"),
+    ("![{w} {n}](b.svg)\n{t} it.\n\n**{l} {n}.** {T}", "own"),
+    ("**{l} {n}.** {T}\n\n![{w} {n}](b.svg)", "own"),
+    ("![{w} {n}A](b.svg)\n\n**{l} {n}.** {T}", "all"),
+    ("![{w} {n}](b.svg)\n\n**{l} {n}A.** {T}", "all"),
+    ("![{w} {n}](b.svg)\n\n**{l} {m}.** {T}", "other"),
+    ("![{w} {n}](b.svg)\n\n**{l} S{n}.** {T}", "supplement"),
+)  # fmt: skip
+
+
+@st.composite
+def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
+    """Papers whose every table and figure is a picture that says its label and nothing else,
+    its legend the paragraph under it (issue #890), by name: `pairs`, of the main text and of
+    the supplement, one of every form of picture in each, and a paper for each of `NO_PAIRS`,
+    one of its three tables, or of its three figures, of that form and the others pairs. For
+    each, its `text`, the `findings` it must give, by code and line, what its `notes` say its
+    legends read, by kind, and the numbers of the `supplement`'s.
+
+    The forms are drawn by where each paper's first stands in their list, so that a paper
+    takes one draw and not one for each of its pictures."""
+    titles = draw(st.lists(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3).map(" ".join),
+                           min_size=3, max_size=3))  # fmt: skip
+    turn = itertools.count(draw(st.integers(0, 1000)))
+
+    def one(of: tuple) -> Any:
+        return of[next(turn) % len(of)]
+
+    def filled(form: str, word: str, same: str, n: int | str, m: int | str, kind: str) -> str:
+        title = one(tuple(titles))
+        return form.format(w=word, l=same, n=n, m=m, k=kind, t=title, T=title.capitalize())
+
+    def paired(word: str, same: str, n: int | str, m: int | str, kind: str, picture: str,
+               under: int | str | None = None) -> str:  # fmt: skip
+        """A picture `word n` over its legend `same under`, `under` being `n` unless given."""
+        legend = one(UNDER_PICTURES)
+        return (filled(picture, word, word, n, m, kind) + "\n\n"
+                + filled(legend, same, same, n if under is None else under, m, kind))
+
+    def joined(paragraphs: list[str]) -> str:
+        return "\n\n".join(paragraphs) + "\n"
+
+    papers: dict[str, dict[str, Any]] = {}
+    paragraphs: list[str] = []
+    findings: list[tuple[str, int]] = []
+    supplement: dict[str, list[int]] = {}
+    for kind in ("table", "figure"):
+        count = len(LABEL_PICTURES) + draw(st.integers(0, 1))
+        paragraphs.append(f"{one(tuple(titles)).capitalize()} "
+                          + ", ".join(f"{kind.capitalize()} {n}" for n in range(1, count)) + ".")
+        names = _NUM_WORDS[False, kind]
+        labels = draw(st.permutations(SUPPLEMENT_LABELS))
+        for supplementary in (False, True):
+            forms = [*draw(st.permutations(LABEL_PICTURES)), one(LABEL_PICTURES)]
+            for n, form in enumerate(forms[:count], 1):
+                if supplementary:
+                    # Every way of naming the supplement, each in every example.
+                    (said, at), (same, under) = (
+                        (word.format(K=kind.capitalize()), number.format(n=n))
+                        for word, number in labels[(n - 1) % len(labels)])
+                    paragraphs.append(paired(said, same, at, f"S{n + 90}", kind, form, under))
+                    continue
+                said, same = one(names), names[draw(st.integers(0, len(names) - 1))]
+                paragraphs.append(paired(said, same, n, n + 90, kind, form))
+                if n == count:
+                    findings.append(("display-not-cited", joined(paragraphs).count("\n")))
+        supplement[kind] = list(range(1, count + 1))
+    papers["pairs"] = {"text": joined(paragraphs), "findings": findings, "notes": {},
+                       "supplement": supplement}  # fmt: skip
+    once = [1, 2, 3]
+    for at, (form, read) in enumerate(NO_PAIRS):
+        kind, odd = one(("table", "figure", "figure")), draw(st.sampled_from(once))
+        names = _NUM_WORDS[False, kind]
+        paragraphs = [f"{kind.capitalize()} {odd} shows {one(tuple(titles))}."]
+        for n in once:
+            said, same = one(names), one(names)
+            paragraphs.append(filled(form, said, same, n, 4, kind) if n == odd else
+                              paired(said, same, n, n + 90, kind, one(LABEL_PICTURES)))
+        twice = [n for n in once if n != odd] * 2
+        numbers = {"own": [*once, odd], "all": [*twice, odd, odd], "other": [*twice, odd, 4],
+                   "supplement": [*twice, odd]}[read]  # fmt: skip
+        papers[f"no pair {at}"] = {
+            "text": joined(paragraphs), "findings": [], "notes": {kind: sorted(numbers)},
+            "supplement": {kind: [odd]} if read == "supplement" else {}}  # fmt: skip
+    return papers
+
+
+#: How a picture says a number where no reader reads it (the author, 2026-12-02), over or
+#: round the legend `{L}` of display `{n}`: `{p}` a pointer ("Figure 9", "Table S2"), `{k}` a
+#: kind's word as a file names one and `{m}` a number, `{t}` and `{T}` words. In the name of
+#: its file, under an alt text with brackets in it, escaped or not, and with round brackets in
+#: the name, or in angle brackets with its title on the next line; in its title; in its
+#: attributes, and in Word's alt text under its caption; and in an alt text pandoc prints
+#: nowhere: before a backslash, beside words, colons or a comment, under a line of words, over
+#: a fence of tildes, over two lines, in a pipe table's cell. And the legend itself in an alt text
+#: pandoc prints nowhere, a legend as before; and in a picture written by reference `{r}`, the
+#: name of its file and its title in its definition.
+SELF_SAID = (
+    "![{L}](a.svg){{width=50%}}\\",
+    '![{L}][{r}]\n\n[{r}]: out/{k}{m}.png "{p}"',
+    '![{t}](<out/({k} {m}.png>\n  "{p}")\n\n{L}',
+    "![{p}](a.svg) <!-- {t} -->\n\n{L}",
+    "![{t} as {p}](a.svg)\n~~~\n{t}\n~~~\n\n{L}",
+    "::: ![{t} as {p}](a.svg)\n\n{L}",
+    "![{t} [{t}]](out/{k}{m}.png)\n\n{L}",
+    "![{t} \\[{t}\\]](a({k}{m}).png)\n\n{L}",
+    '![{t}](a.svg "{p}")\n\n{L}',
+    '![{t}](a(1).svg){{#{k}{m} width="5in"}}\n\n{L}',
+    '![{L}](media/image{n}.png){{alt="{p}" width="5in"}}',
+    "![{p}](a.svg)\\\n\n{L}",
+    "{T} ![{p}](a.svg) {t}.\n\n{L}",
+    "{T} {t}.\n![{p}](a.svg)\n\n{L}",
+    "![{t}\n{t}](out/{k}{m}.png)\n\n{L}",
+    "{L}\n\n| {T} |\n|---|\n| ![{p}](a.svg) |",
+)  # fmt: skip
+#: A legend of display `{n}`, `{W}` its word and `{T}` its title.
+SELF_SAID_LEGENDS = ("**{W} {n}.** {T}", "{W} {n}. {T}", "{W} {n}: {T}")
+#: How a file's name says a kind.
+_FILE_WORDS = {"table": ("table", "Table"), "figure": ("figure", "fig", "Figure")}
+
+
+@st.composite
+def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper whose tables and figures each have a legend and a picture that says a number
+    where no reader reads it, or holds the legend where pandoc prints it nowhere, one of every
+    form of `SELF_SAID` in each paper: the number of a display no sentence cites, one past the
+    legends, or the supplement's. Its sentences cite at least two of each kind in order, the
+    first in a citation's bracket before a colon and the second in a link after an escaped
+    mark, both printed; and under the last display's legend a picture's caption pandoc prints
+    cites the one before it, the tables' in a fenced div under a comment, the figures' between
+    two fences of backticks, the first under a line of words, each a block of its own. Its
+    `text`, and the `findings` it must give,
+    by code and line: each display nothing cites, cited nowhere."""
+    titles = draw(st.lists(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3).map(" ".join),
+                           min_size=4, max_size=4))  # fmt: skip
+    turn = itertools.count(draw(st.integers(0, 1000)))
+
+    def one(of: tuple) -> Any:
+        return of[next(turn) % len(of)]
+
+    counts = {kind: 10 + draw(st.integers(0, 1)) for kind in ("table", "figure")}
+    slots = sum(counts.values()) - 2
+    forms = [*draw(st.permutations(SELF_SAID)),
+             *(draw(st.sampled_from(SELF_SAID)) for _ in range(slots - len(SELF_SAID)))]
+    paragraphs: list[str] = []
+    legends: list[tuple[int, str]] = []
+    uncited: list[int] = []
+    for kind in ("table", "figure"):
+        n, names, word = counts[kind], _NUM_WORDS[False, kind], kind.capitalize()
+        cited = sorted(draw(st.sets(st.integers(1, n - 2), min_size=2)))
+        paragraphs.append(f"[@{kind[0]}{n}]: {one(tuple(titles))} {one(names)} {cited[0]}.")
+        paragraphs.append(" ".join([one(tuple(titles)).capitalize(),
+                                    f"\\![see {one(names)} {cited[1]}](https://example.org),",
+                                    *(f"{one(names)} {i}," for i in cited[2:])]).rstrip(",") + ".")
+        silent = [i for i in range(1, n + 1) if i not in cited and i != n - 1]
+        for i in range(1, n + 1):
+            title = one(tuple(titles))
+            legend = one(SELF_SAID_LEGENDS).format(W=one(names), n=i, T=title.capitalize())
+            if i == n:
+                caption = f"![As {one(names)} {n - 1} shows, {one(tuple(titles))}](c.svg)"
+                paragraphs.append(
+                    f"{legend}\n\n::: {{.panel}}\n<!-- {title} -->\n{caption}\n:::"
+                    if kind == "table" else f"{legend}\n\n{one(tuple(titles)).capitalize()}:\n"
+                    f"```\n{title}\n```\n{caption}\n```\n{title}\n```")
+            else:
+                m = draw(st.sampled_from([*silent, *range(n + 1, n + 10)]))
+                p = draw(st.sampled_from((f"{one(names)} {m}", f"{word} S{m % 9 + 1}",
+                                          f"Supplementary {word} {m % 9 + 1}")))
+                paragraphs.append(forms.pop().format(
+                    L=legend, n=i, p=p, k=one(_FILE_WORDS[kind]), m=m, t=one(tuple(titles)),
+                    T=one(tuple(titles)).capitalize(), r=f"{kind[0]}{i}"))  # fmt: skip
+            legends.append((len(paragraphs) - 1, legend))
+            if i in silent:
+                uncited.append(len(legends) - 1)
+    text = "\n\n".join(paragraphs) + "\n"
+    findings = []
+    for at in uncited:
+        index, legend = legends[at]
+        first = 1 + sum(paragraph.count("\n") + 2 for paragraph in paragraphs[:index])
+        within = next(j for j, line in enumerate(paragraphs[index].split("\n")) if legend in line)
+        findings.append(("display-not-cited", first + within))
+    return {"text": text, "findings": findings}
 
 
 @st.composite
@@ -5648,9 +5862,11 @@ VALUE_SHAPES = ("label =", "capitals =", "decimal after capitals", "decimal afte
                 "one capital", "one capital word", "capitalised word", "small letters",
                 "small hyphen", "at", "statistic", "statistic hyphen", "words ending in a label",
                 "measure", "unit after", "dash", "minus", "month", "a longer known word",
-                "a known word in capitals", "a known value")  # fmt: skip
+                "a known word in capitals", "a known value", "a known count over a variable",
+                "a known rate", "a known rate in its own case", "a known rate in capitals",
+                "a known rate in another case", "a known magnitude")  # fmt: skip
 #: What only `--known` can name, each with a number drawn.
-KNOWN_SHAPES = ("{s}{n}", "{s}-{n}", "{s}@{n}", "{S}{n}", "{s}{n}-{s}-v2", "{C}-{n}.5")
+KNOWN_SHAPES = ("{s}{n}", "{s}-{n}", "{s}@{n}", "{S}{n}", "{s}{n}-{s}-v2", "{C}-{n}.5", "1/{C}")
 
 
 @st.composite
@@ -5701,6 +5917,12 @@ def name_papers(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[tuple[s
         "a longer known word": known[1] + "0",
         "a known word in capitals": known[2].upper(),
         "a known value": f"k={n}",
+        "a known count over a variable": f"{n}/{caps}",
+        "a known rate": f"1/{draw(st.sampled_from(('day', 'week', 'kg')))}",
+        "a known rate in its own case": f"1/{draw(st.sampled_from(('h', 'dL', 'L', 'Gy')))}",
+        "a known rate in another case": f"1/{draw(st.sampled_from(('dl', 'GY', 'ul', 'BQ')))}",
+        "a known rate in capitals": f"1/{draw(st.sampled_from(('Day', 'KG', 'Week')))}",
+        "a known magnitude": f"{d}.{n}M",
     }
     texts = [("apart", text) for text in (*(names[k] for k in NAME_SHAPES), *known)]
     texts += [("found", text) for text in (values[k] for k in VALUE_SHAPES)]
@@ -5713,7 +5935,8 @@ def name_papers(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[tuple[s
         paper += sentence.format(t=text, b=beside) + "\n\n"
         said["apart" if where == "apart" else "reported"].append((text, line))
         said["reported"].append((beside, line))
-    return {"paper": paper, "held": 98765432.125, "known": [*known, values["a known value"]]}, said
+    refused = [values[kind] for kind in VALUE_SHAPES[-7:]]
+    return {"paper": paper, "held": 98765432.125, "known": [*known, *refused]}, said
 
 
 @st.composite
@@ -9609,8 +9832,9 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
     under half its words and both together half or more. An entry whose title is its
     record's whole title, a colon and a subtitle the record does not hold, as long as the
     title and more; one whose title is another work's main title, a colon and its own words;
-    one that says it is in English, held to another work's title; and one whose record keeps
-    a short title and its subtitle apart, given whole before a second colon. Each is (entry,
+    one that says it is in English, held to another work's title; one whose record keeps
+    a short title and its subtitle apart, given whole before a second colon; and one whose words
+    are each cut at a line's end (`auditing.by_title._with_words_joined`). Each is (entry,
     Crossref's title,
     its subtitle, OpenAlex's title or "", whether it is said). Every example holds one of
     each, so a rule broken for one kind is seen whatever the seed."""
@@ -9661,6 +9885,8 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
         (entry.replace(title, colon), " ".join(words[:3]), "", "", True),
         (entry.replace(f"{title}.", f"{title} (in English)."), " ".join(other[:n]), "", "", True),
         (entry.replace(title, apart), " ".join(words[:2]), " ".join(words[2:4]), "", False),
+        (entry.replace(title, " ".join(f"{w[:3]}- {w[3:]}" for w in title.split())), title, "", "",
+         False),
     ]
 
 
@@ -18676,6 +18902,185 @@ def entries_by_their_volume(draw: st.DrawFn) -> list[tuple[str, str, str | None,
     return _entries_drawn(draw, ENTRIES_BY_THEIR_VOLUME)
 
 
+#: A title's words cut at a line's end as a PDF's text keeps them (`auditing.by_title`), by kind:
+#: the title typed, the one registered, and whether the work is the entry's. `{w[n]}` are words,
+#: `{c[n]}` word n cut where drawn, "nephropa- thy", `{h[n]}` and `{s[n]}` by a hyphen proper and a
+#: soft one, `{o[n]}` elsewhere, by a space; `{W}` is word 2 with a capital.
+CUT_TITLES = {
+    "a word cut": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "the first word cut": ("{c[0]} {w[1]} {w[2]}", "{w[0]} {w[1]} {w[2]}", True),
+    "the last word cut": ("{w[0]} {w[1]} {c[2]}", "{w[0]} {w[1]} {w[2]}", True),
+    "each word cut": ("{c[0]} {c[1]} {c[2]} {c[3]} {c[4]} {c[5]}",
+                      "{w[0]} {w[1]} {w[2]} {w[3]} {w[4]} {w[5]}", True),
+    "a compound": ("{w[0]} {w[1]}- {w[2]} {w[3]}", "{w[0]} {w[1]}-{w[2]} {w[3]}", True),
+    "a hyphen hung": ("{w[0]} {w[1]}- and {w[2]} {w[3]}", "{w[0]} {w[1]}- and {w[2]} {w[3]}", True),
+    "a compound, then a word cut": ("{w[0]}- {w[1]} {w[2]} {c[3]}", "{w[0]}-{w[1]} {w[2]} {w[3]}",
+                                    True),
+    "a word cut, then a compound": ("{c[0]} {w[1]} {w[2]}- {w[3]}", "{w[0]} {w[1]} {w[2]}-{w[3]}",
+                                    True),
+    "five compounds, then a word cut": (
+        "{w[0]}- {w[1]}- {w[2]}- {w[3]}- {w[4]}- {w[5]} {c[6]}",
+        "{w[0]}-{w[1]}-{w[2]}-{w[3]}-{w[4]}-{w[5]} {w[6]}", True),
+    "cut by a hyphen proper": ("{w[0]} {h[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "cut by a soft hyphen": ("{w[0]} {s[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "cut before an accent": ("{w[0]} {w[1]} d- \u00e9cline {w[2]}",
+                             "{w[0]} {w[1]} d\u00e9cline {w[2]}", True),
+    "cut after an accent": ("{w[0]} {w[1]} r\u00e9- gion {w[2]}",
+                            "{w[0]} {w[1]} r\u00e9gion {w[2]}", True),
+    "cut after a stop the title holds": (
+        "{w[0]} of the U.S. FDA {c[1]} {w[2]}", "{w[0]} of the U.S. FDA {w[1]} {w[2]}", True),
+    "cut after a stop that ends a part": (
+        "{w[0]} {w[1]}. A {w[2]} of {c[3]}", "{w[0]} {w[1]}. A {w[2]} of {w[3]}", True),
+    "another word's end": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {w[1]}ly {w[2]} {w[3]}", False),
+    "cut elsewhere": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {o[1]} {w[2]} {w[3]}", False),
+    "a word more": ("{w[0]} {c[1]} {w[2]}", "{w[0]} {w[1]} {w[2]} {w[3]}", False),
+    "no space": ("{w[0]} {w[1]}-{w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a space before": ("{w[0]} {w[1]} - {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "no hyphen": ("{w[0]} {w[1]} {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a dash": ("{w[0]} {w[1]}\u2013 {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a capital after": ("{w[0]} {w[1]}- {W} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a digit after": ("{w[0]} {w[1]}- 13 {w[2]}", "{w[0]} {w[1]}13 {w[2]}", False),
+    "a digit before": ("{w[0]} 12- {w[1]} {w[2]}", "{w[0]} 12{w[1]} {w[2]}", False),
+}  # fmt: skip
+
+
+@st.composite
+def cut_titles(draw: st.DrawFn) -> list[tuple[str, str, dict[str, Any], bool]]:
+    """Each kind of `CUT_TITLES`, its words and each cut drawn, as `(kind, entry, Crossref's work,
+    whether it is the entry's)`; and for one with a word cut, the same work of another year and by
+    another first author, which are not."""
+    family = draw(st.sampled_from(UNIDENTIFIED_FAMILIES))
+    year = draw(st.integers(1970, 2024))
+    words = draw(st.permutations(_TITLED))[:7]
+    at = [draw(st.integers(1, len(word) - 1)) for word in words]
+    parts = {"w": words, "W": words[2].capitalize()}
+    for name, sign in (("c", "- "), ("h", "\u2010 "), ("s", "\u00ad ")):
+        parts[name] = [word[:n] + sign + word[n:] for word, n in zip(words, at, strict=True)]
+    elsewhere = [n - 1 if n > 1 else n + 1 for n in at]
+    parts["o"] = [word[:n] + " " + word[n:] for word, n in zip(words, elsewhere, strict=True)]
+    drawn = []
+    for kind, (typed, registered, taken) in CUT_TITLES.items():
+        typed, registered = typed.format(**parts), registered.format(**parts)
+        typed = typed[0].upper() + typed[1:]
+        entry = f"{family} K, Nesje K. {typed}. Example J. {year};8(3):45-56."
+        work = {"doi": "10.5555/registered", "title": registered, "subtitle": None,
+                "authors": [{"family": family, "given": "K"}],
+                "years": {"issued": year}}  # fmt: skip
+        drawn.append((kind, entry, work, taken))
+        if kind == "a word cut":
+            others = [{"family": "Okafor"}, *work["authors"]]
+            drawn += [("another year", entry, {**work, "years": {"issued": year + 2}}, False),
+                      ("another first author", entry, {**work, "authors": others}, False)]
+    return draw(st.permutations(drawn))
+
+
+#: Entries that end with a volume, a comma, a first and a last page, "Psychological Science 15,
+#: 661\u2013667.", each with its kind and whether its title is read (`auditing.volume_colon`): after
+#: people and a year in brackets, printed in one way or both; what gives the end and is no such
+#: article; and another end.
+ENTRIES_BY_THEIR_RANGE = {
+    "inverted": ("{a}, {d}.{e}., & {b}, {k}. ({year}). {t}. {long} {vol}, {page}\u2013{last}.",
+                 "article", True),
+    "one author": ("{a}, {d}. ({year}). {t}. {journal} {vol}, {page}-{last}", "article", True),
+    "no stop at initials": ("{a} {d}{e}, {b} {k} ({year}) {t}. {long} {vol}, {page}-{last}.",
+                            "article", True),
+    "both ways": (
+        "{a}, {d}.{e}., {b} {k}.{e}., {c} {j}, & {b} {d}. ({year}). {t}. {long} {vol}, "
+        "{page}\u2013{last}.", "article", True),
+    "both ways, a hyphen and a stop": (
+        "{a}, {d}., & {b}, {k}-{j}. ({year}). {t}. {long} {vol}, {page}-{last}.", "article", True),
+    "both ways, et al.": ("{a}, {d}., {b} {k}. et al. ({year}). {t}. {long} {vol}, {page}-{last}.",
+                          "article", True),
+    "a journal's last word that is listed elsewhere": (
+        "{a}, {d}. ({year}). {t}. Psychological Bulletin {vol}, {page}-{last}.", "article", True),
+    "a question of a report in the title": (
+        "{a}, {d}. ({year}). What should trials report? {long} {vol}, {page}-{last}.", "article",
+        False),
+    "a special issue in the title": (
+        "{a}, {d}. ({year}). Introduction to the special issue on care. {long} {vol}, "
+        "{page}-{last}.", "article", False),
+    "a page as a year": (
+        "{a}, {d}. ({year}). {t}. {long} {vol}, 1499-{other}.", "article", True),
+    "a title in capitals": (
+        "{a}, {d}. ({year}). Effects of Direct Instruction and Discovery Learning. {long} {vol}, "
+        "{page}-{last}.", "article", False),
+    # The end, and no such article.
+    "a body": ("Example Renal Data System ({year}). {t}. {long} {vol}, {page}-{last}.",
+               "not sorted", False),
+    "a body's initials": ("Diabetes UK ({year}). {t}. {long} {vol}, {page}-{last}.", "not sorted",
+                          False),
+    "a group among the people": (
+        "{a}, {d}., Example Consortium, & {b} {k}. ({year}). {t}. {long} {vol}, {page}-{last}.",
+        "not sorted", False),
+    "names in full": ("{a}, Maria & {b}, Anna ({year}). {t}. {long} {vol}, {page}-{last}.",
+                      "not sorted", False),
+    "no title": ("{a}, {d}. ({year}). {long} {vol}, {page}-{last}.", "not sorted", False),
+    "a journal's words for a title": (
+        "{a}, {d}. ({year}). Records of the Royal Society of London. Series {vol}, {page}-{last}.",
+        "not sorted", False),
+    "a journal for a title": (
+        "{a}, {d}. ({year}). American Journal of Public Health and Education. {journal} {vol}, "
+        "{page}-{last}.", "not sorted", False),
+    "a title of few capitals": ("{a}, {d}. ({year}). Records of Care. {long} {vol}, {page}-{last}.",
+                                "not sorted", False),
+    "a journal with stops": ("{a}, {d}. ({year}). {t}. {abbreviated} {vol}, {page}-{last}.",
+                             "not sorted", False),
+    "a journal after a comma": (
+        "{a}, {d}. ({year}). Growth of resistant E. coli in hospital, {long} {vol}, {page}-{last}.",
+        "not sorted", False),
+    "a second sentence": ("{a}, {d}. ({year}). {t}. Evidence from care. {long} {vol}, "
+                          "{page}-{last}.", "not sorted", False),
+    "a chapter": ("{a}, {d}. ({year}). {t}. In Records of care {vol}, {page}-{last}.",
+                  "not sorted", False),
+    "a handbook": ("{a}, {d}. ({year}). {t}. Handbook of Records {vol}, {page}-{last}.",
+                   "not sorted", False),
+    "a book's part": ("{a}, {d}. ({year}). {t}. Records of care, Chapter {issue}, {page}-{last}.",
+                      "not sorted", False),
+    "a chapter's number": ("{a}, {d}. ({year}). {t}. Chapter {issue}, {page}-{last}.",
+                           "not sorted", False),
+    "a report": ("{a}, {d}. ({year}). {t}. Technical Report {issue}, {page}-{last}.", "not sorted",
+                 False),
+    "a report series": ("{a}, {d}. ({year}). {t}. Example Technical Report Series {issue}, "
+                        "{page}-{last}.", "not sorted", False),
+    "technical reports": ("{a}, {d}. ({year}). {t}. Example Agency Technical Reports {issue}, "
+                          "{page}-{last}.", "not sorted", False),
+    "a working paper": ("{a}, {d}. ({year}). {t}. Example Working Paper Series {issue}, "
+                        "{page}-{last}.", "not sorted", False),
+    "a special issue": ("{a}, {d}. ({year}). {t}. Records, Special issue {issue}, {page}-{last}.",
+                        "not sorted", False),
+    "grades": ("{a}, {d}. ({year}). {t}. Lessons for Grade {issue}, 1-9.", "not sorted", False),
+    "a war's years": ("{a}, {d}. ({year}). {t}. World War {issue}, {other}-{otherlast}.",
+                      "not sorted", False),
+    "years cut short": ("{a}, {d}. ({year}). {t}. Example Archive {issue}, {other}\u201369.",
+                        "not sorted", False),
+    "years after a name": ("{a}, {d}. ({year}). {t}. {journal} {issue}, {other}-{otherlast}.",
+                           "not sorted", False),
+    "a month": ("{a}, {d}. ({year}). {t}. Example Times March {issue}, {page}-{last}.",
+                "not sorted", False),
+    "a volume that is a year": ("{a}, {d}. ({year}). {t}. {long} {year}, {page}-{last}.",
+                                "not sorted", False),
+    "one page": ("{a}, {d}. ({year}). {t}. {long} {vol}, {page}.", "not sorted", False),
+    "something after the pages": (
+        "{a}, {d}. ({year}). {t}. {long} {vol}, {page}-{last}, reprinted.", "not sorted", False),
+    "no year": ("{a}, {d}. {t}. {long} {vol}, {page}-{last}.", "not sorted", False),
+    # Sorted by another mark, as it was.
+    "a comma before the volume": ("{a}, {d}. ({year}). {t}. {long}, {vol}, {page}-{last}.",
+                                  "article", True),
+    "an official journal": ("{a}, {d}. ({year}). {t}. Federal Register {vol}, {page}-{last}.",
+                            "legal text", False),
+    "an address": ("{a}, {d}. ({year}). {t}. {long} {vol}, {page}-{last}. https://example.org/a",
+                   "web page", False),
+    "a publisher": ("{a}, {d}. ({year}). {t}. Example Press {vol}, {page}-{last}.", "book", False),
+}
+
+
+@st.composite
+def entries_by_their_range(draw: st.DrawFn) -> list[tuple[str, str, str | None, str | None,
+                                                          int | None]]:  # fmt: skip
+    """Each of `ENTRIES_BY_THEIR_RANGE`, as `entries_by_their_end` gives its own."""
+    return _entries_drawn(draw, ENTRIES_BY_THEIR_RANGE)
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -18917,6 +19322,111 @@ def printed_proportions(
     outputs = {f"v{n}": float(one) for n, one in enumerate(stored)} | {"ratio": 1.4}
     prose = " then ".join(draw(st.permutations(said)))
     return outputs, f"It was {prose} there.\n", held, lost
+
+
+#: An interval's names after its level, the plurals among them, and what may stand between.
+LEVEL_NAMES = (
+    "CI", "ci", "Ci", "CrI", "CRI", "C.I.", "HDI", "HPD", "confidence interval",
+    "credible interval", "credibility interval", "compatibility interval", "prediction interval",
+    "predictive interval", "uncertainty interval", "tolerance interval", "high density interval",
+    "highest-posterior-density interval", "highest posterior density interval",
+    "confidence limit", "lower confidence limit", "confidence bound", "upper confidence bound",
+    "confidence band", "confidence region", "confidence ellipse", "credible band", "credible set",
+    "credible region", "limits of agreement", "con\N{LATIN SMALL LIGATURE FI}dence interval",
+    "confi-\ndence interval",
+)  # fmt: skip
+LEVEL_PLURALS = (
+    "CIs", "CrIs", "CRIs", "HDIs", "HPDs", "confidence intervals", "credible intervals",
+    "prediction intervals", "highest density intervals", "confidence limits", "confidence bounds",
+    "confidence bands", "confidence regions", "confidence ellipses", "credible bands",
+    "credible regions", "credible sets",
+)  # fmt: skip
+#: Each word `conventions.yaml` lets stand between a level and its interval's name, and some
+#: of them together.
+LEVEL_BETWEEN = (
+    "bootstrap", "bootstrapped", "jackknife", "permutation", "Monte Carlo", "percentile",
+    "quantile", "exact", "binomial", "Wald", "Wilson", "score", "Clopper\N{EN DASH}Pearson",
+    "Agresti-Coull", "Miettinen-Nurminen", "Jeffreys", "Newcombe", "Fieller",
+    "Hartung-Knapp-Sidik-Jonkman", "Hartung\N{EN DASH}Knapp", "HKSJ", "mid-P", "midP",
+    "likelihood", "profile likelihood", "profile-likelihood ratio", "likelihood ratio", "Bayesian",
+    "posterior", "equal-tailed", "equal tailed", "central", "conformal", "simultaneous", "sandwich",
+    "two-sided", "one sided", "two-tailed", "approximate", "asymptotic", "normal-approximation",
+    "normal-theory", "Poisson", "robust", "cluster", "clustered", "cluster-robust", "pointwise",
+    "point-wise", "familywise", "family-wise", "marginal", "conditional", "unconditional",
+    "empirical", "adjusted", "unadjusted", "corrected", "Bonferroni-adjusted",
+    "multiplicity-corrected", "covariate-adjusted", "bias-corrected",
+    "bias-corrected and accelerated bootstrap", "BCa", "BC", "paired", "basic", "studentised",
+    "studentized", "parametric", "nonparametric", "non-parametric", "stratified", "block",
+    "moving block bootstrap", "circular-block", "stationary", "test-set", "model-based",
+    "design-based", "paired bootstrap", "two-sided Wald", "Wilson score", "mid-P exact",
+    "Clopper\N{EN DASH}Pearson exact", "percentile bootstrap", "test-set bootstrap",
+)  # fmt: skip
+#: A level said of an interval otherwise, and a percentage that is a result beside an
+#: interval's name or a word like one: `{l}` the percentage, `{m}` another, `{b}` what stands
+#: between, `{n}` a name and `{s}` a plural.
+LEVEL_SAID = (
+    "It is shown with {l} {n} there", "It is shown with {l} {b} {n} there",
+    "It is shown with {l} {s} there", "It is shown by its {l}-{n} there",
+    "It is shown with {l} and {m} {s} there", "Both the {l}, {m} and 99% {b} {s} are shown",
+    "The {l} intervals overlap", "The {l} bootstrap intervals overlap",
+    "A {l} {b} posterior interval was drawn", "The {l} interval (0.21 to 0.43) is wide",
+    "A {l} interval for the mean", "Confidence intervals are {l} paired bootstrap over queries",
+    "All reported credible intervals were {l}", "The confidence intervals (CIs) are {l}, by it",
+    "It is shown with confidence intervals of {l}", "It is shown with CIs set at {l} (two-sided)",
+)  # fmt: skip
+SHARES_SAID = (
+    "It was {l} of the reported {s}", "It was {l} of {s}", "Of these {l} had wide {s}",
+    "Of these {l} reported a {n}", "It was {l} of the dosing intervals", "The {l} RR intervals",
+    "Of these {l} interval cancers", "It rose after {l} interval training",
+    "It gave a {l} cis product", "Of these {l} CIS patients relapsed",
+    "It had {l} BCI accuracy", "It had a {l} CL reduction", "It had an {l} lower CI",
+    "It was said with {l} confidence", "It was said at {l} confidence level",
+    "Coverage of the confidence interval was {l}", "Rates of the credible intervals were {l}",
+    "Coverage of Highest Posterior Density intervals was {l}",
+    "Its coverage of Bayesian Credible Intervals was {l}",
+    "Confidence intervals were {l} narrower", "Confidence intervals were {l}, {m} of the rest",
+    "The CI was {l}", "The lower confidence limit was {l}",
+    "It had a confidence interval of {l} to {m}", "It had a CI of {l}, {m} there",
+    "It had a credible interval of {l} \N{EN DASH} {m}", "The rate was {l}, {m} CI 0.70 to 0.88",
+    "The rate was {l} and {m} {s} were computed", "It rose compared with {l} and {m} {s}",
+    "It was {l}\n\nConfidence intervals were drawn",
+)  # fmt: skip
+
+
+@st.composite
+def interval_levels(
+    draw: st.DrawFn, every: bool = True
+) -> tuple[str, list[tuple[int, bool]]]:
+    """A text that says a level in each way above and prints a share or an estimate in each,
+    and where each of their percentages starts, with whether it is a level. Every name and
+    every word between is in it, so a rule that lost one is seen in any example.
+
+    `every` False is for the readings (`INPUTS`), whose test draws two texts at once: some of
+    the ways, at most 24, since a text of all of them is larger than Hypothesis's health check
+    lets the smallest input of such a test be (round 1 of #932's CI)."""
+    ways = [(way, True) for way in LEVEL_SAID] + [(way, False) for way in SHARES_SAID]
+    ways += [(f"It is shown with {{l}} {name} there", True)
+             for name in (*LEVEL_NAMES, *LEVEL_PLURALS)]  # fmt: skip
+    ways += [(f"It is shown with {{l}} {word} {{n}} there", True) for word in LEVEL_BETWEEN]
+    ways += [(f"It was {{l}} of the {name}", False) for name in LEVEL_PLURALS]
+    if every:
+        drawn = draw(st.permutations(ways))
+    else:
+        drawn = draw(st.lists(st.sampled_from(ways), min_size=1, max_size=24))
+    text, said = "", []
+    for way, level in drawn:
+        percent = draw(st.sampled_from(("80%", "90%", "95%", "99%", "99.9%")))
+        before, after = way.split("{l}")
+        # A bound is no level of another: "80% to 90%" is drawn with any two.
+        rest = after.format(m=draw(st.sampled_from(("90%", "95%"))),
+                            b=draw(st.sampled_from(LEVEL_BETWEEN)),
+                            n=draw(st.sampled_from(LEVEL_NAMES)),
+                            s=draw(st.sampled_from(LEVEL_PLURALS)))  # fmt: skip
+        gap = draw(st.sampled_from((" ", " ", "\n", "\N{NO-BREAK SPACE}", "  ")))
+        rest = rest.replace(" ", gap, 1)
+        said.append((len(text) + len(before), level))
+        text += f"{before}{percent}{rest}. "
+    return text, said
 
 
 #: Paragraphs of a .docx or text of a figure with HTML's comment markers printed as typed,
@@ -23221,6 +23731,163 @@ def adjusted_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, dict[str
     return papers, expected
 
 
+# ------------------------------------- a P a one-sided test explains, and one held to a margin
+
+#: Statements that a paper's tests are one-sided, by how they say it (Basile, 2026-12-02).
+ONE_SIDED_STATEMENTS = {
+    "sided": ("All tests were one-sided.", "P values are one-sided.", "A one-sided alpha of "
+              "0.025 was used throughout.", "We report one-sided significance levels."),
+    "tailed": ("We used one-tailed t tests.", "Directional hypotheses were tested with "
+               "one-tailed tests.", "Comparisons with chance were one-tailed."),
+    "comma": ("Significance was set at the .05 level, one-tailed.", "Each hypothesis was "
+              "directional, so its test was one-sided."),
+    # A threshold, given with a sign other than "=" (round 2 of #930).
+    "threshold": ("Statistical significance was set at P < .05 (one-tailed).", "The threshold "
+                  "was p < .05, one-tailed.", "All tests were one-tailed, and P < .05 was "
+                  "considered significant."),
+    "spelt": ("We used 1-sided tests.", "We performed onetailed tests.",
+              "All tests were one\N{NON-BREAKING HYPHEN}sided.",
+              "All tests were one\N{EN DASH}tailed."),
+}  # fmt: skip
+#: What says no test is one-sided, by why.
+NOT_ONE_SIDED = {
+    "negated": ("Tests were not one-sided.", "No one-tailed tests were used.", "We did not use "
+                "one-sided tests.", "One-sided tests were not used."),
+    # Neither says "two-sided", which `_TWO_SIDED` reads: each is "rather" alone.
+    "rather": ("Permutation tests were used rather than the one-tailed tests planned.",
+               "Exact tests were run instead of one-sided tests."),
+    "Bayes": ("One-sided Bayes factors were computed for each hypothesis.", "A one-sided "
+              "Bayesian test was run.", "One-tailed tests gave a BF10 of 3."),
+    "another sense": ("The debate was one-sided.", "Parasocial relationships are one-sided."),
+    # A statistic's own sentence with no P, so that `reported_tests` reads no test in it.
+    "own statistic": ("A one-tailed t test gave t(20) = 2.31 (Table 2).", "By a one-sided "
+                      "test, z = 1.80 in the first study."),
+    # Round 1 of #930: no statistic `reported._STATISTIC` reads, so each is "own P" alone.
+    "own P": ("The scores correlated, r(48) = .30, one-tailed p = .02.", "The effect held "
+              "(one-tailed p = .03)."),
+    # None says "rather than" or "instead of": each is "two-sided" alone.
+    "two-sided": ("Two-tailed tests were used, since one-tailed tests inflate type I error.",
+                  "Tests were two-sided, except for the second outcome, which was tested "
+                  "one-sided."),
+}  # fmt: skip
+#: The tests each paper prints that a one-sided test explains, asked about where it says its
+#: tests are one-sided: half of a t's or a z's P, 1 less that half, and half of the P of an F
+#: on one degree of freedom.
+ONE_SIDED_KINDS = ("half", "reversed", "square")
+#: Those none explains: a P that is neither, 1 less the half of an F's, half of the P of an F
+#: on two degrees of freedom, a bound, and a P printed to one decimal.
+TWO_SIDED_KINDS = ("neither", "square reversed", "two df", "bound", "one decimal")
+#: What is said of no number: a test against a margin, a test its sentence calls one-sided in
+#: another spelling, and an interval beside a P against a margin, labelled so or in a sentence
+#: that says it.
+ON_A_MARGIN_KINDS = ("margin test", "spelt beside", "labelled", "margin sentence")
+#: What is still said beside them: an interval in a sentence of no margin, and a test in one
+#: where "equivalence" names none.
+NOT_ON_A_MARGIN_KINDS = ("no margin", "equivalence alone")
+MARGIN_TESTS = ("In an equivalence test, {t}", "For noninferiority, {t}", "By TOST, {t}",
+                "In a test for equivalence, {t}", "Within the equivalence bounds, {t}",
+                "The arm was non-inferior, {t}")  # fmt: skip
+SPELT_BESIDE = ("By a onetailed test, {t}", "By a 1-sided test, {t}",
+                "By a one\N{NON-BREAKING HYPHEN}sided test, {t}",
+                "{t}, one\N{EN DASH}tailed")  # fmt: skip
+MARGIN_LABELS = ("{i}; P{p} for noninferiority", "{i}; noninferiority P{p}",
+                 "{i}; P{p} for noninferiority; P=0.35 for superiority")  # fmt: skip
+MARGIN_SENTENCES = ("The arm was noninferior ({i}; P{p})", "The criterion for non-inferiority "
+                    "was met ({i}; P{p})", "In the equivalence test, {i}, P{p}",
+                    "It kept within the equivalence margin ({i}; P{p})")  # fmt: skip
+NO_MARGIN_SENTENCES = ("The arm was better ({i}; P{p})", "The arm was inferior ({i}; P{p})",
+                       "Equivalence was not studied ({i}; P{p})")  # fmt: skip
+EQUIVALENCE_ALONE = ("Semantic equivalence was rated, {t}", "Equivalence classes differed, {t}")
+
+
+def _one_sided_test(draw: st.DrawFn, kind: str) -> str:
+    """A test of one of `ONE_SIDED_KINDS` or `TWO_SIDED_KINDS`, as its sentence prints it."""
+    from manuscript_guard.stats.special import p_f, p_t, p_z
+
+    df = draw(st.integers(20, 60))
+    t = draw(st.integers(200, 290)) / 100
+    if kind in ("square", "square reversed", "two df"):
+        f, first = draw(st.integers(450, 700)) / 100, 2 if kind == "two df" else 1
+        half = p_f(f, first, df) / 2
+        return f"F({first}, {df}) = {f:.2f}, p = {1 - half if 'reversed' in kind else half:.4f}"
+    if kind == "bound":
+        # Between 0.06 and 0.10 two-sided, so its half is below .05 and it is not.
+        return f"t({df}) = {draw(st.integers(171, 185)) / 100:.2f}, p < .05"
+    if kind == "one decimal":
+        return f"t({df}) = {draw(st.integers(82, 88)) / 100:.2f}, p = .2"
+    by_z = kind in ("half", "reversed") and draw(st.booleans())
+    two = p_z(t) if by_z else p_t(t, df)
+    sign = draw(st.sampled_from(("", "-", "\N{MINUS SIGN}")))
+    shown = {"half": two / 2, "reversed": 1 - two / 2, "neither": two * 0.75}[kind]
+    return f"{'z' if by_z else f't({df})'} = {sign}{t:.2f}, p = {shown:.4f}"
+
+
+def _on_a_margin(draw: st.DrawFn, kind: str) -> str:
+    """A sentence of one of `ON_A_MARGIN_KINDS` or `NOT_ON_A_MARGIN_KINDS`: a test whose P is
+    far from its statistic's and is no half of it, or a ratio whose interval includes 1 beside a P
+    below 0.05."""
+    if kind in ("margin test", "spelt beside", "equivalence alone"):
+        pool = {"margin test": MARGIN_TESTS, "spelt beside": SPELT_BESIDE,
+                "equivalence alone": EQUIVALENCE_ALONE}[kind]  # fmt: skip
+        t = draw(st.integers(300, 400)) / 100
+        test = f"t({draw(st.integers(40, 90))}) = {t:.2f}, p = .{draw(st.integers(300, 900))}"
+        return draw(st.sampled_from(pool)).format(t=test) + "."
+    estimate, spread = draw(st.integers(92, 98)) / 100, draw(st.integers(113, 122)) / 100
+    name = draw(st.sampled_from(("HR", "hazard ratio", "risk ratio", "OR")))
+    interval = (f"{name} {estimate:.2f}; 95% CI, {estimate / spread:.2f} to "
+                f"{estimate * spread:.2f}")  # fmt: skip
+    p = draw(st.sampled_from(("<0.001", "=0.002", " < .001", " = 0.003")))
+    if kind == "labelled":
+        return f"The arms were compared ({draw(st.sampled_from(MARGIN_LABELS))}).".format(
+            i=interval, p=p)  # fmt: skip
+    pool = MARGIN_SENTENCES if kind == "margin sentence" else NO_MARGIN_SENTENCES
+    return draw(st.sampled_from(pool)).format(i=interval, p=p) + "."
+
+
+def _a_one_sided_paper(draw: st.DrawFn, statement: str | None) -> tuple[str, dict[str, list]]:
+    """A paper whose Methods hold one of each of `NOT_ONE_SIDED`, in an order drawn, and
+    `statement` where one is given, there or in the Discussion; and whose Results print one of
+    each of the kinds above, in an order drawn. And where the audit and G8 say each."""
+    later = draw(st.booleans())
+    said = [draw(st.sampled_from(NOT_ONE_SIDED[why])) for why in NOT_ONE_SIDED]
+    said = list(draw(st.permutations(said)))
+    if statement is not None and not later:
+        said.append(statement)
+    lines = ["# Methods", "", f"We read the records. {' '.join(said)}", "", "# Results", ""]
+    tests = (*ONE_SIDED_KINDS, *TWO_SIDED_KINDS)
+    at: dict[str, int] = {}
+    for kind in draw(st.permutations((*tests, *ON_A_MARGIN_KINDS, *NOT_ON_A_MARGIN_KINDS))):
+        at[kind] = len(lines) + 1
+        sentence = (f"The groups differed, {_one_sided_test(draw, kind)}." if kind in tests
+                    else _on_a_margin(draw, kind))  # fmt: skip
+        lines += [sentence, ""]
+    lines += ["# Discussion", "", "The groups differed." + (
+        f" {statement}" if statement is not None and later else ""), ""]
+    asked = [at[kind] for kind in ONE_SIDED_KINDS] if statement is not None else []
+    unfit = [at[kind] for kind in (*tests, *NOT_ON_A_MARGIN_KINDS) if at[kind] not in asked]
+    warned = [line for line in unfit if line != at["no margin"]]
+    return "\n".join(lines), {ASKED_ONE_SIDED_CODE: sorted(asked), UNFIT: sorted(unfit),
+                              G8_ASKED: sorted(asked), G8_WARNED: sorted(warned)}  # fmt: skip
+
+
+#: The audit's code, as `auditing.adjusted` has it.
+ASKED_ONE_SIDED_CODE = "question-p-one-sided"
+
+
+@st.composite
+def one_sided_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, dict[str, list]]]:
+    """A paper for each kind of `ONE_SIDED_STATEMENTS`, which says in words drawn of that kind
+    that its tests are one-sided, and one that says it of none (`_a_one_sided_paper`); and
+    where the audit asks of each paper's numbers, where it says they do not fit, and where G8
+    asks and warns (Basile, 2026-12-02)."""
+    papers, expected = {}, {}
+    for kind in draw(st.permutations(sorted(ONE_SIDED_STATEMENTS))):
+        statement = draw(st.sampled_from(ONE_SIDED_STATEMENTS[kind]))
+        papers[kind], expected[kind] = _a_one_sided_paper(draw, statement)
+    papers["none"], expected["none"] = _a_one_sided_paper(draw, None)
+    return papers, expected
+
+
 # ------------------------------------------------------------------------- finding keys
 
 #: The numbers a paper drawn for the keys plants: few, so that one stands in several
@@ -23779,6 +24446,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         legend_displays(unread=True).map(lambda drawn: drawn[0]),
     ),
     "bold pointers": bold_pointers().map(lambda drawn: drawn[0]),
+    "labelled pictures": labelled_pictures().map(
+        lambda drawn: {name: paper["text"] for name, paper in drawn.items()}),
+    "self-said pictures": self_said_pictures().map(lambda drawn: drawn["text"]),
     "retrospective said": texts(RETROSPECTIVE_SAID + RETROSPECTIVE_NOT),
     "rrids typed": st.one_of(
         rrid_papers().map(lambda drawn: drawn[0]),
@@ -23938,6 +24608,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     # does not.
     "numbers asked": adjusted_papers().flatmap(lambda drawn: st.sampled_from(
         sorted(drawn[0].values()))),
+    # A paper that says its tests are one-sided, in each way, and one that does not.
+    "one-sided asked": one_sided_papers().flatmap(lambda drawn: st.sampled_from(
+        sorted(drawn[0].values()))),
     "causal words": st.one_of(causal_papers().map(lambda drawn: {"paper": drawn[0]}),
                               texts().map(lambda text: {"paper": text})),
     "cited sentences": st.one_of(causal_papers().map(lambda drawn: {"paper": drawn[0]}),
@@ -23949,8 +24622,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),
+    "entries by their range": entries_by_their_range().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their volume": entries_by_their_volume().map(
         lambda drawn: [one[0] for one in drawn]
+    ),
+    "works taken by their titles": cut_titles().map(
+        lambda drawn: [[entry, work] for _kind, entry, work, _taken in drawn]
     ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),
     "whole-number means": mean_tables().map(
@@ -24061,6 +24738,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
     "code loads": code_loads_trees().map(lambda drawn: drawn[0]),
+    "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
 }
 
 

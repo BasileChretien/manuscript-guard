@@ -204,7 +204,8 @@ class AuditReport:
     disagreements: list[Disagreement] = field(default_factory=list)
     #: Each of those that may fit after all, asked of the author instead (`auditing.adjusted`):
     #: a P larger than its statistic gives, in a paper that says its P values are adjusted,
-    #: and a share off its column's n, in a table that says its shares are weighted.
+    #: a P a one-sided test gives, in a paper that says its tests are one-sided, and a share
+    #: off its column's n, in a table that says its shares are weighted.
     arithmetic_asked: list = field(default_factory=list)
     #: The rows --whole-numbers named, and how many means were read in them.
     whole_numbers: tuple[str, ...] = ()
@@ -1785,7 +1786,11 @@ def audit(
         sources.append(_Source(path, text, hidden, text, text, (), False, True))
 
     report.papers = tuple(source.path for source in sources)
-    adjusted = _adjusted(report, sources[:read])
+    from manuscript_guard.stats.adjusted import adjustment
+    from manuscript_guard.stats.one_sided import one_sided_tests
+
+    adjusted = _said(report, sources[:read], adjustment)
+    one_sided = _said(report, sources[:read], one_sided_tests)
     from manuscript_guard.auditing.registration import named_in
 
     # The papers' own registration numbers, asked of their registries only under --lookup.
@@ -1802,7 +1807,7 @@ def audit(
         report.read["tables"] = report.read.get("tables", 0) + len(source.tables)
         report.read["headings"] = report.read.get("headings", 0) + len(source.heading_lines)
         atoms = _read_numbers(report, source, classifier, values, adjusted.get(source.path),
-                              known)  # fmt: skip
+                              known, one_sided.get(source.path))  # fmt: skip
         _flows(report, source)
         pieces.append(_piece(source, atoms))
     from manuscript_guard.auditing.abstract import against_results
@@ -1829,11 +1834,11 @@ def audit(
     return report
 
 
-def _adjusted(report: AuditReport, sources: list[_Source]) -> dict[Path, object]:
+def _said(report: AuditReport, sources: list[_Source], read) -> dict[Path, object]:
     """Each paper's file, a LaTeX paper's every file, by its path, with the first statement
-    the paper makes that its P values are adjusted for multiple comparisons
-    (`auditing.adjusted.statement`), where it makes one: its files read in order, outside its
-    reference list."""
+    `read` finds in the paper (`auditing.adjusted.statement`), that its P values are adjusted
+    for multiple comparisons or its tests one-sided, where it makes one: its files read in
+    order, outside its reference list."""
     from manuscript_guard.auditing import sentences
     from manuscript_guard.auditing.adjusted import statement
 
@@ -1850,7 +1855,7 @@ def _adjusted(report: AuditReport, sources: list[_Source]) -> dict[Path, object]
             for at in span))  # fmt: skip
         found = statement(source.path, source.hidden, _lined(source) or source.hidden,
                           lines=source.lines_are_blocks and not source.wrapped,
-                          cuts=tuple(cuts))  # fmt: skip
+                          cuts=tuple(cuts), read=read)  # fmt: skip
         if found is not None:
             first[paper] = found
     return {source.path: first[paper_of.get(source.path, source.path)] for source in sources
@@ -2041,13 +2046,13 @@ def _flows(report: AuditReport, source: _Source) -> None:
 
 def _read_numbers(
     report: AuditReport, source: _Source, classifier: Classifier, values: set[str],
-    adjusted: object = None, known: tuple[str, ...] = (),
+    adjusted: object = None, known: tuple[str, ...] = (), one_sided: object = None,
 ) -> list[Atom]:
     """Every number of one source, classified and, where outputs were given, compared; the
     numbers the classifier left unexplained are returned, for the Abstract against Results.
-    `adjusted` is where its paper says its P values are adjusted, None where it does not.
-    A number not found that is a name with a digit in it, one of `known` among them, is listed
-    apart (`auditing.names`)."""
+    `adjusted` is where its paper says its P values are adjusted, `one_sided` where it says
+    its tests are one-sided, None where it does not. A number not found that is a name with a
+    digit in it, one of `known` among them, is listed apart (`auditing.names`)."""
     from manuscript_guard.auditing.names import is_name
 
     rendered_only = {
@@ -2063,7 +2068,8 @@ def _read_numbers(
     )
     path, text, hidden = source.path, source.text, source.hidden
     found, asked = _disagreements(path, hidden, list(source.tables), report.read, _lined(source),
-                                  _Asking(adjusted, _weighted(source), report.placers))
+                                  _Asking(adjusted, _weighted(source), report.placers,
+                                          one_sided))  # fmt: skip
     report.arithmetic_asked += asked
     if report.whole_numbers:
         found = sorted(found + _whole_number_means(report, path, list(source.tables)),
@@ -2251,11 +2257,13 @@ def _margins(report: AuditReport, path: Path, tables: list[Table]) -> None:
 class _Asking:
     """What lets a number that does not fit be asked about instead (`auditing.adjusted`):
     where the paper says its P values are adjusted, None where it does not; for each table,
-    what says its shares are weighted, or None; and what places a line of each paper."""
+    what says its shares are weighted, or None; what places a line of each paper; and where
+    the paper says its tests are one-sided, or None."""
 
     adjusted: object = None
     weighted: tuple = ()
     placers: dict = field(default_factory=dict)
+    one_sided: object = None
 
 
 def _weighted(source: _Source) -> tuple:
@@ -2286,13 +2294,15 @@ def _disagreements(path: Path, hidden: str, tables: list[Table], read: dict | No
     estimates whose interval or P does not fit them, and the n (%) in its tables whose share
     is not what the count gives of its denominator, read in its text as masked (`_masked`);
     and apart, those `asking` lets be asked of the author instead (`auditing.adjusted`): a P
-    larger than its statistic gives, where the paper says its P values are adjusted, and a
-    share in a table that says it is weighted. An interval's P is never asked about: an
+    larger than its statistic gives, where the paper says its P values are adjusted, a P a
+    one-sided test gives, where the paper says its tests are one-sided, and a share in a
+    table that says it is weighted. An interval's P is never asked about: an
     adjustment may widen the interval too, or not. `read` counts the tests judged, the
     intervals and the shares read. Each is said at its line in `lined`, `hidden` with every
     line break of the file (`_lined`), where it is given."""
-    from manuscript_guard.auditing.adjusted import asked_p, asked_share
+    from manuscript_guard.auditing.adjusted import asked_one_sided, asked_p, asked_share
     from manuscript_guard.stats.adjusted import larger
+    from manuscript_guard.stats.one_sided import fits
 
     read = {} if read is None else read
     lines = lined or hidden
@@ -2314,6 +2324,11 @@ def _disagreements(path: Path, hidden: str, tables: list[Table], read: dict | No
         if asking.adjusted is not None and larger(verdict):
             asked.append(replace(asked_p(test, verdict, asking.adjusted, path, asking.placers,
                                          said, context, line), **keyed))  # fmt: skip
+            continue
+        if asking.one_sided is not None and fits(test, verdict):
+            asked.append(replace(asked_one_sided(test, verdict, asking.one_sided, path,
+                                                 asking.placers, said, context, line),
+                                 **keyed))  # fmt: skip
             continue
         found.append(Disagreement(path, line, said, context, **keyed))
     # And each estimate whose interval, or whose P, does not fit it (`stats/intervals.py`).

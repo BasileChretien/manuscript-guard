@@ -7601,7 +7601,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="words the paper's readers know, which G14 neither asks to be defined, reports "
         "the spelling of, nor reads as names from code: names, an author's initials, an "
         "institution's acronym, the field's terms (--known CHU QR licence); a name with a digit "
-        "in it, a letter first and exactly as printed (--known e5 top-50), is listed apart from "
+        "in it, a letter first or one over a variable, and exactly as printed (--known e5 top-50 "
+        "1/G), is listed apart from "
         "the numbers in no output",
     )
     audit.add_argument(

@@ -17821,6 +17821,8 @@ _NOT_THE_MANUSCRIPT = (
     "check_held_out", "check_held_out_reads",
     # G15's of a mean and its SD: the results and design/data_dictionary.yaml.
     "check_summaries",
+    # G1's of keys and paths in the scripts git tracks: it reads the scripts, not the paper.
+    "check_sent_scripts",
 )  # fmt: skip
 #: The checks that read LaTeX: they run on a LaTeX manuscript as on any. G12's
 #: registration looks for an identifier and a sentence, which a `.tex` file holds

@@ -3,10 +3,11 @@
 `GPT-4`, `ResNet50` and `TREM2` name a thing, and no output holds them. A letter first does
 not say so by itself: `n=412`, `beta2.5` and a PDF's "≤8" printed as `B8` start with one, and
 are values. So a name is one of four exact shapes, each counted on real papers with no value
-among what it took, or a token the reader names with `--known`, exactly as printed
-(Basile, 2026-11-30). A name is still compared with the outputs; not found there, it is
-listed apart from the findings and `--strict` does not count it. `check` is not changed:
-there an author lists a name under `terms:` in paper.yaml.
+among what it took, or a token the reader names with `--known`, exactly as printed: a
+letter first (Basile, 2026-11-30), or one over a variable, `1/G` (Basile, 2026-12-02). A name
+is still compared with the outputs; not found there, it is listed apart from the findings and
+`--strict` does not count it. `check` is not changed: there an author lists a name under
+`terms:` in paper.yaml.
 """
 
 from __future__ import annotations
@@ -38,6 +39,10 @@ _WORD_AFTER = re.compile(
 )
 #: Two or more capitals and one digit, "TREM2"; with more digits the classifier takes it.
 _ONE_DIGIT = re.compile(r"(?P<letters>[A-Z]{2,10})[0-9]")
+
+#: One over a variable, "1/G", which holds no result: of more than one, "412/N", the number
+#: may be a count, and of a unit, "1/day", a rate. A name to `--known` alone.
+_ONE_OVER = re.compile(r"1/(?P<letters>[A-Za-z]{1,10})")
 
 #: What a value is printed after. A space lost, "OR-2", "HR2" or "AGE-65" is the value typed
 #: against its label: statistics, measures and scores, and words set in capitals.
@@ -87,16 +92,25 @@ _PARTS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 def is_name(text: str, known: Iterable[str] = ()) -> bool:
     """Whether a number's `text`, as the audit reads it, is a name with a digit in it: one of
     the shapes above, or one of `known` exactly. `known` is the reader's, for what no shape
-    can tell from a value: "e5", "Robust04", "top-50", "recall@5"."""
+    can tell from a value: "e5", "Robust04", "top-50", "recall@5", "1/G"."""
     printed = text.translate(_HYPHENS)
     plain = _POSSESSIVE.sub("", printed)
     named = {word.translate(_HYPHENS) for word in known}
-    if plain[:1].isalpha() and "=" not in plain and not named.isdisjoint((printed, plain)):
+    if _may_be_known(plain) and not named.isdisjoint((printed, plain)):
         return True
     return any(
         _named(shape.fullmatch(plain))
         for shape in (_HYPHENATED, _CAPITAL_INSIDE, _WORD_AFTER, _ONE_DIGIT)
     )
+
+
+def _may_be_known(plain: str) -> bool:
+    """Whether the reader's word makes it a name: a letter first and no "=", or one over a
+    variable. A unit is told by its case, so "1/G" is no gram."""
+    over = _ONE_OVER.fullmatch(plain)
+    if over is not None:
+        return over["letters"] not in _UNITS
+    return plain[:1].isalpha() and "=" not in plain
 
 
 def _named(found: re.Match[str] | None) -> bool:

@@ -302,7 +302,7 @@ other. `--known` lists
 the words the paper's readers know, names, an author's initials, an institution's acronym
 and the field's terms (`--known CHU QR licence`): G14 neither asks for them to be defined,
 reports their spelling, nor reads them as names from code, and a number printed exactly as
-one of them, a letter first and no "=" in it, is a name ("A name with a digit in it",
+one of them, a letter first and no "=" in it or one over a variable ("1/G"), is a name ("A name with a digit in it",
 below). A G14 hint that tells a project
 to set something in `paper.yaml` names these instead, which a paper audited alone sets them
 with.
@@ -610,7 +610,9 @@ the label or the unit: a value against one they lack that has a name's shape, "K
 "inGermany412" with a space lost, is listed as a name, so look the list over. Any other name
 ("e5", "Robust04", "top-50", "recall@5") is reported until you give it to `--known`, exactly
 as printed, if it starts with a letter and holds no "=": `--known e5 Robust04 top-50
-recall@5`. A depth printed wrong, "top-500", is another token and still reported. `check`
+recall@5`. So is one over a variable, "1/G", until it is given the same way. More than one
+over a variable ("412/N", a count), one over a unit ("1/day", a rate) and a magnitude
+("1.4M") stay numbers, given or not. A depth printed wrong, "top-500", is another token and still reported. `check`
 reads its numbers as before: there a name is listed under `terms:` in paper.yaml.
 
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in

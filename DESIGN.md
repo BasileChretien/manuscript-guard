@@ -11854,8 +11854,10 @@ one with an entry not sorted and one with several, one list numbered and one not
 first is a name, hides values: on 146 real papers 8,205 of the 71,724 unexplained numbers
 start with a letter, 1,853 of them hold an "=", and one PDF's "≤8" is printed "B8". So a name
 is one of four shapes, whose every token on those papers was read and none was a value, 876
-tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. Left out, for
-the values, labels or citation marks found in them: one capital and a digit, a capitalised
+tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. A token given
+must start with a letter and hold no "=", or be one over a variable, "1/G" (an outside
+tester's paper, issue #890; Basile, 2026-12-02), which holds no result: "412/N" is a count
+and "1/day" a rate. Left out, for the values, labels or citation marks found in them: one capital and a digit, a capitalised
 word and digits ("Smith1"), small letters ("i-1", "post-2018"), a decimal, anything with "=".
 A shape's letters may not be, or end in, a statistic's, a measure's, a month's or a common
 word's (`LABELS`), so that "BMI-27" or "meanAge65", a space lost, stays a number.
@@ -33246,8 +33248,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in no output. An asterisk, a comma or a bracket around a name is trimmed. Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
-    `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
+    `--known`, which the reader may give it to, and is reported (round 1 of #897), but for one
+    over a variable, "1/G". Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - One over a variable is a name to `--known` by its letters alone: a unit the units list
+    lacks, "1/h" or "1/L", is taken as one where the reader gives it, and a number over more
+    than letters, "1/G2", "412/N" or "1.4M", is reported though given. Pinned by
+    `tests/test_audit.py::test_one_over_a_variable_is_a_name_only_where_known_exactly` and
+    `tests/test_audit.py::test_what_is_not_one_over_a_variable_is_a_number_though_known`.
   - A word given to `--known` is the reader's own word that it is a name, for every place it
     is printed in that run: a depth printed as given and wrong passes. Accepted.
 

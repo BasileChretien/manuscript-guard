@@ -33,6 +33,23 @@ expected:
       where no bound follows, where the base reports each; and a share of intervals, a
       bound, or a short form of something else, "95% cis", is reported where the base let
       it through as a level
+  - reading: one-sided asked
+    why: >-
+      a P that is half the two-sided one, or 1 less that half, in a paper that says its tests
+      are one-sided is a question to the author, `question-p-one-sided`, where the base gives
+      a number that does not fit (Basile, 2026-12-02, "Ask the author"); a test against a
+      margin, for equivalence or non-inferiority, and one its sentence calls one-sided in
+      another spelling ("onetailed", "1-sided", a non-breaking hyphen) are not judged; and the
+      P of a sentence that names a test against a margin, "P<0.001 for noninferiority", is not
+      held to its interval ("Whole sentence"). Any other P is as it was. The reading is new,
+      what "numbers asked" says of papers drawn for it
+  - reading: reported tests
+    why: >-
+      "one" and "sided" or "tailed" on two lines of a wrapped sentence say the test is
+      one-sided, as they do on one line, so the test is read and not judged; main read only
+      a hyphen or a space between them. "onetailed", "1-sided" and a non-breaking hyphen or
+      an en dash between them do too, and so do the words of a test against a margin, an
+      equivalence or a non-inferiority test (#930)
   - reading: self-said pictures
     why: >-
       a number in a picture's file name, title or attributes, or in its alt text where pandoc
@@ -350,11 +367,6 @@ expected:
       the finding says the date was emitted as a string rather than typed, and its hint adds
       that a year computed from the data is emitted as a number, which is not warned of;
       what is warned of is unchanged
-  - reading: reported tests
-    why: >-
-      a P above 1, "P = 4.1 x 10^5", is not judged; a number with a middle dot or a comma
-      for its point is not read, nor a P cut off before one; and Dunnett's and
-      Games-Howell's procedures stand a test down as the other named adjustments do
   - reading: summaries
     why: >-
       where a paper has no Results heading, a key bound under a heading that names no part

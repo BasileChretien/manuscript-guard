@@ -23624,6 +23624,163 @@ def adjusted_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, dict[str
     return papers, expected
 
 
+# ------------------------------------- a P a one-sided test explains, and one held to a margin
+
+#: Statements that a paper's tests are one-sided, by how they say it (Basile, 2026-12-02).
+ONE_SIDED_STATEMENTS = {
+    "sided": ("All tests were one-sided.", "P values are one-sided.", "A one-sided alpha of "
+              "0.025 was used throughout.", "We report one-sided significance levels."),
+    "tailed": ("We used one-tailed t tests.", "Directional hypotheses were tested with "
+               "one-tailed tests.", "Comparisons with chance were one-tailed."),
+    "comma": ("Significance was set at the .05 level, one-tailed.", "Each hypothesis was "
+              "directional, so its test was one-sided."),
+    # A threshold, given with a sign other than "=" (round 2 of #930).
+    "threshold": ("Statistical significance was set at P < .05 (one-tailed).", "The threshold "
+                  "was p < .05, one-tailed.", "All tests were one-tailed, and P < .05 was "
+                  "considered significant."),
+    "spelt": ("We used 1-sided tests.", "We performed onetailed tests.",
+              "All tests were one\N{NON-BREAKING HYPHEN}sided.",
+              "All tests were one\N{EN DASH}tailed."),
+}  # fmt: skip
+#: What says no test is one-sided, by why.
+NOT_ONE_SIDED = {
+    "negated": ("Tests were not one-sided.", "No one-tailed tests were used.", "We did not use "
+                "one-sided tests.", "One-sided tests were not used."),
+    # Neither says "two-sided", which `_TWO_SIDED` reads: each is "rather" alone.
+    "rather": ("Permutation tests were used rather than the one-tailed tests planned.",
+               "Exact tests were run instead of one-sided tests."),
+    "Bayes": ("One-sided Bayes factors were computed for each hypothesis.", "A one-sided "
+              "Bayesian test was run.", "One-tailed tests gave a BF10 of 3."),
+    "another sense": ("The debate was one-sided.", "Parasocial relationships are one-sided."),
+    # A statistic's own sentence with no P, so that `reported_tests` reads no test in it.
+    "own statistic": ("A one-tailed t test gave t(20) = 2.31 (Table 2).", "By a one-sided "
+                      "test, z = 1.80 in the first study."),
+    # Round 1 of #930: no statistic `reported._STATISTIC` reads, so each is "own P" alone.
+    "own P": ("The scores correlated, r(48) = .30, one-tailed p = .02.", "The effect held "
+              "(one-tailed p = .03)."),
+    # None says "rather than" or "instead of": each is "two-sided" alone.
+    "two-sided": ("Two-tailed tests were used, since one-tailed tests inflate type I error.",
+                  "Tests were two-sided, except for the second outcome, which was tested "
+                  "one-sided."),
+}  # fmt: skip
+#: The tests each paper prints that a one-sided test explains, asked about where it says its
+#: tests are one-sided: half of a t's or a z's P, 1 less that half, and half of the P of an F
+#: on one degree of freedom.
+ONE_SIDED_KINDS = ("half", "reversed", "square")
+#: Those none explains: a P that is neither, 1 less the half of an F's, half of the P of an F
+#: on two degrees of freedom, a bound, and a P printed to one decimal.
+TWO_SIDED_KINDS = ("neither", "square reversed", "two df", "bound", "one decimal")
+#: What is said of no number: a test against a margin, a test its sentence calls one-sided in
+#: another spelling, and an interval beside a P against a margin, labelled so or in a sentence
+#: that says it.
+ON_A_MARGIN_KINDS = ("margin test", "spelt beside", "labelled", "margin sentence")
+#: What is still said beside them: an interval in a sentence of no margin, and a test in one
+#: where "equivalence" names none.
+NOT_ON_A_MARGIN_KINDS = ("no margin", "equivalence alone")
+MARGIN_TESTS = ("In an equivalence test, {t}", "For noninferiority, {t}", "By TOST, {t}",
+                "In a test for equivalence, {t}", "Within the equivalence bounds, {t}",
+                "The arm was non-inferior, {t}")  # fmt: skip
+SPELT_BESIDE = ("By a onetailed test, {t}", "By a 1-sided test, {t}",
+                "By a one\N{NON-BREAKING HYPHEN}sided test, {t}",
+                "{t}, one\N{EN DASH}tailed")  # fmt: skip
+MARGIN_LABELS = ("{i}; P{p} for noninferiority", "{i}; noninferiority P{p}",
+                 "{i}; P{p} for noninferiority; P=0.35 for superiority")  # fmt: skip
+MARGIN_SENTENCES = ("The arm was noninferior ({i}; P{p})", "The criterion for non-inferiority "
+                    "was met ({i}; P{p})", "In the equivalence test, {i}, P{p}",
+                    "It kept within the equivalence margin ({i}; P{p})")  # fmt: skip
+NO_MARGIN_SENTENCES = ("The arm was better ({i}; P{p})", "The arm was inferior ({i}; P{p})",
+                       "Equivalence was not studied ({i}; P{p})")  # fmt: skip
+EQUIVALENCE_ALONE = ("Semantic equivalence was rated, {t}", "Equivalence classes differed, {t}")
+
+
+def _one_sided_test(draw: st.DrawFn, kind: str) -> str:
+    """A test of one of `ONE_SIDED_KINDS` or `TWO_SIDED_KINDS`, as its sentence prints it."""
+    from manuscript_guard.stats.special import p_f, p_t, p_z
+
+    df = draw(st.integers(20, 60))
+    t = draw(st.integers(200, 290)) / 100
+    if kind in ("square", "square reversed", "two df"):
+        f, first = draw(st.integers(450, 700)) / 100, 2 if kind == "two df" else 1
+        half = p_f(f, first, df) / 2
+        return f"F({first}, {df}) = {f:.2f}, p = {1 - half if 'reversed' in kind else half:.4f}"
+    if kind == "bound":
+        # Between 0.06 and 0.10 two-sided, so its half is below .05 and it is not.
+        return f"t({df}) = {draw(st.integers(171, 185)) / 100:.2f}, p < .05"
+    if kind == "one decimal":
+        return f"t({df}) = {draw(st.integers(82, 88)) / 100:.2f}, p = .2"
+    by_z = kind in ("half", "reversed") and draw(st.booleans())
+    two = p_z(t) if by_z else p_t(t, df)
+    sign = draw(st.sampled_from(("", "-", "\N{MINUS SIGN}")))
+    shown = {"half": two / 2, "reversed": 1 - two / 2, "neither": two * 0.75}[kind]
+    return f"{'z' if by_z else f't({df})'} = {sign}{t:.2f}, p = {shown:.4f}"
+
+
+def _on_a_margin(draw: st.DrawFn, kind: str) -> str:
+    """A sentence of one of `ON_A_MARGIN_KINDS` or `NOT_ON_A_MARGIN_KINDS`: a test whose P is
+    far from its statistic's and is no half of it, or a ratio whose interval includes 1 beside a P
+    below 0.05."""
+    if kind in ("margin test", "spelt beside", "equivalence alone"):
+        pool = {"margin test": MARGIN_TESTS, "spelt beside": SPELT_BESIDE,
+                "equivalence alone": EQUIVALENCE_ALONE}[kind]  # fmt: skip
+        t = draw(st.integers(300, 400)) / 100
+        test = f"t({draw(st.integers(40, 90))}) = {t:.2f}, p = .{draw(st.integers(300, 900))}"
+        return draw(st.sampled_from(pool)).format(t=test) + "."
+    estimate, spread = draw(st.integers(92, 98)) / 100, draw(st.integers(113, 122)) / 100
+    name = draw(st.sampled_from(("HR", "hazard ratio", "risk ratio", "OR")))
+    interval = (f"{name} {estimate:.2f}; 95% CI, {estimate / spread:.2f} to "
+                f"{estimate * spread:.2f}")  # fmt: skip
+    p = draw(st.sampled_from(("<0.001", "=0.002", " < .001", " = 0.003")))
+    if kind == "labelled":
+        return f"The arms were compared ({draw(st.sampled_from(MARGIN_LABELS))}).".format(
+            i=interval, p=p)  # fmt: skip
+    pool = MARGIN_SENTENCES if kind == "margin sentence" else NO_MARGIN_SENTENCES
+    return draw(st.sampled_from(pool)).format(i=interval, p=p) + "."
+
+
+def _a_one_sided_paper(draw: st.DrawFn, statement: str | None) -> tuple[str, dict[str, list]]:
+    """A paper whose Methods hold one of each of `NOT_ONE_SIDED`, in an order drawn, and
+    `statement` where one is given, there or in the Discussion; and whose Results print one of
+    each of the kinds above, in an order drawn. And where the audit and G8 say each."""
+    later = draw(st.booleans())
+    said = [draw(st.sampled_from(NOT_ONE_SIDED[why])) for why in NOT_ONE_SIDED]
+    said = list(draw(st.permutations(said)))
+    if statement is not None and not later:
+        said.append(statement)
+    lines = ["# Methods", "", f"We read the records. {' '.join(said)}", "", "# Results", ""]
+    tests = (*ONE_SIDED_KINDS, *TWO_SIDED_KINDS)
+    at: dict[str, int] = {}
+    for kind in draw(st.permutations((*tests, *ON_A_MARGIN_KINDS, *NOT_ON_A_MARGIN_KINDS))):
+        at[kind] = len(lines) + 1
+        sentence = (f"The groups differed, {_one_sided_test(draw, kind)}." if kind in tests
+                    else _on_a_margin(draw, kind))  # fmt: skip
+        lines += [sentence, ""]
+    lines += ["# Discussion", "", "The groups differed." + (
+        f" {statement}" if statement is not None and later else ""), ""]
+    asked = [at[kind] for kind in ONE_SIDED_KINDS] if statement is not None else []
+    unfit = [at[kind] for kind in (*tests, *NOT_ON_A_MARGIN_KINDS) if at[kind] not in asked]
+    warned = [line for line in unfit if line != at["no margin"]]
+    return "\n".join(lines), {ASKED_ONE_SIDED_CODE: sorted(asked), UNFIT: sorted(unfit),
+                              G8_ASKED: sorted(asked), G8_WARNED: sorted(warned)}  # fmt: skip
+
+
+#: The audit's code, as `auditing.adjusted` has it.
+ASKED_ONE_SIDED_CODE = "question-p-one-sided"
+
+
+@st.composite
+def one_sided_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, dict[str, list]]]:
+    """A paper for each kind of `ONE_SIDED_STATEMENTS`, which says in words drawn of that kind
+    that its tests are one-sided, and one that says it of none (`_a_one_sided_paper`); and
+    where the audit asks of each paper's numbers, where it says they do not fit, and where G8
+    asks and warns (Basile, 2026-12-02)."""
+    papers, expected = {}, {}
+    for kind in draw(st.permutations(sorted(ONE_SIDED_STATEMENTS))):
+        statement = draw(st.sampled_from(ONE_SIDED_STATEMENTS[kind]))
+        papers[kind], expected[kind] = _a_one_sided_paper(draw, statement)
+    papers["none"], expected["none"] = _a_one_sided_paper(draw, None)
+    return papers, expected
+
+
 # ------------------------------------------------------------------------- finding keys
 
 #: The numbers a paper drawn for the keys plants: few, so that one stands in several
@@ -24212,6 +24369,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     # Each of the two papers: the one that says it adjusts its P values, and the one that
     # does not.
     "numbers asked": adjusted_papers().flatmap(lambda drawn: st.sampled_from(
+        sorted(drawn[0].values()))),
+    # A paper that says its tests are one-sided, in each way, and one that does not.
+    "one-sided asked": one_sided_papers().flatmap(lambda drawn: st.sampled_from(
         sorted(drawn[0].values()))),
     "causal words": st.one_of(causal_papers().map(lambda drawn: {"paper": drawn[0]}),
                               texts().map(lambda text: {"paper": text})),

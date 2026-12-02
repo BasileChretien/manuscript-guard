@@ -15,8 +15,9 @@ two disagree when the ranges do not meet, and the disagreement is a decision err
 they fall on either side of alpha.
 
 A test the sentence calls one-sided, adjusted or corrected, Welch's, a sphericity-corrected
-one, an exact or permutation test, or one run by simulation, is read and not judged: its P
-does not follow from the statistic by the textbook formula, and the sentence says so.
+one, an exact or permutation test, one run by simulation, or one against a margin (an
+equivalence or a non-inferiority test), is read and not judged: its P does not follow from
+the statistic by the textbook formula, and the sentence says so.
 """
 
 from __future__ import annotations
@@ -115,10 +116,24 @@ _SIGNS = {
 }
 # Where a sentence ends: a stop before a capital or a bracket, or a blank line.
 _SENTENCE_END = re.compile(r"[.!?](?=\s+[A-Z(\[])|\n[ \t]*\n")
+#: "One-sided" as it is written: "one-tailed", "1-sided", a hyphen of any kind, at a line's
+#: end, or lost as a PDF loses one, "onetailed".
+SIDED = (
+    r"(?:one|1)(?:[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}]\s?|\s)?"
+    r"(?:sided|tailed)"
+)
+#: What says a test is held to a margin and not to no effect: an equivalence test, by its
+#: name or its procedure's, and a non-inferiority one. "Equivalence" alone says no test.
+MARGIN = (
+    r"non[-\s\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}]?inferior(?:ity)?"
+    r"|equivalence\s+(?:tests?|testing|margins?|bounds?|ranges?)"
+    r"|tests?\s+(?:of|for)\s+equivalence|(?-i:TOST)"
+)
 #: What a sentence says of a test that makes its P something the textbook formula does not
 #: give.
 QUIET = re.compile(
-    r"\b(?:one[- ]sided|one[- ]tailed|adjust\w*|correct(?:ed|ion)|Bonferroni|Holm|Hochberg"
+    rf"\b(?:{SIDED}|{MARGIN})\b"
+    r"|\b(?:adjust\w*|correct(?:ed|ion)|Bonferroni|Holm|Hochberg"
     r"|Benjamini|[S\N{LATIN CAPITAL LETTER S WITH CARON}]id[a\N{LATIN SMALL LETTER A WITH ACUTE}]k"
     r"|false discovery|FDR|Tukey|Scheff\w*|Dunnett|Games[- ]Howell|Welch|Greenhouse|Huynh"
     r"|Satterthwaite|exact"

@@ -35,6 +35,7 @@ wants to look harder at a change.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -351,6 +352,122 @@ def bold_pointers(draw: st.DrawFn) -> tuple[str, set[int], dict[str, bool]]:
         legend = BOLD_LEGENDS[(start + number) % len(BOLD_LEGENDS)]
         lines += [filled(legend, number), ""]
     return "\n".join(lines), uncited, cites
+
+
+#: How a picture that says its display's label and nothing else is written, alone on its
+#: line: `{w}` the label's word and `{n}` its number, `{m}` a number no legend gives and `{k}`
+#: its kind, in what is no text, the name of its file, its title and its attributes.
+LABEL_PICTURES = ("![{w} {n}](a.svg)", "![{w} {n}](out/{k}{m}.png)", '![{w} {n}](a.svg "{w} {m}")',
+                  '![{w}\N{NO-BREAK SPACE}{n}](a({m}).png){{#{k}{m} width="5in"}}')  # fmt: skip
+#: The legend under one, `{l}` a word G2 reads as the same, `{t}` and `{T}` its title.
+UNDER_PICTURES = ("**{l} {n}.** {t}", "{l} {n}. {t}", "{l} {n}: {t}", "{l} {n} {T}", "**{l} {n}**",
+                  "{l} {n}")  # fmt: skip
+#: How a supplementary display is labelled by its picture and by the legend under it, the
+#: word and the number, `{K}` the kind and `{n}` the number: four pairs, the word over the S,
+#: the S over the word, JAMA's "e" over the S, and the word and the S over the S.
+SUPPLEMENT_LABELS = (
+    (("Supplementary {K}", "{n}"), ("{K}", "S{n}")),
+    (("{K}", "S{n}"), ("Supplementary {K}", "{n}")),
+    (("e{K}", "{n}"), ("{K}", "S{n}")),
+    (("Supplementary {K}", "S{n}"), ("{K}", "S{n}")),
+)  # fmt: skip
+#: What is no picture over its own legend, `{n}` its number, and how its kind is then read:
+#: its own number twice, every number twice for a picture over a legend of another label
+#: ("all"), the legend's being `{m}` where that is another number, and the supplement's where
+#: it is the supplement's.
+NO_PAIRS = (
+    ("![{w} {n}. {T}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n} {T}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}.](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![**{w} {n}**](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("[{w} {n}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n{T} it.\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n![](c.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n![{l} {n}. {T}](c.svg)", "own"),
+    ("![{w} {n}](b.svg)\n{t} it.\n\n**{l} {n}.** {T}", "own"),
+    ("**{l} {n}.** {T}\n\n![{w} {n}](b.svg)", "own"),
+    ("![{w} {n}A](b.svg)\n\n**{l} {n}.** {T}", "all"),
+    ("![{w} {n}](b.svg)\n\n**{l} {n}A.** {T}", "all"),
+    ("![{w} {n}](b.svg)\n\n**{l} {m}.** {T}", "other"),
+    ("![{w} {n}](b.svg)\n\n**{l} S{n}.** {T}", "supplement"),
+)  # fmt: skip
+
+
+@st.composite
+def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
+    """Papers whose every table and figure is a picture that says its label and nothing else,
+    its legend the paragraph under it (issue #890), by name: `pairs`, of the main text and of
+    the supplement, one of every form of picture in each, and a paper for each of `NO_PAIRS`,
+    one of its three tables, or of its three figures, of that form and the others pairs. For
+    each, its `text`, the `findings` it must give, by code and line, what its `notes` say its
+    legends read, by kind, and the numbers of the `supplement`'s.
+
+    The forms are drawn by where each paper's first stands in their list, so that a paper
+    takes one draw and not one for each of its pictures."""
+    titles = draw(st.lists(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3).map(" ".join),
+                           min_size=3, max_size=3))  # fmt: skip
+    turn = itertools.count(draw(st.integers(0, 1000)))
+
+    def one(of: tuple) -> Any:
+        return of[next(turn) % len(of)]
+
+    def filled(form: str, word: str, same: str, n: int | str, m: int | str, kind: str) -> str:
+        title = one(tuple(titles))
+        return form.format(w=word, l=same, n=n, m=m, k=kind, t=title, T=title.capitalize())
+
+    def paired(word: str, same: str, n: int | str, m: int | str, kind: str, picture: str,
+               under: int | str | None = None) -> str:  # fmt: skip
+        """A picture `word n` over its legend `same under`, `under` being `n` unless given."""
+        legend = one(UNDER_PICTURES)
+        return (filled(picture, word, word, n, m, kind) + "\n\n"
+                + filled(legend, same, same, n if under is None else under, m, kind))
+
+    def joined(paragraphs: list[str]) -> str:
+        return "\n\n".join(paragraphs) + "\n"
+
+    papers: dict[str, dict[str, Any]] = {}
+    paragraphs: list[str] = []
+    findings: list[tuple[str, int]] = []
+    supplement: dict[str, list[int]] = {}
+    for kind in ("table", "figure"):
+        count = len(LABEL_PICTURES) + draw(st.integers(0, 1))
+        paragraphs.append(f"{one(tuple(titles)).capitalize()} "
+                          + ", ".join(f"{kind.capitalize()} {n}" for n in range(1, count)) + ".")
+        names = _NUM_WORDS[False, kind]
+        labels = draw(st.permutations(SUPPLEMENT_LABELS))
+        for supplementary in (False, True):
+            forms = [*draw(st.permutations(LABEL_PICTURES)), one(LABEL_PICTURES)]
+            for n, form in enumerate(forms[:count], 1):
+                if supplementary:
+                    # Every way of naming the supplement, each in every example.
+                    (said, at), (same, under) = (
+                        (word.format(K=kind.capitalize()), number.format(n=n))
+                        for word, number in labels[(n - 1) % len(labels)])
+                    paragraphs.append(paired(said, same, at, f"S{n + 90}", kind, form, under))
+                    continue
+                said, same = one(names), names[draw(st.integers(0, len(names) - 1))]
+                paragraphs.append(paired(said, same, n, n + 90, kind, form))
+                if n == count:
+                    findings.append(("display-not-cited", joined(paragraphs).count("\n")))
+        supplement[kind] = list(range(1, count + 1))
+    papers["pairs"] = {"text": joined(paragraphs), "findings": findings, "notes": {},
+                       "supplement": supplement}  # fmt: skip
+    once = [1, 2, 3]
+    for at, (form, read) in enumerate(NO_PAIRS):
+        kind, odd = one(("table", "figure", "figure")), draw(st.sampled_from(once))
+        names = _NUM_WORDS[False, kind]
+        paragraphs = [f"{kind.capitalize()} {odd} shows {one(tuple(titles))}."]
+        for n in once:
+            said, same = one(names), one(names)
+            paragraphs.append(filled(form, said, same, n, 4, kind) if n == odd else
+                              paired(said, same, n, n + 90, kind, one(LABEL_PICTURES)))
+        twice = [n for n in once if n != odd] * 2
+        numbers = {"own": [*once, odd], "all": [*twice, odd, odd], "other": [*twice, odd, 4],
+                   "supplement": [*twice, odd]}[read]  # fmt: skip
+        papers[f"no pair {at}"] = {
+            "text": joined(paragraphs), "findings": [], "notes": {kind: sorted(numbers)},
+            "supplement": {kind: [odd]} if read == "supplement" else {}}  # fmt: skip
+    return papers
 
 
 @st.composite
@@ -23270,10 +23387,10 @@ TWO_SIDED_KINDS = ("neither", "square reversed", "two df", "bound", "one decimal
 #: What is said of no number: a test against a margin, a test its sentence calls one-sided in
 #: another spelling, and an interval beside a P against a margin, labelled so or in a sentence
 #: that says it.
-MARGIN_KINDS = ("margin test", "spelt beside", "labelled", "margin sentence")
+ON_A_MARGIN_KINDS = ("margin test", "spelt beside", "labelled", "margin sentence")
 #: What is still said beside them: an interval in a sentence of no margin, and a test in one
 #: where "equivalence" names none.
-NO_MARGIN_KINDS = ("no margin", "equivalence alone")
+NOT_ON_A_MARGIN_KINDS = ("no margin", "equivalence alone")
 MARGIN_TESTS = ("In an equivalence test, {t}", "For noninferiority, {t}", "By TOST, {t}",
                 "In a test for equivalence, {t}", "Within the equivalence bounds, {t}",
                 "The arm was non-inferior, {t}")  # fmt: skip
@@ -23313,8 +23430,8 @@ def _one_sided_test(draw: st.DrawFn, kind: str) -> str:
 
 
 def _on_a_margin(draw: st.DrawFn, kind: str) -> str:
-    """A sentence of one of `MARGIN_KINDS` or `NO_MARGIN_KINDS`: a test whose P is far from
-    its statistic's and is no half of it, or a ratio whose interval includes 1 beside a P
+    """A sentence of one of `ON_A_MARGIN_KINDS` or `NOT_ON_A_MARGIN_KINDS`: a test whose P is
+    far from its statistic's and is no half of it, or a ratio whose interval includes 1 beside a P
     below 0.05."""
     if kind in ("margin test", "spelt beside", "equivalence alone"):
         pool = {"margin test": MARGIN_TESTS, "spelt beside": SPELT_BESIDE,
@@ -23346,7 +23463,7 @@ def _a_one_sided_paper(draw: st.DrawFn, statement: str | None) -> tuple[str, dic
     lines = ["# Methods", "", f"We read the records. {' '.join(said)}", "", "# Results", ""]
     tests = (*ONE_SIDED_KINDS, *TWO_SIDED_KINDS)
     at: dict[str, int] = {}
-    for kind in draw(st.permutations((*tests, *MARGIN_KINDS, *NO_MARGIN_KINDS))):
+    for kind in draw(st.permutations((*tests, *ON_A_MARGIN_KINDS, *NOT_ON_A_MARGIN_KINDS))):
         at[kind] = len(lines) + 1
         sentence = (f"The groups differed, {_one_sided_test(draw, kind)}." if kind in tests
                     else _on_a_margin(draw, kind))  # fmt: skip
@@ -23354,7 +23471,7 @@ def _a_one_sided_paper(draw: st.DrawFn, statement: str | None) -> tuple[str, dic
     lines += ["# Discussion", "", "The groups differed." + (
         f" {statement}" if statement is not None and later else ""), ""]
     asked = [at[kind] for kind in ONE_SIDED_KINDS] if statement is not None else []
-    unfit = [at[kind] for kind in (*tests, *NO_MARGIN_KINDS) if at[kind] not in asked]
+    unfit = [at[kind] for kind in (*tests, *NOT_ON_A_MARGIN_KINDS) if at[kind] not in asked]
     warned = [line for line in unfit if line != at["no margin"]]
     return "\n".join(lines), {ASKED_ONE_SIDED_CODE: sorted(asked), UNFIT: sorted(unfit),
                               G8_ASKED: sorted(asked), G8_WARNED: sorted(warned)}  # fmt: skip
@@ -23805,6 +23922,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         legend_displays(unread=True).map(lambda drawn: drawn[0]),
     ),
     "bold pointers": bold_pointers().map(lambda drawn: drawn[0]),
+    "labelled pictures": labelled_pictures().map(
+        lambda drawn: {name: paper["text"] for name, paper in drawn.items()}),
     "retrospective said": texts(RETROSPECTIVE_SAID + RETROSPECTIVE_NOT),
     "rrids typed": st.one_of(
         rrid_papers().map(lambda drawn: drawn[0]),

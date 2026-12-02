@@ -360,6 +360,14 @@ def _bold_pointers() -> Reading:
     }
 
 
+@reading("labelled pictures")
+def _labelled_pictures() -> Reading:
+    """What `audit` says of the tables and figures of each of some papers, by name: pictures
+    whose alt text is their label, over their legends (issue #890)."""
+    displays = _audit_displays()
+    return lambda papers: {name: displays(text) for name, text in papers.items()}
+
+
 @reading("latex displays cited")
 def _latex_displays_cited() -> Reading:
     """What G2 says of a LaTeX document's pointers to the tables and figures it numbers, and

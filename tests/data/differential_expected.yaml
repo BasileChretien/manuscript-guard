@@ -41,6 +41,13 @@ expected:
       a hyphen or a space between them. "onetailed", "1-sided" and a non-breaking hyphen or
       an en dash between them do too, and so do the words of a test against a margin, an
       equivalence or a non-inferiority test (#930)
+  - reading: labelled pictures
+    why: >-
+      a picture whose alt text is nothing but its label and the legend of that label in the
+      next paragraph are one table or figure (issue #890; Basile, 2026-12-02), where the base
+      counts each twice and leaves the kind uncounted; a pair whose labels differ leaves its
+      kind as the base reads it. The reading is new, as are its papers; "audit displays" does
+      not differ
   - reading: numbers against outputs
     why: >-
       a name with a digit in it that is in no output is listed apart, not counted by

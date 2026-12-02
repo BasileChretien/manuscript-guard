@@ -117,6 +117,7 @@ from manuscript_guard.gates.placed_figures import check_placed
 from manuscript_guard.gates.registration import check_registration
 from manuscript_guard.gates.related import check_related
 from manuscript_guard.gates.rrids import check_rrids
+from manuscript_guard.gates.sent_scripts import check_sent_scripts
 from manuscript_guard.gates.shortlist import check_shortlist
 from manuscript_guard.gates.software import check_software
 from manuscript_guard.gates.software_methods import check_software_cited
@@ -286,6 +287,8 @@ def _gate_run(
             ("G2", lambda: check_small_cells(project, results)),
             ("G2", lambda: check_recoverable(project, results)),
             ("G1", lambda: check_restricted_inputs(project, results)),
+            # A key, or a path on the author's computer, in a script git tracks.
+            ("G1", lambda: check_sent_scripts(project)),
             ("G1", lambda: check_synthetic_inputs(project, results, submission=at_submission)),
             ("G1", lambda: check_held_out_reads(project, results, chosen)),
             ("G1", lambda: check_vault_results(project, results, chosen)),

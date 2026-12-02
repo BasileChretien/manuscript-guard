@@ -893,6 +893,22 @@ features:
     tests: [tests/test_deposit.py, tests/test_deposit_remote.py]
     docs: docs/deposit.md
 
+  - id: nothing-private-sent
+    stage: submit
+    title: Nothing private sent
+    says: >-
+      Before a package or a deposit is written, reads every file it would send for keys and
+      passwords, every shared data file for e-mail addresses, national numbers and other
+      direct identifiers, and every script for paths on the author's own computer.
+    status: works
+    commands: [package, deposit]
+    gates: [G1]
+    tests:
+      - tests/test_sent.py
+      - tests/test_corruption.py::test_a_key_planted_in_a_script_stops_the_package_and_is_never_printed
+      - tests/test_corruption.py::test_an_email_column_planted_in_shared_data_stops_the_package
+    docs: docs/deposit.md
+
   - id: proof
     stage: submit
     title: The publisher's proof

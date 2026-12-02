@@ -94,6 +94,9 @@ ROUTES: dict[str, Route] = {
     **_all("results-binding", None, "receipt-"),
     # A mean (SD) of skewed data: the script emits a median and IQR, or the reason.
     **_all("results-binding", None, "mean-sd-skewed"),
+    # A key in a script is read from the environment instead, and revoked; a path on the
+    # author's computer is named from the project's root (`gates/sent_scripts.py`).
+    **_all("results-binding", None, "key-in-script", "absolute-path-in-script"),
     **_all("results-binding", None, "input-at-site", who="author"),
     # A run on the vault and its release are the person's, at a terminal (docs/vault.md).
     **_all("results-binding", None, "vault-", who="author"),

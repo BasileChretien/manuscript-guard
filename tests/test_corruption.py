@@ -10453,6 +10453,56 @@ def test_a_file_changed_after_the_plan_stops_the_package(project: Path) -> None:
     assert not (project / "build" / "package" / f"{plan.name}.zip").exists()
 
 
+#: A key and a token, each put together only when a test runs (`tests/test_sent.py`).
+_PLANTED_KEY = "gh" + "p_" + "Zx8Wv6Ut4Sr2Qp0On8Ml6Kj4Ih2Gf0Ed8Cb6A"
+_PLANTED_TOKEN = "7C1D9E2F" + "4A6B8C0D2E4F6A8B" + "1C3D5E7F"
+
+
+@pytest.mark.parametrize("line", [f"auth <- '{_PLANTED_KEY}'\n",
+                                  f'redcap_read(token = "{_PLANTED_TOKEN}")\n'])
+def test_a_key_planted_in_a_script_stops_the_package_and_is_never_printed(
+    project: Path, line: str, capsys
+) -> None:
+    """A key in a script the package carries, by its own shape or given to a token's name:
+    nothing is written, with the checks skipped too, and nothing printed names the key."""
+    _packable(project, licence="MIT")
+    assert _run_cli(["package", str(project), "--dry-run"]) == 0
+    (project / "analysis" / "helpers.R").write_text(line, encoding="utf-8")
+    capsys.readouterr()
+    assert _run_cli(["package", str(project), "--skip-checks"]) == 1
+    out = capsys.readouterr().out
+    assert "analysis/helpers.R, line 1" in out
+    assert _PLANTED_KEY[4:] not in out and _PLANTED_TOKEN not in out
+    assert not (project / "build" / "package").exists()
+
+
+def test_a_key_planted_in_a_tracked_script_fails_check(project: Path, capsys) -> None:
+    """`check` says it before the commit is ever pushed: G1, at every stage."""
+    (project / "analysis" / "helpers.py").write_text(f"KEY = '{_PLANTED_KEY}'\n",
+                                                      encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    _run_cli(["check", str(project), "--stage", "design"])
+    out = capsys.readouterr().out
+    assert "[FAIL] G1" in out and "analysis/helpers.py, line 1" in out
+    assert _PLANTED_KEY[4:] not in out
+
+
+def test_an_email_column_planted_in_shared_data_stops_the_package(project: Path, capsys) -> None:
+    """A data file beside the scripts goes in whole: a column of e-mail addresses in it stops
+    the package, said by its column and count, until the data custodian signs it off."""
+    _packable(project, licence="MIT")
+    (project / "analysis" / "linked.csv").write_text(
+        "report_id,reporter\nR1,a.martin@chu-exemple.fr\nR2,b.durand@chu-exemple.fr\n",
+        encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    assert _run_cli(["package", str(project), "--skip-checks"]) == 1
+    out = capsys.readouterr().out
+    assert "column 'reporter': e-mail address, 2 values" in out
+    assert "PACKAGE/custodian/identifiers" in out
+    assert "a.martin" not in out
+    assert not (project / "build" / "package").exists()
+
+
 def _crate_of(root: Path) -> tuple[dict, str]:
     (folder,) = [p for p in (root / "build" / "package").iterdir() if p.is_dir()]
     document = json.loads((folder / "ro-crate-metadata.json").read_text(encoding="utf-8"))

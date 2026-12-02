@@ -33250,6 +33250,51 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A word given to `--known` is the reader's own word that it is a name, for every place it
     is printed in that run: a depth printed as given and wrong passes. Accepted.
+- **A key is found in text, by a shape or a name the rules know.** `package`, `deposit` and
+  G1 read each file as text (`sent.keys`): a key inside a file that is not text, a `.docx`,
+  an `.xlsx`, a `.zip`, a PDF's compressed stream, an `.rds`, is not read. A key whose shape
+  betterleaks does not know is found only where it is given to a name that ends in a key's
+  word (`token`, `api_key`, `secret`, `password` and the like): `openai = "…"`, a key passed
+  to a function by its place, or one split across a concatenation, is not. The shapes are
+  betterleaks' at the commit `tools/derive_key_rules.py` pins, and a provider's new shape is
+  known only once the pin moves. Accepted.
+  - A value given to a key's name is a key only where it reads as one: sixteen characters
+    or more, letters and digits, no file's name or address, not words. A shorter token or
+    one of letters only is not found; a password given to its name is found from four
+    characters. Pinned by `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found`.
+  - A match of betterleaks' rule that reads as a name, words of small letters and short
+    numbers (`lip_corner_distance_left`, which matched Lichess's token on a real project's
+    script), is no key: a real key of that shape would be missed. Pinned by
+    `tests/test_sent.py::test_every_rule_finds_a_key_drawn_from_its_own_pattern`.
+- **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
+  quotes a figure script's line that types a number, and that line can hold a key, which
+  `check` then prints. The key's own finding never prints it. Accepted.
+- **Direct identifiers are read in delimited text, by a column's name or a value's shape.**
+  A shared spreadsheet, R, SAS, Stata or SPSS file, Parquet, JSON or archive is said as not
+  read (`package-data-unread`) and is not read. A file's first row is taken for its header.
+  A person's name, address or telephone number in a column whose name does not say so, or
+  in free text, is not found, and a column named in a language the lists lack is not read
+  by its name; the national numbers read are those of `sent.numbers`, and another
+  country's, Germany's or Italy's among them, is not. A number whose check one value in ten
+  passes by chance is counted only where it is half of its column's values or more and
+  each one a whole cell, so one such number among other values, or in a sentence, is not.
+  Pinned by `tests/test_sent.py::test_a_weak_kind_counts_only_where_it_is_most_of_the_column`.
+  - A column named only `name` is said: of four so named among 1,502 CSV files of real
+    projects, two named organisations, and the data custodian signs those off. Accepted.
+- **Only the package's shared data are read for identifiers.** The inputs it shares and the
+  data files under `analysis/` and `figures/`. A data file under the manuscript's folder of a
+  package that carries it, or in a preprint's LaTeX folder, is read for keys and not for
+  identifiers, and a deposit's identifiers are those of the package a release carries.
+  Accepted.
+- **A path is a home folder, or a root in a quoted string.** A Unix path from the root that
+  is no home folder (`/data/study/x.csv`, `/mnt/share`), a path built from its parts
+  (`file.path("C:", "Users", …)`), and a drive's root outside quotes are not said; a folder
+  of one character, `"D:/x"`, is not either. Pinned by
+  `tests/test_sent.py::test_a_system_folder_a_placeholder_or_an_address_is_no_path_of_the_author`.
+- **Every byte of a shared file is read.** The keys' words are each looked for in the whole
+  file and every cell of a table is tried, so a large shared file slows `package`: the key
+  reading ran at about 0.5 MB a second on a busy machine. A file is read once for each
+  digest in one run, however many packages `sign` plans. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

@@ -16,9 +16,11 @@ whatever the bundle and wherever it goes (`first`):
   table's label need not be a sum.
 
 Then, once the bundle is planned (`last`): no file of it is an input declared restricted, by
-its name or by the file it is, and, where the custodian restricts sending, they have signed
-off the bundle's list of files and their digests as it stands,
-`DEPOSIT/custodian/<target>/<bundle>`. Any failure stops the deposit, and nothing is written.
+its name or by the file it is, no file of it carries a key (`deposit-key`, `sent.keys`), and,
+where the custodian restricts sending, they have signed off the bundle's list of files and
+their digests as it stands, `DEPOSIT/custodian/<target>/<bundle>`. Any failure stops the
+deposit, and nothing is written. A script of the bundle that names a path on the author's
+computer warns (`deposit-absolute-path`).
 """
 
 from __future__ import annotations
@@ -141,9 +143,13 @@ def signable(project: Project, target: str, bundle: str, entries: tuple[Entry, .
 def last(project: Project, results: Results, target: str, bundle: str,
          entries: tuple[Entry, ...], signed_as: tuple[tuple[str, str], ...] = (),
          ) -> tuple[Report, Signable | None]:  # fmt: skip
-    """What stops the planned bundle: a restricted input in it, and the custodian's sign-off
-    of it where they restrict sending, as it stands."""
+    """What stops the planned bundle: a restricted input in it, a key in any of its files,
+    and the custodian's sign-off of it where they restrict sending, as it stands; and what a
+    script of it says of the author's computer, which warns."""
+    from .sent_files import bundle_findings
+
     report = Report(tuple(restricted_entries(project, results, entries)))
+    report = report.with_findings(*bundle_findings(project, entries))
     found = signable(project, target, bundle, entries, signed_as)
     if found is not None:
         report = report.with_findings(*settle(project, found))

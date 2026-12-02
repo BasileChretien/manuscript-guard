@@ -1,0 +1,309 @@
+"""Keys, tokens, passwords and private keys in a file that would be sent.
+
+Two readings, and a key either finds is a failure that nobody signs off: the remedy is to
+read the key from the environment and to revoke it, since a key that has been in a pushed
+commit is public already (Basile, 2026-12-02).
+
+- **A key by its own shape**, as betterleaks knows it (`data/key_rules.json`, derived by
+  `tools/derive_key_rules.py`): `sk-proj-…`, `ghp_…`, `AKIA…`, `-----BEGIN … PRIVATE
+  KEY-----` and some two hundred more. A rule is tried only where the file holds one of its
+  words, and what its pattern matches is a key only past the rule's entropy floor, its
+  exclusions and betterleaks' placeholders, and where it does not read as words
+  (`word_like`), the tool's own question in place of betterleaks' `tokenRatio`.
+- **A literal given to a key's name** (`ASSIGNED`): `token = "…"`, `api_key <- "…"`,
+  `"password": "…"`, `PGPASSWORD=…`, in any language's shape. A REDCap token, a database
+  password and most research services' keys have no shape of their own, and this is how
+  they are found. A name for a key wants a value that reads as a key: sixteen characters at
+  least, letters and digits, and no file's name or address. A name for a password wants any
+  value of four characters or more that is no placeholder.
+
+A finding names the file, the line and the kind of key, and never the key: the tool's report
+is printed, kept in CI logs and pasted into issues. No key is ever sent anywhere to be
+tried, and nothing here opens a connection.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass
+from functools import cache
+from importlib import resources
+
+#: How much of a file is read at once, and how much of the end of one piece is read again
+#: with the next, so that a key across the cut, a private key's lines among them, is whole
+#: in one of them.
+PIECE = 1 << 22
+OVERLAP = 1 << 14
+#: The longest word, in small letters, and the longest number a name is made of.
+WORD, NUMBER = 12, 4
+_RUN = re.compile(r"[A-Za-z0-9]+")
+
+
+@dataclass(frozen=True)
+class Key:
+    """One key in a file: its line, and what kind of key it is, never the key."""
+
+    line: int
+    kind: str
+
+
+@dataclass(frozen=True)
+class _Rule:
+    name: str
+    pattern: re.Pattern
+    keywords: tuple[str, ...]
+    group: int | None
+    at_most: float | None
+    below: float | None
+    excluded: tuple[re.Pattern, ...]
+    required: tuple[re.Pattern, ...]
+    lacks: tuple[str, ...]
+    #: The SHA-256 of each key a provider published, which is no one's.
+    published: frozenset[str] = frozenset()
+
+
+def _compiled(patterns) -> tuple[re.Pattern, ...]:
+    return tuple(re.compile(p, re.ASCII) for p in patterns or ())
+
+
+@cache
+def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]]:
+    text = resources.files("manuscript_guard.data").joinpath("key_rules.json").read_text(
+        encoding="utf-8")  # fmt: skip
+    document = json.loads(text)
+    rules = tuple(
+        _Rule(r["id"], re.compile(r["pattern"], re.ASCII), tuple(r["keywords"]), r.get("group"),
+              r.get("entropy_at_most"), r.get("entropy_below"), _compiled(r.get("not")),
+              _compiled(r.get("only")), tuple(r.get("lacks") or ()),
+              frozenset(r.get("not_sha256") or ()))
+        for r in document["rules"]
+    )  # fmt: skip
+    placeholders = document["placeholders"]
+    return rules, _compiled(placeholders.get("not")), tuple(placeholders.get("lacks") or ())
+
+
+@cache
+def _keywords() -> frozenset[str]:
+    """Every rule's words, each looked for once in a file however many rules have it."""
+    return frozenset(w for rule in _rules()[0] for w in rule.keywords)
+
+
+@cache
+def _by_start() -> dict[str, tuple[str, ...]]:
+    """The rules' words by their first two characters, so that a file is searched for each
+    pair once and for the words only where their pair is there."""
+    starts: dict[str, list[str]] = {}
+    for word in sorted(_keywords()):
+        starts.setdefault(word[:2], []).append(word)
+    return {start: tuple(words) for start, words in starts.items()}
+
+
+def _present(lowered: str) -> set[str]:
+    return {word for start, words in _by_start().items() if start in lowered
+            for word in words if word in lowered}  # fmt: skip
+
+
+def rule_names() -> tuple[str, ...]:
+    return tuple(rule.name for rule in _rules()[0])
+
+
+def entropy(text: str) -> float:
+    """Shannon's entropy of the text's characters, in bits a character."""
+    if not text:
+        return 0.0
+    size = len(text)
+    return -sum(n / size * math.log2(n / size) for n in Counter(text).values())
+
+
+def word_like(secret: str) -> bool:
+    """Whether a match reads as a name rather than as a key: each of its runs of letters and
+    digits is a word in small letters of at most twelve, or a number of at most four
+    digits. `lip_corner_distance_left`, a feature's name, matched Lichess's token on a real
+    project's script; a key's random part mixes capitals or digits with letters, or runs
+    longer."""
+    runs = _RUN.findall(secret)
+    return bool(runs) and all(
+        (run.isalpha() and run.islower() and len(run) <= WORD)
+        or (run.isdigit() and len(run) <= NUMBER)
+        for run in runs
+    )
+
+
+def _secret(rule: _Rule, found: re.Match) -> str:
+    if rule.group:
+        return found.group(rule.group) or ""
+    return next((part for part in found.groups() if part), found.group(0))
+
+
+def _is_key(rule: _Rule, secret: str, placeholders, lacks) -> bool:
+    if not secret or word_like(secret):
+        return False
+    score = entropy(secret)
+    if (rule.at_most is not None and score <= rule.at_most) or \
+            (rule.below is not None and score < rule.below):  # fmt: skip
+        return False
+    if any(p.search(secret) for p in rule.excluded + placeholders):
+        return False
+    if any(not p.search(secret) for p in rule.required):
+        return False
+    if rule.published and hashlib.sha256(secret.encode()).hexdigest() in rule.published:
+        return False
+    return not any(part in secret for part in rule.lacks + lacks)
+
+
+# -- a literal given to a key's name ------------------------------------------------------
+
+#: The words a key's name ends with, and a password's.
+_KEY_WORDS = (r"api[_.-]?key|apikey|api[_.-]?token|api[_.-]?secret|secret[_.-]?key"
+              r"|access[_.-]?key|private[_.-]?key|auth[_.-]?key|(?:access|auth|bearer|refresh"
+              r"|session|personal|github|gitlab|redcap|hf|zenodo|osf)[_.-]?token|token|secret"
+              r"|client[_.-]?secret|credentials?")  # fmt: skip
+_PASSWORD_WORDS = r"passw(?:or)?d|pwd|passwort|mot[_.-]?de[_.-]?passe|contrase[nñ]a"
+#: What a name ends with to be a key's, or a password's.
+_KEY_NAME = re.compile(r"(?i)(?:^|[_.$-])?(?:" + _KEY_WORDS + r")$")
+_PASSWORD_NAME = re.compile(r"(?i)(?:" + _PASSWORD_WORDS + r")$")
+#: A name, letters, digits, `_`, `.` and `-`, read whole from after anything that is not
+#: part of one; which kind of name it is, is asked of it after.
+_NAME = r"(?<![A-Za-z0-9_.$@/-])(?P<name>[A-Za-z0-9_.-]{2,80})"
+#: How a value is given to a name: `=`, `<-`, `<<-`, `:=`, `=>`, `:`, with the name quoted
+#: or in brackets as a key of a mapping (`os.environ["TOKEN"] = `, `"token": `), and the
+#: value quoted in any of a language's ways.
+ASSIGNED = re.compile(
+    _NAME + r"[\"'`]?\]?[ \t]*(?:<<?-|:=|=>|=(?![=~])|:(?![:=]))[ \t]*(?P<raw>[rR]?)[bBuU]?"
+    r"(?P<quote>[\"'`])(?P<value>[^\"'`\r\n]{4,400})(?P=quote)"
+)
+#: A line of a configuration file, `NAME=value` or `name: value` with nothing around it:
+#: `.env`, `.Renviron`, an INI or a YAML file.
+#: Its value holds no bracket and no comma, which code would: `password: null,` in a
+#: JavaScript object and `PASSWORD: z.string().optional(),` in a schema are no values.
+CONFIGURED = re.compile(
+    r"^[ \t]*(?:export[ \t]+)?" + _NAME
+    + r"[ \t]*(?:=|:(?!:))[ \t]*(?P<value>[^\s\"'`#;,()\[\]{}]{4,400})[ \t]*(?:[#;].*)?$"
+)
+_WORDS = re.compile(r"(?i)key|token|secret|credential|pass|pwd|mot.de|contrase")
+#: What a value is when it only stands for a key: a variable of the shell, a template's or
+#: the environment's, a placeholder of the author's or a call that reads the key.
+_STANDS_FOR = re.compile(
+    r"(?i)^[\[(<]?(?:\$|%[A-Z_]+%|\{\{|<[^>]*>$|\*+$|x{3,}|\.{3}|your[_ .-]|my[_ .-]|insert|enter|"
+    r"replace|change[_ .-]?me|placeholder|example|dummy|redacted|secret$|password\d*$|"
+    r"passwd$|pwd$|token$|null$|none$|true$|false$|os\.|sys\.|getenv|environ|keyring|"
+    r"process\.env|env\(|getpass|readline|input\(|[\^~<>=]{0,2}\d+(?:\.[\dx*]+)+$)"
+)
+#: A file's name or an address, which a name like `token_file` is given.
+_A_FILE = re.compile(
+    r"(?i)(?:^(?:\.{0,2}/|~|[a-z]:[\\/])|://|\.(?:csv|tsv|txt|json|ya?ml|toml|rds|rda|xlsx?|"
+    r"parquet|feather|pkl|pickle|py|r|sh|ini|cfg|env|log|pem|key|crt|cer|p12|pfx|h5|zip|gz)$)"
+)
+
+
+def _key_value(value: str) -> bool:
+    """Whether the value given to a key's name reads as a key."""
+    return (
+        len(value) >= 16
+        and not any(c.isspace() for c in value)
+        and any(c.isdigit() for c in value)
+        and any(c.isalpha() for c in value)
+        and not _A_FILE.search(value)
+        and not word_like(value)
+        and entropy(value) >= 3.0
+    )
+
+
+def _password_value(value: str) -> bool:
+    return len(value) >= 4 and not _A_FILE.search(value) and \
+        not re.fullmatch(r"[\W_]+", value)  # fmt: skip
+
+
+def _assigned(text: str) -> list[tuple[int, str]]:
+    """Each literal given to a key's name or a password's: its offset and its kind."""
+    found = []
+    for pattern in (ASSIGNED, CONFIGURED):
+        for match in pattern.finditer(text):
+            value = match["value"].strip()
+            if _STANDS_FOR.search(value):
+                continue
+            name = match["name"]
+            # A raw string given to a password's name is a pattern for one, not one.
+            raw = "raw" in match.groupdict() and match["raw"]
+            if _PASSWORD_NAME.search(name) and not raw and _password_value(value):
+                found.append((match.start("value"), "a password written into the file"))
+            elif (said := _KEY_NAME.search(name)) and _key_value(value):
+                word = said[0].lstrip("_.$-").lower()
+                found.append((match.start("value"), f"a value given to {word}"))
+    return found
+
+
+def _lines(text: str) -> list[tuple[int, str]]:
+    """The lines of `text` worth the assignment's patterns, those that name a key and are
+    not too long to be code, each with its offset."""
+    out, offset = [], 0
+    for line in text.split("\n"):
+        if len(line) < 4000 and _WORDS.search(line):
+            # A line of a file written on Windows ends in "\r" before its "\n".
+            out.append((offset, line.removesuffix("\r")))
+        offset += len(line) + 1
+    return out
+
+
+def keys_in_text(text: str, start_line: int = 1) -> list[tuple[int, Key]]:
+    """Each key in `text`, by its offset, with its line counted from `start_line`."""
+    rules, placeholders, lacks = _rules()
+    present = _present(text.lower())
+    at: dict[int, str] = {}
+    for rule in rules:
+        if not present.intersection(rule.keywords):
+            continue
+        for found in rule.pattern.finditer(text):
+            if _is_key(rule, _secret(rule, found), placeholders, lacks):
+                at.setdefault(found.start(), rule.name)
+    if _WORDS.search(text):
+        for offset, line in _lines(text):
+            for where, kind in _assigned(line):
+                at.setdefault(offset + where, kind)
+    return sorted((where, Key(start_line + text.count("\n", 0, where), kind))
+                  for where, kind in at.items())  # fmt: skip
+
+
+def decoded(data: bytes) -> str | None:
+    """A file's bytes as text the patterns read, or None for one that is not text: UTF-16
+    by its mark, else each byte as itself, since every key is ASCII; a NUL in its first
+    8 KiB marks a file that is not text."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    if b"\0" in data[:8192]:
+        return None
+    return data.decode("latin-1")
+
+
+def keys_in(read) -> list[Key]:
+    """Each key in a file, read a piece at a time from the binary handle `read` gives, in
+    the order of the file; none of a file that is not text."""
+    found: dict[tuple[int, str], Key] = {}
+    with read() as handle:
+        head = handle.read(PIECE)
+        text = decoded(head)
+        if text is None:
+            return []
+        if head[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            text = decoded(head + handle.read())
+            return [key for _at, key in keys_in_text(text)]
+        line, carried = 1, ""
+        while True:
+            piece = carried + text
+            for _where, key in keys_in_text(piece, line):
+                found.setdefault((key.line, key.kind), key)
+            more = handle.read(PIECE)
+            if not more:
+                break
+            cut = max(0, len(piece) - OVERLAP)
+            line += piece.count("\n", 0, cut)
+            carried, text = piece[cut:], more.decode("latin-1")
+    return sorted(found.values(), key=lambda key: (key.line, key.kind))
+
+
+__all__ = ["ASSIGNED", "Key", "decoded", "entropy", "keys_in", "keys_in_text", "rule_names",
+           "word_like"]

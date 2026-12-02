@@ -9801,7 +9801,9 @@ _TAILS = ("Plant 8 (6) (2015) 871-884, https://doi.org/10.5555/given.1",
           "Weekly Cohort Counts (2006) 84:673-6",
           "Registry Data Outcome doi 10.5555/given.1")  # fmt: skip
 #: Journals abbreviated with full stops, whose name the entry's reader takes for the title
-#: of an entry that puts its title between commas ("Sci. China Life Sci.", 2026-11-27).
+#: of an entry that puts its title between commas ("Sci. China Life Sci.", 2026-11-27), where
+#: it is not read as Elsevier's numbered style is (`auditing.volume_year`): a particle in
+#: capitals, "D. Van de Walle", is no person's there.
 _DOTTED_JOURNALS = ("Sci. China Life Sci.", "Proc. Natl Acad Sci.", "Eur. Heart Rhythm Rev.",
                     "Clin. Data Sci Med.")  # fmt: skip
 #: How an entry says its title is a translation (`auditing.references._TRANSLATED`), and
@@ -9849,7 +9851,7 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
     tagged = "".join(w if i % 2 == 0 else f"<i>{w}</i>" for i, w in enumerate(words[:-1]))
     tail = draw(st.sampled_from(_TAILS))
     journal = draw(st.sampled_from(_DOTTED_JOURNALS))
-    commas = (f"[1] A. Smith, B. Lee, {title}, {journal} 56 (2013) 960-967, "
+    commas = (f"[1] A. Smith, B. Van de Lee, {title}, {journal} 56 (2013) 960-967, "
               "https://doi.org/10.5555/given.1.")  # fmt: skip
     marker = draw(st.sampled_from(_TRANSLATION_MARKERS)).format(draw(st.sampled_from(_LANGUAGES)))
     translated = (f"1. Smith A, Lee B. {title} {marker}. J Test. 2020;12(3):45-56. "

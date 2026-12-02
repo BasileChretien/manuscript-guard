@@ -90,9 +90,10 @@ _ISSUE = (r"(?:\s?\([\w./ \u2013-]{1,15}\)|\.\d{1,2}(?:[-\u2013]\d{1,2})?|\sSupp
 _PAGES = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}){_ISSUE}\s?:\s?(?!{_YEAR}\.?\s*$){_PAGE}"
           rf"(?:\s?[-\u2010-\u2013]\s?{_PAGE})?\.?\s*$")  # fmt: skip
 _END = re.compile(rf"{_WORD}(?P<at>\s+){_PAGES}")
-#: A volume, a comma, a first and a last page, which are not two years, "World War 2, 1939-1945".
+#: A volume, a comma, a first and a last page, which are not two years, "World War 2, 1939-1945"
+#: or "1939-45".
 _RANGE = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}),\s?"
-          rf"(?!{_YEAR}\s?[-\u2010-\u2013]\s?{_YEAR}\.?\s*$)"
+          rf"(?!{_YEAR}\s?[-\u2010-\u2013]\s?(?:{_YEAR}|\d\d)\.?\s*$)"
           rf"{_PAGE}\s?[-\u2010-\u2013]\s?{_PAGE}\.?\s*$")  # fmt: skip
 _COMMA_END = re.compile(rf"{_WORD}(?P<at>\s+){_RANGE}")
 _YEAR_AND_END = re.compile(rf"{_WORD}(?P<at>\s+)(?P<year>{_YEAR}),\s{_PAGES}")
@@ -123,12 +124,15 @@ _NO_JOURNAL = re.compile(
 )
 #: A word besides that a number and a comma make no volume of: a report, a paper, a war, ages.
 _NO_JOURNAL_BEFORE_A_COMMA = re.compile(
-    r"(?:report|paper|memo(?:randum)?|monograph|leaflet|circular|bulletin|war|centur(?:y|ies)|"
+    r"(?:report|paper|memo(?:randum)?|monograph|leaflet|circular|war|centur(?:y|ies)|"
     r"grades?|ages?|aged|years?|months?|class|study|experiment|case|phase|stage|type|group|room)",
     re.IGNORECASE,
 )
+#: A journal that is a series of papers or reports, or a special issue, by a word anywhere in it.
 _WORKING_PAPERS = re.compile(
-    r"\b(?:Working|Discussion|Occasional) Papers?\b|\bSpecial Issue\b", re.IGNORECASE
+    r"\b(?:Working|Discussion|Occasional) Papers?\b|\bSpecial Issue\b|\bReport\b|"
+    r"\bTechnical Reports\b",
+    re.IGNORECASE,
 )
 #: A journal's word, anywhere in a title in capitals, and a part of a journal that stands alone,
 #: "Series B", after the journal's name.
@@ -240,9 +244,15 @@ def end(text: str, year: bool, comma: bool = False) -> End | None:
     if found is None:
         return None
     if comma and (_NO_JOURNAL_BEFORE_A_COMMA.fullmatch(found["word"])
-                  or _WORKING_PAPERS.search(text, 0, found.end("word"))):  # fmt: skip
+                  or _WORKING_PAPERS.search(_its_journal(text, found.end("word")))):  # fmt: skip
         return None
     return End(found.start("at"), found["word"], int(found["year"]) if year else None)
+
+
+def _its_journal(text: str, end: int) -> str:
+    """What stands before `end` after the last full stop, which a journal by a volume, a comma and
+    its pages holds none of (`a_journal`): its name, and no title's word."""
+    return text[text.rfind(".", 0, end) + 1 : end]
 
 
 def a_journal(found: End, journal: str, after: str) -> bool:

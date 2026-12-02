@@ -16290,7 +16290,22 @@ def _one_page_is_a_range(patch: pytest.MonkeyPatch) -> None:
 
 def _two_years_are_pages(patch: pytest.MonkeyPatch) -> None:
     year = volume_colon_module._YEAR
-    _by_a_range(patch, rf"(?!{year}\s?[-\u2010-\u2013]\s?{year}\.?\s*$)", "")
+    _by_a_range(patch, rf"(?!{year}\s?[-\u2010-\u2013]\s?(?:{year}|\d\d)\.?\s*$)", "")
+
+
+def _years_cut_short_are_pages(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, rf"(?:{volume_colon_module._YEAR}|\d\d)", volume_colon_module._YEAR)
+
+
+def _a_journal_is_all_before_its_volume(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_its_journal", lambda text, end: text[:end])
+
+
+def _a_report_series_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    pattern = volume_colon_module._WORKING_PAPERS.pattern
+    assert r"|\bReport\b|" in pattern
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS",
+                  re.compile(pattern.replace(r"|\bReport\b|", "|"), re.IGNORECASE))
 
 
 def _a_year_is_a_range_s_volume(patch: pytest.MonkeyPatch) -> None:
@@ -16704,10 +16719,10 @@ def _a_volume_s_title_is_any_part(patch: pytest.MonkeyPatch) -> None:
 def _a_volume_s_title_needs_no_journal(patch: pytest.MonkeyPatch) -> None:
     apart = by_title_module._apart
 
-    def alone(text: str, start: int, end: Any) -> Any:
+    def alone(text: str, start: int, end: Any, capitals: bool = False) -> Any:
         body = text[start : end.journal].strip()
         whole = len(by_title_module._parts(body)) == 1
-        return apart(text, start, end) or ((body,) if whole else None)
+        return apart(text, start, end, capitals) or ((body,) if whole else None)
 
     patch.setattr(by_title_module, "_apart", alone)
 
@@ -16772,8 +16787,8 @@ def _a_letter_is_a_word_of_a_family_name(patch: pytest.MonkeyPatch) -> None:
 def _a_colon_s_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
     end = volume_colon_module.end
 
-    def none(text: str, year: bool) -> Any:
-        found = end(text, year)
+    def none(text: str, year: bool, comma: bool = False) -> Any:
+        found = end(text, year, comma)
         return found and dataclasses.replace(found, year=None)
 
     patch.setattr(volume_colon_module, "end", none)
@@ -39284,6 +39299,18 @@ BROKEN = {
     ),
     "what follows a range is nothing": (
         _what_follows_a_range_is_nothing,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "years cut short are pages": (
+        _years_cut_short_are_pages,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a journal is all before its volume": (
+        _a_journal_is_all_before_its_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a report series is a journal": (
+        _a_report_series_is_a_journal,
         test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
     ),
     "a report's number is a volume": (

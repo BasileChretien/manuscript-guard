@@ -18894,8 +18894,13 @@ ENTRIES_BY_THEIR_RANGE = {
         "{a}, {d}., & {b}, {k}-{j}. ({year}). {t}. {long} {vol}, {page}-{last}.", "article", True),
     "both ways, et al.": ("{a}, {d}., {b} {k}. et al. ({year}). {t}. {long} {vol}, {page}-{last}.",
                           "article", True),
+    "a journal's last word that is listed elsewhere": (
+        "{a}, {d}. ({year}). {t}. Psychological Bulletin {vol}, {page}-{last}.", "article", True),
+    "a special issue in the title": (
+        "{a}, {d}. ({year}). Introduction to the special issue on care. {long} {vol}, "
+        "{page}-{last}.", "article", False),
     "a page as a year": (
-        "{a}, {d}. ({year}). {t}. {long} {vol}, {other}-{page}.", "article", True),
+        "{a}, {d}. ({year}). {t}. {long} {vol}, 1499-{other}.", "article", True),
     "a title in capitals": (
         "{a}, {d}. ({year}). Effects of Direct Instruction and Discovery Learning. {long} {vol}, "
         "{page}-{last}.", "article", False),
@@ -18935,6 +18940,8 @@ ENTRIES_BY_THEIR_RANGE = {
                            "not sorted", False),
     "a report": ("{a}, {d}. ({year}). {t}. Technical Report {issue}, {page}-{last}.", "not sorted",
                  False),
+    "a report series": ("{a}, {d}. ({year}). {t}. Example Technical Report Series {issue}, "
+                        "{page}-{last}.", "not sorted", False),
     "a working paper": ("{a}, {d}. ({year}). {t}. Example Working Paper Series {issue}, "
                         "{page}-{last}.", "not sorted", False),
     "a special issue": ("{a}, {d}. ({year}). {t}. Records, Special issue {issue}, {page}-{last}.",
@@ -18942,6 +18949,8 @@ ENTRIES_BY_THEIR_RANGE = {
     "grades": ("{a}, {d}. ({year}). {t}. Lessons for Grade {issue}, 1-9.", "not sorted", False),
     "a war's years": ("{a}, {d}. ({year}). {t}. World War {issue}, {other}-{otherlast}.",
                       "not sorted", False),
+    "years cut short": ("{a}, {d}. ({year}). {t}. Example Archive {issue}, {other}\u201369.",
+                        "not sorted", False),
     "years after a name": ("{a}, {d}. ({year}). {t}. {journal} {issue}, {other}-{otherlast}.",
                            "not sorted", False),
     "a month": ("{a}, {d}. ({year}). {t}. Example Times March {issue}, {page}-{last}.",

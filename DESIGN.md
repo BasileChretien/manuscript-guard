@@ -11797,8 +11797,9 @@ name is read whole, "SILVA LUZ, M.", whatever else sorts the entry.
 for the colon (`volume_colon.end`'s `comma`): the year in brackets after the authors, every one read
 as a person, where one list may print them in both ways, "Benjamini, Y., & Hochberg Y.". Both pages
 are given ("First and last page"); the volume is no year and the two pages no two years, "World War
-2, 1939–1945"; the word before the volume names no report, paper, war, age, grade, class or the
-like, and the journal is no working paper nor a special issue. The title is held as above, or is one
+2, 1939–1945" or "1939–45"; the word before the volume names no report, paper, war, age,
+grade, class or the like, and the journal, what follows the last full stop, is no working paper,
+report or report series nor a special issue (round 1 of #942). The title is held as above, or is one
 in capitals, five words or more with a small one among them and no journal's word, "Effects of
 Direct Instruction and Discovery Learning", before a journal that is no part alone, "Series B",
 after which what stands before the stop is the journal's name. On the tuning corpus (issue #890's
@@ -32555,7 +32556,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - What opens with people and a year in brackets and ends with a volume, a comma and two pages is
     an article whatever it is: a book's volume named by its publisher, "Academic 3, 45–67", a
     report in a series named by no word that is listed, "Tech Rep Ser 916, 1–149", and a title
-    word before one letter, "Pathway B: Records of care 4, 1–9". A title a PDF cut at a line's
+    word before one letter, "Pathway B: Records of care 4, 1–9". A journal whose last word is
+    listed is none, "Psychological Study 4, 1–9", though "Bulletin" is not. A title a PDF cut at a line's
     end, "nephropa- thy", is looked up as it stands, as in every style. Accepted.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a

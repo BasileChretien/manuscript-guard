@@ -652,6 +652,14 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
      ("Effects of Direct Instruction and Discovery Learning", "Roe", 2005)),
     ("Roe, A. (2005). Is it care? A review of things. Psychological Review 4, 15-55.",
      ("Is it care?", "Roe", 2005)),
+    # A journal's last word that names none before a comma elsewhere, and a special issue in the
+    # title, not the journal (round 1 of #942).
+    ("Cohen, J. (1992). A power primer. Psychological Bulletin 112, 155\u2013159.",
+     ("A power primer", "Cohen", 1992)),
+    ("Roe, A. (2005). Introduction to the special issue on care. Cell 4, 1-9.",
+     ("Introduction to the special issue on care", "Roe", 2005)),
+    ("Roe, A. (2005). Records of care. Scientific Reports 4, 1-9.",
+     ("Records of care", "Roe", 2005)),
 ])  # fmt: skip
 def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
     text: str, read: tuple[str, str, int] | None,
@@ -672,6 +680,10 @@ def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
     "Roe, A. (2005). Records of care. Cell 4, e105.",
     "Roe, A. (2005). Records of war. World War 2, 1939-1945.",
     "Roe, A. (2005). Records of war. Example City 12, 1914-1918.",
+    "Roe, A. (2005). Letters home. Example Archive 3, 1939\u201345.",
+    "Roe, A., & Lee, B. (2003). Diet and the prevention of disease. WHO Technical Report Series "
+    "916, 1\u2013149.",
+    "Roe, A. (2005). Records of care. Example Agency Technical Reports 12, 1-40.",
     "Roe, A. (2005). Records of care. Journal of Affairs, Special issue 2017, 79-84.",
     "Roe, A. (2005). Records of care. Journal of Affairs Special Issue 4, 79-84.",
     "Roe, A. (2005). Records of care. Cell 2017, 79-84.",

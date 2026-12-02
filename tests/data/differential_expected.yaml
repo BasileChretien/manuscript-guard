@@ -33,13 +33,11 @@ expected:
       not differ
   - reading: numbers against outputs
     why: >-
-      a name with a digit in it that is in no output is listed apart, not counted by
-      `--strict`, where the base reports it as a number in no output (#887; Basile,
-      2026-11-30): two or more capitals, a hyphen and a whole number, "GPT-4"; a capital
-      inside the word, "LLaMA-2", "ResNet50"; a code and words after it, "BM25-only", and
-      "F1-score"; two or more capitals and one digit, "TREM2"; and a token `--known` names
-      exactly, "e5", "top-50". A statistic's label, a decimal, one capital and a digit, a
-      word and digits closed up, and anything with "=" are reported as before
+      one over a variable, "1/G", given exactly to `--known` is listed apart as a name, where
+      the base reports it as a number in no output (an outside tester's paper, issue #890;
+      Basile, 2026-12-02). More than one over a variable, one over a unit the audit lists in any
+      case but a capital alone ("1/day", "1/Day", "1/h", "1/mL", "1/dl", "1/GY") and a
+      magnitude are reported as before, though given
   - reading: bold pointers
     why: >-
       a pointer in bold that opens its paragraph is a citation where a word all in small

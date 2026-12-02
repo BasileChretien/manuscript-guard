@@ -5765,9 +5765,11 @@ VALUE_SHAPES = ("label =", "capitals =", "decimal after capitals", "decimal afte
                 "one capital", "one capital word", "capitalised word", "small letters",
                 "small hyphen", "at", "statistic", "statistic hyphen", "words ending in a label",
                 "measure", "unit after", "dash", "minus", "month", "a longer known word",
-                "a known word in capitals", "a known value")  # fmt: skip
+                "a known word in capitals", "a known value", "a known count over a variable",
+                "a known rate", "a known rate in its own case", "a known rate in capitals",
+                "a known rate in another case", "a known magnitude")  # fmt: skip
 #: What only `--known` can name, each with a number drawn.
-KNOWN_SHAPES = ("{s}{n}", "{s}-{n}", "{s}@{n}", "{S}{n}", "{s}{n}-{s}-v2", "{C}-{n}.5")
+KNOWN_SHAPES = ("{s}{n}", "{s}-{n}", "{s}@{n}", "{S}{n}", "{s}{n}-{s}-v2", "{C}-{n}.5", "1/{C}")
 
 
 @st.composite
@@ -5818,6 +5820,12 @@ def name_papers(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[tuple[s
         "a longer known word": known[1] + "0",
         "a known word in capitals": known[2].upper(),
         "a known value": f"k={n}",
+        "a known count over a variable": f"{n}/{caps}",
+        "a known rate": f"1/{draw(st.sampled_from(('day', 'week', 'kg')))}",
+        "a known rate in its own case": f"1/{draw(st.sampled_from(('h', 'dL', 'L', 'Gy')))}",
+        "a known rate in another case": f"1/{draw(st.sampled_from(('dl', 'GY', 'ul', 'BQ')))}",
+        "a known rate in capitals": f"1/{draw(st.sampled_from(('Day', 'KG', 'Week')))}",
+        "a known magnitude": f"{d}.{n}M",
     }
     texts = [("apart", text) for text in (*(names[k] for k in NAME_SHAPES), *known)]
     texts += [("found", text) for text in (values[k] for k in VALUE_SHAPES)]
@@ -5830,7 +5838,8 @@ def name_papers(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[tuple[s
         paper += sentence.format(t=text, b=beside) + "\n\n"
         said["apart" if where == "apart" else "reported"].append((text, line))
         said["reported"].append((beside, line))
-    return {"paper": paper, "held": 98765432.125, "known": [*known, values["a known value"]]}, said
+    refused = [values[kind] for kind in VALUE_SHAPES[-7:]]
+    return {"paper": paper, "held": 98765432.125, "known": [*known, *refused]}, said
 
 
 @st.composite

@@ -47290,6 +47290,30 @@ def test_an_audit_reports_a_value_beside_a_name_with_a_digit(
     assert len([f for f in said if f["code"] == "not-found-in-a-name"]) == 6
 
 
+@pytest.mark.parametrize("value", ["412/N", "1/day", "1.4M", "0.51", "2/G"])
+def test_an_audit_reports_a_value_given_as_known_beside_one_over_a_variable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    """Corrupted: a value in no output, typed beside "1/G" and given to `--known` with it. The
+    reciprocal is listed apart and not counted; the value is reported and counted, and
+    `--strict` fails on it."""
+    from manuscript_guard.cli import main
+
+    paper, outputs = tmp_path / "paper.md", tmp_path / "out.json"
+    outputs.write_text('{"n": 1.5}', encoding="utf-8")
+    argv = ["audit", str(paper), "--against", str(outputs), "--strict", "--json", "--known",
+            "1/G", value]  # fmt: skip
+    paper.write_text("The ratio 1/G was used.\n", encoding="utf-8")
+    assert main(argv) == 0
+    capsys.readouterr()
+    paper.write_text(f"The ratio 1/G was used and {value} seen.\n", encoding="utf-8")
+    assert main(argv) == 1
+    said = json.loads(capsys.readouterr().out)["findings"]
+    assert [f["message"] for f in said if f["counted"]] == [f"{value} is in no output given"]
+    assert [f["message"].split(" ")[0] for f in said
+            if f["code"] == "not-found-in-a-name"] == ["1/G"]  # fmt: skip
+
+
 def test_an_audit_says_a_reference_whose_doi_is_another_work_s(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

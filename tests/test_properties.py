@@ -15140,6 +15140,53 @@ def _a_known_value_is_a_name(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or text in known)
 
 
+def _a_known_count_over_a_variable_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_OVER", re.compile(r"[0-9]+/(?P<letters>[A-Za-z]{1,10})"))
+
+
+def _a_known_rate_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names._may_be_known
+    patch.setattr(names, "_may_be_known", lambda plain: real(plain) or plain.startswith("1/"))
+
+
+def _a_rate_s_own_case_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_PER", frozenset())
+
+
+def _a_unit_is_read_in_its_listed_case_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_per_unit", lambda letters: letters in names._PER
+                  or letters in names._UNITS)  # fmt: skip
+
+
+def _a_rate_s_unit_is_read_only_as_it_is_written(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_per_unit", lambda letters: letters in names._PER or (
+        letters.lower() in names._UNITS and (len(letters) > 1 or letters.islower())))
+
+
+def _a_known_magnitude_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names._may_be_known
+    patch.setattr(names, "_may_be_known", lambda plain: real(plain) or plain[-1:].isalpha()
+                  and "/" not in plain)  # fmt: skip
+
+
+def _one_over_a_variable_is_never_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_OVER", re.compile(r"(?P<letters>(?!))"))
+
+
 def _what_starts_with_a_letter_is_a_name(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import names
 
@@ -30406,6 +30453,34 @@ BROKEN = {
     ),
     "a known value is a name": (
         _a_known_value_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known count over a variable is a name": (
+        _a_known_count_over_a_variable_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known rate is a name": (
+        _a_known_rate_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known magnitude is a name": (
+        _a_known_magnitude_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a rate's own case is not read": (
+        _a_rate_s_own_case_is_not_read,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a unit is read in its listed case only": (
+        _a_unit_is_read_in_its_listed_case_only,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a rate's unit is read only as it is written": (
+        _a_rate_s_unit_is_read_only_as_it_is_written,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "one over a variable is never a name": (
+        _one_over_a_variable_is_never_a_name,
         test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
     ),
     "what starts with a letter is a name": (

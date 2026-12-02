@@ -117,6 +117,21 @@ def test_a_two_sided_exception_in_the_clause_states_nothing() -> None:
         assert one_sided_tests(said) is None, said
 
 
+def test_one_test_s_own_bound_p_is_read_as_the_paper_s_statement() -> None:
+    """Only a P given with "=" is one test's, so one given as a bound beside a statistic the
+    reader knows not, or beside none, states the paper's tests one-sided (round 3 of #930;
+    DESIGN.md, Known gaps)."""
+    for said in ("The scores correlated, r(48) = .30, one-tailed p < .01.",
+                 "The effect held (one-tailed p < .001)."):
+        assert one_sided_tests(said) is not None, said
+
+
+def test_a_threshold_given_with_equals_states_nothing() -> None:
+    """A P given with "=" is read as one test's own, a threshold so given among them (round 3
+    of #930; DESIGN.md, Known gaps)."""
+    assert one_sided_tests("The significance level was set at p = .05, one-tailed.") is None
+
+
 def test_the_search_goes_on_past_what_is_no_statement() -> None:
     found = one_sided_tests("Relationships are one-sided. Tests were not one-sided at first; "
                             "later tests were one-tailed.")  # fmt: skip

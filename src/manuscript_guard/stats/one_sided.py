@@ -12,8 +12,9 @@ a finding (Basile, 2026-12-02, "Ask the author"; as decision 31 has an adjusted 
   one-sided factors give no P; and in a sentence that reports neither a statistic nor a P
   given with "=" (`_OWN`; rounds 1 and 2 of #930), since "by a one-tailed test, t(20) =
   2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to call one test so
-  says the rest are not; a threshold, "significance was set at P < .05 (one-tailed)", is
-  the paper's. Read as exact words, with no scoring; a
+  says the rest are not; a threshold given with "<", "significance was set at P < .05
+  (one-tailed)", is the paper's, and so is one test's P given so (DESIGN.md, Known gaps).
+  Read as exact words, with no scoring; a
   clause ends at `;`, `:` and the sentence's end. A match that is none is passed over, and the
   search goes on after it. The test's own sentence saying so is read already, and the test not
   judged (`reported.QUIET`).
@@ -65,7 +66,9 @@ _TWO_SIDED = re.compile(
     r"\b(?:two|2)(?:[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}]\s?|\s)?(?:sided|tailed)\b",
     re.IGNORECASE,
 )
-#: The signs of a P that is one test's own, not a threshold: "p = .02", not "P < .05".
+#: The signs read as one test's own P, not a threshold: "p = .02", not "P < .05". A threshold
+#: given with "=" is read as a test's, and a test's P given as a bound as a threshold
+#: (DESIGN.md, Known gaps).
 _OWN = frozenset({"="})
 #: No mark: a clause it ends is the sentence.
 _NO_MARK = re.compile(r"(?!)")

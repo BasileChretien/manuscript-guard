@@ -11650,8 +11650,10 @@ longer judged, each a test its sentence calls an equivalence test or one-tailed.
 reports a statistic, or a P given with "=", of its own states nothing of the paper: "by a
 one-tailed test, t(20) = 2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to
 call one test so says the rest are not; nor does one that says "two-sided" or "two-tailed" in
-the same clause (round 1 of #930). A threshold, "significance was set at P < .05
-(one-tailed)", is the paper's, and states it (round 2). A P an adjustment may explain
+the same clause (round 1 of #930). A threshold given with "<", "significance was set at
+P < .05 (one-tailed)", is the paper's, and states it (round 2); one given with "=" states
+nothing, and one test's own P given with "<" states it too (Known gaps). A P an adjustment
+may explain
 is asked about as that first. A table whose
 caption, cells or note says
 its shares are weighted has a share off its column's n asked about in the audit
@@ -18671,6 +18673,16 @@ to fix is pinned until the fix lands, and the fix changes its test.
     the manipulation check, which was two-tailed", states nothing, and the paper's one-sided
     P values stay findings. Pinned by
     `tests/test_one_sided.py::test_a_two_sided_exception_in_the_clause_states_nothing`.
+  - One test's own P given as a bound, beside a statistic other than a t, an F, a
+    chi-squared or a z, or beside none ("r(48) = .30, one-tailed p < .01", "the effect held
+    (one-tailed p < .001)"), is read as the paper's statement, and the paper's other P
+    values that are half the two-sided one are asked about rather than found (round 3 of
+    #930). Pinned by
+    `tests/test_one_sided.py::test_one_test_s_own_bound_p_is_read_as_the_paper_s_statement`.
+  - A threshold given with "=", "the significance level was set at p = .05, one-tailed",
+    is read as one test's P and states nothing, and the paper's one-sided P values stay
+    findings. Pinned by
+    `tests/test_one_sided.py::test_a_threshold_given_with_equals_states_nothing`.
   - A bound ("p < .05" of a P that is 0.08 two-sided) and a P printed to one decimal are not
     asked about, and stay findings. Pinned by
     `tests/test_one_sided.py::test_a_one_sided_p_is_half_the_two_sided_one_or_one_less_that`.

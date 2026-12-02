@@ -29167,6 +29167,17 @@ def _one_test_s_own_sentence_is_a_statement(patch: pytest.MonkeyPatch) -> None:
     _one_sided_never(patch, "_STATISTIC")
 
 
+def _a_p_s_own_sentence_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    """As at 44eec6338: "r(48) = .30, one-tailed p = .02" said the paper's tests were."""
+    _one_sided_never(patch, "_P")
+
+
+def _two_sided_beside_it_says_nothing(patch: pytest.MonkeyPatch) -> None:
+    """As at 44eec6338: "Two-tailed tests were used, since one-tailed tests inflate type I
+    error" said the paper's tests were one-sided."""
+    _one_sided_never(patch, "_TWO_SIDED")
+
+
 def _one_sided_is_read_in_one_spelling(patch: pytest.MonkeyPatch) -> None:
     """A statement read only as "one-sided" or "one-tailed"."""
     from manuscript_guard.stats import one_sided
@@ -39413,6 +39424,14 @@ BROKEN = {
     ),
     "a statement beside one test is the whole paper's": (
         _one_test_s_own_sentence_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a P's own sentence is the whole paper's statement": (
+        _a_p_s_own_sentence_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "two-sided beside one-sided says nothing": (
+        _two_sided_beside_it_says_nothing,
         test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
     ),
     "a one-sided statement is read in one spelling": (

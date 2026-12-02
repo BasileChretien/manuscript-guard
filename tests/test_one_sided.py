@@ -7,7 +7,7 @@ its Methods, that its tests are one-sided, and not again beside each test, had e
 them given as one that does not fit. A one-sided P is half the two-sided one, or 1 less that
 half where the effect went the other way, so a P that is either, over every value the printed
 digits allow, is asked about, quoting the statement and its place; any other P stays a
-finding. Over 1,937 papers of one journal, 112 of the 1,018 tests whose P did not fit are such a
+finding. Over 1,937 papers of one journal, 102 of the 1,018 tests whose P did not fit are such a
 P in a paper that says so.
 
 A non-inferiority P is tested against a margin: "hazard ratio, 0.95; 95% CI, 0.85 to 1.06;
@@ -61,11 +61,10 @@ def audited(tmp_path: Path, text: str, name: str = "paper.md"):
     "All tests were one-sided.",
     "We used one-tailed t tests.",
     "Directional hypotheses were tested with one-tailed tests.",
-    "The fMRI threshold was p < .05, one-tailed.",
+    "Significance was set at the .05 level, one-tailed.",
     "P values are one-sided.",
     "A one-sided alpha of 0.025 was used.",
     "Comparisons with chance were one-tailed.",
-    "Tests were two-sided, except for noninferiority, which was tested one-sided.",
     "We used 1-sided tests.",
     "One-tailed tests of the BFI scores were run.",
     "Given our hypotheses, we performed onetailed t tests.",
@@ -92,6 +91,15 @@ def test_each_way_of_saying_tests_are_one_sided_is_a_statement(said: str) -> Non
     # One test's own sentence.
     "By a one-tailed test, t(20) = 2.00, p = .030.",
     "The groups differed, z = 2.15, p = .016 (one-sided).",
+    "A one-tailed t test gave t(20) = 2.31 (Table 2).",
+    # A P's own sentence, beside a statistic the reader knows not, or none (round 1 of #930).
+    "The scores correlated, r(48) = .30, one-tailed p = .02.",
+    "The effect held (one-tailed p = .03).",
+    "The fMRI threshold was p < .05, one-tailed.",
+    # Two-sided beside it (round 1 of #930).
+    "Two-tailed tests were used, since one-tailed tests inflate type I error.",
+    "All tests were two-sided rather than the one-sided tests preregistered.",
+    "Tests were two-sided, except for noninferiority, which was tested one-sided.",
 ])  # fmt: skip
 def test_a_negation_a_bayes_factor_and_another_sense_are_no_statement(said: str) -> None:
     assert one_sided_tests(said) is None, said
@@ -206,6 +214,14 @@ def test_a_test_called_one_sided_in_its_own_sentence_lets_off_no_other(tmp_path:
         "t(48) = 2.10, p = .030", "t(48) = 2.10, p = .030, one-tailed")  # fmt: skip
     report = audited(tmp_path, text)
     assert report.arithmetic_asked == [] and len(report.disagreements) == 2
+
+
+def test_a_one_tailed_p_beside_another_statistic_lets_off_no_test(tmp_path: Path) -> None:
+    """Round 1 of #930: an r's one-tailed P said the paper's t tests were one-sided too."""
+    text = ("# Methods\n\nWe tested.\n\n# Results\n\nThe scores correlated, r(48) = .30, "
+            "one-tailed p = .02. The groups differed, t(48) = 2.10, p = .020.\n")  # fmt: skip
+    report = audited(tmp_path, text)
+    assert report.arithmetic_asked == [] and len(report.disagreements) == 1
 
 
 def test_saying_so_beside_the_test_ends_the_question(tmp_path: Path) -> None:

@@ -239,8 +239,9 @@ neither; it counts the Arithmetic's as `asked_p_adjusted`, `asked_p_one_sided` a
   value the printed digits allow. "One-sided" or "one-tailed" ("1-sided", "onetailed",
   any hyphen) says so in a clause that names a test, a P, a hypothesis, a comparison, a
   contrast, an alpha, a threshold or significance, with no word of negation or of Bayes in
-  it, and not after "rather than" or "instead of"; a sentence that reports a statistic speaks
-  of that test alone, and says nothing of the paper's. The P is one given with "=" and to two
+  it, no "two-sided" or "two-tailed" beside it, and not after "rather than" or "instead of";
+  a sentence that reports a statistic or a P speaks of that test alone, and says nothing of
+  the paper's. The P is one given with "=" and to two
   decimals at least, of a t or a z, or of an F or a chi-squared on one degree of freedom,
   the square of one, for which only the half is read. The question quotes the statement
   and its place and asks whether it is a one-sided P; saying "one-sided P = 0.020" beside

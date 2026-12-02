@@ -23229,8 +23229,8 @@ ONE_SIDED_STATEMENTS = {
               "0.025 was used throughout.", "We report one-sided significance levels."),
     "tailed": ("We used one-tailed t tests.", "Directional hypotheses were tested with "
                "one-tailed tests.", "Comparisons with chance were one-tailed."),
-    "comma": ("The threshold was p < .05, one-tailed.", "Tests were two-sided, except for the "
-              "second outcome, which was tested one-sided."),
+    "comma": ("Significance was set at the .05 level, one-tailed.", "Each hypothesis was "
+              "directional, so its test was one-sided."),
     "spelt": ("We used 1-sided tests.", "We performed onetailed tests.",
               "All tests were one\N{NON-BREAKING HYPHEN}sided.",
               "All tests were one\N{EN DASH}tailed."),
@@ -23239,11 +23239,22 @@ ONE_SIDED_STATEMENTS = {
 NOT_ONE_SIDED = {
     "negated": ("Tests were not one-sided.", "No one-tailed tests were used.", "We did not use "
                 "one-sided tests.", "One-sided tests were not used."),
-    "rather": ("We used two-sided rather than one-sided tests.", "Two-tailed tests were used "
-               "instead of one-tailed tests."),
+    # Neither says "two-sided", which `_TWO_SIDED` reads: each is "rather" alone.
+    "rather": ("Permutation tests were used rather than the one-tailed tests planned.",
+               "Exact tests were run instead of one-sided tests."),
     "Bayes": ("One-sided Bayes factors were computed for each hypothesis.", "A one-sided "
               "Bayesian test was run.", "One-tailed tests gave a BF10 of 3."),
     "another sense": ("The debate was one-sided.", "Parasocial relationships are one-sided."),
+    # A statistic's own sentence with no P, so that `reported_tests` reads no test in it.
+    "own statistic": ("A one-tailed t test gave t(20) = 2.31 (Table 2).", "By a one-sided "
+                      "test, z = 1.80 in the first study."),
+    # Round 1 of #930: no statistic `reported._STATISTIC` reads, so each is "own P" alone.
+    "own P": ("The scores correlated, r(48) = .30, one-tailed p = .02.", "The effect held "
+              "(one-tailed p = .03).", "The threshold was p < .05, one-tailed."),
+    # None says "rather than" or "instead of": each is "two-sided" alone.
+    "two-sided": ("Two-tailed tests were used, since one-tailed tests inflate type I error.",
+                  "Tests were two-sided, except for the second outcome, which was tested "
+                  "one-sided."),
 }  # fmt: skip
 #: The tests each paper prints that a one-sided test explains, asked about where it says its
 #: tests are one-sided: half of a t's or a z's P, 1 less that half, and half of the P of an F

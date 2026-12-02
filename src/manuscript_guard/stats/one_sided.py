@@ -7,9 +7,12 @@ a finding (Basile, 2026-12-02, "Ask the author"; as decision 31 has an adjusted 
   "onesided", the hyphen a PDF loses, and a hyphen of any kind), in a clause that names a test
   (`TESTED`: a test, a P, a hypothesis, a comparison, a contrast, an alpha, a threshold,
   significance), with no word of negation in it (`adjusted.negated`), not after "rather than"
-  or "instead of", and no word of Bayes (`BAYES`), whose one-sided factors give no P; and in a
-  sentence that reports no statistic, since "by a one-tailed test, t(20) = 2.00" speaks of that
-  test, and to call one test so says the rest are not. Read as exact words, with no scoring; a
+  or "instead of", no "two-sided" or "two-tailed" beside it (`_TWO_SIDED`: "two-tailed tests
+  were used, since one-tailed tests inflate error"), and no word of Bayes (`BAYES`), whose
+  one-sided factors give no P; and in a sentence that reports neither a statistic nor a P
+  (round 1 of #930), since "by a one-tailed test, t(20) = 2.00" and "r(48) = .30, one-tailed
+  p = .02" speak of that test, and to call one test so says the rest are not. Read as exact
+  words, with no scoring; a
   clause ends at `;`, `:` and the sentence's end. A match that is none is passed over, and the
   search goes on after it. The test's own sentence saying so is read already, and the test not
   judged (`reported.QUIET`).
@@ -32,6 +35,7 @@ from manuscript_guard.stats.adjusted import (
     quoted,
 )
 from manuscript_guard.stats.reported import (
+    _P,
     _STATISTIC,
     SIDED,
     Reported,
@@ -52,7 +56,13 @@ TESTED = re.compile(
 #: Bayes factor; "BFI", an inventory, is none.
 BAYES = re.compile(r"(?i:\bBayes\w*)|\bBF(?![A-Za-z])")
 #: What before "one-sided" says the tests were not.
-_RATHER = re.compile(r"\b(?:rather\s+than|instead\s+of)\s+(?:an?\s+)?\Z", re.IGNORECASE)
+_RATHER = re.compile(r"\b(?:rather\s+than|instead\s+of)\s+(?:(?:an?|the|any)\s+)?\Z",
+                     re.IGNORECASE)  # fmt: skip
+#: What beside "one-sided" in its clause says the tests are two-sided.
+_TWO_SIDED = re.compile(
+    r"\b(?:two|2)(?:[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}]\s?|\s)?(?:sided|tailed)\b",
+    re.IGNORECASE,
+)
 #: No mark: a clause it ends is the sentence.
 _NO_MARK = re.compile(r"(?!)")
 #: The width of the range a P printed to two decimals stands for, a little over: one printed
@@ -72,9 +82,12 @@ def one_sided_tests(text: str, *, lines: bool = False,
         before = text[low : found.start()]
         if negated(before, text[found.end() : high]) or _RATHER.search(before):
             continue
+        if _TWO_SIDED.search(text, low, high):
+            continue
         if not TESTED.search(text, low, high) or BAYES.search(text, low, high):
             continue
-        if not _STATISTIC.search(text, *_clause(text, found, ends, _NO_MARK)):
+        sentence = _clause(text, found, ends, _NO_MARK)
+        if not _STATISTIC.search(text, *sentence) and not _P.search(text, *sentence):
             return Said(found.start(), quoted(text, found, lines=lines, cuts=cuts))
     return None
 

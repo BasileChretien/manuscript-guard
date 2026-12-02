@@ -10,9 +10,10 @@ a finding (Basile, 2026-12-02, "Ask the author"; as decision 31 has an adjusted 
   or "instead of", no "two-sided" or "two-tailed" beside it (`_TWO_SIDED`: "two-tailed tests
   were used, since one-tailed tests inflate error"), and no word of Bayes (`BAYES`), whose
   one-sided factors give no P; and in a sentence that reports neither a statistic nor a P
-  (round 1 of #930), since "by a one-tailed test, t(20) = 2.00" and "r(48) = .30, one-tailed
-  p = .02" speak of that test, and to call one test so says the rest are not. Read as exact
-  words, with no scoring; a
+  given with "=" (`_OWN`; rounds 1 and 2 of #930), since "by a one-tailed test, t(20) =
+  2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to call one test so
+  says the rest are not; a threshold, "significance was set at P < .05 (one-tailed)", is
+  the paper's. Read as exact words, with no scoring; a
   clause ends at `;`, `:` and the sentence's end. A match that is none is passed over, and the
   search goes on after it. The test's own sentence saying so is read already, and the test not
   judged (`reported.QUIET`).
@@ -36,6 +37,7 @@ from manuscript_guard.stats.adjusted import (
 )
 from manuscript_guard.stats.reported import (
     _P,
+    _SIGNS,
     _STATISTIC,
     SIDED,
     Reported,
@@ -63,6 +65,8 @@ _TWO_SIDED = re.compile(
     r"\b(?:two|2)(?:[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}]\s?|\s)?(?:sided|tailed)\b",
     re.IGNORECASE,
 )
+#: The signs of a P that is one test's own, not a threshold: "p = .02", not "P < .05".
+_OWN = frozenset({"="})
 #: No mark: a clause it ends is the sentence.
 _NO_MARK = re.compile(r"(?!)")
 #: The width of the range a P printed to two decimals stands for, a little over: one printed
@@ -87,7 +91,8 @@ def one_sided_tests(text: str, *, lines: bool = False,
         if not TESTED.search(text, low, high) or BAYES.search(text, low, high):
             continue
         sentence = _clause(text, found, ends, _NO_MARK)
-        if not _STATISTIC.search(text, *sentence) and not _P.search(text, *sentence):
+        own = any(_SIGNS.get(p.group("sign")) in _OWN for p in _P.finditer(text, *sentence))
+        if not own and not _STATISTIC.search(text, *sentence):
             return Said(found.start(), quoted(text, found, lines=lines, cuts=cuts))
     return None
 

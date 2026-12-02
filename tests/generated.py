@@ -23231,6 +23231,10 @@ ONE_SIDED_STATEMENTS = {
                "one-tailed tests.", "Comparisons with chance were one-tailed."),
     "comma": ("Significance was set at the .05 level, one-tailed.", "Each hypothesis was "
               "directional, so its test was one-sided."),
+    # A threshold, given with a sign other than "=" (round 2 of #930).
+    "threshold": ("Statistical significance was set at P < .05 (one-tailed).", "The threshold "
+                  "was p < .05, one-tailed.", "All tests were one-tailed, and P < .05 was "
+                  "considered significant."),
     "spelt": ("We used 1-sided tests.", "We performed onetailed tests.",
               "All tests were one\N{NON-BREAKING HYPHEN}sided.",
               "All tests were one\N{EN DASH}tailed."),
@@ -23250,7 +23254,7 @@ NOT_ONE_SIDED = {
                       "test, z = 1.80 in the first study."),
     # Round 1 of #930: no statistic `reported._STATISTIC` reads, so each is "own P" alone.
     "own P": ("The scores correlated, r(48) = .30, one-tailed p = .02.", "The effect held "
-              "(one-tailed p = .03).", "The threshold was p < .05, one-tailed."),
+              "(one-tailed p = .03)."),
     # None says "rather than" or "instead of": each is "two-sided" alone.
     "two-sided": ("Two-tailed tests were used, since one-tailed tests inflate type I error.",
                   "Tests were two-sided, except for the second outcome, which was tested "

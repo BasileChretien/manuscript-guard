@@ -11645,12 +11645,13 @@ given with "=" and to two decimals, since "p < .05" and "p = .2" stand for too m
 half of anything. An F or a chi-squared on one degree of freedom is the square of a t or a z
 and has no direction, so only its half is read; on more it has no one-sided P. Over 1,937
 papers of one journal in a public set (scienceverse's, Psychological Science, 2026-12-02), main
-finds 1,018 tests whose P does not fit: 102 of them, in 21 papers, are asked about, and 13 are no
+finds 1,018 tests whose P does not fit: 112 of them, in 22 papers, are asked about, and 13 are no
 longer judged, each a test its sentence calls an equivalence test or one-tailed. A sentence that
-reports a statistic or a P of its own states nothing of the paper: "by a one-tailed test,
-t(20) = 2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to call one test so
-says the rest are not; nor does one that says "two-sided" or "two-tailed" in the same clause
-(round 1 of #930). A P an adjustment may explain
+reports a statistic, or a P given with "=", of its own states nothing of the paper: "by a
+one-tailed test, t(20) = 2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to
+call one test so says the rest are not; nor does one that says "two-sided" or "two-tailed" in
+the same clause (round 1 of #930). A threshold, "significance was set at P < .05
+(one-tailed)", is the paper's, and states it (round 2). A P an adjustment may explain
 is asked about as that first. A table whose
 caption, cells or note says
 its shares are weighted has a share off its column's n asked about in the audit
@@ -18646,8 +18647,8 @@ to fix is pinned until the fix lands, and the fix changes its test.
 - **A paper's statement that its tests are one-sided is read by its words alone, and for
   every test.** "One-sided" or "one-tailed" beside a test, a P, a hypothesis, a comparison,
   a contrast, an alpha, a threshold or significance in a clause that `;`, `:` and the
-  sentence's end end, with no "two-sided" in the clause, in a sentence that reports no
-  statistic and no P. So the alpha of a power
+  sentence's end end, with no "two-sided" or "two-tailed" in the clause, in a sentence that
+  reports no statistic and no P given with "=". So the alpha of a power
   calculation, one analysis's being one-tailed and an equivalence procedure's two one-sided
   tests are each a statement, and every P of the paper
   that is half the two-sided one is asked about rather than found. A word of negation anywhere
@@ -18655,6 +18656,10 @@ to fix is pinned until the fix lands, and the fix changes its test.
   a one-sided test called only "directional", leave main's finding.
   Pinned by `tests/test_one_sided.py::test_a_one_sided_statement_is_read_by_its_words_alone`
   and `tests/test_one_sided.py::test_a_negated_clause_and_a_directional_test_state_nothing`.
+  - A clause that names a two-sided exception, "All hypotheses were tested one-tailed, except
+    the manipulation check, which was two-tailed", states nothing, and the paper's one-sided
+    P values stay findings. Pinned by
+    `tests/test_one_sided.py::test_a_two_sided_exception_in_the_clause_states_nothing`.
   - A bound ("p < .05" of a P that is 0.08 two-sided) and a P printed to one decimal are not
     asked about, and stay findings. Pinned by
     `tests/test_one_sided.py::test_a_one_sided_p_is_half_the_two_sided_one_or_one_less_that`.

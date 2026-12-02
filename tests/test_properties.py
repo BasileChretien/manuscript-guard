@@ -29172,6 +29172,14 @@ def _a_p_s_own_sentence_is_a_statement(patch: pytest.MonkeyPatch) -> None:
     _one_sided_never(patch, "_P")
 
 
+def _a_threshold_is_one_test_s_p(patch: pytest.MonkeyPatch) -> None:
+    """As at 6e943b431: "Statistical significance was set at P < .05 (one-tailed)" stated
+    nothing, its P read as one test's."""
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "_OWN", frozenset({"=", "<", ">"}))
+
+
 def _two_sided_beside_it_says_nothing(patch: pytest.MonkeyPatch) -> None:
     """As at 44eec6338: "Two-tailed tests were used, since one-tailed tests inflate type I
     error" said the paper's tests were one-sided."""
@@ -39428,6 +39436,10 @@ BROKEN = {
     ),
     "a P's own sentence is the whole paper's statement": (
         _a_p_s_own_sentence_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a threshold is read as one test's P": (
+        _a_threshold_is_one_test_s_p,
         test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
     ),
     "two-sided beside one-sided says nothing": (

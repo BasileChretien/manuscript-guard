@@ -7,7 +7,7 @@ its Methods, that its tests are one-sided, and not again beside each test, had e
 them given as one that does not fit. A one-sided P is half the two-sided one, or 1 less that
 half where the effect went the other way, so a P that is either, over every value the printed
 digits allow, is asked about, quoting the statement and its place; any other P stays a
-finding. Over 1,937 papers of one journal, 102 of the 1,018 tests whose P did not fit are such a
+finding. Over 1,937 papers of one journal, 112 of the 1,018 tests whose P did not fit are such a
 P in a paper that says so.
 
 A non-inferiority P is tested against a margin: "hazard ratio, 0.95; 95% CI, 0.85 to 1.06;
@@ -62,6 +62,10 @@ def audited(tmp_path: Path, text: str, name: str = "paper.md"):
     "We used one-tailed t tests.",
     "Directional hypotheses were tested with one-tailed tests.",
     "Significance was set at the .05 level, one-tailed.",
+    # A threshold is the paper's (round 2 of #930).
+    "The fMRI threshold was p < .05, one-tailed.",
+    "Statistical significance was set at P < .05 (one-tailed).",
+    "All tests were one-tailed, and P < .05 was considered significant.",
     "P values are one-sided.",
     "A one-sided alpha of 0.025 was used.",
     "Comparisons with chance were one-tailed.",
@@ -95,7 +99,6 @@ def test_each_way_of_saying_tests_are_one_sided_is_a_statement(said: str) -> Non
     # A P's own sentence, beside a statistic the reader knows not, or none (round 1 of #930).
     "The scores correlated, r(48) = .30, one-tailed p = .02.",
     "The effect held (one-tailed p = .03).",
-    "The fMRI threshold was p < .05, one-tailed.",
     # Two-sided beside it (round 1 of #930).
     "Two-tailed tests were used, since one-tailed tests inflate type I error.",
     "All tests were two-sided rather than the one-sided tests preregistered.",
@@ -103,6 +106,15 @@ def test_each_way_of_saying_tests_are_one_sided_is_a_statement(said: str) -> Non
 ])  # fmt: skip
 def test_a_negation_a_bayes_factor_and_another_sense_are_no_statement(said: str) -> None:
     assert one_sided_tests(said) is None, said
+
+
+def test_a_two_sided_exception_in_the_clause_states_nothing() -> None:
+    """"Two-sided" or "two-tailed" anywhere in the clause rules it out, though the clause says
+    most tests are one-sided (round 2 of #930; DESIGN.md, Known gaps)."""
+    for said in ("All hypotheses were tested one-tailed, except the manipulation check, which "
+                 "was two-tailed.", "One-tailed tests were used for H1 and H2 and two-tailed "
+                 "tests for exploratory analyses."):
+        assert one_sided_tests(said) is None, said
 
 
 def test_the_search_goes_on_past_what_is_no_statement() -> None:

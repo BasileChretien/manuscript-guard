@@ -170,8 +170,11 @@ def test_a_pair_that_does_not_agree_is_no_pair() -> None:
     "Figure 1. Flow\n\n![as Figure 1 shows](a.png) <!-- note -->",
     "Figure 1. Flow\n\n![as Figure 1 shows](a.png)\n<!-- note -->",
     "Figure 1. Flow\n\nThe flow is drawn.\n<!-- note -->\n![as Figure 1 shows](a.png)",
-    # A fence of tildes under it does not end its paragraph, as one of backticks does.
+    # A fence of tildes over or under it does not end its paragraph, as one of backticks does,
+    # and colons beside it on its line are no div's line.
     "Figure 1. Flow\n\n![as Figure 1 shows](a.png)\n~~~\ncode\n~~~",
+    "Figure 1. Flow\n\nThe code:\n~~~\nx <- 1\n~~~\n![as Figure 1 shows](a.png)",
+    "Figure 1. Flow\n\n::: ![as Figure 1 shows](a.png)",
     "![Figure 1](a.png)\\\n\nFigure 1. Flow", "![Figure 1](a.png)\\ \n\nFigure 1. Flow",
     "![Figure 1](a.png){width=50%}\\\n\nFigure 1. Flow",
     "Figure 1. Flow\n\nThe flow ![Figure 1](a.png) is drawn.",
@@ -218,6 +221,7 @@ def test_a_picture_s_name_points_at_nothing_and_cites_out_of_order_nowhere(pictu
     ("Figure 2. Flow\n\n~~~\ncode\n~~~\n![As Figure 1 shows](b.png)", []),
     ("Figure 2. Flow\n\n::: {#fig-a}\n![As Figure 1 shows](b.png)\n:::", []),
     ("Figure 2. Flow\n\n![As Figure 1 shows](b.png)\n```{.r}\ncode\n```", []),
+    ("Figure 2. Flow\n\nThe code:\n```\nx <- 1\n```\n![As Figure 1 shows](b.png)", []),
     # A legend in an alt text pandoc prints nowhere is a legend as before, and Figure 1 is
     # cited nowhere.
     ("![Figure 2. Flow](b.png)\\", [("display-not-cited", 1)]),
@@ -239,9 +243,12 @@ def test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before(
     # that is not alone.
     ("+-----------------------------+\n| ![As Figure 1 shows](b.png) |\n"
      "+-----------------------------+", [("display-not-cited", 1)]),
-    # A line of colons where no div is open, which pandoc prints as text, is read as a div's
-    # line, and the picture under it as alone.
+    # A fenced div's line is read as a block wherever it stands: pandoc reads an opener in a
+    # paragraph as its text, and a closer as a block only where a div is open, and the
+    # picture beside one is read as alone, as before.
     ("Text\n:::\n![As Figure 1 shows](b.png)", []),
+    ("![As Figure 1 shows](b.png)\n::: {.notes}\nText\n:::", []),
+    ("Text\n::: {#fig-a}\n![As Figure 1 shows](b.png)\n:::", []),
     # A link's target and a span's attributes, a Word bookmark's among them, cite as before.
     ("[The flow](#fig1) is drawn.", []),
     ("[]{#fig1 .anchor}The flow is drawn.", []),

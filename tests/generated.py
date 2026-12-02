@@ -476,8 +476,8 @@ def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
 #: its file, under an alt text with brackets in it, escaped or not, and with round brackets in
 #: the name, or in angle brackets with its title on the next line; in its title; in its
 #: attributes, and in Word's alt text under its caption; and in an alt text pandoc prints
-#: nowhere: before a backslash, beside words or a comment, under a line of words, over a fence
-#: of tildes, over two lines, in a pipe table's cell. And the legend itself in an alt text
+#: nowhere: before a backslash, beside words, colons or a comment, under a line of words, over
+#: a fence of tildes, over two lines, in a pipe table's cell. And the legend itself in an alt text
 #: pandoc prints nowhere, a legend as before; and in a picture written by reference `{r}`, the
 #: name of its file and its title in its definition.
 SELF_SAID = (
@@ -486,6 +486,7 @@ SELF_SAID = (
     '![{t}](<out/({k} {m}.png>\n  "{p}")\n\n{L}',
     "![{p}](a.svg) <!-- {t} -->\n\n{L}",
     "![{t} as {p}](a.svg)\n~~~\n{t}\n~~~\n\n{L}",
+    "::: ![{t} as {p}](a.svg)\n\n{L}",
     "![{t} [{t}]](out/{k}{m}.png)\n\n{L}",
     "![{t} \\[{t}\\]](a({k}{m}).png)\n\n{L}",
     '![{t}](a.svg "{p}")\n\n{L}',
@@ -511,8 +512,9 @@ def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
     legends, or the supplement's. Its sentences cite at least two of each kind in order, the
     first in a citation's bracket before a colon and the second in a link after an escaped
     mark, both printed; and under the last display's legend a picture's caption pandoc prints
-    cites the one before it, the tables' in a fenced div under a comment, the figures' over a
-    fence of backticks, each a block of its own. Its `text`, and the `findings` it must give,
+    cites the one before it, the tables' in a fenced div under a comment, the figures' between
+    two fences of backticks, the first under a line of words, each a block of its own. Its
+    `text`, and the `findings` it must give,
     by code and line: each display nothing cites, cited nowhere."""
     titles = draw(st.lists(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3).map(" ".join),
                            min_size=4, max_size=4))  # fmt: skip
@@ -521,7 +523,7 @@ def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
     def one(of: tuple) -> Any:
         return of[next(turn) % len(of)]
 
-    counts = {kind: 9 + draw(st.integers(0, 1)) for kind in ("table", "figure")}
+    counts = {kind: 10 + draw(st.integers(0, 1)) for kind in ("table", "figure")}
     slots = sum(counts.values()) - 2
     forms = [*draw(st.permutations(SELF_SAID)),
              *(draw(st.sampled_from(SELF_SAID)) for _ in range(slots - len(SELF_SAID)))]
@@ -543,7 +545,8 @@ def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
                 caption = f"![As {one(names)} {n - 1} shows, {one(tuple(titles))}](c.svg)"
                 paragraphs.append(
                     f"{legend}\n\n::: {{.panel}}\n<!-- {title} -->\n{caption}\n:::"
-                    if kind == "table" else f"{legend}\n\n{caption}\n```\n{title}\n```")
+                    if kind == "table" else f"{legend}\n\n{one(tuple(titles)).capitalize()}:\n"
+                    f"```\n{title}\n```\n{caption}\n```\n{title}\n```")
             else:
                 m = draw(st.sampled_from([*silent, *range(n + 1, n + 10)]))
                 p = draw(st.sampled_from((f"{one(names)} {m}", f"{word} S{m % 9 + 1}",

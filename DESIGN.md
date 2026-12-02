@@ -31531,10 +31531,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     before it, a pipe table's cell), where a legend is read as before; and a link's
     definition, read as G14 reads one, a picture's written by reference among them, and not
     a line whose label holds a `@`, which pandoc prints. A comment or a listing over a
-    picture, a fenced div's lines and a fence of backticks under it are blocks of their own,
-    as pandoc reads them, and leave the picture alone; a fence of tildes under it does not. A
-    line of colons where no div is open, which pandoc prints as text, is read as a div's line
-    all the same. The alt
+    picture, and a fence of backticks over or under it, are blocks of their own, as pandoc
+    reads them, and leave the picture alone; a fence of tildes after words does not end their
+    paragraph. A fenced div's line is read as a block wherever it stands, though pandoc reads
+    an opener in a paragraph as its text and a closer as a block only where a div is open, so
+    that a picture beside one is read as alone, as before. The alt
     text of a picture alone in its paragraph is the caption pandoc prints, its pointers read
     as a legend's text is, so that, for instance, a Word picture with no caption, whose alt
     text pandoc writes alone in its brackets as it writes a caption, cites by it. A picture

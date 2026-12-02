@@ -14153,6 +14153,30 @@ def _a_fence_of_backticks_stays_in_the_paragraph(patch: pytest.MonkeyPatch) -> N
     patch.setattr(displays, "_BACKTICKS", re.compile("(?!)"))
 
 
+def _a_fence_of_backticks_over_a_picture_keeps_the_words_over_it(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(typed, shown):
+        lines = typed.split("\n")[:-1]
+        fences = [at for at, line in enumerate(lines) if displays._DIV_FENCE.fullmatch(line)]
+        return "\n".join(shown.split("\n")[fences[-1] + 1 if fences else 0:])
+
+    patch.setattr(displays, "_ahead", broken)
+
+
+def _colons_beside_a_picture_are_a_div_s_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(typed, shown):
+        lines = typed.split("\n")
+        fences = [at for at, line in enumerate(lines) if displays._ends_a_paragraph(line)]
+        return "\n".join(shown.split("\n")[fences[-1] + 1 if fences else 0:])
+
+    patch.setattr(displays, "_ahead", broken)
+
+
 def _a_fence_of_tildes_ends_the_paragraph(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
@@ -30898,6 +30922,14 @@ BROKEN = {
     ),
     "a fence of backticks stays in a picture's paragraph": (
         _a_fence_of_backticks_stays_in_the_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of backticks over a picture keeps the words over it": (
+        _a_fence_of_backticks_over_a_picture_keeps_the_words_over_it,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "colons beside a picture are a div's line": (
+        _colons_beside_a_picture_are_a_div_s_line,
         test_what_a_picture_says_of_itself_cites_no_display,
     ),
     "a fence of tildes ends a picture's paragraph": (

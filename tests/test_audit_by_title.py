@@ -688,6 +688,8 @@ def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
     "Roe, A. (2005). Letters home. Example Archive 3, 1939\u201345.",
     # A first page that reads as a year before two digits, as a range of years (round 2 of #942).
     "Roe, A. (2005). Records of care. Pediatrics 115, 1995\u201398.",
+    # A mark inside a journal's word ends no title (round 3 of #942).
+    "Roe, A. (2005). Records of care. Example Working Papers on Yahoo!Answers 4, 1-9.",
     "Roe, A., & Lee, B. (2003). Diet and the prevention of disease. WHO Technical Report Series "
     "916, 1\u2013149.",
     "Roe, A. (2005). Records of care. Example Agency Technical Reports 12, 1-40.",

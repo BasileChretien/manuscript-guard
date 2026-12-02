@@ -16302,7 +16302,7 @@ def _a_journal_is_all_before_its_volume(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_question_ends_no_title_before_a_journal(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(volume_colon_module, "_TITLE_ENDS", (".",))
+    patch.setattr(volume_colon_module, "_TITLE_END", re.compile(r"\.(?=\s)"))
 
 
 def _technical_reports_are_a_journal(patch: pytest.MonkeyPatch) -> None:

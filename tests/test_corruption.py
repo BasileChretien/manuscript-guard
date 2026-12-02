@@ -3401,6 +3401,39 @@ def test_an_audit_reads_a_count_only_where_it_is_certain(tmp_path: Path) -> None
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+@pytest.mark.parametrize("word", [False, True])
+def test_an_audit_says_a_figure_is_cited_nowhere_where_its_picture_says_its_label(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], word: bool
+) -> None:
+    """Issue #890, reported by LUgABeEEE: each figure named in its picture's alt text and in
+    the legend under it was counted twice, so the figures were not counted and Figure 3,
+    cited nowhere, passed. A Word paper whose pictures carry the label as their alt text,
+    pandoc's own .docx of the same text, reads alike (Basile, 2026-12-02)."""
+    import base64
+    import subprocess
+
+    from manuscript_guard.cli import main
+
+    if word and shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not installed")
+    for n in (1, 2, 3):
+        (tmp_path / f"f{n}.png").write_bytes(base64.b64decode(_red_png()))
+    pairs = "".join(f"![Figure {n}](f{n}.png)\n\n**Figure {n}.** Legend {n}.\n\n"
+                    for n in (1, 2, 3))  # fmt: skip
+    paper = tmp_path / "paper.md"
+    paper.write_text(f"# Results\n\nThe flow is in Figure 1, the costs in Figure 2.\n\n{pairs}",
+                     encoding="utf-8")  # fmt: skip
+    if word:
+        subprocess.run(["pandoc", "paper.md", "-o", "paper.docx"], cwd=tmp_path, check=True,
+                       capture_output=True, timeout=120)  # fmt: skip
+        paper = tmp_path / "paper.docx"
+    assert main(["audit", str(paper), "--json"]) == 0
+    found = [(f["code"], f["message"]) for f in json.loads(capsys.readouterr().out)["findings"]
+             if f["gate"] == "G2"]  # fmt: skip
+    assert found == [("display-not-cited", "Figure 3 has its legend in the paper and is cited "
+                                           "nowhere in its text")], found  # fmt: skip
+
+
 def test_an_abstract_that_differs_from_its_results_fails_the_audit_of_a_pdf(
     tmp_path: Path,
 ) -> None:

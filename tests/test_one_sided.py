@@ -67,7 +67,7 @@ def audited(tmp_path: Path, text: str, name: str = "paper.md"):
     "Statistical significance was set at P < .05 (one-tailed).",
     "All tests were one-tailed, and P < .05 was considered significant.",
     "Statistical significance was set at P \N{LESS-THAN OR EQUAL TO} .05 (one-tailed).",
-    "Effects were deemed absent at p > .20, one-tailed.",
+    "Effects with P > .10, one-tailed, were treated as null.",
     "P values are one-sided.",
     "A one-sided alpha of 0.025 was used.",
     "Comparisons with chance were one-tailed.",
@@ -129,11 +129,12 @@ def test_one_test_s_own_bound_p_is_read_as_the_paper_s_statement() -> None:
 
 
 def test_a_sign_written_as_an_escape_ends_the_clause() -> None:
-    """The ";" of "&lt;" ends a clause, as any ";" does, so a threshold written so states the
-    paper's tests one-sided only when the words after it name a test (round 5 of #930;
-    DESIGN.md, Known gaps)."""
+    """The ";" of "&lt;" ends a clause, as any ";" does, so the words on the other side of the
+    sign are not in the clause of "one-tailed" (rounds 5 and 6 of #930; DESIGN.md, Known
+    gaps)."""
     assert one_sided_tests("The threshold was p &lt; .05, one-tailed.") is None
     assert one_sided_tests("Significance was set at p &lt; .05, one-tailed tests.") is not None
+    assert one_sided_tests("One-tailed significance was set at p &lt; .05.") is not None
 
 
 def test_a_threshold_given_with_equals_states_nothing() -> None:

@@ -1,11 +1,14 @@
 """The audit's questions on numbers that may fit after all: a P larger than its statistic
 gives, in a paper that says its P values are adjusted for multiple comparisons, and a share
 off its column's n, in a table that says its shares are weighted (Basile, 2026-11-16,
-decision 31: "Both"). What says so is read in `stats/adjusted.py`.
+decision 31: "Both"); and a P a one-sided test gives, in a paper that says its tests are
+one-sided (2026-12-02, "Ask the author"). What says so is read in `stats/adjusted.py` and
+`stats/one_sided.py`.
 
-* **A paper's adjustment** is the first statement of it in the paper, outside its reference
-  list: in any file of a LaTeX paper, and in a .docx's notes. A test in any file of the paper
-  is read under it. A figure given with `--figures` is no part of a paper, and reads none.
+* **A paper's adjustment**, or its one-sided tests, is the first statement of it in the
+  paper, outside its reference list: in any file of a LaTeX paper, and in a .docx's notes. A
+  test in any file of the paper is read under it. A figure given with `--figures` is no part
+  of a paper, and reads none.
 * **A table's weighting** is said in its caption, the legend that numbers it
   (`numbered_captions`), where the file's legends do not number its tables the legend
   directly above it (`adjacent_captions`), or pandoc's; its note, the paragraph after it
@@ -25,11 +28,13 @@ from fractions import Fraction
 from pathlib import Path
 
 from manuscript_guard.stats.adjusted import REFEREE_P, Said, adjustment, weighting
+from manuscript_guard.stats.one_sided import REFEREE_ONE_SIDED
 from manuscript_guard.stats.shares import Share, _places
 from manuscript_guard.text.tables import Table
 
 #: The questions' codes.
 ASKED_ADJUSTED = "question-p-adjusted"
+ASKED_ONE_SIDED = "question-p-one-sided"
 ASKED_WEIGHTED = "question-share-weighted"
 #: A table's name as its legend opens with it: "Table 2", "Table S1a", "eTable 3".
 _NAME = re.compile(r"(?i:(?:Supplementary\s+|e|S)?Table)\s+[A-Za-z]?\d+[A-Za-z]?")
@@ -54,7 +59,8 @@ class Asked:
 
 @dataclass(frozen=True)
 class Statement:
-    """Where a paper says its P values are adjusted: the file, the line, and the quote."""
+    """Where a paper says its P values are adjusted, or its tests one-sided: the file, the
+    line, and the quote."""
 
     path: Path
     line: int
@@ -72,11 +78,12 @@ class Statement:
 
 
 def statement(path: Path, hidden: str, lined: str, *, lines: bool,
-              cuts: tuple[int, ...] = ()) -> Statement | None:  # fmt: skip
-    """The first statement of an adjustment in one file's text as the audit reads it, its
-    reference list blanked and masked (`hidden`), at its line in `lined`; `lines` where a
-    line of it is a paragraph, `cuts` where its headings start and end."""
-    found = adjustment(hidden, lines=lines, cuts=cuts)
+              cuts: tuple[int, ...] = (), read=adjustment) -> Statement | None:  # fmt: skip
+    """The first statement of an adjustment, or the first `read` finds, in one file's text as
+    the audit reads it, its reference list blanked and masked (`hidden`), at its line in
+    `lined`; `lines` where a line of it is a paragraph, `cuts` where its headings start and
+    end."""
+    found = read(hidden, lines=lines, cuts=cuts)
     if found is None:
         return None
     return Statement(path, lined.count("\n", 0, found.start) + 1, found.quote)
@@ -91,6 +98,17 @@ def asked_p(test, verdict, statement_of: Statement, path: Path, placers: dict,
     said = statement_of.said(path, placers)
     return Asked(path, line, message(test, verdict, said), context, ASKED_ADJUSTED,
                  REFEREE_P.format(described=described, said=said))  # fmt: skip
+
+
+def asked_one_sided(test, verdict, statement_of: Statement, path: Path, placers: dict,
+                    described: str, context: str, line: int) -> Asked:  # fmt: skip
+    """The question on a P a one-sided test gives, in a paper that says its tests are
+    one-sided."""
+    from manuscript_guard.stats.one_sided import asked_one_sided as message
+
+    said = statement_of.said(path, placers)
+    return Asked(path, line, message(test, verdict, said), context, ASKED_ONE_SIDED,
+                 REFEREE_ONE_SIDED.format(described=described, said=said))  # fmt: skip
 
 
 # ---------------------------------------------------------------------------------- tables
@@ -408,7 +426,8 @@ def asked_share(share: Share, weighted: Weighted, path: Path, described: str) ->
     return Asked(path, share.line, message, share.context, ASKED_WEIGHTED, refereed)
 
 
-__all__ = ["ASKED_ADJUSTED", "ASKED_WEIGHTED", "LEGEND", "NOTE_MARK", "Asked", "Statement",
-           "Weighted", "Weighting", "adjacent_captions", "asked_p", "asked_share",
+__all__ = ["ASKED_ADJUSTED", "ASKED_ONE_SIDED", "ASKED_WEIGHTED", "LEGEND", "NOTE_MARK",
+           "Asked", "Statement", "Weighted", "Weighting", "adjacent_captions",
+           "asked_one_sided", "asked_p", "asked_share",
            "numbered_captions",
            "statement", "weighted_tables"]  # fmt: skip

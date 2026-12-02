@@ -333,8 +333,9 @@ def _notice(kind: str, said: str) -> Item:
 
 def _arithmetic_questions(report) -> list[Item]:
     """Each question asked of a number that may fit after all, at the number: a P larger than
-    its statistic gives in a paper that says its P values are adjusted, a share off its
-    column's n in a table that says it is weighted (`auditing.adjusted`, decision 31)."""
+    its statistic gives in a paper that says its P values are adjusted, a P a one-sided test
+    gives in a paper that says its tests are one-sided, a share off its column's n in a table
+    that says it is weighted (`auditing.adjusted`, decision 31 and Basile, 2026-12-02)."""
     return [of_number(question(ARITHMETIC, d.code, d.message, d.source, d.line, d.context,
                                d.refereed), d)
             for d in getattr(report, "arithmetic_asked", [])]  # fmt: skip
@@ -839,14 +840,19 @@ def _reader_counts(report) -> dict[str, int]:
 
 
 def _arithmetic_counts(report) -> dict[str, int]:
-    """The questions asked of a P an adjustment may explain and of a share weighting may, by
-    kind, where any is asked."""
-    from manuscript_guard.auditing.adjusted import ASKED_ADJUSTED, ASKED_WEIGHTED
+    """The questions asked of a P an adjustment or a one-sided test may explain and of a share
+    weighting may, by kind, where any is asked."""
+    from manuscript_guard.auditing.adjusted import (
+        ASKED_ADJUSTED,
+        ASKED_ONE_SIDED,
+        ASKED_WEIGHTED,
+    )
 
     asked = [d.code for d in getattr(report, "arithmetic_asked", [])]
     if not asked:
         return {}
     return {"asked_p_adjusted": asked.count(ASKED_ADJUSTED),
+            "asked_p_one_sided": asked.count(ASKED_ONE_SIDED),
             "asked_share_weighted": asked.count(ASKED_WEIGHTED)}  # fmt: skip
 
 

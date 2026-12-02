@@ -15,7 +15,9 @@ of a sentence is the reading of a sentence. Where the manuscript says anywhere t
 values are adjusted for multiple comparisons (`stats/adjusted.py`), a P stated wholly above
 the range its statistic gives is what an adjustment gives, and either is a question to the
 author (`findings.Question`), at INFO, never counted, quoting the statement and its place; a
-P below it stays a warning (Basile, 2026-11-16, decision 31).
+P below it stays a warning (Basile, 2026-11-16, decision 31). So is a P that is half the
+two-sided one, or 1 less that half, where the manuscript says anywhere that its tests are
+one-sided (`stats/one_sided.py`; Basile, 2026-12-02).
 
 And an estimate printed with its confidence interval (`stats/intervals.py`): one outside its
 own interval, `interval-excludes-estimate`; a ratio's interval that its estimate does not
@@ -51,6 +53,12 @@ from manuscript_guard.stats.intervals import (
     outside_interval,
     p_against,
     reported_intervals,
+)
+from manuscript_guard.stats.one_sided import (
+    ASK_ONE_SIDED_HINT,
+    asked_one_sided,
+    fits,
+    one_sided_tests,
 )
 from manuscript_guard.stats.reported import ALPHA, described, judge, reported_tests
 from manuscript_guard.text.masking import NUL, mask
@@ -90,8 +98,9 @@ def check_recomputed(project: Project, namespace: dict[str, Value], results: Res
         # offsets with every line break, where a P after a comment of several lines was said
         # that many lines too early.
         files.append((bound, put, mask(put)))
-    adjusted = adjustment_said(project.root, [(bound.path, put, printed, bound.latex)
-                                              for bound, put, printed in files])  # fmt: skip
+    read = [(bound.path, put, printed, bound.latex) for bound, put, printed in files]
+    adjusted = adjustment_said(project.root, read)
+    one_sided = adjustment_said(project.root, read, one_sided_tests)
     for bound, put, printed in files:
         path = bound.path
         for test in reported_tests(printed):
@@ -101,7 +110,8 @@ def check_recomputed(project: Project, namespace: dict[str, Value], results: Res
             judged += 1
             if not verdict.inconsistent:
                 continue
-            findings.append(_p_finding(test, verdict, alpha, adjusted, path, put, printed))
+            findings.append(_p_finding(test, verdict, alpha, adjusted, path, put, printed,
+                                       one_sided))  # fmt: skip
         intervals = reported_intervals(printed)
         for interval in intervals:
             judged_intervals += 1
@@ -122,8 +132,9 @@ HINT = ("check the statistic, its degrees of freedom and the P against the analy
 
 @dataclass(frozen=True)
 class Adjusted:
-    """Where the manuscript says its P values are adjusted: the file, the line from 1, the
-    file as a question names it from another ("manuscript/methods.md"), and the quote."""
+    """Where the manuscript says its P values are adjusted, or its tests one-sided: the file,
+    the line from 1, the file as a question names it from another ("manuscript/methods.md"),
+    and the quote."""
 
     path: Path
     line: int
@@ -137,26 +148,34 @@ class Adjusted:
 
 
 def _p_finding(test, verdict, alpha: float, adjusted: Adjusted | None, path: Path, put: str,
-               printed: str) -> Finding:  # fmt: skip
-    """The warning on a P that does not follow from its statistic, or, where the manuscript
-    says its P values are adjusted and the P is larger, the question (decision 31)."""
+               printed: str, one_sided: Adjusted | None = None) -> Finding:  # fmt: skip
+    """The warning on a P that does not follow from its statistic; or the question, where the
+    manuscript says its P values are adjusted and the P is larger (decision 31), or says its
+    tests are one-sided and the P is what one gives (Basile, 2026-12-02)."""
     line = put.count("\n", 0, test.start) + 1
     context = " ".join(printed[test.start : test.end].replace(NUL, " ").split())
     code = "p-decision-error" if verdict.decision else "p-inconsistent"
     if adjusted is not None and larger(verdict):
         return Question(gate=GATE, code=code, message=asked_p(test, verdict, adjusted.said(path)),
                         path=path, line=line, context=context, hint=ASK_P_HINT)  # fmt: skip
+    if one_sided is not None and fits(test, verdict):
+        return Question(gate=GATE, code=code,
+                        message=asked_one_sided(test, verdict, one_sided.said(path)),
+                        path=path, line=line, context=context,
+                        hint=ASK_ONE_SIDED_HINT)  # fmt: skip
     return Finding(gate=GATE, code=code, severity=WARN, message=described(test, verdict, alpha),
                    path=path, line=line, context=context, hint=HINT)  # fmt: skip
 
 
-def adjustment_said(root: Path, files: list[tuple[Path, str, str, bool]]) -> Adjusted | None:
+def adjustment_said(root: Path, files: list[tuple[Path, str, str, bool]],
+                    read=adjustment) -> Adjusted | None:  # fmt: skip
     """The first statement the manuscript's files make that its P values are adjusted for
-    multiple comparisons (`stats.adjusted.adjustment`), outside a reference list typed in a
-    Markdown file. Each file is given as its path, its text with every line break, that text
-    masked, and whether it is a LaTeX file's view, which prints no reference list."""
+    multiple comparisons (`stats.adjusted.adjustment`), or the first `read` finds, outside a
+    reference list typed in a Markdown file. Each file is given as its path, its text with
+    every line break, that text masked, and whether it is a LaTeX file's view, which prints
+    no reference list."""
     for path, put, printed, latex in files:
-        said = adjustment(printed if latex else _without_lists(printed))
+        said = read(printed if latex else _without_lists(printed))
         if said is not None:
             try:
                 named = path.relative_to(root).as_posix()

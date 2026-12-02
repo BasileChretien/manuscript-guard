@@ -24,8 +24,11 @@ its P one-sided, or adjusted or corrected for multiplicity, is not judged on the
 "Adjusted" alone does not quiet either: an adjusted odds ratio's interval is as symmetric
 as a crude one's.
 
-A P is taken as the estimate's own only where no other interval stands between them, and
-nothing near it says it is a P for interaction, trend or heterogeneity.
+A P is taken as the estimate's own only where no other interval stands between them, nothing
+near it says it is a P for interaction, trend or heterogeneity, and its sentence names no
+test against a margin, an equivalence or a non-inferiority one (Basile, 2026-12-02, "Whole
+sentence"): such a P is small where the interval keeps within the margin, the null inside
+it or not.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
-from manuscript_guard.stats.reported import _P, _SIGNS, REACH, p_range
+from manuscript_guard.stats.reported import _P, _SIGNS, MARGIN, REACH, SIDED, p_range
 
 #: Past this share of the half-width, the two arms of a ratio's interval, on the log scale,
 #: differ by too much for the estimate and its bounds to belong together.
@@ -94,7 +97,8 @@ _INTERVAL_QUIET = re.compile(
 #: What a sentence says of a P that the second identity does not hold for: one-sided, or
 #: made larger for multiplicity. Not "adjusted" alone, which is said of estimates.
 _P_QUIET = re.compile(
-    r"\b(?:one[- ]sided|one[- ]tailed|Bonferroni|Holm|Hochberg|Benjamini"
+    rf"\b(?:{SIDED})\b"
+    r"|\b(?:Bonferroni|Holm|Hochberg|Benjamini"
     r"|[S\N{LATIN CAPITAL LETTER S WITH CARON}]id[a\N{LATIN SMALL LETTER A WITH ACUTE}]k"
     r"|false\s+discovery|FDR|Tukey|Scheff\w*|multiplicity|multiple\s+(?:comparisons|testing)"
     r"|correct(?:ed|ion)|Yates"
@@ -107,6 +111,8 @@ _OTHER_P = re.compile(
     r"|global|omnibus)\b",
     re.IGNORECASE,
 )
+#: What a sentence says of a P held to a margin and not to the null.
+_MARGIN = re.compile(rf"\b(?:{MARGIN})\b", re.IGNORECASE)
 #: Each kind's null: what an interval excludes when its estimate differs from no effect.
 NULL = {"ratio": 1, "difference": 0}
 #: How far after a P the words that say it is another one's are looked for.
@@ -156,7 +162,8 @@ def reported_intervals(text: str) -> list[ReportedInterval]:
         another = _CI_WORD.search(text, match.end(), finish)
         stop = min(match.end() + REACH, finish, another.start() if another else finish)
         p = _P.search(text, match.end(), stop)
-        if p and _OTHER_P.search(text, match.end(), min(p.end() + _AFTER_P, finish)):
+        if p and (_OTHER_P.search(text, match.end(), min(p.end() + _AFTER_P, finish))
+                  or _MARGIN.search(text, start, finish)):  # fmt: skip
             p = None
         quiet = _INTERVAL_QUIET.search(text, start, finish)
         p_quiet = _P_QUIET.search(text, start, finish)

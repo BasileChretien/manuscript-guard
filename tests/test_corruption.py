@@ -3433,6 +3433,39 @@ def test_an_audit_says_a_figure_is_cited_nowhere_where_its_picture_says_its_labe
                                            "nowhere in its text")], found  # fmt: skip
 
 
+@pytest.mark.parametrize("word", [False, True])
+def test_an_audit_says_a_figure_is_cited_nowhere_where_only_its_picture_names_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], word: bool
+) -> None:
+    """Basile, 2026-12-02: a figure named only by its picture's file (`figure3.png`), title or
+    alt text in Word (`{alt="..."}`, where pandoc writes Word's alt text under a caption) is
+    cited by no sentence. Read as a citation, Figure 3 passed."""
+    import base64
+    import subprocess
+
+    from manuscript_guard.cli import main
+
+    if word and shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not installed")
+    (tmp_path / "figures").mkdir()
+    for n in (1, 2, 3):
+        (tmp_path / "figures" / f"figure{n}.png").write_bytes(base64.b64decode(_red_png()))
+    pictures = "".join(f'![**Figure {n}.** Legend {n}.](figures/figure{n}.png "Figure {n}")'
+                       f'{{alt="As Figure {n} shows"}}\n\n' for n in (1, 2, 3))  # fmt: skip
+    paper = tmp_path / "paper.md"
+    paper.write_text(f"# Results\n\nThe flow is in Figure 1, the costs in Figure 2.\n\n{pictures}",
+                     encoding="utf-8")  # fmt: skip
+    if word:
+        subprocess.run(["pandoc", "paper.md", "-o", "paper.docx"], cwd=tmp_path, check=True,
+                       capture_output=True, timeout=120)  # fmt: skip
+        paper = tmp_path / "paper.docx"
+    assert main(["audit", str(paper), "--json"]) == 0
+    found = [(f["code"], f["message"]) for f in json.loads(capsys.readouterr().out)["findings"]
+             if f["gate"] == "G2"]  # fmt: skip
+    assert found == [("display-not-cited", "Figure 3 has its legend in the paper and is cited "
+                                           "nowhere in its text")], found  # fmt: skip
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_an_abstract_that_differs_from_its_results_fails_the_audit_of_a_pdf(
     tmp_path: Path,
@@ -12986,6 +13019,27 @@ def test_a_kind_placed_some_other_way_is_not_checked_and_says_so(
     assert not [s for s in said if s[0] != "pointers-unchecked"], said
     assert any(code == "pointers-unchecked" and severity == "info" and unchecked in message
                for code, severity, message in said), said  # fmt: skip
+
+
+@pytest.mark.parametrize("picture", [
+    "![The cohort](figures/table3.png)", '![The cohort](a.png "Table 3")',
+    "![The cohort](a.png){#table3}",
+])  # fmt: skip
+def test_a_picture_placed_by_hand_says_a_pointer_by_its_file_its_title_and_attributes(
+    project: Path, picture: str
+) -> None:
+    """DESIGN.md, Known gaps: `check` keeps its reading of a picture placed by hand (Basile,
+    2026-12-02), where `audit` reads no pointer there. The figures are then uncounted, and
+    the tables, all placed by binding, are held to what it names."""
+    main = main_md(project)
+    text = main.read_text(encoding="utf-8")
+    main.write_text(text.replace("{{figure.forest}}", f"{{{{figure.forest}}}}\n\n{picture}", 1),
+                    encoding="utf-8")  # fmt: skip
+    said = _all_pointer_findings(project)
+    assert [message for code, _severity, message in said if code == "pointer-to-nothing"] == [
+        "'table3' points at table 3, and the main text places 2 tables"
+        if "table3" in picture else
+        "'Table 3' points at table 3, and the main text places 2 tables"], said  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -23322,6 +23376,10 @@ def _emitted(root: Path, **displays: str) -> None:
          ["p-decision-error"]),
         ("The arms differed, z = 3.30, P = 0.01.", ["p-inconsistent"]),
         ("A one-sided t(23) = 2.45, p = .011, as planned.", []),
+        # A P that is no half of the two-sided one, in a manuscript that says its tests are
+        # one-sided, is a warning still; a half is the question `tests/test_one_sided.py` holds.
+        ("All tests were one-sided. The arms differed, t(23) = 2.45, p = .05.",
+         ["p-inconsistent"]),
         ("<!-- t(23) = 2.45, p = .40 -->", []),
         # A middle dot for the point, as the Lancet sets it, was read as no number, so a
         # paper set that way had none of its tests judged; and degrees of freedom with a
@@ -47382,6 +47440,39 @@ def test_an_audit_holds_a_conference_paper_to_its_title_as_an_article(
     assert [FUSION["DOI"] in message for message in said] == [True] * 3 + [False] * 2, said
 
 
+def test_an_audit_holds_an_article_that_ends_with_a_range_to_its_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a paper cited with an invented title, of a real first author and year, that ends
+    with its volume, a comma and its pages, whose type was not read, so that nothing was asked of
+    it. `audit --lookup` must take none for the work Crossref has, and take it with its title
+    right."""
+    from test_audit_by_title import FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(title: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"Cormack, G.V., & Clarke C. (2009). {title}. *Example Journal* 32, 758-759.\n",
+            encoding="utf-8")  # fmt: skip
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    said = found("Reciprocal rank fusion beats every classifier known")
+    assert len(said) == 1 and "none found by its title" in said[0], said
+    said = found("Reciprocal rank fusion outperforms Condorcet")
+    assert len(said) == 1 and FUSION["DOI"] in said[0], said
+
+
 def test_an_audit_holds_an_article_in_abnt_to_its_title(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -47493,9 +47584,9 @@ def test_an_audit_holds_an_article_with_a_year_right_by_its_volume_to_its_title(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Corrupted: a paper cited with an invented title, of a real first author and year, in the
-    shapes "(2009) 32:758-759", "2009, 32, e758759" and, the year before the title, "32,
-    758-759." at the end, whose type was not read, so that nothing was asked of them. `audit
-    --lookup` must take none for the work Crossref has, and take each with its title right."""
+    shapes "(2009) 32:758-759" and "2009, 32, e758759", whose type was not read, so that
+    nothing was asked of them. `audit --lookup` must take none for the work Crossref has, and
+    take each with its title right."""
     from test_audit_by_title import FUSION, Registries
 
     from manuscript_guard.cli import main
@@ -47511,18 +47602,16 @@ def test_an_audit_holds_an_article_with_a_year_right_by_its_volume_to_its_title(
         paper.write_text(
             "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
             f"Cormack GV, Clarke C. {title}. *Example J* (2009) 32:758-759.\n\n"
-            f"Cormack, G.V.; Clarke, C. {title}. *Example J.* 2009, 32, e758759.\n\n"
-            f"Cormack GV, Clarke C (2009) {title}. *Example J* 32, 758-759.\n\n"
-            f"Cormack GV, Clarke C. 2009. {title}. *Example J* 32, 758-759.\n",
+            f"Cormack, G.V.; Clarke, C. {title}. *Example J.* 2009, 32, e758759.\n",
             encoding="utf-8")  # fmt: skip
         main(["audit", str(paper), "--lookup", "--json"])
         return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
                 if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
 
     said = found("Reciprocal rank fusion beats every classifier known")
-    assert len(said) == 4 and all("none found by its title" in one for one in said), said
+    assert len(said) == 2 and all("none found by its title" in one for one in said), said
     said = found("Reciprocal rank fusion outperforms Condorcet")
-    assert [FUSION["DOI"] in message for message in said] == [True] * 4, said
+    assert [FUSION["DOI"] in message for message in said] == [True] * 2, said
 
 
 def test_an_audit_holds_a_title_with_a_word_cut_to_the_word(

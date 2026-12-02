@@ -151,14 +151,14 @@ findings in a referee's words: the number, where it stands, and that the author 
 naming no flag. Where a check asks questions and has nothing else to say, its line in "What
 was checked" and its tile on the page and in the PDF say how many are open, "2 QUESTIONS",
 not that nothing was found; a question still never fails a build (Basile, 2026-11-17).
-Nine questions are asked so far: four of the Abstract against Results, below; two of the
+Ten questions are asked so far: four of the Abstract against Results, below; three of the
 Arithmetic, below; and G14's three (under Writing and Language, further down): the one on
 the short forms never defined; one for each short form with a digit in it, CNR1, defined and
 not used again, which `--known` answers where it is a name; and one for each that a table or a
 figure gives another meaning. `--json` counts the two of the Abstract asked of single numbers,
 `abstract_asked_only_in` and `abstract_asked_background`, and `abstract_not_found` counts
-neither; it counts the Arithmetic's as `asked_p_adjusted` and `asked_share_weighted`, where
-any is asked, and neither is a number that does not fit:
+neither; it counts the Arithmetic's as `asked_p_adjusted`, `asked_p_one_sided` and
+`asked_share_weighted`, where any is asked, and none is a number that does not fit:
 
 - **No Abstract found** (`question-no-abstract`): no heading names the Abstract. If the
   paper's first paragraph, or the text under its title, is its Abstract, put the heading
@@ -233,6 +233,20 @@ any is asked, and neither is a number that does not fit:
   recomputed. A P smaller than its statistic gives is wrong under any adjustment and stays
   a number that does not fit, and so does an interval's P, since an adjustment may widen the
   interval as well, or not. A LaTeX paper is read as one across its files.
+- **A P a one-sided test may explain** (`question-p-one-sided`): the paper says, once,
+  anywhere outside its reference list, that tests are one-sided, and a P is half the
+  two-sided one, or 1 less that half, for an effect that went the other way, over every
+  value the printed digits allow. "One-sided" or "one-tailed" ("1-sided", "onetailed",
+  any hyphen) says so in a clause that names a test, a P, a hypothesis, a comparison, a
+  contrast, an alpha, a threshold or significance, with no word of negation or of Bayes in
+  it, no "two-sided" or "two-tailed" beside it, and not after "rather than" or "instead of";
+  a sentence that reports a statistic, or a P given with "=", speaks of that test alone and
+  says nothing of the paper's, where "significance was set at P < .05 (one-tailed)" does. The P is one given with "=" and to two
+  decimals at least, of a t or a z, or of an F or a chi-squared on one degree of freedom,
+  the square of one, for which only the half is read. The question quotes the statement
+  and its place and asks whether it is a one-sided P; saying "one-sided P = 0.020" beside
+  the test ends it. Any other P stays a number that does not fit, "p < .05" among them,
+  and a P an adjustment may explain is asked about as that (Basile, 2026-12-02).
 - **A share its table's weighting may explain** (`question-share-weighted`): an n (%) off its
   column's n in a table whose caption or note says its shares are weighted, in a row whose
   label does, or under a column whose header does ("weighted %", "weighted percentages",
@@ -397,7 +411,10 @@ lists the count"; but one in bold followed by a word a caption has, "**Table 1**
 is neither. A picture whose alternative text is nothing but its label, "Figure 1" alone,
 and the legend of that figure in the next paragraph are one figure, whether the paper is
 Markdown or Word; where one such pair of a kind does not agree, every picture of that kind
-is a legend of its own, as before. Counted, the main text's tables and figures are each held
+is a legend of its own, as before. What a picture says of itself cites nothing: the name of
+its file, its title, its attributes, Word's alternative text among them, and an alternative
+text pandoc prints nowhere, before a backslash, with words before or after it or a comment
+after it, or in a pipe table's cell; nor does a link's definition. Counted, the main text's tables and figures are each held
 to being cited (`display-not-cited`), to their first citations coming in the order of their
 numbers (`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
 past the last legend (`pointer-to-nothing`). A pointer to the supplement, "Table S1",
@@ -452,9 +469,9 @@ journal article (a year and a volume, the year in brackets too, "Front Oncol (20
 volume and its pages, which after a year may hold letters or an article's long number, "BMJ 2017,
 357, j1794"; or, after people's names, a
 volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003).", or, with its year
-before them, a volume, a colon or a comma and pages, "Blood 99: 3838–3843." or "Eur J Clin Nutr
-67, 868–874.", or the Brazilian standard's end,
-"Sensors, v. 23, n. 11, p. 5206, 2023."), a book, a chapter
+before them, a volume, a colon and pages, "Blood 99: 3838–3843.", or the Brazilian standard's end,
+"Sensors, v. 23, n. 11, p. 5206, 2023.", or, after people's names and a year in brackets, a
+volume, a comma and a first and a last page, "Psychological Science 15, 661–667."), a book, a chapter
 or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on ...",
 "[Conference paper]"); an article or a conference paper, where initials
 and a year alone stand after the title ("ACL 2024."); a web page or a legal or official text,
@@ -627,13 +644,15 @@ reads its numbers as before: there a name is listed under `terms:` in paper.yaml
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in
 its sentence is held to that P: the P the statistic gives is worked out over every value
 their printed digits allow, and a P that does not follow is listed apart, with whether it
-falls on the other side of 0.05. A one-sided, adjusted or exact test the sentence names
+falls on the other side of 0.05. A one-sided, adjusted or exact test the sentence names,
+or one against a margin, an equivalence or a non-inferiority test,
 is not judged, and `--strict` does not count these. A middle dot for the point, "0·62", is
 read as one; a number written with a comma for its point, "0,62", is not read, so such a
 paper has none of its tests judged. Each named estimate with a confidence
 interval after it is held to it the same way: an estimate outside its own interval, a
 ratio whose interval is lopsided on the log scale, and an interval that excludes its null beside a P above one less its level, or
-includes it beside one below, are listed with them.
+includes it beside one below, are listed with them. A P in a sentence that names a test
+against a margin, "P<0.001 for noninferiority", is not held to its interval.
 
 A table's n (%) is held to the denominator the table names for it, the count's own
 ("12/40 (30.0)") or the "n = 1200" of its column's header: 300 of 1200 is 25.0%, and a table

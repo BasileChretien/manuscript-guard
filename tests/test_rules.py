@@ -100,6 +100,98 @@ def test_no_case_names_a_rule_that_no_longer_exists() -> None:
     assert not orphans, f"cases for rules that are not shipped: {orphans}"
 
 
+def test_every_part_of_a_pattern_is_read_and_none_is_left_unread() -> None:
+    """A rule file's parts (`pieces:`) are read into its patterns: no `<<name>>` is left in
+    a shipped rule, and each part is used, by a rule or by another part."""
+    from manuscript_guard.classify import _shipped
+
+    conventions, structural, _terms = _shipped()
+    assert not [rule.id for rule in (*conventions, *structural) if "<<" in rule.pattern.pattern]
+    for filename in ("conventions.yaml", "structural.yaml"):
+        document = yaml.safe_load((DATA / filename).read_text(encoding="utf-8"))
+        written = (DATA / filename).read_text(encoding="utf-8")
+        for name in document.get("pieces") or {}:
+            assert f"<<{name}>>" in written, f"{filename}: the part {name!r} is used nowhere"
+
+
+def test_a_part_a_pattern_names_must_be_written_before_it() -> None:
+    from manuscript_guard.classify import CONVENTION, _rules_of
+
+    document = {"pieces": {"b": "<<a>>", "a": "x"}, "conventions": []}
+    with pytest.raises(KeyError):
+        _rules_of(document, "conventions", CONVENTION)
+    document = {"pieces": {"a": ["x", "y"]},
+                "conventions": [{"id": "r", "why": "w", "pattern": "<<a>>z"}]}  # fmt: skip
+    (rule,) = _rules_of(document, "conventions", CONVENTION)
+    assert rule.pattern.pattern == "(?:x|y)z"
+
+
+def _verdict(text: str, atom_text: str) -> str | None:
+    classifier = Classifier.load()
+    (atom,) = [a for a in find_atoms(text, mask(text)) if a.text == atom_text]
+    return classifier.classify(atom).rule
+
+
+@pytest.mark.parametrize(
+    ("text", "atom"),
+    [
+        ("The gray bands are the 68% credible region.", "68%"),
+        ("With its 50% CrI.", "50%"),
+        ("Given with 95% CL.", "95%"),
+        ("Given with 95% BCI.", "95%"),
+        ("Given with 95% UI.", "95%"),
+        ("Given with 95% PI.", "95%"),
+        ("It holds with 95% confidence.", "95%"),
+        ("At a 95% confidence level.", "95%"),
+        ("An effect, 90%CI[0.13, 0.36].", "90%CI[0.13"),
+        ("RMSEA(90% C.I.) = .056.", "RMSEA(90%"),
+        ("The 90% (white), 95% (grey) and 99% (dark grey) confidence intervals.", "90%"),
+        ("With the 90% and 95% CI.", "90%"),
+        ("We computed CIs at 90% and 95%.", "95%"),
+        ("The level of the intervals was 95%.", "95%"),
+        # A stated level whose sentence opens where nothing shows one opens (round 2 of #932).
+        ("Statistical analysis\nConfidence intervals were 95%.", "95%"),
+        ("We drew the\nConfidence intervals were 95%.", "95%"),
+        ("**Statistics.** Confidence intervals were 95%.", "95%"),
+        ("## Methods\nConfidence intervals were 95%.", "95%"),
+        ("Done.  \nConfidence intervals were 95%.", "95%"),
+        ("Done.\n \nConfidence intervals were 95%.", "95%"),
+        ("Done.   Confidence intervals were 95%.", "95%"),
+        ("Done.\N{NO-BREAK SPACE}Confidence intervals were 95%.", "95%"),
+        # And three more (round 3 of #932).
+        ("As reported [12]\nConfidence intervals were 95%.", "95%"),
+        ("Done. \nConfidence intervals were 95%.", "95%"),
+        ("Done.\n Confidence intervals were 95%.", "95%"),
+        ("Shown (see Table 2.)  Confidence intervals were 95%.", "95%"),
+        ("With 95% Newcombe-Wilson CIs.", "95%"),
+        ("CIs are 95%.", "95%"),
+        ("With 95% fancy CIs.", "95%"),
+        ("A 95% interval was drawn.", "95%"),
+    ],
+)
+def test_a_level_said_otherwise_is_reported(text: str, atom: str) -> None:
+    """A known gap (DESIGN.md, Known gaps, "An interval's level is read in the forms
+    `conventions.yaml` names"): each of these levels is said in a form no rule names."""
+    assert _verdict(text, atom) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "atom"),
+    [
+        ("They reported 80% bootstrap CIs and 20% Wald CIs.", "80%"),
+        ("The five-year CI of 80% was high.", "80%"),
+        ("We computed CIs at 80% power.", "80%"),
+        # After a colon or a semicolon, a capital opens a sentence (rounds 2 and 3 of #932).
+        ("Coverage by method: Highest Posterior Density intervals were 95%, Wald 91%.", "95%"),
+        ("Coverage by method; Highest Posterior Density intervals were 95%, Wald 91%.", "95%"),
+    ],
+)
+def test_a_number_in_a_level_s_form_is_let_through(text: str, atom: str) -> None:
+    """A known gap (DESIGN.md, Known gaps, "An interval's level is read in the forms
+    `conventions.yaml` names"): a share or a power in a level's form passes as a level."""
+    assert (_verdict(text, atom) or "").startswith("confidence-level")
+
+
 # ---------------------------------------------------------------- the cases
 
 

@@ -608,6 +608,9 @@ is missing are contributions too.
 [CONTRIBUTING.md](CONTRIBUTING.md) says how, and [supporting the project](docs/funding.md)
 lists the ways to help, with and without money.
 
+Thanks to [@LUgABeEEE](https://github.com/LUgABeEEE), the first outside tester, whose reports and
+two commits changed the audit.
+
 ## Citing
 
 If you use manuscript-guard for a paper, the "Cite this repository" button on GitHub gives

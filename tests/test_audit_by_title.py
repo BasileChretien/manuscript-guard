@@ -618,6 +618,314 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
     assert by_title.cited(text) == by_title._cited_by_parts(text)
 
 
+@pytest.mark.parametrize(("text", "read"), [
+    # As docx-educ-A3 and docx-educ-2 print them.
+    ("Anderson, J.R., Corbett A.T., Koedinger K, & Pelletier R. (1995). Cognitive tutors: Lessons "
+     "learned. Journal of the Learning Sciences 4, 167\u2013207.",
+     ("Cognitive tutors: Lessons learned", "Anderson", 1995)),
+    ("Benjamini, Y., & Hochberg Y. (1995). Controlling the rate: a powerful approach to testing. J "
+     "R Stat Soc Series B Stat Methodol 57, 289-300.",
+     ("Controlling the rate: a powerful approach to testing", "Benjamini", 1995)),
+    ("Klahr, D., & Carver, S.M. (1988). Objectives in a curriculum: Instruction and transfer. "
+     "Cognitive Psychology 20, 362-404",
+     ("Objectives in a curriculum: Instruction and transfer", "Klahr", 1988)),
+    ("Klahr, D., & Nigam, M. (2004). The Equivalence of Learning Paths in Early Science "
+     "Instruction. Psychological Science 15, 661-667",
+     ("The Equivalence of Learning Paths in Early Science Instruction", "Klahr", 2004)),
+    ("Trigwell, K., Prosser, M., & Taylor, P. (1994). Qualitative Difference in Approaches to "
+     "Teaching First Year University Science. Higher Education 27, 75-84",
+     ("Qualitative Difference in Approaches to Teaching First Year University Science",
+      "Trigwell", 1994)),
+    ("Kriewaldt, J., & Lee, S-J. (2022). Tracking the Extent of Out-of-Field Teaching of "
+     "Geography. Geographical Education 35, 33\u201345.",
+     ("Tracking the Extent of Out-of-Field Teaching of Geography", "Kriewaldt", 2022)),
+    # One author, names with no stops, a page that reads as a year, and a subtitle.
+    ("Roe, A. (2005). Records of care. Cell 4, 1\u20139.", ("Records of care", "Roe", 2005)),
+    ("Roe A, Lee B (2005) Records of care. Scientific Reports 4, e1-e9.",
+     ("Records of care", "Roe", 2005)),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1990-2001.",
+     None),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1541-1555.", None),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1499-1550.",
+     ("Records of care", "Roe", 2005)),
+    ("Roe, A. (2005). Effects of Direct Instruction and Discovery Learning. J Physiol 4, 1-9.",
+     ("Effects of Direct Instruction and Discovery Learning", "Roe", 2005)),
+    ("Roe, A. (2005). Is it care? A review of things. Psychological Review 4, 15-55.",
+     ("Is it care?", "Roe", 2005)),
+    # A journal's last word that names none before a comma elsewhere, and a special issue in the
+    # title, not the journal (round 1 of #942).
+    ("Cohen, J. (1992). A power primer. Psychological Bulletin 112, 155\u2013159.",
+     ("A power primer", "Cohen", 1992)),
+    ("Roe, A. (2005). Introduction to the special issue on care. Cell 4, 1-9.",
+     ("Introduction to the special issue on care", "Roe", 2005)),
+    ("Roe, A. (2005). Records of care. Scientific Reports 4, 1-9.",
+     ("Records of care", "Roe", 2005)),
+    # A title that ends in "?" names no journal (round 2 of #942).
+    ("Roe, A. (2005). What should trials report? Cell 4, 1-9.",
+     ("What should trials report?", "Roe", 2005)),
+    ("Roe, A. (2005). What is a special issue? Cell 4, 1-9.",
+     ("What is a special issue?", "Roe", 2005)),
+])  # fmt: skip
+def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
+    text: str, read: tuple[str, str, int] | None,
+) -> None:
+    """Basile, 2026-12-01: a first and a last page, after people and a year in brackets; two that
+    read as years are none."""
+    if read is None:
+        assert by_title.sort(text).kind == by_title.OTHER
+        return
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # No range, years, a part of a book, a report, a paper, a special issue, ages and a month.
+    "Roe, A. (2005). Records of care. Cell 4, 105.",
+    "Roe, A. (2005). Records of care. Cell 4, e105.",
+    "Roe, A. (2005). Records of war. World War 2, 1939-1945.",
+    "Roe, A. (2005). Records of war. Example City 12, 1914-1918.",
+    "Roe, A. (2005). Letters home. Example Archive 3, 1939\u201345.",
+    # A first page that reads as a year before two digits, as a range of years (round 2 of #942).
+    "Roe, A. (2005). Records of care. Pediatrics 115, 1995\u201398.",
+    # A mark inside a journal's word ends no title (round 3 of #942).
+    "Roe, A. (2005). Records of care. Example Working Papers on Yahoo!Answers 4, 1-9.",
+    "Roe, A., & Lee, B. (2003). Diet and the prevention of disease. WHO Technical Report Series "
+    "916, 1\u2013149.",
+    "Roe, A. (2005). Records of care. Example Agency Technical Reports 12, 1-40.",
+    "Roe, A. (2005). Records of care. Journal of Affairs, Special issue 2017, 79-84.",
+    "Roe, A. (2005). Records of care. Journal of Affairs Special Issue 4, 79-84.",
+    "Roe, A. (2005). Records of care. Cell 2017, 79-84.",
+    "Roe, A. (2005). Records of care. Chapter 4, 79-84.",
+    "Roe, A. (2005). Records of care. Part 4, 79-84.",
+    "Roe, A. (2005). Records of care. Technical Report 4, 79-84.",
+    "Roe, A. (2005). Records of care. Example Working Paper 4, 79-84.",
+    "Roe, A. (2005). Records of care. Example Working Papers Series 4, 79-84.",
+    "Roe, A. (2005). Records of care. Lessons for Grade 4, 10-12.",
+    "Roe, A. (2005). Records of care. Children aged 4, 6-9.",
+    "Roe, A. (2005). Records of care. Example Times March 4, 6-9.",
+    "Roe, A. (2005). Records of care. Cell 4, 1-9, reprinted.",
+    # No people, or not all read.
+    "Example Agency (2005). Records of care. Cell 4, 1-9.",
+    "Diabetes UK (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A., Example Consortium, & Lee B. (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A., & Lee, Bernd (2005). Records of care. Cell 4, 1-9.",
+    "A. Roe (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A. Records of care. Cell 4, 1-9.",
+    # No title, or a journal for one; a title of few capitals, with a stop, a second sentence, and
+    # a journal with stops or after a comma; a chapter and a handbook.
+    "Roe, A. (2005). Psychological Review of care 4, 1-9.",
+    "Roe, A. (2005). Philosophical Transactions of the Royal Society. Series B 4, 1-9.",
+    "Roe, A. (2005). Philosophical records of the Royal Society. Series B 4, 1-9.",
+    "Roe, A. (2005). American Journal of Public Health and Education. Cell 4, 1-9.",
+    "Roe, A. (2005). Records of the Royal Society of London. Series B 4, 1-9.",
+    "Roe, A. (2005). Records of Care. Cell 4, 1-9.",
+    "Roe, A. (2005). Example Structure Modeling Records Care. Cell 4, 1-9.",
+    "Roe, A. (2005). Growth of E. coli in things. Cell 4, 1-9.",
+    "Roe, A. (2005). Records of care. Evidence from things. Cell 4, 1-9.",
+    "Hester, S., & Nagy, L. (2014). Records of care. CBE\u2014Life Sci. Educ. 13, 54\u201364",
+    "Roe, A. (2005). Records of care in cells, Biophys J 4, 1-9.",
+    "Roe, A. (2005). Records of care. In Books of care 4, 1-9.",
+    "Roe, A. (2005). Records of care. Handbook of Things 4, 1-9.",
+])  # fmt: skip
+def test_an_entry_with_a_comma_before_its_pages_is_sorted_as_before(text: str) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("Roe, A. (2005). Records of care. Cell, 4, 1-9.", by_title.ARTICLE),
+    ("Roe, A. (2005). Records of care. Federal Register 4, 1-9.", by_title.LEGAL),
+    ("Roe, A. (2005). Records of care. Example Press 4, 1-9.", by_title.BOOK),
+    ("Roe, A. (2005). Records of care. Cell 4, 1-9. https://example.org/a", by_title.WEB),
+])  # fmt: skip
+def test_what_another_mark_sorts_is_so_still_before_a_comma(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
+
+
+@pytest.mark.parametrize(("text", "read"), [
+    # As docx-socio-2 prints them.
+    ("ADJE, K. D. C. et al. Smart City Based on Open Data: A Survey. IEEE Access, v. 11, p. "
+     "56726\u201356748, 2023.", ("Smart City Based on Open Data: A Survey", "ADJE", 2023)),
+    ("ALAHI, M. E. E. et al. Integration of things: trends. Sensors, v. 23, n. 11, p. 5206, 2023.",
+     ("Integration of things: trends", "ALAHI", 2023)),
+    ("ALBINO, V.; BERARDI, U.; DANGELICO, R. M. Smart Cities: definitions. Journal of Urban "
+     "Technology, v. 22, n. 1, p. 3\u201321, 2015.", ("Smart Cities: definitions", "ALBINO", 2015)),
+    ("ALE, L. et al. Learning for planning in cities. ACM Trans. Internet Technol., v. 21, n. 3, "
+     "2021.", ("Learning for planning in cities", "ALE", 2021)),
+    ("ANTONIALLI, D. M.; KIRA, B. Planejamento urbano do futuro. Revista Brasileira de Estudos "
+     "Urbanos, v. 22, p.e202003, 2020.", ("Planejamento urbano do futuro", "ANTONIALLI", 2020)),
+    ("ASHA, A. et al. Optimized prediction of things. Measurement, v. 210, p. 112505, mar. 2023.",
+     ("Optimized prediction of things", "ASHA", 2023)),
+    ("FARID, A. M.; MARTINS, J. S. B. et al. Drivers of things. IEEE Potentials, v. 40, n. 1, p. "
+     "6\u201310, jan. 2021. ISSN 1558-1772.", ("Drivers of things", "FARID", 2021)),
+    ("FRAN\u00e7A, K. D. L. d.; MARTINS, L. M. Destinos: um estudo. Revista de Turismo, v. 12, n. "
+     "2, p. 208\u2013230, 2024.", ("Destinos: um estudo", "FRAN\u00e7A", 2024)),
+    ("GRACIAS, J. S. et al. Smart Cities A Structured Literature Review. Smart Cities, v. 6, n. 4, "
+     "p. 1719\u20131743, 2023.", ("Smart Cities A Structured Literature Review", "GRACIAS", 2023)),
+    ("JO\u00e3O, B. D. N.; SOUZA, C. L. D. A review of things. Cadernos EBAPE.BR, v. 17, "
+     "p.1115\u20131130, 2020.", ("A review of things", "JO\u00e3O", 2020)),
+    ("SINGH, S. K.; JEONG, Y.-S. Infrastructure of cities. Sustainable Cities and Society, v. 60, "
+     "p. 102252, 2020.", ("Infrastructure of cities", "SINGH", 2020)),
+    ("CHEN, H. et al. A model of things. Complexity, v. 2020, p. 1\u201310, 2020.",
+     ("A model of things", "CHEN", 2020)),
+    # Given names in full (Basile, 2026-12-01).
+    ("SILVA, Jo\u00e3o Carlos da; SOUZA, Maria. Um estudo de caso. Revista, S\u00e3o Paulo, v. 2, "
+     "n. 1/2, p. 3-9, jan./jun. 2010.", ("Um estudo de caso", "SILVA", 2010)),
+    ("DE OLIVEIRA FILHO, Jos\u00e9 A. B.; D'\u00c1VILA, M. da. Um estudo de caso. Estudos, v. 2, "
+     "n. esp., maio/ago. 2010a.", ("Um estudo de caso", "DE OLIVEIRA FILHO", 2010)),
+    ("S\u00c1, Ana-Maria; et al. Um estudo? Uma revis\u00e3o. Estudos, v. 2, n. 3, 2010.",
+     ("Um estudo?", "S\u00c1", 2010)),
+    # A family name that is a place's.
+    ("LISBOA, Jo\u00e3o; ROMA, M. Um estudo de caso. Estudos, v. 2, n. 3, 2010.",
+     ("Um estudo de caso", "LISBOA", 2010)),
+    # A journal with stops, or that opens with a small letter; a title that ends with capitals, a
+    # bracket or a number.
+    ("ROE, J. Um caso de coisas. Rev. Bras. Bot., v. 2, p. 3, 2010.",
+     ("Um caso de coisas", "ROE", 2010)),
+    ("ROE, J. Um caso de IoT. e-Comp\u00f3s, v. 2, p. 3, 2010.", ("Um caso de IoT", "ROE", 2010)),
+    ("ROE, J. Um caso (o de AI). Em Quest\u00e3o, v. 2, n. 1\u20132, p. 3, 2010.",
+     ("Um caso (o de AI)", "ROE", 2010)),
+    ("ROE, Washington. Um estudo de IA. Estudos, v. 2, p. 3, 2010.",
+     ("Um estudo de IA", "ROE", 2010)),
+    # A title in capitals that holds a stop is cut there before a journal with stops, and the whole
+    # of it stands among its titles (round 2 of #925).
+    ("ROE, J. Smart cities in Brazil. Systematic Review. J. Urban Technol., v. 6, p. 3, 2023.",
+     ("Smart cities in Brazil", "ROE", 2023)),
+    ("ROE, J. Uma homenagem ao Prof. Silva. Rev. Bras. Bot., v. 2, p. 3, 2010.",
+     ("Uma homenagem ao Prof", "ROE", 2010)),
+    # A chapter "Em" a book with no colon, which a journal may open with.
+    ("ROE, J. Um caso de coisas. Em Cidades Digitais, v. 2, p. 33-40, 2010.",
+     ("Um caso de coisas", "ROE", 2010)),
+    ("FAO, Roma. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+     ("Um caso de coisas", "FAO", 2010)),
+    # An initial before a capital is the author's, whatever it is: "D. Pedro II" (round 1 of #925).
+    ("ROE, J. D. Pedro II e a rep\u00fablica. Estudos, v. 2, p. 3, 2010.",
+     ("Pedro II e a rep\u00fablica", "ROE", 2010)),
+    ("ROE, J. Coisas desde 1968. Estudos, v. 2, p. 3, 2010.", ("Coisas desde 1968", "ROE", 2010)),
+    ("ROE, J. Casos de uma lei. Estudos, v. 2, p. 3, 2010.", ("Casos de uma lei", "ROE", 2010)),
+    # A colon a journal's name holds, and a title that opens with no name.
+    ("LI, D. A study of things. Physica A: Statistical Mechanics, v. 2, p. 3, 2010.",
+     ("A study of things", "LI", 2010)),
+    ("LI, D. In vivo study of things. In Vitro, v. 2, p. S3-S9, 2010.",
+     ("In vivo study of things", "LI", 2010)),
+])  # fmt: skip
+def test_an_article_in_abnt_is_read(text: str, read: tuple[str, str, int]) -> None:
+    """The Brazilian standard's style (Basile, 2026-12-01): pages or an issue's number, initials or
+    given names in full."""
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # No journal, a report, a volume alone, a roman volume, no volume, and something after it.
+    "DIVINO, S.; MAGALH\u00e3ES, R. Cidades de coisas. v. 15, p. 1747\u20131771, 2024.",
+    "KITCHENHAM, B. Procedures for reviews. Keele, UK, Keele Univ., v. 33, 08 2004.",
+    "ROE, J. A study of things. Estudos, v. 2, 2010.",
+    "ROE, J. A study of things. Estudos, v. XII, p. 3, 2010.",
+    "ROE, J. A study of things. Estudos, p. 3, 2010.",
+    "ROE, J. A study of things. Estudos, jan. 2024.",
+    "ROE, J. A study of things. Estudos, v. 2, p. 3, 2010. 120 f.",
+    "ROE, J. A study of things. Estudos, v. 2, p. 3, 2010",
+    # No people, or not all read: a body, a body among people, a suffix, a name that is not in
+    # capitals, an initial before a given name, an organiser, "and".
+    "BRASIL. Lei de acesso a coisas. Estudos, v. 2, p. 3, 2010.",
+    "S\u00c3O PAULO (Estado). Lei de acesso a coisas. Estudos, v. 2, p. 3, 2010.",
+    "MINAS GERAIS, Tribunal de Justi\u00e7a. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "USP, Escola Polit\u00e9cnica. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "BRASIL, Casa Civil. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "OECD, Paris. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "OECD, Paris; ROE, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "CONSELHO NACIONAL, Recife. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J.; GRUPO DE ESTUDOS. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J., Jr. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "Roe, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Maria; SILVA, A. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "CENTRO, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "DOS SANTOS DA SILVA, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. (Org.). Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. e SILVA, A. Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "Um caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    # A title that opens with an initial or a small word after an initial, in quotation marks,
+    # with no word in small letters nor four words, or a journal's words.
+    "ROE, J. et al. E. coli de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. A. thaliana de coisas. Estudos, v. 2, p. 3, 2010.",
+    'ROE, J. "Um caso de coisas". Estudos, v. 2, p. 3, 2010.',
+    "ROE, J. Cidades Inteligentes. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de f\u00e9. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Revista brasileira de Bot\u00e2nica. Nova s\u00e9rie, v. 2, p. 3, 2010.",
+    "ROE, J. Estudos de coisas, v. 2, p. 3, 2010.",
+    # A title that holds a stop, a second sentence, and a title alone that holds one.
+    "ROE, J. O caso da E. coli em coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. O caso de Azospirillum sp. Estudos. Revista, v. 2, p. 3, 2010.",
+    "ROE, J. Smart Cities in Brazil. A Systematic Review. Smart Cities, v. 6, p. 3, 2023.",
+    "ROE, J. Smart Cities in Brazil. A Review. J. Things., v. 6, p. 3, 2023.",
+    "ROE, J. Uma homenagem ao Prof. Silva. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Folha de S. Paulo, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Rev. Bras. Bot., S\u00e3o Paulo, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. J. Polym. Sci. A Polym. Chem., v. 2, p. 3, 2010.",
+    "ROE, J. Um estudo do sr. Silva em coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Outro caso de coisas. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. O caso da E. coli em coisas, v. 2, p. 3, 2010.",
+    "ROE, J. Resenha de: SILVA, M. Um livro. Estudos, v. 2, p. 3, 2010.",
+    "ROE, J. J. Am. Chem. Soc., v. 2, p. 3, 2010.",
+    # A book, its chapter, a meeting, a thesis, a report and an official journal.
+    "ROE, J. Um caso de coisas. S\u00e3o Paulo: Atlas, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. 2. ed. Rio de Janeiro, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Editora Atlas, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. In Um livro, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Anais do Congresso de Coisas, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Anais..., v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Tese, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Trabalho de conclus\u00e3o de curso, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Cole\u00e7\u00e3o Primeiros Passos, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Technical Report, v. 2, p. 3, 2010.",
+    "ROE, J. Um caso de coisas. Di\u00e1rio Oficial, v. 2, p. 3, 2010.",
+])  # fmt: skip
+def test_an_entry_with_no_such_abnt_end_or_people_is_sorted_as_before(text: str) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+    assert by_title._styled(text) is None
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("ROE, J. Um caso de coisas. Federal Register, v. 2, p. 3, 2010.", by_title.LEGAL),
+    ("ROE, J. Um caso de coisas. Example Press, v. 2, p. 3, 2010.", by_title.BOOK),
+    ("ROE, J. Um caso de coisas. Estudos, v. 2, p. 3, 2010. Dispon\u00edvel em: https://example.org",
+     by_title.WEB),
+    ("BARDET, G. L\u2019Urbanisme. Paris: Presses Universitaire de France, 1988. v. 13\u00e8me. "
+     "ISBN 978-2-13-041924-2.", by_title.BOOK),
+    ("COMBES, P.-P.; GOBILLON, L. Chapter 5. In: DURANTON, G. (Ed.). Handbook of things. [S.l.: "
+     "s.n.], 2015. v. 5, p. 247\u2013348.", by_title.CHAPTER),
+])  # fmt: skip
+def test_what_another_mark_sorts_is_no_abnt_article(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
+
+
+@pytest.mark.parametrize(("text", "family"), [
+    ("TANG, B. et al. Computing of things. In: Proceedings of things. [S.l.: s.n.], 2015.", "TANG"),
+    ("CHIN, J.; LAM, I. Services of things. In: 2017 IEEE 26th International Symposium on Things. "
+     "[s.n.], 2017.", "CHIN"),
+    ("DA LUZ, M. Um caso de coisas. London: Example Press; 2019.", "DA LUZ"),
+    ("LI, D., WU, H. A study of things. Teach. 2019;1:2.", "LI"),
+    # A family name read already is the same, and initials and a body's are none.
+    ("SILVA LUZ, M. Um caso de coisas. London: Example Press; 2019.", "SILVA"),
+    # In ABNT's form a name is read whole, whatever else sorts the entry.
+    ("SILVA LUZ, M. Um caso de coisas. Example Press, v. 2, p. 3, 2010.", "SILVA LUZ"),
+    ("Ross KL, M. A study of things. Teach. 2019;1:2.", "Ross"),
+    ("WHO. A study of things. Teach. 2019;1:2.", ""),
+    ("FAO (2011) A study of things. Rome: Example Press; 2011.", ""),
+    ("HESA, (2019) A study of things. London: Example Press.", ""),
+    ("CDC, U.S. A study of things. Teach. 2019;1:2.", ""),
+    ("WU H, LI D. A study of things. Teach. 2019;1:2.", ""),
+    ("ITU-T, T. S. A study of things. Geneva: Example Press; 2019.", "ITU-T"),
+])  # fmt: skip
+def test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name(
+    text: str, family: str,
+) -> None:
+    """Basile, 2026-12-01: in every kind of entry; "TANG" was read as initials."""
+    assert by_title.cited(text).family == family
+
+
 @pytest.mark.parametrize(("text", "family"), [
     ("Teperek M et al. Data stewardship. J Cur. 2018;13:141.", "Teperek"),
     ("Smith J, et al. Data stewardship. J Cur. 2018;13:141.", "Smith"),
@@ -1005,6 +1313,10 @@ def test_an_article_that_ends_with_its_volume_a_colon_and_its_pages_is_read(
     "Roe A (2003) Are bonds things? In the Records of care. Academic 12:345-346.",
     "Roe A (2003) Are bonds things? In \u00c9tudes of care. Academic 12:345-346.",
     "Roe A (2003) Are bonds things? Bonds, in: records of care. Academic 12:345-346.",
+    # A stop that ends no part, before "In" (round 7 of #923).
+    "Roe A (2003) Are bonds things? Lee B, ed. In Records of care. Academic 12:345-346.",
+    "Roe A (2003) Are things cheaper? Costs in the U.S. In Records of care. Academic 12:345-346.",
+    "Roe A: Are bonds things? Lee B, ed. In Records of care. Academic 2003, 12:345-346.",
     "Roe A (2003) Bonds of things. Academic, London 3:45.",
     "Roe A (2003) Bonds of things. In records of care 12:345-346.",
     "Roe A (2003) Are bonds things? In Records of care. Academic 12:345-346.",
@@ -1157,6 +1469,120 @@ def test_a_work_is_taken_only_when_near_exact(text: str, changed: dict, taken: b
     """The same title, case, punctuation and accents folded; the same first author; and one
     of the work's years the cited one."""
     assert by_title.near_exact(by_title.cited(text), _work(**changed)) is taken
+
+
+#: An entry whose title a PDF cut at a line's end, as its text prints it (Basile, 2026-12-01).
+CUT = "Bani-Hani AH, Meldrum KK. {}. J Urol. 2008;180(1):38-44."
+FOLDED = "Structure-immunogenicity of sensitive assays in obstructive nephropathy: a review"
+
+
+def _cut_work(title: str, **changed) -> dict:
+    work = {"doi": "10.1/x", "title": title, "authors": [{"family": "Bani-Hani"}],
+            "years": {"issued": 2008}}  # fmt: skip
+    return {**work, **changed}
+
+
+@pytest.mark.parametrize(("typed", "registered"), [
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathy"),
+    # A compound cut at its own hyphen is read as it was, and so is a hyphen hung.
+    ("Three- dimensional structure of a protein", "Three-dimensional structure of a protein"),
+    ("Lipids in first- and second-term brains", "Lipids in first- and second-term brains"),
+    # Each place on its own: a compound and two words cut, in one title.
+    ("Structure- immunogenicity of sen- sitive assays in obstructive nephropa- thy: a review",
+     FOLDED),
+    ("Struc- ture- immu- nogenicity of sen- sitive as- says in obstruc- tive nephro- pathy: a re- "
+     "view", FOLDED),
+    ("Cytokines in obstructive nephropa\u2010 thy", "Cytokines in obstructive nephropathy"),
+    ("Cytokines in obstructive nephropa\u00ad thy", "Cytokines in obstructive nephropathy"),
+    ("Cytokines of the r\u00e9- nal disease", "Cytokines of the R\u00e9nal Disease"),
+    ("Cytokines of the re\u0301- nal disease", "Cytokines of the R\u00e9nal Disease"),
+    # The word cut is in what follows a full stop the title holds.
+    ("Use of U.S. FDA reports in nephropa- thy", "Use of U.S. FDA reports in nephropathy"),
+    ("Cytokines in obstructive nephropa- thy", "RETRACTED: Cytokines in obstructive nephropathy"),
+])  # fmt: skip
+def test_a_word_cut_at_a_line_s_end_is_the_word_joined_too(typed: str, registered: str) -> None:
+    """A title's word a PDF cut at a line's end, "nephropa- thy", is compared as the word joined
+    beside the two parts, each such place on its own; its first author and year are compared as
+    any other's, and the title it is looked up by is as printed."""
+    said = by_title.cited(CUT.format(typed))
+    assert by_title.near_exact(said, _cut_work(registered)), said
+    for changed in ({"years": {"issued": 2006}}, {"authors": [{"family": "Meldrum"}]}):
+        assert not by_title.near_exact(said, _cut_work(registered, **changed)), changed
+
+
+@pytest.mark.parametrize(("typed", "registered"), [
+    # Another word than the one cut, or another cut.
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathies"),
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephro pathy"),
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathy in mice"),
+    # No line's end: no space after the hyphen, one before it, or no hyphen.
+    ("Cytokines in well-known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in well - known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in well known nephropathy", "Cytokines in wellknown nephropathy"),
+    # A dash, a capital or a digit after it, a digit before it.
+    ("Cytokines in well\u2013 known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in CT- Scan nephropathy", "Cytokines in CTScan nephropathy"),
+    ("Cytokines in CT- 13 nephropathy", "Cytokines in CT13 nephropathy"),
+    ("Cytokines in 12- month nephropathy", "Cytokines in 12month nephropathy"),
+])  # fmt: skip
+def test_no_other_word_is_joined(typed: str, registered: str) -> None:
+    said = by_title.cited(CUT.format(typed))
+    assert not by_title.near_exact(said, _cut_work(registered)), said
+
+
+#: What Crossref has for the entries of the next two tests: one title, as it registers it.
+CYTOKINES = {"DOI": "10.5555/cytokines", "type": "journal-article",
+             "title": ["Cytokines in obstructive nephropathy"],
+             "author": [{"family": "Bani-Hani", "given": "Ahmad"}],
+             "issued": {"date-parts": [[2008]]}}  # fmt: skip
+
+
+def _found_by_audit(tmp_path: Path, capsys, typed: list[str]) -> list[bool]:  # noqa: ANN001
+    entries = "".join(f"{at}. {CUT.format(title)}\n" for at, title in enumerate(typed, 1))
+    paper = _paper(tmp_path, "# Results\n\nIt rose [1].\n\n# References\n\n" + entries)
+    main(["audit", str(paper), "--lookup", "--json"])
+    said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+            if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+    return [any(f"entry {at}:" in message and CYTOKINES["DOI"] in message for message in said)
+            for at in range(1, len(typed) + 1)]  # fmt: skip
+
+
+def test_an_audit_finds_a_title_with_a_word_cut(tmp_path: Path, registries, capsys) -> None:
+    registries.items = [CYTOKINES]
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cytokines in obstructive nephropa- thy", "Cytokines in obstruc- tive nephropathy",
+        "Cytokines in obstructive nephropa- thies"]) == [True, True, False]  # fmt: skip
+    assert [shown for shown in registries.searched if "nephropathies" in shown] == []
+
+
+def test_the_limits_of_a_title_s_word_cut_are_as_design_md_says(tmp_path: Path, registries,
+                                                                capsys) -> None:  # fmt: skip
+    """Crossref's answers are kept by the words they share with the title as printed, so that a
+    title over a third of whose words are cut finds none; a capital or a digit after the cut, a
+    dash, and a soft hyphen inside a line are none; and a first author's name cut is not joined."""
+    registries.items = [CYTOKINES]
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cyto- kines in obstruc- tive nephropa- thy", "CYTOKINES IN OBSTRUCTIVE NEPHROPA- THY",
+        "Cytokines in obstructive nephropa\u2013 thy", "Cytokines in obstructive nephropa\u00adthy",
+        "Cytokines in obstructive nephropathy"]) == [False] * 4 + [True]  # fmt: skip
+    # Of six words, two cut are a third, and the work is found; three are over it.
+    registries.items = [{**CYTOKINES, "title": ["Cytokines in obstructive nephropathy older "
+                                                "adults"]}]  # fmt: skip
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cytokines in obstructive nephropa- thy old- er adults",
+        "Cytokines in obstruc- tive nephropa- thy old- er adults"]) == [True, False]
+    typed = CUT.format("Cytokines in nephropa- thy").replace("Bani-Hani", "Ban- ihani")
+    said = by_title.cited(typed)
+    assert not by_title.near_exact(said, _cut_work("Cytokines in nephropathy",
+                                                   authors=[{"family": "Banihani"}]))  # fmt: skip
+
+
+def test_a_title_cut_is_searched_as_printed() -> None:
+    """What is asked of Crossref, and the name its answer is kept under, are as they were."""
+    said = by_title.cited(CUT.format("Cytokines in obstructive nephropa- thy"))
+    assert said.titles[0] == "Cytokines in obstructive nephropa- thy"
+    assert all("nephropathy" not in title for title in said.titles)
+    assert by_title._wanted(said)["title"] == "Cytokines in obstructive nephropa- thy"
 
 
 # ------------------------------------------------------------------------ the audit

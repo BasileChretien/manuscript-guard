@@ -48,6 +48,20 @@ and the output of `manuscript-guard check`. For a gate, `manuscript-guard report
 - **No absolute paths, no author-specific configuration**, and no assumption that Claude
   Code is present.
 
+## The licence of a contribution
+
+A contribution is made under the project's licence, MIT ([LICENSE](LICENSE)), as the rest of
+the code is. Each commit ends with a sign-off, which `git commit -s` adds:
+
+```text
+Signed-off-by: Your Name <you@example.org>
+```
+
+It says that you wrote the change, or have the right to submit it under that licence, in the
+words of the [Developer Certificate of Origin](https://developercertificate.org/). A change
+written with an agent's help is signed off by the person who read it and answers for it. A
+pull request whose commits have no sign-off is asked for one.
+
 ## Versions
 
 The package and the plugin are one release with one number, written in four places, all of

@@ -24,10 +24,12 @@ replaced his choice of 2026-11-11 to make no title search).
   "ACL 2024." or "SIGIR 2009, 758-759.": a journal's initials and year, "BMJ 2019.", have the
   same shape;
 * an article again, by a volume, pages and a year in brackets at its end, "Nature 423, 190-193
-  (2003).", after people's names (`_by_its_end`; Basile, 2026-11-30);
+  (2003).", after people's names (`_by_its_end`; Basile, 2026-11-30), or by the Brazilian
+  standard's, "Sensors, v. 23, n. 11, p. 5206, 2023." (`_in_abnt`; Basile, 2026-12-01);
 * a web page again: one that gives a web address and nothing a journal or a publisher adds;
-* an article again, by a volume, a colon and pages at its end, "Blood 99: 3838-3843.", after
-  people's names, its year and its title (`_by_volume_and_pages`; Basile, 2026-12-01);
+* an article again, by a volume, a colon and pages at its end, "Blood 99: 3838-3843.", or a comma
+  and a first and a last page, "Psychological Science 15, 661-667.", after people's names, its year
+  and its title (`_by_volume_and_pages`; Basile, 2026-12-01);
 * anything else is not sorted, and is to be checked by hand.
 
 The conference paper comes before all but a legal text, so that one that also gives a
@@ -43,11 +45,12 @@ year is the one in brackets after the authors, or else the first year after the 
 access date and a web address left out. Some styles are read before that, by a closed form
 (`_styled`; Basile, 2026-11-30): IEEE's, whose title stands in quotation marks between commas,
 ACL's, ACM's and Chicago's, whose year stands before the title with no brackets, those that end
-with a volume, pages and a year in brackets (`closing_year`), and BMC's, whose authors end at a
-colon (`volume_colon`).
+with a volume, pages and a year in brackets (`closing_year`), BMC's, whose authors end at a
+colon (`volume_colon`), and the Brazilian standard's (`abnt`).
 
 **A match is near-exact** (`near_exact`): the work's title, or its title and subtitle, the
-same as the entry's once case, punctuation and accents are folded (`fold`); the work's first
+same as the entry's once case, punctuation and accents are folded (`fold`), a word cut at a
+line's end, "nephropa- thy", the word joined too (`_with_words_joined`); the work's first
 author's family name the first word or words of the entry, folded the same way; and, where
 the entry gives a year, one of the work's years that year. Crossref's search keeps no
 notice, review or part of a work (`gates.searched._a_work`). Two works that match, with two
@@ -71,7 +74,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from manuscript_guard.auditing import closing_year, volume_colon
+from manuscript_guard.auditing import abnt, closing_year, volume_colon
 
 ARTICLE = "article"
 BOOK = "book"
@@ -318,10 +321,14 @@ def _by_its_marks(text: str) -> Sorted:
         return found
     if _by_its_end(text) is not None:
         return Sorted(ARTICLE, "it ends with a volume, its pages and its year")
+    if _in_abnt(text) is not None:
+        return Sorted(ARTICLE, "it ends with a volume, an issue or pages, and its year")
     if _URL.search(text):
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     if _by_volume_and_pages(text):
         return Sorted(ARTICLE, "it ends with a volume, a colon and its pages")
+    if _by_volume_and_a_comma(text):
+        return Sorted(ARTICLE, "it ends with a volume, a comma and its pages")
     return Sorted(OTHER)
 
 
@@ -440,6 +447,12 @@ _DOTTED = re.compile(r"(?:^|[\s(])(?:[A-Za-z]\.)+[A-Za-z]$")
 _SHORT = frozenset({"vs", "st", "dr", "no", "vol", "ed", "eds", "pp", "p"})
 #: An initial, "K" or "K." or "KL", which a stop after it may sit inside a run of.
 _INITIAL = re.compile(r"(?:[A-Z]\.?-?){1,4}")
+#: A family name of two to four letters in capitals, as ABNT prints it, with its particle, before
+#: a comma and a person's dotted initials (Basile, 2026-12-01, in every kind).
+_SHORT_CAPITALS = re.compile(
+    r"(?P<family>(?:D[AEIO]S?\s+|L[AE]\s+)?[A-Z](?:-?[A-Z]){1,3}),\s?"
+    r"(?!(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\.)[A-Z]\."
+)
 #: An entry that opens with a given name's initials, "K. L. Ross", "K.L. Ross" or "K. A. van
 #: der Berg", as BibTeX's plain style, IEEE's and abbrv print it.
 _GIVEN_FIRST = re.compile(
@@ -548,7 +561,9 @@ def _bracket_year(text: str) -> re.Match[str] | None:
 
 def _first_family(authors: str) -> str:
     """The first author's family name: the first author's words before their initials,
-    "Ross KL" or "Ross, K. L.", or "" where the entry opens with none."""
+    "Ross KL" or "Ross, K. L.", or "" where the entry opens with none. Two to four capitals are
+    initials, unless a comma and dotted initials stand after them, "TANG, B."
+    (`_SHORT_CAPITALS`)."""
     first = re.split(r"[,;]|\s&\s|\sand\s", authors.strip(" ."), maxsplit=1)[0].strip()
     # "et al." is no part of a name (Basile, 2026-11-30).
     words = re.sub(r"(?<=\S)\s+et\s+al$", "", first).split()
@@ -558,7 +573,10 @@ def _first_family(authors: str) -> str:
     while len(words) > 1 and re.fullmatch(r"(?:[A-Z]\.-?)+", words[0]):
         words.pop(0)
     family = " ".join(words).strip(" .")
-    return "" if not family or _INITIAL.fullmatch(family) else family
+    if family and not _INITIAL.fullmatch(family):
+        return family
+    short = _SHORT_CAPITALS.match(authors.strip())
+    return short["family"] if short else ""
 
 
 def _closing(text: str) -> int:
@@ -909,10 +927,12 @@ def _after_a_colon(text: str) -> _Styled | None:
     return titles and _Styled(authors.family, titles, authors.end, end.year)
 
 
-def _apart(text: str, start: int, end: volume_colon.End) -> tuple[str, ...] | None:
+def _apart(
+    text: str, start: int, end: volume_colon.End, capitals: bool = False
+) -> tuple[str, ...] | None:
     """Each title the title from `start` may be, as `Cited.titles`, where one stop stands between
     it and a journal that ends at `end` (`volume_colon.ends_a_title`), after a main title that
-    ends in "?" or "!" or not; or None."""
+    ends in "?" or "!" or not; with `capitals`, a title in capitals too; or None."""
     body = text[start:end.journal]
     parts = _parts(body)
     if len(parts) not in (2, 3) or "[" in body or _IN_A_NAME.match(body):
@@ -924,7 +944,10 @@ def _apart(text: str, start: int, end: volume_colon.End) -> tuple[str, ...] | No
         return None
     titles = tuple(dict.fromkeys(
         _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
-    return titles if volume_colon.a_title(titles[0]) else None
+    read = volume_colon.a_title(titles[0])
+    if capitals:
+        read = (read or volume_colon.in_capitals(titles[0])) and not volume_colon.a_part(journal)
+    return titles if read else None
 
 
 def _main_titles(body: str, parts: list[tuple[int, int]]) -> bool:
@@ -946,10 +969,7 @@ def _by_volume_and_pages(text: str) -> bool:
         return False
     authors = volume_colon.people(text, colon=False)
     if authors is not None:
-        bracketed = _bracket_year(text)
-        return (bracketed is not None
-                and _first_family(text[: bracketed.start()]) == authors.family
-                and _apart(text, authors.end, end) is not None)  # fmt: skip
+        return _read_after_a_bracket(text, authors, end)
     styled = _with_bare_year(text)
     if styled is None or volume_colon.a_body(
             text[: text.index(str(styled.year))], styled.family):  # fmt: skip
@@ -962,13 +982,52 @@ def _by_volume_and_pages(text: str) -> bool:
     return volume_colon.a_journal(end, journal, journal)
 
 
+def _by_volume_and_a_comma(text: str) -> bool:
+    """Whether `text` ends with a volume, a comma, a first and a last page, "Psychological Science
+    15, 661-667.", and opens with its authors, all read, its year in brackets and its title, one
+    stop between that and the journal (Basile, 2026-12-01). Its title and its first author are
+    read by what reads them of an entry sorted by another mark."""
+    end = volume_colon.end(text, year=False, comma=True)
+    authors = volume_colon.people_both_ways(text) if end is not None else None
+    return authors is not None and _read_after_a_bracket(text, authors, end, capitals=True)
+
+
+def _read_after_a_bracket(
+    text: str, authors: volume_colon.People, end: volume_colon.End, capitals: bool = False
+) -> bool:
+    """Whether `authors`, up to a year in brackets, are those `_first_family` reads, with a title
+    and a journal apart between them and `end`; a title in capitals too, with `capitals`."""
+    bracketed = _bracket_year(text)
+    return (bracketed is not None
+            and _first_family(text[: bracketed.start()]) == authors.family
+            and _apart(text, authors.end, end, capitals) is not None)  # fmt: skip
+
+
+def _in_abnt(text: str) -> _Styled | None:
+    """An article in ABNT's style, its people and its end read by a closed grammar
+    (`abnt.read`), with a title and a journal apart between them; or None."""
+    end = abnt.read(text)
+    if end is None:
+        return None
+    body = text[end.title:end.journal]
+    parts = _parts(body)
+    # A title in quotation marks is read by them (`_cited_by_parts`).
+    if len(parts) < 2 or body[:1] in _QUOTES or body.startswith(tuple(_MARKS)):
+        return None
+    titles = tuple(dict.fromkeys(
+        _without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]))  # fmt: skip
+    if not abnt.a_title([body[start:stop] for start, stop in parts]):
+        return None
+    return _Styled(end.family, titles, end.title + parts[0][0], end.year)
+
+
 def _styled(text: str) -> _Styled | None:
     """The entry `text` read by the closed form of IEEE's style, of those whose year stands
     before the title with no brackets, of those that end with their volume, pages and year, or
-    of those whose authors a colon ends, or None. Strict (Basile, 2026-11-30): what is in no
-    such form is read as before (`_cited_by_parts`)."""
+    of those whose authors a colon ends, or of ABNT's, or None. Strict (Basile, 2026-11-30):
+    what is in no such form is read as before (`_cited_by_parts`)."""
     return (_in_ieee(text) or _with_bare_year(text) or _by_its_end(text)
-            or _after_a_colon(text))  # fmt: skip
+            or _after_a_colon(text) or _in_abnt(text))  # fmt: skip
 
 
 def cited(text: str) -> Cited | None:
@@ -1031,24 +1090,69 @@ def fold(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text))
 
 
-def near_exact(said: Cited, work: dict[str, Any]) -> bool:
+#: Where a title's word may be cut at a line's end, "nephropa- thy", before a letter: a small one
+#: where it is (`_with_words_joined`).
+_CUT = re.compile(r"(?<=[^\W\d_])[-\u2010\u00ad]\s+(?=[^\W\d_])")
+
+
+def _with_words_joined(title: str) -> re.Pattern[str] | None:
+    """`title` folded, each place a word may be cut at a line's end the one word or two, whatever
+    the others are: "Structure- immunogenicity of sen- sitive assays" is "structure
+    immunogenicity of sensitive assays" too, and it is never only the words joined, since nothing
+    in the text tells a cut from a compound (Basile, 2026-12-01). None where no word may be cut."""
+    title = unicodedata.normalize("NFKC", title)
+    parts, start = [], 0
+    for cut in _CUT.finditer(title):
+        if title[cut.end()].islower():
+            parts.append(title[start:cut.start()])
+            start = cut.end()
+    if not parts:
+        return None
+    return re.compile(" ?".join(re.escape(fold(part)) for part in (*parts, title[start:])))
+
+
+def near_exact(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
     """Whether Crossref's `work` is the entry read as `said`: the same title, the same first
-    author's family name, and the same year where the entry gives one."""
-    return (_same_title(said, work) and _same_first_author(said, work)
+    author's family name, and the same year where the entry gives one; with `joined` false, the
+    title as printed alone, a word cut at a line's end not joined."""
+    return (_same_title(said, work, joined) and _same_first_author(said, work)
             and _same_year(said, work))  # fmt: skip
 
 
-def _same_title(said: Cited, work: dict[str, Any]) -> bool:
+def _taken(said: Cited, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
+    """Of `works`, each a value and the work it is kept for, those near-exact to `said`, but for
+    one whose title is a reading of the entry's only with a word cut at a line's end joined where
+    another's is that reading as printed: a word joined makes no second work of one main took,
+    which would leave neither taken (round 1 of #933). One that is another reading joined, the
+    whole title where the other is its first sentence, stays, and neither is taken (round 2)."""
+    near = [(kept, work) for kept, work in works if near_exact(said, work)]
+    printed = {at for _kept, work in near for at in _readings(said, work, False)}
+    return [kept for kept, work in near
+            if _readings(said, work, False) or not _readings(said, work, True) <= printed]
+
+
+def _same_title(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
+    """Whether one of the entry's readings is the work's title (`_readings`)."""
+    return bool(_readings(said, work, joined))
+
+
+def _readings(said: Cited, work: dict[str, Any], joined: bool = True) -> set[int]:
     """The work's title, or its title and subtitle, one of the entry's, folded, without the
     flag a registry puts before a retracted or withdrawn work's title, "RETRACTED:", as
-    `gates.searched` takes it off (round 1 of #650): the works most worth finding."""
+    `gates.searched` takes it off (round 1 of #650): the works most worth finding. A word cut
+    at a line's end is the word joined too (`_with_words_joined`)."""
     from manuscript_guard.gates.searched import _FLAG
 
-    wanted = {fold(title) for title in said.titles} - {""}
     whole = ": ".join(t for t in (work.get("title"), work.get("subtitle")) if t)
     titles = {fold(_FLAG.sub("", t)) for t in (whole, work.get("title"),
                                                work.get("original_title")) if t}  # fmt: skip
-    return bool(wanted & titles)
+    found = set()
+    for at, title in enumerate(said.titles):
+        spelt = _with_words_joined(title) if joined else None
+        if fold(title) and fold(title) in titles or spelt and any(
+                spelt.fullmatch(one) for one in titles):  # fmt: skip
+            found.add(at)
+    return found
 
 
 def _same_first_author(said: Cited, work: dict[str, Any]) -> bool:
@@ -1070,13 +1174,13 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     """The DOI of each work of Crossref's search `answer` that is the entry's, each once."""
     from manuscript_guard.gates import searched
 
-    found = []
+    works = []
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict) or not isinstance(item.get("doi"), str):
             continue
-        if searched._a_work(searched._crossref(item), said.title) and near_exact(said, item):
-            found.append(item["doi"])
-    return tuple(dict.fromkeys(found))
+        if searched._a_work(searched._crossref(item), said.title):
+            works.append((item["doi"], item))
+    return tuple(dict.fromkeys(_taken(said, works)))
 
 
 def _uninverted(author: Any) -> Any:
@@ -1110,7 +1214,7 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
     Crossref's years are. Its authors are OpenAlex's (`_uninverted`), not the entry's."""
     from manuscript_guard.gates import searched
 
-    found = []
+    works = []
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict):
             continue
@@ -1118,9 +1222,9 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
         authors = [_uninverted(one) for one in listed] if isinstance(listed, list) else []
         work = {**item, "years": {"published": item.get("year")},
                 "authors": _by_the_name_read(said, authors)}  # fmt: skip
-        if searched._a_work(searched._openalex(item), said.title) and near_exact(said, work):
-            found.append({**item, "authors": authors})
-    return found
+        if searched._a_work(searched._openalex(item), said.title):
+            works.append(({**item, "authors": authors}, work))
+    return _taken(said, works)
 
 
 # ------------------------------------------------------------------------ the search

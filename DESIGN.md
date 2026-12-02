@@ -31520,7 +31520,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - *What a picture says elsewhere is read as a citation*: the name of its file
     (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
     ends its line, pandoc's way of printing no caption. A figure no sentence cites then passes
-    as cited, unless its picture and its legend are the pair above, nothing of which cites.
+    as cited, unless its picture and its legend are the pair above: nothing on the picture's
+    line of a pair cites, though its legend's line does, as any legend's.
     Pinned by
     `tests/test_audit_displays.py::test_what_a_picture_says_outside_the_exact_pair_is_a_citation`.
   - *A legend in a form the check does not read* is read as a citation, or not at all where

@@ -3400,7 +3400,6 @@ def test_an_audit_reads_a_count_only_where_it_is_certain(tmp_path: Path) -> None
     assert main(["audit", str(paper), "--strict"]) == 1
 
 
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 @pytest.mark.parametrize("word", [False, True])
 def test_an_audit_says_a_figure_is_cited_nowhere_where_its_picture_says_its_label(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], word: bool
@@ -3434,6 +3433,7 @@ def test_an_audit_says_a_figure_is_cited_nowhere_where_its_picture_says_its_labe
                                            "nowhere in its text")], found  # fmt: skip
 
 
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_an_abstract_that_differs_from_its_results_fails_the_audit_of_a_pdf(
     tmp_path: Path,
 ) -> None:

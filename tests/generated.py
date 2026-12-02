@@ -362,6 +362,15 @@ LABEL_PICTURES = ("![{w} {n}](a.svg)", "![{w} {n}](out/{k}{m}.png)", '![{w} {n}]
 #: The legend under one, `{l}` a word G2 reads as the same, `{t}` and `{T}` its title.
 UNDER_PICTURES = ("**{l} {n}.** {t}", "{l} {n}. {t}", "{l} {n}: {t}", "{l} {n} {T}", "**{l} {n}**",
                   "{l} {n}")  # fmt: skip
+#: How a supplementary display is labelled by its picture and by the legend under it, the
+#: word and the number, `{K}` the kind and `{n}` the number: every way of naming the supplement,
+#: on one side and the other.
+SUPPLEMENT_LABELS = (
+    (("Supplementary {K}", "{n}"), ("{K}", "S{n}")),
+    (("{K}", "S{n}"), ("Supplementary {K}", "{n}")),
+    (("e{K}", "{n}"), ("{K}", "S{n}")),
+    (("Supplementary {K}", "S{n}"), ("{K}", "S{n}")),
+)  # fmt: skip
 #: What is no picture over its own legend, `{n}` its number, and how its kind is then read:
 #: its own number twice, every number twice for a picture over a legend of another label
 #: ("all"), the legend's being `{m}` where that is another number, and the supplement's where
@@ -406,9 +415,12 @@ def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
         title = one(tuple(titles))
         return form.format(w=word, l=same, n=n, m=m, k=kind, t=title, T=title.capitalize())
 
-    def paired(word: str, same: str, n: int | str, m: int | str, kind: str, picture: str) -> str:
+    def paired(word: str, same: str, n: int | str, m: int | str, kind: str, picture: str,
+               under: int | str | None = None) -> str:  # fmt: skip
+        """A picture `word n` over its legend `same under`, `under` being `n` unless given."""
         legend = one(UNDER_PICTURES)
-        return "\n\n".join(filled(form, word, same, n, m, kind) for form in (picture, legend))
+        return (filled(picture, word, word, n, m, kind) + "\n\n"
+                + filled(legend, same, same, n if under is None else under, m, kind))
 
     def joined(paragraphs: list[str]) -> str:
         return "\n\n".join(paragraphs) + "\n"
@@ -421,14 +433,21 @@ def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
         count = len(LABEL_PICTURES) + draw(st.integers(0, 1))
         paragraphs.append(f"{one(tuple(titles)).capitalize()} "
                           + ", ".join(f"{kind.capitalize()} {n}" for n in range(1, count)) + ".")
+        names = _NUM_WORDS[False, kind]
+        labels = draw(st.permutations(SUPPLEMENT_LABELS))
         for supplementary in (False, True):
-            names = _NUM_WORDS[supplementary, kind]
             forms = [*draw(st.permutations(LABEL_PICTURES)), one(LABEL_PICTURES)]
             for n, form in enumerate(forms[:count], 1):
-                mark = "S" if supplementary else ""
+                if supplementary:
+                    # Every way of naming the supplement, each in every example.
+                    (said, at), (same, under) = (
+                        (word.format(K=kind.capitalize()), number.format(n=n))
+                        for word, number in labels[(n - 1) % len(labels)])
+                    paragraphs.append(paired(said, same, at, f"S{n + 90}", kind, form, under))
+                    continue
                 said, same = one(names), names[draw(st.integers(0, len(names) - 1))]
-                paragraphs.append(paired(said, same, f"{mark}{n}", f"{mark}{n + 90}", kind, form))
-                if not supplementary and n == count:
+                paragraphs.append(paired(said, same, n, n + 90, kind, form))
+                if n == count:
                     findings.append(("display-not-cited", joined(paragraphs).count("\n")))
         supplement[kind] = list(range(1, count + 1))
     papers["pairs"] = {"text": joined(paragraphs), "findings": findings, "notes": {},

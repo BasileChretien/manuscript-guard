@@ -14075,6 +14075,21 @@ def _the_supplement_s_label_is_the_main_text_s(patch: pytest.MonkeyPatch) -> Non
         dataclasses.replace(legend, supplementary=False)))
 
 
+def _a_supplement_is_named_by_its_s_alone(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #934: "Supplementary Figure 2" over "Figure S2".
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+
+    def broken(picture, legend):
+        def s(pointer):
+            return pointer.shown.split()[-1].startswith("S")
+
+        return same(picture, legend) and s(picture) == s(legend)
+
+    patch.setattr(displays, "_same_label", broken)
+
+
 def _a_pair_that_differs_spares_the_others(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
@@ -30671,6 +30686,10 @@ BROKEN = {
     ),
     "a supplement's legend is under the main text's picture": (
         _the_supplement_s_label_is_the_main_text_s,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "the supplement is named by its S alone": (
+        _a_supplement_is_named_by_its_s_alone,
         test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
     ),
     "a picture over another's legend spares the others": (

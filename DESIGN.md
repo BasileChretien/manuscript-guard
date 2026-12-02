@@ -11830,6 +11830,28 @@ entry in which it read no DOI, so this reaches a link
 it could not read, cut at a line's end or with spaces inside, and what such a link leaves behind
 keeps a closed form from reading the entry (Known gaps).
 
+**Cureus's and Elsevier's styles** (Basile, 2026-12-02). Two more styles were not sorted, and the
+title read of each was a word of its journal, so each has a closed reader, and is an article only
+where that reads it: a wrong title looked up is worse than an entry left unsorted. Cureus prints
+BMC's style with a stop after the journal and, often, a DOI after the pages, "Bennell KL, Hunter
+DJ: Title. Curr Rheumatol Rep. 2017, 19:24. 10.1007/a"; without that stop, the DOI, which a
+line's end may have cut once, and a space a PDF leaves before the title's stop, it is read as
+BMC's is (`volume_colon.as_before_a_stop`). Elsevier's numbered style gives the names' initials
+first and commas where others have stops, "D. Stanley, L.J. Mason, et al., Title, Nat. Med. 22
+(2016) 1277–1284.", a DOI's link after it or not (`auditing/volume_year.py`). Basile chose three
+things in it. The journal is the words after the title's last comma, or after a "?", each opening
+with a capital; where the words before that comma are such words too, the title may end before
+them, "in a wild-caught frog, Chad, Emerg. Infect. Dis." or "..., Plant, Cell & Environment", and
+both titles are kept, a work being taken by either, unless they hold an abbreviation's stop,
+"Biochim. Biophys. Acta, Mol. Cell Res.", which is refused. A comma alone ends the people, so what
+follows may be a group or a name in full: an entry is refused where the title's first part, up to a
+comma before its colon, has no word in small letters, and not, as in Science's style, wherever the
+title holds a comma, which 19 real titles of 177 do. And the end alone, "22 (2016) 1277–1284",
+sorts nothing, though the year stands right by the volume: the 19 entries the reader refuses would
+be looked up by their journal's abbreviation. In the 200 open papers of the reading measure, 47
+of 57 entries in Cureus's style, in 4 papers, and 159 of 177 in Elsevier's, in 3, are articles
+now, each with its title, and the entries not sorted go from 891 to 692.
+
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
 it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's number or pages or both
@@ -32688,6 +32710,34 @@ What papers converted from Word showed (see "What papers converted from Word sho
     s41586", is left out up to the space, and what follows it stays where it stood, at the
     entry's end or before its year in brackets: an article by a closed form of its end is not
     sorted. Pinned by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
+  - An article as Cureus prints it, a stop after its journal, is known only as BMC's style is
+    without that stop. Not read are a journal with stops ("Biophys. J. 2003, 12:57–74"), anything
+    but a DOI after the pages, or more than a DOI cut once, a group or a body before the colon, an
+    entry with no title, a volume that reads as a year ("Biomed Res Int. 2016, 2016:9103792"), an
+    article's number of more than nine digits ("10:23259671221084706"), a part of the title after
+    a stop ("Report of a case."), "?." after it, and a stop with no year after it. Each is sorted
+    as it was, and its journal read as its title, as before. Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_with_a_stop_after_its_journal_and_no_such_article_is_sorted_as_before`.
+  - An article in Elsevier's numbered style is known only by the closed form of
+    `auditing/volume_year.py`. Not read are a journal with a comma in its name after an
+    abbreviation ("Biochim. Biophys. Acta, Mol. Cell Res."), a group or a name in full after the
+    people, a title whose first part has no word in small letters ("Incentives, conditionality
+    and collective action ..."), a title in capitals, an entry with no title, a journal in small
+    letters or with a digit ("F1000Research"), a first author's family name of two words ("K. Gyau
+    Baffour Awuah"), a particle in capitals ("D. Van de Walle"), a name a PDF cut ("J. B€ orner"),
+    a book's part, a date, a "Handbook", a book's name after "in:", a body, anything but a DOI
+    after the pages, and a year with no brackets. Each is sorted as it was, and a word of its
+    journal read as its title, as before. Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_with_a_year_in_brackets_after_its_volume_and_no_such_article_is_sorted_as_before`.
+  - Where an entry in Elsevier's style is read with two titles, the first is the longer, to the last
+    comma, and the one Crossref is asked for: of an article in a journal with a comma in its full
+    name it holds the journal's first word, "Bonds of things in leaves, Plant". Pinned by
+    `tests/test_audit_by_title.py::test_a_title_that_may_end_at_two_commas_is_given_both_ways`.
+  - What opens with people by their initials and ends with capitalised words, a number, a year in
+    brackets and a number is an article whatever it is: a report in a series, "IFAD Res. Ser. 53
+    (2019) 50", and a publisher where a journal would stand, "Example Press 3 (1991) 558". A group
+    named with a word in small letters, "Members of the Example group, Title, ...", is read into
+    the title, which is then not found. Accepted.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
     or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and

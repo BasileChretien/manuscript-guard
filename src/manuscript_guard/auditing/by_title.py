@@ -74,7 +74,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from manuscript_guard.auditing import abnt, closing_year, volume_colon
+from manuscript_guard.auditing import abnt, closing_year, volume_colon, volume_year
 
 ARTICLE = "article"
 BOOK = "book"
@@ -292,7 +292,7 @@ def sort(text: str) -> Sorted:
     Congress. Public Law 116-136.", and so is an article by a volume where a conference paper
     would be known by its proceedings' initials alone, "In Proceedings of the IMechE
     2009;223(4):1-9" (Basile, 2026-11-30, round 5 of #899)."""
-    linked, text = text, _without_doi_links(text)
+    linked, text = text, _without_doi_links(volume_year.without_link(text))
     conference, otherwise = _conference(text), _by_its_marks(text)
     if otherwise.kind == ARTICLE and text != linked and not _an_early_mark(linked) and any(
             otherwise.why == why for why, _pattern in _ARTICLE):  # fmt: skip
@@ -382,12 +382,16 @@ def _by_its_later_marks(text: str) -> Sorted:
         return Sorted(ARTICLE, "it ends with a volume, its pages and its year")
     if _in_abnt(text) is not None:
         return Sorted(ARTICLE, "it ends with a volume, an issue or pages, and its year")
+    if _by_a_year_after_its_volume(text) is not None:
+        return Sorted(ARTICLE, "it ends with a volume, its year in brackets and its pages")
     if _URL.search(text):
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     if _by_volume_and_pages(text):
         return Sorted(ARTICLE, "it ends with a volume, a colon and its pages")
     if _by_volume_and_a_comma(text):
         return Sorted(ARTICLE, "it ends with a volume, a comma and its pages")
+    if _after_a_journal_s_stop(text) is not None:
+        return Sorted(ARTICLE, "it ends with a year, a volume, a colon and its pages")
     return Sorted(OTHER)
 
 
@@ -986,6 +990,34 @@ def _after_a_colon(text: str) -> _Styled | None:
     return titles and _Styled(authors.family, titles, authors.end, end.year)
 
 
+def _after_a_journal_s_stop(text: str) -> _Styled | None:
+    """An article as Cureus prints it, "Bennell KL, Hunter DJ: Platelet-rich plasma for the
+    hip. Curr Rheumatol Rep. 2017, 19:24. 10.1007/s11926-017-0652-x": BMC's style with a stop
+    after the journal and, often, a DOI after the pages (`volume_colon.as_before_a_stop`), read
+    as BMC's is; or None (Basile, 2026-12-02)."""
+    plain = volume_colon.as_before_a_stop(text)
+    return _after_a_colon(plain) if plain is not None else None
+
+
+def _by_a_year_after_its_volume(text: str) -> _Styled | None:
+    """An article in Elsevier's numbered style, "D. Stanley, L.J. Mason, et al., Translocation of
+    bacteria, Nat. Med. 22 (2016) 1277-1284.", its people, its title and its journal read by a
+    closed grammar (`volume_year.read`); or None. Each title it may be is given, to each end
+    the title may have, the likeliest first, and up to each stop inside it (Basile,
+    2026-12-02)."""
+    read = volume_year.read(text)
+    if read is None:
+        return None
+    titles: list[str] = []
+    for end in read.ends:
+        body = text[read.start:end]
+        parts = _parts(body)
+        titles += [_without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]]
+        titles.append(_without_marks(body))
+    titles = [title for title in dict.fromkeys(titles) if title]
+    return _Styled(read.family, tuple(titles), read.start, read.year) if titles else None
+
+
 def _apart(
     text: str, start: int, end: volume_colon.End, capitals: bool = False
 ) -> tuple[str, ...] | None:
@@ -1083,10 +1115,12 @@ def _in_abnt(text: str) -> _Styled | None:
 def _styled(text: str) -> _Styled | None:
     """The entry `text` read by the closed form of IEEE's style, of those whose year stands
     before the title with no brackets, of those that end with their volume, pages and year, or
-    of those whose authors a colon ends, or of ABNT's, or None. Strict (Basile, 2026-11-30):
-    what is in no such form is read as before (`_cited_by_parts`)."""
+    of those whose authors a colon ends, with a stop after the journal or not, of ABNT's, or of
+    Elsevier's numbered one, or None. Strict (Basile, 2026-11-30): what is in no such form is
+    read as before (`_cited_by_parts`)."""
     return (_in_ieee(text) or _with_bare_year(text) or _by_its_end(text)
-            or _after_a_colon(text) or _in_abnt(text))  # fmt: skip
+            or _after_a_colon(text) or _in_abnt(text) or _after_a_journal_s_stop(text)
+            or _by_a_year_after_its_volume(text))  # fmt: skip
 
 
 def cited(text: str) -> Cited | None:

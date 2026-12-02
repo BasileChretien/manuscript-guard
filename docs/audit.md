@@ -470,7 +470,10 @@ volume and its pages, which after a year may hold letters or an article's long n
 357, j1794"; or, after people's names, a
 volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003).", or, with its year
 before them, a volume, a colon and pages, "Blood 99: 3838–3843.", or the Brazilian standard's end,
-"Sensors, v. 23, n. 11, p. 5206, 2023.", or, after people's names and a year in brackets, a
+"Sensors, v. 23, n. 11, p. 5206, 2023.", or, a stop after the journal, "Curr Rheumatol Rep.
+2017, 19:24.", a DOI after it or not, or a volume, the year in brackets and pages, after given
+names' initials and a title between commas, "Nat. Med. 22 (2016) 1277–1284.", or, after
+people's names and a year in brackets, a
 volume, a comma and a first and a last page, "Psychological Science 15, 661–667."), a book, a chapter
 or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on ...",
 "[Conference paper]"); an article or a conference paper, where initials

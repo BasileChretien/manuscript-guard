@@ -2732,6 +2732,21 @@ def _entries_with_a_doi_s_link() -> Reading:
     return _reference_sorting()
 
 
+@reading("entries after a journal's stop")
+def _entries_after_a_journal_s_stop() -> Reading:
+    """`reference sorting`, of entries as Cureus prints them, a stop after the journal and a DOI
+    after the pages (`volume_colon.as_before_a_stop`): apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
+@reading("entries by a year after a volume")
+def _entries_by_a_year_after_a_volume() -> Reading:
+    """`reference sorting`, of entries in Elsevier's numbered style, a volume, the year in
+    brackets and the pages at their end (`auditing.volume_year`): apart, as `entries by their
+    end` is."""
+    return _reference_sorting()
+
+
 @reading("audit references not sorted")
 def _audit_references_not_sorted() -> Reading:
     """The notes the audit gives on Markdown papers' entries with no DOI and no PMID, nothing

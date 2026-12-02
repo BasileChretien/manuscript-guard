@@ -17153,6 +17153,127 @@ def _a_doi_s_link_keeps_its_place(patch: pytest.MonkeyPatch) -> None:
                                       flags=re.IGNORECASE))  # fmt: skip
 
 
+from generated import entries_after_a_journal_s_stop  # noqa: E402
+
+
+@holds(100, entries_after_a_journal_s_stop())
+def test_an_entry_is_read_after_a_stop_that_ends_its_journal(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article as Cureus prints it, people up to a colon, the title, the journal and a stop,
+    the year, the volume, a colon and the pages, and a DOI after them or not, is sorted as one,
+    and its title, first author and year are read, with an issue too. A journal with stops, what
+    else follows the pages, a group, a body, a book's part, an entry with no title, a volume
+    that is a year and a part of the title after a stop are none, and what another mark sorts
+    is sorted so (`volume_colon.as_before_a_stop`, `by_title._after_a_journal_s_stop`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _no_article_has_a_stop_after_its_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_after_a_journal_s_stop", lambda text: None)
+
+
+def _the_journal_s_stop_rewritten(old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        pattern = volume_colon_module._STOPPED.pattern
+        assert old in pattern, pattern
+        patch.setattr(volume_colon_module, "_STOPPED", re.compile(pattern.replace(old, new)))
+
+    return patched
+
+
+def _a_space_before_a_stop_stays(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_SPACED_STOP", re.compile("(?!)"))
+
+
+from generated import UNIDENTIFIED_TITLES, entries_by_a_year_after_a_volume  # noqa: E402
+
+from manuscript_guard.auditing import volume_year as volume_year_module  # noqa: E402
+
+
+@holds(100, entries_by_a_year_after_a_volume())
+def test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article in Elsevier's numbered style, given names' initials first, a title between
+    commas, a journal of words that open with a capital, a volume, the year in brackets and the
+    pages, is sorted as one, a DOI's link after it, cut in two or not, and its title, first
+    author and year are read. A title that ends in "?" ends there; one with a comma is read
+    whole; and where a place stands between the title and the journal, both titles are given.
+    A journal with a comma in its name, a group or a name in full after the people, an entry
+    with no title, a title in capitals, a journal in small letters, a book's part, a date, a
+    handbook, a book's name after "in:" and a body are none, and what another mark sorts is
+    sorted so (`auditing.volume_year`, `by_title._by_a_year_after_its_volume`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        said = by_title_module.cited(text)
+        if title is not None:
+            assert said is not None, text
+            read = (said.title, said.family, said.year)
+            assert read == (_title_read(title, text), family, year), text
+        elif ", Chad, " in text:
+            (title,) = [one for one in UNIDENTIFIED_TITLES if one in text]
+            assert said is not None, text
+            assert {title, f"{title}, Chad"} <= set(said.titles), (text, said.titles)
+        elif " kept at home? " in text:
+            assert said is not None and said.title == "Are records of care kept at home?", text
+        elif ", Land rights, " in text:
+            assert said is not None, text
+            assert said.title == "Land rights, records and care: a review", text
+
+
+def _no_article_ends_with_its_year_in_brackets_and_its_pages(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_by_a_year_after_its_volume", lambda text: None)
+
+
+def _a_title_has_one_end(patch: pytest.MonkeyPatch) -> None:
+    """The title ends at the last comma, whatever stands before it."""
+    read = volume_year_module.read
+
+    def last(text: str) -> Any:
+        found = read(text)
+        return found and dataclasses.replace(found, ends=found.ends[:1])
+
+    patch.setattr(volume_year_module, "read", last)
+
+
+def _of(name: str, value: Any):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        assert hasattr(volume_year_module, name)
+        patch.setattr(volume_year_module, name, value)
+
+    return patched
+
+
+def _the_end_in_brackets_rewritten(old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        pattern = volume_year_module._END.pattern
+        assert old in pattern, pattern
+        patch.setattr(volume_year_module, "_END", re.compile(pattern.replace(old, new)))
+
+    return patched
+
+
+def _a_year_in_brackets_comes_before_every_mark(patch: pytest.MonkeyPatch) -> None:
+    marks = by_title_module._by_its_marks
+
+    def first(text: str) -> by_title_module.Sorted:
+        if by_title_module._by_a_year_after_its_volume(text) is not None:
+            return by_title_module.Sorted(by_title_module.ARTICLE)
+        return marks(text)
+
+    patch.setattr(by_title_module, "_by_its_marks", first)
+
+
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
@@ -40459,6 +40580,138 @@ BROKEN = {
     "a DOI's link left out keeps its place at the entry's end": (
         _a_doi_s_link_keeps_its_place,
         test_a_doi_s_link_is_no_web_address,
+    ),
+    "no article has a stop after its journal": (
+        _no_article_has_a_stop_after_its_journal,
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "anything follows the pages after a journal's stop": (
+        _the_journal_s_stop_rewritten(r"\s*$", r".*$"),
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "no DOI follows the pages after a journal's stop": (
+        _the_journal_s_stop_rewritten(rf"(?:\s+{volume_colon_module._DOI})?", ""),
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "a DOI after a journal's stop is in one piece": (
+        _the_journal_s_stop_rewritten(r"\S+(?:\s\S+)?", r"\S+"),
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "a DOI after a journal's stop is in any number of pieces": (
+        _the_journal_s_stop_rewritten(r"\S+(?:\s\S+)?", r"\S+(?:\s\S+)*"),
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "a space before a title's stop stays": (
+        _a_space_before_a_stop_stays,
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "no authors end at a colon, before a journal's stop": (
+        _no_authors_end_at_a_colon,
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "any word is a journal's before its stop": (
+        _no_word_before_a_volume_is_refused,
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "a group is a person before a journal's stop": (
+        _any_word_is_a_family_name,
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "a title before a journal's stop needs no journal": (
+        _a_volume_s_title_needs_no_journal,
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "a volume before a journal's stop is a year": (
+        _the_end_rewritten(rf"(?!{volume_colon_module._YEAR}(?!\d))", ""),
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "a title before a journal's stop ends at the first of several stops": (
+        _a_title_ends_at_the_first_of_several_stops,
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "no article ends with a volume, its year in brackets and its pages": (
+        _no_article_ends_with_its_year_in_brackets_and_its_pages,
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a title before a year in brackets has one end": (
+        _a_title_has_one_end,
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a journal's abbreviation before the last comma ends a title": (
+        _of("_ABBREVIATED", re.compile("(?!)")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "no title ends at a question mark before a journal": (
+        _of("_ASKED", "?  "),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "any words are a journal's before a year in brackets": (
+        _of("_JOURNAL", re.compile(r"[^,?]+")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a journal before a year in brackets has no place in brackets": (
+        _of("_JOURNAL", re.compile(
+            volume_year_module._JOURNAL.pattern.rpartition(r"(?:\s\(")[0])),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a journal's every word opens with a capital": (
+        _of("_JOURNAL", re.compile(volume_year_module._JOURNAL.pattern.replace(
+            rf"|[a-z]{volume_year_module._CAPITAL}[^\W\d_]+|npj", ""))),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a group or a name in full opens a title before a year in brackets": (
+        _of("_a_title", lambda title: volume_year_module._OF_A_TITLE.search(title) is not None),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a title before a year in brackets holds no comma": (
+        _of("_a_title", lambda title: "," not in title.partition(":")[0]
+            and volume_year_module._OF_A_TITLE.search(title) is not None),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a title before a year in brackets needs no word in small letters": (
+        _of("_OF_A_TITLE", re.compile(r"\w")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "any word is a journal's last before a year in brackets": (
+        _of("_NO_JOURNAL", re.compile("(?!)")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a handbook is a journal before a year in brackets": (
+        _of("_NOT_IN_ONE", re.compile("(?!)")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a book's name after in: is a title's before a year in brackets": (
+        _of("_IN_A_NAME", re.compile("(?!)")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "anyone is a person before a year in brackets": (
+        _of("_PEOPLE", re.compile(r"(?P<family>[^,]+),\s+")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "no DOI follows the pages after a year in brackets": (
+        _the_end_in_brackets_rewritten(
+            rf"(?P<link>[,.]\s*{volume_year_module._LINK})?", "(?P<link>)"),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a link after a year in brackets is in one piece": (
+        _the_end_in_brackets_rewritten(
+            volume_year_module._LINK,
+            r"(?:(?i:https?://(?:dx\.)?doi\.org/))?10\.\d{4,9}/\S+"),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "anything follows the pages after a year in brackets and a volume": (
+        _the_end_in_brackets_rewritten(r"\.?\s*$", r".*$"),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a year after a volume needs no brackets": (
+        _the_end_in_brackets_rewritten(
+            rf"\((?P<year>{volume_year_module._YEAR})\)",
+            rf"\(?(?P<year>{volume_year_module._YEAR})\)?"),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a year in brackets after a volume comes before every mark": (
+        _a_year_in_brackets_comes_before_every_mark,
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
     ),
     "a bare year is before no volume and colon": (
         _no_bare_year_before_a_volume,

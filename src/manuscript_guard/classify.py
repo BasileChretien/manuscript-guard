@@ -92,13 +92,36 @@ class Verdict:
         return self.kind != UNCLASSIFIED
 
 
+_PIECE = re.compile(r"<<([a-z-]+)>>")
+
+
+def _with_pieces(pattern: str, pieces: dict[str, str]) -> str:
+    """`pattern` with each `<<name>>` replaced by the part of that name."""
+    return _PIECE.sub(lambda found: pieces[found.group(1)], pattern)
+
+
+def _pieces(document: dict) -> dict[str, str]:
+    """The parts of patterns a rules file names, each as a group of its own: a list is any
+    one of its items, and a part may be written with the ones before it."""
+    pieces: dict[str, str] = {}
+    for name, part in (document.get("pieces") or {}).items():
+        ways = [part] if isinstance(part, str) else part
+        pieces[name] = "(?:" + "|".join(_with_pieces(way, pieces) for way in ways) + ")"
+    return pieces
+
+
 def _load_rules(filename: str, section: str, kind: str) -> tuple[Rule, ...]:
     document = yaml.safe_load((DATA_DIR / filename).read_text(encoding="utf-8"))
+    return _rules_of(document, section, kind)
+
+
+def _rules_of(document: dict, section: str, kind: str) -> tuple[Rule, ...]:
+    pieces = _pieces(document)
     return tuple(
         Rule(
             id=item["id"],
             why=item["why"],
-            pattern=re.compile(item["pattern"], re.MULTILINE),
+            pattern=re.compile(_with_pieces(item["pattern"], pieces), re.MULTILINE),
             kind=kind,
             audit_only=bool(item.get("audit_only", False)),
             methods_only=bool(item.get("methods_only", False)),

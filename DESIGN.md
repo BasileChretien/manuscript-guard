@@ -12881,13 +12881,15 @@ ends the unit's claim to the binding, also between two comments (round 1 of #341
 ## A rule names values, not shapes
 
 The classifier's allowlists are the one place where being generous is the same as being
-wrong, and the same mistake has now been made eight times: a rule written to match a
+wrong, and the same mistake has now been made nine times: a rule written to match a
 *shape* rather than to name specific *values*, which then swallows a real measurement.
 `rate-denominator` took any digit run after "per". `age-band` made the unit optional.
 `categorical-label` and `time-label` took any number after a keyword. `author-year-citation`
 spanned a whole parenthetical. `software-version` was narrowed from `\d+\.\d+` — which had
 classified an odds ratio of 3.84 — to "three or more components", and promptly absorbed
-`2.10-7.02`, which is how a confidence interval is written in this field.
+`2.10-7.02`, which is how a confidence interval is written in this field. `confidence-level`
+let any three words stand between a level and "CI", so "90% of the reported CIs excluded 1"
+and "80% had wide confidence intervals", shares, passed as levels.
 
 Every one of those was caught by a person reading the regex, never by a test, because each
 rule only ever had positive cases. `tests/data/rule_cases.yaml` now carries `accepts` and
@@ -12923,6 +12925,28 @@ its clause, a count is followed by what it counts. `coding-system-code` has to r
 real prose writes "coded with MedDRA version 26.1; the preferred term 10019663" — so the
 bridge between the system name and the code is a whitelist of punctuation, version numbers
 and function words. Nothing a measurement can be written as is allowed to sit in it.
+
+An interval's level is named in its forms (a comment on #890, reported by LUgABeEEE;
+Basile, 2026-12-02). "Confidence intervals are 95% paired bootstrap over queries" was a
+percentage in no output to `audit`, or one of a 0.95 the outputs held, and a number bound to
+nothing to G2, for "95% CI" was the one form read. The rules now read a level of 80, 90, 95,
+99 or 99.9% before an interval's name, the names of 350 papers' intervals among them (HDI,
+HPD, a confidence limit, region or ellipse, a credible region, C.I., and "conﬁdence" or
+"confi- dence" as a PDF spells it) and the same form in none of them (an uncertainty or
+tolerance interval, a confidence band or bound, a credible band or set, limits of agreement);
+a list of levels after "the", "both" or "with" before a plural; "95% intervals", or an
+interval made by a named method; one stated by a sentence that opens on an interval's full
+name, "Confidence intervals are 95%", where the clause ends at the level or a named method
+follows (a sentence opens at the start of the text, after a blank line, or after a stop, a
+question or exclamation mark, a colon or a semicolon and then one space, tab or line break, or
+two spaces or tabs, or after one of those marks, a closing bracket or quote and one space, tab
+or line break: a capital alone, "coverage of Highest Posterior Density intervals was 95%",
+opens none); and one after the name, where no bound follows. Between a level and the name stand
+only named words: how the interval was made, and a few more. The short forms are read in the
+case they are written in, so "95% cis product" and "80% CIS patients" are no levels. On the
+corpus and the robustness pool, none held out, this reads 89 levels more in 13 papers and no
+number it read before is lost. Each name is written once, in `conventions.yaml`'s `pieces:`,
+which the rules name as `<<name>>` and `classify._rules_of` reads into them.
 
 Dates needed no rule at all. A date already binds as one unit, which is what a study period
 should do: `em.value("period.start", "2015-01-01", display="1 January 2015")` and
@@ -26821,6 +26845,33 @@ Open, recorded as each change landed:
   tolerable; the second fails at submission, so such an item is answered under the heading
   that cites the table or the record, with the sentence that does.
   Pinned by `tests/test_compliance.py::test_pointing_at_a_section_that_does_not_exist_warns`.
+- **An interval's level is read in the forms `conventions.yaml` names** (a comment on #890).
+  Accepted.
+  - A level said otherwise is reported: a level other than 80, 90, 95, 99 and 99.9% ("68%
+    credible region", "50% CrI"); a short form other than CI, CrI, C.I., HDI and HPD ("95% CL",
+    "95% BCI", "95% UI", "95% PI"), since each is short for something else too; "with 95%
+    confidence" and "a 95% confidence level", which raters and classifiers report as results;
+    a level typed against its bound or a word, "90%CI[0.13, 0.36]", "RMSEA(90% C.I.)"; a list
+    of levels with words inside, "90% (white), 95% (grey) and 99% (dark grey) confidence
+    intervals", or before a singular; the second of two levels after the name, "CIs at 90%
+    and 95%", whose first is read; a stated level whose sentence does not open on an
+    interval's full name, "The level of the intervals was 95%", or opens on a short form, "CIs
+    are 95%", or opens where nothing the rule reads shows a sentence opening, for instance
+    after a heading's line or another that ends in no stop, in Markdown or in a Word paper,
+    after a hard wrap, after the emphasis that closes a run-in heading ("**Statistics.**
+    Confidence intervals were 95%"), after a hard line break or a blank line that holds a
+    space, after a stop and both a space and a line break, after a closing bracket and two
+    spaces, or after three spaces or a no-break space;
+    a word between that is not named, or two named words
+    joined by a hyphen, "Newcombe-Wilson"; and a singular "95% interval" with no method before
+    it and none of "for", "of", "around" or two bounds in brackets after it.
+    Pinned by `tests/test_rules.py::test_a_level_said_otherwise_is_reported`.
+  - A percentage beside an interval that is no level is let through where it stands in a
+    form named: a share said without "of", "80% bootstrap CIs and 20% Wald CIs"; and "a CI of
+    80%" or "CIs at 80% power", where CI may be a cumulative incidence and 80% a power; and a
+    stated level after a colon or a semicolon, "Coverage by method: Highest Posterior Density
+    intervals were 95%", where a capital after either is taken to open a sentence.
+    Pinned by `tests/test_rules.py::test_a_number_in_a_level_s_form_is_let_through`.
 - **A Bonferroni-corrected or otherwise derived alpha is not a built-in convention.** Only
   the conventional thresholds are. A corrected threshold goes in the project's own
   `conventions:` with a justification, which is the right amount of ceremony for a value

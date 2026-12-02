@@ -153,13 +153,86 @@ def test_a_pair_that_does_not_agree_is_no_pair() -> None:
 
 
 @pytest.mark.parametrize("figure", [
+    # The name of its file, its title and its attributes, Word's alt text among them.
     "![Figure 1. Flow](figures/figure1.png)", '![Figure 1. Flow](a.png "Figure 1")',
-    "![Figure 1. Flow](a.png){#fig1}", "![Figure 1](a.png)\\\n\nFigure 1. Flow",
+    "![Figure 1. Flow](a.png 'Figure 1')",
+    '![Figure 1. Flow](<figures/figure 1.png> "see Figure 1 (left)")',
+    "![Figure 1. Flow](a(figure1).png)", "![Figure 1. Flow](a.png){#fig1}",
+    '![Figure 1. Flow](media/image1.png){alt="As Figure 1 shows" width="5in"}',
+    # pandoc's escaped brackets and brackets one deep in the alt text, and an alt text over a
+    # line's end, as the corpus's md-sw-3 wraps one, its file named figure1.png.
+    "![Figure 1. Flow \\[A\\]](figure1.png)", "![Figure 1. Flow [A]](figure1.png)",
+    "Figure 1. Flow\n\n![The flow of\npatients.](figures/figure1.png)",
+    # An alt text pandoc prints nowhere: the picture's paragraph goes on after it, with a
+    # backslash, pandoc's way of printing no caption, or words; or it is a table's cell.
+    "![Figure 1](a.png)\\\n\nFigure 1. Flow", "![Figure 1](a.png)\\ \n\nFigure 1. Flow",
+    "![Figure 1](a.png){width=50%}\\\n\nFigure 1. Flow",
+    "Figure 1. Flow\n\nThe flow ![Figure 1](a.png) is drawn.",
+    "Figure 1. Flow\n\nThe flow is drawn.\n![as Figure 1 shows](a.png)",
+    "Figure 1. Flow\n\n| A |\n|---|\n| ![Figure 1](a.png) |",
+    # A link definition, which pandoc prints nothing of: a picture's written by reference,
+    # its title on the next line, and a link's.
+    '![Figure 1. Flow][f1]\n\n[f1]: figures/figure1.png "Figure 1"',
+    '![Figure 1. Flow][f1]\n\n[f1]: <a.png>\n    "see Figure 1"',
+    'Figure 1. Flow\n\nThe [code][c] is open.\n\n[c]: https://example.org/figure1 "Figure 1"',
 ])  # fmt: skip
-def test_what_a_picture_says_outside_the_exact_pair_is_a_citation(figure: str) -> None:
-    """DESIGN.md, Known gaps: Figure 1 is cited by no sentence, and passes as cited."""
+def test_what_a_picture_says_of_itself_is_no_citation(figure: str) -> None:
+    """Figure 1 is cited by no sentence (the author, 2026-12-02): pandoc prints none of these
+    as a caption, and what a picture says of itself does not cite it."""
     read = said(f"Patients were followed.\n\n{figure}\n")
+    assert [(f.code, f.context) for f in read.findings] == [
+        ("display-not-cited", "Figure 1")] and read.notes == () and read.counted == 1, read
+
+
+@pytest.mark.parametrize("pictures", [
+    # A number past the legends, and one cited before Figure 1, said only by the pictures.
+    "![Figure 1. A](fig3.png)\n\n![Figure 2. B](b.png){#fig3}",
+    "![Figure 1. A](a.png \"Figure 2\")\n\n![Figure 2. B](b.png)",
+    "![Figure 1. A](a.png){alt=\"Figure S4\"}\n\n![Figure 2. B](b.png)",
+    "![Figure 3](c.png)\\\n\n![Figure 1. A](a.png)\n\n![Figure 2. B](b.png)",
+])  # fmt: skip
+def test_a_picture_s_name_points_at_nothing_and_cites_out_of_order_nowhere(pictures: str) -> None:
+    """A file named fig3.png was a pointer past the legends, and one named figure2.png, read
+    before the text, Figure 2 cited before Figure 1."""
+    read = said(f"{pictures}\n\nAs Figure 1 and Figure 2 show.\n")
     assert read.findings == () and read.notes == () and read.counted == 1, read
+    assert read.to_supplement == (), read
+
+
+@pytest.mark.parametrize(("figure", "found"), [
+    # A picture alone in its paragraph: pandoc prints its alt text as the caption under it,
+    # read as a legend's text is, so that Figure 1 is cited by it.
+    ("![Figure 2. As Figure 1, for women](b.png)", []),
+    ("![As Figure 1 shows, the flow](b.png){#fig2}\n\nFigure 2. Flow", []),
+    # A comment beside it is not printed either.
+    ("![Figure 2. As Figure 1, for women](b.png) <!-- the second -->", []),
+    # A legend in an alt text pandoc prints nowhere is a legend as before, and Figure 1 is
+    # cited nowhere.
+    ("![Figure 2. Flow](b.png)\\", [("display-not-cited", 1)]),
+])  # fmt: skip
+def test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before(
+    figure: str, found: list[tuple[str, int]]
+) -> None:
+    read = said(f"Figure 1. Flow\n\n{figure}\n\nAs Figure 2 shows.\n")
+    assert codes(read) == found and read.notes == () and read.counted == 1, read
+
+
+@pytest.mark.parametrize(("text", "found"), [
+    # A picture written by reference has its alt text read as a caption wherever it stands.
+    ("The flow ![as Figure 1 shows][f1] is drawn.\n\n[f1]: a.png", []),
+    # A picture alone in a quotation, which pandoc prints as a figure, is read as one that is
+    # not alone, its alt text printed nowhere.
+    ("> ![As Figure 1 shows](a.png)", [("display-not-cited", 1)]),
+    # A link's target and a span's attributes, a Word bookmark's among them, cite as before.
+    ("[The flow](#fig1) is drawn.", []),
+    ("[]{#fig1 .anchor}The flow is drawn.", []),
+])  # fmt: skip
+def test_what_the_reading_of_what_is_not_printed_leaves_as_before(
+    text: str, found: list[tuple[str, int]]
+) -> None:
+    """DESIGN.md, Known gaps."""
+    read = said(f"Figure 1. Flow\n\n{text}\n")
+    assert codes(read) == found and read.notes == () and read.counted == 1, read
 
 
 def test_a_table_s_legend_after_a_picture_is_no_pair_of_it() -> None:

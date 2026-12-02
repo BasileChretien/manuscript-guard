@@ -21482,6 +21482,12 @@ Open, recorded as each change landed:
   `tests/test_corruption.py::test_a_caption_typed_above_a_table_is_no_citation_of_it`,
   `tests/test_corruption.py::test_another_paper_s_table_is_read_as_the_paper_s_own`
   and `tests/test_corruption.py::test_a_box_a_section_and_an_equation_are_no_pointers_the_check_counts`.
+  - *A picture placed by hand says a pointer by its file's name, its title and its
+    attributes*, which `audit` reads as none (the author kept this reading, 2026-12-02). The
+    picture leaves the figures uncounted, so it matters only where the name points at a kind
+    still counted: `![The cohort](figures/table3.png)` among tables placed by binding points
+    at a third table. Pinned by
+    `tests/test_corruption.py::test_a_picture_placed_by_hand_says_a_pointer_by_its_file_its_title_and_attributes`.
 - **A ref numbers only what is placed by binding, and only one kind of one document at a
   time.** Where the main text also places a table by hand, or `paper.yaml` sends one of its
   figures as a file, a ref to that kind of that document is refused (`ref-number-unknown`)
@@ -31517,13 +31523,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_displays.py::test_a_picture_and_a_legend_that_are_no_exact_pair_are_two_legends_as_before`
     and
     `tests/test_audit_displays.py::test_a_pair_that_does_not_agree_is_no_pair`.
-  - *What a picture says elsewhere is read as a citation*: the name of its file
-    (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
-    ends its line, pandoc's way of printing no caption. A figure no sentence cites then passes
-    as cited, unless its picture and its legend are the pair above: nothing on the picture's
-    line of a pair cites, though its legend's line does, as any legend's.
-    Pinned by
-    `tests/test_audit_displays.py::test_what_a_picture_says_outside_the_exact_pair_is_a_citation`.
+  - *What a picture says of itself, and a link's definition, cite nothing in exact forms*
+    (the author, 2026-12-02): a picture's file name, its title and its attributes, Word's alt
+    text among them, which pandoc writes there under a caption; the alt text of a picture not
+    alone in its paragraph, which pandoc prints nowhere (a backslash after it, words beside
+    it, a table's cell), where a legend is read as before; and a link's definition, read as
+    G14 reads one, a picture's written by reference among them. The alt text of a picture
+    alone in its paragraph is the caption pandoc prints, its pointers read as a legend's text
+    is, so that, for instance, a Word picture with no caption, whose alt text pandoc writes
+    alone in its brackets as it writes a caption, cites by it. A picture written by reference
+    has its alt text read as a caption wherever it stands; one alone in a quotation, which
+    pandoc prints as a figure, is read as not alone; and a link's target and a span's
+    attributes, a Word bookmark's among them, cite as before. Of the Word and Markdown papers
+    of the corpus and the robustness sweep, only md-sw-3 has a pointer in a picture outside a
+    legend, nine file names, and none of the corpus's has one in a link's target, a span's
+    attributes or a definition. Pinned by
+    `tests/test_audit_displays.py::test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before`
+    and
+    `tests/test_audit_displays.py::test_what_the_reading_of_what_is_not_printed_leaves_as_before`.
   - *A legend in a form the check does not read* is read as a citation, or not at all where
     G2's pointer does not see it: bold set with underscores, which pandoc never writes, and a
     legend set as a heading (`## Figure 2. B`), which round 1 of #837 found. Where it is the
@@ -33273,6 +33290,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is printed in that run: a depth printed as given and wrong passes. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
+
+- **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
+  audited paper's tables and figures": the name of a picture's file
+  (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
+  ends its line, pandoc's way of printing no caption, were each read as a citation, so that
+  a figure no sentence cites passed as cited, a file named `fig3.png` pointed at nothing,
+  and one named `figure2.png` above the text cited Figure 2 before Figure 1. The audit reads
+  none of them now, nor a link's definition (the author, 2026-12-02); what it still reads is
+  the open point "What a picture says of itself, and a link's definition, cite nothing in
+  exact forms" above. `check` keeps its reading (G2's "A typed pointer is held to the number
+  of a placement").
 
 - **A link's definition was read as text (2026-11-28).** It stood under "G14 reads a
   definition by its shape": the mask blanked a definition's target, but its label and its

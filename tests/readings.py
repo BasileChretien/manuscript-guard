@@ -368,6 +368,14 @@ def _labelled_pictures() -> Reading:
     return lambda papers: {name: displays(text) for name, text in papers.items()}
 
 
+@reading("self-said pictures")
+def _self_said_pictures() -> Reading:
+    """What `audit` says of a paper's tables and figures whose pictures say numbers in their
+    files' names, titles, attributes and alt texts pandoc prints nowhere (Basile,
+    2026-12-02)."""
+    return _audit_displays()
+
+
 @reading("latex displays cited")
 def _latex_displays_cited() -> Reading:
     """What G2 says of a LaTeX document's pointers to the tables and figures it numbers, and

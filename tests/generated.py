@@ -470,6 +470,91 @@ def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
     return papers
 
 
+#: How a picture says a number where no reader reads it (the author, 2026-12-02), over or
+#: round the legend `{L}` of display `{n}`: `{p}` a pointer ("Figure 9", "Table S2"), `{k}` a
+#: kind's word as a file names one and `{m}` a number, `{t}` and `{T}` words. In the name of
+#: its file, under an alt text with brackets in it, escaped or not, and with round brackets in
+#: the name; in its title; in its attributes, and in Word's alt text under its caption; and in
+#: an alt text pandoc prints nowhere: before a backslash, beside words, under a line of words,
+#: over two lines, in a table's cell. And the legend itself in an alt text pandoc prints
+#: nowhere, a legend as before; and in a picture written by reference `{r}`, the name of its
+#: file and its title in its definition.
+SELF_SAID = (
+    "![{L}](a.svg){{width=50%}}\\",
+    '![{L}][{r}]\n\n[{r}]: out/{k}{m}.png "{p}"',
+    "![{t} [{t}]](out/{k}{m}.png)\n\n{L}",
+    "![{t} \\[{t}\\]](a({k}{m}).png)\n\n{L}",
+    '![{t}](a.svg "{p}")\n\n{L}',
+    '![{t}](a(1).svg){{#{k}{m} width="5in"}}\n\n{L}',
+    '![{L}](media/image{n}.png){{alt="{p}" width="5in"}}',
+    "![{p}](a.svg)\\\n\n{L}",
+    "{T} ![{p}](a.svg) {t}.\n\n{L}",
+    "{T} {t}.\n![{p}](a.svg)\n\n{L}",
+    "![{t}\n{t}](out/{k}{m}.png)\n\n{L}",
+    "{L}\n\n| {T} |\n|---|\n| ![{p}](a.svg) |",
+)  # fmt: skip
+#: A legend of display `{n}`, `{W}` its word and `{T}` its title.
+SELF_SAID_LEGENDS = ("**{W} {n}.** {T}", "{W} {n}. {T}", "{W} {n}: {T}")
+#: How a file's name says a kind.
+_FILE_WORDS = {"table": ("table", "Table"), "figure": ("figure", "fig", "Figure")}
+
+
+@st.composite
+def self_said_pictures(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper whose tables and figures each have a legend and a picture that says a number
+    where no reader reads it, or holds the legend where pandoc prints it nowhere, one of every
+    form of `SELF_SAID` in each paper: the number of a display no sentence cites, one past the
+    legends, or the supplement's. Its sentences cite
+    some of each kind in order, and the last display's legend, a picture's caption pandoc
+    prints, cites the one before it. Its `text`, and the `findings` it must give, by code and
+    line: each display nothing cites, cited nowhere."""
+    titles = draw(st.lists(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3).map(" ".join),
+                           min_size=4, max_size=4))  # fmt: skip
+    turn = itertools.count(draw(st.integers(0, 1000)))
+
+    def one(of: tuple) -> Any:
+        return of[next(turn) % len(of)]
+
+    counts = {kind: 7 + draw(st.integers(0, 1)) for kind in ("table", "figure")}
+    slots = sum(counts.values()) - 2
+    forms = [*draw(st.permutations(SELF_SAID)),
+             *(draw(st.sampled_from(SELF_SAID)) for _ in range(slots - len(SELF_SAID)))]
+    paragraphs: list[str] = []
+    legends: list[tuple[int, str]] = []
+    uncited: list[int] = []
+    for kind in ("table", "figure"):
+        n, names, word = counts[kind], _NUM_WORDS[False, kind], kind.capitalize()
+        cited = sorted(draw(st.sets(st.integers(1, n - 2))))
+        paragraphs.append(" ".join([one(tuple(titles)).capitalize(),
+                                    *(f"{one(names)} {i}," for i in cited)]).rstrip(",") + ".")
+        silent = [i for i in range(1, n + 1) if i not in cited and i != n - 1]
+        for i in range(1, n + 1):
+            title = one(tuple(titles))
+            legend = one(SELF_SAID_LEGENDS).format(W=one(names), n=i, T=title.capitalize())
+            if i == n:
+                # The tables' with a comment after it, which pandoc prints nowhere either.
+                said = f" <!-- {title} -->" if kind == "table" else ""
+                paragraphs.append(f"![{legend} as {one(names)} {n - 1}](c.svg){said}")
+            else:
+                m = draw(st.sampled_from([*silent, *range(n + 1, n + 10)]))
+                p = draw(st.sampled_from((f"{one(names)} {m}", f"{word} S{m % 9 + 1}",
+                                          f"Supplementary {word} {m % 9 + 1}")))
+                paragraphs.append(forms.pop().format(
+                    L=legend, n=i, p=p, k=one(_FILE_WORDS[kind]), m=m, t=one(tuple(titles)),
+                    T=one(tuple(titles)).capitalize(), r=f"{kind[0]}{i}"))  # fmt: skip
+            legends.append((len(paragraphs) - 1, legend))
+            if i in silent:
+                uncited.append(len(legends) - 1)
+    text = "\n\n".join(paragraphs) + "\n"
+    findings = []
+    for at in uncited:
+        index, legend = legends[at]
+        first = 1 + sum(paragraph.count("\n") + 2 for paragraph in paragraphs[:index])
+        within = next(j for j, line in enumerate(paragraphs[index].split("\n")) if legend in line)
+        findings.append(("display-not-cited", first + within))
+    return {"text": text, "findings": findings}
+
+
 @st.composite
 def numbered_displays(
     draw: st.DrawFn,
@@ -23767,6 +23852,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "bold pointers": bold_pointers().map(lambda drawn: drawn[0]),
     "labelled pictures": labelled_pictures().map(
         lambda drawn: {name: paper["text"] for name, paper in drawn.items()}),
+    "self-said pictures": self_said_pictures().map(lambda drawn: drawn["text"]),
     "retrospective said": texts(RETROSPECTIVE_SAID + RETROSPECTIVE_NOT),
     "rrids typed": st.one_of(
         rrid_papers().map(lambda drawn: drawn[0]),

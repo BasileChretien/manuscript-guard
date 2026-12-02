@@ -23,6 +23,14 @@ writing one it missed.
   counts it, and nothing on the picture's line is a legend or a citation (issue #890; Basile,
   2026-12-02). One pair of a kind whose labels differ leaves its kind read as though no
   picture stood over its legend.
+- **What a picture says of itself cites nothing** (Basile, 2026-12-02): its file's name, its
+  title and its attributes, Word's alt text among them, which pandoc writes there under a
+  caption (`![Figure 1. Flow](figure1.png "Figure 1"){alt="Figure 1"}`), and the alt text of
+  a picture that is not alone in its paragraph, which pandoc prints nowhere: a backslash after
+  it (`![Figure 1](a.png)\\`), words beside it, a table's cell. A legend there is read as
+  before; the alt text of a picture alone in its paragraph is the caption pandoc prints under
+  it, read as any legend's text is. Nor does a link's definition cite, which pandoc prints
+  nothing of, a picture's written by reference among them.
 - **The main text's kinds** are held to ICMJE ("Number tables consecutively in the order of
   their first citation in the text"): each cited (`display-not-cited`), the first citations
   in the order of their numbers (`cited-out-of-order`), and none to a number past the last
@@ -82,6 +90,13 @@ _ALONE = re.compile(
 )
 #: A picture, as pandoc writes one: what a figure the file holds may be.
 _PICTURE = re.compile(r"!\[[^\]\n]*\]\(")
+#: A picture wherever it stands, as pandoc reads one: its alt text, which may hold an escaped
+#: mark, brackets one deep and a line's end that ends no paragraph, then its file's name and
+#: title in round brackets, which may hold round brackets one deep, and its attributes.
+_PICTURES = re.compile(
+    r"!\[(?P<alt>(?:\\.|[^\\\[\]\n]|\n(?![^\S\n]*(?:\n|\Z))|\[(?:\\.|[^\\\[\]\n])*\])*)\]"
+    r"\((?P<target>(?:[^()\n]|\([^()\n]*\))*)\)(?P<attributes>\{[^}\n]*\})?"
+)
 #: A PDF whose lines could not be rebuilt into paragraphs.
 UNREBUILT = ("its lines were not rebuilt into paragraphs, so a table's or a figure's legend "
              "cannot be told from a line of prose, and its tables and figures were not "
@@ -239,7 +254,8 @@ def _read(text: str, path: Path) -> tuple[list[_Pointer], list[_Pointer]]:
     legends: list[_Pointer] = []
     cited: list[_Pointer] = []
     seen: set[int] = set()
-    for _at, pointer in pointers_at(text, path):
+    unread, unprinted = _what_pictures_say(text)
+    for at, pointer in pointers_at(_without_definitions(text, unread), path):
         one = _Pointer(pointer.kind, pointer.supplementary, pointer.number, pointer.line,
                        pointer.shown)  # fmt: skip
         first = pointer.line not in seen
@@ -247,10 +263,83 @@ def _read(text: str, path: Path) -> tuple[list[_Pointer], list[_Pointer]]:
         if first and pointer.line not in heads and _a_legend(lines, pointer.line):
             legends.append(one)
             continue
-        if pointer.cites:
+        if pointer.cites and not _within(unprinted, at):
             cited.append(one)
+    # Nothing on a pair's picture line cites: its file's name, title and attributes are blanked,
+    # and its alt text is its label alone, a legend.
     over = _over_their_legends(lines, legends)
-    return ([p for p in legends if p.line not in over], [p for p in cited if p.line not in over])
+    return [p for p in legends if p.line not in over], cited
+
+
+def _what_pictures_say(text: str) -> tuple[str, tuple[tuple[int, int], ...]]:
+    """What a picture says of itself, which cites nothing (the author, 2026-12-02): `text`
+    with each picture's file name, title and attributes blanked, its brackets and every
+    offset kept; and where the alt texts stand that pandoc prints nowhere, those of the
+    pictures that are not alone in their paragraphs, each from its first character to past
+    its last. A pointer in one may still be a legend, as before. Pictures and paragraphs are
+    read as G2 reads pointers, with the front matter, listings and comments blanked."""
+    shown = _shown(text)
+    blanks = tuple(match.span() for match in re.finditer(r"(?m)^[^\S\n]*$", shown))
+    pieces: list[str] = []
+    unprinted: list[tuple[int, int]] = []
+    cursor = 0
+    for found in _PICTURES.finditer(shown):
+        for start, end in _unread(found):
+            pieces += [text[cursor:start], " " * (end - start)]
+            cursor = end
+        if not _alone(shown, found, blanks):
+            unprinted.append(found.span("alt"))
+    pieces.append(text[cursor:])
+    return "".join(pieces), tuple(unprinted)
+
+
+def _shown(text: str) -> str:
+    """`text` as G2 reads its pointers, its front matter, listings and comments blanked, every
+    offset kept."""
+    from manuscript_guard.gates.pointers import without_front_matter_kept
+    from manuscript_guard.text.blocks import scannable
+
+    return scannable(without_front_matter_kept(text))
+
+
+def _without_definitions(text: str, unread: str) -> str:
+    """`unread`, which is `text` with some of it blanked, with each link definition of `text`
+    blanked too, its lines kept: pandoc prints nothing of one, a picture's written by
+    reference or a link's (Basile, 2026-12-02), read as G14 reads them
+    (`text.link_definitions`)."""
+    from manuscript_guard.text.link_definitions import definitions
+
+    for start, end, _label, _bracket in definitions(text, printing=True):
+        unread = unread[:start] + re.sub(r"[^\n]", " ", unread[start:end]) + unread[end:]
+    return unread
+
+
+def _unread(found: re.Match) -> list[tuple[int, int]]:
+    """Where a picture's file name and title stand, inside its round brackets, and its
+    attributes, inside their braces."""
+    spans = [found.span("target")]
+    if found["attributes"] is not None:
+        start, end = found.span("attributes")
+        spans.append((start + 1, end - 1))
+    return spans
+
+
+def _alone(text: str, found: re.Match, blanks: tuple[tuple[int, int], ...]) -> bool:
+    """Whether a picture is alone in its paragraph, between the blank lines `blanks` (each a
+    start and an end): nothing else on its lines or the lines of its paragraph, a backslash
+    after it neither, as pandoc reads an implicit figure."""
+    before = bisect.bisect_right([end for _start, end in blanks], found.start()) - 1
+    opens = blanks[before][1] if before >= 0 else 0
+    after = bisect.bisect_left(blanks, (found.end(), found.end()))
+    closes = blanks[after][0] if after < len(blanks) else len(text)
+    return not text[opens:found.start()].strip() and not text[found.end():closes].strip()
+
+
+def _within(spans: tuple[tuple[int, int], ...], at: int) -> bool:
+    """Whether offset `at` stands in one of `spans`, each a start and an end past it, in
+    order and apart."""
+    index = bisect.bisect_right([start for start, _end in spans], at) - 1
+    return index >= 0 and at < spans[index][1]
 
 
 def _over_their_legends(lines: list[str], legends: list[_Pointer]) -> frozenset[int]:

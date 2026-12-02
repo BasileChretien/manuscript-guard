@@ -397,9 +397,9 @@ lists the count"; but one in bold followed by a word a caption has, "**Table 1**
 is neither. A picture whose alternative text is nothing but its label, `![Figure 1](a.svg)`,
 and the legend of that figure in the next paragraph are one figure, whether the paper is
 Markdown or Word; where one such pair of a kind does not agree, every picture of that kind
-counts as a legend of its own, so that a number stands twice. Counted, the main text's tables and figures are each held to being cited
-(`display-not-cited`), to their first citations coming in the order of their numbers
-(`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
+is a legend of its own, as before. Counted, the main text's tables and figures are each held
+to being cited (`display-not-cited`), to their first citations coming in the order of their
+numbers (`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
 past the last legend (`pointer-to-nothing`). A pointer to the supplement, "Table S1",
 "Supplementary Figure 2", "eTable 3", is held to the supplement's legends, read in every paper
 given, the main text's file among them, and only where some are. Legends that number a kind

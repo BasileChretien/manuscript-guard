@@ -12869,10 +12869,10 @@ a list of levels after "the", "both" or "with" before a plural; "95% intervals",
 interval made by a named method; one stated by a sentence that opens on an interval's full
 name, "Confidence intervals are 95%", where the clause ends at the level or a named method
 follows (a sentence opens at the start of the text, after a blank line, or after a stop, a
-question or exclamation mark, a colon or a semicolon, a closing bracket or quote between, and
-then a space, a tab or a line break, or two of them: a capital alone, "coverage of Highest
-Posterior Density intervals was 95%", opens none); and one after the name, where no bound
-follows. Between a level and the name stand
+question or exclamation mark, a colon or a semicolon and then one space, tab or line break, or
+two spaces or tabs, or after one of those marks, a closing bracket or quote and one space, tab
+or line break: a capital alone, "coverage of Highest Posterior Density intervals was 95%",
+opens none); and one after the name, where no bound follows. Between a level and the name stand
 only named words: how the interval was made, and a few more. The short forms are read in the
 case they are written in, so "95% cis product" and "80% CIS patients" are no levels. On the
 corpus and the robustness pool, none held out, this reads 89 levels more in 13 papers and no
@@ -26734,10 +26734,12 @@ Open, recorded as each change landed:
     intervals", or before a singular; the second of two levels after the name, "CIs at 90%
     and 95%", whose first is read; a stated level whose sentence does not open on an
     interval's full name, "The level of the intervals was 95%", or opens on a short form, "CIs
-    are 95%", or opens where nothing the rule reads shows a sentence opening: after a
-    heading's line, in Markdown or in a Word paper, after a hard wrap, after the emphasis that
-    closes a run-in heading ("**Statistics.** Confidence intervals were 95%"), after a hard
-    line break or a blank line that holds a space, or after three spaces or a no-break space;
+    are 95%", or opens where nothing the rule reads shows a sentence opening, for instance
+    after a heading's line or another that ends in no stop, in Markdown or in a Word paper,
+    after a hard wrap, after the emphasis that closes a run-in heading ("**Statistics.**
+    Confidence intervals were 95%"), after a hard line break or a blank line that holds a
+    space, after a stop and both a space and a line break, after a closing bracket and two
+    spaces, or after three spaces or a no-break space;
     a word between that is not named, or two named words
     joined by a hyphen, "Newcombe-Wilson"; and a singular "95% interval" with no method before
     it and none of "for", "of", "around" or two bounds in brackets after it.

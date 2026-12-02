@@ -158,6 +158,11 @@ def _verdict(text: str, atom_text: str) -> str | None:
         ("Done.\n \nConfidence intervals were 95%.", "95%"),
         ("Done.   Confidence intervals were 95%.", "95%"),
         ("Done.\N{NO-BREAK SPACE}Confidence intervals were 95%.", "95%"),
+        # And three more (round 3 of #932).
+        ("As reported [12]\nConfidence intervals were 95%.", "95%"),
+        ("Done. \nConfidence intervals were 95%.", "95%"),
+        ("Done.\n Confidence intervals were 95%.", "95%"),
+        ("Shown (see Table 2.)  Confidence intervals were 95%.", "95%"),
         ("With 95% Newcombe-Wilson CIs.", "95%"),
         ("CIs are 95%.", "95%"),
         ("With 95% fancy CIs.", "95%"),
@@ -176,8 +181,9 @@ def test_a_level_said_otherwise_is_reported(text: str, atom: str) -> None:
         ("They reported 80% bootstrap CIs and 20% Wald CIs.", "80%"),
         ("The five-year CI of 80% was high.", "80%"),
         ("We computed CIs at 80% power.", "80%"),
-        # After a colon, a capital opens a sentence (round 2 of #932).
+        # After a colon or a semicolon, a capital opens a sentence (rounds 2 and 3 of #932).
         ("Coverage by method: Highest Posterior Density intervals were 95%, Wald 91%.", "95%"),
+        ("Coverage by method; Highest Posterior Density intervals were 95%, Wald 91%.", "95%"),
     ],
 )
 def test_a_number_in_a_level_s_form_is_let_through(text: str, atom: str) -> None:

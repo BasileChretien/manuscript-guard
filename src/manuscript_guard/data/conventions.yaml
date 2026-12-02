@@ -173,12 +173,13 @@ conventions:
     # name opens its sentence, since "coverage of the confidence intervals was 95%" reports a
     # result; only the full name, since "the CI was 80%" may be a cumulative incidence; and
     # only where the clause ends at the level or a named method follows, since "Confidence
-    # intervals were 95% narrower" is no level. A sentence opens where the text or a paragraph
-    # does, or after a stop, a question or exclamation mark, a colon or a semicolon, a closing
-    # bracket or quote between, and one or two spaces or a line break: a capital alone is no
-    # opening, "coverage of Highest Posterior Density intervals was 95%" (round 1 of #932), and
-    # nor is a line's start, which a hard wrap puts anywhere. A sentence that opens a Word
-    # paragraph after a heading is therefore not read.
+    # intervals were 95% narrower" is no level. A sentence opens where the text does, after a
+    # blank line, or after a stop, a question or exclamation mark, a colon or a semicolon and
+    # then one space, tab or line break, or two spaces or tabs, or after one of those marks, a
+    # closing bracket or quote and one space, tab or line break: a capital alone is no opening,
+    # "coverage of Highest Posterior Density intervals was 95%" (round 1 of #932), and nor is a
+    # line's start, which a hard wrap puts anywhere. A sentence that opens a Word paragraph
+    # after one that ends in no stop, a heading's, is therefore not read.
     pattern: '(?i)(?:\A|(?<=\n\n)|(?<=[.!?:;][ \t\n])|(?<=[.!?:;][)\]"''”’][ \t\n])|(?<=[.!?:;][ \t][ \t]))(?:(?-i:All|The|These|Our)<<space>>(?:reported<<space>>)?|(?-i:(?=[A-Z])))<<interval-long>>(?:<<gap>>[(\[]<<interval-short>>[)\]])?<<space>>(?:is|are|was|were)<<space>><<level>>(?=[^\S\n]*(?:[;)\]]|\.(?!\d)|\Z|\n[^\S\n]*(?:\n|\Z))|[^\S\n]*,(?!<<gap>>[-+−]?[\d.])|<<space>><<interval-words>>{0,3}<<interval-method>>\b)'
 
   - id: confidence-level-trailing

@@ -173,14 +173,20 @@ conventions:
     # name opens its sentence, since "coverage of the confidence intervals was 95%" reports a
     # result; only the full name, since "the CI was 80%" may be a cumulative incidence; and
     # only where the clause ends at the level or a named method follows, since "Confidence
-    # intervals were 95% narrower" is no level.
-    pattern: '(?i)\b(?:(?-i:All|The|These|Our)<<space>>(?:reported<<space>>)?|(?-i:(?=[A-Z])))<<interval-long>>(?:<<gap>>[(\[]<<interval-short>>[)\]])?<<space>>(?:is|are|was|were)<<space>><<level>>(?=[^\S\n]*(?:[;)\]]|\.(?!\d)|\Z|\n[^\S\n]*(?:\n|\Z))|[^\S\n]*,(?!<<gap>>[-+−]?[\d.])|<<space>><<interval-words>>{0,3}<<interval-method>>\b)'
+    # intervals were 95% narrower" is no level. A sentence opens where the text or a paragraph
+    # does, or after a stop, a question or exclamation mark, a colon or a semicolon, a closing
+    # bracket or quote between, and one or two spaces or a line break: a capital alone is no
+    # opening, "coverage of Highest Posterior Density intervals was 95%" (round 1 of #932), and
+    # nor is a line's start, which a hard wrap puts anywhere. A sentence that opens a Word
+    # paragraph after a heading is therefore not read.
+    pattern: '(?i)(?:\A|(?<=\n\n)|(?<=[.!?:;][ \t\n])|(?<=[.!?:;][)\]"''”’][ \t\n])|(?<=[.!?:;][ \t][ \t]))(?:(?-i:All|The|These|Our)<<space>>(?:reported<<space>>)?|(?-i:(?=[A-Z])))<<interval-long>>(?:<<gap>>[(\[]<<interval-short>>[)\]])?<<space>>(?:is|are|was|were)<<space>><<level>>(?=[^\S\n]*(?:[;)\]]|\.(?!\d)|\Z|\n[^\S\n]*(?:\n|\Z))|[^\S\n]*,(?!<<gap>>[-+−]?[\d.])|<<space>><<interval-words>>{0,3}<<interval-method>>\b)'
 
   - id: confidence-level-trailing
     why: The same convention with the level written after the interval.
     # Not where the percentage is the interval's first bound: "a confidence interval of 80% to
-    # 90%", "CI of 80%, 90%".
-    pattern: '(?i)\b(?:<<interval-short>>|<<interval-long>>)<<gap>>(?:set<<space>>)?(?:of|at)<<gap>><<level>>(?!<<gap>>(?:to\b|[-–—−]|(?:,|;|and\b)<<gap>>[-+−]?\d[\d.]*<<gap>>%))'
+    # 90%", "CI of 80%, 90%". "And" joins two levels, "CIs at 90% and 95%", whose first is read
+    # as it was before (round 1 of #932).
+    pattern: '(?i)\b(?:<<interval-short>>|<<interval-long>>)<<gap>>(?:set<<space>>)?(?:of|at)<<gap>><<level>>(?!<<gap>>(?:to\b|[-–—−]|[,;]<<gap>>[-+−]?\d[\d.]*<<gap>>%))'
 
   - id: target-power
     why: A conventional target power stated in a sample-size paragraph.

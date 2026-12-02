@@ -143,6 +143,8 @@ conventions:
       - {text: "All reported confidence intervals are 95%.", atom: "95%"}
       - {text: "The credible intervals (CrIs) were 90%, by simulation.", atom: "90%"}
       - {text: "They are drawn below. Prediction intervals are 80%", atom: "80%"}
+      - {text: "# Methods\n\nConfidence intervals were 95%.", atom: "95%"}
+      - {text: "As said (above). The confidence intervals are 95%.", atom: "95%"}
     rejects:
       - {text: "Coverage of the confidence interval was 95%.", atom: "95%"}
       - {text: "Coverage rates of confidence intervals were 90%.", atom: "90%"}
@@ -150,12 +152,19 @@ conventions:
       - {text: "Confidence intervals were 80%, 90% of the old ones.", atom: "80%"}
       - {text: "The CI was 80%.", atom: "80%"}
       - {text: "The lower confidence limit was 80%.", atom: "80%"}
+      # A capitalised name inside a sentence opens nothing (round 1 of #932).
+      - {text: "Empirical coverage of Highest Posterior Density intervals was 95%.", atom: "95%"}
+      - {text: "Coverage of Bayesian Credible Intervals was 95%.", atom: "95%"}
+      - {text: "Its coverage of\nConfidence intervals was 95%.", atom: "95%"}
 
   confidence-level-trailing:
     accepts:
       - {text: "Estimates are given with confidence intervals of 95%.", atom: "95%"}
       - {text: "With CIs set at 95% (two-sided).", atom: "95%"}
       - {text: "With prediction intervals of 80%, by simulation.", atom: "80%"}
+      # The first of two levels, as main read it (round 1 of #932).
+      - {text: "We computed CIs at 90% and 95%.", atom: "90%"}
+      - {text: "Estimates are given with confidence intervals of 90% and 95%.", atom: "90%"}
     rejects:
       - {text: "Completeness was 73% overall.", atom: "73%"}
       # The interval's first bound.

@@ -30190,6 +30190,17 @@ def _a_level_is_read_before_the_old_names_alone(patch: pytest.MonkeyPatch) -> No
         {"interval-name": [pieces["interval-short"], pieces["interval-long"]]}))  # fmt: skip
 
 
+def _limits_of_agreement_have_no_level(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #932: the property drew no name that only `rule_cases.yaml` held."""
+    _levels_read(patch, lambda pieces, rules: pieces.update({"interval-name": [
+        way for way in pieces["interval-name"] if "agreement" not in way]}))  # fmt: skip
+
+
+def _fieller_s_interval_has_no_level(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"interval-method": [
+        way for way in pieces["interval-method"] if way != "Fieller"]}))  # fmt: skip
+
+
 def _a_short_form_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
     _levels_read(patch, lambda pieces, rules: pieces.update(
         {"interval-short": pieces["interval-short"].replace("(?-i:", "(?:")}))  # fmt: skip
@@ -30235,9 +30246,30 @@ def _a_bare_interval_has_a_level(patch: pytest.MonkeyPatch) -> None:
             r"intervals\b|<<interval-words>>", r"intervals?\b|<<interval-words>>")))  # fmt: skip
 
 
+#: Where the stated level's sentence opens, as `conventions.yaml` writes it.
+_OPENS = (r"(?:\A|(?<=\n\n)|(?<=[.!?:;][ \t\n])"
+          r"""|(?<=[.!?:;][)\]"'”’][ \t\n])|(?<=[.!?:;][ \t][ \t]))""")
+
+
 def _a_level_is_stated_anywhere_in_a_sentence(patch: pytest.MonkeyPatch) -> None:
-    _levels_read(patch, lambda pieces, rules: rules["confidence-level-stated"].update(
-        pattern=rules["confidence-level-stated"]["pattern"].replace("(?-i:(?=[A-Z]))", "")))
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-stated"]["pattern"]
+        assert _OPENS in pattern
+        rules["confidence-level-stated"]["pattern"] = pattern.replace(_OPENS, r"\b").replace(
+            "(?-i:(?=[A-Z]))", "")
+
+    _levels_read(patch, change)
+
+
+def _a_capital_opens_a_stated_level_s_sentence(patch: pytest.MonkeyPatch) -> None:
+    """As at a8913cf1f (round 1 of #932): a capitalised name anywhere was read."""
+
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-stated"]["pattern"]
+        assert _OPENS in pattern
+        rules["confidence-level-stated"]["pattern"] = pattern.replace(_OPENS, r"\b")
+
+    _levels_read(patch, change)
 
 
 def _a_stated_level_needs_no_end(patch: pytest.MonkeyPatch) -> None:
@@ -30314,6 +30346,18 @@ BROKEN = {
     ),
     "a level is stated anywhere in a sentence": (
         _a_level_is_stated_anywhere_in_a_sentence,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a capital opens a stated level's sentence": (
+        _a_capital_opens_a_stated_level_s_sentence,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "limits of agreement have no level": (
+        _limits_of_agreement_have_no_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "fieller's interval has no level": (
+        _fieller_s_interval_has_no_level,
         test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
     ),
     "a stated level needs no end": (

@@ -12868,7 +12868,9 @@ tolerance interval, a confidence band or bound, a credible band or set, limits o
 a list of levels after "the", "both" or "with" before a plural; "95% intervals", or an
 interval made by a named method; one stated by a sentence that opens on an interval's full
 name, "Confidence intervals are 95%", where the clause ends at the level or a named method
-follows; and one after the name, where no bound follows. Between a level and the name stand
+follows (a sentence opens at the start of the text or of a paragraph, or after a stop, a
+colon or a semicolon and a space: a capital alone, "coverage of Highest Posterior Density
+intervals was 95%", opens none); and one after the name, where no bound follows. Between a level and the name stand
 only named words: how the interval was made, and a few more. The short forms are read in the
 case they are written in, so "95% cis product" and "80% CIS patients" are no levels. On the
 corpus and the robustness pool, none held out, this reads 89 levels more in 13 papers and no
@@ -26727,10 +26729,13 @@ Open, recorded as each change landed:
     confidence" and "a 95% confidence level", which raters and classifiers report as results;
     a level typed against its bound or a word, "90%CI[0.13, 0.36]", "RMSEA(90% C.I.)"; a list
     of levels with words inside, "90% (white), 95% (grey) and 99% (dark grey) confidence
-    intervals", or before a singular; a stated level whose sentence does not open on an
+    intervals", or before a singular; the second of two levels after the name, "CIs at 90%
+    and 95%", whose first is read; a stated level whose sentence does not open on an
     interval's full name, "The level of the intervals was 95%", or opens on a short form, "CIs
-    are 95%"; a word between that is not named; and a singular "95% interval" with no method
-    before it and none of "for", "of", "around" or two bounds in brackets after it.
+    are 95%", or opens a line that nothing shows opens a sentence: after a heading's line in
+    a Word paper, or after a hard wrap; a word between that is not named, or two named words
+    joined by a hyphen, "Newcombe-Wilson"; and a singular "95% interval" with no method before
+    it and none of "for", "of", "around" or two bounds in brackets after it.
     Pinned by `tests/test_rules.py::test_a_level_said_otherwise_is_reported`.
   - A percentage beside an interval that is no level is let through where it stands in a
     form named: a share said without "of", "80% bootstrap CIs and 20% Wald CIs"; and "a CI of

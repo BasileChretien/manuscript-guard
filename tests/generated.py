@@ -18921,27 +18921,40 @@ def printed_proportions(
 
 #: An interval's names after its level, the plurals among them, and what may stand between.
 LEVEL_NAMES = (
-    "CI", "ci", "Ci", "CrI", "CRI", "C.I.", "HDI", "HPD", "confidence interval", "credible interval",
-    "credibility interval", "compatibility interval", "prediction interval",
-    "predictive interval", "uncertainty interval", "tolerance interval",
-    "high density interval", "highest-posterior-density interval", "confidence limit",
-    "upper confidence bound", "confidence band", "confidence region", "confidence ellipse",
-    "credible set", "credible region", "con\N{LATIN SMALL LIGATURE FI}dence interval",
+    "CI", "ci", "Ci", "CrI", "CRI", "C.I.", "HDI", "HPD", "confidence interval",
+    "credible interval", "credibility interval", "compatibility interval", "prediction interval",
+    "predictive interval", "uncertainty interval", "tolerance interval", "high density interval",
+    "highest-posterior-density interval", "highest posterior density interval",
+    "confidence limit", "lower confidence limit", "confidence bound", "upper confidence bound",
+    "confidence band", "confidence region", "confidence ellipse", "credible band", "credible set",
+    "credible region", "limits of agreement", "con\N{LATIN SMALL LIGATURE FI}dence interval",
     "confi-\ndence interval",
 )  # fmt: skip
 LEVEL_PLURALS = (
-    "CIs", "CrIs", "HDIs", "HPDs", "confidence intervals", "credible intervals",
-    "prediction intervals", "highest density intervals", "confidence limits",
-    "confidence bands", "confidence ellipses", "credible regions",
+    "CIs", "CrIs", "CRIs", "HDIs", "HPDs", "confidence intervals", "credible intervals",
+    "prediction intervals", "highest density intervals", "confidence limits", "confidence bounds",
+    "confidence bands", "confidence regions", "confidence ellipses", "credible bands",
+    "credible regions", "credible sets",
 )  # fmt: skip
+#: Each word `conventions.yaml` lets stand between a level and its interval's name, and some
+#: of them together.
 LEVEL_BETWEEN = (
-    "bootstrap", "paired bootstrap", "test-set bootstrap", "moving block bootstrap",
-    "bias-corrected and accelerated bootstrap", "BCa bootstrap", "percentile bootstrap",
-    "two-sided Wald", "one sided", "Wilson score", "mid-P exact",
-    "Clopper\N{EN DASH}Pearson exact", "Agresti-Coull", "profile-likelihood",
-    "profile likelihood", "Bayesian", "posterior", "equal-tailed", "simultaneous",
-    "point-wise", "pointwise", "Bonferroni-adjusted", "cluster-robust", "Monte Carlo",
-    "studentised", "non-parametric", "asymptotic",
+    "bootstrap", "bootstrapped", "jackknife", "permutation", "Monte Carlo", "percentile",
+    "quantile", "exact", "binomial", "Wald", "Wilson", "score", "Clopper\N{EN DASH}Pearson",
+    "Agresti-Coull", "Miettinen-Nurminen", "Jeffreys", "Newcombe", "Fieller",
+    "Hartung-Knapp-Sidik-Jonkman", "Hartung\N{EN DASH}Knapp", "HKSJ", "mid-P", "midP",
+    "likelihood", "profile likelihood", "profile-likelihood ratio", "likelihood ratio", "Bayesian",
+    "posterior", "equal-tailed", "equal tailed", "central", "conformal", "simultaneous", "sandwich",
+    "two-sided", "one sided", "two-tailed", "approximate", "asymptotic", "normal-approximation",
+    "normal-theory", "Poisson", "robust", "cluster", "clustered", "cluster-robust", "pointwise",
+    "point-wise", "familywise", "family-wise", "marginal", "conditional", "unconditional",
+    "empirical", "adjusted", "unadjusted", "corrected", "Bonferroni-adjusted",
+    "multiplicity-corrected", "covariate-adjusted", "bias-corrected",
+    "bias-corrected and accelerated bootstrap", "BCa", "BC", "paired", "basic", "studentised",
+    "studentized", "parametric", "nonparametric", "non-parametric", "stratified", "block",
+    "moving block bootstrap", "circular-block", "stationary", "test-set", "model-based",
+    "design-based", "paired bootstrap", "two-sided Wald", "Wilson score", "mid-P exact",
+    "Clopper\N{EN DASH}Pearson exact", "percentile bootstrap", "test-set bootstrap",
 )  # fmt: skip
 #: A level said of an interval otherwise, and a percentage that is a result beside an
 #: interval's name or a word like one: `{l}` the percentage, `{m}` another, `{b}` what stands
@@ -18964,6 +18977,8 @@ SHARES_SAID = (
     "It had {l} BCI accuracy", "It had a {l} CL reduction", "It had an {l} lower CI",
     "It was said with {l} confidence", "It was said at {l} confidence level",
     "Coverage of the confidence interval was {l}", "Rates of the credible intervals were {l}",
+    "Coverage of Highest Posterior Density intervals was {l}",
+    "Its coverage of Bayesian Credible Intervals was {l}",
     "Confidence intervals were {l} narrower", "Confidence intervals were {l}, {m} of the rest",
     "The CI was {l}", "The lower confidence limit was {l}",
     "It had a confidence interval of {l} to {m}", "It had a CI of {l}, {m} there",

@@ -18683,6 +18683,12 @@ to fix is pinned until the fix lands, and the fix changes its test.
     is read as one test's P and states nothing, and the paper's one-sided P values stay
     findings. Pinned by
     `tests/test_one_sided.py::test_a_threshold_given_with_equals_states_nothing`.
+  - A sign written as an HTML escape, "p &lt; .05", ends the clause at its ";", as any ";"
+    does (`_NEGATION_END`, shared with the statement of an adjustment), so a threshold
+    written so states the paper's tests one-sided only when the words after it name a test:
+    "the threshold was p &lt; .05, one-tailed" states nothing, and "significance was set at
+    p &lt; .05, one-tailed tests" states it. Pinned by
+    `tests/test_one_sided.py::test_a_sign_written_as_an_escape_ends_the_clause`.
   - A bound ("p < .05" of a P that is 0.08 two-sided) and a P printed to one decimal are not
     asked about, and stay findings. Pinned by
     `tests/test_one_sided.py::test_a_one_sided_p_is_half_the_two_sided_one_or_one_less_that`.

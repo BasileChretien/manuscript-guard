@@ -66,6 +66,8 @@ def audited(tmp_path: Path, text: str, name: str = "paper.md"):
     "The fMRI threshold was p < .05, one-tailed.",
     "Statistical significance was set at P < .05 (one-tailed).",
     "All tests were one-tailed, and P < .05 was considered significant.",
+    "Statistical significance was set at P \N{LESS-THAN OR EQUAL TO} .05 (one-tailed).",
+    "Effects were deemed absent at p > .20, one-tailed.",
     "P values are one-sided.",
     "A one-sided alpha of 0.025 was used.",
     "Comparisons with chance were one-tailed.",
@@ -124,6 +126,14 @@ def test_one_test_s_own_bound_p_is_read_as_the_paper_s_statement() -> None:
     for said in ("The scores correlated, r(48) = .30, one-tailed p < .01.",
                  "The effect held (one-tailed p < .001)."):
         assert one_sided_tests(said) is not None, said
+
+
+def test_a_sign_written_as_an_escape_ends_the_clause() -> None:
+    """The ";" of "&lt;" ends a clause, as any ";" does, so a threshold written so states the
+    paper's tests one-sided only when the words after it name a test (round 5 of #930;
+    DESIGN.md, Known gaps)."""
+    assert one_sided_tests("The threshold was p &lt; .05, one-tailed.") is None
+    assert one_sided_tests("Significance was set at p &lt; .05, one-tailed tests.") is not None
 
 
 def test_a_threshold_given_with_equals_states_nothing() -> None:

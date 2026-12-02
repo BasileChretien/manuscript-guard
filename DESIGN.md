@@ -13493,8 +13493,9 @@ named by an absolute path, warns (`package-code-outside`); a path the code compu
 (`package-code-unread`), not a guess.
 
 `verify --package PKG` is the run that decides (`verify_package.py`). It takes the .zip or
-the folder, opens it as `audit --package` does, refuses one where a file its manifest lists
-is missing or other, and runs `verify` on a copy of the package alone: `verify` copies it out of
+the folder, opens it as `audit --package` does, refuses one whose manifest cannot be read or
+where a file its manifest or SHA256SUMS lists is missing or other, and runs `verify` on a
+copy of the package alone: `verify` copies it out of
 the project and empties its results, and runs each script, but not one that declared an
 input the manifest lists as withheld, which is said not run with the input and why, never
 failed; its results stay in the copy for a script that reads them. It was put beside
@@ -28376,19 +28377,22 @@ Open, recorded as each change landed:
   run where they are not. The record a release reads holds the run to the files of the
   package, not to the computer it ran on, and a package made with `--with-manuscript` is
   other files than the release, which holds no manuscript. Accepted.
-- **`verify --package` holds a package to the files its manifest lists, not to every file
-  it holds, and a release warns of a run only where a script it ran did not reproduce.** A
-  file the manifest does not list, put into a package folder by hand, is run with the rest,
-  and the run is recorded as one of the release's files; `audit --package` warns of the file
-  (`package-file-unlisted`). A run that passed a script over for another reason than a
-  withheld input, for want of an Rscript for instance, records that it did not pass, which
-  VERIFICATION.md says, and the release does not warn of it (round 1 of #935). Accepted.
-- **Of the project's own R package, the package takes the files `load_all()` and `library()`
-  need to load its R code, not all it may need to build.** DESCRIPTION, NAMESPACE, the R
-  files of `R/` and the files of `src/` ending `.c`, `.cpp`, `.h`, `.f` or `.f90` go;
-  `src/Makevars`, a `.cc` or `.hpp` file, `data/` and `inst/` are neither taken nor said, and
-  a package whose R package needs them is written without a finding (round 1 of #935).
-  Accepted.
+- **`verify --package` holds a package to the files its manifest and SHA256SUMS list, not
+  to every file it holds, and a release warns of a run only where a script it ran did not
+  reproduce.** A file put into a package folder by hand is run with the rest, and the run is
+  recorded as one of the release's files; `audit --package` warns of the file
+  (`package-file-unlisted`) where neither list names it, and of none that SHA256SUMS lists.
+  A run that passed a script over for another reason than a withheld input, for want of an
+  Rscript for instance, lists the script as not run, in its record and in VERIFICATION.md,
+  and is said to have passed where every script it did run reproduced, as `verify`'s own
+  record is; the release does not warn of it (rounds 1 and 2 of #935). Accepted.
+- **Of the project's own R package, the package takes its records, its R files and some of
+  its sources, not all that `load_all()` reads.** DESCRIPTION, NAMESPACE, the files of `R/`
+  ending `.R` or `.r` and the files of `src/` ending `.c`, `.cpp`, `.h`, `.f` or `.f90` go;
+  `R/sysdata.rda`, `src/Makevars`, a `.cc` or `.hpp` file, `data/` and `inst/` are neither
+  taken nor said, though `load_all()` loads `R/sysdata.rda` and compiles `src/`, and a
+  package whose R package needs them is written without a finding. `library()` of it loads
+  the copy R has installed, whatever the package holds (rounds 1 and 2 of #935). Accepted.
 - **BOUND.md places a LaTeX binding only as far as the reader reads the manuscript.** A
   refusal in a file stops the reading of that file; one at an `\input` the reader cannot
   follow, or of the file's encoding, stops nothing, but BOUND.md takes the first refusal of

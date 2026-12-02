@@ -131,7 +131,8 @@ def a_title(parts: list[str]) -> bool:
     first, a main title that ends in "?" or "!" may stand before it, and the journal names no book,
     meeting, thesis or report (`_NO_JOURNAL`). A title that holds a stop, "E. coli in things" or a
     second sentence, is not told from one that its stop ends, and is none before a journal that
-    does not end with a stop, as "Rev. Bras. Bot." does."""
+    does not end with a stop, as "Rev. Bras. Bot." does. A stop that parts nothing, "vs.", "St.",
+    leaves the title whole."""
     last = 0
     while last < len(parts) - 2 and parts[last].endswith(("?", "!")):
         last += 1

@@ -360,6 +360,22 @@ def _bold_pointers() -> Reading:
     }
 
 
+@reading("labelled pictures")
+def _labelled_pictures() -> Reading:
+    """What `audit` says of the tables and figures of each of some papers, by name: pictures
+    whose alt text is their label, over their legends (issue #890)."""
+    displays = _audit_displays()
+    return lambda papers: {name: displays(text) for name, text in papers.items()}
+
+
+@reading("self-said pictures")
+def _self_said_pictures() -> Reading:
+    """What `audit` says of a paper's tables and figures whose pictures say numbers in their
+    files' names, titles, attributes and alt texts pandoc prints nowhere (Basile,
+    2026-12-02)."""
+    return _audit_displays()
+
+
 @reading("latex displays cited")
 def _latex_displays_cited() -> Reading:
     """What G2 says of a LaTeX document's pointers to the tables and figures it numbers, and
@@ -883,6 +899,22 @@ def _numbers() -> Reading:
         return found
 
     return numbers
+
+
+@reading("interval levels")
+def _interval_levels() -> Reading:
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    def levels(text: str) -> list[list[Any]]:
+        """Each number of the text and the rule it is let through by, or none."""
+        classifier = Classifier.load()
+        scan = classifier.scan(text)
+        return [[atom.text, atom.start, classifier.classify(atom, None, scan).rule]
+                for atom in find_atoms(text, mask(text))]  # fmt: skip
+
+    return levels
 
 
 @reading("typed citations")
@@ -2301,6 +2333,14 @@ def _numbers_asked() -> Reading:
     return read
 
 
+@reading("one-sided asked")
+def _one_sided_asked() -> Reading:
+    """What "numbers asked" gives of a paper whose tests are one-sided or against a margin
+    (Basile, 2026-12-02). A reading of its own, so that a change to the one is seen in every
+    paper drawn for it."""
+    return _numbers_asked()
+
+
 @reading("word abstract")
 def _word_abstract() -> Reading:
     """What `audit` says of a Word paper's Abstract against its Results, the paper's body
@@ -2651,6 +2691,29 @@ def _entries_in_abnt() -> Reading:
 @reading("entries by their volume")
 def _entries_by_their_volume() -> Reading:
     """`reference sorting`, of entries that end with a volume, a colon and pages
+    (`auditing.volume_colon`): apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
+@reading("works taken by their titles")
+def _works_taken_by_their_titles() -> Reading:
+    """Whether the audit takes Crossref's work for the entry beside it, by its title, its first
+    author and its year (`auditing.by_title.near_exact`)."""
+    from manuscript_guard.auditing.by_title import cited, near_exact
+
+    def read(given: list[tuple[str, dict[str, Any]]]) -> list[bool | None]:
+        found = []
+        for text, work in given:
+            said = cited(text)
+            found.append(None if said is None else near_exact(said, work))
+        return found
+
+    return read
+
+
+@reading("entries by their range")
+def _entries_by_their_range() -> Reading:
+    """`reference sorting`, of entries that end with a volume, a comma, a first and a last page
     (`auditing.volume_colon`): apart, as `entries by their end` is."""
     return _reference_sorting()
 

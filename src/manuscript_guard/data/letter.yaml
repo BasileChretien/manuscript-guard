@@ -56,6 +56,9 @@ kinds:
   p-adjusted: >-
     A P value looks adjusted for multiple comparisons, and the manuscript names no
     adjustment. Please say how the P values were adjusted, or check the value.
+  p-one-sided: >-
+    A P value is what a one-sided test gives, and nothing beside the test says it is
+    one-sided. Please say so there, or check the value.
   share-weighted: >-
     A percentage fits its counts only if it was weighted, and the manuscript names no
     weighting. Please say how it was weighted, or check the value.

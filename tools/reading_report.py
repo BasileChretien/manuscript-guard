@@ -16,7 +16,7 @@ TOTALS = (
     ("Lists read whole (90% of their entries or more)", "list_whole", "papers"),
     ("Lists whose entries are told apart", "told", "papers"),
     ("Entries told apart", "told_apart", "entries"),
-    ("Entries told apart, numbered as printed", "numbered_right", "told_apart"),
+    ("Entries told apart, numbered as printed", "numbered_right", "numbered"),
     ("DOIs read", "dois_read", "dois"),
     ("DOIs read, with their entry", "dois_with_entry", "dois"),
     ("PMIDs read", "pmids_read", "pmids"),
@@ -71,14 +71,14 @@ def render(scores: list[Score], record: dict, name: str, *, base: list[Score] | 
         lines += ["Not scored: " + "; ".join(f"{why} ({count})"
                                              for why, count in refused.most_common()) + ".", ""]
     total = _sums(kept)
-    dropped = [("DOIs", "dropped_dois", "dois"), ("PMIDs", "dropped_pmids", "pmids"),
-               ("titles", "dropped_titles", "titles")]
+    dropped = [("DOIs", "dropped_dois", "key_dois"), ("PMIDs", "dropped_pmids", "key_pmids"),
+               ("titles", "dropped_titles", "key_titles")]
     lines += ["The XML's values the PDF does not print are dropped first: " + ", ".join(
-        f"{_share(total[gone], total[gone] + total[left])} of its {what}"
-        for what, gone, left in dropped) + ".", ""]
+        f"{_share(total[gone], total[whole])} of its {what}"
+        for what, gone, whole in dropped) + ".", ""]
     base_total = _sums(one for one in base or [] if not one.refused) if base is not None else None
-    lines += ["| What | Read | " + ("Base | " if base_total else "") + "", "|---|---|"
-              + ("---|" if base_total else "")]
+    lines += ["| What | Read | " + ("Base | " if base_total is not None else ""),
+              "|---|---|" + ("---|" if base_total is not None else "")]
     for what, part, whole in TOTALS:
         row = f"| {what} | {_share(total[part], total[whole])} |"
         if base_total is not None:

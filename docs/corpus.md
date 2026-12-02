@@ -652,8 +652,10 @@ them, with the lines that stand at the edge of three pages or more taken out. An
 found by its title, by the start of its own wording, by its DOI, or by its first author with
 its volume and first page within sixty words, each compared as letters and digits alone, in
 lower case and without accents, so that a title wrapped at a hyphen is found. Its year, its
-volume, its first page, its PMID and its author are looked for between the entry before it
-and the one after. A section's title is printed where it stands alone on a line or two, its
+volume, its first page, its PMID and its author are looked for from where the entry before it
+was found (its title, say) to where the one after was, so a value an entry leaves out can be
+found in its neighbour's; the author is looked for as letters, so a short name such as Li is
+found inside a longer word. A section's title is printed where it stands alone on a line or two, its
 number off, or opens a line that goes on (run in); a table's or a figure's where its label
 opens a line.
 
@@ -669,7 +671,9 @@ after the title, its words as `w`, its numbers as `#` and an issue in brackets l
 `tools/reading_score.py` counts, so that papers add up:
 
 - **The list**: found (the audit cut one), read whole (90% of the entries printed stand in
-  it), and its entries told apart.
+  it, by one of their marks, or by their author with their volume and first page within sixty
+  words after), and its entries told apart; and in a list the PDF numbers, each entry told
+  apart whose XML gives its number, numbered as printed.
 - **An entry told apart**: one entry of the audit's holds it and no other entry of the key.
   An entry the audit read holds one of the key's where it holds its printed title, the start
   of its wording or its printed DOI, or else its author, volume and first page; a title
@@ -707,7 +711,7 @@ more, or other words; a section named and not found, with how the page prints it
 its line, letter-spaced, after a number and a bar, its words run together, or run in.
 
 `score` gives the totals, the share of the XML's DOIs, PMIDs and titles the PDFs do not
-print, then the same counts by style, by publisher and by journal, every cause by the number
+print (of the titles, those of twelve letters or more with no formula), then the same counts by style, by publisher and by journal, every cause by the number
 of papers it reaches (the order in which mending them reaches the most papers), the causes by
 style with how often each stands and in how many papers, and the most common ways the parts
 after a title are set. `--base <run>` sets a run's totals beside another's. A pull request that
@@ -723,9 +727,13 @@ changes how a PDF is read gives the two in its description, the open set's alone
   page prints reads as read wrong.
 - A value whose text pdftotext garbles is dropped as not printed, so a reader failing on a
   PDF's text layer is not counted against the audit.
-- A title in a formula, an entry citing more than one work, and a title shorter than twelve
-  letters are not found by their title.
+- A title in a formula and a title shorter than twelve letters are not found by their
+  title. An entry citing more than one work is found and scored by its first work alone.
 - The style is read from entries whose author, title, journal, volume and first page were all
   found; a paper with none such has its style "not read".
 - The sections are those of the article's own level; a structured Abstract's and the
-  subsections' are not scored.
+  subsections' are not scored. A title that opens a longer line counts as printed (run in),
+  so "Results showed ..." keeps a Results section in the key that the page may not print.
+- A PDF's texts are written once for each reader's name and order and kept: a run after
+  pdftotext is upgraded reads the old texts while its `run.json` names the new version.
+  Delete `texts/` to read them again.

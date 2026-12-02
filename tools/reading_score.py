@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 from reading_key import Key, Reference, squeezed, tokens
-from reading_printed import LEAST_TITLE, Entry, Printed
+from reading_printed import CLOSE, LEAST_TITLE, Entry, Printed
 
 #: A list is read whole where this share of the entries the PDF prints stand in it.
 WHOLE = 0.9
@@ -87,13 +87,17 @@ def score(slug: str, key: Key, printed: Printed, probe: dict | None) -> Score:
 
 
 def _dropped(found: Score, key: Key, printed: Printed) -> None:
-    """How many of the XML's values the PDF does not print, which nothing is scored on."""
+    """How many of the XML's values the PDF does not print, which nothing is scored on, of
+    those it could: every DOI and PMID, and every title an entry can be found by (twelve
+    letters or more, no formula)."""
     shown = {one.reference.place: one.values for one in printed.entries}
     for reference in key.references:
         values = shown.get(reference.place, frozenset())
-        found.counts["dropped_dois"] += bool(reference.doi) and "doi" not in values
-        found.counts["dropped_pmids"] += bool(reference.pmid) and "pmid" not in values
-        found.counts["dropped_titles"] += bool(reference.title) and "title" not in values
+        title = len(squeezed(reference.title)) >= LEAST_TITLE and not reference.formula
+        for name, there in (("doi", bool(reference.doi)), ("pmid", bool(reference.pmid)),
+                            ("title", title)):
+            found.counts[f"key_{name}s"] += there
+            found.counts[f"dropped_{name}s"] += there and name not in values
 
 
 # --- the reference list ------------------------------------------------------------------
@@ -113,8 +117,8 @@ def _marks(reference: Reference, values: frozenset) -> list[str]:
 
 
 def _holds(text: str, reference: Reference, values: frozenset) -> str | None:
-    """The mark of `reference` that `text`, an entry the audit read or its whole list, holds,
-    or else "by its parts" where its author, volume and first page all stand in it."""
+    """The mark of `reference` that `text`, an entry the audit read, holds, or else "by its
+    parts" where its author, volume and first page all stand in it."""
     letters = squeezed(text)
     for mark in _marks(reference, values):
         if mark in letters:
@@ -127,12 +131,28 @@ def _holds(text: str, reference: Reference, values: frozenset) -> str | None:
     return None
 
 
+def _in_list(listed: str, reference: Reference, values: frozenset) -> bool:
+    """Whether the list the audit read holds `reference`: one of its marks, or its first author
+    with its volume and first page within `CLOSE` words after, as an untitled entry is found
+    in the PDF's text; not its parts strewn over other entries."""
+    letters = squeezed(listed)
+    if any(mark in letters for mark in _marks(reference, values)):
+        return True
+    surname = tokens(reference.surname)[:1]
+    volume, page = tokens(reference.volume), tokens(reference.first_page)
+    if not surname or not volume or not page:
+        return False
+    words = tokens(listed)
+    return any(word == surname[0] and {*volume, *page} <= set(words[at: at + CLOSE])
+               for at, word in enumerate(words))  # fmt: skip
+
+
 def _references(found: Score, entries: list, read: dict) -> None:
     counts, causes = found.counts, found.causes
     found.list_found = not read.get("note")
     found.told = bool(read.get("entries"))
     listed = read.get("list") or ""
-    in_list = [one for one in entries if _holds(listed, one.reference, one.values)]
+    in_list = [one for one in entries if _in_list(listed, one.reference, one.values)]
     counts["entries"] += len(entries)
     counts["in_list"] += len(in_list)
     found.list_whole = found.list_found and len(in_list) >= WHOLE * len(entries)
@@ -154,7 +174,8 @@ def _references(found: Score, entries: list, read: dict) -> None:
         counts["told_apart"] += entry is not None
         if found.told and entry is None:
             causes[f"entry not told apart: {owner or 'in no entry read'}"] += 1
-        if entry is not None and entry["number"] is not None and reference.number is not None:
+        if entry is not None and reference.number is not None and found.number_form != "none":
+            counts["numbered"] += 1
             counts["numbered_right"] += entry["number"] == reference.number
         _identifier(found, "doi", reference.doi, values, (all_dois, unsent, listed),
                     {_doi(d) for d in entry["dois"]} if entry else set())  # fmt: skip

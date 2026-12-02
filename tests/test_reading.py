@@ -340,6 +340,51 @@ def test_two_entries_read_as_one_are_not_told_apart():
     assert found.causes["entry not told apart: merged with another"] == 2
 
 
+def test_the_share_of_titles_dropped_counts_every_title_the_key_could_be_found_by():
+    # Entry 4 is not printed; no entry is told apart, so no title is scored.
+    refs = [*REFS, ("r4", "4", "Nakamura", "Balance training in care homes", "Gait Posture",
+                    "2017", "3", "44", "", "")]
+    found = scored(probe([], style="its entries not told apart"), refs)
+    assert found.counts["titles"] == 0
+    assert (found.counts["dropped_titles"], found.counts["key_titles"]) == (1, 4)
+    shown = report_.render([found], {}, "r")
+    assert "1 / 4 (25%) of its titles" in shown
+
+
+def test_entries_are_numbered_as_printed_only_where_the_xml_and_the_pdf_number_them():
+    unlabelled = [(rid, "", *rest) for rid, _label, *rest in REFS]
+    found = scored(probe(), unlabelled)
+    assert found.counts["told_apart"] == 3 and found.counts["numbered"] == 0
+    assert "| Entries told apart, numbered as printed | - |" in report_.render([found], {}, "r")
+    # A list the PDF prints with no number in front of its entries is not counted either.
+    unnumbered = TEXT.replace("\n1. Smith", "\nSmith").replace("\n2. Lee", "\nLee").replace(
+        "\n3. Okafor", "\nOkafor")
+    key = key_.key_of(article(BODY))
+    shown = printed_.printed(key, [printed_.text_of("one", unnumbered)])
+    assert shown.number_form == "none"
+    assert score_.score("paper", key, shown, probe()).counts["numbered"] == 0
+
+
+def test_an_entry_the_list_cut_off_is_not_in_it_by_parts_strewn_over_others():
+    # Entry 3's author, volume and first page stand in entries 1 and 2, not together.
+    listed = ("1. Smith A, Jones B. Walking speed and frailty in older adults. J Aging "
+              "2019;12:101-9. Erratum in: J Aging 2019;7:310.\n2. Lee A, Okafor C. Grip strength "
+              "predicts falls in a cohort. Age Ageing 2020;49:55-60.\n")
+    found = scored(probe(probe()["reference_list"]["entries"][:2], list=listed))
+    assert found.counts["in_list"] == 2 and not found.list_whole
+    # Together, as an untitled entry prints them, they are.
+    together = listed + "3. Okafor A. Sleep Med 2018;7:310-5.\n"
+    assert scored(probe(list=together)).counts["in_list"] == 3
+
+
+def test_a_base_run_with_nothing_scored_still_has_its_column():
+    found = scored(probe())
+    refused = score_.Score("pmc-0", refused="the audit read nothing of it")
+    shown = report_.render([found], {}, "r", base=[refused])
+    assert "| What | Read | Base |" in shown
+    assert "| Entries told apart | 3 / 3 (100%) | - |" in shown
+
+
 def test_a_title_inside_another_s_does_not_merge_their_entries():
     refs = [*REFS[:2], ("r3", "3", "Okafor", "Walking speed", "Sleep Med", "2018", "7", "310", "",
                         "")]

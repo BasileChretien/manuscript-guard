@@ -11827,7 +11827,16 @@ whole, and the flag a registry puts before a retracted or withdrawn work's title
 the work lists the first author's the entry is read to give, folded the same way, so that an
 entry with its given names first, "K. L. Ross.", is matched by "Ross" (round 1 of #650: it
 had been held to the entry's opening words, and never matched); and, where the entry gives a
-year, one of the work's years that year. Crossref's score is not read. A notice, a peer review
+year, one of the work's years that year. A word of the entry's title cut at a line's end, a
+letter, a hyphen, a space and a small letter, "nephropa- thy", is compared as the two parts and as
+the word joined, each such place on its own, in text from every format, since nothing in the text
+tells a cut from a compound ("Three- dimensional") or a hyphen hung ("first- and second-trimester")
+and a Word paper holds one too, pasted (Basile, 2026-12-01; `_with_words_joined`). In the tuning
+papers 42 of 1,605 titles looked up held such a place, 25 a word cut: Crossref's work was taken for
+none of the 25, and is for 22. The three others are an author's suffix, "Alley WR Jr", a name
+registered with its degrees, and a superscript registered without its brackets. The title sent to
+Crossref is as printed: joined, it found the same 22. The note on a DOI's title below reads the same
+comparison, which can only clear an entry. Crossref's score is not read. A notice, a peer review
 or a part of a work is never the work (`gates/searched._a_work`). Two works that match, with two DOIs, are neither taken. A
 work taken is said as "found by its title: DOI …", and its DOI is then asked of the
 registries as an entry's own DOI is (`by_title.look_up_all`), so a retraction, a withdrawal or
@@ -11870,8 +11879,10 @@ one with an entry not sorted and one with several, one list numbered and one not
 first is a name, hides values: on 146 real papers 8,205 of the 71,724 unexplained numbers
 start with a letter, 1,853 of them hold an "=", and one PDF's "≤8" is printed "B8". So a name
 is one of four shapes, whose every token on those papers was read and none was a value, 876
-tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. Left out, for
-the values, labels or citation marks found in them: one capital and a digit, a capitalised
+tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. A token given
+must start with a letter and hold no "=", or be one over a variable, "1/G" (an outside
+tester's paper, issue #890; Basile, 2026-12-02), which holds no result: "412/N" is a count
+and "1/day" a rate. Left out, for the values, labels or citation marks found in them: one capital and a digit, a capitalised
 word and digits ("Smith1"), small letters ("i-1", "post-2018"), a decimal, anything with "=".
 A shape's letters may not be, or end in, a statistic's, a measure's, a month's or a common
 word's (`LABELS`), so that "BMI-27" or "meanAge65", a space lost, stays a number.
@@ -31519,6 +31530,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_displays.py::test_the_supplement_s_legends_listed_alone_do_not_hide_a_legend_unread`
     and
     `tests/test_audit_displays.py::test_a_legend_below_its_picture_with_the_supplement_in_the_file_counts_the_figures`.
+  - *A picture and the legend under it are one figure in one exact form* (issue #890; the
+    author, 2026-12-02): the picture alone on its line, its alt text nothing but the label,
+    the next paragraph a legend of that kind and number, the main text's or the supplement's
+    alike, whichever word names it ("Fig. 1" under `![Figure 1](a.svg)`). An alt text with a
+    stop, bold or a title in it, a link to the picture, a picture under its legend, or over it
+    with a paragraph or another picture between, is a legend of its own as it was, so that a
+    number stands twice and the kind is not counted. One pair of a kind whose labels differ,
+    in their number, their panel or the supplement's S, leaves every picture of that kind a
+    legend of its own; where no number then stands twice, a picture "Figure 1" over a legend
+    "Figure 2" and no other, they are two figures. Of 109 Word papers, the corpus's 59 and
+    the robustness sweep's 50, none has a picture whose alt text is a label alone. Pinned by
+    `tests/test_audit_displays.py::test_a_picture_and_a_legend_that_are_no_exact_pair_are_two_legends_as_before`
+    and
+    `tests/test_audit_displays.py::test_a_pair_that_does_not_agree_is_no_pair`.
+  - *What a picture says elsewhere is read as a citation*: the name of its file
+    (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
+    ends its line, pandoc's way of printing no caption. A figure no sentence cites then passes
+    as cited, unless its picture and its legend are the pair above: nothing on the picture's
+    line of a pair cites, though its legend's line does, as any legend's.
+    Pinned by
+    `tests/test_audit_displays.py::test_what_a_picture_says_outside_the_exact_pair_is_a_citation`.
   - *A legend in a form the check does not read* is read as a citation, or not at all where
     G2's pointer does not see it: bold set with underscores, which pandoc never writes, and a
     legend set as a heading (`## Figure 2. B`), which round 1 of #837 found. Where it is the
@@ -32482,8 +32514,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - What opens with people and gives a volume, a colon and pages is an article whatever it is: a report
     in a series, "Roe A (2003) Title. Tech Rep Ser 916:1–149", a book's volume named by its
     publisher, "Academic 3:45", and a title word before one letter that is not listed, "Pathway B:
-    Records of care." A title a PDF cut at a line's end, "nephropa- thy", is looked up as it stands
-    and not found, as in every style. A journal's word of five letters or more with the only stop,
+    Records of care." A journal's word of five letters or more with the only stop,
     right after a title with none, "in cells Dermatitis. Today 3:45", ends the title. A book after a
     comma in a title's first part stays in it, "Bonds of things, in Records of care things. Academic
     12:345", and one after "In" and a small letter, or a case's two sides, after a main title in "?"
@@ -32517,6 +32548,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     follow another name in another form, "SILVA LUZ, M. Title. London: Example Press; 2019", the first
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
+  - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
+    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
+    are kept by the words they share with it, so a title over a third of whose words are cut finds
+    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
+    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed
@@ -33278,8 +33315,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in no output. An asterisk, a comma or a bracket around a name is trimmed. Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
-    `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
+    `--known`, which the reader may give it to, and is reported (round 1 of #897), but for one
+    over a variable, "1/G". Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - One over a variable is a name to `--known` by its letters alone: a unit neither the units
+    list nor the rates' list holds, "1/W", "1/mmHg" or "1/K", and a capital alone but "L",
+    "1/H" for one over hours, are taken as one where the reader gives them. More than one over
+    a variable ("412/N"), a number after the letters ("1/G2") and a
+    magnitude ("1.4M") are reported though given. Pinned by
+    `tests/test_audit.py::test_one_over_a_variable_is_a_name_only_where_known_exactly` and
+    `tests/test_audit.py::test_what_is_not_one_over_a_variable_is_a_number_though_known`.
   - A word given to `--known` is the reader's own word that it is a name, for every place it
     is printed in that run: a depth printed as given and wrong passes. Accepted.
 

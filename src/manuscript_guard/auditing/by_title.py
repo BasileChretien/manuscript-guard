@@ -48,7 +48,8 @@ with a volume, pages and a year in brackets (`closing_year`), BMC's, whose autho
 colon (`volume_colon`), and the Brazilian standard's (`abnt`).
 
 **A match is near-exact** (`near_exact`): the work's title, or its title and subtitle, the
-same as the entry's once case, punctuation and accents are folded (`fold`); the work's first
+same as the entry's once case, punctuation and accents are folded (`fold`), a word cut at a
+line's end, "nephropa- thy", the word joined too (`_with_words_joined`); the work's first
 author's family name the first word or words of the entry, folded the same way; and, where
 the entry gives a year, one of the work's years that year. Crossref's search keeps no
 notice, review or part of a work (`gates.searched._a_work`). Two works that match, with two
@@ -1091,24 +1092,69 @@ def fold(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text))
 
 
-def near_exact(said: Cited, work: dict[str, Any]) -> bool:
+#: Where a title's word may be cut at a line's end, "nephropa- thy", before a letter: a small one
+#: where it is (`_with_words_joined`).
+_CUT = re.compile(r"(?<=[^\W\d_])[-\u2010\u00ad]\s+(?=[^\W\d_])")
+
+
+def _with_words_joined(title: str) -> re.Pattern[str] | None:
+    """`title` folded, each place a word may be cut at a line's end the one word or two, whatever
+    the others are: "Structure- immunogenicity of sen- sitive assays" is "structure
+    immunogenicity of sensitive assays" too, and it is never only the words joined, since nothing
+    in the text tells a cut from a compound (Basile, 2026-12-01). None where no word may be cut."""
+    title = unicodedata.normalize("NFKC", title)
+    parts, start = [], 0
+    for cut in _CUT.finditer(title):
+        if title[cut.end()].islower():
+            parts.append(title[start:cut.start()])
+            start = cut.end()
+    if not parts:
+        return None
+    return re.compile(" ?".join(re.escape(fold(part)) for part in (*parts, title[start:])))
+
+
+def near_exact(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
     """Whether Crossref's `work` is the entry read as `said`: the same title, the same first
-    author's family name, and the same year where the entry gives one."""
-    return (_same_title(said, work) and _same_first_author(said, work)
+    author's family name, and the same year where the entry gives one; with `joined` false, the
+    title as printed alone, a word cut at a line's end not joined."""
+    return (_same_title(said, work, joined) and _same_first_author(said, work)
             and _same_year(said, work))  # fmt: skip
 
 
-def _same_title(said: Cited, work: dict[str, Any]) -> bool:
+def _taken(said: Cited, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
+    """Of `works`, each a value and the work it is kept for, those near-exact to `said`, but for
+    one whose title is a reading of the entry's only with a word cut at a line's end joined where
+    another's is that reading as printed: a word joined makes no second work of one main took,
+    which would leave neither taken (round 1 of #933). One that is another reading joined, the
+    whole title where the other is its first sentence, stays, and neither is taken (round 2)."""
+    near = [(kept, work) for kept, work in works if near_exact(said, work)]
+    printed = {at for _kept, work in near for at in _readings(said, work, False)}
+    return [kept for kept, work in near
+            if _readings(said, work, False) or not _readings(said, work, True) <= printed]
+
+
+def _same_title(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
+    """Whether one of the entry's readings is the work's title (`_readings`)."""
+    return bool(_readings(said, work, joined))
+
+
+def _readings(said: Cited, work: dict[str, Any], joined: bool = True) -> set[int]:
     """The work's title, or its title and subtitle, one of the entry's, folded, without the
     flag a registry puts before a retracted or withdrawn work's title, "RETRACTED:", as
-    `gates.searched` takes it off (round 1 of #650): the works most worth finding."""
+    `gates.searched` takes it off (round 1 of #650): the works most worth finding. A word cut
+    at a line's end is the word joined too (`_with_words_joined`)."""
     from manuscript_guard.gates.searched import _FLAG
 
-    wanted = {fold(title) for title in said.titles} - {""}
     whole = ": ".join(t for t in (work.get("title"), work.get("subtitle")) if t)
     titles = {fold(_FLAG.sub("", t)) for t in (whole, work.get("title"),
                                                work.get("original_title")) if t}  # fmt: skip
-    return bool(wanted & titles)
+    found = set()
+    for at, title in enumerate(said.titles):
+        spelt = _with_words_joined(title) if joined else None
+        if fold(title) and fold(title) in titles or spelt and any(
+                spelt.fullmatch(one) for one in titles):  # fmt: skip
+            found.add(at)
+    return found
 
 
 def _same_first_author(said: Cited, work: dict[str, Any]) -> bool:
@@ -1130,13 +1176,13 @@ def matches(said: Cited, answer: dict[str, Any]) -> tuple[str, ...]:
     """The DOI of each work of Crossref's search `answer` that is the entry's, each once."""
     from manuscript_guard.gates import searched
 
-    found = []
+    works = []
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict) or not isinstance(item.get("doi"), str):
             continue
-        if searched._a_work(searched._crossref(item), said.title) and near_exact(said, item):
-            found.append(item["doi"])
-    return tuple(dict.fromkeys(found))
+        if searched._a_work(searched._crossref(item), said.title):
+            works.append((item["doi"], item))
+    return tuple(dict.fromkeys(_taken(said, works)))
 
 
 def _uninverted(author: Any) -> Any:
@@ -1170,7 +1216,7 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
     Crossref's years are. Its authors are OpenAlex's (`_uninverted`), not the entry's."""
     from manuscript_guard.gates import searched
 
-    found = []
+    works = []
     for item in answer.get("candidates") or []:
         if not isinstance(item, dict):
             continue
@@ -1178,9 +1224,9 @@ def openalex_matches(said: Cited, answer: dict[str, Any]) -> list[dict[str, Any]
         authors = [_uninverted(one) for one in listed] if isinstance(listed, list) else []
         work = {**item, "years": {"published": item.get("year")},
                 "authors": _by_the_name_read(said, authors)}  # fmt: skip
-        if searched._a_work(searched._openalex(item), said.title) and near_exact(said, work):
-            found.append({**item, "authors": authors})
-    return found
+        if searched._a_work(searched._openalex(item), said.title):
+            works.append(({**item, "authors": authors}, work))
+    return _taken(said, works)
 
 
 # ------------------------------------------------------------------------ the search

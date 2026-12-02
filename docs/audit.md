@@ -302,7 +302,7 @@ other. `--known` lists
 the words the paper's readers know, names, an author's initials, an institution's acronym
 and the field's terms (`--known CHU QR licence`): G14 neither asks for them to be defined,
 reports their spelling, nor reads them as names from code, and a number printed exactly as
-one of them, a letter first and no "=" in it, is a name ("A name with a digit in it",
+one of them, a letter first and no "=" in it or one over a variable ("1/G"), is a name ("A name with a digit in it",
 below). A G14 hint that tells a project
 to set something in `paper.yaml` names these instead, which a paper audited alone sets them
 with.
@@ -394,9 +394,12 @@ link to one, and with Word's no-break space between the word and its number. Eve
 pointer is a citation, "Figures 1-3 show", "Figures 1A-C show" and a cross-reference's link
 opening a sentence among them, and so is one in bold that a sentence goes on from, "**Table 1**
 lists the count"; but one in bold followed by a word a caption has, "**Table 1** continued",
-is neither. Counted, the main text's tables and figures are each held to being cited
-(`display-not-cited`), to their first citations coming in the order of their numbers
-(`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
+is neither. A picture whose alternative text is nothing but its label, "Figure 1" alone,
+and the legend of that figure in the next paragraph are one figure, whether the paper is
+Markdown or Word; where one such pair of a kind does not agree, every picture of that kind
+is a legend of its own, as before. Counted, the main text's tables and figures are each held
+to being cited (`display-not-cited`), to their first citations coming in the order of their
+numbers (`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
 past the last legend (`pointer-to-nothing`). A pointer to the supplement, "Table S1",
 "Supplementary Figure 2", "eTable 3", is held to the supplement's legends, read in every paper
 given, the main text's file among them, and only where some are. Legends that number a kind
@@ -474,7 +477,8 @@ al. Title", is none of the title. In BMC's style the title is the part after the
 ("Story M, French S: Title. Future Child 2006, 16:109–142.").
 With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
-when it is a near-exact match: the same title once case, punctuation and accents are folded,
+when it is a near-exact match: the same title once case, punctuation and accents are folded, a
+word cut at a line's end ("nephropa- thy") read as the two parts or as the word joined,
 the same first author's family name, and the same year where the entry gives one. A work taken
 is shown as "found by its title: DOI …", and that DOI is then looked up for a retraction, a
 withdrawal or an expression of concern like the others. Where Crossref has no such work, or
@@ -613,7 +617,11 @@ the label or the unit: a value against one they lack that has a name's shape, "K
 "inGermany412" with a space lost, is listed as a name, so look the list over. Any other name
 ("e5", "Robust04", "top-50", "recall@5") is reported until you give it to `--known`, exactly
 as printed, if it starts with a letter and holds no "=": `--known e5 Robust04 top-50
-recall@5`. A depth printed wrong, "top-500", is another token and still reported. `check`
+recall@5`. So is one over a variable, "1/G", until it is given the same way. More than one
+over a variable ("412/N", a count), one over a unit the audit lists, in any case ("1/day",
+"1/Day", "1/h", "1/mL", "1/dl", a rate), and a magnitude ("1.4M") stay numbers, given or not.
+One over a unit it does not list, "1/W", and over a capital alone, "1/H" (but "1/L", a litre),
+are taken as names where you give them. A depth printed wrong, "top-500", is another token and still reported. `check`
 reads its numbers as before: there a name is listed under `terms:` in paper.yaml.
 
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in

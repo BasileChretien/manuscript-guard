@@ -133,6 +133,7 @@ from generated import (
     holds,
     interval_wordings,
     keyword_paragraphs,
+    labelled_pictures,
     laid_out,
     latex_bound,
     latex_cited,
@@ -13953,6 +13954,158 @@ def _a_bold_pointer_s_space_is_the_space_bar_s(patch: pytest.MonkeyPatch) -> Non
     _a_set_off_without(patch, r",?[^\S\n]+", ",? +")
 
 
+@holds(40, labelled_pictures())
+def test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it(
+    drawn: dict[str, dict[str, Any]],
+) -> None:
+    """A picture whose alt text is nothing but its label and the legend of that label under it
+    are one table or figure (issue #890): each paper of them is counted, the main text's and
+    the supplement's, and held to the order, and nothing on the picture's line cites one. A
+    picture and a legend that are no such pair are two legends, and a pair whose labels differ
+    leaves every picture of its kind a legend of its own."""
+    read = READINGS["labelled pictures"]()({name: paper["text"] for name, paper in drawn.items()})
+    for name, paper in drawn.items():
+        said = read[name]
+        found = {(code, line) for code, line, _message in said["findings"]}
+        assert found == set(paper["findings"]), (name, paper, said)
+        notes = [f"its {kind} legends read {', '.join(map(str, numbers))}, not 1 to {len(numbers)} "
+                 f"once each, so its {kind}s were not counted"
+                 for kind, numbers in paper["notes"].items()]  # fmt: skip
+        assert said["notes"] == notes, (name, paper, said)
+        assert said["counted"] == (0 if notes else 2), (name, paper, said)
+        assert said["supplement"] == paper["supplement"], (name, paper, said)
+        assert said["to_supplement"] == [], (name, paper, said)
+
+
+def _a_picture_over_its_legend_is_two(patch: pytest.MonkeyPatch) -> None:
+    # Issue #890.
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset())
+
+
+def _a_picture_over_its_legend_cites_by_its_file(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    read, over = displays._read, displays._over_their_legends
+
+    def broken(text, path):
+        legends, _cited = read(text, path)
+        with pytest.MonkeyPatch.context() as inner:
+            inner.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset())
+            return legends, read(text, path)[1]
+
+    assert over is displays._over_their_legends
+    patch.setattr(displays, "_read", broken)
+
+
+def _an_alt_text_that_opens_with_a_label_is_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(line, pointer):
+        found = displays._ALONE.fullmatch(line)
+        return found is not None and " ".join(found["alt"].split()).startswith(pointer.shown)
+
+    patch.setattr(displays, "_labelled_alone", broken)
+
+
+def _an_alt_text_in_bold_is_the_label(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(line, pointer):
+        found = displays._ALONE.fullmatch(line)
+        return found is not None and found["alt"].strip("* ").split() == pointer.shown.split()
+
+    patch.setattr(displays, "_labelled_alone", broken)
+
+
+def _a_link_to_a_picture_is_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_ALONE", re.compile(displays._ALONE.pattern.replace("!", "!?", 1)))
+
+
+def _a_picture_s_target_has_no_brackets(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    nested = r"|\([^()\n]*\)"
+    assert nested in displays._ALONE.pattern
+    patch.setattr(displays, "_ALONE", re.compile(displays._ALONE.pattern.replace(nested, "")))
+
+
+def _any_paragraph_may_stand_between(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(lines, line):
+        return next((at + 1 for at in range(line, len(lines))
+                     if displays._LEGEND.match(lines[at])), 0)  # fmt: skip
+
+    patch.setattr(displays, "_next_paragraph", broken)
+
+
+def _a_picture_need_not_end_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(lines, line):
+        after = next((at for at in range(line, len(lines)) if not lines[at].strip()), len(lines))
+        return next((at + 1 for at in range(after, len(lines)) if lines[at].strip()), 0)
+
+    patch.setattr(displays, "_next_paragraph", broken)
+
+
+def _a_picture_is_the_legend_of_the_one_over_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_PICTURE", re.compile("(?!)"))
+
+
+def _a_panel_is_its_figure(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_same_label", lambda picture, legend: (
+        (picture.supplementary, picture.number) == (legend.supplementary, legend.number)))
+
+
+def _the_supplement_s_label_is_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+    patch.setattr(displays, "_same_label", lambda picture, legend: same(
+        dataclasses.replace(picture, supplementary=False),
+        dataclasses.replace(legend, supplementary=False)))
+
+
+def _a_supplement_is_named_by_its_s_alone(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #934: "Supplementary Figure 2" over "Figure S2".
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+
+    def broken(picture, legend):
+        def s(pointer):
+            return pointer.shown.split()[-1].startswith("S")
+
+        return same(picture, legend) and s(picture) == s(legend)
+
+    patch.setattr(displays, "_same_label", broken)
+
+
+def _a_pair_that_differs_spares_the_others(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    over = displays._over_their_legends
+    patch.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset().union(
+        *(over(lines, legends[at:at + 2]) for at in range(len(legends)))))
+
+
+def _a_label_is_the_same_only_in_the_same_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+    patch.setattr(displays, "_same_label", lambda picture, legend: (
+        same(picture, legend) and picture.shown == legend.shown))
+
+
 # --------------------------------------------------------------------------------- bindings
 
 
@@ -14987,6 +15140,53 @@ def _a_known_value_is_a_name(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or text in known)
 
 
+def _a_known_count_over_a_variable_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_OVER", re.compile(r"[0-9]+/(?P<letters>[A-Za-z]{1,10})"))
+
+
+def _a_known_rate_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names._may_be_known
+    patch.setattr(names, "_may_be_known", lambda plain: real(plain) or plain.startswith("1/"))
+
+
+def _a_rate_s_own_case_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_PER", frozenset())
+
+
+def _a_unit_is_read_in_its_listed_case_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_per_unit", lambda letters: letters in names._PER
+                  or letters in names._UNITS)  # fmt: skip
+
+
+def _a_rate_s_unit_is_read_only_as_it_is_written(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_per_unit", lambda letters: letters in names._PER or (
+        letters.lower() in names._UNITS and (len(letters) > 1 or letters.islower())))
+
+
+def _a_known_magnitude_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names._may_be_known
+    patch.setattr(names, "_may_be_known", lambda plain: real(plain) or plain[-1:].isalpha()
+                  and "/" not in plain)  # fmt: skip
+
+
+def _one_over_a_variable_is_never_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_OVER", re.compile(r"(?P<letters>(?!))"))
+
+
 def _what_starts_with_a_letter_is_a_name(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import names
 
@@ -15670,6 +15870,117 @@ def test_a_registered_work_is_taken_for_an_entry_only_when_near_exact(
             assert not by_title_module.near_exact(said, work), (text, changed)
 
 
+from generated import cut_titles  # noqa: E402
+
+
+@holds(100, cut_titles())
+def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
+    drawn: list[tuple[str, str, dict[str, Any], bool]],
+) -> None:
+    """A word of a title that a hyphen, a space and a small letter part is compared as the one word
+    beside the two, each such place on its own, however many a title holds (`by_title.near_exact`);
+    a hyphen inside a word, one after a space, a dash, a space alone, and one by a capital or a
+    digit part nothing that is joined, and the year and the first author are compared as before."""
+    for kind, text, work, taken in drawn:
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        if kind == "a compound":
+            # The same title registered again with the word joined is no second work of it.
+            joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
+            answer = {"candidates": [work, joined]}
+            assert by_title_module.matches(said, answer) == (work["doi"],), text
+        if kind == "cut after a stop that ends a part":
+            # A work of the first sentence alone beside it: two works, neither taken.
+            first = {**work, "doi": "10.5555/first", "title": said.titles[0]}
+            answer = {"candidates": [first, work]}
+            assert by_title_module.matches(said, answer) == ("10.5555/first", work["doi"]), text
+
+
+def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_taken", lambda said, works: [
+        kept for kept, work in works if by_title_module.near_exact(said, work)])
+
+
+def _the_title_as_printed_is_taken_first(patch: pytest.MonkeyPatch) -> None:
+    def printed_first(said: Any, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
+        for joined in (False, True):
+            found = [kept for kept, work in works
+                     if by_title_module.near_exact(said, work, joined)]  # fmt: skip
+            if found:
+                return found
+        return []
+
+    patch.setattr(by_title_module, "_taken", printed_first)
+
+
+def _no_word_is_joined(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_with_words_joined", lambda title: None)
+
+
+def _the_parts_of_a_cut_word_are_dropped(patch: pytest.MonkeyPatch) -> None:
+    same = by_title_module._same_title
+
+    def joined(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
+        return same(dataclasses.replace(said, titles=tuple(
+            by_title_module._CUT.sub("", title) for title in said.titles)), work, False)
+
+    patch.setattr(by_title_module, "_same_title", joined)
+
+
+def _joined(places: Callable[[int], list[tuple[str, ...]]]) -> Callable[[pytest.MonkeyPatch], None]:
+    """`_with_words_joined` as a list of spellings: `places(n)` what stands at each of n places."""
+
+    def rule(patch: pytest.MonkeyPatch) -> None:
+        def spelt(title: str) -> re.Pattern[str] | None:
+            parts = re.split(r"(?<=[^\W\d_])[-\u2010\u00ad]\s+(?=[a-z\u00e0-\u00ff])", title)
+            if len(parts) == 1:
+                return None
+            folded = [by_title_module.fold(part) for part in parts]
+            return re.compile("|".join(
+                "".join(part + sign for part, sign in zip(folded, (*signs, ""), strict=True))
+                for signs in places(len(parts) - 1)))
+
+        patch.setattr(by_title_module, "_with_words_joined", spelt)
+
+    return rule
+
+
+def _cut_by(old: str, new: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def rule(patch: pytest.MonkeyPatch) -> None:
+        pattern = by_title_module._CUT.pattern
+        assert pattern.count(old) == 1
+        patch.setattr(by_title_module, "_CUT", re.compile(pattern.replace(old, new)))
+
+    return rule
+
+
+def _a_cut_title_s_other_words_are_not_compared(patch: pytest.MonkeyPatch) -> None:
+    joined = by_title_module._with_words_joined
+
+    def opened(title: str) -> re.Pattern[str] | None:
+        spelt = joined(title)
+        return spelt and re.compile(spelt.pattern + ".*")
+
+    patch.setattr(by_title_module, "_with_words_joined", opened)
+
+
+def _a_cut_title_s_longer_readings_are_not_joined(patch: pytest.MonkeyPatch) -> None:
+    same = by_title_module._same_title
+
+    def first(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
+        return same(said, work, False) or joined and same(
+            dataclasses.replace(said, titles=said.titles[:1]), work)
+
+    patch.setattr(by_title_module, "_same_title", first)
+
+
+def _a_capital_may_open_a_cut_word_s_rest(patch: pytest.MonkeyPatch) -> None:
+    joined = by_title_module._with_words_joined
+    patch.setattr(by_title_module, "_with_words_joined", lambda title: joined(
+        re.sub(r"(?<=- )[A-Z]", lambda found: found.group().lower(), title)))
+
+
 def _no_access_date_makes_a_web_page(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_WEB", tuple(
         rule for rule in by_title_module._WEB if rule[0] != "it says when it was accessed"))
@@ -15919,7 +16230,7 @@ def _a_retracted_work_s_flag_stays_in_its_title(patch: pytest.MonkeyPatch) -> No
 
 
 def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(by_title_module, "_same_title", lambda said, work: True)
+    patch.setattr(by_title_module, "_same_title", lambda said, work, joined=True: True)
 
 
 from generated import entries_in_abnt  # noqa: E402
@@ -30320,6 +30631,34 @@ BROKEN = {
         _a_known_value_is_a_name,
         test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
     ),
+    "a known count over a variable is a name": (
+        _a_known_count_over_a_variable_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known rate is a name": (
+        _a_known_rate_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known magnitude is a name": (
+        _a_known_magnitude_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a rate's own case is not read": (
+        _a_rate_s_own_case_is_not_read,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a unit is read in its listed case only": (
+        _a_unit_is_read_in_its_listed_case_only,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a rate's unit is read only as it is written": (
+        _a_rate_s_unit_is_read_only_as_it_is_written,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "one over a variable is never a name": (
+        _one_over_a_variable_is_never_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
     "what starts with a letter is a name": (
         _what_starts_with_a_letter_is_a_name,
         test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
@@ -30555,6 +30894,62 @@ BROKEN = {
     "a no-break space after a bold pointer is a caption's": (
         _a_bold_pointer_s_space_is_the_space_bar_s,
         test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a picture over its own legend is two legends": (
+        _a_picture_over_its_legend_is_two,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture over its own legend cites by its file's name": (
+        _a_picture_over_its_legend_cites_by_its_file,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "an alt text that opens with a label is the label": (
+        _an_alt_text_that_opens_with_a_label_is_one,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "an alt text in bold is the label alone": (
+        _an_alt_text_in_bold_is_the_label,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a link to a picture is the picture": (
+        _a_link_to_a_picture_is_one,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a labelled picture's file has no brackets in its name": (
+        _a_picture_s_target_has_no_brackets,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "any paragraph stands between a picture and its legend": (
+        _any_paragraph_may_stand_between,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a labelled picture's paragraph goes on": (
+        _a_picture_need_not_end_its_paragraph,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture is the legend of the picture over it": (
+        _a_picture_is_the_legend_of_the_one_over_it,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a panel's picture is its figure's": (
+        _a_panel_is_its_figure,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a supplement's legend is under the main text's picture": (
+        _the_supplement_s_label_is_the_main_text_s,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "the supplement is named by its S alone": (
+        _a_supplement_is_named_by_its_s_alone,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture over another's legend spares the others": (
+        _a_pair_that_differs_spares_the_others,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture's label is its legend's in the same words alone": (
+        _a_label_is_the_same_only_in_the_same_words,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
     ),
     "registration numbers are read in the reference list too": (
         _registration_numbers_read_in_the_reference_list,
@@ -39217,6 +39612,96 @@ BROKEN = {
     "the first author is not compared when a title is matched": (
         _the_first_author_is_not_compared,
         test_a_registered_work_is_taken_for_an_entry_only_when_near_exact,
+    ),
+    "a title's word cut at a line's end is compared as printed alone": (
+        _no_word_is_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's word cut at a line's end is compared as joined alone": (
+        _the_parts_of_a_cut_word_are_dropped,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's words cut at a line's end are joined all or none": (
+        _joined(lambda n: [(sign,) * n for sign in ("", " ")]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's first four cuts at a line's end alone are joined": (
+        _joined(lambda n: [(*signs, *(" ",) * (n - 4)) for signs in itertools.product(
+            ("", " "), repeat=min(n, 4))]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's one cut at a line's end alone is joined": (
+        _joined(lambda n: [
+            tuple("" if at == one else " " for at in range(n)) for one in range(n)]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a hyphen inside a title's word is a cut": (
+        _cut_by(r"\s+", r"\s*"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a space in a title is a cut": (
+        _cut_by(r"\u00ad]\s+", r"\u00ad]?\s+"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a spaced hyphen in a title is a cut": (
+        _cut_by(r"(?<=[^\W\d_])[", r"(?<=[^\W\d_])\s*["),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a dash in a title is a cut": (
+        _cut_by(r"[-\u2010", r"[-\u2013\u2010"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a hyphen proper cuts no title's word": (
+        _cut_by(r"[-\u2010", r"[-"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a soft hyphen cuts no title's word": (
+        _cut_by(r"\u00ad]", r"]"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a digit's hyphen in a title is a cut": (
+        _cut_by(r"(?<=[^\W\d_])", r"(?<=[^\W_])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "an accent opens no cut word's rest": (
+        _cut_by(r"(?=[^\W\d_])", r"(?=[a-z])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "an accent ends no cut word's start": (
+        _cut_by(r"(?<=[^\W\d_])", r"(?<=[A-Za-z])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a capital may open a cut word's rest": (
+        _a_capital_may_open_a_cut_word_s_rest,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's other words are not compared": (
+        _a_cut_title_s_other_words_are_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a word joined makes a second work of one the title as printed took": (
+        _a_word_joined_makes_a_second_work,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title as printed is taken before a longer one joined": (
+        _the_title_as_printed_is_taken_first,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's year is not compared": (
+        _the_year_is_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's first author is not compared": (
+        _the_first_author_is_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's longer readings are not joined": (
+        _a_cut_title_s_longer_readings_are_not_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a DOI's title is not compared with its words joined": (
+        _no_word_is_joined,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
     ),
     "the title is not compared when a title is matched": (
         _the_title_is_not_compared,

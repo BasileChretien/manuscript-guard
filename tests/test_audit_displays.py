@@ -72,6 +72,103 @@ def test_a_figure_s_legend_as_a_picture_or_with_fig_counts_its_figure(legend: st
     assert read.findings == () and read.notes == () and read.counted == 1, read
 
 
+@pytest.mark.parametrize(("picture", "legend"), [
+    # Issue #890: the report's own lines.
+    ("![Figure {n}](a.svg)", "**Figure {n}.** Legend."),
+    ("![Figure {n}](a.svg)", "Figure {n}. Legend."), ("![Figure {n}](a.svg)", "Figure {n} Legend"),
+    ("![Figure {n}](a.svg)", "**Figure {n}**"), ("![Figure {n}](a.svg)", "*Figure {n}:* legend"),
+    # The same figure, as G2 reads a pointer (Basile, 2026-12-02, "Same kind and number").
+    ("![Figure {n}](a.svg)", "**Fig. {n}.** Legend."), ("![Fig. {n}](a.svg)", "Figure {n}: legend"),
+    ("![Figure\N{NO-BREAK SPACE}{n}](a.svg)", "Figure {n}. Legend."),
+    # A picture's attributes, its title and its file's name are no citation of a figure.
+    ('![Figure {n}](a.svg){{#fig{n} width="5in"}}', "Figure {n}. Legend."),
+    ('![Figure {n}](a.svg "Figure 9")', "Figure {n}. Legend."),
+    ("![Figure {n}](out/figure9.png)", "Figure {n}. Legend."),
+    ("![Figure {n}](out/a(9).png)", "Figure {n}. Legend."),
+])  # fmt: skip
+def test_a_picture_whose_alt_text_is_its_label_and_its_legend_under_it_are_one_figure(
+    picture: str, legend: str
+) -> None:
+    """Issue #890, reported by LUgABeEEE: a paper that names each figure in its picture's alt
+    text and in the legend under it had each counted twice, so it was not checked at all."""
+    pairs = "".join(f"{picture.format(n=n)}\n\n{legend.format(n=n)}\n\n" for n in (1, 2, 3))
+    read = said(f"In Figure 2, then Figure 1.\n\n{pairs}")
+    assert read.notes == () and read.counted == 1, read
+    # Figure 3 is cited nowhere, and nothing of its picture cites it.
+    assert codes(read) == [("cited-out-of-order", 1), ("display-not-cited", 13)], read
+
+
+def test_a_table_given_as_a_picture_and_a_supplementary_figure_are_read_alike() -> None:
+    read = said("In Table 1 and Figure S2.\n\n![Table 1](t.png)\n\n**Table 1.** Patients.\n\n"
+                "![Figure S1](a.svg)\n\n**Figure S1.** Flow.\n\n"
+                "![Supplementary Figure 2](b.svg)\n\n**Figure S2.** Costs.\n")  # fmt: skip
+    assert read.findings == () and read.notes == () and read.counted == 1, read
+    assert read.supplement == {"figure": (1, 2)}, read
+    assert [(kind, number) for kind, number, _f in read.to_supplement] == [("figure", 2)], read
+
+
+@pytest.mark.parametrize(("second", "numbers"), [
+    # The alt text is not the label alone, or the two labels are not the same.
+    ("![Figure 2. Flow](b.svg)\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("![Figure 2 Flow](b.svg)\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("![Figure 2.](b.svg)\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("![**Figure 2**](b.svg)\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("![Figure 2A](b.svg)\n\n**Figure 2.** Legend.", "1, 1, 2, 2, 3, 3"),
+    ("![Figure 2](b.svg)\n\n**Figure 2A.** Legend.", "1, 1, 2, 2, 3, 3"),
+    ("[Figure 2](b.svg)\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    # The legend is not the next paragraph, or is a picture's.
+    ("![Figure 2](b.svg)\n\nA note.\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("![Figure 2](b.svg)\n\n![](c.svg)\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("![Figure 2](b.svg)\n\n![Figure 2](c.svg)\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("![Figure 2](b.svg)\n\n![Figure 2. Legend](c.svg)", "1, 2, 2, 3"),
+    ("![Figure 2](b.svg)\nby hand.\n\n**Figure 2.** Legend.", "1, 2, 2, 3"),
+    ("**Figure 2.** Legend.\n\n![Figure 2](b.svg)", "1, 2, 2, 3"),
+    # A pair that does not agree: the kind is read as though nothing were a pair.
+    ("![Figure 2](b.svg)\n\n**Figure 4.** Legend.", "1, 1, 2, 3, 3, 4"),
+    ("![Figure 2](b.svg)\n\n**Figure S2.** Legend.", "1, 1, 2, 3, 3"),
+])  # fmt: skip
+def test_a_picture_and_a_legend_that_are_no_exact_pair_are_two_legends_as_before(
+    second: str, numbers: str
+) -> None:
+    """DESIGN.md, Known gaps: only a picture whose alt text is nothing but its label, the
+    paragraph after it a legend of the same label, is counted once with it."""
+    read = said("In Figure 1, Figure 2 and Figure 3.\n\n![Figure 1](a.svg)\n\n"
+                f"**Figure 1.** Legend.\n\n{second}\n\n"
+                "![Figure 3](d.svg)\n\n**Figure 3.** Legend.\n")  # fmt: skip
+    assert read.findings == () and read.counted == 0, read
+    assert [f"its figure legends read {numbers}, not" in note.message for note in read.notes] == [
+        True], read.notes  # fmt: skip
+
+
+def test_a_pair_that_does_not_agree_is_no_pair() -> None:
+    """A picture "Figure 2" over a legend "Figure 3", beside a pair that agrees: were that
+    one counted once, the legends would read 1, 2, 3. DESIGN.md, Known gaps: alone, no number
+    standing twice, the two are two figures, as before."""
+    read = said("In Figure 1 and Figure 2.\n\n![Figure 1](a.svg)\n\n**Figure 1.** A.\n\n"
+                "![Figure 2](b.svg)\n\n**Figure 3.** B.\n")  # fmt: skip
+    assert read.findings == () and read.counted == 0, read
+    assert "read 1, 1, 2, 3, not 1 to 4" in read.notes[0].message, read.notes
+    alone = said("In Figure 1 and Figure 2.\n\n![Figure 1](a.svg)\n\n**Figure 2.** B.\n")
+    assert alone.findings == () and alone.notes == () and alone.counted == 1, alone
+
+
+@pytest.mark.parametrize("figure", [
+    "![Figure 1. Flow](figures/figure1.png)", '![Figure 1. Flow](a.png "Figure 1")',
+    "![Figure 1. Flow](a.png){#fig1}", "![Figure 1](a.png)\\\n\nFigure 1. Flow",
+])  # fmt: skip
+def test_what_a_picture_says_outside_the_exact_pair_is_a_citation(figure: str) -> None:
+    """DESIGN.md, Known gaps: Figure 1 is cited by no sentence, and passes as cited."""
+    read = said(f"Patients were followed.\n\n{figure}\n")
+    assert read.findings == () and read.notes == () and read.counted == 1, read
+
+
+def test_a_table_s_legend_after_a_picture_is_no_pair_of_it() -> None:
+    """Figure 1's alt text is its one legend, as before, and the table's is the table's."""
+    read = said("In Figure 1, Figure 2 and Table 1.\n\n![Figure 1](a.svg)\n\nTable 1. A\n\n"
+                "![Figure 2](b.svg)\n\n**Figure 2.** B.\n")  # fmt: skip
+    assert read.findings == () and read.notes == () and read.counted == 2, read
+
+
 @pytest.mark.parametrize("text", [
     # A sentence that opens with a pointer is no legend: it cites the table.
     "Table 1 shows the patients.\n\nTable 2. Outcomes\n",

@@ -51,7 +51,7 @@ made, as the report, with "Download the report as text".
 "English of the paper" is `--english`, and "Words to leave alone", split at spaces and
 commas, is `--known`: names, initials and the field's terms G14 then neither asks to be
 defined, reports the spelling of, nor reads as names from code, and names with a digit, as
-printed and a letter first, that are then no number in no output. "The paper has no Abstract"
+printed and a letter first or one over a variable, that are then no number in no output. "The paper has no Abstract"
 is `--no-abstract`, "The paper reports no results" is `--no-results`, and "The heading of
 its results" is `--results`, one heading as the page takes it: the answers to the report's
 questions for the author ([audit.md](audit.md)).

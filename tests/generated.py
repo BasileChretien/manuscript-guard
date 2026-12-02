@@ -35,6 +35,7 @@ wants to look harder at a change.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -351,6 +352,122 @@ def bold_pointers(draw: st.DrawFn) -> tuple[str, set[int], dict[str, bool]]:
         legend = BOLD_LEGENDS[(start + number) % len(BOLD_LEGENDS)]
         lines += [filled(legend, number), ""]
     return "\n".join(lines), uncited, cites
+
+
+#: How a picture that says its display's label and nothing else is written, alone on its
+#: line: `{w}` the label's word and `{n}` its number, `{m}` a number no legend gives and `{k}`
+#: its kind, in what is no text, the name of its file, its title and its attributes.
+LABEL_PICTURES = ("![{w} {n}](a.svg)", "![{w} {n}](out/{k}{m}.png)", '![{w} {n}](a.svg "{w} {m}")',
+                  '![{w}\N{NO-BREAK SPACE}{n}](a({m}).png){{#{k}{m} width="5in"}}')  # fmt: skip
+#: The legend under one, `{l}` a word G2 reads as the same, `{t}` and `{T}` its title.
+UNDER_PICTURES = ("**{l} {n}.** {t}", "{l} {n}. {t}", "{l} {n}: {t}", "{l} {n} {T}", "**{l} {n}**",
+                  "{l} {n}")  # fmt: skip
+#: How a supplementary display is labelled by its picture and by the legend under it, the
+#: word and the number, `{K}` the kind and `{n}` the number: four pairs, the word over the S,
+#: the S over the word, JAMA's "e" over the S, and the word and the S over the S.
+SUPPLEMENT_LABELS = (
+    (("Supplementary {K}", "{n}"), ("{K}", "S{n}")),
+    (("{K}", "S{n}"), ("Supplementary {K}", "{n}")),
+    (("e{K}", "{n}"), ("{K}", "S{n}")),
+    (("Supplementary {K}", "S{n}"), ("{K}", "S{n}")),
+)  # fmt: skip
+#: What is no picture over its own legend, `{n}` its number, and how its kind is then read:
+#: its own number twice, every number twice for a picture over a legend of another label
+#: ("all"), the legend's being `{m}` where that is another number, and the supplement's where
+#: it is the supplement's.
+NO_PAIRS = (
+    ("![{w} {n}. {T}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n} {T}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}.](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![**{w} {n}**](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("[{w} {n}](b.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n{T} it.\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n![](c.svg)\n\n**{l} {n}.** {T}", "own"),
+    ("![{w} {n}](b.svg)\n\n![{l} {n}. {T}](c.svg)", "own"),
+    ("![{w} {n}](b.svg)\n{t} it.\n\n**{l} {n}.** {T}", "own"),
+    ("**{l} {n}.** {T}\n\n![{w} {n}](b.svg)", "own"),
+    ("![{w} {n}A](b.svg)\n\n**{l} {n}.** {T}", "all"),
+    ("![{w} {n}](b.svg)\n\n**{l} {n}A.** {T}", "all"),
+    ("![{w} {n}](b.svg)\n\n**{l} {m}.** {T}", "other"),
+    ("![{w} {n}](b.svg)\n\n**{l} S{n}.** {T}", "supplement"),
+)  # fmt: skip
+
+
+@st.composite
+def labelled_pictures(draw: st.DrawFn) -> dict[str, dict[str, Any]]:
+    """Papers whose every table and figure is a picture that says its label and nothing else,
+    its legend the paragraph under it (issue #890), by name: `pairs`, of the main text and of
+    the supplement, one of every form of picture in each, and a paper for each of `NO_PAIRS`,
+    one of its three tables, or of its three figures, of that form and the others pairs. For
+    each, its `text`, the `findings` it must give, by code and line, what its `notes` say its
+    legends read, by kind, and the numbers of the `supplement`'s.
+
+    The forms are drawn by where each paper's first stands in their list, so that a paper
+    takes one draw and not one for each of its pictures."""
+    titles = draw(st.lists(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3).map(" ".join),
+                           min_size=3, max_size=3))  # fmt: skip
+    turn = itertools.count(draw(st.integers(0, 1000)))
+
+    def one(of: tuple) -> Any:
+        return of[next(turn) % len(of)]
+
+    def filled(form: str, word: str, same: str, n: int | str, m: int | str, kind: str) -> str:
+        title = one(tuple(titles))
+        return form.format(w=word, l=same, n=n, m=m, k=kind, t=title, T=title.capitalize())
+
+    def paired(word: str, same: str, n: int | str, m: int | str, kind: str, picture: str,
+               under: int | str | None = None) -> str:  # fmt: skip
+        """A picture `word n` over its legend `same under`, `under` being `n` unless given."""
+        legend = one(UNDER_PICTURES)
+        return (filled(picture, word, word, n, m, kind) + "\n\n"
+                + filled(legend, same, same, n if under is None else under, m, kind))
+
+    def joined(paragraphs: list[str]) -> str:
+        return "\n\n".join(paragraphs) + "\n"
+
+    papers: dict[str, dict[str, Any]] = {}
+    paragraphs: list[str] = []
+    findings: list[tuple[str, int]] = []
+    supplement: dict[str, list[int]] = {}
+    for kind in ("table", "figure"):
+        count = len(LABEL_PICTURES) + draw(st.integers(0, 1))
+        paragraphs.append(f"{one(tuple(titles)).capitalize()} "
+                          + ", ".join(f"{kind.capitalize()} {n}" for n in range(1, count)) + ".")
+        names = _NUM_WORDS[False, kind]
+        labels = draw(st.permutations(SUPPLEMENT_LABELS))
+        for supplementary in (False, True):
+            forms = [*draw(st.permutations(LABEL_PICTURES)), one(LABEL_PICTURES)]
+            for n, form in enumerate(forms[:count], 1):
+                if supplementary:
+                    # Every way of naming the supplement, each in every example.
+                    (said, at), (same, under) = (
+                        (word.format(K=kind.capitalize()), number.format(n=n))
+                        for word, number in labels[(n - 1) % len(labels)])
+                    paragraphs.append(paired(said, same, at, f"S{n + 90}", kind, form, under))
+                    continue
+                said, same = one(names), names[draw(st.integers(0, len(names) - 1))]
+                paragraphs.append(paired(said, same, n, n + 90, kind, form))
+                if n == count:
+                    findings.append(("display-not-cited", joined(paragraphs).count("\n")))
+        supplement[kind] = list(range(1, count + 1))
+    papers["pairs"] = {"text": joined(paragraphs), "findings": findings, "notes": {},
+                       "supplement": supplement}  # fmt: skip
+    once = [1, 2, 3]
+    for at, (form, read) in enumerate(NO_PAIRS):
+        kind, odd = one(("table", "figure", "figure")), draw(st.sampled_from(once))
+        names = _NUM_WORDS[False, kind]
+        paragraphs = [f"{kind.capitalize()} {odd} shows {one(tuple(titles))}."]
+        for n in once:
+            said, same = one(names), one(names)
+            paragraphs.append(filled(form, said, same, n, 4, kind) if n == odd else
+                              paired(said, same, n, n + 90, kind, one(LABEL_PICTURES)))
+        twice = [n for n in once if n != odd] * 2
+        numbers = {"own": [*once, odd], "all": [*twice, odd, odd], "other": [*twice, odd, 4],
+                   "supplement": [*twice, odd]}[read]  # fmt: skip
+        papers[f"no pair {at}"] = {
+            "text": joined(paragraphs), "findings": [], "notes": {kind: sorted(numbers)},
+            "supplement": {kind: [odd]} if read == "supplement" else {}}  # fmt: skip
+    return papers
 
 
 @st.composite
@@ -5648,9 +5765,11 @@ VALUE_SHAPES = ("label =", "capitals =", "decimal after capitals", "decimal afte
                 "one capital", "one capital word", "capitalised word", "small letters",
                 "small hyphen", "at", "statistic", "statistic hyphen", "words ending in a label",
                 "measure", "unit after", "dash", "minus", "month", "a longer known word",
-                "a known word in capitals", "a known value")  # fmt: skip
+                "a known word in capitals", "a known value", "a known count over a variable",
+                "a known rate", "a known rate in its own case", "a known rate in capitals",
+                "a known rate in another case", "a known magnitude")  # fmt: skip
 #: What only `--known` can name, each with a number drawn.
-KNOWN_SHAPES = ("{s}{n}", "{s}-{n}", "{s}@{n}", "{S}{n}", "{s}{n}-{s}-v2", "{C}-{n}.5")
+KNOWN_SHAPES = ("{s}{n}", "{s}-{n}", "{s}@{n}", "{S}{n}", "{s}{n}-{s}-v2", "{C}-{n}.5", "1/{C}")
 
 
 @st.composite
@@ -5701,6 +5820,12 @@ def name_papers(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[tuple[s
         "a longer known word": known[1] + "0",
         "a known word in capitals": known[2].upper(),
         "a known value": f"k={n}",
+        "a known count over a variable": f"{n}/{caps}",
+        "a known rate": f"1/{draw(st.sampled_from(('day', 'week', 'kg')))}",
+        "a known rate in its own case": f"1/{draw(st.sampled_from(('h', 'dL', 'L', 'Gy')))}",
+        "a known rate in another case": f"1/{draw(st.sampled_from(('dl', 'GY', 'ul', 'BQ')))}",
+        "a known rate in capitals": f"1/{draw(st.sampled_from(('Day', 'KG', 'Week')))}",
+        "a known magnitude": f"{d}.{n}M",
     }
     texts = [("apart", text) for text in (*(names[k] for k in NAME_SHAPES), *known)]
     texts += [("found", text) for text in (values[k] for k in VALUE_SHAPES)]
@@ -5713,7 +5838,8 @@ def name_papers(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[tuple[s
         paper += sentence.format(t=text, b=beside) + "\n\n"
         said["apart" if where == "apart" else "reported"].append((text, line))
         said["reported"].append((beside, line))
-    return {"paper": paper, "held": 98765432.125, "known": [*known, values["a known value"]]}, said
+    refused = [values[kind] for kind in VALUE_SHAPES[-7:]]
+    return {"paper": paper, "held": 98765432.125, "known": [*known, *refused]}, said
 
 
 @st.composite
@@ -9609,8 +9735,9 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
     under half its words and both together half or more. An entry whose title is its
     record's whole title, a colon and a subtitle the record does not hold, as long as the
     title and more; one whose title is another work's main title, a colon and its own words;
-    one that says it is in English, held to another work's title; and one whose record keeps
-    a short title and its subtitle apart, given whole before a second colon. Each is (entry,
+    one that says it is in English, held to another work's title; one whose record keeps
+    a short title and its subtitle apart, given whole before a second colon; and one whose words
+    are each cut at a line's end (`auditing.by_title._with_words_joined`). Each is (entry,
     Crossref's title,
     its subtitle, OpenAlex's title or "", whether it is said). Every example holds one of
     each, so a rule broken for one kind is seen whatever the seed."""
@@ -9661,6 +9788,8 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
         (entry.replace(title, colon), " ".join(words[:3]), "", "", True),
         (entry.replace(f"{title}.", f"{title} (in English)."), " ".join(other[:n]), "", "", True),
         (entry.replace(title, apart), " ".join(words[:2]), " ".join(words[2:4]), "", False),
+        (entry.replace(title, " ".join(f"{w[:3]}- {w[3:]}" for w in title.split())), title, "", "",
+         False),
     ]
 
 
@@ -18787,6 +18916,78 @@ def entries_by_a_year_and_a_volume(
     return _entries_drawn(draw, ENTRIES_BY_A_YEAR_AND_A_VOLUME)
 
 
+#: A title's words cut at a line's end as a PDF's text keeps them (`auditing.by_title`), by kind:
+#: the title typed, the one registered, and whether the work is the entry's. `{w[n]}` are words,
+#: `{c[n]}` word n cut where drawn, "nephropa- thy", `{h[n]}` and `{s[n]}` by a hyphen proper and a
+#: soft one, `{o[n]}` elsewhere, by a space; `{W}` is word 2 with a capital.
+CUT_TITLES = {
+    "a word cut": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "the first word cut": ("{c[0]} {w[1]} {w[2]}", "{w[0]} {w[1]} {w[2]}", True),
+    "the last word cut": ("{w[0]} {w[1]} {c[2]}", "{w[0]} {w[1]} {w[2]}", True),
+    "each word cut": ("{c[0]} {c[1]} {c[2]} {c[3]} {c[4]} {c[5]}",
+                      "{w[0]} {w[1]} {w[2]} {w[3]} {w[4]} {w[5]}", True),
+    "a compound": ("{w[0]} {w[1]}- {w[2]} {w[3]}", "{w[0]} {w[1]}-{w[2]} {w[3]}", True),
+    "a hyphen hung": ("{w[0]} {w[1]}- and {w[2]} {w[3]}", "{w[0]} {w[1]}- and {w[2]} {w[3]}", True),
+    "a compound, then a word cut": ("{w[0]}- {w[1]} {w[2]} {c[3]}", "{w[0]}-{w[1]} {w[2]} {w[3]}",
+                                    True),
+    "a word cut, then a compound": ("{c[0]} {w[1]} {w[2]}- {w[3]}", "{w[0]} {w[1]} {w[2]}-{w[3]}",
+                                    True),
+    "five compounds, then a word cut": (
+        "{w[0]}- {w[1]}- {w[2]}- {w[3]}- {w[4]}- {w[5]} {c[6]}",
+        "{w[0]}-{w[1]}-{w[2]}-{w[3]}-{w[4]}-{w[5]} {w[6]}", True),
+    "cut by a hyphen proper": ("{w[0]} {h[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "cut by a soft hyphen": ("{w[0]} {s[1]} {w[2]} {w[3]}", "{w[0]} {w[1]} {w[2]} {w[3]}", True),
+    "cut before an accent": ("{w[0]} {w[1]} d- \u00e9cline {w[2]}",
+                             "{w[0]} {w[1]} d\u00e9cline {w[2]}", True),
+    "cut after an accent": ("{w[0]} {w[1]} r\u00e9- gion {w[2]}",
+                            "{w[0]} {w[1]} r\u00e9gion {w[2]}", True),
+    "cut after a stop the title holds": (
+        "{w[0]} of the U.S. FDA {c[1]} {w[2]}", "{w[0]} of the U.S. FDA {w[1]} {w[2]}", True),
+    "cut after a stop that ends a part": (
+        "{w[0]} {w[1]}. A {w[2]} of {c[3]}", "{w[0]} {w[1]}. A {w[2]} of {w[3]}", True),
+    "another word's end": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {w[1]}ly {w[2]} {w[3]}", False),
+    "cut elsewhere": ("{w[0]} {c[1]} {w[2]} {w[3]}", "{w[0]} {o[1]} {w[2]} {w[3]}", False),
+    "a word more": ("{w[0]} {c[1]} {w[2]}", "{w[0]} {w[1]} {w[2]} {w[3]}", False),
+    "no space": ("{w[0]} {w[1]}-{w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a space before": ("{w[0]} {w[1]} - {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "no hyphen": ("{w[0]} {w[1]} {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a dash": ("{w[0]} {w[1]}\u2013 {w[2]} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a capital after": ("{w[0]} {w[1]}- {W} {w[3]}", "{w[0]} {w[1]}{w[2]} {w[3]}", False),
+    "a digit after": ("{w[0]} {w[1]}- 13 {w[2]}", "{w[0]} {w[1]}13 {w[2]}", False),
+    "a digit before": ("{w[0]} 12- {w[1]} {w[2]}", "{w[0]} 12{w[1]} {w[2]}", False),
+}  # fmt: skip
+
+
+@st.composite
+def cut_titles(draw: st.DrawFn) -> list[tuple[str, str, dict[str, Any], bool]]:
+    """Each kind of `CUT_TITLES`, its words and each cut drawn, as `(kind, entry, Crossref's work,
+    whether it is the entry's)`; and for one with a word cut, the same work of another year and by
+    another first author, which are not."""
+    family = draw(st.sampled_from(UNIDENTIFIED_FAMILIES))
+    year = draw(st.integers(1970, 2024))
+    words = draw(st.permutations(_TITLED))[:7]
+    at = [draw(st.integers(1, len(word) - 1)) for word in words]
+    parts = {"w": words, "W": words[2].capitalize()}
+    for name, sign in (("c", "- "), ("h", "\u2010 "), ("s", "\u00ad ")):
+        parts[name] = [word[:n] + sign + word[n:] for word, n in zip(words, at, strict=True)]
+    elsewhere = [n - 1 if n > 1 else n + 1 for n in at]
+    parts["o"] = [word[:n] + " " + word[n:] for word, n in zip(words, elsewhere, strict=True)]
+    drawn = []
+    for kind, (typed, registered, taken) in CUT_TITLES.items():
+        typed, registered = typed.format(**parts), registered.format(**parts)
+        typed = typed[0].upper() + typed[1:]
+        entry = f"{family} K, Nesje K. {typed}. Example J. {year};8(3):45-56."
+        work = {"doi": "10.5555/registered", "title": registered, "subtitle": None,
+                "authors": [{"family": family, "given": "K"}],
+                "years": {"issued": year}}  # fmt: skip
+        drawn.append((kind, entry, work, taken))
+        if kind == "a word cut":
+            others = [{"family": "Okafor"}, *work["authors"]]
+            drawn += [("another year", entry, {**work, "years": {"issued": year + 2}}, False),
+                      ("another first author", entry, {**work, "authors": others}, False)]
+    return draw(st.permutations(drawn))
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -23759,6 +23960,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         legend_displays(unread=True).map(lambda drawn: drawn[0]),
     ),
     "bold pointers": bold_pointers().map(lambda drawn: drawn[0]),
+    "labelled pictures": labelled_pictures().map(
+        lambda drawn: {name: paper["text"] for name, paper in drawn.items()}),
     "retrospective said": texts(RETROSPECTIVE_SAID + RETROSPECTIVE_NOT),
     "rrids typed": st.one_of(
         rrid_papers().map(lambda drawn: drawn[0]),
@@ -23934,6 +24137,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     ),
     "entries by a year and a volume": entries_by_a_year_and_a_volume().map(
         lambda drawn: [one[0] for one in drawn]
+    ),
+    "works taken by their titles": cut_titles().map(
+        lambda drawn: [[entry, work] for _kind, entry, work, _taken in drawn]
     ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),
     "whole-number means": mean_tables().map(

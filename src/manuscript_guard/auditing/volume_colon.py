@@ -249,10 +249,15 @@ def end(text: str, year: bool, comma: bool = False) -> End | None:
     return End(found.start("at"), found["word"], int(found["year"]) if year else None)
 
 
+#: What may end a title before a journal (`by_title._apart`).
+_TITLE_ENDS = (".", "?", "!")
+
+
 def _its_journal(text: str, end: int) -> str:
-    """What stands before `end` after the last full stop, which a journal by a volume, a comma and
-    its pages holds none of (`a_journal`): its name, and no title's word."""
-    return text[text.rfind(".", 0, end) + 1 : end]
+    """What stands before `end` after the last full stop, "?" or "!", which a journal by a volume, a
+    comma and its pages holds none of (`a_journal`): its name, and no title's word, "What should
+    trials report? Cell" (round 2 of #942)."""
+    return text[max(text.rfind(mark, 0, end) for mark in _TITLE_ENDS) + 1 : end]
 
 
 def a_journal(found: End, journal: str, after: str) -> bool:

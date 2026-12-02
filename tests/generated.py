@@ -18896,6 +18896,9 @@ ENTRIES_BY_THEIR_RANGE = {
                           "article", True),
     "a journal's last word that is listed elsewhere": (
         "{a}, {d}. ({year}). {t}. Psychological Bulletin {vol}, {page}-{last}.", "article", True),
+    "a question of a report in the title": (
+        "{a}, {d}. ({year}). What should trials report? {long} {vol}, {page}-{last}.", "article",
+        False),
     "a special issue in the title": (
         "{a}, {d}. ({year}). Introduction to the special issue on care. {long} {vol}, "
         "{page}-{last}.", "article", False),
@@ -18942,6 +18945,8 @@ ENTRIES_BY_THEIR_RANGE = {
                  False),
     "a report series": ("{a}, {d}. ({year}). {t}. Example Technical Report Series {issue}, "
                         "{page}-{last}.", "not sorted", False),
+    "technical reports": ("{a}, {d}. ({year}). {t}. Example Agency Technical Reports {issue}, "
+                          "{page}-{last}.", "not sorted", False),
     "a working paper": ("{a}, {d}. ({year}). {t}. Example Working Paper Series {issue}, "
                         "{page}-{last}.", "not sorted", False),
     "a special issue": ("{a}, {d}. ({year}). {t}. Records, Special issue {issue}, {page}-{last}.",

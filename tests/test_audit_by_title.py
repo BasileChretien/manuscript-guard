@@ -660,6 +660,11 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
      ("Introduction to the special issue on care", "Roe", 2005)),
     ("Roe, A. (2005). Records of care. Scientific Reports 4, 1-9.",
      ("Records of care", "Roe", 2005)),
+    # A title that ends in "?" names no journal (round 2 of #942).
+    ("Roe, A. (2005). What should trials report? Cell 4, 1-9.",
+     ("What should trials report?", "Roe", 2005)),
+    ("Roe, A. (2005). What is a special issue? Cell 4, 1-9.",
+     ("What is a special issue?", "Roe", 2005)),
 ])  # fmt: skip
 def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
     text: str, read: tuple[str, str, int] | None,
@@ -681,6 +686,8 @@ def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
     "Roe, A. (2005). Records of war. World War 2, 1939-1945.",
     "Roe, A. (2005). Records of war. Example City 12, 1914-1918.",
     "Roe, A. (2005). Letters home. Example Archive 3, 1939\u201345.",
+    # A first page that reads as a year before two digits, as a range of years (round 2 of #942).
+    "Roe, A. (2005). Records of care. Pediatrics 115, 1995\u201398.",
     "Roe, A., & Lee, B. (2003). Diet and the prevention of disease. WHO Technical Report Series "
     "916, 1\u2013149.",
     "Roe, A. (2005). Records of care. Example Agency Technical Reports 12, 1-40.",

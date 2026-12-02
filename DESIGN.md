@@ -11798,7 +11798,8 @@ for the colon (`volume_colon.end`'s `comma`): the year in brackets after the aut
 as a person, where one list may print them in both ways, "Benjamini, Y., & Hochberg Y.". Both pages
 are given ("First and last page"); the volume is no year and the two pages no two years, "World War
 2, 1939–1945" or "1939–45"; the word before the volume names no report, paper, war, age,
-grade, class or the like, and the journal, what follows the last full stop, is no working paper,
+grade, class or the like, and the journal, what follows the last full stop, "?" or "!", is no
+working paper,
 report or report series nor a special issue (round 1 of #942). The title is held as above, or is one
 in capitals, five words or more with a small one among them and no journal's word, "Effects of
 Direct Instruction and Discovery Learning", before a journal that is no part alone, "Series B",
@@ -32544,7 +32545,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     - An article by its volume, a comma and its pages is known only where its year stands in brackets
     after its authors, every one read, and both its pages are given. Not read are, for instance, one
     page alone ("Cell 4, 105."), two pages that read as years, 1500 to 2099, which may be an
-    article's ("Psychological Review 4, 1990–2001"), a volume that reads as a year, anything after
+    article's ("Psychological Review 4, 1990–2001"), a first page that reads as one before two
+    digits, as pages are printed short ("Pediatrics 115, 1995–98"), a volume that reads as a
+    year, anything after
     the pages, a body or a group among the authors, a journal with stops ("CBE—Life Sci. Educ. 13,
     54–64", one of the seven on the tuning corpus) or after a comma, and a title in capitals of
     fewer than five words or with no small word among them ("Records of Care", "Example Structure

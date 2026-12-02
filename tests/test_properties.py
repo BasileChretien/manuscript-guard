@@ -16301,6 +16301,17 @@ def _a_journal_is_all_before_its_volume(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(volume_colon_module, "_its_journal", lambda text, end: text[:end])
 
 
+def _a_question_ends_no_title_before_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_TITLE_ENDS", (".",))
+
+
+def _technical_reports_are_a_journal(patch: pytest.MonkeyPatch) -> None:
+    pattern = volume_colon_module._WORKING_PAPERS.pattern
+    assert r"|\bTechnical Reports\b" in pattern
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS",
+                  re.compile(pattern.replace(r"|\bTechnical Reports\b", ""), re.IGNORECASE))
+
+
 def _a_report_series_is_a_journal(patch: pytest.MonkeyPatch) -> None:
     pattern = volume_colon_module._WORKING_PAPERS.pattern
     assert r"|\bReport\b|" in pattern
@@ -39307,6 +39318,14 @@ BROKEN = {
     ),
     "a journal is all before its volume": (
         _a_journal_is_all_before_its_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a question ends no title before a journal": (
+        _a_question_ends_no_title_before_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "technical reports are a journal": (
+        _technical_reports_are_a_journal,
         test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
     ),
     "a report series is a journal": (

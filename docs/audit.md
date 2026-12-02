@@ -399,8 +399,8 @@ and the legend of that figure in the next paragraph are one figure, whether the 
 Markdown or Word; where one such pair of a kind does not agree, every picture of that kind
 is a legend of its own, as before. What a picture says of itself cites nothing: the name of
 its file, its title, its attributes, Word's alternative text among them, and an alternative
-text pandoc prints nowhere, after a backslash or beside words; nor does a link's
-definition. Counted, the main text's tables and figures are each held
+text pandoc prints nowhere, before a backslash or beside words or a comment; nor does a
+link's definition. Counted, the main text's tables and figures are each held
 to being cited (`display-not-cited`), to their first citations coming in the order of their
 numbers (`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
 past the last legend (`pointer-to-nothing`). A pointer to the supplement, "Table S1",

@@ -14107,10 +14107,20 @@ def test_what_a_picture_says_of_itself_cites_no_display(drawn: dict[str, Any]) -
     assert said["supplement"] == {} and said["to_supplement"] == [], (drawn, said)
 
 
-def _a_comment_beside_a_picture_is_printed(patch: pytest.MonkeyPatch) -> None:
+def _a_comment_after_a_picture_leaves_it_alone(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
-    patch.setattr(displays, "_shown", lambda text: text)
+    alone = displays._alone
+    patch.setattr(displays, "_alone",
+                  lambda text, shown, found, blanks: alone(shown, shown, found, blanks))
+
+
+def _a_comment_over_a_picture_is_in_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    alone = displays._alone
+    patch.setattr(displays, "_alone",
+                  lambda text, shown, found, blanks: alone(text, text, found, blanks))
 
 
 def _a_link_definition_cites(patch: pytest.MonkeyPatch) -> None:
@@ -14149,19 +14159,19 @@ def _a_picture_s_attributes_cite(patch: pytest.MonkeyPatch) -> None:
 def _every_alt_text_is_printed(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
-    patch.setattr(displays, "_alone", lambda text, found, blanks: True)
+    patch.setattr(displays, "_alone", lambda text, shown, found, blanks: True)
 
 
 def _no_alt_text_is_printed(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
-    patch.setattr(displays, "_alone", lambda text, found, blanks: False)
+    patch.setattr(displays, "_alone", lambda text, shown, found, blanks: False)
 
 
 def _a_picture_alone_on_its_line_is_alone(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import displays
 
-    def broken(text, found, blanks):
+    def broken(text, shown, found, blanks):
         opens = text.rfind("\n", 0, found.start()) + 1
         closes = text.find("\n", found.end())
         closes = len(text) if closes < 0 else closes
@@ -14189,10 +14199,10 @@ def _a_backslash_after_a_picture_leaves_it_alone(patch: pytest.MonkeyPatch) -> N
 
     alone = displays._alone
 
-    def broken(text, found, blanks):
+    def broken(text, shown, found, blanks):
         rest = text[found.end():]
         cut = len(rest) - len(rest.lstrip("\\"))
-        return alone(text[:found.end()] + " " * cut + rest[cut:], found, blanks)
+        return alone(text[:found.end()] + " " * cut + rest[cut:], shown, found, blanks)
 
     patch.setattr(displays, "_alone", broken)
 
@@ -14205,7 +14215,19 @@ def _a_picture_s_pattern_without(patch: pytest.MonkeyPatch, part: str, put: str 
 
 
 def _an_alt_text_ends_at_its_line_s_end(patch: pytest.MonkeyPatch) -> None:
-    _a_picture_s_pattern_without(patch, r"|\n(?![^\S\n]*(?:\n|\Z))")
+    from manuscript_guard.auditing import displays
+
+    _a_picture_s_pattern_without(patch, "|" + displays._RUNS_ON + r"|\[", r"|\[")
+
+
+def _a_picture_s_target_ends_at_its_line_s_end(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    _a_picture_s_pattern_without(patch, "|" + displays._RUNS_ON + r")*)\)", r")*)\)")
+
+
+def _a_name_in_angle_brackets_is_read_as_any(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"<[^<>\n]*>|")
 
 
 def _an_alt_text_holds_no_escaped_mark(patch: pytest.MonkeyPatch) -> None:
@@ -30818,8 +30840,20 @@ BROKEN = {
         _a_link_definition_cites,
         test_what_a_picture_says_of_itself_cites_no_display,
     ),
-    "a comment beside a picture is printed": (
-        _a_comment_beside_a_picture_is_printed,
+    "a comment after a picture leaves it alone": (
+        _a_comment_after_a_picture_leaves_it_alone,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a comment over a picture is in its paragraph": (
+        _a_comment_over_a_picture_is_in_its_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's target ends at its line's end": (
+        _a_picture_s_target_ends_at_its_line_s_end,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's name in angle brackets is read as any": (
+        _a_name_in_angle_brackets_is_read_as_any,
         test_what_a_picture_says_of_itself_cites_no_display,
     ),
     "a picture's title cites": (

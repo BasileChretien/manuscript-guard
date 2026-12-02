@@ -31525,16 +31525,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_displays.py::test_a_pair_that_does_not_agree_is_no_pair`.
   - *What a picture says of itself, and a link's definition, cite nothing in exact forms*
     (the author, 2026-12-02): a picture's file name, its title and its attributes, Word's alt
-    text among them, which pandoc writes there under a caption; the alt text of a picture not
-    alone in its paragraph, which pandoc prints nowhere (a backslash after it, words beside
-    it, a table's cell), where a legend is read as before; and a link's definition, read as
-    G14 reads one, a picture's written by reference among them. The alt text of a picture
-    alone in its paragraph is the caption pandoc prints, its pointers read as a legend's text
-    is, so that, for instance, a Word picture with no caption, whose alt text pandoc writes
-    alone in its brackets as it writes a caption, cites by it. A picture written by reference
-    has its alt text read as a caption wherever it stands; one alone in a quotation, which
-    pandoc prints as a figure, is read as not alone; and a link's target and a span's
-    attributes, a Word bookmark's among them, cite as before. Of the Word and Markdown papers
+    text among them, which pandoc writes there under a caption, the title on the next line and
+    the name in angle brackets too; the alt text of a picture not alone in its paragraph,
+    which pandoc prints nowhere (a backslash after it, words or a comment after it, words
+    before it, a pipe table's cell), where a legend is read as before; and a link's
+    definition, read as G14 reads one, a picture's written by reference among them, and not
+    a line whose label holds a `@`, which pandoc prints. A comment on lines of its own over a
+    picture is a block of its own, as pandoc reads it, and leaves the picture alone. The alt
+    text of a picture alone in its paragraph is the caption pandoc prints, its pointers read
+    as a legend's text is, so that, for instance, a Word picture with no caption, whose alt
+    text pandoc writes alone in its brackets as it writes a caption, cites by it. A picture
+    written by reference has its alt text read as a caption wherever it stands; one alone in
+    a quotation or in a grid table's cell, which pandoc prints as a figure, is read as not
+    alone; and a link's target and a span's attributes, a Word bookmark's among them, cite as
+    before. Of the Word and Markdown papers
     of the corpus and the robustness sweep, only md-sw-3 has a pointer in a picture outside a
     legend, nine file names, and none of the corpus's has one in a link's target, a span's
     attributes or a definition. Pinned by

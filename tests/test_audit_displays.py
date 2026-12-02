@@ -157,14 +157,19 @@ def test_a_pair_that_does_not_agree_is_no_pair() -> None:
     "![Figure 1. Flow](figures/figure1.png)", '![Figure 1. Flow](a.png "Figure 1")',
     "![Figure 1. Flow](a.png 'Figure 1')",
     '![Figure 1. Flow](<figures/figure 1.png> "see Figure 1 (left)")',
-    "![Figure 1. Flow](a(figure1).png)", "![Figure 1. Flow](a.png){#fig1}",
+    "![Figure 1. Flow](a(figure1).png)", '![Figure 1. Flow](<a(figure1.png> "Figure 1")',
+    '![Figure 1. Flow](figures/figure1.png\n  "Figure 1")', "![Figure 1. Flow](a.png){#fig1}",
     '![Figure 1. Flow](media/image1.png){alt="As Figure 1 shows" width="5in"}',
     # pandoc's escaped brackets and brackets one deep in the alt text, and an alt text over a
     # line's end, as the corpus's md-sw-3 wraps one, its file named figure1.png.
     "![Figure 1. Flow \\[A\\]](figure1.png)", "![Figure 1. Flow [A]](figure1.png)",
     "Figure 1. Flow\n\n![The flow of\npatients.](figures/figure1.png)",
-    # An alt text pandoc prints nowhere: the picture's paragraph goes on after it, with a
-    # backslash, pandoc's way of printing no caption, or words; or it is a table's cell.
+    # An alt text pandoc prints nowhere: the picture's paragraph goes on, with a backslash,
+    # pandoc's way of printing no caption, words or a comment after it, on its line or the
+    # next, or words before it; or it is a pipe table's cell.
+    "Figure 1. Flow\n\n![as Figure 1 shows](a.png) <!-- note -->",
+    "Figure 1. Flow\n\n![as Figure 1 shows](a.png)\n<!-- note -->",
+    "Figure 1. Flow\n\nThe flow is drawn.\n<!-- note -->\n![as Figure 1 shows](a.png)",
     "![Figure 1](a.png)\\\n\nFigure 1. Flow", "![Figure 1](a.png)\\ \n\nFigure 1. Flow",
     "![Figure 1](a.png){width=50%}\\\n\nFigure 1. Flow",
     "Figure 1. Flow\n\nThe flow ![Figure 1](a.png) is drawn.",
@@ -204,8 +209,9 @@ def test_a_picture_s_name_points_at_nothing_and_cites_out_of_order_nowhere(pictu
     # read as a legend's text is, so that Figure 1 is cited by it.
     ("![Figure 2. As Figure 1, for women](b.png)", []),
     ("![As Figure 1 shows, the flow](b.png){#fig2}\n\nFigure 2. Flow", []),
-    # A comment beside it is not printed either.
-    ("![Figure 2. As Figure 1, for women](b.png) <!-- the second -->", []),
+    # A comment on lines of its own above it is a block of its own, and the picture is still
+    # alone in its paragraph.
+    ("Figure 2. Flow\n\n<!-- the second -->\n![As Figure 1 shows](b.png)", []),
     # A legend in an alt text pandoc prints nowhere is a legend as before, and Figure 1 is
     # cited nowhere.
     ("![Figure 2. Flow](b.png)\\", [("display-not-cited", 1)]),
@@ -223,9 +229,17 @@ def test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before(
     # A picture alone in a quotation, which pandoc prints as a figure, is read as one that is
     # not alone, its alt text printed nowhere.
     ("> ![As Figure 1 shows](a.png)", [("display-not-cited", 1)]),
+    # A picture alone in a grid table's cell, which pandoc prints as a figure, is read as one
+    # that is not alone.
+    ("+-----------------------------+\n| ![As Figure 1 shows](b.png) |\n"
+     "+-----------------------------+", [("display-not-cited", 1)]),
     # A link's target and a span's attributes, a Word bookmark's among them, cite as before.
     ("[The flow](#fig1) is drawn.", []),
     ("[]{#fig1 .anchor}The flow is drawn.", []),
+    # What pandoc prints as text: a link after an escaped mark, and a citation's bracket
+    # before a colon, which G14 does not read as a definition either.
+    ("Wow\\![see Figure 1](https://x) here.", []),
+    ("[@doe2020]: the items of Figure 1 follow STROBE.", []),
 ])  # fmt: skip
 def test_what_the_reading_of_what_is_not_printed_leaves_as_before(
     text: str, found: list[tuple[str, int]]

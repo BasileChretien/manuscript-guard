@@ -10579,6 +10579,40 @@ def test_a_key_planted_in_a_tracked_script_fails_check(project: Path, capsys) ->
     assert _PLANTED_KEY[4:] not in out
 
 
+def _pieces(key: str, size: int = 8) -> set[str]:
+    """Every run of `size` characters of `key`: what a printed part of it would hold."""
+    return {key[at : at + size] for at in range(len(key) - size + 1)}
+
+
+def test_a_key_on_a_line_another_gate_quotes_is_never_printed(project: Path, capsys) -> None:
+    """G3 quotes the line of a figure script that types a number into drawn text, and a key on
+    that line is withheld from all `check` prints, as text and as `--json`; the finding
+    stays, and its key in `--json` is the one the line gave it before. G3 still takes each
+    digit inside the key for a drawn number, one character of it in each message (DESIGN.md,
+    Known gaps)."""
+    from manuscript_guard.keys import NONE, digest
+    from manuscript_guard.sent.keys import WITHHELD
+
+    script = project / "figures" / "forest.py"
+    planted = f"plt.title('Figure 1, n=1452', loc=AUTH := '{_PLANTED_KEY}')"
+    script.write_text(script.read_text(encoding="utf-8") + f"\n{planted}\n", encoding="utf-8")
+    capsys.readouterr()
+    _run_cli(["check", str(project)])
+    shown = capsys.readouterr().out
+    _run_cli(["check", str(project), "--json"])
+    printed = capsys.readouterr().out
+    quoted = [f for f in json.loads(printed)["findings"]
+              if f["code"] == "figure-source-text-number" and WITHHELD in (f["context"] or "")]
+    assert quoted, shown
+    for out in (shown, printed):
+        assert WITHHELD in out
+        assert not any(piece in out for piece in _pieces(_PLANTED_KEY)), out
+    assert {f["key"] for f in quoted} == {
+        f"G3|figure-source-text-number|~{digest(NONE, planted)}|{NONE}"}
+    drawn = {re.match(r"'(\d+)'", f["message"])[1] for f in quoted}
+    assert {"1452", *re.findall(r"\d", _PLANTED_KEY)} <= drawn
+
+
 def test_an_email_column_planted_in_shared_data_stops_the_package(project: Path, capsys) -> None:
     """A data file beside the scripts goes in whole: a column of e-mail addresses in it stops
     the package, said by its column and count, until the data custodian signs it off."""

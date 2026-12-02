@@ -18229,6 +18229,10 @@ shifted by one word, and a true finding read as lost. So every finding `check --
   different files (Known gaps). Keys still shared are the corpus tool's affair: it pairs only
   keys unique in both runs. `keys.shared` names two different findings that share a placed
   key.
+- **A key, token or password in a subject is withheld** (scheme 4): a token in the prose
+  that G14 takes for a name from the code is `G14|code-name-in-prose|[key withheld]|-`, as
+  its message says it (`findings.Finding`). A key from the context is still the digest of
+  what the gate quoted, the key with it, so no key made that way moved.
 - **A code with no subject yet** falls back on a digest of its context, its message where
   it has none, each path the finding names and every folder above it left out whole and
   then any other absolute path, and says `"key_from": "context"`.
@@ -33542,9 +33546,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `"secrets/vault"`, would be missed. Pinned by
     `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password` and
     `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
-- **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
-  quotes a figure script's line that types a number, and that line can hold a key, which
-  `check` then prints. The key's own finding never prints it. Accepted.
+- **A finding withholds a key only where the key is whole in what it says.** A gate quotes
+  a line, or a window of the text, cut to a length, and a key the cut runs through no
+  longer reads as one: the part inside is printed, at either end. For instance G3 cuts a
+  line at 160 characters, and G14's window around a code name may start inside a token
+  written before it. Pinned by
+  `tests/test_sent.py::test_a_key_cut_where_a_context_ends_is_not_withheld`.
+  - A key the reading above does not find in a file is not found in a finding either, and
+    is printed as the gate quotes it. Accepted.
+  - G3 takes each digit inside a token on a figure script's line for a number the figure
+    draws, and says each in a finding of its own, `'8' is written into text that the
+    figure draws`: one character of the key apiece, beside the line withheld. Pinned by
+    `tests/test_corruption.py::test_a_key_on_a_line_another_gate_quotes_is_never_printed`.
 - **Direct identifiers are read in delimited text, by a column's name or a value's shape.**
   A shared spreadsheet, R, SAS, Stata or SPSS file, Parquet, JSON or archive is said as not
   read (`package-data-unread`) and is not read. A file's first row is taken for its header.
@@ -33602,6 +33615,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 Closed since, and why each mattered (an open gap goes above this line):
 
+- **A key on a line another gate quoted was printed (2026-12-03).** It stood under
+  "Another gate may quote the line a key stands on": G3's `figure-source-text-number`
+  quotes a figure script's line that types a number into drawn text, and with a token
+  planted on such a line of `figures/forest.py`, `check` and `check --json` printed it
+  whole, though the key's own finding never names one. What the tool prints is kept in CI
+  logs and pasted into issues, and a key printed there is public. A finding now says a key
+  in its message, its context, its hint or its subject as `[key withheld]` from the moment
+  it is made (`findings.Finding`, `sent.keys.withheld`), so nothing that prints a finding
+  prints one: the text, `--json`, the audit's page, a CI job's report, a hook. A key made
+  from the context is made of what the gate said, and stays as it was. A subject is part of
+  its finding's key in `--json`, and a token in the prose that G14 reads as a code name
+  (`code-name-in-prose`) printed it there; it is withheld from the key too, and `SCHEME` is
+  4.
 - **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
   audited paper's tables and figures": the name of a picture's file
   (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
@@ -33612,7 +33638,6 @@ Closed since, and why each mattered (an open gap goes above this line):
   the open point "What a picture says of itself, and a link's definition, cite nothing in
   exact forms" above. `check` keeps its reading (G2's "A typed pointer is held to the number
   of a placement").
-
 - **A link's definition was read as text (2026-11-28).** It stood under "G14 reads a
   definition by its shape": the mask blanked a definition's target, but its label and its
   title stayed, so `[ROR]: https://...` was a use of ROR, and a definition the text did not

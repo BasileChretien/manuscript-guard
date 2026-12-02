@@ -906,6 +906,7 @@ features:
     tests:
       - tests/test_sent.py
       - tests/test_corruption.py::test_a_key_planted_in_a_script_stops_the_package_and_is_never_printed
+      - tests/test_corruption.py::test_a_key_on_a_line_another_gate_quotes_is_never_printed
       - tests/test_corruption.py::test_an_email_column_planted_in_shared_data_stops_the_package
     docs: docs/deposit.md
 

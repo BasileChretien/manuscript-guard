@@ -303,6 +303,107 @@ def test_a_file_that_is_not_text_is_not_read() -> None:
     assert keys.keys_in(lambda: io.BytesIO(b"\x89PNG\0\0" + GITHUB.encode())) == []
 
 
+# -- a key in what a finding says ----------------------------------------------------------
+
+WITHHELD = keys.WITHHELD
+
+
+@pytest.mark.parametrize(("text", "shown"), [
+    (f"key <- '{GITHUB}'", f"key <- '{WITHHELD}'"),
+    (f'redcap_read(redcap_uri = url, token = "{REDCAP}")',
+     f'redcap_read(redcap_uri = url, token = "{WITHHELD}")'),
+    ("PGPASSWORD=correcthorse", f"PGPASSWORD={WITHHELD}"),
+    (f"plt.title('n=1452'); auth = '{GITHUB}'; password = 'ward7cohort' # 2024",
+     f"plt.title('n=1452'); auth = '{WITHHELD}'; password = '{WITHHELD}' # 2024"),
+    (f'  "client_secret": "{REDCAP}",\n  "api_key": "{REDCAP.lower()}"',
+     f'  "client_secret": "{WITHHELD}",\n  "api_key": "{WITHHELD}"'),
+])  # fmt: skip
+def test_a_key_is_withheld_where_it_stands_and_nothing_else(text: str, shown: str) -> None:
+    """Each key, by its shape or by its name, is said as `[key withheld]`, and only the key:
+    its name, its quotes and the rest of the line stay. Withheld again, it is as it was."""
+    assert keys.withheld(text) == shown
+    assert keys.withheld(shown) == shown
+
+
+@pytest.mark.parametrize("text", [
+    "", "'1452' is written into text that the figure draws",
+    'token = os.environ["GH_TOKEN"]', 'password = "***"', "a key of the table, 'key_1'",
+    "x" * (keys.REMEMBERED + 1),
+])  # fmt: skip
+def test_a_text_with_no_key_is_given_back_as_it_was(text: str) -> None:
+    assert keys.withheld(text) is text
+
+
+def test_a_long_text_is_read_whole_and_not_remembered() -> None:
+    text = "a" * keys.REMEMBERED + f"\nauth = '{GITHUB}'\n"
+    keys._remembered.cache_clear()
+    assert keys.withheld(text) == "a" * keys.REMEMBERED + f"\nauth = '{WITHHELD}'\n"
+    assert keys._remembered.cache_info().currsize == 0
+
+
+def test_every_rule_s_key_is_withheld_whole() -> None:
+    """The key each rule finds, drawn from its pattern as above, is gone from the text once
+    withheld: none of it is left beside the mark."""
+    by_name = {rule.name: rule for rule in keys._rules()[0]}
+    left = []
+    for rule in _rules():
+        said = "# " + " ".join(rule["keywords"])
+        for attempt in range(60):
+            drawn = sample(rule["pattern"], f"{rule['id']}-{attempt}")
+            text = f"{said}\n{drawn}\n"
+            if keys.keys_in_text(text):
+                break
+        found = next(by_name[rule["id"]].pattern.finditer(text))
+        secret = keys._secret(by_name[rule["id"]], found)
+        if secret in keys.withheld(text) or WITHHELD not in keys.withheld(text):
+            left.append(rule["id"])
+    assert left == []
+
+
+def test_a_finding_withholds_a_key_in_all_it_says_and_keeps_its_key() -> None:
+    """Message, context, hint and subject; the key made from the context is the one the line
+    gave it, and stays so when the finding is copied with another severity; a note on what
+    was read still knows its subject (`Notice`)."""
+    from dataclasses import replace
+
+    from manuscript_guard import keys as finding_keys
+    from manuscript_guard.findings import WARN, Finding, Report
+
+    line = f"plt.title('n=1452', loc=AUTH := '{GITHUB}')"
+    shown = line.replace(GITHUB, WITHHELD)
+    found = Finding("G3", "figure-source-text-number", f"'1452' is drawn: {line}",
+                    path=Path("figures/forest.py"), line=9, context=line, hint=line)  # fmt: skip
+    assert (found.message, found.context, found.hint) == (f"'1452' is drawn: {shown}", shown,
+                                                          shown)  # fmt: skip
+    before = finding_keys.key(finding_keys.Keyed(
+        "G3", "figure-source-text-number", None, context=line,
+        paths=finding_keys.paths_of(Path("figures/forest.py"))))  # fmt: skip
+    assert found.key == before == replace(found, severity=WARN).key
+    printed = Report((found,)).render() + Report((found,)).to_json()
+    assert GITHUB[4:] not in printed and WITHHELD in printed
+
+    named = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB)
+    assert named.subject == WITHHELD and GITHUB[4:] not in named.key
+    note = finding_keys.Notice(f"read with {line}", "figures/forest.py")
+    told = Finding("audit", "audit-note", note)
+    assert isinstance(told.message, finding_keys.Notice)
+    assert (told.message, told.message.subject) == (f"read with {shown}", "figures/forest.py")
+    plain = finding_keys.Notice("nothing to withhold", "a part")
+    assert Finding("audit", "audit-note", plain).message is plain
+
+
+def test_a_key_cut_where_a_context_ends_is_not_withheld() -> None:
+    """A gate that quotes a line or a window of the text cuts it (G3 a line at 160
+    characters), and a key the cut runs through, at either end, no longer reads as one: the
+    part inside is printed (DESIGN.md, Known gaps)."""
+    line = "plt.title('" + "word " * 22 + f"', loc=AUTH := '{GITHUB}')"
+    cut = line.strip()[:160]
+    assert GITHUB not in cut and GITHUB[:10] in cut
+    assert keys.withheld(cut) is cut
+    window = f"{GITHUB[13:]} and the name run_id_7 after it"
+    assert keys.withheld(window) is window
+
+
 # -- held over generated scripts -----------------------------------------------------------
 
 #: Lines of code with no key in them, in the languages a project's scripts are written in.

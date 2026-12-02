@@ -1347,6 +1347,120 @@ def test_a_work_is_taken_only_when_near_exact(text: str, changed: dict, taken: b
     assert by_title.near_exact(by_title.cited(text), _work(**changed)) is taken
 
 
+#: An entry whose title a PDF cut at a line's end, as its text prints it (Basile, 2026-12-01).
+CUT = "Bani-Hani AH, Meldrum KK. {}. J Urol. 2008;180(1):38-44."
+FOLDED = "Structure-immunogenicity of sensitive assays in obstructive nephropathy: a review"
+
+
+def _cut_work(title: str, **changed) -> dict:
+    work = {"doi": "10.1/x", "title": title, "authors": [{"family": "Bani-Hani"}],
+            "years": {"issued": 2008}}  # fmt: skip
+    return {**work, **changed}
+
+
+@pytest.mark.parametrize(("typed", "registered"), [
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathy"),
+    # A compound cut at its own hyphen is read as it was, and so is a hyphen hung.
+    ("Three- dimensional structure of a protein", "Three-dimensional structure of a protein"),
+    ("Lipids in first- and second-term brains", "Lipids in first- and second-term brains"),
+    # Each place on its own: a compound and two words cut, in one title.
+    ("Structure- immunogenicity of sen- sitive assays in obstructive nephropa- thy: a review",
+     FOLDED),
+    ("Struc- ture- immu- nogenicity of sen- sitive as- says in obstruc- tive nephro- pathy: a re- "
+     "view", FOLDED),
+    ("Cytokines in obstructive nephropa\u2010 thy", "Cytokines in obstructive nephropathy"),
+    ("Cytokines in obstructive nephropa\u00ad thy", "Cytokines in obstructive nephropathy"),
+    ("Cytokines of the r\u00e9- nal disease", "Cytokines of the R\u00e9nal Disease"),
+    ("Cytokines of the re\u0301- nal disease", "Cytokines of the R\u00e9nal Disease"),
+    # The word cut is in what follows a full stop the title holds.
+    ("Use of U.S. FDA reports in nephropa- thy", "Use of U.S. FDA reports in nephropathy"),
+    ("Cytokines in obstructive nephropa- thy", "RETRACTED: Cytokines in obstructive nephropathy"),
+])  # fmt: skip
+def test_a_word_cut_at_a_line_s_end_is_the_word_joined_too(typed: str, registered: str) -> None:
+    """A title's word a PDF cut at a line's end, "nephropa- thy", is compared as the word joined
+    beside the two parts, each such place on its own; its first author and year are compared as
+    any other's, and the title it is looked up by is as printed."""
+    said = by_title.cited(CUT.format(typed))
+    assert by_title.near_exact(said, _cut_work(registered)), said
+    for changed in ({"years": {"issued": 2006}}, {"authors": [{"family": "Meldrum"}]}):
+        assert not by_title.near_exact(said, _cut_work(registered, **changed)), changed
+
+
+@pytest.mark.parametrize(("typed", "registered"), [
+    # Another word than the one cut, or another cut.
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathies"),
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephro pathy"),
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathy in mice"),
+    # No line's end: no space after the hyphen, one before it, or no hyphen.
+    ("Cytokines in well-known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in well - known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in well known nephropathy", "Cytokines in wellknown nephropathy"),
+    # A dash, a capital or a digit after it, a digit before it.
+    ("Cytokines in well\u2013 known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in CT- Scan nephropathy", "Cytokines in CTScan nephropathy"),
+    ("Cytokines in CT- 13 nephropathy", "Cytokines in CT13 nephropathy"),
+    ("Cytokines in 12- month nephropathy", "Cytokines in 12month nephropathy"),
+])  # fmt: skip
+def test_no_other_word_is_joined(typed: str, registered: str) -> None:
+    said = by_title.cited(CUT.format(typed))
+    assert not by_title.near_exact(said, _cut_work(registered)), said
+
+
+#: What Crossref has for the entries of the next two tests: one title, as it registers it.
+CYTOKINES = {"DOI": "10.5555/cytokines", "type": "journal-article",
+             "title": ["Cytokines in obstructive nephropathy"],
+             "author": [{"family": "Bani-Hani", "given": "Ahmad"}],
+             "issued": {"date-parts": [[2008]]}}  # fmt: skip
+
+
+def _found_by_audit(tmp_path: Path, capsys, typed: list[str]) -> list[bool]:  # noqa: ANN001
+    entries = "".join(f"{at}. {CUT.format(title)}\n" for at, title in enumerate(typed, 1))
+    paper = _paper(tmp_path, "# Results\n\nIt rose [1].\n\n# References\n\n" + entries)
+    main(["audit", str(paper), "--lookup", "--json"])
+    said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+            if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+    return [any(f"entry {at}:" in message and CYTOKINES["DOI"] in message for message in said)
+            for at in range(1, len(typed) + 1)]  # fmt: skip
+
+
+def test_an_audit_finds_a_title_with_a_word_cut(tmp_path: Path, registries, capsys) -> None:
+    registries.items = [CYTOKINES]
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cytokines in obstructive nephropa- thy", "Cytokines in obstruc- tive nephropathy",
+        "Cytokines in obstructive nephropa- thies"]) == [True, True, False]  # fmt: skip
+    assert [shown for shown in registries.searched if "nephropathies" in shown] == []
+
+
+def test_the_limits_of_a_title_s_word_cut_are_as_design_md_says(tmp_path: Path, registries,
+                                                                capsys) -> None:  # fmt: skip
+    """Crossref's answers are kept by the words they share with the title as printed, so that a
+    title over a third of whose words are cut finds none; a capital or a digit after the cut, a
+    dash, and a soft hyphen inside a line are none; and a first author's name cut is not joined."""
+    registries.items = [CYTOKINES]
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cyto- kines in obstruc- tive nephropa- thy", "CYTOKINES IN OBSTRUCTIVE NEPHROPA- THY",
+        "Cytokines in obstructive nephropa\u2013 thy", "Cytokines in obstructive nephropa\u00adthy",
+        "Cytokines in obstructive nephropathy"]) == [False] * 4 + [True]  # fmt: skip
+    # Of six words, two cut are a third, and the work is found; three are over it.
+    registries.items = [{**CYTOKINES, "title": ["Cytokines in obstructive nephropathy older "
+                                                "adults"]}]  # fmt: skip
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cytokines in obstructive nephropa- thy old- er adults",
+        "Cytokines in obstruc- tive nephropa- thy old- er adults"]) == [True, False]
+    typed = CUT.format("Cytokines in nephropa- thy").replace("Bani-Hani", "Ban- ihani")
+    said = by_title.cited(typed)
+    assert not by_title.near_exact(said, _cut_work("Cytokines in nephropathy",
+                                                   authors=[{"family": "Banihani"}]))  # fmt: skip
+
+
+def test_a_title_cut_is_searched_as_printed() -> None:
+    """What is asked of Crossref, and the name its answer is kept under, are as they were."""
+    said = by_title.cited(CUT.format("Cytokines in obstructive nephropa- thy"))
+    assert said.titles[0] == "Cytokines in obstructive nephropa- thy"
+    assert all("nephropathy" not in title for title in said.titles)
+    assert by_title._wanted(said)["title"] == "Cytokines in obstructive nephropa- thy"
+
+
 # ------------------------------------------------------------------------ the audit
 
 

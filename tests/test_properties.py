@@ -15870,6 +15870,117 @@ def test_a_registered_work_is_taken_for_an_entry_only_when_near_exact(
             assert not by_title_module.near_exact(said, work), (text, changed)
 
 
+from generated import cut_titles  # noqa: E402
+
+
+@holds(100, cut_titles())
+def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
+    drawn: list[tuple[str, str, dict[str, Any], bool]],
+) -> None:
+    """A word of a title that a hyphen, a space and a small letter part is compared as the one word
+    beside the two, each such place on its own, however many a title holds (`by_title.near_exact`);
+    a hyphen inside a word, one after a space, a dash, a space alone, and one by a capital or a
+    digit part nothing that is joined, and the year and the first author are compared as before."""
+    for kind, text, work, taken in drawn:
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        if kind == "a compound":
+            # The same title registered again with the word joined is no second work of it.
+            joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
+            answer = {"candidates": [work, joined]}
+            assert by_title_module.matches(said, answer) == (work["doi"],), text
+        if kind == "cut after a stop that ends a part":
+            # A work of the first sentence alone beside it: two works, neither taken.
+            first = {**work, "doi": "10.5555/first", "title": said.titles[0]}
+            answer = {"candidates": [first, work]}
+            assert by_title_module.matches(said, answer) == ("10.5555/first", work["doi"]), text
+
+
+def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_taken", lambda said, works: [
+        kept for kept, work in works if by_title_module.near_exact(said, work)])
+
+
+def _the_title_as_printed_is_taken_first(patch: pytest.MonkeyPatch) -> None:
+    def printed_first(said: Any, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
+        for joined in (False, True):
+            found = [kept for kept, work in works
+                     if by_title_module.near_exact(said, work, joined)]  # fmt: skip
+            if found:
+                return found
+        return []
+
+    patch.setattr(by_title_module, "_taken", printed_first)
+
+
+def _no_word_is_joined(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_with_words_joined", lambda title: None)
+
+
+def _the_parts_of_a_cut_word_are_dropped(patch: pytest.MonkeyPatch) -> None:
+    same = by_title_module._same_title
+
+    def joined(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
+        return same(dataclasses.replace(said, titles=tuple(
+            by_title_module._CUT.sub("", title) for title in said.titles)), work, False)
+
+    patch.setattr(by_title_module, "_same_title", joined)
+
+
+def _joined(places: Callable[[int], list[tuple[str, ...]]]) -> Callable[[pytest.MonkeyPatch], None]:
+    """`_with_words_joined` as a list of spellings: `places(n)` what stands at each of n places."""
+
+    def rule(patch: pytest.MonkeyPatch) -> None:
+        def spelt(title: str) -> re.Pattern[str] | None:
+            parts = re.split(r"(?<=[^\W\d_])[-\u2010\u00ad]\s+(?=[a-z\u00e0-\u00ff])", title)
+            if len(parts) == 1:
+                return None
+            folded = [by_title_module.fold(part) for part in parts]
+            return re.compile("|".join(
+                "".join(part + sign for part, sign in zip(folded, (*signs, ""), strict=True))
+                for signs in places(len(parts) - 1)))
+
+        patch.setattr(by_title_module, "_with_words_joined", spelt)
+
+    return rule
+
+
+def _cut_by(old: str, new: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def rule(patch: pytest.MonkeyPatch) -> None:
+        pattern = by_title_module._CUT.pattern
+        assert pattern.count(old) == 1
+        patch.setattr(by_title_module, "_CUT", re.compile(pattern.replace(old, new)))
+
+    return rule
+
+
+def _a_cut_title_s_other_words_are_not_compared(patch: pytest.MonkeyPatch) -> None:
+    joined = by_title_module._with_words_joined
+
+    def opened(title: str) -> re.Pattern[str] | None:
+        spelt = joined(title)
+        return spelt and re.compile(spelt.pattern + ".*")
+
+    patch.setattr(by_title_module, "_with_words_joined", opened)
+
+
+def _a_cut_title_s_longer_readings_are_not_joined(patch: pytest.MonkeyPatch) -> None:
+    same = by_title_module._same_title
+
+    def first(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
+        return same(said, work, False) or joined and same(
+            dataclasses.replace(said, titles=said.titles[:1]), work)
+
+    patch.setattr(by_title_module, "_same_title", first)
+
+
+def _a_capital_may_open_a_cut_word_s_rest(patch: pytest.MonkeyPatch) -> None:
+    joined = by_title_module._with_words_joined
+    patch.setattr(by_title_module, "_with_words_joined", lambda title: joined(
+        re.sub(r"(?<=- )[A-Z]", lambda found: found.group().lower(), title)))
+
+
 def _no_access_date_makes_a_web_page(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_WEB", tuple(
         rule for rule in by_title_module._WEB if rule[0] != "it says when it was accessed"))
@@ -16119,7 +16230,7 @@ def _a_retracted_work_s_flag_stays_in_its_title(patch: pytest.MonkeyPatch) -> No
 
 
 def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(by_title_module, "_same_title", lambda said, work: True)
+    patch.setattr(by_title_module, "_same_title", lambda said, work, joined=True: True)
 
 
 from generated import entries_in_abnt  # noqa: E402
@@ -39353,6 +39464,96 @@ BROKEN = {
     "the first author is not compared when a title is matched": (
         _the_first_author_is_not_compared,
         test_a_registered_work_is_taken_for_an_entry_only_when_near_exact,
+    ),
+    "a title's word cut at a line's end is compared as printed alone": (
+        _no_word_is_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's word cut at a line's end is compared as joined alone": (
+        _the_parts_of_a_cut_word_are_dropped,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's words cut at a line's end are joined all or none": (
+        _joined(lambda n: [(sign,) * n for sign in ("", " ")]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's first four cuts at a line's end alone are joined": (
+        _joined(lambda n: [(*signs, *(" ",) * (n - 4)) for signs in itertools.product(
+            ("", " "), repeat=min(n, 4))]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's one cut at a line's end alone is joined": (
+        _joined(lambda n: [
+            tuple("" if at == one else " " for at in range(n)) for one in range(n)]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a hyphen inside a title's word is a cut": (
+        _cut_by(r"\s+", r"\s*"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a space in a title is a cut": (
+        _cut_by(r"\u00ad]\s+", r"\u00ad]?\s+"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a spaced hyphen in a title is a cut": (
+        _cut_by(r"(?<=[^\W\d_])[", r"(?<=[^\W\d_])\s*["),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a dash in a title is a cut": (
+        _cut_by(r"[-\u2010", r"[-\u2013\u2010"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a hyphen proper cuts no title's word": (
+        _cut_by(r"[-\u2010", r"[-"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a soft hyphen cuts no title's word": (
+        _cut_by(r"\u00ad]", r"]"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a digit's hyphen in a title is a cut": (
+        _cut_by(r"(?<=[^\W\d_])", r"(?<=[^\W_])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "an accent opens no cut word's rest": (
+        _cut_by(r"(?=[^\W\d_])", r"(?=[a-z])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "an accent ends no cut word's start": (
+        _cut_by(r"(?<=[^\W\d_])", r"(?<=[A-Za-z])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a capital may open a cut word's rest": (
+        _a_capital_may_open_a_cut_word_s_rest,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's other words are not compared": (
+        _a_cut_title_s_other_words_are_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a word joined makes a second work of one the title as printed took": (
+        _a_word_joined_makes_a_second_work,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title as printed is taken before a longer one joined": (
+        _the_title_as_printed_is_taken_first,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's year is not compared": (
+        _the_year_is_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's first author is not compared": (
+        _the_first_author_is_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's longer readings are not joined": (
+        _a_cut_title_s_longer_readings_are_not_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a DOI's title is not compared with its words joined": (
+        _no_word_is_joined,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
     ),
     "the title is not compared when a title is matched": (
         _the_title_is_not_compared,

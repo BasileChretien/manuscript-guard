@@ -47489,6 +47489,44 @@ def test_an_audit_holds_an_article_that_ends_with_a_colon_and_pages_to_its_title
     assert [FUSION["DOI"] in message for message in said] == [True] * 5, said
 
 
+def test_an_audit_holds_a_title_with_a_word_cut_to_the_word(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a paper cited with a word cut at a line's end that is no word of the real
+    title's, of a real first author and year; and the real title, cut, by another author or of
+    another year. `audit --lookup` must take none for the work Crossref has, and take the real
+    title wherever a word of it is cut."""
+    from test_audit_by_title import FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(*entries: str) -> list[bool]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose [1].\n\n# References\n\n" + "".join(
+                f"{at}. {entry}. Example J. 2009;32(1):758-759.\n"
+                for at, entry in enumerate(entries, 1)), encoding="utf-8")  # fmt: skip
+        main(["audit", str(paper), "--lookup", "--json"])
+        said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+        return [FUSION["DOI"] in message for message in said]
+
+    assert found(
+        "Cormack GV, Clarke C. Reciprocal rank fission outper- forms Condorcet",
+        "Cormack GV, Clarke C. Reciprocal rank fu- sions outperforms Condorcet",
+        "Clarke C, Cormack GV. Reciprocal rank fusion outper- forms Condorcet") == [False] * 3
+    assert found(
+        "Cormack GV, Clarke C. Reciprocal rank fusion outper- forms Condorcet",
+        "Cormack GV, Clarke C. Recip- rocal rank fusion outperforms Condorcet",
+        "Cormack GV, Clarke C. Reciprocal rank fusion outperforms Condor- cet") == [True] * 3
+
+
 def test_an_audit_holds_an_entry_in_ieee_s_or_acl_s_style_to_its_title(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

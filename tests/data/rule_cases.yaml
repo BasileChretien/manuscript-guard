@@ -57,15 +57,110 @@ conventions:
       - {text: "Reported with 95% CI.", atom: "95%"}
       - {text: "A 99% confidence interval was used.", atom: "99%"}
       - {text: "The 90% credible interval excluded one.", atom: "90%"}
+      - {text: "Given as 1.2, 95%CI 1.0 to 1.4.", atom: "95%CI"}
+      # The other names of an interval, in papers of the corpus and the robustness pool.
+      - {text: "The slope was 0.74, 95% HDI [0.66, 0.81].", atom: "95%"}
+      - {text: "Posterior median and 95% HPD (grey).", atom: "95%"}
+      - {text: "We give 95% high density intervals (HDI).", atom: "95%"}
+      - {text: "We give 95% Highest Density Intervals.", atom: "95%"}
+      - {text: "A 95% highest-posterior-density interval.", atom: "95%"}
+      - {text: "Values falling within the 95% predictive intervals.", atom: "95%"}
+      - {text: "A 95%-prediction interval of 86.7 to 88.1.", atom: "95%-prediction"}
+      - {text: "Given with the 95%-CI.", atom: "95%-CI"}
+      - {text: "The lower 95% confidence limit is shown.", atom: "95%"}
+      - {text: "A 95% one-sided upper confidence bound.", atom: "95%"}
+      - {text: "A smoother with 95% confidence region.", atom: "95%"}
+      - {text: "The 95% confidence ellipses of each class.", atom: "95%"}
+      - {text: "The gray bands are the 90% credible region.", atom: "90%"}
+      - {text: "Exp(B), 95% C.I.for Exp(B).", atom: "95%"}
+      # As a PDF's text spells it, and as its line breaks it.
+      - {text: "Given with 95% conﬁdence intervals.", atom: "95%"}
+      - {text: "Given with 95% confi- dence intervals.", atom: "95%"}
+      # The same form, in no paper of those.
+      - {text: "Rates with 95% uncertainty intervals.", atom: "95%"}
+      - {text: "Two-sided 95% tolerance intervals.", atom: "95%"}
+      - {text: "Drawn with 95% confidence bands.", atom: "95%"}
+      - {text: "Drawn with 95% credible sets.", atom: "95%"}
+      - {text: "The 95% limits of agreement are wide.", atom: "95%"}
+      # What may stand between.
+      - {text: "With 95% bias-corrected and accelerated bootstrap CIs.", atom: "95%"}
+      - {text: "With 95% Clopper–Pearson CI.", atom: "95%"}
+      - {text: "With 95% two-sided profile likelihood CIs.", atom: "95%"}
+      - {text: "With 90% moving block\nbootstrap confidence intervals.", atom: "90%"}
     rejects:
       - {text: "An 89% CI would be unusual.", atom: "89%"}
       - {text: "Coverage reached 95.4% of reports.", atom: "95.4%"}
+      # Shares of intervals. Any three words stood between until 2026-12-02.
+      - {text: "Of them, 90% of the reported CIs excluded 1.", atom: "90%"}
+      - {text: "Of these, 80% had wide confidence intervals.", atom: "80%"}
+      - {text: "In all, 95% of confidence intervals covered the truth.", atom: "95%"}
+      - {text: "A 95% coverage of the CI.", atom: "95%"}
+      # Short forms of something else.
+      - {text: "It gave a 95% cis product.", atom: "95%"}
+      - {text: "Of these, 80% CIS patients relapsed.", atom: "80%"}
+      - {text: "It achieved 95% BCI accuracy.", atom: "95%"}
+      - {text: "An 80% CL reduction was seen.", atom: "80%"}
+      - {text: "An 80% lower CI was seen.", atom: "80%"}
+      - {text: "With 95% confidence, it was said.", atom: "95%"}
+      - {text: "Raters gave a 90% confidence level.", atom: "90%"}
+      # A paragraph break ends the phrase.
+      - {text: "Adherence was 95%\n\nConfidence intervals were drawn.", atom: "95%"}
+
+  confidence-level-list:
+    accepts:
+      - {text: "Shown with 90% and 95% confidence intervals.", atom: "90%"}
+      - {text: "The 80%, 90%, and 95% bootstrap CIs.", atom: "80%"}
+      - {text: "Both 90% or 95% credible regions.", atom: "90%"}
+    rejects:
+      # The first of two percentages is an estimate.
+      - {text: "Sensitivity was 80%, 95% CI 70 to 88.", atom: "80%"}
+      - {text: "The response rate was 80% and 95% confidence intervals were computed.", atom: "80%"}
+      - {text: "It was higher compared with 80% and 95% CIs overlapped.", atom: "80%"}
+      - {text: "It was worse with 80% and 95% CI 70 to 88.", atom: "80%"}
+
+  confidence-level-bare:
+    accepts:
+      - {text: "The 95% intervals overlap.", atom: "95%"}
+      - {text: "The 95% bootstrap intervals overlap.", atom: "95%"}
+      - {text: "A 90% posterior interval was drawn.", atom: "90%"}
+      - {text: "The 95% interval (0.21 to 0.43) is wide.", atom: "95%"}
+      - {text: "The 95% interval ({{results.a.low}} to {{results.a.high}}).", atom: "95%"}
+      - {text: "A 95% interval for the mean.", atom: "95%"}
+    rejects:
+      - {text: "In all, 95% of the dosing intervals were met.", atom: "95%"}
+      - {text: "The 90% RR intervals were kept.", atom: "90%"}
+      - {text: "Of these, 80% interval cancers were found.", atom: "80%"}
+      - {text: "They rose after 90% interval training.", atom: "90%"}
+      - {text: "Of the cancers 20% were screen-detected and 80% interval.", atom: "80%"}
+      # A paragraph break ends the phrase.
+      - {text: "Adherence was 95%\n\nintervals were drawn.", atom: "95%"}
+
+  confidence-level-stated:
+    accepts:
+      # A comment on issue #890, by LUgABeEEE.
+      - {text: "Confidence intervals are 95% paired bootstrap over queries.", atom: "95%"}
+      - {text: "All reported confidence intervals are 95%.", atom: "95%"}
+      - {text: "The credible intervals (CrIs) were 90%, by simulation.", atom: "90%"}
+      - {text: "They are drawn below. Prediction intervals are 80%", atom: "80%"}
+    rejects:
+      - {text: "Coverage of the confidence interval was 95%.", atom: "95%"}
+      - {text: "Coverage rates of confidence intervals were 90%.", atom: "90%"}
+      - {text: "Confidence intervals were 95% narrower.", atom: "95%"}
+      - {text: "Confidence intervals were 80%, 90% of the old ones.", atom: "80%"}
+      - {text: "The CI was 80%.", atom: "80%"}
+      - {text: "The lower confidence limit was 80%.", atom: "80%"}
 
   confidence-level-trailing:
     accepts:
       - {text: "Estimates are given with confidence intervals of 95%.", atom: "95%"}
+      - {text: "With CIs set at 95% (two-sided).", atom: "95%"}
+      - {text: "With prediction intervals of 80%, by simulation.", atom: "80%"}
     rejects:
       - {text: "Completeness was 73% overall.", atom: "73%"}
+      # The interval's first bound.
+      - {text: "It had a confidence interval of 80% to 90%.", atom: "80%"}
+      - {text: "It had a confidence interval of 80% – 93%.", atom: "80%"}
+      - {text: "It had a CI of 80%, 93% there.", atom: "80%"}
 
   target-power:
     section: [Methods]

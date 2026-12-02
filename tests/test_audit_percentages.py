@@ -142,6 +142,23 @@ def test_the_proportion_named_is_the_nearest(tmp_path: Path) -> None:
     assert [of for _c, of in report.as_percentage] == ["0.381"]
 
 
+@pytest.mark.parametrize("stored", [0.95, 0.31])
+@pytest.mark.parametrize("prose", [
+    # A comment on issue #890, by LUgABeEEE, and the other wording it named.
+    "# Results\n\nConfidence intervals are 95% paired bootstrap over queries.\n",
+    "# Results\n\nThe 95% intervals overlap.\n",
+])
+def test_a_confidence_level_is_set_aside_and_never_a_percentage(
+    tmp_path: Path, prose: str, stored: float
+) -> None:
+    """A level of the paper's intervals is a convention: found nowhere, neither as a
+    percentage of a proportion the outputs happen to hold, 0.95, nor as a number in no
+    output where they hold none."""
+    report = _audited(tmp_path, prose, {"n": stored})
+    assert report.as_percentage == [] and report.unmatched == [], render(report)
+    assert report.classified == 1
+
+
 def test_a_match_and_a_rounding_are_found_before_a_percentage(tmp_path: Path) -> None:
     prose = "The share was 38%, then 52%, then 64%.\n"
     stored = {"a": 38, "b": 0.38, "c": 51.6, "d": 0.516, "e": 0.64}

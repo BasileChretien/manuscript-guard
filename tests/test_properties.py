@@ -30136,9 +30136,198 @@ def _a_percentage_of_one_bound_is_taken_first(patch: pytest.MonkeyPatch) -> None
                   lambda report, atom, parts, source: real(report, atom, parts[:1], source))
 
 
+from generated import interval_levels  # noqa: E402
+
+
+@holds(10, interval_levels())
+def test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is(
+    drawn: tuple[str, list[tuple[int, bool]]],
+) -> None:
+    """A conventional percentage is an interval's level where an exact form says so: before
+    its name, with nothing or a named word between, in a list before a plural, before
+    "intervals", stated of the paper's intervals, or after the name. A share of intervals, an
+    estimate, a bound or a word like a short form is let through by no rule (`data/
+    conventions.yaml`, issue #890's comment)."""
+    text, said = drawn
+    atoms = {atom.start: atom for atom in find_atoms(text, mask(text))}
+    classifier = Classifier.load()
+    scan = classifier.scan(text)
+    for start, level in said:
+        rule = classifier.classify(atoms[start], None, scan).rule
+        assert (rule or "").startswith("confidence-level") if level else rule is None, (
+            rule, text[max(0, start - 60) : start + 80])  # fmt: skip
+
+
+def _levels_read(
+    patch: pytest.MonkeyPatch, change: Callable[[dict[str, Any], dict[str, dict]], None]
+) -> None:
+    """The shipped conventions as `change` leaves their parts and their rules."""
+    import yaml
+
+    from manuscript_guard import classify
+
+    document = yaml.safe_load((classify.DATA_DIR / "conventions.yaml").read_text("utf-8"))
+    before = json.dumps(document)
+    change(document["pieces"], {rule["id"]: rule for rule in document["conventions"]})
+    assert json.dumps(document) != before, "nothing was broken"
+    _conventions, structural, terms = classify._shipped()
+    broken = classify._rules_of(document, "conventions", CONVENTION)
+    patch.setattr(classify, "_shipped", lambda: (broken, structural, terms))
+
+
+def _any_words_stand_between_a_level_and_its_interval(patch: pytest.MonkeyPatch) -> None:
+    """As on main until 2026-12-02."""
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-words": r"[A-Za-z][\w-]*\s+"}))  # fmt: skip
+
+
+def _no_word_stands_between_a_level_and_its_interval(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"interval-words": "(?!)"}))
+
+
+def _a_level_is_read_before_the_old_names_alone(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-name": [pieces["interval-short"], pieces["interval-long"]]}))  # fmt: skip
+
+
+def _a_short_form_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-short": pieces["interval-short"].replace("(?-i:", "(?:")}))  # fmt: skip
+
+
+def _a_short_form_of_anything_is_an_interval_s(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-short": r"(?-i:CIs?|ci|C[rR]Is?|C\.I|BCI|CL|UI|PI)\b"}))  # fmt: skip
+
+
+def _a_paragraph_s_end_parts_no_level_from_its_interval(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"gap": r"\s*"}))
+
+
+def _a_level_takes_no_hyphen(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level"].update(
+        pattern=rules["confidence-level"]["pattern"].replace("(?:-|<<gap>>)", "<<gap>>")))
+
+
+def _a_pdf_s_confidence_is_another_word(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"confidence": "confidence"}))
+
+
+def _a_list_of_levels_needs_no_word_before_it(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-list"].update(
+        pattern=rules["confidence-level-list"]["pattern"].replace(
+            r"(?:the|both|(?<!compared\s)with)<<space>>", "")))  # fmt: skip
+
+
+def _a_list_of_levels_may_be_compared_with(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-list"].update(
+        pattern=rules["confidence-level-list"]["pattern"].replace(r"(?<!compared\s)", "")))
+
+
+def _any_intervals_have_a_level(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-bare"].update(
+        pattern=r"(?i)\b<<level>><<gap>>(?:[A-Za-z][\w-]*\s+){0,3}intervals?\b"))  # fmt: skip
+
+
+def _a_bare_interval_has_a_level(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-bare"].update(
+        pattern=rules["confidence-level-bare"]["pattern"].replace(
+            r"intervals\b|<<interval-words>>", r"intervals?\b|<<interval-words>>")))  # fmt: skip
+
+
+def _a_level_is_stated_anywhere_in_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-stated"].update(
+        pattern=rules["confidence-level-stated"]["pattern"].replace("(?-i:(?=[A-Z]))", "")))
+
+
+def _a_stated_level_needs_no_end(patch: pytest.MonkeyPatch) -> None:
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-stated"]["pattern"]
+        rules["confidence-level-stated"]["pattern"] = pattern[: pattern.index(r"(?=[^\S\n]*(?:[;")]
+
+    _levels_read(patch, change)
+
+
+def _a_bound_after_an_interval_s_name_is_its_level(patch: pytest.MonkeyPatch) -> None:
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-trailing"]["pattern"]
+        rules["confidence-level-trailing"]["pattern"] = pattern[: pattern.index("(?!<<gap>>(?:to")]
+
+    _levels_read(patch, change)
+
+
+def _no_level_is_stated_of_the_paper_s_intervals(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-stated"].update(
+        pattern="(?!)"))  # fmt: skip
+
+
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
+    "any words stand between a level and its interval": (
+        _any_words_stand_between_a_level_and_its_interval,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "no word stands between a level and its interval": (
+        _no_word_stands_between_a_level_and_its_interval,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a level is read before the old names alone": (
+        _a_level_is_read_before_the_old_names_alone,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "an interval's short form is read in any case": (
+        _a_short_form_is_read_in_any_case,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a short form of anything is an interval's": (
+        _a_short_form_of_anything_is_an_interval_s,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a paragraph's end parts no level from its interval": (
+        _a_paragraph_s_end_parts_no_level_from_its_interval,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a level takes no hyphen": (
+        _a_level_takes_no_hyphen,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a pdf's confidence is another word": (
+        _a_pdf_s_confidence_is_another_word,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a list of levels needs no word before it": (
+        _a_list_of_levels_needs_no_word_before_it,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a list of levels may be compared with": (
+        _a_list_of_levels_may_be_compared_with,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "any intervals have a level": (
+        _any_intervals_have_a_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a bare interval has a level": (
+        _a_bare_interval_has_a_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a level is stated anywhere in a sentence": (
+        _a_level_is_stated_anywhere_in_a_sentence,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a stated level needs no end": (
+        _a_stated_level_needs_no_end,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a bound after an interval's name is its level": (
+        _a_bound_after_an_interval_s_name_is_its_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "no level is stated of the paper's intervals": (
+        _no_level_is_stated_of_the_paper_s_intervals,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
     "a latex percentage stands alone anywhere": (
         _a_latex_percentage_stands_alone_anywhere,
         test_a_latex_percentage_is_found_apart_only_in_plain_text,

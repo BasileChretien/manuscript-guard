@@ -15,6 +15,115 @@ schema: manuscript-guard/conventions/1
 # `[^\S\n]*(?:\n[^\S\n]*)?` is any spaces and at most one line break, and no two neighbouring
 # pieces of a pattern may take the same character.
 
+# Parts of patterns. `<<name>>` in a pattern, or in a later part, is the part as a group of
+# its own, and a list is any one of its items (`classify._load_rules`). A project's own
+# `conventions:` in paper.yaml have no parts: each is read as it is written.
+pieces:
+  gap: '[^\S\n]*(?:\n[^\S\n]*)?'
+  space: '(?=\s)<<gap>>'
+  # "equal-tailed", "equal tailed".
+  join: '-|<<space>>'
+  # The conventional levels, not `\d+%`, which would classify every percentage in the paper
+  # that happened to sit before the letters CI. 80 belongs here: it is the conventional level
+  # for a futility or non-inferiority margin and for the prediction intervals in a
+  # meta-analysis.
+  level: '(?:80|9[059]|99\.9)<<gap>>%'
+  # A PDF's text keeps the ligature of "confidence", and the hyphen its line broke at.
+  confidence: 'con(?:fi|ﬁ)(?:-<<space>>)?dence'
+  # The short forms in the case they are written in: read in any case, the "cis" of "95% cis
+  # product" was a plural and the "CIS" of "80% CIS patients", carcinoma in situ, one too. CL,
+  # BCI, UI and PI are none: "achieved 95% BCI accuracy", "an 80% CL reduction".
+  interval-short: '(?-i:CIs?|ci|C[rR]Is?|C\.I)\b'
+  interval-kind:
+    - '<<confidence>>'
+    - 'cred(?:ible|ibility)'
+    - 'compatibility'
+    - 'predicti(?:on|ve)'
+    - 'uncertainty'
+    - 'tolerance'
+    - 'high(?:est)?<<join>>(?:posterior<<join>>)?density'
+  interval-long: '<<interval-kind>><<space>>intervals?\b'
+  interval-name:
+    - '<<interval-short>>'
+    - '(?-i:HDIs?|HPDs?)\b'
+    - '<<interval-long>>'
+    - '(?:(?:upper|lower)<<space>>)?<<confidence>><<space>>(?:limit|bound)s?\b'
+    - '<<confidence>><<space>>(?:bands?|regions?|ellipses?)\b'
+    - 'credible<<space>>(?:band|region|set)s?\b'
+    - 'limits<<space>>of<<space>>agreement\b'
+  intervals-name:
+    - '(?-i:CIs|C[rR]Is|HDIs|HPDs)\b'
+    - '<<interval-kind>><<space>>intervals\b'
+    - '<<confidence>><<space>>(?:limits|bounds|bands|regions|ellipses)\b'
+    - 'credible<<space>>(?:bands|regions|sets)\b'
+  # What may stand between a level and the interval's name: how the interval was made, and a
+  # few words more. Named one by one, since any three words there took "90% of the reported
+  # CIs excluded 1" and "80% had wide confidence intervals", which are shares, for a level. A
+  # word belongs here only where no share of intervals can be written with it, which a verb, a
+  # preposition and "wide" can. In 350 papers (692 levels), each word there was one of these.
+  interval-method:
+    - 'bootstrap(?:ped)?'
+    - 'jackknife'
+    - 'permutation'
+    - 'Monte<<space>>Carlo'
+    - 'percentile'
+    - 'quantile'
+    - 'exact'
+    - 'binomial'
+    - 'Wald'
+    - 'Wilson'
+    - 'score'
+    - 'Clopper[-–]Pearson'
+    - 'Agresti[-–]Coull'
+    - 'Miettinen[-–]Nurminen'
+    - 'Jeffreys'
+    - 'Newcombe'
+    - 'Fieller'
+    - 'Hartung[-–]Knapp(?:[-–]Sidik[-–]Jonkman)?'
+    - 'HKSJ'
+    - 'mid-?P'
+    - '(?:profile<<join>>)?likelihood(?:<<join>>ratio)?'
+    - 'Bayesian'
+    - 'posterior'
+    - 'equal<<join>>tailed'
+    - 'central'
+    - 'conformal'
+    - 'simultaneous'
+    - 'sandwich'
+  interval-word:
+    - '(?:two|one)<<join>>(?:sided|tailed)'
+    - 'approximate'
+    - 'asymptotic'
+    - 'normal-(?:approximation|theory)'
+    - 'Poisson'
+    - 'robust'
+    - 'cluster(?:ed|-robust)?'
+    - 'point-?wise'
+    - 'family-?wise'
+    - 'marginal'
+    - 'conditional'
+    - 'unconditional'
+    - 'empirical'
+    - 'adjusted'
+    - 'unadjusted'
+    - 'corrected'
+    - '(?:Bonferroni|multiplicity|covariate|bias)-(?:adjusted|corrected)'
+    - 'bias-corrected<<space>>and<<space>>accelerated'
+    - 'BCa?'
+    - 'paired'
+    - 'basic'
+    - 'studenti[sz]ed'
+    - 'parametric'
+    - 'non-?parametric'
+    - 'stratified'
+    - '(?:(?:moving|circular)<<join>>)?block'
+    - 'stationary'
+    - 'test-set'
+    - '(?:model|design)-based'
+  interval-words: '(?:<<interval-method>>|<<interval-word>>)<<space>>'
+  # A bound as a text types it, or as a manuscript binds it.
+  bound: '[-+−–]?(?:\d+(?:[.,·]\d+)?|\.\d+)%?|\{\{[^{}\n]{1,80}\}\}'
+
 conventions:
   - id: significance-threshold
     why: A pre-specified alpha level is a design choice stated by convention, not a result.
@@ -33,21 +142,44 @@ conventions:
 
   - id: confidence-level
     why: The confidence level of an interval is conventional; its bounds are results and must be bound.
-    # 80 belongs here: it is the conventional level for a futility or non-inferiority
-    # margin and for the prediction intervals in a meta-analysis. Still an enumeration of
-    # the conventional levels, not `\d+%`, which would classify every percentage in the
-    # paper that happened to sit before the letters CI.
-    # `CI\b` broke on the plural, so "95% CIs" — ordinary Results prose — failed while
+    # `CI\b` broke on the plural, so "95% CIs" - ordinary Results prose - failed while
     # "intervals of 95%" passed. And `credibility interval` was missing: it is what the
     # UMC literature calls the interval that IC025 is the lower bound of, so the toolkit
-    # shipped a rule for `IC025 > 0` and then failed the interval it belongs to. The
-    # adjective slot admits the named estimators — mid-P exact, Wald, Wilson score,
-    # profile-likelihood, bootstrap — which are written between the level and the noun.
-    pattern: '(?i)\b(?:80|9[059]|99\.9)\s*%\s*(?:(?:two|one)[\s-]sided\s+)?(?:[A-Za-z][\w-]*\s+){0,3}(?:CIs?\b|CrIs?\b|(?:confidence|credible|credibility|compatibility|prediction)\s+intervals?)'
+    # shipped a rule for `IC025 > 0` and then failed the interval it belongs to. The words
+    # between admit the named estimators - mid-P exact, Wald, Wilson score, profile-likelihood,
+    # bootstrap - which are written between the level and the noun. A hyphen may follow the
+    # sign: "95%-CI".
+    pattern: '(?i)\b<<level>>(?:-|<<gap>>)<<interval-words>>{0,4}<<interval-name>>'
+
+  - id: confidence-level-list
+    why: Several levels of one plural, "the 90% and 95% confidence intervals", are each a level.
+    # Only after "the", "both" or "with", and only before a plural. Without them the first of
+    # two percentages is as often an estimate: "sensitivity was 80%, 95% CI 70 to 88", "the
+    # response rate was 80% and 95% confidence intervals were computed".
+    pattern: '(?i)\b(?:the|both|(?<!compared\s)with)<<space>><<level>>(?:,<<gap>><<level>>){0,3},?<<space>>(?:and|or)<<space>><<level>>(?:-|<<gap>>)<<interval-words>>{0,4}<<intervals-name>>'
+
+  - id: confidence-level-bare
+    why: The level of an interval said without its kind, "95% intervals", "95% bootstrap intervals".
+    # Nothing between but a named method, so that "95% of the dosing intervals" and "90% RR
+    # intervals" stay a share and a measure. The singular alone stands before another noun
+    # too, "80% interval cancers", "90% interval training": it is read only after a named
+    # method, or where "for", "of", "around" or two bounds in brackets follow it.
+    pattern: '(?i)\b<<level>>(?:-|<<gap>>)(?:(?:<<interval-words>>{0,3}<<interval-method>><<space>>)?intervals\b|<<interval-words>>{0,3}<<interval-method>><<space>>interval\b|interval(?=<<space>>(?:for|of|around)\b|<<gap>>[(\[]<<gap>><<bound>><<gap>>(?:,|;|to\b|[-–])<<gap>><<bound>>))'
+
+  - id: confidence-level-stated
+    why: The level stated of the paper's intervals, "Confidence intervals are 95% paired bootstrap".
+    # The sentence of issue #890's comment (LUgABeEEE, 2026-12-01). Only where the interval's
+    # name opens its sentence, since "coverage of the confidence intervals was 95%" reports a
+    # result; only the full name, since "the CI was 80%" may be a cumulative incidence; and
+    # only where the clause ends at the level or a named method follows, since "Confidence
+    # intervals were 95% narrower" is no level.
+    pattern: '(?i)\b(?:(?-i:All|The|These|Our)<<space>>(?:reported<<space>>)?|(?-i:(?=[A-Z])))<<interval-long>>(?:<<gap>>[(\[]<<interval-short>>[)\]])?<<space>>(?:is|are|was|were)<<space>><<level>>(?=[^\S\n]*(?:[;)\]]|\.(?!\d)|\Z|\n[^\S\n]*(?:\n|\Z))|[^\S\n]*,(?!<<gap>>[-+−]?[\d.])|<<space>><<interval-words>>{0,3}<<interval-method>>\b)'
 
   - id: confidence-level-trailing
     why: The same convention with the level written after the interval.
-    pattern: '(?i)\b(?:CIs?|CrIs?|(?:confidence|credible|credibility|compatibility|prediction)\s+intervals?)\s*(?:set\s+)?(?:of|at)\s*(?:80|9[059]|99\.9)\s*%'
+    # Not where the percentage is the interval's first bound: "a confidence interval of 80% to
+    # 90%", "CI of 80%, 90%".
+    pattern: '(?i)\b(?:<<interval-short>>|<<interval-long>>)<<gap>>(?:set<<space>>)?(?:of|at)<<gap>><<level>>(?!<<gap>>(?:to\b|[-–—−]|(?:,|;|and\b)<<gap>>[-+−]?\d[\d.]*<<gap>>%))'
 
   - id: target-power
     why: A conventional target power stated in a sample-size paragraph.

@@ -279,9 +279,10 @@ def _checklists(project: Project) -> list[Entry]:
 
 
 def _run_alone(project: Project, files_sha256: str) -> list[Finding]:
-    """A warning where the files of the release were never run alone, or the run did not
-    reproduce them. It stops nothing (Basile, 2026-12-02): a paper whose data are all
-    restricted has no script that can run from its package, and a run can take days."""
+    """A warning where the files of the release were never run alone, or a script the run
+    ran did not reproduce its results; a script it passed over is said in VERIFICATION.md
+    only (DESIGN.md, Known gaps). It stops nothing (Basile, 2026-12-02): a paper whose data
+    are all restricted has no script that can run from its package, and a run can take days."""
     from .verification import package_run
 
     run = package_run(project, files_sha256)

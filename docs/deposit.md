@@ -32,7 +32,9 @@ folder as "code the scripts load". What it reads, without running anything:
 - in R, `source()` and `sys.source()`, `reticulate::source_python()` and `py_run_file()`,
   `knitr::read_chunk()` and `knit_child()`, `Rcpp::sourceCpp()`, a local module of
   `box::use()`, `targets::tar_source()`, `devtools::load_all()`, `library()` of the R package
-  the project itself is, and the files a `lapply()` or a `for` hands to `source`, where they
+  the project itself is (its DESCRIPTION, NAMESPACE, the R files of `R/` and the files of
+  `src/` ending `.c`, `.cpp`, `.h`, `.f` or `.f90`; not `src/Makevars`, `.cc` or `.hpp`
+  files, `data/` or `inst/`), and the files a `lapply()` or a `for` hands to `source`, where they
   are written out or are the files of one folder (`list.files("R")`). A path is looked for
   from the project's root, where `verify` runs a script, then from the script's folder; in an
   R Markdown or Quarto file the other way round.
@@ -51,16 +53,19 @@ A path is worked out from literals, `__file__`, `pathlib`, `os.path`, `file.path
 
 `verify` copies the whole project, so it cannot see what the package leaves out.
 `manuscript-guard verify --package PKG` takes the `.zip` or the folder `package` or `deposit`
-wrote, opens it as `audit --package` does, refuses it where a file is not the one its
-`MANIFEST.yaml` lists, copies it to a folder outside any project and runs there what `verify`
-runs, comparing each results file with the one packaged. It takes `--only`, `--rscript` and
+wrote, opens it as `audit --package` does, refuses it where a file its `MANIFEST.yaml` lists
+is missing or is not the one it lists (a file the manifest does not list is run with the
+rest, as `audit --package` warns of it), copies it to a folder outside any project and runs
+there what `verify` runs, comparing each results file with the one packaged. It takes `--only`, `--rscript` and
 `--timeout` as `verify` does.
 
 A script that declared an input the package withholds is not run, and is said not to have
 been, with the input and why: nothing is wrong with it, and it cannot run. Its results stay
 in the copy for a script that reads them. Every withheld input is named first, with the
 scripts that read it. Where no script could run, nothing was verified, and the command exits
-2. Folders of the project that `PYTHONPATH` adds are taken out of the run's environment.
+2. For a package in a project's `build/` folder, the folders of that project that
+`PYTHONPATH` names by an absolute path are taken out of the run's environment; a package run
+from anywhere else runs with `PYTHONPATH` as it is.
 
 It runs the package's own code. For a package that is not yours, run it in a container or a
 virtual machine. For a package in a project's `build/` folder, it writes what it found to
@@ -68,7 +73,9 @@ virtual machine. For a package in a project's `build/` folder, it writes what it
 the scripts not run and why. A release says it: VERIFICATION.md and VERIFICATION.json give the
 last run of the package alone and whether its files are the release's, and `deposit --bundle
 release` warns (`package-not-run-alone`) where there is no such run, where it was of other
-files or where it did not reproduce a results file. The warning stops nothing: a paper whose
+files or where a script it ran did not reproduce its results file. A run that passed a script
+over for another reason than a withheld input, for want of an Rscript for instance, is not
+warned of; VERIFICATION.md says it did not pass. The warning stops nothing: a paper whose
 data are all restricted has no script that can run from its package.
 
 `BOUND.md` reads a Markdown manuscript and a LaTeX one alike; of a LaTeX one, the `.tex`

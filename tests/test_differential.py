@@ -339,6 +339,14 @@ CHANGED = {
         "        if picture:\n",
         "labelled pictures",
     ),
+    # What a picture says of itself cites nothing (Basile, 2026-12-02): every drawn paper
+    # holds a picture whose file's name says a number.
+    "a picture's file name cites": (
+        "auditing/displays.py",
+        '    spans = [found.span("target")]\n',
+        "    spans = []\n",
+        "self-said pictures",
+    ),
     "a glossary a sentence opens is not read": (
         "gates/glossary.py",
         '    r"[ \\t]*[*_]{0,3}(?:list[ \\t\\n]+of[ \\t\\n]+)?(?:abbreviations|acronyms|glossary)'

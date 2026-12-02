@@ -367,7 +367,7 @@ def _alone(text: str, shown: str, found: re.Match, blanks: tuple[tuple[int, int]
 def _ahead(typed: str, shown: str) -> str:
     """What stands before a picture in its paragraph, `typed` as the text has it and `shown`
     with comments and listings blanked: `shown` after the last line over the picture's own
-    that is a fence of backticks or a div's line."""
+    that is shaped as a fence of backticks or a div's line."""
     lines = typed.split("\n")[:-1]
     fences = [at for at, line in enumerate(lines) if _ends_a_paragraph(line)]
     return "\n".join(shown.split("\n")[fences[-1] + 1 if fences else 0:])
@@ -375,7 +375,7 @@ def _ahead(typed: str, shown: str) -> str:
 
 def _behind(typed: str) -> str:
     """What stands after a picture in its paragraph, up to the first line under the picture's
-    own that is a fence of backticks or a div's line."""
+    own that is shaped as a fence of backticks or a div's line."""
     lines = typed.split("\n")
     cut = next((at for at, line in enumerate(lines) if at and _ends_a_paragraph(line)),
                len(lines))  # fmt: skip
@@ -383,7 +383,8 @@ def _behind(typed: str) -> str:
 
 
 def _ends_a_paragraph(line: str) -> bool:
-    """Whether a line is a fence of backticks or a fenced div's line, which end a paragraph."""
+    """Whether a line is shaped as a fence of backticks or a fenced div's line, which end a
+    paragraph, wherever it stands (DESIGN.md, Known gaps)."""
     return bool(_DIV_FENCE.fullmatch(line) or _BACKTICKS.fullmatch(line))
 
 

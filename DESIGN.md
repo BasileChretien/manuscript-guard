@@ -31538,8 +31538,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     fence (in a comment, an R Markdown chunk's header, indented, never closed), are read as
     ending a paragraph wherever they stand, though pandoc reads an opener in a paragraph as
     its text, a closer as a block only where a div is open, and those lines as part of the
-    paragraph of the words over them; a picture beside one is then read as alone, as before.
-    The alt
+    paragraph of the words over them; a picture with nothing else between it and such a line,
+    over it or under it, is then read as alone, as before. The alt
     text of a picture alone in its paragraph is the caption pandoc prints, its pointers read
     as a legend's text is, so that, for instance, a Word picture with no caption, whose alt
     text pandoc writes alone in its brackets as it writes a caption, cites by it. A picture

@@ -1094,31 +1094,39 @@ def near_exact(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
 
 
 def _taken(said: Cited, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
-    """Of `works`, each a value and the work it is kept for, those near-exact to `said`: those
-    whose title is the entry's as printed where any is, so that a word joined never makes a
-    second work of one main took, which would leave neither taken (round 1 of #933); else
-    those whose title is the entry's with a word cut at a line's end joined."""
-    for joined in (False, True):
-        found = [kept for kept, work in works if near_exact(said, work, joined)]
-        if found:
-            return found
-    return []
+    """Of `works`, each a value and the work it is kept for, those near-exact to `said`, but for
+    one whose title is a reading of the entry's only with a word cut at a line's end joined where
+    another's is that reading as printed: a word joined makes no second work of one main took,
+    which would leave neither taken (round 1 of #933). One that is another reading joined, the
+    whole title where the other is its first sentence, stays, and neither is taken (round 2)."""
+    near = [(kept, work) for kept, work in works if near_exact(said, work)]
+    printed = {at for _kept, work in near for at in _readings(said, work, False)}
+    return [kept for kept, work in near
+            if _readings(said, work, False) or not _readings(said, work, True) <= printed]
 
 
 def _same_title(said: Cited, work: dict[str, Any], joined: bool = True) -> bool:
+    """Whether one of the entry's readings is the work's title (`_readings`)."""
+    return bool(_readings(said, work, joined))
+
+
+def _readings(said: Cited, work: dict[str, Any], joined: bool = True) -> set[int]:
     """The work's title, or its title and subtitle, one of the entry's, folded, without the
     flag a registry puts before a retracted or withdrawn work's title, "RETRACTED:", as
     `gates.searched` takes it off (round 1 of #650): the works most worth finding. A word cut
     at a line's end is the word joined too (`_with_words_joined`)."""
     from manuscript_guard.gates.searched import _FLAG
 
-    wanted = {fold(title) for title in said.titles} - {""}
     whole = ": ".join(t for t in (work.get("title"), work.get("subtitle")) if t)
     titles = {fold(_FLAG.sub("", t)) for t in (whole, work.get("title"),
                                                work.get("original_title")) if t}  # fmt: skip
-    return bool(wanted & titles) or joined and any(
-        spelt.fullmatch(one) for spelt in map(_with_words_joined, said.titles) if spelt
-        for one in titles)  # fmt: skip
+    found = set()
+    for at, title in enumerate(said.titles):
+        spelt = _with_words_joined(title) if joined else None
+        if fold(title) and fold(title) in titles or spelt and any(
+                spelt.fullmatch(one) for one in titles):  # fmt: skip
+            found.add(at)
+    return found
 
 
 def _same_first_author(said: Cited, work: dict[str, Any]) -> bool:

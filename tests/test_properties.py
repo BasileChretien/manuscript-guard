@@ -15690,11 +15690,28 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
             joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
             answer = {"candidates": [work, joined]}
             assert by_title_module.matches(said, answer) == (work["doi"],), text
+        if kind == "cut after a stop that ends a part":
+            # A work of the first sentence alone beside it: two works, neither taken.
+            first = {**work, "doi": "10.5555/first", "title": said.titles[0]}
+            answer = {"candidates": [first, work]}
+            assert by_title_module.matches(said, answer) == ("10.5555/first", work["doi"]), text
 
 
 def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_taken", lambda said, works: [
         kept for kept, work in works if by_title_module.near_exact(said, work)])
+
+
+def _the_title_as_printed_is_taken_first(patch: pytest.MonkeyPatch) -> None:
+    def printed_first(said: Any, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
+        for joined in (False, True):
+            found = [kept for kept, work in works
+                     if by_title_module.near_exact(said, work, joined)]  # fmt: skip
+            if found:
+                return found
+        return []
+
+    patch.setattr(by_title_module, "_taken", printed_first)
 
 
 def _no_word_is_joined(patch: pytest.MonkeyPatch) -> None:
@@ -39232,6 +39249,10 @@ BROKEN = {
     ),
     "a word joined makes a second work of one the title as printed took": (
         _a_word_joined_makes_a_second_work,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title as printed is taken before a longer one joined": (
+        _the_title_as_printed_is_taken_first,
         test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
     ),
     "a cut title's year is not compared": (

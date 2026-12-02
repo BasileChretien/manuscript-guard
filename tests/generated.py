@@ -18787,6 +18787,53 @@ def entries_by_a_year_and_a_volume(
     return _entries_drawn(draw, ENTRIES_BY_A_YEAR_AND_A_VOLUME)
 
 
+#: Entries with a DOI's link, "https://doi.org/10.1000/a", each with its kind (Basile,
+#: 2026-12-02): the link is no web address, so each is sorted by its other marks, and by none
+#: where it has none; another address beside it is one still.
+ENTRIES_WITH_A_DOI_S_LINK = {
+    "an article by a comma's end, a link after": (
+        "{a} {d} ({year}) {t}. {long} {vol}, {page}-{last}. https://doi.org/10.1000/a{vol}",
+        "article", True),
+    "an article by a colon's end, a link after a comma": (
+        "{a} {d}, {b} {k} ({year}) {t}. {long} {vol}:{page}-{last}, "
+        "https://doi.org/10.1000/a{vol}.", "article", True),
+    "an article by its end, a link in brackets": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "[https://doi.org/10.1000/a{vol}]", "article", True),
+    "an article by its end, the old resolver": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "http://dx.doi.org/10.1000/a{vol}", "article", True),
+    "a link and no other mark": (
+        "{a} {d}, {b} {k}. {t}. Example House {year}. https://doi.org/10.1000/a{vol}",
+        "not sorted", False),
+    "a link before the year": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last}, "
+        "https://doi.org/10.1000/a{vol} ({year}).", "not sorted", False),
+    "a link in capitals and no other mark": (
+        "{a} {d}. {t}. Example House {year}. HTTPS://DOI.ORG/10.1000/a{vol}",
+        "not sorted", False),
+    "a book, a link after": (
+        "{a} {d}. {t}. Example Press {year}. https://doi.org/10.1000/a{vol}", "book", False),
+    # An address that is no DOI's link is a page's, beside one too.
+    "another address": ("{a} {d}. {t}. Example House {year}. https://example.org/doi.org/a",
+                        "web page", False),
+    "another address beside a link": (
+        "{a} {d}. {t}. Example House {year}. https://doi.org/10.1000/a{vol} "
+        "https://example.org/a", "web page", False),
+    "a page that says when it was read": (
+        "{a} {d}. {t}. Example House {year}. https://doi.org/10.1000/a{vol} (accessed 2 May "
+        "{year}).", "web page", False),
+}
+
+
+@st.composite
+def entries_with_a_doi_s_link(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_WITH_A_DOI_S_LINK`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_WITH_A_DOI_S_LINK)
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -23933,6 +23980,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         lambda drawn: [one[0] for one in drawn]
     ),
     "entries by a year and a volume": entries_by_a_year_and_a_volume().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
+    "entries with a DOI's link": entries_with_a_doi_s_link().map(
         lambda drawn: [one[0] for one in drawn]
     ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),

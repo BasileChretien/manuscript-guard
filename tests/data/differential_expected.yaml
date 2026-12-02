@@ -208,6 +208,12 @@ expected:
       article's long number, "BMJ 2017, 357, j1794", and, its year before its title, by a volume, a
       comma and its pages at its end, "Eur J Clin Nutr 67, 868-874.", where the base sorted each
       as nothing (Basile, 2026-12-02). The reading is new
+  - reading: entries with a DOI's link
+    why: >-
+      a DOI's link, "https://doi.org/10.1000/a", is no web address: an entry that gives one is
+      sorted by its other marks, an article by its end where the link follows it, and as nothing
+      where it has no other, where the base sorted each as a web page (Basile, 2026-12-02). The
+      reading is new
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

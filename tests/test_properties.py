@@ -16445,6 +16445,49 @@ def _the_comma_end_rewritten(old: str, new: str):
     return patched
 
 
+from generated import entries_with_a_doi_s_link  # noqa: E402
+
+
+@holds(100, entries_with_a_doi_s_link())
+def test_a_doi_s_link_is_no_web_address(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An entry with a DOI's link is sorted by its other marks: an article by an end the link
+    follows, after a comma or in brackets too, a book by its publisher, and nothing where it
+    has no other mark or the link stands before the year; another address, beside the link
+    too, and a date of access make a web page still (`by_title._without_doi_links`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _a_doi_s_link_is_a_web_address(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_without_doi_links", lambda text: text)
+
+
+def _the_doi_s_link_rewritten(old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        pattern = by_title_module._DOI_LINK.pattern
+        assert old in pattern, pattern
+        patch.setattr(by_title_module, "_DOI_LINK",
+                      re.compile(pattern.replace(old, new), re.IGNORECASE))  # fmt: skip
+
+    return patched
+
+
+def _a_doi_s_link_keeps_its_place(patch: pytest.MonkeyPatch) -> None:
+    """A space left where a link ended the entry, and the comma before it."""
+    patch.setattr(by_title_module, "_without_doi_links",
+                  lambda text: re.sub(r"https?://(?:dx[.])?doi[.]org/[^ ]*", " ", text,
+                                      flags=re.IGNORECASE))  # fmt: skip
+
+
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
@@ -39043,6 +39086,31 @@ BROKEN = {
     "a bare year is before no volume and comma": (
         _no_bare_year_before_a_volume,
         test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a DOI's link is a web address": (
+        _a_doi_s_link_is_a_web_address,
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "any address is left out as a DOI's link": (
+        _the_doi_s_link_rewritten(r"(?:dx\.)?doi\.org/", ""),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "an address that holds doi.org is a DOI's link": (
+        _the_doi_s_link_rewritten(r"https?://(?:dx\.)?doi\.org/", r"https?://\S*doi\.org/"),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "the old resolver's link is a web address": (
+        _the_doi_s_link_rewritten(r"(?:dx\.)?", ""),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "a DOI's link is read in small letters only": (
+        lambda patch: patch.setattr(
+            by_title_module, "_DOI_LINK", re.compile(by_title_module._DOI_LINK.pattern)),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "a DOI's link left out keeps its place at the entry's end": (
+        _a_doi_s_link_keeps_its_place,
+        test_a_doi_s_link_is_no_web_address,
     ),
     "a bare year is before no volume and colon": (
         _no_bare_year_before_a_volume,

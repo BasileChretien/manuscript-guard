@@ -456,7 +456,7 @@ or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on 
 "[Conference paper]"); an article or a conference paper, where initials
 and a year alone stand after the title ("ACL 2024."); a web page or a legal or official text,
 listed as "no DOI expected" with what in it says so (an access date, a web address, "Arrêté", an
-official journal); or of a type that could not be read, to check by hand. Those are one note for the
+official journal), a DOI's link, "https://doi.org/...", being no web address; or of a type that could not be read, to check by hand. Those are one note for the
 paper (`reference-not-sorted`), not a note each: "3 entries not looked up: the type of work
 could not be read from the entry (by its shape neither an article, a book, a conference
 paper, a web page nor a legal text): entries 1, 3 and 4 of the list; check them by hand", at

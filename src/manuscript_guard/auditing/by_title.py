@@ -125,6 +125,12 @@ SPENT = "spent"
 
 _URL = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 _YEAR = r"(?:1[5-9]\d{2}|20\d{2})"
+#: A DOI's link, in brackets or not, with what stands between it and the entry's end, or
+#: before it where it ends the entry: the work's identifier, and no page's address (Basile,
+#: 2026-12-02).
+_DOI_LINK = re.compile(
+    r"[\s,;:]*[\[(<]?https?://(?:dx\.)?doi\.org/\S*(?:\s*$)?", re.IGNORECASE
+)
 
 _CHAPTER = re.compile(
     r"\bIn:\s*\S|\bIn\s+[^()]{1,200}?\((?:Eds?|eds?)\.?\)|\bIn\s+[^()]{1,200}?,\s*(?:editors?|eds?\.)"
@@ -280,12 +286,21 @@ def sort(text: str) -> Sorted:
     Congress. Public Law 116-136.", and so is an article by a volume where a conference paper
     would be known by its proceedings' initials alone, "In Proceedings of the IMechE
     2009;223(4):1-9" (Basile, 2026-11-30, round 5 of #899)."""
+    text = _without_doi_links(text)
     conference, otherwise = _conference(text), _by_its_marks(text)
     if conference is None or otherwise.kind == LEGAL:
         return otherwise
     if conference.why == _BY_INITIALS and otherwise.kind == ARTICLE:
         return otherwise
     return conference
+
+
+def _without_doi_links(text: str) -> str:
+    """`text` with each DOI's link left out, "https://doi.org/10.1000/a": it says no more of the
+    kind of work than a DOI typed "doi: 10.1000/a" does, so the entry is sorted by its other
+    marks, and by none where it has none. One that ends the entry goes with the comma before
+    it, so that the pages before it end the entry, as a closed form reads them."""
+    return _DOI_LINK.sub(lambda found: "" if found.end() == len(text) else " ", text).rstrip()
 
 
 def _by_its_marks(text: str) -> Sorted:

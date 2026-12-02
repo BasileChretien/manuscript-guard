@@ -11786,6 +11786,16 @@ papers (418, 51 and 77 by the three), and three taken for books by a journal's n
 Journals printed with stops before a comma's end, "Chem. Biol. 12, 25–33.", stay unread, as
 before a colon's.
 
+**A DOI's link is no web address** (Basile, 2026-12-02). "https://doi.org/10.1000/a" is the
+work's identifier, and says no more of its kind than "doi: 10.1000/a" does; an entry that gave one
+and no article's mark was a web page, "no DOI expected", and never looked up by its title: 229 in
+the 200 open papers of the reading measure, in 13. The link is left out before the entry is sorted
+(`by_title._without_doi_links`), with the comma before it where it ends the entry, so that a
+closed form reads the pages before it as the entry's end. An entry is then sorted by its other
+marks, and "not sorted" where it has none, which is said once a paper and to check by hand: of the
+229, 225 are not sorted and three are books. `audit` sorts only an entry in which it read no DOI,
+so this reaches a link it could not read, cut at a line's end or with spaces inside.
+
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
 it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's number or pages or both
@@ -32470,6 +32480,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is a law's, "Int J Behav Nutr Phys Act 6, 58", initials with a hyphen, "Wang, C-H.", and a year
     with no brackets and no stop after it, "Platt T. 1986 Title". Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_such_numbers_and_no_such_article_is_sorted_as_before`.
+  - An entry whose DOI's link stands inside its end, before the year in brackets, "Bioinformatics
+    31, 3210–3212, https://doi.org/10.1000/a (2015).", is not sorted, where it was a web page. Pinned
+    by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article whatever the entry is, where a stop or the entry's
     end follows: a time of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume

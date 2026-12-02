@@ -55,6 +55,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -436,7 +437,8 @@ def _run(script: Path, cwd: Path, env: dict[str, str] | None, *, timeout: int = 
 
 
 def verify(project, *, only: list[str] | None = None, rscript: str | None = None,
-           timeout: int | None = None) -> VerifyReport:
+           timeout: int | None = None, not_run: Mapping[str, str] | None = None,
+           env: Mapping[str, str] | None = None) -> VerifyReport:
     """Re-run each analysis into a copy of the project and compare the fragments.
 
     The copy is what makes this safe to run on a project you care about: the analysis writes
@@ -446,7 +448,12 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
     An R script runs with `rscript`, else the Rscript `RSCRIPT_VARIABLE` names, else the first
     on PATH; each script may run for `time_limit`'s seconds. Each comparison says what ran
     its script.
+
+    `not_run` names the fragments whose scripts are not run, each with why, and their files
+    stay in the copy as they are, for a script that reads one; `env` is the environment each
+    script runs in (`verify_package`).
     """
+    not_run = not_run or {}
     limit, limit_from = time_limit(project, timeout)
     root = Path(project.root)
     results_dir = project.path("results")
@@ -464,7 +471,8 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
             )
     # A bad R is refused before any script runs, where an R script is among those to run:
     # refused at the first, the scripts sorted before it ran in full (round 2 of #820).
-    for named in _scripts_to_run(fragments, only, root):
+    to_run = [fragment for fragment in fragments if fragment.name not in not_run]
+    for named in _scripts_to_run(to_run, only, root):
         problem = named_r_problem(Path(named), rscript)
         if problem is not None:
             raise VerifyError(problem)
@@ -487,8 +495,12 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
             raise VerifyError(f"could not stage a copy of the project: {exc}") from exc
         # Emptied rather than left in place, so a script that fails to write is not silently
         # compared against the copy of the file it was meant to produce.
-        for stale in sorted((work / results_dir.relative_to(root)).rglob("*"), reverse=True):
-            stale.unlink() if stale.is_file() else stale.rmdir()
+        copied = work / results_dir.relative_to(root)
+        kept = {copied / name for name in not_run}
+        kept |= {path.with_name(path.name + ".sha256") for path in kept}
+        for stale in sorted(copied.rglob("*"), reverse=True):
+            if stale not in kept:
+                stale.unlink() if stale.is_file() else stale.rmdir()
 
         # No MANUSCRIPT_GUARD_VERIFY here, and there must never be one: it told the analysis
         # it was being verified, and two lines then made the script honest under verification
@@ -498,13 +510,16 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
         # miniature — `os.environ.get("PYTHONDONTWRITEBYTECODE")` is readable by the script
         # being checked, and it is not set in an ordinary run. The scratch tree is deleted
         # afterwards anyway, so the .pyc files it bought nothing to suppress.
-        env = dict(os.environ)
+        run_in = dict(os.environ if env is None else env)
 
         for fragment in fragments:
             on_disk = json.loads(fragment.read_text(encoding="utf-8"))
             named = on_disk.get("provenance", {}).get("generated_by")
             if only and fragment.stem not in only:
                 report.skipped.append((fragment.name, "excluded by --only"))
+                continue
+            if fragment.name in not_run:
+                report.skipped.append((fragment.name, not_run[fragment.name]))
                 continue
             if not named:
                 report.skipped.append((fragment.name, "no generated_by in its provenance"))
@@ -539,7 +554,7 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                 (work / str(harvested.get("output", ""))).unlink(missing_ok=True)
             ran = partial(_with_interpreter, report, ran_with)
             try:
-                finished = _run(script, work, env, timeout=limit, runner=runner)
+                finished = _run(script, work, run_in, timeout=limit, runner=runner)
             except subprocess.TimeoutExpired:
                 ran(Comparison(fragment.name, ran=False,
                                error=timed_out(named, limit, limit_from)))  # fmt: skip

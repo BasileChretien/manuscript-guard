@@ -153,6 +153,8 @@ def deposit_steps(project: Project, written: Written) -> str:
         f"package: {written.directory}\n"
         f"archive: {written.archive}\n\n"
         "Nothing has been uploaded: depositing is yours to do.\n"
+        f"  Run it alone first: `manuscript-guard verify --package \"{written.archive}\"` runs "
+        "the analysis again from the package and nothing else.\n"
         f"{first}\n"
         f"  Upload {written.archive.name}, or the files of the folder, and publish the record."
     )

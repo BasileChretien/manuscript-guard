@@ -16,6 +16,8 @@ stays out. What the list does name is looked at file by file:
 - the literature ledger and the reference list; never the stored copies of the cited works,
   which are their publishers' to distribute.
 - the files at the root that pin the packages the analysis ran with, and the licence.
+- the code those scripts load from elsewhere in the project, as far as it can be read
+  (`helpers.py`): what git tracks goes, and what stays out refuses the package.
 - each input the analysis declared, by the author's declaration only: one declared
   synthetic, or listed in `paper.yaml`'s `package.share`. One declared restricted never goes,
   and listing it is refused. Every other input is withheld, and listed with its size and
@@ -527,6 +529,7 @@ def plan_package(project: Project, results: Results, *, with_manuscript: bool = 
     and, where the analysis fitted models, MODELS.md, and implies `citation`; `companion`
     adds the crate's preview page, ro-crate-preview.html, and index.html, its copy, and
     implies `ro_crate`. The page is written with pandoc, and is refused without it."""
+    from .helpers import collect_code
     from .texts import generated_entries
 
     kind = ("companion" if companion else "ro-crate" if ro_crate else "citation" if citation
@@ -552,7 +555,9 @@ def plan_package(project: Project, results: Results, *, with_manuscript: bool = 
     collect = _Collector(project, tracked, {i.path for i in inputs
                                             if i.why not in (RESULTS_INPUT, DESIGN_INPUT)})
     licence = _collect(collect, project, results, inputs, with_manuscript)
-    findings = refused + collect.refused + _licence_findings(project, licence)
+    loaded = collect_code(collect, project, results, with_manuscript,
+                          [i.path for i in inputs if not i.included])  # fmt: skip
+    findings = refused + collect.refused + _licence_findings(project, licence) + loaded
     if git_unanswered(project.root, tracked):
         findings.append(Finding(GATE, "package-git-unanswered", "the project is in a git "
                                 "repository, and git could not say which files it tracks, so "

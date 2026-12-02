@@ -13391,6 +13391,40 @@ as G4 reads it (round 1 of #388). A DOI is named when a statement writes it, bar
 link, in any case, in emphasis, a code span or quotation marks, or cites by key an entry that
 has it, and not when it writes a longer one that begins the same way.
 
+**What the scripts load goes with them, and the package is run alone** (found on
+2026-12-01 in a copy of the example whose analysis imported `lib/helpers.py`; Basile chose
+each part on 2026-12-02). `verify` copies the whole project, so it reproduced 70 of 70 values,
+while the package, which took `analysis/` and `figures/` only, stopped on ModuleNotFoundError.
+In metacheck's British Ecological Society run, 87 of the first 150 papers' scripts stopped on
+a file neither deposited nor written by another script (their issue 576). So `package` reads
+each script it packages, and each one a results file names as its writer, without running
+it (`deposit/code_loads.py`, from `python_code.py` and `r_code.py`): Python's imports where
+Python looks for them, the folders the code adds to `sys.path`, R's `source()` and its like,
+`box::use()`, `load_all()`. What they load goes where git tracks it, as a file of
+`analysis/` does, at its own path, and is read in turn (`deposit/helpers.py`). What stays
+out refuses the package (`package-code-left-out`): a file git does not track, a link, a file
+of the manuscript's folder without `--with-manuscript`. An import in a `try` that takes the
+`ImportError`, and the files of a folder a script sources through `list.files()`, only warn,
+since the script may do without them. A declared input goes by the input's rule, and is a note
+(`package-code-withheld`), since INPUTS.md says how to obtain it. Code outside the project, or
+named by an absolute path, warns (`package-code-outside`); a path the code computes is a note
+(`package-code-unread`), not a guess.
+
+`verify --package PKG` is the run that decides (`verify_package.py`). It takes the .zip or
+the folder, opens it as `audit --package` does, refuses one whose files are not those its
+manifest lists, and runs `verify` on a copy of the package alone: `verify` copies it out of
+the project and empties its results, and runs each script, but not one that declared an
+input the manifest lists as withheld, which is said not run with the input and why, never
+failed; its results stay in the copy for a script that reads them. It was put beside
+`verify`, not under `package`, so that a reader with only the .zip can run it, and `package`
+still runs nothing. In a project's build folder it records the run (`build/package-run.json`)
+with the digest of the package's files, those the package writes of itself left out, so that
+a package and the release made of it are one set of files (`files_digest`). A release says
+the run in VERIFICATION.md and VERIFICATION.json, and warns (`package-not-run-alone`) where
+none was made of its files or the run did not reproduce one; it does not require one, since a
+paper whose data are all restricted has no script that can run from its package, and some
+runs take days.
+
 The package refuses while G1 fails, as `submit` does while the submission check fails, and
 `--skip-checks` writes it with MANIFEST.yaml saying so. No file it writes holds a date or a
 clock, and the .zip gives every entry the same date and holds them in order, so two packages
@@ -28151,7 +28185,31 @@ Open, recorded as each change landed:
   A project with no lockfile is warned of, and the README names only the language versions,
   the R packages the R emitter recorded and the versions the analysis declared as software.
   An R analysis that sources the emitter from a path outside the project, as the tests do,
-  runs only where that path is. Accepted.
+  runs only where that path is, and `package` warns of it (`package-code-outside`). Accepted.
+- **What a script loads is read as far as its code writes it, and no further.** A path the
+  code computes is said (`package-code-unread`), never guessed; these are neither followed nor
+  said, and only the run of the package alone finds them: a script another program is told
+  to run (`subprocess.run([sys.executable, "lib/x.py"])`, `system("Rscript lib/x.R")`), an R
+  Markdown child (`child = "x.Rmd"`), Quarto's `{{< include >}}`, `import::from`, a
+  notebook's `%run`, `sys.path` under another name (`import sys as s`), a compiled module
+  (`.pyd`, `.so`), a file a module opens beside itself, and a file that is code to another
+  program but read as data (a Stan model, a SQL query). A SAS, Stata, Julia or SQL script is
+  not read at all.
+  Pinned by `tests/test_package_alone.py::test_what_the_reading_does_not_follow_is_neither_found_nor_said`.
+- **The reading takes each folder a script adds to `sys.path` as added for the whole file,
+  and looks at the project's root and its `src/` for any import.** Python finds a module
+  there only when the project is installed or run as a module, and a module appended after
+  the standard library's is not the file of that name; the reading takes the file in both
+  cases. A file taken that the script never loads is packaged where git tracks it, and
+  refuses the package where git does not. Accepted.
+- **`verify --package` runs on this computer, not on a clean one.** It takes out of the
+  environment only the folders of the project that `PYTHONPATH` names. A module of the
+  project installed with `pip install -e .`, the project's R package installed in R's
+  library, a file a script names by an absolute path and every program and package the
+  computer has are there for the run as for the project, so a package that runs here may not
+  run where they are not. The record a release reads holds the run to the files of the
+  package, not to the computer it ran on, and a package made with `--with-manuscript` is
+  other files than the release, which holds no manuscript. Accepted.
 - **BOUND.md places a LaTeX binding only as far as the reader reads the manuscript.** A
   refusal in a file stops the reading of that file; one at an `\input` the reader cannot
   follow, or of the file's encoding, stops nothing, but BOUND.md takes the first refusal of

@@ -10453,6 +10453,38 @@ def test_a_file_changed_after_the_plan_stops_the_package(project: Path) -> None:
     assert not (project / "build" / "package" / f"{plan.name}.zip").exists()
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_a_helper_the_package_would_leave_out_refuses_it(project: Path) -> None:
+    """The probe of 2026-12-01: the analysis imports `lib/helpers.py`, which git was never
+    given. `verify` in the project reproduces every value; the package would stop on its
+    first line, so it is not written."""
+    from test_package import _git
+    from test_package_alone import _probe
+
+    _probe(project)
+    _git(project, "init", "-q")
+    _git(project, "add", "-A")
+    _git(project, "rm", "-q", "--cached", "lib/helpers.py")
+    _git(project, "commit", "-q", "-m", "x")
+    assert _run_cli(["package", str(project)]) == 1
+    assert not (project / "build" / "package").exists()
+
+
+def test_a_package_whose_helper_was_taken_out_fails_its_run_alone(project: Path) -> None:
+    """The helper taken out of a written package and its manifest written again, so that the
+    package is whole as written: run alone, the script fails, and it is said."""
+    from test_package import built
+    from test_package_alone import _manifest_again, _probe
+
+    _probe(project)
+    assert _run_cli(["package", str(project)]) == 0
+    folder = built(project)
+    assert _run_cli(["verify", "--package", str(folder)]) == 0
+    (folder / "lib" / "helpers.py").unlink()
+    _manifest_again(folder)
+    assert _run_cli(["verify", "--package", str(folder)]) == 1
+
+
 def _crate_of(root: Path) -> tuple[dict, str]:
     (folder,) = [p for p in (root / "build" / "package").iterdir() if p.is_dir()]
     document = json.loads((folder / "ro-crate-metadata.json").read_text(encoding="utf-8"))

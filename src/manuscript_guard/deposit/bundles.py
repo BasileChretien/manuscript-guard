@@ -26,7 +26,7 @@ import yaml
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report
 
 from .plan import Entry, PackageError, Withheld, copied, generated
 
@@ -278,17 +278,42 @@ def _checklists(project: Project) -> list[Entry]:
     return found
 
 
+def _run_alone(project: Project, files_sha256: str) -> list[Finding]:
+    """A warning where the files of the release were never run alone, or the run did not
+    reproduce them. It stops nothing (Basile, 2026-12-02): a paper whose data are all
+    restricted has no script that can run from its package, and a run can take days."""
+    from .verification import package_run
+
+    run = package_run(project, files_sha256)
+    if run is None:
+        said = "the package was never run alone, so nothing shows that it can be"
+    elif not run["files_unchanged_since"]:
+        said = f"the package was last run alone on {run['ran_on']}, with other files than these"
+    elif run["failed"]:
+        said = (f"the run of the package alone on {run['ran_on']} did not reproduce "
+                + ", ".join(run["failed"]))  # fmt: skip
+    else:
+        return []
+    return [Finding("DEPOSIT", "package-not-run-alone", said, severity=WARN, path=project.root,
+                    hint="`manuscript-guard package`, then `manuscript-guard verify --package` "
+                    "with the .zip it wrote; VERIFICATION.md says what it found")]  # fmt: skip
+
+
 def release(project: Project, results: Results, checked: Report) -> Bundle:
     """The package with its crate and page, and what says how it was checked."""
+    from manuscript_guard.verify_package import files_digest
+
     from .verification import verification
     from .write import MANIFEST, manifest_text
 
     plan, report = _package(project, results)
+    files_sha256 = files_digest({e.path: e.sha256 for e in plan.entries})
+    report = report.with_findings(*_run_alone(project, files_sha256))
     entries = list(plan.entries)
     notes: list[str] = []
     entries.append(generated(MANIFEST, manifest_text(project, plan, checked=True),
                              "every file of the package and its SHA-256"))  # fmt: skip
-    markdown, record = verification(project, checked)
+    markdown, record = verification(project, checked, files_sha256)
     entries.append(generated("VERIFICATION.md", markdown, "how the paper was checked, as "
                              "`check --stage submission` and the records say"))  # fmt: skip
     entries.append(generated("VERIFICATION.json", record, "the same, for a machine"))

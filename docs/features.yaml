@@ -281,10 +281,11 @@ features:
     title: Run it all again
     says: >-
       Runs the analysis again, with the R the author names, and checks that it gives the
-      recorded results, value by value, saying which R or Python ran each script.
+      recorded results, value by value, saying which R or Python ran each script; given a
+      package, runs it from the package alone and says which scripts its withheld data stop.
     status: works
     commands: [verify]
-    tests: [tests/test_verify.py]
+    tests: [tests/test_verify.py, tests/test_package_alone.py]
 
   - id: vault
     stage: analyse
@@ -876,11 +877,12 @@ features:
     stage: submit
     title: Reproducibility package
     says: >-
-      Writes the scripts, the results and how to run them again, for Zenodo, OSF or a
-      journal's repository, and never the data a custodian keeps.
+      Writes the scripts, the code they load, the results and how to run them again, for
+      Zenodo, OSF or a journal's repository, and never the data a custodian keeps; it says
+      what a script loads that the package would leave out.
     status: works
     commands: [package]
-    tests: [tests/test_package.py, tests/test_ro_crate.py]
+    tests: [tests/test_package.py, tests/test_ro_crate.py, tests/test_package_alone.py]
     docs: docs/deposit.md
 
   - id: deposit

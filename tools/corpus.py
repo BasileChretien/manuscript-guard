@@ -577,10 +577,12 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
 
 def held_once(found: list[Fate]) -> list[Fate]:
     """`found`, each judged finding that holds a finding by a key another holds it by too
-    marked `held_by` the one counted for it: a true verdict before a false one, and among
-    those that agree, the one read first (Basile, 2026-12-03, "True first" and "Count once,
-    fates kept"). Its fate is kept, so that a gate sees its loss; the measure's tables and
-    `counts` leave it out, so that no finding is counted twice."""
+    marked `held_by` the one counted for it: a true verdict before a false one, then the
+    first verdicts before the batches, then the batches by name, each in the order read
+    (Basile, 2026-12-03, "True first" and "Count once, fates kept"). Its fate is kept, so
+    that a gate sees its loss; what counts findings, the measure's tables and lists, the
+    codes a batch is packed by and `counts`, leaves it out, so that no finding is counted
+    twice, while what says how verdicts were paired, or what the ledger did, counts it."""
     holders: dict[tuple, Fate] = {}
     # A true verdict first; then the first verdicts, then the batches by name (round 3).
     for fate in sorted(found, key=lambda f: (f.item.verdict != "true", bool(f.item.batch),
@@ -739,11 +741,13 @@ def _line(row: dict) -> str:
 
 def render_measure(result: dict) -> str:
     every = result["findings"]
-    # A row another verdict holds its finding for is counted for that one (`held_once`).
+    # What counts findings leaves out a row another verdict holds its finding for, counted
+    # for that one (`held_once`); what says how verdicts were paired, or what the ledger did,
+    # counts every verdict, as the decisions and the pairing by key do.
     rows = [r for r in every if not r.get("held_by")]
-    rejudged_n = sum(1 for r in rows if r["rejudged_by"])
-    asked_n = sum(1 for r in rows if r["successor_by"])
-    moved_n = sum(1 for r in rows if r["moved_by"])
+    rejudged_n = sum(1 for r in every if r["rejudged_by"])
+    asked_n = sum(1 for r in every if r["successor_by"])
+    moved_n = sum(1 for r in every if r["moved_by"])
     lines = [f"# Judged findings in {result['run']}", "",
              f"{len(every)} judged findings, {len(every) - len(rows)} of them counted for "
              f"another that holds their finding by the same key (`held_by`). Left out: "
@@ -786,7 +790,7 @@ def render_measure(result: dict) -> str:
         lines += ["", "## Pairing by key", "", _key_line(result["keys"])]
         for title, test in (("Under a key repeated in either run", "repeated"),
                             ("Paired by a key from the context", "fallback")):
-            part = [r for r in rows if r[test]]
+            part = [r for r in every if r[test]]
             lines += ["", f"### {title} ({len(part)})", ""]
             lines += [_line(r) + f" ({r['state']}{', its count fell' if r['fell'] else ''})"
                       for r in sorted(part, key=by_code)]  # fmt: skip

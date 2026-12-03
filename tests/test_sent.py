@@ -236,6 +236,7 @@ def test_a_key_or_a_password_given_to_a_name_is_found(text: str, kind: str) -> N
     "   password=&dbpass;", 'libname db odbc dsn=prod password="&dbpass";',
     # Round 4, limits: what opens with `&` is taken for one, and these SAS forms are not read.
     'password = "&Tr0ub4dor9"', "DB_PASSWORD=&k9Lm2xQ", "   pw=hunter22;",
+    'password = "&9Tr0ub4dor"', 'password = "&_Tr0ub4dor"',
     "libname db odbc dsn=prod password=hunter22;",
     "%let db_password=Hunter2024;\n   password=&db_password;\n",
 ])  # fmt: skip
@@ -255,6 +256,7 @@ def test_a_name_given_to_a_password_in_code_is_no_password(text: str) -> None:
     """In code a value without quotes is a variable's name; in a `.env` file it is the value
     itself (round 1 of #937)."""
     assert keys.keys_in_text(text, code=True) == []
+    assert keys.keys_in_text(text, code=False)  # the same text in a file of configuration
     for literal in ('password = "hunter22"', "    password = 20241231"):
         assert [k.kind for _at, k in keys.keys_in_text(literal, code=True)] == [
             "a password written into the file"]

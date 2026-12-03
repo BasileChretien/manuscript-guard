@@ -17239,9 +17239,20 @@ def test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages(
             assert said is not None, text
             assert said.titles == (
                 "Records of care in leaves. Plant", "Records of care in leaves"), text
+            work = {"doi": "10.1/x", "title": "Records of care in leaves",
+                    "years": {"y": said.year}, "authors": [{"family": said.family}]}  # fmt: skip
+            assert by_title_module.near_exact(
+                said, {**work, "container": "Plant, Cell & Environment"}), text
+            assert not by_title_module.near_exact(said, {**work, "container": "Planta"}), text
+            assert not by_title_module.near_exact(said, work), text
         elif " of things. Part II, " in text:
             assert said is not None, text
             assert said.title == "Records of the care of things. Part II", text
+            part = {"doi": "10.1/p1", "title": "Records of the care of things",
+                    "subtitle": "Part I", "container": "Tetrahedron", "years": {"y": said.year},
+                    "authors": [{"family": said.family}]}  # fmt: skip
+            assert not by_title_module.near_exact(said, part), text
+            assert by_title_module.near_exact(said, {**part, "subtitle": "Part II"}), text
 
 
 def _no_article_ends_with_its_year_in_brackets_and_its_pages(patch: pytest.MonkeyPatch) -> None:
@@ -17253,9 +17264,15 @@ def _a_title_ends_at_any_stop_before_a_journal_s_words(patch: pytest.MonkeyPatch
     patch.setattr(by_title_module, "_A_WORD_AND_ITS_STOP", re.compile(r"[.]$"))
 
 
+def _a_second_title_is_a_work_s_in_any_journal(patch: pytest.MonkeyPatch) -> None:
+    assert hasattr(by_title_module, "_in_its_journal")
+    patch.setattr(by_title_module, "_in_its_journal", lambda said, title, work: True)
+
+
 def _the_part_before_a_stop_comes_first(patch: pytest.MonkeyPatch) -> None:
     titles = by_title_module._titles_to
-    patch.setattr(by_title_module, "_titles_to", lambda body: sorted(titles(body), key=len))
+    patch.setattr(by_title_module, "_titles_to",
+                  lambda body, second=True: sorted(titles(body, second), key=len))  # fmt: skip
 
 
 def _a_stop_ends_a_main_title(patch: pytest.MonkeyPatch) -> None:
@@ -40667,6 +40684,10 @@ BROKEN = {
     ),
     "no article ends with a volume, its year in brackets and its pages": (
         _no_article_ends_with_its_year_in_brackets_and_its_pages,
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a work is taken by the part of a title before a stop in any journal": (
+        _a_second_title_is_a_work_s_in_any_journal,
         test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
     ),
     "the part before a stop is the title written, before a year in brackets": (

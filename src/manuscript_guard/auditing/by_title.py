@@ -500,6 +500,10 @@ class Cited:
     #: an entry may open with a given name (round 1 of #650), and what the property that
     #: says so breaks the rule back to.
     opening: str = field(default="", compare=False)
+    #: Of `titles`, each that is a work's only in a journal whose name opens with the words
+    #: given with it: the part of a title before a stop, where what follows the stop may be the
+    #: first word of the journal's name (`_titles_to`).
+    journals: tuple[tuple[str, str], ...] = ()
 
 
 #: A full stop, a question mark or an exclamation mark that ends a part of the entry.
@@ -671,6 +675,8 @@ class _Styled:
     titles: tuple[str, ...]
     start: int
     year: int | None
+    #: As `Cited.journals`.
+    journals: tuple[tuple[str, str], ...] = ()
 
 
 #: "In" a book's name, where a journal was to stand.
@@ -1007,12 +1013,19 @@ def _by_a_year_after_its_volume(text: str) -> _Styled | None:
     read = volume_year.read(text)
     if read is None:
         return None
-    titles = [title for end in read.ends for title in _titles_to(text[read.start:end])]
+    bodies = [text[read.start:end] for end in read.ends]
+    titles = [title for body in bodies for title in _titles_to(body)]
     titles = [title for title in dict.fromkeys(titles) if title]
-    return _Styled(read.family, tuple(titles), read.start, read.year) if titles else None
+    # A title is held to a journal only where no end of the title gives it whole.
+    whole = {title for body in bodies for title in _titles_to(body, second=False)}
+    journals = tuple((title, words) for body in bodies for title, words in _before_a_stop(body)
+                     if title not in whole)  # fmt: skip
+    if not titles:
+        return None
+    return _Styled(read.family, tuple(titles), read.start, read.year, journals)
 
 
-def _titles_to(body: str) -> list[str]:
+def _titles_to(body: str, second: bool = True) -> list[str]:
     """Each title `body` may be, what stands between the people and one end of the title in
     Elsevier's style: a main title that ends in "?" or "!", as in every style; then `body`
     whole, as printed, since a stop inside it ends no title, "resistance of E. coli isolates"
@@ -1020,14 +1033,37 @@ def _titles_to(body: str) -> list[str]:
     found may bear and which is not the one written or searched, the part before a stop where
     that may be the title and what follows the first word of a journal with a comma in its
     name, "Bonds of things in leaves. Plant" before ", Cell & Environment" (Basile, 2026-12-03,
-    round 4: "Whole title first")."""
+    round 4: "Whole title first"). A work is taken by that one only in a journal whose name
+    opens with those words (`Cited.journals`, round 5): "Part I" of a series is not the work
+    of an entry that ends "Part II". With `second` false, the titles before it alone."""
     parts = _parts(body)
     upto = [(part, _without_marks(body[parts[0][0]:part[1]])) for part in parts[:3]]
     return [
         *(title for part, title in upto if _main_titles(body, [part])),
         _without_marks(body),
-        *(title for part, title in upto if _before_a_journal_s_words(body, part[1])),
+        *(title for title, _words in _before_a_stop(body) if second),
     ]
+
+
+def _before_a_stop(body: str) -> list[tuple[str, str]]:
+    """Each part of `body` before a stop that may be the title (`_before_a_journal_s_words`),
+    with the words after the stop, which then open the journal's name."""
+    parts = _parts(body)
+    return [(_without_marks(body[parts[0][0]:stop]), body[stop:].strip(" ."))
+            for _start, stop in parts[:3] if _before_a_journal_s_words(body, stop)]
+
+
+def _in_its_journal(said: Cited, title: str, work: dict[str, Any]) -> bool:
+    """Whether `work` may be the entry's by `title`, one of its titles: any may, but one held
+    to a journal (`Cited.journals`), which is the work's only where the work's journal opens
+    with the words given, whole words, "Plant" of "Plant, Cell & Environment" and not of
+    "Planta"."""
+    held = [fold(words).split() for one, words in said.journals if one == title]
+    if not held:
+        return True
+    container = work.get("container")
+    named = fold(container if isinstance(container, str) else "").split()
+    return any(words and named[:len(words)] == words for words in held)
 
 
 #: A word of three small letters or more and the stop after it, which ends no initial, "S.",
@@ -1158,7 +1194,8 @@ def cited(text: str) -> Cited | None:
     styled = _styled(text)
     if styled is None:
         return _cited_by_parts(text)
-    return Cited(styled.titles[0], styled.family, styled.year, styled.titles, fold(text))
+    return Cited(styled.titles[0], styled.family, styled.year, styled.titles, fold(text),
+                 styled.journals)  # fmt: skip
 
 
 def _cited_by_parts(text: str) -> Cited | None:
@@ -1272,8 +1309,8 @@ def _readings(said: Cited, work: dict[str, Any], joined: bool = True) -> set[int
     found = set()
     for at, title in enumerate(said.titles):
         spelt = _with_words_joined(title) if joined else None
-        if fold(title) and fold(title) in titles or spelt and any(
-                spelt.fullmatch(one) for one in titles):  # fmt: skip
+        if (fold(title) and fold(title) in titles or spelt and any(
+                spelt.fullmatch(one) for one in titles)) and _in_its_journal(said, title, work):
             found.add(at)
     return found
 

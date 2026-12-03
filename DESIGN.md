@@ -32741,7 +32741,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     main title before it: of an article in a journal with a comma in its full
     name it holds the journal's first word, "Bonds of things in leaves, Plant", and after a stop
     where the comma would stand too, "Bonds of things in leaves. Plant", whose part before the
-    stop is a second title only. Pinned by
+    stop is a second title only, a work's in no journal but one whose name opens with the words
+    after the stop. Pinned by
     `tests/test_audit_by_title.py::test_a_title_that_may_end_at_two_commas_is_given_both_ways`.
   - What opens with people by their initials and ends with capitalised words, a number, a year in
     brackets and a number is an article whatever it is: a report in a series, "IFAD Res. Ser. 53

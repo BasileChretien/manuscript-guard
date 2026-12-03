@@ -1697,10 +1697,34 @@ def test_a_work_is_found_by_the_part_of_a_title_before_a_stop() -> None:
     text = "A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74."
     said = by_title.cited(text)
     assert said.title == "Bonds of things in leaves. Plant"
-    work = {"doi": "10.1/x", "title": "Bonds of things in leaves",
-            "authors": [{"family": "Roe", "given": "A."}], "years": {"issued": 2003}}
+    work = {"doi": "10.1/x", "title": "Bonds of things in leaves", "container": "Plant, Cell "
+            "& Environment", "authors": [{"family": "Roe", "given": "A."}],
+            "years": {"issued": 2003}}  # fmt: skip
     assert by_title.near_exact(said, work)
+    assert by_title.matches(said, {"candidates": [work]}) == ("10.1/x",)
     assert not by_title.near_exact(said, {**work, "title": "Bonds of things"})
+    # Only in a journal whose name opens with the words after the stop (round 5).
+    for container in ("Planta", "Nature", "The Plant Cell", "", None):
+        assert not by_title.near_exact(said, {**work, "container": container}), container
+
+
+def test_another_part_of_a_series_is_not_the_work() -> None:
+    """Round 5 of #941: "Part I" in the same journal, by the same author in the same year, is
+    not the work of an entry whose title ends "Part II", nor is the article a corrigendum is
+    of."""
+    part = {"doi": "10.1/p1", "title": "Studies on the synthesis of things", "subtitle": "Part I",
+            "authors": [{"family": "Roe", "given": "A."}], "years": {"issued": 2003},
+            "container": "Tetrahedron"}  # fmt: skip
+    said = by_title.cited(
+        "A. Roe, Studies on the synthesis of things. Part II, Tetrahedron 12 (2003) 57-74.")
+    assert by_title.matches(said, {"candidates": [part]}) == ()
+    assert by_title.matches(said, {"candidates": [{**part, "subtitle": "Part II"}]}) == (
+        "10.1/p1",)
+    said = by_title.cited(
+        "A. Roe, Bonds of things in mice. Corrigendum, Nat. Med. 12 (2003) 57-74.")
+    first = {**part, "title": "Bonds of things in mice", "subtitle": None,
+             "container": "Nature Medicine"}  # fmt: skip
+    assert by_title.matches(said, {"candidates": [first]}) == ()
 
 
 @pytest.mark.parametrize("text", [

@@ -24,7 +24,8 @@ What is taken, and why:
   ones among them.
 * The pattern as Python's `re` reads it, in ASCII as Go's RE2 reads `\\w`, `\\d`, `\\s` and
   `\\b`: RE2's ASCII classes inside a class, `[[:alnum:]]`, are written out as its syntax
-  gives them, RE2's `\\z` is Python's `\\Z`, and a flag RE2 lets stand in the middle of a pattern,
+  gives them (a negated one beside other members has no Python form, and leaves its rule
+  out), RE2's `\\z` is Python's `\\Z`, and a flag RE2 lets stand in the middle of a pattern,
   `(?i)`, becomes a group of its own to the end of the group it stands in. A rule whose
   pattern Python still refuses is left out, and named on the standard error.
 * Of the filter: the entropy floor of the key, its exclusions (`matchesAny`,
@@ -108,6 +109,12 @@ ASCII_CLASSES = {
 }
 #: One of them inside a class, `[:alnum:]`, or its negation, `[:^alnum:]`.
 _ASCII_CLASS = re.compile(r"\[:(\^?)([a-z]+):\]")
+#: An escape inside a class, one item to RE2 whatever its length: `\x41`, `\x{41}`,
+#: `\pL`, `\p{Greek}`, an octal number, or one character.
+_ESCAPE = re.compile(r"\\(?:x\{[0-9A-Fa-f]+\}|x[0-9A-Fa-f]{2}"
+                     r"|[pP]\{[^}]*\}|[pP][A-Za-z]|[0-7]{1,3}|.)", re.S)
+#: A class whose one item is a negated one, `[[:^alpha:]]`, from after its `[` and `^`.
+_NEGATED_ALONE = re.compile(r"\[:\^([a-z]+):\]\]")
 #: What a rule that knows its key by the service's name before it writes between the two.
 _NAMED_BEFORE = re.compile(re.escape(r"[ \t\w.-]{0,20}"))
 _SECRET = r'finding\["secret"\]'
@@ -152,16 +159,22 @@ def _group_end(pattern: str, at: int) -> int:
     return j
 
 
-def _ascii_class(found: re.Match[str]) -> str:
-    """The members of RE2's ASCII class `found` names, `[:alnum:]` inside a class, for a
-    Python class. A negated one has no such form beside other members, and a name RE2 does
-    not know is its error: either leaves the rule out (`derive`)."""
-    negated, name = found[1], found[2]
-    if negated:
-        raise ValueError(f"RE2's negated ASCII class [:^{name}:] has no form in a Python class")
+def _members(name: str) -> str:
+    """The members of RE2's ASCII class `name` for a Python class; a name RE2 does not know
+    is its error, and leaves the rule out (`derive`)."""
     if name not in ASCII_CLASSES:
         raise ValueError(f"[:{name}:] is no ASCII class of RE2's")
     return ASCII_CLASSES[name]
+
+
+def _ascii_class(found: re.Match[str]) -> str:
+    """The members of RE2's ASCII class `found` names, `[:alnum:]` inside a class, for a
+    Python class. A negated one beside other members has no such form, and leaves the rule
+    out (`derive`); alone in its class it is written as its complement (`_plain_classes`)."""
+    if found[1]:
+        raise ValueError(f"RE2's negated ASCII class [:^{found[2]}:] beside other members "
+                         "has no form in a Python class")  # fmt: skip
+    return _members(found[2])
 
 
 def _plain_classes(pattern: str) -> str:
@@ -185,22 +198,44 @@ def _plain_classes(pattern: str) -> str:
         if pattern[j] == "^":
             out.append("^")
             j += 1
+        if (alone := _NEGATED_ALONE.match(pattern, j)) is not None:
+            # `[[:^alpha:]]` is `[^A-Za-z]`, and `[^[:^digit:]]` is `[0-9]`.
+            negated = out[-1] == "^"
+            if negated:
+                out.pop()
+            out.append(("" if negated else "^") + _members(alone[1]) + "]")
+            j = alone.end()
+            continue
+        # What the item before is, as RE2 reads a class: a single character, which a `-`
+        # after it makes a range's start; the `-` of a range, after which the next item is
+        # one character, a `[` included (round 1 of #951); or another.
+        prev = "none"
         if pattern[j] == "]":
             out.append(BACKSLASH + "]")
             j += 1
+            prev = "single"
         while pattern[j] != "]":
             c = pattern[j]
-            if c == BACKSLASH:
-                out.append(pattern[j : j + 2])
-                j += 2
-                continue
-            if c == "[" and (named := _ASCII_CLASS.match(pattern, j)) is not None:
+            if c == "[" and prev != "range" and (named := _ASCII_CLASS.match(pattern, j)):
                 out.append(_ascii_class(named))
                 j = named.end()
+                prev = "named"
                 continue
-            doubled = c in "&-|~" and pattern[j + 1] == c
-            out.append(BACKSLASH + c if c == "[" or doubled else c)
-            j += 1
+            if c == BACKSLASH:
+                escape = _ESCAPE.match(pattern, j)
+                width = escape.end() - j if escape else 2
+                out.append(pattern[j : j + width])
+            else:
+                width = 1
+                doubled = c in "&-|~" and pattern[j + 1] == c
+                out.append(BACKSLASH + c if c == "[" or doubled else c)
+            if prev == "range":
+                prev = "end"
+            elif c == "-" and prev == "single" and pattern[j + 1] != "]":
+                prev = "range"
+            else:
+                prev = "single"
+            j += width
         out.append("]")
         j += 1
     return "".join(out)
@@ -227,8 +262,11 @@ def read_filter(text: str) -> dict | None:
         kept["entropy_at_most" if found[1] == "<=" else "entropy_below"] = float(found[2])
         rest = rest.replace(found[0], "", 1)
     for found in list(_MATCHES.finditer(rest)):
-        kept.setdefault("only" if found[1] else "not", []).extend(
-            python_pattern(item) for item in _items(found[2]))
+        try:
+            written = [python_pattern(item) for item in _items(found[2])]
+        except ValueError:
+            return None  # a class Python cannot write (round 1 of #951)
+        kept.setdefault("only" if found[1] else "not", []).extend(written)
         rest = rest.replace(found[0], "", 1)
     for found in list(_CONTAINS.finditer(rest)):
         kept.setdefault("lacks", []).extend(_items(found[1]))

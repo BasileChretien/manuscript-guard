@@ -192,17 +192,34 @@ def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     (r"[[:xdigit:]_-]", r"[0-9A-Fa-f_-]"),
     (r"[^[:space:][:punct:]]", r"[^\t\n\v\f\r !-/:-@\[-`{-~]"),
     (r"[[:a]", r"[\[:a]"),
+    # A `[` that ends a range is one character to RE2, and a named class starts no range.
+    (r"[!-[:digit:]]", r"[!-\[:digit:]]"),
+    (r"[!-\x41-[:digit:]]", r"[!-\x41-0-9]"),
+    (r"[[:digit:]-a]", r"[0-9-a]"),
+    # A negated class alone is its complement (round 1 of #951).
+    (r"[[:^alpha:]]", r"[^A-Za-z]"),
+    (r"[^[:^digit:]]", r"[0-9]"),
 ])  # fmt: skip
 def test_an_re2_pattern_is_written_as_python_reads_it(re2: str, python: str) -> None:
     assert _derive_module().python_pattern(re2) == python
 
 
 def test_a_class_python_cannot_write_leaves_its_rule_out() -> None:
-    """RE2's negated ASCII class inside a class, `[[:^alpha:]]`, has no form in a Python
-    class beside other members, and an unknown name is RE2's error: the rule is left out."""
-    for re2 in (r"[[:^alpha:]]", r"[x[:^digit:]]", r"[[:nonesuch:]]"):
+    """RE2's negated ASCII class beside other members of a class has no form in a Python
+    class, and an unknown name is RE2's error: the rule is left out, and so is one whose
+    filter holds such a pattern (round 1 of #951)."""
+    derive = _derive_module()
+    for re2 in (r"[x[:^digit:]]", r"[[:^alpha:]x]", r"[[:nonesuch:]]", r"[[:^nonesuch:]]"):
         with pytest.raises(ValueError, match="ASCII class"):
-            _derive_module().python_pattern(re2)
+            derive.python_pattern(re2)
+    refused = f"""!matchesAny({'finding["secret"]'}, [`[x[:^digit:]]`])"""
+    rule = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
+                      "regex = '''tok_[a-z0-9]{24}'''", f"filter = '''{refused}'''", ""])
+    document, left = derive.derive(rule)
+    assert document["rules"] == []
+    assert left == ["made-up: its filter decides by more than this script reads"]
+    with pytest.raises(SystemExit, match="global filter"):
+        derive.derive(f"filter = '''{refused}'''\n{rule}")
 
 
 def test_no_rule_holds_an_ascii_class_python_reads_as_letters() -> None:

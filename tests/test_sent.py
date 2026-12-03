@@ -401,7 +401,7 @@ def test_a_finding_withholds_a_key_in_all_it_says_and_keeps_its_key() -> None:
     assert GITHUB[4:] not in printed and WITHHELD in printed
 
     named = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB)
-    told_apart = f"{WITHHELD} ~{sha256(finding_keys.subject(GITHUB).encode()).hexdigest()[:12]}"
+    told_apart = f"{WITHHELD} ~{sha256(GITHUB.encode()).hexdigest()[:12]}"
     assert named.subject == replace(named, severity=WARN).subject == told_apart
     # A subject withheld as a password's value is withheld again as it is (round 2 of #947).
     assigned = Finding("G14", "code-name-in-prose", "a name", subject='password = "hunter22"')
@@ -422,6 +422,10 @@ def test_a_finding_withholds_a_key_in_all_it_says_and_keeps_its_key() -> None:
     spaced = [Finding("G14", "code-name-in-prose", "a name", subject=f'api_key{gap}"{GITHUB}"')
               for gap in (" = ", "  =  ", " =" + chr(10) + " ")]  # fmt: skip
     assert len({finding.key for finding in spaced}) == 1
+    # Nothing else is folded: a `|` and a `/`, or a letter's width, keep two keys (round 2).
+    told = [Finding("G14", "code-name-in-prose", "a name", subject=f'password = "{said}"')
+            for said in ("a|b9x", "a/b9x", "a" + chr(0xFF5C) + "b9x")]  # fmt: skip
+    assert len({finding.key for finding in told}) == 3
     assert GITHUB[4:] not in named.key
     # Two tokens with no sentence keep two keys, as they did before either was withheld.
     other = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB[:-1] + "B")

@@ -31382,7 +31382,7 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     for finding in (quoting, naming):
         assert (finding.message, finding.context, finding.hint) == (
             f"'7' is written into text that the figure draws, in {shown}", shown, shown), line
-    typed = finding_keys.subject(line)
+    typed = " ".join(line.split())
     told_apart = f"{shown} ~{hashlib.sha256(typed.encode()).hexdigest()[:12]}"
     assert naming.subject == told_apart
     # A copy keeps its key, and the subject as it was withheld (round 1 of #948).

@@ -14,7 +14,6 @@ from pathlib import Path, PurePath
 
 from manuscript_guard.keys import Keyed, Notice, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
-from manuscript_guard.keys import subject as subject_of
 
 FAIL = "fail"
 WARN = "warn"
@@ -46,13 +45,14 @@ def _withheld_subject(said: str | None) -> str | None:
     `--json` (`keys.SCHEME` 4), and the digest of what it was after it, 12 hex characters of
     SHA-256 that say nothing of a key: two findings on two tokens with no sentence keep two
     keys (round 1 of #947), tokens that differ only in their letters' case too (round 2).
-    The digest is of the subject as a key holds it (`keys.subject`), so that spaces alone
-    make no other key, as they make none for a subject that holds no key (round 1 of #948).
-    A finding copied keeps the subject withheld as it was (`Finding.withheld_subject`)."""
+    The digest is of the subject with its spaces made one, so that spaces alone make no other
+    key, as they make none for a subject that holds no key (round 1 of #948); nothing else is
+    folded, and a `|`, a letter's width or its case still tell two keys apart (round 2). A
+    finding copied keeps the subject withheld as it was (`Finding.withheld_subject`)."""
     shown = _withheld(said)
     if shown is said or said is None:
         return shown
-    return f"{shown} ~{hashlib.sha256(subject_of(said).encode()).hexdigest()[:12]}"
+    return f"{shown} ~{hashlib.sha256(' '.join(said.split()).encode()).hexdigest()[:12]}"
 
 
 def _subject_kept(subject: str | None, withheld_subject: str | None) -> bool:

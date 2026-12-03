@@ -18285,8 +18285,8 @@ shifted by one word, and a true finding read as lost. So every finding `check --
   key.
 - **A key, token or password in a subject is withheld** (scheme 4): a token in the prose
   that G14 takes for a name from the code is `G14|code-name-in-prose|[key withheld]
-  ~79250a072c8c|-`, the digest of the subject after the mark, its case kept and its spaces
-  made one as a key holds a subject, so that two tokens with no sentence keep two keys
+  ~79250a072c8c|-`, the digest of the subject after the mark, its spaces made one and
+  nothing else folded, so that two tokens with no sentence keep two keys
   (`findings.Finding`); a finding copied keeps its subject as it was withheld. A key from
   the context is still the digest of what the gate quoted, the key with it, so no key made
   that way moved when it was made; a finding a gate rewords after it is made (the audit's

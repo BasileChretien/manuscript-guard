@@ -1003,38 +1003,46 @@ def _by_a_year_after_its_volume(text: str) -> _Styled | None:
     """An article in Elsevier's numbered style, "D. Stanley, L.J. Mason, et al., Translocation of
     bacteria, Nat. Med. 22 (2016) 1277-1284.", its people, its title and its journal read by a
     closed grammar (`volume_year.read`); or None. Each title it may be is given, to each end
-    the title may have, the likeliest first, and before each a main title that ends in "?" or
-    "!" (Basile, 2026-12-02). A stop inside it ends no title, "resistance of E. coli isolates"
-    (round 2 of #941), but one after a word in small letters where a journal's words alone
-    follow it: "Bonds of things in leaves. Plant", before ", Cell & Environment", is the title
-    and the first word of a journal with a comma in its name (Basile, 2026-12-03, round 3)."""
+    the title may have, the likeliest first (`_titles_to`; Basile, 2026-12-02)."""
     read = volume_year.read(text)
     if read is None:
         return None
-    titles: list[str] = []
-    for end in read.ends:
-        body = text[read.start:end]
-        parts = _parts(body)
-        titles += [_without_marks(body[parts[0][0]:stop]) for part in parts[:3]
-                   for stop in part[1:]
-                   if _main_titles(body, [part]) or _before_a_journal_s_words(body, stop)]
-        titles.append(_without_marks(body))
+    titles = [title for end in read.ends for title in _titles_to(text[read.start:end])]
     titles = [title for title in dict.fromkeys(titles) if title]
     return _Styled(read.family, tuple(titles), read.start, read.year) if titles else None
 
 
+def _titles_to(body: str) -> list[str]:
+    """Each title `body` may be, what stands between the people and one end of the title in
+    Elsevier's style: a main title that ends in "?" or "!", as in every style; then `body`
+    whole, as printed, since a stop inside it ends no title, "resistance of E. coli isolates"
+    (round 2 of #941) or "... of things. Part II"; then, as a second title only, which a work
+    found may bear and which is not the one written or searched, the part before a stop where
+    that may be the title and what follows the first word of a journal with a comma in its
+    name, "Bonds of things in leaves. Plant" before ", Cell & Environment" (Basile, 2026-12-03,
+    round 4: "Whole title first")."""
+    parts = _parts(body)
+    upto = [(part, _without_marks(body[parts[0][0]:part[1]])) for part in parts[:3]]
+    return [
+        *(title for part, title in upto if _main_titles(body, [part])),
+        _without_marks(body),
+        *(title for part, title in upto if _before_a_journal_s_words(body, part[1])),
+    ]
+
+
 #: A word of three small letters or more and the stop after it, which ends no initial, "S.",
-#: and no short form, "sp.", "E." or "spp.".
+#: and no short form of two letters, "sp." or "E."; one of three, "spp." or "ser.", it may be.
 _A_WORD_AND_ITS_STOP = re.compile(
-    r"(?<![^\W\d_])(?!(?:spp|subsp|var|str|nov|gen|vol|etc)\.)"
+    r"(?<![^\W\d_])"
     r"[a-z\u00df-\u00f6\u00f8-\u00ff]{3,}\.$"
 )
 
 
 def _before_a_journal_s_words(body: str, stop: int) -> bool:
-    """Whether the stop that ends `body[:stop]` ends a title there: a word in small letters
-    stands before it, and what follows to the end of `body` is a journal's words and nothing
-    else (`volume_year.names_a_journal`)."""
+    """Whether the stop that ends `body[:stop]` may end a title there: a word of three small
+    letters or more stands before it, and what follows to the end of `body` is a journal's
+    words and nothing else (`volume_year.names_a_journal`). It may as well be a part of the
+    title, "... of things. Part II" or "enterica ser. Typhimurium"."""
     rest = body[stop:].lstrip(" .")
     return (stop < len(body) and bool(rest) and volume_year.names_a_journal(rest)
             and _A_WORD_AND_ITS_STOP.search(body[:stop].rstrip(" .") + ".") is not None)

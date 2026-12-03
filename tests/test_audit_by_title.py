@@ -1636,10 +1636,14 @@ def test_an_entry_with_a_stop_after_its_journal_and_no_such_article_is_sorted_as
     # A stop inside the title ends no title (round 2 of #941).
     ("X. Li, Y. Wang, Antibiotic resistance of E. coli isolates from poultry, Food Control 12 "
      "(2003) 57-74.", ("Antibiotic resistance of E. coli isolates from poultry", "Li", 2003)),
-    # A stop where the style prints a comma, before a journal with a comma in its name: the
-    # title ends at the stop (Basile, 2026-12-03, round 3 of #941).
+    # A stop inside the title: the title as printed is the one read (Basile, 2026-12-03, round
+    # 4 of #941, "Whole title first").
     ("A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74.",
-     ("Bonds of things in leaves", "Roe", 2003)),
+     ("Bonds of things in leaves. Plant", "Roe", 2003)),
+    ("A. Roe, Studies on the synthesis of things. Part II, Tetrahedron 12 (2003) 57-74.",
+     ("Studies on the synthesis of things. Part II", "Roe", 2003)),
+    ("X. Li, Prevalence of Salmonella enterica ser. Typhimurium, Food Control 12 (2003) 57-74.",
+     ("Prevalence of Salmonella enterica ser. Typhimurium", "Li", 2003)),
     ("A. Roe, Bonds of things for S. Typhimurium, Nat. Med. 12 (2003) 57-74.",
      ("Bonds of things for S. Typhimurium", "Roe", 2003)),
     ("A. Roe, Bonds in Salmonella spp. Enteritidis, Nat. Med. 12 (2003) 57-74.",
@@ -1667,9 +1671,9 @@ def test_an_article_with_its_year_in_brackets_after_its_volume_is_read(
       "Guinea worm infection in a wild-caught frog")),
     ("A. Roe, B. Lee, Bonds of things in leaves, Plant, Cell & Environment 12 (2003) 57-74.",
      ("Bonds of things in leaves, Plant", "Bonds of things in leaves")),
-    # A stop where the comma would stand: the title to it, then the one to the comma.
+    # A stop where the comma would stand: the title as printed, then the one to the stop.
     ("A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74.",
-     ("Bonds of things in leaves", "Bonds of things in leaves. Plant")),
+     ("Bonds of things in leaves. Plant", "Bonds of things in leaves")),
     ("A. Megersa, B. Chemere, Impacts of things on farming in Arsi zone, Oromia region, "
      "Ethiopia, Arsi J. Sci. Innov. 5 (1) (2020) 92-115.",
      ("Impacts of things on farming in Arsi zone, Oromia region, Ethiopia",
@@ -1685,6 +1689,18 @@ def test_a_title_that_may_end_at_two_commas_is_given_both_ways(
     """Basile, 2026-12-02: nothing is guessed; a work is taken by either title."""
     assert by_title.sort(text).kind == by_title.ARTICLE
     assert by_title.cited(text).titles == titles
+
+
+def test_a_work_is_found_by_the_part_of_a_title_before_a_stop() -> None:
+    """Round 4 of #941: the part before a stop is a second title, which a work found may bear,
+    where the journal's name holds a comma; the title written and searched is the whole."""
+    text = "A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74."
+    said = by_title.cited(text)
+    assert said.title == "Bonds of things in leaves. Plant"
+    work = {"doi": "10.1/x", "title": "Bonds of things in leaves",
+            "authors": [{"family": "Roe", "given": "A."}], "years": {"issued": 2003}}
+    assert by_title.near_exact(said, work)
+    assert not by_title.near_exact(said, {**work, "title": "Bonds of things"})
 
 
 @pytest.mark.parametrize("text", [

@@ -32738,10 +32738,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_by_title.py::test_an_entry_with_a_year_in_brackets_after_its_volume_and_no_such_article_is_sorted_as_before`.
   - Where an entry in Elsevier's style is read with two titles, the longer, to the last comma,
     stands before the other, and is the one Crossref is asked for where no "?" or "!" ends a
-    main title before it, nor a stop after a word in small letters with a journal's words alone
-    after it ("... in leaves. Plant, Cell & Environment", read "... in leaves"): of an article in
-    a journal with a comma in its full
-    name it holds the journal's first word, "Bonds of things in leaves, Plant". Pinned by
+    main title before it: of an article in a journal with a comma in its full
+    name it holds the journal's first word, "Bonds of things in leaves, Plant", and after a stop
+    where the comma would stand too, "Bonds of things in leaves. Plant", whose part before the
+    stop is a second title only. Pinned by
     `tests/test_audit_by_title.py::test_a_title_that_may_end_at_two_commas_is_given_both_ways`.
   - What opens with people by their initials and ends with capitalised words, a number, a year in
     brackets and a number is an article whatever it is: a report in a series, "IFAD Res. Ser. 53

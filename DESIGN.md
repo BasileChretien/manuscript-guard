@@ -11820,9 +11820,13 @@ the 200 open papers of the reading measure, in 13. The link is left out before t
 inside the entry, so that a closed form reads the pages before it as the entry's end, or as what
 its year in brackets follows, "31, 3210–3212, https://doi.org/10.1000/a (2015)." An entry is then
 sorted by its other marks, and "not sorted" where it has none, which is said once a paper and to
-check by hand: of the 229, 182 are not sorted, 44 are articles by the year in brackets after
-the link, two are articles by a year and pages that the link no longer follows (Known gaps), and
-one, which gives another address too, is a web page still. `audit` sorts only an entry in which it read no DOI, so this reaches a link
+check by hand: of the 229, 183 are not sorted, 44 are articles by the year in brackets after
+the link, one is a book, and one, which gives another address too, is a web page still. An
+article's early marks (`_ARTICLE`), which are read before a book's,
+are read with the link in its place, as before: "Springer US, Boston, MA, 2005, pp. 55-80,
+https://doi.org/10.1000/a." is a book by its place still, and its year and pages are no volume
+and pages because the link is out (Basile, 2026-12-03, round 3 of #940). `audit` sorts only an
+entry in which it read no DOI, so this reaches a link
 it could not read, cut at a line's end or with spaces inside, and what such a link leaves behind
 keeps a closed form from reading the entry (Known gaps).
 
@@ -32684,10 +32688,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     s41586", is left out up to the space, and what follows it stays where it stood, at the
     entry's end or before its year in brackets: an article by a closed form of its end is not
     sorted. Pinned by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
-  - With its DOI's link left out, a chapter that ends "Springer US, Boston, MA, 2005, pp. 55-80,
-    https://doi.org/10.1000/a." ends with a year, a comma and pages, and is an article by a
-    volume and pages, where it was a web page; two entries of the reading measure's open run.
-    Accepted.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
     or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and

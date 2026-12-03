@@ -17105,7 +17105,8 @@ def test_a_doi_s_link_is_no_web_address(
     drawn: list[tuple[str, str, str | None, str | None, int | None]],
 ) -> None:
     """An entry with a DOI's link is sorted by its other marks: an article by an end the link
-    follows, after a comma or in brackets too, a book by its publisher, and nothing where it
+    follows, after a comma or in brackets too, a book by its publisher, or by its place where a
+    year and pages stand before the link, and nothing where it
     has no other mark or a space cut the link; another address, beside the link
     too, and a date of access make a web page still (`by_title._without_doi_links`)."""
     assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
@@ -17131,6 +17132,12 @@ def _the_doi_s_link_rewritten(old: str, new: str):
                       re.compile(pattern.replace(old, new), re.IGNORECASE))  # fmt: skip
 
     return patched
+
+
+def _an_early_mark_is_read_without_the_link(patch: pytest.MonkeyPatch) -> None:
+    """A year and pages that end the entry once its link is out taken for a volume and pages, as
+    round 3 of #940 found them."""
+    patch.setattr(by_title_module, "_an_early_mark", lambda text: True)
 
 
 def _a_doi_s_link_leaves_two_spaces(patch: pytest.MonkeyPatch) -> None:
@@ -40439,6 +40446,10 @@ BROKEN = {
     "a DOI's link is read in small letters only": (
         lambda patch: patch.setattr(
             by_title_module, "_DOI_LINK", re.compile(by_title_module._DOI_LINK.pattern)),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "an article's early mark is read with a DOI's link left out": (
+        _an_early_mark_is_read_without_the_link,
         test_a_doi_s_link_is_no_web_address,
     ),
     "two spaces stand where a DOI's link stood": (

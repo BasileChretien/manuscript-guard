@@ -19188,6 +19188,17 @@ ENTRIES_WITH_A_DOI_S_LINK = {
         "not sorted", False),
     "a book, a link after": (
         "{a} {d}. {t}. Example Press {year}. https://doi.org/10.1000/a{vol}", "book", False),
+    # An article's early mark is read with the link in its place, as before: a book by its
+    # place is one still, where its year and its pages end the entry once the link is out.
+    "a book by its place, a link after its year and pages": (
+        "{a} {d}. {t}. Big book. Example House, Boston, MA, {year}, pp. {page}-{last}, "
+        "https://doi.org/10.1000/a{vol}.", "book", False),
+    "a book by its place, its year and pages at its end": (
+        "{a} {d}. {t}. Big book. Example House, Boston, MA, {year}, pp. {page}-{last}.",
+        "article", False),
+    "an article by a year and a volume, a link after": (
+        "{a} {d}. {t}. {journal}. {year};{vol}:{page}-{last}, https://doi.org/10.1000/a{vol}.",
+        "article", True),
     # An address that is no DOI's link is a page's, beside one too.
     "another address": ("{a} {d}. {t}. Example House {year}. https://example.org/doi.org/a",
                         "web page", False),

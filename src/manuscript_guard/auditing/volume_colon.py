@@ -12,6 +12,9 @@ page, "Klahr, D., & Nigam, M. (2004). The equivalence of ... Psychological Scien
 (`end`'s `comma`), where the people may be printed in both ways of one list, "Benjamini, Y., &
 Hochberg Y.".
 
+Cureus prints the second with a stop after the journal and a DOI after the pages, "Curr
+Rheumatol Rep. 2017, 19:24. 10.1007/s11926-017-0652-x" (`as_before_a_stop`; Basile, 2026-12-02).
+
 In the first two all the authors are people by their family name and initials, read to the last
 by a closed grammar: a body, a group, a law and an entry with no author open with no such list.
 What stands before the volume is a journal's name by no word that a book's part, a law, a verse,
@@ -97,6 +100,17 @@ _RANGE = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}),\s?"
           rf"{_PAGE}\s?[-\u2010-\u2013]\s?{_PAGE}\.?\s*$")  # fmt: skip
 _COMMA_END = re.compile(rf"{_WORD}(?P<at>\s+){_RANGE}")
 _YEAR_AND_END = re.compile(rf"{_WORD}(?P<at>\s+)(?P<year>{_YEAR}),\s{_PAGES}")
+#: A DOI typed with no link, which a line's end may have cut in two: what follows the space is
+#: its rest, and no address nor another identifier, "https://example.org/a" or "PMID:12345678".
+_DOI = r"10\.\d{4,9}/\s?\S+(?:\s(?!\S*(?::|www\.))\S+)?"
+#: A journal's stop before its year, and what follows to the entry's end, where no other stop
+#: stands but the last and a DOI's own: "Rep. 2017, 19:24. 10.1007/s11926-017-0652-x". The DOI
+#: may be its link.
+_STOPPED = re.compile(
+    rf"(?<=[^\W_])\.(?P<end>\s+{_YEAR},\s[^.]*\.?)(?:\s+(?:(?i:https?://(?:dx\.)?doi\.org/))?{_DOI})?\s*$"
+)
+#: A space before a stop, which a PDF leaves where a title's last word ends its line or its face.
+_SPACED_STOP = re.compile(r"(?<=[^\W_]) \.(?= )")
 #: A word that the numbers after it make no volume and pages of: a part of a book, of a law or of
 #: a report, a standard, a patent, a month, a ratio, a score or a time of day, and a book of
 #: scripture.
@@ -261,6 +275,17 @@ def _its_journal(text: str, end: int) -> str:
     return text[ends[-1] if ends else 0 : end]
 
 
+def as_before_a_stop(text: str) -> str | None:
+    """`text` as BMC's journals print it, where it is as Cureus prints it: without the stop
+    that ends its journal before the year, "Curr Rheumatol Rep. 2017, 19:24.", without the DOI
+    after its pages, and without a space before a stop; or None where no such stop stands
+    there. What it then is, is read as the other (`by_title._after_a_colon`)."""
+    found = _STOPPED.search(text)
+    if found is None:
+        return None
+    return _SPACED_STOP.sub(".", text[:found.start()] + found["end"])
+
+
 def a_journal(found: End, journal: str, after: str) -> bool:
     """Whether `journal`, what stands before `found`, is a journal's name: it holds no stop, comma
     nor semicolon, opens with no word in small letters but "npj", and neither its last word nor a
@@ -308,5 +333,5 @@ def a_title(title: str) -> bool:
             and _OF_A_TITLE.search(last) is not None)  # fmt: skip
 
 
-__all__ = ["End", "People", "a_body", "a_journal", "a_title", "end", "ends_a_title", "people",
-           "in_capitals", "a_part", "people_both_ways"]
+__all__ = ["End", "People", "a_body", "a_journal", "a_title", "as_before_a_stop", "end",
+           "ends_a_title", "people", "in_capitals", "a_part", "people_both_ways"]

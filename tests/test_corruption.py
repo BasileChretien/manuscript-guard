@@ -47796,6 +47796,42 @@ def test_an_audit_holds_a_title_with_a_word_cut_to_the_word(
         "Cormack GV, Clarke C. Reciprocal rank fusion outperforms Condor- cet") == [True] * 3
 
 
+def test_an_audit_holds_an_article_in_cureus_s_or_elsevier_s_style_to_its_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a paper cited with an invented title, of a real first author and year, as
+    Cureus prints it, "Example J. 2009, 32:758-759.", and in Elsevier's numbered style, "Example
+    J. 32 (2009) 758-759.", whose type was not read, so that nothing was asked of them, and
+    whose journal was read as their title. `audit --lookup` must take none for the work Crossref
+    has, and take each with its title right."""
+    from test_audit_by_title import FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(title: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"Cormack GV, Clarke C: {title}. *Example J*. 2009, 32:758-759.\n\n"
+            f"G.V. Cormack, C. Clarke, {title}, *Example J.* 32 (2009) 758-759.\n\n"
+            f"G.V. Cormack, C. Clarke, et al., {title}, *Example J.* 32 (4) (2009) e758759.\n",
+            encoding="utf-8")  # fmt: skip
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    said = found("Reciprocal rank fusion beats every classifier known")
+    assert len(said) == 3 and all("none found by its title" in one for one in said), said
+    said = found("Reciprocal rank fusion outperforms Condorcet")
+    assert [FUSION["DOI"] in message for message in said] == [True] * 3, said
+
+
 def test_an_audit_holds_an_entry_in_ieee_s_or_acl_s_style_to_its_title(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

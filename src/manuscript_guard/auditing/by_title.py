@@ -74,7 +74,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from manuscript_guard.auditing import abnt, closing_year, volume_colon
+from manuscript_guard.auditing import abnt, closing_year, volume_colon, volume_year
 
 ARTICLE = "article"
 BOOK = "book"
@@ -292,7 +292,7 @@ def sort(text: str) -> Sorted:
     Congress. Public Law 116-136.", and so is an article by a volume where a conference paper
     would be known by its proceedings' initials alone, "In Proceedings of the IMechE
     2009;223(4):1-9" (Basile, 2026-11-30, round 5 of #899)."""
-    linked, text = text, _without_doi_links(text)
+    linked, text = text, _without_doi_links(volume_year.without_link(text))
     conference, otherwise = _conference(text), _by_its_marks(text)
     if otherwise.kind == ARTICLE and text != linked and not _an_early_mark(linked) and any(
             otherwise.why == why for why, _pattern in _ARTICLE):  # fmt: skip
@@ -382,12 +382,16 @@ def _by_its_later_marks(text: str) -> Sorted:
         return Sorted(ARTICLE, "it ends with a volume, its pages and its year")
     if _in_abnt(text) is not None:
         return Sorted(ARTICLE, "it ends with a volume, an issue or pages, and its year")
+    if _by_a_year_after_its_volume(text) is not None:
+        return Sorted(ARTICLE, "it ends with a volume, its year in brackets and its pages")
     if _URL.search(text):
         return Sorted(WEB, "it gives a web address and nothing a journal or a publisher adds")
     if _by_volume_and_pages(text):
         return Sorted(ARTICLE, "it ends with a volume, a colon and its pages")
     if _by_volume_and_a_comma(text):
         return Sorted(ARTICLE, "it ends with a volume, a comma and its pages")
+    if _after_a_journal_s_stop(text) is not None:
+        return Sorted(ARTICLE, "it ends with a year, a volume, a colon and its pages")
     return Sorted(OTHER)
 
 
@@ -496,6 +500,10 @@ class Cited:
     #: an entry may open with a given name (round 1 of #650), and what the property that
     #: says so breaks the rule back to.
     opening: str = field(default="", compare=False)
+    #: Of `titles`, each that is a work's only in a journal whose name opens with the words
+    #: given with it: the part of a title before a stop, where what follows the stop may be the
+    #: first word of the journal's name (`_titles_to`).
+    journals: tuple[tuple[str, str], ...] = ()
 
 
 #: A full stop, a question mark or an exclamation mark that ends a part of the entry.
@@ -667,6 +675,8 @@ class _Styled:
     titles: tuple[str, ...]
     start: int
     year: int | None
+    #: As `Cited.journals`.
+    journals: tuple[tuple[str, str], ...] = ()
 
 
 #: "In" a book's name, where a journal was to stand.
@@ -986,6 +996,94 @@ def _after_a_colon(text: str) -> _Styled | None:
     return titles and _Styled(authors.family, titles, authors.end, end.year)
 
 
+def _after_a_journal_s_stop(text: str) -> _Styled | None:
+    """An article as Cureus prints it, "Bennell KL, Hunter DJ: Platelet-rich plasma for the
+    hip. Curr Rheumatol Rep. 2017, 19:24. 10.1007/s11926-017-0652-x": BMC's style with a stop
+    after the journal and, often, a DOI after the pages (`volume_colon.as_before_a_stop`), read
+    as BMC's is; or None (Basile, 2026-12-02)."""
+    plain = volume_colon.as_before_a_stop(text)
+    return _after_a_colon(plain) if plain is not None else None
+
+
+def _by_a_year_after_its_volume(text: str) -> _Styled | None:
+    """An article in Elsevier's numbered style, "D. Stanley, L.J. Mason, et al., Translocation of
+    bacteria, Nat. Med. 22 (2016) 1277-1284.", its people, its title and its journal read by a
+    closed grammar (`volume_year.read`); or None. Each title it may be is given, to each end
+    the title may have, the likeliest first (`_titles_to`; Basile, 2026-12-02)."""
+    read = volume_year.read(text)
+    if read is None:
+        return None
+    bodies = [text[read.start:end] for end in read.ends]
+    titles = [title for body in bodies for title in _titles_to(body)]
+    titles = [title for title in dict.fromkeys(titles) if title]
+    # A title is held to a journal only where no end of the title gives it whole.
+    whole = {title for body in bodies for title in _titles_to(body, second=False)}
+    journals = tuple((title, words) for body in bodies for title, words in _before_a_stop(body)
+                     if title not in whole)  # fmt: skip
+    if not titles:
+        return None
+    return _Styled(read.family, tuple(titles), read.start, read.year, journals)
+
+
+def _titles_to(body: str, second: bool = True) -> list[str]:
+    """Each title `body` may be, what stands between the people and one end of the title in
+    Elsevier's style: a main title that ends in "?" or "!", as in every style; then `body`
+    whole, as printed, since a stop inside it ends no title, "resistance of E. coli isolates"
+    (round 2 of #941) or "... of things. Part II"; then, as a second title only, which a work
+    found may bear and which is not the one written or searched, the part before a stop where
+    that may be the title and what follows the first word of a journal with a comma in its
+    name, "Bonds of things in leaves. Plant" before ", Cell & Environment" (Basile, 2026-12-03,
+    round 4: "Whole title first"). A work is taken by that one only in a journal whose name
+    opens with those words (`Cited.journals`, round 5): "Part I" of a series is not the work
+    of an entry that ends "Part II". With `second` false, the titles before it alone."""
+    parts = _parts(body)
+    upto = [(part, _without_marks(body[parts[0][0]:part[1]])) for part in parts[:3]]
+    return [
+        *(title for part, title in upto if _main_titles(body, [part])),
+        _without_marks(body),
+        *(title for title, _words in _before_a_stop(body) if second),
+    ]
+
+
+def _before_a_stop(body: str) -> list[tuple[str, str]]:
+    """Each part of `body` before a stop that may be the title (`_before_a_journal_s_words`),
+    with the words after the stop, which then open the journal's name."""
+    parts = _parts(body)
+    return [(_without_marks(body[parts[0][0]:stop]), body[stop:].strip(" ."))
+            for _start, stop in parts[:3] if _before_a_journal_s_words(body, stop)]
+
+
+def _in_its_journal(said: Cited, title: str, work: dict[str, Any]) -> bool:
+    """Whether `work` may be the entry's by `title`, one of its titles: any may, but one held
+    to a journal (`Cited.journals`), which is the work's only where the work's journal opens
+    with the words given, whole words, "Plant" of "Plant, Cell & Environment" and not of
+    "Planta"."""
+    held = [fold(words).split() for one, words in said.journals if one == title]
+    if not held:
+        return True
+    container = work.get("container")
+    named = fold(container if isinstance(container, str) else "").split()
+    return any(words and named[:len(words)] == words for words in held)
+
+
+#: A word of three small letters or more and the stop after it, which ends no initial, "S.",
+#: and no short form of two letters, "sp." or "E."; one of three, "spp." or "ser.", it may be.
+_A_WORD_AND_ITS_STOP = re.compile(
+    r"(?<![^\W\d_])"
+    r"[a-z\u00df-\u00f6\u00f8-\u00ff]{3,}\.$"
+)
+
+
+def _before_a_journal_s_words(body: str, stop: int) -> bool:
+    """Whether the stop that ends `body[:stop]` may end a title there: a word of three small
+    letters or more stands before it, and what follows to the end of `body` is a journal's
+    words and nothing else (`volume_year.names_a_journal`). It may as well be a part of the
+    title, "... of things. Part II" or "enterica ser. Typhimurium"."""
+    rest = body[stop:].lstrip(" .")
+    return (stop < len(body) and bool(rest) and volume_year.names_a_journal(rest)
+            and _A_WORD_AND_ITS_STOP.search(body[:stop].rstrip(" .") + ".") is not None)
+
+
 def _apart(
     text: str, start: int, end: volume_colon.End, capitals: bool = False
 ) -> tuple[str, ...] | None:
@@ -1083,10 +1181,12 @@ def _in_abnt(text: str) -> _Styled | None:
 def _styled(text: str) -> _Styled | None:
     """The entry `text` read by the closed form of IEEE's style, of those whose year stands
     before the title with no brackets, of those that end with their volume, pages and year, or
-    of those whose authors a colon ends, or of ABNT's, or None. Strict (Basile, 2026-11-30):
-    what is in no such form is read as before (`_cited_by_parts`)."""
+    of those whose authors a colon ends, with a stop after the journal or not, of ABNT's, or of
+    Elsevier's numbered one, or None. Strict (Basile, 2026-11-30): what is in no such form is
+    read as before (`_cited_by_parts`)."""
     return (_in_ieee(text) or _with_bare_year(text) or _by_its_end(text)
-            or _after_a_colon(text) or _in_abnt(text))  # fmt: skip
+            or _after_a_colon(text) or _in_abnt(text) or _after_a_journal_s_stop(text)
+            or _by_a_year_after_its_volume(text))  # fmt: skip
 
 
 def cited(text: str) -> Cited | None:
@@ -1094,7 +1194,8 @@ def cited(text: str) -> Cited | None:
     styled = _styled(text)
     if styled is None:
         return _cited_by_parts(text)
-    return Cited(styled.titles[0], styled.family, styled.year, styled.titles, fold(text))
+    return Cited(styled.titles[0], styled.family, styled.year, styled.titles, fold(text),
+                 styled.journals)  # fmt: skip
 
 
 def _cited_by_parts(text: str) -> Cited | None:
@@ -1208,8 +1309,8 @@ def _readings(said: Cited, work: dict[str, Any], joined: bool = True) -> set[int
     found = set()
     for at, title in enumerate(said.titles):
         spelt = _with_words_joined(title) if joined else None
-        if fold(title) and fold(title) in titles or spelt and any(
-                spelt.fullmatch(one) for one in titles):  # fmt: skip
+        if (fold(title) and fold(title) in titles or spelt and any(
+                spelt.fullmatch(one) for one in titles)) and _in_its_journal(said, title, work):
             found.add(at)
     return found
 

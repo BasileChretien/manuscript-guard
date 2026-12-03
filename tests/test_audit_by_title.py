@@ -1523,6 +1523,11 @@ def test_another_mark_stands_beside_a_year_right_by_a_volume(text: str, kind: st
     ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74, https://doi.org/10. 1038/a1 "
      "(2003).", by_title.OTHER),
     ("https://doi.org/10.1000/a1", by_title.OTHER),
+    # Elsevier's reader takes the link with one cut after its DOI's prefix, and no other.
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi.org/10.1000/ a1.",
+     by_title.ARTICLE),
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi.org/10. 1000/a1.",
+     by_title.OTHER),
     # Another address, beside the link too, and a date of access make a page.
     ("Roe A. Bonds of things. Example House 2003. https://example.org/doi.org/a", by_title.WEB),
     ("Roe A. Bonds of things. Example House 2003. https://doi.org/10.1000/a1 "
@@ -1531,6 +1536,253 @@ def test_another_mark_stands_beside_a_year_right_by_a_volume(text: str, kind: st
      "2004).", by_title.WEB),
 ])  # fmt: skip
 def test_a_doi_s_link_is_no_web_address(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
+
+
+@pytest.mark.parametrize(("text", "read"), [
+    # A stop after the journal, the year before the volume, and a DOI after the pages or not.
+    ("Bennell KL, Hunter DJ, Paterson KL: Platelet-rich plasma for the management of hip and "
+     "knee osteoarthritis. Curr Rheumatol Rep. 2017, 19:24. 10.1007/s11926-017-0652-x",
+     ("Platelet-rich plasma for the management of hip and knee osteoarthritis", "Bennell", 2017)),
+    ("Giannini S, Cielo A, Falisi G: Comparison between PRP, PRGF and PRF: lights and shadows "
+     "in three protocols. Eur Rev Med Pharmacol Sci. 2015, 19:927-30.",
+     ("Comparison between PRP, PRGF and PRF: lights and shadows in three protocols", "Giannini",
+      2015)),
+    ("Filardo G, Kon E, Pereira Ruiz MT, et al.: Platelet-rich plasma injections for "
+     "cartilage degeneration. Knee Surg Sports Traumatol Arthrosc. 2012, 20:2082-91. "
+     "10.1007/s00167-011-1837-x",
+     ("Platelet-rich plasma injections for cartilage degeneration", "Filardo", 2012)),
+    # A space before the title's stop, and a DOI a line's end cut in two.
+    ("Andia I, Maffulli N: Platelet-rich plasma for managing pain in osteoarthritis . Nat Rev "
+     "Rheumatol. 2013, 9:721-30. 10.1038/nrrheum.2013.141",
+     ("Platelet-rich plasma for managing pain in osteoarthritis", "Andia", 2013)),
+    ("Pradhan S, Asthana AK: Recurrence of carcinoma in a scar: a case report. Int J Gynecol "
+     "Cancer. 2006, 16:900-4. 10.1111/j.1525- 1438.2006.00215.x",
+     ("Recurrence of carcinoma in a scar: a case report", "Pradhan", 2006)),
+    ("Mariani E, Canella V, et al.: Plasma injections do not modulate cytokines in the knee. "
+     "PLoS One. 2016, 11:e0156137. 10.1371/journal.pone.0156137",
+     ("Plasma injections do not modulate cytokines in the knee", "Mariani", 2016)),
+])  # fmt: skip
+def test_an_article_with_a_stop_after_its_journal_is_read(
+    text: str, read: tuple[str, str, int],
+) -> None:
+    """Cureus's style: BMC's with a stop after the journal and a DOI after the pages (Basile,
+    2026-12-02)."""
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # A journal with stops, something else after the pages, a group, a body, no title, a
+    # volume that reads as a year, an article's number of more than nine digits, a part of the
+    # title after a stop, a "?" and a stop, and a stop with no year after it.
+    "Roe A, Lee B: Bonds of things. Biophys. J. 2003, 12:57-74. 10.1000/a1",
+    "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. Epub 2003",
+    "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1 and two more words",
+    "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1 PMID:12345678",
+    "Roe A: Bonds of things. Stat Med. 1998, 17:857-72. 10.1002/(SICI)1097- "
+    "0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E",
+    "Roe A, Example Consortium: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1",
+    "Example Agency: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1",
+    "Roe A, Lee B: Nature. 2003, 489:57-74. 10.1000/a1",
+    "Zhou Y, Wang JH: Efficacy of things for tendons. Biomed Res Int. 2016, 2016:9103792.",
+    "Lin KY, Chen P: Effects of things on tenocytes. Orthop J Sports Med. 2022, "
+    "10:23259671221084706. 10.1177/23259671221084706",
+    "Nguyen GK: Lymphoma of the bile ducts. Report of a case. Cancer. 1982, 50:2218-2222.",
+    "de Perrot M, Morel P: Mesenteric cysts. Toward less confusion?. Dig Surg. 2000, 17:323-328.",
+    "Roe A, Lee B: Bonds of things. Nature. 489:57-74.",
+])  # fmt: skip
+def test_an_entry_with_a_stop_after_its_journal_and_no_such_article_is_sorted_as_before(
+    text: str,
+) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+    assert by_title.cited(text) == by_title._cited_by_parts(text)
+
+
+@pytest.mark.parametrize(("text", "read"), [
+    # Elsevier's numbered style: given names' initials first, the title between commas, the
+    # journal, a volume, the year in brackets and the pages.
+    ("D. Stanley, L.J. Mason, K.E. Mackin, et al., Translocation and dissemination of "
+     "commensal bacteria in post-stroke infection, Nat. Med. 22 (2016) 1277\u20131284.",
+     ("Translocation and dissemination of commensal bacteria in post-stroke infection",
+      "Stanley", 2016)),
+    ("K. Deininger, G. Feder, Land registration, governance, and development: evidence and "
+     "implications for policy, World Bank Res. Obs. 24 (2) (2009) 233-266, "
+     "https://doi.org/10.1093/wbro/lkp007.",
+     ("Land registration, governance, and development: evidence and implications for policy",
+      "Deininger", 2009)),
+    ("H. Wang, M. Yu, M. Ochani, et al., Nicotinic acetylcholine receptor alpha7 subunit is a "
+     "regulator of inflammation, Nature 421 (2003) 384-388.",
+     ("Nicotinic acetylcholine receptor alpha7 subunit is a regulator of inflammation", "Wang",
+      2003)),
+    ("J. Fu, Factors affecting bleeding in stroke patients, Medicine (Baltim.) 98 (2019) "
+     "e16312.", ("Factors affecting bleeding in stroke patients", "Fu", 2019)),
+    ("J.-P. Platteau, The evolutionary theory of land rights: a critical assessment, Dev. "
+     "Change 27 (1996) 29-86, https://doi.org/ 10.1111/j.1467-7660.1996.tb00578.x.",
+     ("The evolutionary theory of land rights: a critical assessment", "Platteau", 1996)),
+    ("M. van Noordwijk, B. Leimona, Principles for fairness in services: payments, "
+     "compensation, or co-investment? Ecol. Soc. 15 (2010) 17, https://doi. "
+     "org/10.5751/ES-03664-150417.",
+     ("Principles for fairness in services: payments, compensation, or co-investment?",
+      "van Noordwijk", 2010)),
+    # A question inside the title: its main title first, as in every style.
+    ("S.M. Noar, C.N. Benac, Does tailoring matter? Meta-analytic review of print "
+     "interventions, Psychol. Bull. 133 (2007) 673-693.",
+     ("Does tailoring matter?", "Noar", 2007)),
+    ("R.L. Kane, P.E. Johnson, A structured review of the effect of incentives on behavior, "
+     "Am. J. Prev. Med. 27 (2004) 327-352, https:// doi.org/10.1016/j.amepre.2004.07.002.",
+     ("A structured review of the effect of incentives on behavior", "Kane", 2004)),
+    # A stop inside the title ends no title (round 2 of #941).
+    ("X. Li, Y. Wang, Antibiotic resistance of E. coli isolates from poultry, Food Control 12 "
+     "(2003) 57-74.", ("Antibiotic resistance of E. coli isolates from poultry", "Li", 2003)),
+    # A stop inside the title: the title as printed is the one read (Basile, 2026-12-03, round
+    # 4 of #941, "Whole title first").
+    ("A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74.",
+     ("Bonds of things in leaves. Plant", "Roe", 2003)),
+    ("A. Roe, Studies on the synthesis of things. Part II, Tetrahedron 12 (2003) 57-74.",
+     ("Studies on the synthesis of things. Part II", "Roe", 2003)),
+    ("X. Li, Prevalence of Salmonella enterica ser. Typhimurium, Food Control 12 (2003) 57-74.",
+     ("Prevalence of Salmonella enterica ser. Typhimurium", "Li", 2003)),
+    ("A. Roe, Bonds of things for S. Typhimurium, Nat. Med. 12 (2003) 57-74.",
+     ("Bonds of things for S. Typhimurium", "Roe", 2003)),
+    ("A. Roe, Bonds in Salmonella spp. Enteritidis, Nat. Med. 12 (2003) 57-74.",
+     ("Bonds in Salmonella spp. Enteritidis", "Roe", 2003)),
+    # A link cut after its DOI's prefix is left out whole.
+    ("A. Roe, B. Lee, Bonds of things in leaves, Nat. Med. 12 (2003) 57-74, "
+     "https://doi.org/10.1000/ a1.", ("Bonds of things in leaves", "Roe", 2003)),
+])  # fmt: skip
+def test_an_article_with_its_year_in_brackets_after_its_volume_is_read(
+    text: str, read: tuple[str, str, int],
+) -> None:
+    """Elsevier's numbered style, a DOI's link after the pages or not, cut in two or not
+    (Basile, 2026-12-02)."""
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize(("text", "titles"), [
+    # Capitalised words between the title's last comma and the journal's: a place that ends
+    # the title, or the journal's first word. Both titles are given.
+    ("M.L. Eberhard, C.A. Cleveland, Guinea worm infection in a wild-caught frog, Chad, "
+     "Emerg. Infect. Dis. 22 (2016) 1961-1962.",
+     ("Guinea worm infection in a wild-caught frog, Chad",
+      "Guinea worm infection in a wild-caught frog")),
+    ("A. Roe, B. Lee, Bonds of things in leaves, Plant, Cell & Environment 12 (2003) 57-74.",
+     ("Bonds of things in leaves, Plant", "Bonds of things in leaves")),
+    # A stop where the comma would stand: the title as printed, then the one to the stop.
+    ("A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74.",
+     ("Bonds of things in leaves. Plant", "Bonds of things in leaves")),
+    ("A. Megersa, B. Chemere, Impacts of things on farming in Arsi zone, Oromia region, "
+     "Ethiopia, Arsi J. Sci. Innov. 5 (1) (2020) 92-115.",
+     ("Impacts of things on farming in Arsi zone, Oromia region, Ethiopia",
+      "Impacts of things on farming in Arsi zone, Oromia region")),
+    # A question first, then each end.
+    ("A. Roe, Do bonds hold? A review of things, Chad, Nat. Med. 12 (2003) 57-74.",
+     ("Do bonds hold?", "Do bonds hold? A review of things, Chad",
+      "Do bonds hold? A review of things")),
+])  # fmt: skip
+def test_a_title_that_may_end_at_two_commas_is_given_both_ways(
+    text: str, titles: tuple[str, ...],
+) -> None:
+    """Basile, 2026-12-02: nothing is guessed; a work is taken by either title."""
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    assert by_title.cited(text).titles == titles
+
+
+def test_a_work_is_found_by_the_part_of_a_title_before_a_stop() -> None:
+    """Round 4 of #941: the part before a stop is a second title, which a work found may bear,
+    where the journal's name holds a comma; the title written and searched is the whole."""
+    text = "A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74."
+    said = by_title.cited(text)
+    assert said.title == "Bonds of things in leaves. Plant"
+    work = {"doi": "10.1/x", "title": "Bonds of things in leaves", "container": "Plant, Cell "
+            "& Environment", "authors": [{"family": "Roe", "given": "A."}],
+            "years": {"issued": 2003}}  # fmt: skip
+    assert by_title.near_exact(said, work)
+    assert by_title.matches(said, {"candidates": [work]}) == ("10.1/x",)
+    assert not by_title.near_exact(said, {**work, "title": "Bonds of things"})
+    # Only in a journal whose name opens with the words after the stop (round 5).
+    for container in ("Planta", "Nature", "The Plant Cell", "", None):
+        assert not by_title.near_exact(said, {**work, "container": container}), container
+
+
+def test_another_part_of_a_series_is_not_the_work() -> None:
+    """Round 5 of #941: "Part I" in the same journal, by the same author in the same year, is
+    not the work of an entry whose title ends "Part II", nor is the article a corrigendum is
+    of."""
+    part = {"doi": "10.1/p1", "title": "Studies on the synthesis of things", "subtitle": "Part I",
+            "authors": [{"family": "Roe", "given": "A."}], "years": {"issued": 2003},
+            "container": "Tetrahedron"}  # fmt: skip
+    said = by_title.cited(
+        "A. Roe, Studies on the synthesis of things. Part II, Tetrahedron 12 (2003) 57-74.")
+    assert by_title.matches(said, {"candidates": [part]}) == ()
+    assert by_title.matches(said, {"candidates": [{**part, "subtitle": "Part II"}]}) == (
+        "10.1/p1",)
+    said = by_title.cited(
+        "A. Roe, Bonds of things in mice. Corrigendum, Nat. Med. 12 (2003) 57-74.")
+    first = {**part, "title": "Bonds of things in mice", "subtitle": None,
+             "container": "Nature Medicine"}  # fmt: skip
+    assert by_title.matches(said, {"candidates": [first]}) == ()
+
+
+@pytest.mark.parametrize("text", [
+    # A journal with a comma in its name and an abbreviation before it; a group and a name in
+    # full after the people; a first part with no word in small letters; a title in capitals.
+    "A. Roe, B. Lee, Bonds of things, Biochim. Biophys. Acta, Mol. Cell Res. 12 (2003) 57-74.",
+    "A. Roe, B. Lee, Example Study Group, Bonds of things, Nat. Med. 12 (2003) 57-74.",
+    "A. Roe, Maria Lee, Bonds of things, Nat. Med. 12 (2003) 57-74.",
+    "J.M. Kerr, R. Jindal, Incentives, conditionality and collective action in services, Int. "
+    "J. Commons 8 (2014) 595.",
+    "A. Roe, The Rise And Fall Of Things, Nat. Med. 12 (2003) 57-74.",
+    # No title; a journal in small letters, or with a digit; people not all read: a family
+    # name of two words first, a particle in capitals, a name a PDF cut.
+    "A. Roe, B. Lee, Nat. Med. 12 (2003) 57-74.",
+    "A. Roe, B. Lee, Nature 12 (2003) 57-74.",
+    "A. Roe, Bonds of things, Health policy and planning 12 (2003) 57-74.",
+    "A. Roe, Bonds of things, F1000Research 12 (2003) 57.",
+    "A. Roe, Bonds of things in leaves, Proc. Natl. Acad. Sci. U.S.A. 100 (2003) 57-74.",
+    "U.N. Women, Bonds of things, Nat. Med. 12 (2003) 57-74.",
+    "A. Roe, Bonds of things in leaves. Nature 12 (2003) 57-74.",
+    "A. Roe, Acta of the small things, Nat. Med. 12 (2003) 57-74.",
+    "K. Gyau Baffour Awuah, F. Nikoi Hammond, The cost of land in Ghana, Property Manag. 31 "
+    "(5) (2013) 389-403.",
+    "S. Lambert, D. Van de Walle, Mobility and inequality in an economy, J. Dev. Econ. 110 "
+    "(2014) 327-344.",
+    "J. B\u20ac orner, K. Baylis, The effectiveness of payments, World Dev. 96 (2017) 359-374.",
+    # A book's part, a date, a handbook, a book's name after "in:", a body, something after
+    # the pages, and a year with no brackets.
+    "A. Roe, Bonds of things, Chapter 3 (2003) 57-74.",
+    "A. Roe, Bonds of things, Example Times March 3 (2003) 57.",
+    "A. Roe, Bonds of things, Handbook of Records 12 (2003) 57-74.",
+    "A. Roe, Bonds of things, in: Records of Care, Example House 12 (2003) 57-74.",
+    "Example Health Agency, Bonds of things, Nat. Med. 12 (2003) 57-74.",
+    "A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, and others.",
+    "A. Roe, Bonds of things, Nature 12 2003 57-74.",
+])  # fmt: skip
+def test_an_entry_with_a_year_in_brackets_after_its_volume_and_no_such_article_is_sorted_as_before(
+    text: str,
+) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+    assert by_title.cited(text) == by_title._cited_by_parts(text)
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    # What another mark sorts is sorted so still, and a link cut in two is no web address
+    # where the entry is read.
+    ("A. Roe, Bonds of things, Bundesgesetzblatt 12 (2003) 57-74.", by_title.LEGAL),
+    ("A. Roe, Bonds of things, In: Records of Care 12 (2003) 57-74.", by_title.CHAPTER),
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74. https://example.org/a", by_title.WEB),
+    # Round 1 of #941: an address after the DOI's link is no rest of a link cut in two.
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi.org/10.1000/a1 "
+     "https://example.org/a", by_title.WEB),
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi. org/10.1000/a1.",
+     by_title.ARTICLE),
+    ("Roe A: Bonds of things. Nature. 2003, 489:57-74. https://example.org/a", by_title.WEB),
+    ("Roe A: Bonds of things. In: Records of care. 2003, 12:57-74.", by_title.CHAPTER),
+])  # fmt: skip
+def test_another_mark_comes_before_the_two_styles(text: str, kind: str) -> None:
     assert by_title.sort(text).kind == kind
 
 

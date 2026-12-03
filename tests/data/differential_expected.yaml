@@ -260,6 +260,19 @@ expected:
       sorted by its other marks, an article by its end where the link follows it, and as nothing
       where it has no other, where the base sorted each as a web page (Basile, 2026-12-02). The
       reading is new
+  - reading: entries after a journal's stop
+    why: >-
+      an article as Cureus prints it, a stop after the journal and a DOI after the pages, "Curr
+      Rheumatol Rep. 2017, 19:24. 10.1007/a", is sorted as one and its title read, with its
+      first author and year, where the base sorted it as nothing and read its journal as the
+      title (Basile, 2026-12-02). The reading is new
+  - reading: entries by a year after a volume
+    why: >-
+      an article in Elsevier's numbered style, "D. Stanley, et al., Title, Nat. Med. 22 (2016)
+      1277-1284.", a DOI's link after it or not, is sorted as one and its title read, with its
+      first author and year, where the base sorted it as nothing, or as a web page by a link
+      cut in two, and read a word of its journal as the title (Basile, 2026-12-02). The reading
+      is new
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

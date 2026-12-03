@@ -9801,7 +9801,9 @@ _TAILS = ("Plant 8 (6) (2015) 871-884, https://doi.org/10.5555/given.1",
           "Weekly Cohort Counts (2006) 84:673-6",
           "Registry Data Outcome doi 10.5555/given.1")  # fmt: skip
 #: Journals abbreviated with full stops, whose name the entry's reader takes for the title
-#: of an entry that puts its title between commas ("Sci. China Life Sci.", 2026-11-27).
+#: of an entry that puts its title between commas ("Sci. China Life Sci.", 2026-11-27), where
+#: it is not read as Elsevier's numbered style is (`auditing.volume_year`): a particle in
+#: capitals, "D. Van de Walle", is no person's there.
 _DOTTED_JOURNALS = ("Sci. China Life Sci.", "Proc. Natl Acad Sci.", "Eur. Heart Rhythm Rev.",
                     "Clin. Data Sci Med.")  # fmt: skip
 #: How an entry says its title is a translation (`auditing.references._TRANSLATED`), and
@@ -9849,7 +9851,7 @@ def doi_title_records(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
     tagged = "".join(w if i % 2 == 0 else f"<i>{w}</i>" for i, w in enumerate(words[:-1]))
     tail = draw(st.sampled_from(_TAILS))
     journal = draw(st.sampled_from(_DOTTED_JOURNALS))
-    commas = (f"[1] A. Smith, B. Lee, {title}, {journal} 56 (2013) 960-967, "
+    commas = (f"[1] A. Smith, B. Van de Lee, {title}, {journal} 56 (2013) 960-967, "
               "https://doi.org/10.5555/given.1.")  # fmt: skip
     marker = draw(st.sampled_from(_TRANSLATION_MARKERS)).format(draw(st.sampled_from(_LANGUAGES)))
     translated = (f"1. Smith A, Lee B. {title} {marker}. J Test. 2020;12(3):45-56. "
@@ -19219,6 +19221,191 @@ def entries_with_a_doi_s_link(
     return _entries_drawn(draw, ENTRIES_WITH_A_DOI_S_LINK)
 
 
+#: Entries as Cureus prints them, "Rep. 2017, 19:24. 10.1007/a", each with its kind and whether
+#: its title is read (Basile, 2026-12-02): BMC's style with a stop after the journal and a DOI
+#: after the pages (`auditing.volume_colon.as_before_a_stop`); and what has such a stop and is
+#: no such article.
+ENTRIES_AFTER_A_JOURNAL_S_STOP = {
+    "a stop and a DOI": (
+        "{a} {d}{e}, {b} {k}, {c} {j}: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol}",
+        "article", True),
+    "a stop and a DOI's link": (
+        "{a} {d}, {b} {k}: {t}. {long}. {year}, {vol}:{page}-{last}. "
+        "https://doi.org/10.1000/a{vol}", "article", True),
+    "one author, no DOI": ("{a} {d}: {t}. {journal}. {year}, {vol}:{page}.", "article", True),
+    "et al., an article's number": (
+        "{a} {d}, {b} {k}, et al.: {t}. {long}. {year}, {vol}:e{page}{last}. "
+        "10.1000/j.a{vol}.b", "article", True),
+    "a DOI cut in two": (
+        "{a} {d}: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol}- b{page}",
+        "article", True),
+    "a space before the title's stop": (
+        "{a} {d}, {b} {k}: {t} . {long}. {year}, {vol}:S{page}-S{last}. 10.1000/a{vol}",
+        "article", True),
+    # Sorted by its issue already, its journal read as its title.
+    "an issue": ("{a} {d}{e}: {t}. {long}. {year}, {vol}({issue}):{page}-{last}.",
+                 "article", True),
+    # The stop, and no such article.
+    "a journal with stops": (
+        "{a} {d}: {t}. {abbreviated}. {year}, {vol}:{page}-{last}. 10.1000/a{vol}",
+        "not sorted", False),
+    "something else after the pages": (
+        "{a} {d}: {t}. {long}. {year}, {vol}:{page}-{last}. Epub {year}", "not sorted", False),
+    "words after the DOI": (
+        "{a} {d}: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol} and two more words",
+        "not sorted", False),
+    "another identifier after the DOI": (
+        "{a} {d}: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol} PMID:1234{vol}",
+        "not sorted", False),
+    "a group before the colon": (
+        "{a} {d}, Example Consortium: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol}",
+        "not sorted", False),
+    "a group by a letter before the colon": (
+        "{a} {d}, Example Study Group A: {t}. {long}. {year}, {vol}:{page}. 10.1000/a{vol}",
+        "not sorted", False),
+    "a body before the colon": (
+        "Example Agency: {t}. {long}. {year}, {vol}:{page}. 10.1000/a{vol}", "not sorted", False),
+    "a book's part": ("{a} {d}: {t}. Chapter. {year}, {issue}:{page}-{last}.",
+                      "not sorted", False),
+    "no title": ("{a} {d}, {b} {k}: {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol}",
+                 "not sorted", False),
+    "a volume that is a year": ("{a} {d}: {t}. {long}. {year}, {year}:{page}{last}.",
+                                "not sorted", False),
+    "a part of the title after a stop": (
+        "{a} {d}: {t}. Report of two cases. {long}. {year}, {vol}:{page}-{last}.",
+        "not sorted", False),
+    "a stop and no year": ("{a} {d}: {t}. {long}. {vol}:{page}-{last}.", "not sorted", False),
+    "a publisher and its year": ("{a} {d}: {t}. Example House. {year}.", "not sorted", False),
+    # Sorted by another mark, as it was.
+    "a chapter": ("{a} {d}: {t}. In: Records of care. {year}, {vol}:{page}-{last}.",
+                  "chapter", False),
+    "an address after the pages": (
+        "{a} {d}: {t}. {long}. {year}, {vol}:{page}-{last}. https://example.org/a",
+        "web page", False),
+}
+
+
+@st.composite
+def entries_after_a_journal_s_stop(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_AFTER_A_JOURNAL_S_STOP`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_AFTER_A_JOURNAL_S_STOP)
+
+
+#: Entries in Elsevier's numbered style, "Nat. Med. 22 (2016) 1277-1284.", each with its kind and
+#: whether its title is read (Basile, 2026-12-02): given names' initials first, a comma before
+#: the title and after it, a journal of words that open with a capital, then the volume, the year
+#: in brackets and the pages, a DOI after them or not (`auditing.volume_year`); and what has such
+#: an end and is no such article.
+ENTRIES_BY_A_YEAR_AFTER_A_VOLUME = {
+    "et al.": (
+        "{d}. {a}, {k}.{e}. {b}, et al., {t}, {abbreviated} {vol} ({year}) {page}\u2013{last}.",
+        "article", True),
+    "an issue and a link": (
+        "{d}.{e}. {a}, {k}. {b}, {j}. {c}, {t}, {long} {vol} ({issue}) ({year}) {page}-{last}, "
+        "https://doi.org/10.1000/a{vol}.", "article", True),
+    "one author, an article's number": (
+        "{d}. {a}, {t}, {journal} {vol} ({year}) e{page}{last}.", "article", True),
+    "joined by and": ("{d}. {a} and {k}. {b}, {t}, {long} {vol} ({year}) {page}-{last}",
+                      "article", True),
+    "a link cut after its scheme": (
+        "{d}. {a}, {k}. {b}, {t}, {abbreviated} {vol} ({year}) {page}, https:// "
+        "doi.org/10.1000/a{vol}.", "article", True),
+    # Its link is left out whole before the entry is sorted (`volume_year.without_link`).
+    "a link cut after its DOI's prefix": (
+        "{d}. {a}, {k}. {b}, {t}, {long} {vol} ({year}) {page}-{last}, https://doi.org/10.1000/ "
+        "a{vol}.", "article", True),
+    "a link cut in its name and in its DOI": (
+        "{d}. {a}, {t}, {long} {vol} ({year}) R{page}\u2013R{last}, https://doi. "
+        "org/10.1000/j. a{vol}.", "article", True),
+    "a place in brackets after the journal": (
+        "{d}. {a}, {k}. {b}, {t}, Medicine (Baltim.) {vol} ({year}) e{page}.", "article", True),
+    "a journal that opens with a small letter": (
+        "{d}. {a}, {t}, eLife {vol} ({year}) e{last}{page}.", "article", True),
+    # The title is not the one drawn: what it is read to be is in the property.
+    "a journal after a question mark": (
+        "{d}. {a}, {k}. {b}, Are records of care kept at home? {abbreviated} {vol} ({year}) "
+        "{page}-{last}.", "article", False),
+    "a place ends the title": (
+        "{d}. {a}, {k}. {b}, {t}, Chad, {abbreviated} {vol} ({year}) {page}-{last}.",
+        "article", False),
+    "a comma in the title": (
+        "{d}. {a}, Land rights, records and care: a review, {long} {vol} ({year}) {page}.",
+        "article", False),
+    "a stop in the title": (
+        "{d}. {a}, {k}. {b}, Records of E. coli in care at home, {long} {vol} ({year}) {page}.",
+        "article", False),
+    "a part's number ends the title": (
+        "{d}. {a}, Records of the care of things. Part II, {long} {vol} ({year}) {page}-{last}.",
+        "article", False),
+    "an initial and a capital end the title": (
+        "{d}. {a}, Records of care for S. Typhimurium, {long} {vol} ({year}) {page}-{last}.",
+        "article", False),
+    "a stop before a journal with a comma": (
+        "{d}. {a}, {k}. {b}, Records of care in leaves. Plant, Cell & Environment {vol} "
+        "({year}) {page}-{last}.", "article", False),
+    # The end, and no such article.
+    "a journal with a comma in its name": (
+        "{d}. {a}, {t}, Biochim. Biophys. Acta, Mol. Cell Res. {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
+    "a group after the people": (
+        "{d}. {a}, {k}. {b}, Example Study Group, {t}, {abbreviated} {vol} ({year}) {page}.",
+        "not sorted", False),
+    "a name in full": ("{d}. {a}, Maria {b}, {t}, {long} {vol} ({year}) {page}-{last}.",
+                       "not sorted", False),
+    "no title": ("{d}. {a}, {k}. {b}, {long} {vol} ({year}) {page}-{last}.",
+                 "not sorted", False),
+    "a title in capitals": (
+        "{d}. {a}, Records Of Care At Home, {long} {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
+    "a journal in small letters": (
+        "{d}. {a}, {t}, Health policy and planning {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
+    "a book's part": ("{d}. {a}, {t}, Chapter {issue} ({year}) {page}-{last}.",
+                      "not sorted", False),
+    "a newspaper's date": ("{d}. {a}, {t}, Example Times March {issue} ({year}) {page}.",
+                           "not sorted", False),
+    "a handbook": ("{d}. {a}, {t}, Handbook of Records {vol} ({year}) {page}-{last}.",
+                   "not sorted", False),
+    "in a book": (
+        "{d}. {a}, {t}, in: Records of Care, Example House {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
+    "a body": ("Example Health Agency, {t}, {abbreviated} {vol} ({year}) {page}-{last}.",
+               "not sorted", False),
+    "a body by its initials": ("U.N. Women, {t}, {abbreviated} {vol} ({year}) {page}-{last}.",
+                               "not sorted", False),
+    "a journal's word opens the title": (
+        "{d}. {a}, Acta of the small things, {long} {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
+    "a name a PDF cut": (
+        "{d}. {a}, {k}. B\u20ac orner, {t}, {abbreviated} {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
+    "something after the pages": (
+        "{d}. {a}, {t}, {long} {vol} ({year}) {page}-{last}, and others.", "not sorted", False),
+    "a year with no brackets": ("{d}. {a}, {t}, {long} {vol} {year} {page}-{last}.",
+                                "not sorted", False),
+    # Sorted by another mark, as it was.
+    "another address after the pages": (
+        "{d}. {a}, {t}, {long} {vol} ({year}) {page}-{last}. https://example.org/a",
+        "web page", False),
+    "another address after the DOI's link": (
+        "{d}. {a}, {t}, {long} {vol} ({year}) {page}-{last}, https://doi.org/10.1000/a{vol} "
+        "https://example.org/a", "web page", False),
+    "an official journal": (
+        "{d}. {a}, {t}, Bundesgesetzblatt {vol} ({year}) {page}-{last}.", "legal text", False),
+}
+
+
+@st.composite
+def entries_by_a_year_after_a_volume(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_BY_A_YEAR_AFTER_A_VOLUME`, drawn as `entries_by_their_end` draws its
+    own."""
+    return _entries_drawn(draw, ENTRIES_BY_A_YEAR_AFTER_A_VOLUME)
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -24771,6 +24958,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         lambda drawn: [[entry, work] for _kind, entry, work, _taken in drawn]
     ),
     "entries with a DOI's link": entries_with_a_doi_s_link().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
+    "entries after a journal's stop": entries_after_a_journal_s_stop().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
+    "entries by a year after a volume": entries_by_a_year_after_a_volume().map(
         lambda drawn: [one[0] for one in drawn]
     ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),

@@ -502,26 +502,18 @@ def tie_group(olds: list[dict], new: list[dict], slug: str,
     return _twins(families, olds, verdicts or ["true"] * len(olds), slug)
 
 
-def still_named(judged: dict, earlier: list[dict], key: str, slug: str) -> bool:
-    """Whether a judged finding still is the finding `key` named in the earlier keyed run:
-    of its gate and code, at its place (line and file), with its message or its context, or,
-    where `key` is a list's entry, its form; so that a batch packed again under its name, an
-    index now holding another finding, keeps none of the ties made before, though the other
-    says the same elsewhere (rounds 1 and 2 of #950)."""
-    for f in earlier:
-        if _code(f) != _code(judged):
-            continue
-        if f.get("key") == key:
-            if (f.get("line"), relative(f.get("path"), slug)) != (
-                    judged.get("line"), relative(judged.get("path"), slug)):  # fmt: skip
-                return False
-            context = norm(judged.get("context"))
-            return norm(f.get("message")) == norm(judged.get("message")) or (
-                bool(context) and norm(f.get("context")) == context)  # fmt: skip
-        for entry in f.get("forms") or []:
-            if isinstance(entry, dict) and entry.get("key") == key:
-                return bool(form_of(judged)) and entry.get("form") == form_of(judged)
-    return False
+def held_again(olds: list[dict], earlier: list[dict], slug: str, alone: frozenset[int],
+               judged_all: list[dict], verdicts: list[str],
+               keys_before: list[str | None]) -> list[str | None]:  # fmt: skip
+    """Each judged finding's key from the ties a new `tie` replaces, where the passes, run
+    again on the judged findings as they are now against the run those ties were made in,
+    still tie it to that key; None elsewhere. An index of a batch packed again under its
+    name holds another finding, which the passes tie to another key, whatever it shares with
+    the first: its code, its message at another place, its form in another part of the
+    paper (rounds 1 to 3 of #950). A key a tie kept for want of a pass is held no longer."""
+    again = tie_group(olds, earlier, slug, alone, judged_all, verdicts)
+    return [key if key and kind == "tie" and listed and listed[0]["key"] == key else None
+            for key, (kind, _how, listed) in zip(keys_before, again, strict=True)]
 
 
 def kept(said: list[Said], wanted: list[list[tuple[str, str]]], counts: Keys) -> list[Said]:

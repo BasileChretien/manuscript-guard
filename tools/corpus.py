@@ -42,6 +42,7 @@ import re
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
@@ -873,17 +874,23 @@ def render_gate(result: dict) -> str:
 # --- tie -------------------------------------------------------------------------------
 
 
-def _earlier(root: Path, judged_run: str, items: list[Judged]) -> dict[tuple, str]:
-    """The key each judged finding was tied to in the ties a new `tie` replaces, by its
-    identity (`Judged.key`): a first verdict's where those ties were made from `judged_run`,
-    a batch's where its packet names the run and scheme its ties were made from; never a key
-    family's, and only where the judged finding still is the finding that key named in the
-    run of those ties (`corpus_keys.still_named`), which is then needed (Basile, 2026-12-03;
-    round 1 of #950)."""
+class Earlier(NamedTuple):
+    """The ties a new `tie` replaces: each judged finding's key there, by its identity
+    (`Judged.key`), and the run they were made in."""
+
+    keys: dict[tuple, str]
+    run: Run | None
+
+
+def _earlier(root: Path, judged_run: str, items: list[Judged]) -> Earlier:
+    """The key each judged finding was tied to in the ties a new `tie` replaces: a first
+    verdict's where those ties were made from `judged_run`, a batch's where its packet names
+    the run and scheme its ties were made from; never a key family's. None of them where the
+    run those ties were made in is gone, since a key is held only where the passes still tie
+    the judged finding to it there (`corpus_keys.held_again`; Basile, 2026-12-03)."""
     made = corpus_keys.load_ties(root)
     if made is None or not (root / "runs" / made["run"]).is_dir():
-        return {}
-    before = open_run(root, made["run"])
+        return Earlier({}, None)
     out = {}
     for item in items:
         tie = made["ties"].get(item.key)
@@ -895,22 +902,20 @@ def _earlier(root: Path, judged_run: str, items: list[Judged]) -> dict[tuple, st
                 continue
         elif made["judged_run"] != judged_run:
             continue
-        if corpus_keys.still_named(item.finding, before.findings(item.slug, item.report) or [],
-                                   tie.key, item.slug):  # fmt: skip
-            out[item.key] = tie.key
-    return out
+        out[item.key] = tie.key
+    return Earlier(out, open_run(root, made["run"]))
 
 
-def _wanted(item: Judged, earlier: dict[tuple, str]) -> list[tuple[str, str]]:
+def _wanted(item: Judged, held: str | None) -> list[tuple[str, str]]:
     """The keys a judged finding keeps where one stands once (`corpus_keys.kept`): its
-    earlier tie's, then a batch verdict's own."""
-    options = [(earlier[item.key], corpus_keys.EARLIER)] if item.key in earlier else []
+    earlier tie's, where the passes still tie it there, then a batch verdict's own."""
+    options = [(held, corpus_keys.EARLIER)] if held else []
     own = item.finding.get("key") if item.batch else None
     return options + ([(own, corpus_keys.OWN)] if isinstance(own, str) else [])
 
 
 def _tie_set(judged: list[Judged], run: Run, before: Run,
-             earlier: dict[tuple, str]) -> tuple[list[dict], list[dict]]:  # fmt: skip
+             earlier: Earlier) -> tuple[list[dict], list[dict]]:  # fmt: skip
     """One judged set's ties to `run`, report by report, the judged run `before`, a key the
     `earlier` ties gave kept where it stands once, and the judged findings not tied, a
     batch's with its name."""
@@ -921,11 +926,17 @@ def _tie_set(judged: list[Judged], run: Run, before: Run,
     for (slug, report), members in groups.items():
         alone = frozenset(k for k, item in enumerate(members) if item.alone)
         new = run.findings(slug, report) or []
-        said = corpus_keys.tie_group([item.finding for item in members], new, slug, alone,
-                                     before.findings(slug, report),
-                                     [item.verdict for item in members])  # fmt: skip
-        said = corpus_keys.kept(said, [_wanted(item, earlier) for item in members],
-                                corpus_keys.Keys(new))  # fmt: skip
+        olds, verdicts = [item.finding for item in members], [item.verdict for item in members]
+        said = corpus_keys.tie_group(olds, new, slug, alone, before.findings(slug, report),
+                                     verdicts)  # fmt: skip
+        before_keys = [earlier.keys.get(item.key) for item in members]
+        held = [None] * len(members)
+        if earlier.run is not None and any(before_keys):
+            held = corpus_keys.held_again(olds, earlier.run.findings(slug, report) or [], slug,
+                                          alone, before.findings(slug, report), verdicts,
+                                          before_keys)  # fmt: skip
+        said = corpus_keys.kept(said, [_wanted(item, key) for item, key in zip(
+            members, held, strict=True)], corpus_keys.Keys(new))  # fmt: skip
         for item, (kind, how, candidates) in zip(members, said, strict=True):
             where = {"slug": slug, "report": report, "index": item.index}
             if kind == "tie":
@@ -940,7 +951,7 @@ def _tie_set(judged: list[Judged], run: Run, before: Run,
 
 
 def _tie_batches(batches: list[Judged], run: Run,
-                 earlier: dict[tuple, str]) -> tuple[dict, list[dict], dict[str, int]]:  # fmt: skip
+                 earlier: Earlier) -> tuple[dict, list[dict], dict[str, int]]:  # fmt: skip
     """Each batch's verdicts of another scheme than `run`'s tied to it as the first ones are,
     the batch's own run, where its packet found it, standing for the judged run; and the
     batches whose run is not there, left untied, for the matcher."""

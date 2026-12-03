@@ -365,6 +365,11 @@ class Fate:
     #: is reported or asked: the editor's kind of a judged finding is one of theirs
     #: (`corpus_counts.editor_records`).
     used: tuple[int, ...] = ()
+    #: The key it was paired by, where that key stands once in the run and is no family's.
+    once: str = ""
+    #: The judged finding counted for the finding it shares with it by that key, where two
+    #: hold one (`held_once`): it keeps its fate, and is counted nowhere.
+    held_by: str = ""
 
 
 def run_folder(root: Path, run: str) -> Path:
@@ -458,7 +463,10 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
     is paired by its finding's key where `run` keys by its packet's scheme, its count held to
     `held` where that keys so too and to the batch's run otherwise; where not, by the key
     `tie` tied it to where the ties hold one, as a first verdict is, and by the matcher
-    otherwise. The first verdicts are paired first, so that no batch changes their fates.
+    otherwise. Every set's key ties come before any matcher, so that a finding a key holds, a
+    list it takes whole among them, is out of every set's matcher (Basile, 2026-12-03); each
+    keeps its own fate, a key it shares with another counted once by `held_once`. By the
+    matcher the first verdicts are paired first, so that no batch changes their fates.
     Last, a judged finding still gone that a `moved` decision of the run's scheme names takes
     the state of the finding under the decision's key, and that finding is accounted for."""
     successors = [d for d in decisions if d.successor_from]
@@ -498,21 +506,31 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
     by_key: dict[int, Fate] = {}
     for (slug, report), members in groups.items():
         new = run.findings(slug, report) or []
+        keys = run.keys(slug, report)
         taken: set[int] = set()
-        for part in ([n for n in members if not judged[n].batch],
-                     [n for n in members if judged[n].batch]):  # fmt: skip
-            for n in part:
-                tie, counts = tie_of(judged[n])
-                if tie is not None:
-                    by_key[n], used = _by_key(judged[n], tie, run, counts, successors)
-                    by_key[n].used = tuple(used)
-                    # A finding that lists forms stays for the matcher: its other forms are
-                    # other judged findings'.
-                    taken.update(i for i in used if not new[i].get("forms"))
-                    for i in used:
-                        claim((slug, report), [i], _by_form(tie, by_key[n].state, new[i]))
-                    taken_keys[(slug, report)].update(
-                        _keys_taken(tie, by_key[n].state, run.keys(slug, report)))
+        firsts = [n for n in members if not judged[n].batch]
+        parts = (firsts, [n for n in members if judged[n].batch])
+        # Every set's key ties before any matcher, so that a finding a key holds is out of
+        # every set's matcher (Basile, 2026-12-03, "Measure PR, then redraw"). Each keeps its
+        # own fate: two that hold one finding by one key are counted once where findings
+        # are counted (`held_once`), so that a gate sees each one's loss ("Count once,
+        # fates kept").
+        for n in (*parts[0], *parts[1]):
+            tie, counts = tie_of(judged[n])
+            if tie is None:
+                continue
+            by_key[n], used = _by_key(judged[n], tie, run, counts, successors)
+            by_key[n].used = tuple(used)
+            if not tie.family and tie.key is not None and keys.count(tie.key) == 1:
+                by_key[n].once = tie.key
+            # A finding that lists forms stays for the matcher, its other forms other judged
+            # findings', unless a key took it whole.
+            taken.update(i for i in used if not new[i].get("forms")
+                         or not _by_form(tie, by_key[n].state, new[i]))  # fmt: skip
+            for i in used:
+                claim((slug, report), [i], _by_form(tie, by_key[n].state, new[i]))
+            taken_keys[(slug, report)].update(_keys_taken(tie, by_key[n].state, keys))
+        for part in parts:
             rest = [n for n in part if n not in by_key]
             left = [i for i in range(len(new)) if i not in taken]
             alone = frozenset(k for k, n in enumerate(rest) if judged[n].alone)
@@ -557,6 +575,30 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
     return out
 
 
+def held_once(found: list[Fate]) -> list[Fate]:
+    """`found`, each judged finding that holds a finding by a key another holds it by too
+    marked `held_by` the one counted for it: a true verdict before a false one, then the
+    first verdicts before the batches, then the batches by name, each in the order read
+    (Basile, 2026-12-03, "True first" and "Count once, fates kept"). Its fate is kept, so
+    that a gate sees its loss; what counts findings, the measure's verdict tables and its
+    gone and still-loud lists, the codes a batch is packed by and `counts`, leaves it out,
+    so that no finding is counted twice, while what says how verdicts were paired, or what
+    the ledger did, counts it."""
+    holders: dict[tuple, Fate] = {}
+    # A true verdict first; then the first verdicts, then the batches by name (round 3).
+    for fate in sorted(found, key=lambda f: (f.item.verdict != "true", bool(f.item.batch),
+                                             f.item.batch)):  # fmt: skip
+        if not fate.once or fate.state not in ("reported", "asked"):
+            continue
+        where = (fate.item.slug, fate.item.report, fate.once)
+        if where in holders:
+            holder = holders[where].item
+            fate.held_by = f"{holder.batch or 'first verdict'} {holder.index}"
+        else:
+            holders[where] = fate
+    return found
+
+
 def unjudged(run: Run) -> collections.Counter:
     """Warnings and failures in a run that no judged finding accounts for, by code."""
     counts = collections.Counter()
@@ -578,7 +620,7 @@ def _row(fate: Fate) -> dict:
             "notice": item.notice, "state": fate.state, "successor_by": fate.successor_by,
             "moved_by": fate.moved_by, "report_missing": fate.missing, "by_key": fate.by_key,
             "fallback": fate.fallback, "repeated": fate.repeated, "fell": fate.fell,
-            "used": list(fate.used), "batch": item.batch,
+            "used": list(fate.used), "batch": item.batch, "held_by": fate.held_by,
             "message": norm(item.finding.get("message"))[:160]}  # fmt: skip
 
 
@@ -645,6 +687,8 @@ def decided(root: Path, judged: list[Judged], tied: Run, scheme: int) -> dict:
 
 
 def _table(rows: list[dict]) -> dict:
+    """Each verdict's count in each state, a row another holds the finding for left out."""
+    rows = [r for r in rows if not r.get("held_by")]
     return {v: {s: sum(1 for r in rows if r["verdict"] == v and r["state"] == s) for s in STATES}
             for v in VERDICTS}  # fmt: skip
 
@@ -662,7 +706,8 @@ def measure(root: Path, run_name: str, ledger: bool = True, run: Run | None = No
     run = run or open_run(root, run_name)
     against = keyed_against(root, run)
     keyed = against if isinstance(against, tuple) else None
-    rows = [_row(f) for f in fates(rejudged(judged, decisions), run, decisions, keyed)]
+    rows = [_row(f) for f in held_once(fates(rejudged(judged, decisions), run, decisions,
+                                             keyed))]  # fmt: skip
     codes = {}
     for code in sorted({r["code"] for r in rows}):
         table = _table([r for r in rows if r["code"] == code])
@@ -696,12 +741,18 @@ def _line(row: dict) -> str:
 
 
 def render_measure(result: dict) -> str:
-    rows = result["findings"]
-    rejudged_n = sum(1 for r in rows if r["rejudged_by"])
-    asked_n = sum(1 for r in rows if r["successor_by"])
-    moved_n = sum(1 for r in rows if r["moved_by"])
+    every = result["findings"]
+    # What counts findings leaves out a row another verdict holds its finding for, counted
+    # for that one (`held_once`); what says how verdicts were paired, or what the ledger did,
+    # counts every verdict, as the decisions and the pairing by key do.
+    rows = [r for r in every if not r.get("held_by")]
+    rejudged_n = sum(1 for r in every if r["rejudged_by"])
+    asked_n = sum(1 for r in every if r["successor_by"])
+    moved_n = sum(1 for r in every if r["moved_by"])
     lines = [f"# Judged findings in {result['run']}", "",
-             f"{len(rows)} judged findings. Left out: {result['skipped'] or 'none'}. Ledger: "
+             f"{len(every)} judged findings, {len(every) - len(rows)} of them counted for "
+             f"another that holds their finding by the same key (`held_by`). Left out: "
+             f"{result['skipped'] or 'none'}. Ledger: "
              + (f"{len(result['decisions'])} decisions, {rejudged_n} findings re-judged, "
                 f"{asked_n} kept by a successor (asked by message, elsewhere by key), "
                 f"{moved_n} moved to the key that carries them now."
@@ -740,7 +791,7 @@ def render_measure(result: dict) -> str:
         lines += ["", "## Pairing by key", "", _key_line(result["keys"])]
         for title, test in (("Under a key repeated in either run", "repeated"),
                             ("Paired by a key from the context", "fallback")):
-            part = [r for r in rows if r[test]]
+            part = [r for r in every if r[test]]
             lines += ["", f"### {title} ({len(part)})", ""]
             lines += [_line(r) + f" ({r['state']}{', its count fell' if r['fell'] else ''})"
                       for r in sorted(part, key=by_code)]  # fmt: skip
@@ -770,8 +821,9 @@ def gate(root: Path, base_name: str, new_name: str) -> dict:
     # the new run's to the base's; by #705's matcher, both of them, otherwise.
     against = keyed_against(root, base, new)
     ties = against if isinstance(against, tuple) else None
-    pairs = list(zip(fates(items, base, decisions, ties),
-                     fates(items, new, decisions, ties and (ties[0], base), base), strict=True))
+    pairs = list(zip(held_once(fates(items, base, decisions, ties)),
+                     held_once(fates(items, new, decisions, ties and (ties[0], base), base)),
+                     strict=True))  # fmt: skip
 
     def rows(test) -> list[dict]:
         return [{**_row(n), "base": b.state} for b, n in pairs if test(b, n)]

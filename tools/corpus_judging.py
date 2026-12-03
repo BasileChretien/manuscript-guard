@@ -248,7 +248,8 @@ def settled_codes(rows: list[dict], share: float, least: int) -> dict[str, tuple
     or more, `share` of them true or more: each with its true and its loud count."""
     counts: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0])
     for row in rows:
-        if row["state"] in ("reported", "elsewhere"):
+        # A row another holds its finding for is counted for that one (`held_once`).
+        if row["state"] in ("reported", "elsewhere") and not row.get("held_by"):
             counts[row["code"]][0] += row["verdict"] == "true"
             counts[row["code"]][1] += 1
     return {code: (t, n) for code, (t, n) in counts.items() if n >= least and t / n >= share}

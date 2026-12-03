@@ -194,8 +194,22 @@ the packet's scheme, its count held to the batch's run (at the gate's new run, t
 where that keys so too); in a run of another scheme, by the key `tie` tied it to where the
 ties hold one (Pairing by key, below), as a first verdict is; otherwise by the matcher. The
 batch's run is found at its `folder`, else at `runs/<run>`; where neither is there, the count
-is held to the run measured. The first verdicts are paired before a batch's, so that no batch
-changes their fates. A ledger's matcher re-judges a batch's verdict
+is held to the run measured. A finding goes to one judged verdict (Basile, 2026-12-03,
+"Measure PR, then redraw"): every verdict paired by a key, the first verdicts' and every
+batch's, is paired before any is paired by the matcher, so that a finding a key holds, a list
+a key takes whole among them, is out of every set's matcher. Each verdict paired by a key
+keeps its own fate, so that a gate sees each one's loss; where two hold one finding by a key
+that stands once in the run, the finding is counted once ("Count once, fates kept"): for a
+true verdict before a false one ("True first"), and among those that agree, the one read
+first, the first verdicts before the batches and the batches in the order of their names.
+The other's row says which holds it (`held_by`), and what counts findings leaves it out: the
+measure's tables, its lists of true findings gone and false ones still loud, the codes a
+batch is packed by, and `counts`; what says how verdicts were paired, and what the ledger
+did, counts it, as a verdict. A key family's, and a key the run
+repeats, are shared as before. By the matcher the first verdicts are paired before a
+batch's, so that no batch's matcher changes their fates; `counts` refuses a run where judged
+warnings outnumber the run's (The false-alarm page, below), which two verdicts on one finding
+made. A ledger's matcher re-judges a batch's verdict
 as it does a first one; a ledger's `findings`, by slug, report and index, name first verdicts,
 and with `batch: <its name>` beside them a batch's verdict, never the first verdict at its place. A finding
 named that is no judged verdict, a place or a batch mistyped, re-judges nothing and is not

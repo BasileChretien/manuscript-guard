@@ -229,39 +229,45 @@ def test_a_range_that_ends_in_a_dash_reads_as_go_reads_it() -> None:
 def test_a_class_python_cannot_write_is_refused() -> None:
     """RE2's negated ASCII class beside other members of a class has no form in a Python
     class, and an unknown name is RE2's error: `python_pattern` refuses either, and
-    `read_filter` refuses a filter that holds one (round 1 of #951). That the rule is then
-    left out is held by the test below, where Python has `tomllib`."""
+    `read_filter` refuses a filter that holds either (round 1 of #951). That the rule is
+    then left out is held by the test below, where Python has `tomllib`."""
     derive = _derive_module()
     for re2 in (r"[x[:^digit:]]", r"[[:^alpha:]x]", r"[[:nonesuch:]]", r"[[:^nonesuch:]]"):
         with pytest.raises(ValueError, match="ASCII class"):
             derive.python_pattern(re2)
-    # A filter holding one is one the script cannot read; one without is read.
-    assert derive.read_filter(REFUSED) is None
-    assert derive.read_filter(REFUSED.replace("[x[:^digit:]]", "[x[:digit:]]")) == {
-        "only": ["[x0-9]"]}
+    # A filter holding either is one the script cannot read; one without is read.
+    assert [derive.read_filter(_filter_holding(held)) for held in UNWRITTEN] == [None, None]
+    assert derive.read_filter(_filter_holding("[x[:digit:]]")) == {"only": ["[x0-9]"]}
 
 
-#: A rule's filter whose pattern holds a negated ASCII class beside another member.
-REFUSED = f"""!matchesAny({'finding["secret"]'}, [`[x[:^digit:]]`])"""
+#: RE2's classes Python cannot write, one of each kind: a negated ASCII class beside another
+#: member, and a name RE2 does not know.
+UNWRITTEN = ("[x[:^digit:]]", "[[:nonesuch:]]")
+
+
+def _filter_holding(held: str) -> str:
+    """A rule's filter whose pattern holds the class `held`."""
+    return f"""!matchesAny({'finding["secret"]'}, [`{held}`])"""
 
 
 def test_a_rule_python_cannot_write_is_left_out() -> None:
     """`derive` leaves out a rule whose own pattern `python_pattern` refuses, naming why, and
-    one whose filter `read_filter` refuses, and refuses a global filter that holds one
-    (round 1 of #951 and of #952). It reads TOML with `tomllib`, which Python has from 3.11
-    on; the script runs where the pinned file is derived, not in the package."""
+    one whose filter `read_filter` refuses, and refuses a global filter that holds one, for
+    each kind of class (round 1 of #951 and of #952). It reads TOML with `tomllib`, which
+    Python has from 3.11 on; the script runs where the pinned file is derived, not in the
+    package."""
     pytest.importorskip("tomllib")
     derive = _derive_module()
-    refused = REFUSED
-    rule = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
-                      "regex = '''tok_[a-z0-9]{24}'''", f"filter = '''{refused}'''", ""])
-    document, left = derive.derive(rule)
-    assert document["rules"] == []
-    assert left == ["made-up: its filter decides by more than this script reads"]
-    with pytest.raises(SystemExit, match="global filter"):
-        derive.derive(f"filter = '''{refused}'''\n{rule}")
-    # A rule whose own pattern holds either kind of class is left out, and the reason names it.
-    for held in ("[x[:^digit:]]", "[[:nonesuch:]]"):
+    for held in UNWRITTEN:
+        refused = _filter_holding(held)
+        rule = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
+                          "regex = '''tok_[a-z0-9]{24}'''", f"filter = '''{refused}'''", ""])
+        document, left = derive.derive(rule)
+        assert document["rules"] == []
+        assert left == ["made-up: its filter decides by more than this script reads"]
+        with pytest.raises(SystemExit, match="global filter"):
+            derive.derive(f"filter = '''{refused}'''\n{rule}")
+        # A rule whose own pattern holds the class is left out, and the reason names it.
         own = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
                          f"regex = '''tok_{held}{{24}}'''", ""])
         document, left = derive.derive(own)

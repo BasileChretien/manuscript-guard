@@ -384,23 +384,28 @@ keys they carry, as before.
 A raise of the scheme changes some keys, seldom most, while the findings' messages go on
 changing with the rules: tied again by message alone, a judged finding whose finding now says
 otherwise is left untied, though its key still stands, and every gate then reads it gone at
-the base. So before the passes, `tie` gives each judged finding the first of these keys that
-stands once in the keyed run (Basile, 2026-12-03, "Earlier tie, then own key"):
+the base. So a judged finding the passes leave untied is tied to the first of these keys
+that stands once in the keyed run (Basile, 2026-12-03, "Earlier tie, then own key" and
+"Passes first, keys fill gaps"):
 
 1. the key `report/ties.yaml` tied it to, the ties `tie` replaces: a first verdict's where
    those ties were made from the same judged run, a batch's where its packet still names the
-   run and scheme they were made from; never a key family's;
+   run and scheme they were made from, and either only where the judged finding still is
+   the finding that key named in the run of those ties, of its gate and code, with its
+   message or its context (or, for a list's entry, its form), so that a batch packed again
+   under its name keeps no tie its indices no longer name; never a key family's;
 2. for a batch's verdict, the key it carries from its own run.
 
-Where the passes tie it to that key too, their pass says how; otherwise the tie says
-`earlier tie` or `own key`. Where two judged findings of one report would keep one key,
-neither does, and the passes say both. A tie of the passes to a key kept, or to its key
-family, is its candidate taken: a tie is one to one. A key that stands twice is kept by no
-one. A tie made so depends on the ties it replaced, which the corpus's git keeps.
+The tie says `earlier tie` or `own key`. The passes come first: a tie of theirs stands, and
+no judged finding keeps a key they tied another to. Never a key whose subject carries an
+ordinal (`xxxx#2`), which moves when a finding of the same subject is added to its sentence
+and may then name another finding. Where two judged findings of one report would keep one
+key, neither does. A key that stands twice is kept by no one. A tie made so depends on the
+ties it replaced, which the corpus's git keeps.
 
-Measured on the corpus at `main-5e6555da9`, tied again from the scheme-3 ties: 1488 first
-verdicts tied where the passes alone tie 1430, 59 by their earlier tie, and more of each
-batch's; of the true findings, 1602 reported and 125 gone where the passes alone give 1578
+Measured on the corpus at `main-5e6555da9`, tied again from the scheme-3 ties: 1486 first
+verdicts tied where the passes alone tie 1430, 56 by their earlier tie, and more of each
+batch's; of the true findings, 1601 reported and 126 gone where the passes alone give 1578
 and 148, and 22 of the 23 true findings the passes alone left gone, each still in the run,
 reported again.
 

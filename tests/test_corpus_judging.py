@@ -617,10 +617,11 @@ def ties_of(corpus: Path, batch: str | None = None) -> dict[tuple[str, int], tup
 
 def test_a_tie_keeps_the_key_its_earlier_tie_gave_where_that_key_stands_once(
         corpus: Path) -> None:  # fmt: skip
-    """Basile, 2026-12-03 ("Earlier tie, then own key"): tied again after a raise of the
-    scheme, a judged finding keeps the key the ties it replaces gave it wherever that exact
-    key stands once in the new run, though its finding now says otherwise; it was lost to
-    every gate when its message no longer paired it."""
+    """Basile, 2026-12-03 ("Earlier tie, then own key", "Passes first, keys fill gaps"): tied
+    again after a raise of the scheme, a judged finding the passes leave untied keeps the key
+    the ties it replaces gave it wherever that key stands once in the new run, though its
+    finding now says otherwise; it was lost to every gate when its message no longer paired
+    it."""
     agreed(corpus)  # b1, from r1 at scheme 2; its check 0 is the G3 finding on fig1.png
     k3 = rekeyed(R1)
     write_run(corpus, "k3", k3, scheme=3)
@@ -654,17 +655,42 @@ def test_a_batch_verdict_keeps_its_own_key_where_no_earlier_tie_stands(corpus: P
     assert ties_of(corpus, "b1")[("check", 0)] == (R1[("paper-a", "check")][2]["key"], "own key")
     # An earlier tie that stands is kept before the batch's own key, both standing once and
     # neither finding saying what the judged one said.
-    other = {**R1[("paper-a", "check")][2], "key": "G3|x|fig1|k9", "message": "fig1 again"}
-    k4 = {**R1, ("paper-a", "check"): [*R1[("paper-a", "check")], other]}
-    document = yaml.safe_load((corpus / "report" / "ties.yaml").read_text("utf-8"))
-    ties = document["batches"]["b1"]["ties"]
-    for tie in ties:
-        if (tie["report"], tie["index"]) == ("check", 0):
-            tie["key"] = "G3|x|fig1|k9"
-    (corpus / "report" / "ties.yaml").write_text(yaml.safe_dump(document), "utf-8")
-    write_run(corpus, "k5", reworded(k4, "paper-a", "check", 2), scheme=4)
+    check, nine = R1[("paper-a", "check")], "G3|figure-colours-confused|fig1-way|k9"
+    k5 = {**R1, ("paper-a", "check"): [*check[:2], {**check[2], "key": nine}, *check[3:]]}
+    write_run(corpus, "k5", k5, scheme=4)
     tool.tie(corpus, "r1", "k5")
-    assert ties_of(corpus, "b1")[("check", 0)] == ("G3|x|fig1|k9", "earlier tie")
+    assert ties_of(corpus, "b1")[("check", 0)] == (nine, "message, no line")
+    moved = {**check[2], "key": nine, "message": "fig1 again"}
+    write_run(corpus, "k6", {**reworded(R1, "paper-a", "check", 2),
+                             ("paper-a", "check"): [*reworded(R1, "paper-a", "check", 2)[
+                                 ("paper-a", "check")], moved]}, scheme=4)  # fmt: skip
+    tool.tie(corpus, "r1", "k6")
+    assert ties_of(corpus, "b1")[("check", 0)] == (nine, "earlier tie")
+
+
+def test_a_batch_packed_again_keeps_no_tie_its_indices_no_longer_name(corpus: Path) -> None:
+    """Round 1 of #950: packed again under its name from the same run, at the same scheme, a
+    batch may hold another finding at an index; the key tied there before names the finding
+    that stood there, and is not kept."""
+    agreed(corpus)  # b1's audit 0 is the G14 'behavior' finding, its audit 1 G2's '42'
+    k3 = rekeyed(R1)
+    write_run(corpus, "k3", k3, scheme=3)
+    tool.tie(corpus, "r1", "k3")
+    behavior, typed = k3[("paper-a", "audit")][12]["key"], k3[("paper-a", "audit")][14]["key"]
+    assert {ties_of(corpus, "b1")[("audit", i)][0] for i in (0, 1)} == {behavior, typed}
+    path = corpus / "report" / "packets" / "b1.json"
+    papers = json.loads(path.read_text("utf-8"))
+    for paper in papers:
+        if paper["slug"] == "paper-a":
+            found = paper["reports"]["audit"]["findings"]
+            found[0], found[1] = found[1], found[0]
+    path.write_text(json.dumps(papers), "utf-8")
+    k4 = reworded(reworded(k3, "paper-a", "audit", 12), "paper-a", "audit", 14)
+    write_run(corpus, "k4", k4, scheme=4)
+    tool.tie(corpus, "r1", "k4")
+    ties = ties_of(corpus, "b1")
+    assert ties.get(("audit", 0), ("", ""))[0] != behavior
+    assert ties.get(("audit", 1), ("", ""))[0] != typed
 
 
 def test_earlier_ties_of_another_judged_set_are_not_kept(corpus: Path) -> None:

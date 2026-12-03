@@ -363,41 +363,61 @@ def test_the_count_rule_reads_a_family_s_count(corpus: Path) -> None:
     assert tool.gate(corpus, "tied", "new")["ok"]
 
 
-def test_a_key_is_kept_where_it_stands_once_and_no_other_judged_finding_keeps_it() -> None:
-    """Basile, 2026-12-03 ("Earlier tie, then own key"): a judged finding keeps the first of
-    its earlier tie's key and its batch's own key that stands once in the keyed run, where no
-    other judged finding of the report would keep it; the passes say the rest, and a tie of
-    theirs to a key kept, or to its family, is its candidate taken."""
+def test_a_key_fills_only_a_judged_finding_the_passes_leave_untied() -> None:
+    """Basile, 2026-12-03 ("Passes first, keys fill gaps"): a judged finding the passes leave
+    untied keeps the first of its earlier tie's key and its batch's own that stands once in
+    the keyed run, where no other judged finding of the report would keep it; never a key
+    with an ordinal, which may name another finding once one of its subject is added to the
+    sentence, nor a key the passes tied another judged finding to (round 1 of #950)."""
     def keyed(subject: str, digest: str = "-") -> dict:
         return finding("G6", "vague-attribution", f"'{subject}' with no citation nearby",
                        key=f"G6|vague-attribution|{subject}|{digest}")  # fmt: skip
 
-    a, b, c, d = (f"G6|vague-attribution|{s}|-" for s in "abcd")
-    x1, family = "G6|vague-attribution|x#1|0f", "G6|vague-attribution|x|0f"
-    run = [keyed("a"), keyed("b"), keyed("b"), keyed("c"), keyed("d"), keyed("x#1", "0f"),
-           keyed("x#2", "0f")]
-    said = [("weaker", "", []),
-            ("tie", "message+place", [{"key": c}]),
-            ("none", "", []),
-            ("weaker", "", []),
-            ("tie", "message+place", [{"key": a}]),
-            ("weaker", "", []),
-            ("tie", "key family", [{"key": family}])]
+    a, b, c, d, e, f = (f"G6|vague-attribution|{s}|-" for s in "abcdef")
+    x1 = "G6|vague-attribution|x#1|0f"
+    run = [keyed("a"), keyed("b"), keyed("b"), keyed("c"), keyed("d"), keyed("e"), keyed("f"),
+           keyed("x#1", "0f"), keyed("x#2", "0f")]
+    said = [("weaker", "", []), ("tie", "message+place", [{"key": c}]), ("none", "", []),
+            ("weaker", "", []), ("weaker", "", []), ("weaker", "", []), ("cross-code", "", [])]
     wanted = [[(a, keys.EARLIER)],
-              [(b, keys.EARLIER), (c, keys.OWN)],  # b stands twice: its own key c, as the pass
+              [(e, keys.EARLIER)],  # the passes tie it: they say where
               [(d, keys.EARLIER)], [(d, keys.OWN)],  # two would keep d: neither does
-              [], [(x1, keys.EARLIER)], []]
+              [(b, keys.EARLIER), (f, keys.OWN)],  # b stands twice: its own key f
+              [(x1, keys.EARLIER)],  # an ordinal: never kept
+              [(c, keys.EARLIER)]]  # the passes tied another judged finding to c
     out = keys.kept(said, wanted, keys.Keys(run))
     assert [(kind, how, listed[0]["key"] if listed else None) for kind, how, listed in out] == [
         ("tie", "earlier tie", a),
         ("tie", "message+place", c),
         ("none", "", None),
         ("weaker", "", None),
-        ("taken", "message+place", a),
-        ("tie", "earlier tie", x1),
-        ("taken", "key family", family)]
+        ("tie", "own key", f),
+        ("weaker", "", None),
+        ("cross-code", "", None)]
     # Nothing wanted, nothing changes.
     assert keys.kept(said, [[] for _ in said], keys.Keys(run)) == said
+
+
+def test_an_earlier_tie_holds_only_while_the_judged_finding_is_the_one_it_named() -> None:
+    """Round 1 of #950: a batch packed again under its name may hold another finding at an
+    index, which the key tied there before does not name."""
+    color = finding("G14", "spelling-variant", "'color' is the American spelling", line=None)
+    before = [{**color, "key": K_SPELL},
+              {**finding("G14", "abbreviation-undefined", "HR is not defined", line=None),
+               "key": "G14|abbreviation-undefined|list@main|-",
+               "forms": [{"form": "HR", "key": K_HR}]}]  # fmt: skip
+    assert keys.still_named(color, before, K_SPELL)
+    assert not keys.still_named({**color, "message": "'behavior' is the American spelling"},
+                                before, K_SPELL)  # fmt: skip
+    assert not keys.still_named({**color, "code": "notation-percent"}, before, K_SPELL)
+    assert not keys.still_named(color, before, "G14|spelling-variant|gone|-")
+    # A context said alike holds it; a list's entry, by its form.
+    said = {**color, "message": "said otherwise", "context": "the colour of"}
+    assert keys.still_named(said, [{**before[0], "context": "the colour of"}], K_SPELL)
+    short = finding("G14", "abbreviation-undefined", "HR is used but never defined", line=4)
+    assert keys.still_named(short, before, K_HR)
+    assert not keys.still_named({**short, "message": "OR is used but never defined"}, before,
+                                K_HR)  # fmt: skip
 
 
 def test_twins_of_one_verdict_tie_one_to_one_in_order() -> None:

@@ -873,24 +873,31 @@ def render_gate(result: dict) -> str:
 # --- tie -------------------------------------------------------------------------------
 
 
-def _earlier(root: Path, judged_run: str, batches: list[Judged]) -> dict[tuple, str]:
+def _earlier(root: Path, judged_run: str, items: list[Judged]) -> dict[tuple, str]:
     """The key each judged finding was tied to in the ties a new `tie` replaces, by its
     identity (`Judged.key`): a first verdict's where those ties were made from `judged_run`,
     a batch's where its packet names the run and scheme its ties were made from; never a key
-    family's (Basile, 2026-12-03)."""
+    family's, and only where the judged finding still is the finding that key named in the
+    run of those ties (`corpus_keys.still_named`), which is then needed (Basile, 2026-12-03;
+    round 1 of #950)."""
     made = corpus_keys.load_ties(root)
-    if made is None:
+    if made is None or not (root / "runs" / made["run"]).is_dir():
         return {}
-    packets = {item.batch: (item.run, item.scheme) for item in batches}
+    before = open_run(root, made["run"])
     out = {}
-    for where, tie in made["ties"].items():
-        if tie.family or tie.key is None:
+    for item in items:
+        tie = made["ties"].get(item.key)
+        if tie is None or tie.family or tie.key is None:
             continue
-        if len(where) == 3 and made["judged_run"] == judged_run:
-            out[where] = tie.key
-        elif len(where) == 4 and packets.get(where[3]) == (
-                made["batches"][where[3]]["judged_run"], made["batches"][where[3]]["scheme"]):
-            out[where] = tie.key  # fmt: skip
+        if item.batch:
+            said = made["batches"].get(item.batch, {})
+            if (said.get("judged_run"), said.get("scheme")) != (item.run, item.scheme):
+                continue
+        elif made["judged_run"] != judged_run:
+            continue
+        if corpus_keys.still_named(item.finding, before.findings(item.slug, item.report) or [],
+                                   tie.key):  # fmt: skip
+            out[item.key] = tie.key
     return out
 
 
@@ -959,11 +966,11 @@ def tie(root: Path, judged_run: str, keyed_run: str) -> dict:
     #705's matcher pairs it one to one by the same message or context at its place
     (`corpus_keys.tie_group`); and each batch's verdicts the same way where the batch keys
     by another scheme than the keyed run, its own run standing for the judged run (Basile,
-    2026-11-21). Before the passes, a judged finding keeps the key the ties it replaces gave
-    it, or else a batch verdict's own key, wherever that key stands once in the keyed run
-    (Basile, 2026-12-03). Writes `report/ties.yaml`, a batch's ties under `batches` by its
-    name, and, for the author to settle by hand, `report/ties-ambiguous.md`. The verdicts
-    and the ledger are not touched."""
+    2026-11-21). A judged finding the passes leave untied keeps the key the ties it replaces
+    gave it, or else a batch verdict's own key, where that key stands once in the keyed run
+    (Basile, 2026-12-03; `corpus_keys.kept`). Writes `report/ties.yaml`, a batch's ties
+    under `batches` by its name, and, for the author to settle by hand,
+    `report/ties-ambiguous.md`. The verdicts and the ledger are not touched."""
     every, skipped, removed = corpus_judging.read_judged(root)
     judged = [item for item in every if not item.batch]
     run_folder(root, judged_run)
@@ -971,7 +978,7 @@ def tie(root: Path, judged_run: str, keyed_run: str) -> dict:
     if not run.keyed:
         raise CorpusError(f"{keyed_run} carries no keys: tie to a run of a build from #706 on")
     tied_again = [item for item in every if item.batch and item.scheme != run.scheme]
-    earlier = _earlier(root, judged_run, tied_again)
+    earlier = _earlier(root, judged_run, judged + tied_again)
     batches, by_batch, no_run = _tie_batches(tied_again, run, earlier)
     own = sorted({item.batch for item in every if item.batch and item.scheme == run.scheme})
     ties, ambiguous = _tie_set(judged, run, open_run(root, judged_run), earlier)

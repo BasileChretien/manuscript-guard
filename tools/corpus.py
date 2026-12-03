@@ -365,6 +365,9 @@ class Fate:
     #: is reported or asked: the editor's kind of a judged finding is one of theirs
     #: (`corpus_counts.editor_records`).
     used: tuple[int, ...] = ()
+    #: The judged finding that holds its key, where another took a key that stands once
+    #: and it reads gone for that (`fates`).
+    held_by: str = ""
 
 
 def run_folder(root: Path, run: str) -> Path:
@@ -458,10 +461,11 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
     is paired by its finding's key where `run` keys by its packet's scheme, its count held to
     `held` where that keys so too and to the batch's run otherwise; where not, by the key
     `tie` tied it to where the ties hold one, as a first verdict is, and by the matcher
-    otherwise. Every set's key ties come before any matcher, so that a finding a key holds is
-    out of every set's matcher, and a key standing once goes to the judged finding read first,
-    the first verdicts before the batches, the others reading gone (Basile, 2026-12-03). By
-    the matcher the first verdicts are paired first, so that no batch changes their fates.
+    otherwise. Every set's key ties come before any matcher, so that a finding a key holds, a
+    list it takes whole among them, is out of every set's matcher; and a key standing once
+    goes to one judged finding whatever its state, a true verdict before a false one and then
+    the first read, the others reading gone and saying which holds it (Basile, 2026-12-03).
+    By the matcher the first verdicts are paired first, so that no batch changes their fates.
     Last, a judged finding still gone that a `moved` decision of the run's scheme names takes
     the state of the finding under the decision's key, and that finding is accounted for."""
     successors = [d for d in decisions if d.successor_from]
@@ -505,27 +509,35 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
         taken: set[int] = set()
         firsts = [n for n in members if not judged[n].batch]
         parts = (firsts, [n for n in members if judged[n].batch])
-        # Every set's key ties before any matcher, the first verdicts' before the batches':
-        # a finding a key holds is out of every set's matcher, and a key that stands once
-        # goes to the one judged finding read first, the others reading gone (Basile,
-        # 2026-12-03, "Measure PR, then redraw").
-        once: set[str] = set()
-        for n in (*parts[0], *parts[1]):
+        # Every set's key ties before any matcher: a finding a key holds is out of every
+        # set's matcher. A key that stands once goes to one judged finding, whatever its
+        # state, so that the same one holds it in a gate's two runs: a true verdict before a
+        # false one, and among those that agree, the first read, the first verdicts before
+        # the batches; the others read gone and say which holds it (Basile, 2026-12-03,
+        # "Measure PR, then redraw" and "True first").
+        once: dict[str, int] = {}
+        order = sorted((*parts[0], *parts[1]), key=lambda n: judged[n].verdict != "true")
+        for n in order:
             tie, counts = tie_of(judged[n])
             if tie is None:
                 continue
             alone_key = not tie.family and tie.key is not None and keys.count(tie.key) == 1
-            if alone_key and tie.key in once:
-                by_key[n] = Fate(judged[n], "gone", missing=run.findings(slug, report) is None,
-                                 by_key=True)  # fmt: skip
-                continue
             by_key[n], used = _by_key(judged[n], tie, run, counts, successors)
+            if alone_key and tie.key in once:
+                # Its own fate stands where it is gone already, its count fallen say; else
+                # it reads gone, the finding another's.
+                if by_key[n].state != "gone":
+                    holder = judged[once[tie.key]]
+                    by_key[n].state, by_key[n].successor_by = "gone", ""
+                    by_key[n].held_by = f"{holder.batch or 'first verdict'} {holder.index}"
+                continue
             by_key[n].used = tuple(used)
-            if alone_key and by_key[n].state in ("reported", "asked"):
-                once.add(tie.key)
-            # A finding that lists forms stays for the matcher: its other forms are other
-            # judged findings'.
-            taken.update(i for i in used if not new[i].get("forms"))
+            if alone_key:
+                once[tie.key] = n
+            # A finding that lists forms stays for the matcher, its other forms other judged
+            # findings', unless a key took it whole.
+            taken.update(i for i in used if not new[i].get("forms")
+                         or not _by_form(tie, by_key[n].state, new[i]))  # fmt: skip
             for i in used:
                 claim((slug, report), [i], _by_form(tie, by_key[n].state, new[i]))
             taken_keys[(slug, report)].update(_keys_taken(tie, by_key[n].state, keys))
@@ -595,7 +607,7 @@ def _row(fate: Fate) -> dict:
             "notice": item.notice, "state": fate.state, "successor_by": fate.successor_by,
             "moved_by": fate.moved_by, "report_missing": fate.missing, "by_key": fate.by_key,
             "fallback": fate.fallback, "repeated": fate.repeated, "fell": fate.fell,
-            "used": list(fate.used), "batch": item.batch,
+            "used": list(fate.used), "batch": item.batch, "held_by": fate.held_by,
             "message": norm(item.finding.get("message"))[:160]}  # fmt: skip
 
 

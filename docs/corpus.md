@@ -196,10 +196,13 @@ ties hold one (Pairing by key, below), as a first verdict is; otherwise by the m
 batch's run is found at its `folder`, else at `runs/<run>`; where neither is there, the count
 is held to the run measured. A finding goes to one judged verdict (Basile, 2026-12-03,
 "Measure PR, then redraw"): every verdict paired by a key, the first verdicts' and every
-batch's, is paired before any is paired by the matcher, so that a finding a key holds is out
-of every set's matcher; and a key that stands once in the run goes to the verdict read first,
-the first verdicts before the batches and the batches in the order of their names, the others
-under it reading gone. A key family's, and a key the run repeats, are shared as before. By
+batch's, is paired before any is paired by the matcher, so that a finding a key holds, a list
+a key takes whole among them, is out of every set's matcher. A key that stands once in the
+run goes to one verdict, whatever its state, so that the same one holds it in a gate's two
+runs: a true verdict before a false one ("True first"), and among those that agree, the one
+read first, the first verdicts before the batches and the batches in the order of their
+names; the others under it read gone, and the measure's row says which holds it
+(`held_by`). A key family's, and a key the run repeats, are shared as before. By
 the matcher the first verdicts are paired before a batch's, so that no batch's matcher
 changes their fates; `counts` refuses a run where judged warnings outnumber the run's
 (The false-alarm page, below), which two verdicts on one finding made. A ledger's matcher

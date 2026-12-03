@@ -609,7 +609,75 @@ def test_a_key_two_batches_carry_goes_to_the_first_batch_alone(corpus: Path) -> 
     other = {(r["report"], r["index"]): r for r in rows if r["batch"] == "b2"}
     assert kept and all(other[(r["report"], r["index"])]["state"] == "gone" for r in kept)
     assert all(not other[(r["report"], r["index"])]["used"] for r in kept)
+    assert {other[(r["report"], r["index"])]["held_by"] for r in kept} == {
+        f"b1 {r['index']}" for r in kept}
     tool.corpus_counts.strata(tool.Run(tool.run_folder(corpus, "r1")), rows)
+
+
+def tie_first(corpus: Path, index: int, key: str, run: str) -> None:
+    """report/ties.yaml tying the first verdict at paper-a audit `index` to `key` in `run`."""
+    (corpus / "report" / "ties.yaml").write_text(yaml.safe_dump(
+        {"judged_run": "r1", "run": run, "scheme": 2, "ties": [
+            {"slug": "paper-a", "report": "audit", "index": index, "key": key,
+             "how": "message+place"}]}), "utf-8")  # fmt: skip
+
+
+def test_a_key_held_once_goes_to_the_same_verdict_in_both_runs_of_a_gate(
+        corpus: Path) -> None:  # fmt: skip
+    """Round 1 of #953: the claim is the key's, whatever the state its count gives. A first
+    verdict tied to a key the run of the ties gave twice reads gone at the base, its count
+    fallen, and reported in the new run; had only a verdict that holds its finding claimed
+    the key, the batch's verdict on it would have read reported, then gone, a loss with
+    nothing changed."""
+    agreed(corpus)  # b1's audit 0, judged true, carries R1's 'behavior' key
+    audit = R1[("paper-a", "audit")]
+    key = audit[12]["key"]
+    near = first_verdict(corpus, finding("G14", "spelling-variant",
+                                         "'behavior' is spelt the American way", line=98),
+                         "true")  # fmt: skip
+    write_run(corpus, "tied", {**R1, ("paper-a", "audit"): [*audit, audit[12]]})
+    write_run(corpus, "base", R1)
+    write_run(corpus, "new", R1)
+    tie_first(corpus, near, key, "tied")
+    assert not tool.gate(corpus, "base", "new")["lost"]
+
+
+def test_a_true_verdict_keeps_a_key_before_a_false_one(corpus: Path) -> None:
+    """Basile, 2026-12-03 ("True first"): a false first verdict and a true batch's verdict on
+    one key; the true one holds the finding, so that its loss is seen."""
+    agreed(corpus)
+    audit = R1[("paper-a", "audit")]
+    key = audit[12]["key"]
+    near = first_verdict(corpus, finding("G14", "spelling-variant",
+                                         "'behavior' is spelt the American way", line=98),
+                         "false")  # fmt: skip
+    tie_first(corpus, near, key, "r1")
+    rows = tool.measure(corpus, "r1")["findings"]
+    first = next(r for r in rows if not r["batch"] and r["index"] == near)
+    assert (first["state"], first["held_by"]) == ("gone", "b1 0")
+    assert b1_row(rows, "audit", 0)["state"] == "reported"
+    write_run(corpus, "dropped", {**R1, ("paper-a", "audit"): [
+        f for f in audit if f.get("key") != key]})  # fmt: skip
+    lost = tool.gate(corpus, "r1", "dropped")["lost"]
+    assert ("b1", "audit", 0) in {(r["batch"], r["report"], r["index"]) for r in lost}
+
+
+def test_a_list_a_key_holds_whole_is_out_of_the_matcher(tmp_path: Path) -> None:
+    """Round 1 of #953: a list taken whole by its own key is not left for another verdict's
+    matcher to take by one of its forms."""
+    listed = finding("G14", "abbreviation-undefined", "1 short form is used and never "
+                     "defined: HR. Does it need defining?", None, "info", line=3,
+                     question=True, key="G14|abbreviation-undefined|-|-",
+                     forms=[{"form": "HR", "line": 3, "key": "G14|abbreviation-undefined|HR@main|-",
+                             "message": "HR is used once in the main text and not defined"}])
+    run = tool.Run(write_run(tmp_path, "lists", {("paper-a", "audit"): [listed]}))
+    held = tool.Judged("paper-a", "audit", 0, "true", listed, batch="b9", scheme=2)
+    near = tool.Judged("paper-a", "audit", 0, "false", finding(
+        "G14", "abbreviation-undefined", "HR is used once in the main text and not defined "
+        "there", line=3))  # fmt: skip
+    first, batch = tool.fates([near, held], run, [])
+    assert (batch.by_key, batch.state, batch.used) == (True, "asked", (0,))
+    assert 0 not in first.used
 
 
 # --- a batch tied to a keyed run of another scheme (Basile, 2026-11-21) -----------------

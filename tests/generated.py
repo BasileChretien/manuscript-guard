@@ -24918,9 +24918,12 @@ KEY_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 #: the line lacks and the file may hold on another line, a value given to a key's name, and
 #: a password (`sent.keys`).
 KEY_PLACES = {
-    # `&` and a token is a password's value withheld as the token alone (round 1 of #948).
-    "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")",
-              'db_password = "&{}"'),
+    "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")"),
+    # `&` and a token is a password's value withheld as the token alone (round 1 of #948);
+    # R's pipe puts a `|` in the subject, which its digest keeps (round 3). Kinds of their
+    # own, so that every example holds each.
+    "after a sign": ('db_password = "&{}"', "pwd <- '&{}'"),
+    "piped": ("req |> req_auth_bearer_token('{}')", "resp <- req |> auth('{}')"),
     "word elsewhere": ("client = Client(sid, '{}')", 'sms <- notify(account, "{}")'),
     "name": ('token = "{}"', "api_key <- '{}'", 'os.environ["ZENODO_TOKEN"] = "{}"',
              '"client_secret": "{}"'),
@@ -24942,8 +24945,13 @@ def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
     def random_part(size: int) -> str:
         return "".join(draw(st.permutations(KEY_CHARACTERS))[:size])
 
+    def github() -> str:
+        return "gh" + draw(st.sampled_from("pousr")) + "_" + random_part(36)
+
     made = {
-        "shape": "gh" + draw(st.sampled_from("pousr")) + "_" + random_part(36),
+        "shape": github(),
+        "after a sign": github(),
+        "piped": github(),
         # Twilio's `SK` and 32 hex digits, each of the sixteen twice.
         "word elsewhere": "SK" + "".join(draw(st.permutations("0123456789abcdef"))
                                          + draw(st.permutations("0123456789abcdef"))),

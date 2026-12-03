@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -31382,7 +31383,7 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     for finding in (quoting, naming):
         assert (finding.message, finding.context, finding.hint) == (
             f"'7' is written into text that the figure draws, in {shown}", shown, shown), line
-    typed = " ".join(line.split())
+    typed = unicodedata.normalize("NFC", " ".join(line.split()))
     told_apart = f"{shown} ~{hashlib.sha256(typed.encode()).hexdigest()[:12]}"
     assert naming.subject == told_apart
     # A copy keeps its key, and the subject as it was withheld (round 1 of #948).
@@ -31408,6 +31409,18 @@ def _nothing_a_finding_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
 
 def _a_copy_s_subject_is_withheld_again(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(findings_module, "_subject_kept", lambda subject, withheld_subject: False)
+
+
+def _a_withheld_subject_s_digest_folds_a_bar(patch: pytest.MonkeyPatch) -> None:
+    """The digest of the subject as a key holds it, `|` made `/` (round 2 of #948)."""
+    def folded(said: str | None) -> str | None:
+        shown = findings_module._withheld(said)
+        if shown is said or said is None:
+            return shown
+        digest = hashlib.sha256(finding_keys.subject(said).encode()).hexdigest()[:12]
+        return f"{shown} ~{digest}"
+
+    patch.setattr(findings_module, "_withheld_subject", folded)
 
 
 def _unremembered(patch: pytest.MonkeyPatch) -> None:
@@ -41373,6 +41386,10 @@ BROKEN = {
     ),
     "a copy's subject is withheld again": (
         _a_copy_s_subject_is_withheld_again,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a withheld subject's digest folds a bar": (
+        _a_withheld_subject_s_digest_folds_a_bar,
         test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
     ),
     **{case: (broken, test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else)

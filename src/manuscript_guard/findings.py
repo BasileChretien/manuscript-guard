@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import unicodedata
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path, PurePath
 
@@ -46,13 +47,15 @@ def _withheld_subject(said: str | None) -> str | None:
     SHA-256 that say nothing of a key: two findings on two tokens with no sentence keep two
     keys (round 1 of #947), tokens that differ only in their letters' case too (round 2).
     The digest is of the subject with its spaces made one, so that spaces alone make no other
-    key, as they make none for a subject that holds no key (round 1 of #948); nothing else is
-    folded, and a `|`, a letter's width or its case still tell two keys apart (round 2). A
-    finding copied keeps the subject withheld as it was (`Finding.withheld_subject`)."""
+    key, as they make none for a subject that holds no key (round 1 of #948), and its letters
+    composed (NFC), so that an accent typed apart makes none either (round 3); nothing else
+    is folded, and a `|`, a letter's width or its case still tell two keys apart (round 2).
+    A finding copied keeps the subject withheld as it was (`Finding.withheld_subject`)."""
     shown = _withheld(said)
     if shown is said or said is None:
         return shown
-    return f"{shown} ~{hashlib.sha256(' '.join(said.split()).encode()).hexdigest()[:12]}"
+    typed = unicodedata.normalize("NFC", " ".join(said.split()))
+    return f"{shown} ~{hashlib.sha256(typed.encode()).hexdigest()[:12]}"
 
 
 def _subject_kept(subject: str | None, withheld_subject: str | None) -> bool:

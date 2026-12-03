@@ -422,10 +422,12 @@ def test_a_finding_withholds_a_key_in_all_it_says_and_keeps_its_key() -> None:
     spaced = [Finding("G14", "code-name-in-prose", "a name", subject=f'api_key{gap}"{GITHUB}"')
               for gap in (" = ", "  =  ", " =" + chr(10) + " ")]  # fmt: skip
     assert len({finding.key for finding in spaced}) == 1
-    # Nothing else is folded: a `|` and a `/`, or a letter's width, keep two keys (round 2).
+    # Nothing else is folded: a `|` and a `/`, or a letter's width, keep two keys (round 2);
+    # an accent typed apart from its letter makes no other key (round 3).
     told = [Finding("G14", "code-name-in-prose", "a name", subject=f'password = "{said}"')
-            for said in ("a|b9x", "a/b9x", "a" + chr(0xFF5C) + "b9x")]  # fmt: skip
-    assert len({finding.key for finding in told}) == 3
+            for said in ("a|b9x", "a/b9x", "a" + chr(0xFF5C) + "b9x", "caf" + chr(0xE9) + "x1",
+                         "cafe" + chr(0x301) + "x1")]  # fmt: skip
+    assert len({finding.key for finding in told}) == 4 and told[3].key == told[4].key
     assert GITHUB[4:] not in named.key
     # Two tokens with no sentence keep two keys, as they did before either was withheld.
     other = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB[:-1] + "B")

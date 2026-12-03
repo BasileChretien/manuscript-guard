@@ -181,10 +181,11 @@ def _ascii_class(found: re.Match[str]) -> str:
 
 
 def _plain_classes(pattern: str) -> str:
-    """Each `[` inside a character class, and each doubled `&`, `-`, `|` or `~` there,
-    escaped: RE2 reads them as themselves, and Python warns that it may read them as sets
-    one day. RE2's ASCII classes there, `[[:alnum:]]`, are written out: Python reads
-    `[:alnum:]` as seven characters, and Airtable's rule found no token of Airtable's."""
+    """Each `[` inside a character class escaped, and one of each doubled `&`, `-`, `|` or `~`
+    there, the `-` that ends a range, otherwise the first: RE2 reads them as themselves, and
+    Python warns that it may read them as sets one day. RE2's ASCII classes there,
+    `[[:alnum:]]`, are written out: Python reads `[:alnum:]` as seven characters, and
+    Airtable's rule found no token of Airtable's."""
     out, j = [], 0
     while j < len(pattern):
         c = pattern[j]
@@ -227,6 +228,8 @@ def _plain_classes(pattern: str) -> str:
                 j = named.end()
                 prev = "named"
                 continue
+            # A `-` after a single character, and before anything but `]`: a range's operator.
+            starts_range = c == "-" and prev == "single" and pattern[j + 1] != "]"
             if c == BACKSLASH:
                 escape = _ESCAPE.match(pattern, j)
                 width = escape.end() - j if escape else 2
@@ -237,12 +240,16 @@ def _plain_classes(pattern: str) -> str:
                     continue
             else:
                 width = 1
-                doubled = c in "&-|~" and pattern[j + 1] == c
+                # A doubled sign is a set operation Python warns of, so one is escaped: the
+                # `-` that ends a range, never a range's operator (round 3 of #951).
+                doubled = c in "&-|~" and pattern[j + 1] == c and not starts_range
+                ends_range = c == "-" and prev == "range"
                 after_class = c == "-" and prev == "named" and pattern[j + 1] != "]"
-                out.append(BACKSLASH + c if c == "[" or doubled or after_class else c)
+                escaped = c == "[" or doubled or ends_range or after_class
+                out.append(BACKSLASH + c if escaped else c)
             if prev == "range":
                 prev = "end"
-            elif c == "-" and prev == "single" and pattern[j + 1] != "]":
+            elif starts_range:
                 prev = "range"
             else:
                 prev = "single"

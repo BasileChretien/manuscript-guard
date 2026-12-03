@@ -173,10 +173,12 @@ def test_the_data_holds_no_key_a_rule_would_find() -> None:
 
 def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     """With the pinned file at hand, named in MANUSCRIPT_GUARD_BETTERLEAKS: the committed data
-    is the script's output, byte for byte."""
+    is the script's output, byte for byte. The script reads TOML with `tomllib`, which Python
+    has from 3.11 on."""
     source = os.environ.get("MANUSCRIPT_GUARD_BETTERLEAKS")
     if not source:
         pytest.skip("MANUSCRIPT_GUARD_BETTERLEAKS does not name a copy of betterleaks.toml")
+    pytest.importorskip("tomllib")
     derive = _derive_module()
     document, _left = derive.derive(derive.read_source(Path(source)))
     assert derive.render(document).encode("utf-8") == (DATA / "key_rules.json").read_bytes()
@@ -187,7 +189,13 @@ def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     ("(x(?i)y)z", "(x(?i:y))z"),
     (r"a\z", r"a\Z"),
     (r"[[a]", r"[\[a]"),
-    (r"[a--b]", r"[a\--b]"),
+    # A `-` that ends a range is written `\-`, so that Python reads that range and no
+    # doubled `-`; a doubled `-` whose first is no range's operator keeps its first escaped.
+    (r"[!--]", r"[!-\-]"),
+    (r"[!---]", r"[!-\--]"),
+    (r"[a--b]", r"[a-\-b]"),
+    (r"[--x]", r"[\--x]"),
+    (r"[a-c--e]", r"[a-c\--e]"),
     # RE2's ASCII classes inside a class, as its syntax gives them (Airtable's rule).
     (r"pat[[:alnum:]]{14}", r"pat[0-9A-Za-z]{14}"),
     (r"[[:xdigit:]_-]", r"[0-9A-Fa-f_-]"),
@@ -211,38 +219,60 @@ def test_an_re2_pattern_is_written_as_python_reads_it(re2: str, python: str) -> 
     assert _derive_module().python_pattern(re2) == python
 
 
-def test_a_class_python_cannot_write_leaves_its_rule_out() -> None:
+def test_a_range_that_ends_in_a_dash_reads_as_go_reads_it() -> None:
+    """RE2's `[!--]` is the range from `!` to `-`, `"` and `,` inside it; written `[!\\--]`
+    it was the two characters (round 3 of #951)."""
+    written = re.compile(_derive_module().python_pattern(r"[!--]"), re.ASCII)
+    assert all(written.fullmatch(c) for c in '!",-') and not written.fullmatch(".")
+
+
+def test_a_class_python_cannot_write_is_refused() -> None:
     """RE2's negated ASCII class beside other members of a class has no form in a Python
-    class, and an unknown name is RE2's error: the rule is left out, and so is one whose
-    filter holds such a pattern (round 1 of #951)."""
+    class, and an unknown name is RE2's error: `python_pattern` refuses either, and
+    `read_filter` refuses a filter that holds either (round 1 of #951). That the rule is
+    then left out is held by the test below, where Python has `tomllib`."""
     derive = _derive_module()
     for re2 in (r"[x[:^digit:]]", r"[[:^alpha:]x]", r"[[:nonesuch:]]", r"[[:^nonesuch:]]"):
         with pytest.raises(ValueError, match="ASCII class"):
             derive.python_pattern(re2)
-    # A filter holding one is one the script cannot read, which leaves its rule out.
-    assert derive.read_filter(REFUSED) is None
-    assert derive.read_filter(REFUSED.replace("[x[:^digit:]]", "[x[:digit:]]")) == {
-        "only": ["[x0-9]"]}
+    # A filter holding either is one the script cannot read; one without is read.
+    assert [derive.read_filter(_filter_holding(held)) for held in UNWRITTEN] == [None, None]
+    assert derive.read_filter(_filter_holding("[x[:digit:]]")) == {"only": ["[x0-9]"]}
 
 
-#: A rule's filter whose pattern holds a negated ASCII class beside another member.
-REFUSED = f"""!matchesAny({'finding["secret"]'}, [`[x[:^digit:]]`])"""
+#: RE2's classes Python cannot write, one of each kind: a negated ASCII class beside another
+#: member, and a name RE2 does not know.
+UNWRITTEN = ("[x[:^digit:]]", "[[:nonesuch:]]")
 
 
-def test_a_rule_whose_filter_python_cannot_write_is_left_out() -> None:
-    """`derive` leaves out a rule whose filter `read_filter` refuses, and refuses a global
-    filter that holds one (round 1 of #951). It reads TOML with `tomllib`, which Python has
-    from 3.11 on; the script runs where the pinned file is derived, not in the package."""
+def _filter_holding(held: str) -> str:
+    """A rule's filter whose pattern holds the class `held`."""
+    return f"""!matchesAny({'finding["secret"]'}, [`{held}`])"""
+
+
+def test_a_rule_python_cannot_write_is_left_out() -> None:
+    """`derive` leaves out a rule whose own pattern `python_pattern` refuses, naming why, and
+    one whose filter `read_filter` refuses, and refuses a global filter that holds one, for
+    each kind of class (round 1 of #951 and of #952). It reads TOML with `tomllib`, which
+    Python has from 3.11 on; the script runs where the pinned file is derived, not in the
+    package."""
     pytest.importorskip("tomllib")
     derive = _derive_module()
-    refused = REFUSED
-    rule = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
-                      "regex = '''tok_[a-z0-9]{24}'''", f"filter = '''{refused}'''", ""])
-    document, left = derive.derive(rule)
-    assert document["rules"] == []
-    assert left == ["made-up: its filter decides by more than this script reads"]
-    with pytest.raises(SystemExit, match="global filter"):
-        derive.derive(f"filter = '''{refused}'''\n{rule}")
+    for held in UNWRITTEN:
+        refused = _filter_holding(held)
+        rule = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
+                          "regex = '''tok_[a-z0-9]{24}'''", f"filter = '''{refused}'''", ""])
+        document, left = derive.derive(rule)
+        assert document["rules"] == []
+        assert left == ["made-up: its filter decides by more than this script reads"]
+        with pytest.raises(SystemExit, match="global filter"):
+            derive.derive(f"filter = '''{refused}'''\n{rule}")
+        # A rule whose own pattern holds the class is left out, and the reason names it.
+        own = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
+                         f"regex = '''tok_{held}{{24}}'''", ""])
+        document, left = derive.derive(own)
+        assert document["rules"] == [] and len(left) == 1
+        assert left[0].startswith("made-up: ") and "ASCII class" in left[0]
 
 
 def test_no_rule_holds_an_ascii_class_python_reads_as_letters() -> None:

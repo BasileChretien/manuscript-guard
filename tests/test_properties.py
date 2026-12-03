@@ -31379,7 +31379,7 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     for finding in (quoting, naming):
         assert (finding.message, finding.context, finding.hint) == (
             f"'7' is written into text that the figure draws, in {shown}", shown, shown), line
-    told_apart = f"{shown} ~{finding_keys.digest(finding_keys.NONE, line)}"
+    told_apart = f"{shown} ~{hashlib.sha256(line.encode()).hexdigest()[:12]}"
     assert naming.subject == told_apart
     report = findings_module.Report((quoting, naming))
     printed = report.render() + report.to_json()

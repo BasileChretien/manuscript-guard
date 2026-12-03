@@ -18285,7 +18285,7 @@ shifted by one word, and a true finding read as lost. So every finding `check --
   key.
 - **A key, token or password in a subject is withheld** (scheme 4): a token in the prose
   that G14 takes for a name from the code is `G14|code-name-in-prose|[key withheld]
-  ~dabdacab9ee7|-`, the digest of the subject as typed after the mark, so that two tokens
+  ~79250a072c8c|-`, the digest of the subject as typed after the mark, so that two tokens
   with no sentence keep two keys (`findings.Finding`). A key from the context is still the
   digest of what the gate quoted, the key with it, so no key made that way moved when it
   was made; a finding a gate rewords after it is made (the audit's escapes put back for
@@ -33667,8 +33667,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     a key the reading above finds is withheld where a gate quotes its line whole. A key it
     does not find is printed as the gate quotes it. Read so, a finding withholds more than
     a file of code is found to hold: a value without quotes given to a key's name, `token
-    = tokenizer2.encode`, is said as `token = [key withheld]`, though it names a variable;
-    what the gate reports, and its key, are unchanged. Pinned by
+    = tokenizer2.encode`, is said as `token = [key withheld]`, though it names a variable,
+    and a rule whose word its key lacks withholds a value that names no provider: Vault's
+    `s.` and 24 letters or digits, Facebook's 15 or 16 digits, a bar and a token, Airtable's
+    and Ionic's. What the gate reports, and its key from the context, are unchanged; a
+    subject so withheld changes its finding's key. Pinned by
     `tests/test_sent.py::test_a_finding_is_read_with_every_rule_and_as_configuration`.
   - A key from the context is the digest of the line as the gate quoted it, the key with
     it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it

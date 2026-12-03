@@ -371,7 +371,8 @@ def withheld(text: str) -> str:
     """`text` with each key `keys_in_text` finds in it said as `WITHHELD`, the rest as it
     was: what a finding says in place of a key it would quote, since what the tool prints is
     kept in CI logs and pasted into issues (`findings.Finding`). `text` itself, unchanged,
-    where it holds none."""
+    where it holds none, or where it holds only the mark, `password = "[key withheld]"`,
+    so that a text withheld once is withheld again as it is (round 2 of #947)."""
     if not text:
         return text
     spans = _remembered(text) if len(text) <= REMEMBERED else _merged(text)
@@ -381,7 +382,8 @@ def withheld(text: str) -> str:
     for start, end in spans:
         out += [text[last:start], WITHHELD]
         last = end
-    return "".join(out) + text[last:]
+    shown = "".join(out) + text[last:]
+    return text if shown == text else shown
 
 
 def decoded(data: bytes) -> str | None:

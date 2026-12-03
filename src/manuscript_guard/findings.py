@@ -7,11 +7,12 @@ CI job present the same result three different ways.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path, PurePath
 
-from manuscript_guard.keys import NONE, Keyed, Notice, digest, keyed_json, paths_of
+from manuscript_guard.keys import Keyed, Notice, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
 
 FAIL = "fail"
@@ -43,11 +44,12 @@ def _withheld_subject(said: str | None) -> str | None:
     """A subject with each key in it withheld, since it is part of its finding's key in
     `--json` (`keys.SCHEME` 4), and the digest of what it was after it, 12 hex characters of
     SHA-256 that say nothing of a key: two findings on two tokens with no sentence keep two
-    keys (round 1 of #947)."""
+    keys (round 1 of #947), tokens that differ only in their letters' case too (round 2).
+    A subject withheld already comes back as it is, so a finding copied keeps its key."""
     shown = _withheld(said)
     if shown is said or said is None:
         return shown
-    return f"{shown} ~{digest(NONE, said)}"
+    return f"{shown} ~{hashlib.sha256(said.encode()).hexdigest()[:12]}"
 
 
 @dataclass(frozen=True)

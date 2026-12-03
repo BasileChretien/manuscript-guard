@@ -188,7 +188,7 @@ def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     (r"a\z", r"a\Z"),
     (r"[[a]", r"[\[a]"),
     # A `-` that ends a range is written `\-`, so that Python reads that range and no
-    # doubled `-`; a doubled `-` that starts no range keeps its first escaped.
+    # doubled `-`; a doubled `-` whose first is no range's operator keeps its first escaped.
     (r"[!--]", r"[!-\-]"),
     (r"[!---]", r"[!-\--]"),
     (r"[a--b]", r"[a-\-b]"),

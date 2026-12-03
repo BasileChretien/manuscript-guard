@@ -173,10 +173,12 @@ def test_the_data_holds_no_key_a_rule_would_find() -> None:
 
 def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     """With the pinned file at hand, named in MANUSCRIPT_GUARD_BETTERLEAKS: the committed data
-    is the script's output, byte for byte."""
+    is the script's output, byte for byte. The script reads TOML with `tomllib`, which Python
+    has from 3.11 on."""
     source = os.environ.get("MANUSCRIPT_GUARD_BETTERLEAKS")
     if not source:
         pytest.skip("MANUSCRIPT_GUARD_BETTERLEAKS does not name a copy of betterleaks.toml")
+    pytest.importorskip("tomllib")
     derive = _derive_module()
     document, _left = derive.derive(derive.read_source(Path(source)))
     assert derive.render(document).encode("utf-8") == (DATA / "key_rules.json").read_bytes()
@@ -226,8 +228,9 @@ def test_a_range_that_ends_in_a_dash_reads_as_go_reads_it() -> None:
 
 def test_a_class_python_cannot_write_leaves_its_rule_out() -> None:
     """RE2's negated ASCII class beside other members of a class has no form in a Python
-    class, and an unknown name is RE2's error: the rule is left out, and so is one whose
-    filter holds such a pattern (round 1 of #951)."""
+    class, and an unknown name is RE2's error: `python_pattern` refuses either, and
+    `read_filter` refuses a filter that holds one, the step before its rule is left out
+    (round 1 of #951; that step is held by the test below, where Python has `tomllib`)."""
     derive = _derive_module()
     for re2 in (r"[x[:^digit:]]", r"[[:^alpha:]x]", r"[[:nonesuch:]]", r"[[:^nonesuch:]]"):
         with pytest.raises(ValueError, match="ASCII class"):

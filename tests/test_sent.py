@@ -260,12 +260,13 @@ def test_a_rule_python_cannot_write_is_left_out() -> None:
     assert left == ["made-up: its filter decides by more than this script reads"]
     with pytest.raises(SystemExit, match="global filter"):
         derive.derive(f"filter = '''{refused}'''\n{rule}")
-    # A rule whose own pattern holds such a class is left out, and the reason names it.
-    own = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
-                     "regex = '''tok_[x[:^digit:]]{24}'''", ""])
-    document, left = derive.derive(own)
-    assert document["rules"] == [] and len(left) == 1
-    assert left[0].startswith("made-up: ") and "ASCII class" in left[0]
+    # A rule whose own pattern holds either kind of class is left out, and the reason names it.
+    for held in ("[x[:^digit:]]", "[[:nonesuch:]]"):
+        own = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
+                         f"regex = '''tok_{held}{{24}}'''", ""])
+        document, left = derive.derive(own)
+        assert document["rules"] == [] and len(left) == 1
+        assert left[0].startswith("made-up: ") and "ASCII class" in left[0]
 
 
 def test_no_rule_holds_an_ascii_class_python_reads_as_letters() -> None:

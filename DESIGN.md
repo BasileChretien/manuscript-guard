@@ -18285,12 +18285,14 @@ shifted by one word, and a true finding read as lost. So every finding `check --
   key.
 - **A key, token or password in a subject is withheld** (scheme 4): a token in the prose
   that G14 takes for a name from the code is `G14|code-name-in-prose|[key withheld]
-  ~79250a072c8c|-`, the digest of the subject as typed after the mark, so that two tokens
-  with no sentence keep two keys (`findings.Finding`). A key from the context is still the
-  digest of what the gate quoted, the key with it, so no key made that way moved when it
-  was made; a finding a gate rewords after it is made (the audit's escapes put back for
-  Word, a count filled in) keeps the key of what it first said, where before it took the
-  key of the words reworded. Only a finding whose text held a key is keyed so.
+  ~79250a072c8c|-`, the digest of the subject after the mark, its case kept and its spaces
+  made one as a key holds a subject, so that two tokens with no sentence keep two keys
+  (`findings.Finding`); a finding copied keeps its subject as it was withheld. A key from
+  the context is still the digest of what the gate quoted, the key with it, so no key made
+  that way moved when it was made; a finding a gate rewords after it is made (the audit's
+  escapes put back for Word, a count filled in) keeps the key of what it first said, where
+  before it took the key of the words reworded. Only a finding whose text held a key is
+  keyed so.
 - **A code with no subject yet** falls back on a digest of its context, its message where
   it has none, each path the finding names and every folder above it left out whole and
   then any other absolute path, and says `"key_from": "context"`.
@@ -33668,11 +33670,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     does not find is printed as the gate quotes it. Read so, a finding withholds more than
     a file of code is found to hold: a value without quotes given to a key's name, `token
     = tokenizer2.encode`, is said as `token = [key withheld]`, though it names a variable,
-    and a rule whose word its key lacks withholds a value that names no provider: Vault's
-    `s.` and 24 letters or digits, Facebook's 15 or 16 digits, a bar and a token, Airtable's
-    and Ionic's. What the gate reports, and its key from the context, are unchanged; a
-    subject so withheld changes its finding's key. Pinned by
+    and a rule whose word its key need not hold withholds a value that names no provider,
+    for instance Twilio's `SK` and 32 hex digits, or Vault's `s.` and 24 letters or digits.
+    What the gate reports, and its key from the context, are unchanged; a subject so
+    withheld changes its finding's key. Pinned by
     `tests/test_sent.py::test_a_finding_is_read_with_every_rule_and_as_configuration`.
+  - A text withheld a second time may not come back the same. `&` before a token stands
+    for a macro variable, so a password's value that opens so is withheld as the token
+    alone, `password = "&[key withheld]"`; read again, that is a password's value, and a
+    finding copied says `password = "[key withheld]"`. Its key does not move: a key from the
+    context is made of what the gate quoted, and a copy keeps its subject as it was
+    withheld (`Finding.withheld_subject`). Pinned by
+    `tests/test_sent.py::test_a_text_withheld_again_may_lose_the_sign_before_the_mark`.
   - A key from the context is the digest of the line as the gate quoted it, the key with
     it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it
     was: neither prints the key, but a short password could be confirmed by trying guesses

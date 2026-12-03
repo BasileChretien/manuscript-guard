@@ -401,15 +401,27 @@ def test_a_finding_withholds_a_key_in_all_it_says_and_keeps_its_key() -> None:
     assert GITHUB[4:] not in printed and WITHHELD in printed
 
     named = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB)
-    told_apart = f"{WITHHELD} ~{sha256(GITHUB.encode()).hexdigest()[:12]}"
+    told_apart = f"{WITHHELD} ~{sha256(finding_keys.subject(GITHUB).encode()).hexdigest()[:12]}"
     assert named.subject == replace(named, severity=WARN).subject == told_apart
     # A subject withheld as a password's value is withheld again as it is (round 2 of #947).
     assigned = Finding("G14", "code-name-in-prose", "a name", subject='password = "hunter22"')
     assert replace(assigned, severity=WARN).key == assigned.key
     assert assigned.subject.count("~") == 1
-    # Tokens that differ only in their letters' case keep two keys.
+    # A copy keeps the subject as it was withheld, though a second reading would take
+    # `&[key withheld]` for a password's value (round 1 of #948); a subject given anew is
+    # withheld.
+    signed = Finding("G14", "code-name-in-prose", "a name", subject=f'password = "&{GITHUB}"')
+    copied = replace(signed, severity=WARN)
+    assert (copied.subject, copied.key) == (signed.subject, signed.key)
+    assert signed.subject.count("~") == 1 and GITHUB[4:] not in signed.subject
+    assert GITHUB[4:-1] not in replace(signed, subject=GITHUB[:-1] + "C").subject
+    # Tokens that differ only in their letters' case keep two keys; spaces alone make none,
+    # as they make none for a subject that holds no key.
     assert Finding("G14", "code-name-in-prose", "a name", subject=GITHUB.swapcase()).key != (
         named.key)
+    spaced = [Finding("G14", "code-name-in-prose", "a name", subject=f'api_key{gap}"{GITHUB}"')
+              for gap in (" = ", "  =  ", " =" + chr(10) + " ")]  # fmt: skip
+    assert len({finding.key for finding in spaced}) == 1
     assert GITHUB[4:] not in named.key
     # Two tokens with no sentence keep two keys, as they did before either was withheld.
     other = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB[:-1] + "B")
@@ -434,9 +446,28 @@ def test_a_finding_is_read_with_every_rule_and_as_configuration() -> None:
     named = "token = tokenizer2.encode"
     assert keys.keys_in_text(named, code=True) == []
     assert keys.withheld(named) == f"token = {WITHHELD}"
-    # A rule whose word its key lacks withholds a value that names no provider (round 2).
+    # A rule whose word its key need not hold withholds a value that names no provider
+    # (rounds 2 of #947 and 1 of #948): Twilio's, and Vault's.
+    assert keys.withheld(f"see {twilio} here") == f"see {WITHHELD} here"
     vault = "s." + "a1b2c3d4e5f6" + "g7h8i9j0k1l2"
     assert keys.withheld(f"see {vault} here") == f"see {WITHHELD} here"
+
+
+def test_a_text_withheld_again_may_lose_the_sign_before_the_mark() -> None:
+    """`&` before a token stands for a macro variable, so a password's value that opens so is
+    withheld as the token alone; read again, `&[key withheld]` is a password's value, and a
+    finding copied says the mark without the sign. Its key does not move (DESIGN.md, Known
+    gaps; round 1 of #948)."""
+    from dataclasses import replace
+
+    from manuscript_guard.findings import WARN, Finding
+
+    line = f'password = "&{GITHUB}"'
+    said = Finding("G3", "figure-source-text-number", f"drawn: {line}", context=line)
+    assert said.context == f'password = "&{WITHHELD}"'
+    copied = replace(said, severity=WARN)
+    assert copied.context == f'password = "{WITHHELD}"'
+    assert copied.key == said.key
 
 
 def test_a_key_cut_where_a_context_ends_is_not_withheld() -> None:

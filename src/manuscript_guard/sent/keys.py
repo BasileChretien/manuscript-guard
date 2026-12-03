@@ -371,8 +371,10 @@ def withheld(text: str) -> str:
     """`text` with each key `keys_in_text` finds in it said as `WITHHELD`, the rest as it
     was: what a finding says in place of a key it would quote, since what the tool prints is
     kept in CI logs and pasted into issues (`findings.Finding`). `text` itself, unchanged,
-    where it holds none, or where it holds only the mark, `password = "[key withheld]"`,
-    so that a text withheld once is withheld again as it is (round 2 of #947)."""
+    where it holds none, or where what it would say is the same, `password = "[key
+    withheld]"` (round 2 of #947). A text withheld once is not always withheld again as it
+    is: `&` before a token stands for a macro variable, and with the token withheld,
+    `password = "&[key withheld]"` reads as a password's value (round 1 of #948)."""
     if not text:
         return text
     spans = _remembered(text) if len(text) <= REMEMBERED else _merged(text)

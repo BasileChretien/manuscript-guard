@@ -24918,7 +24918,9 @@ KEY_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 #: the line lacks and the file may hold on another line, a value given to a key's name, and
 #: a password (`sent.keys`).
 KEY_PLACES = {
-    "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")"),
+    # `&` and a token is a password's value withheld as the token alone (round 1 of #948).
+    "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")",
+              'db_password = "&{}"'),
     "word elsewhere": ("client = Client(sid, '{}')", 'sms <- notify(account, "{}")'),
     "name": ('token = "{}"', "api_key <- '{}'", 'os.environ["ZENODO_TOKEN"] = "{}"',
              '"client_secret": "{}"'),

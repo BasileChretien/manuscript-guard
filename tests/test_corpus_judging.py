@@ -628,6 +628,17 @@ def test_a_key_two_batches_carry_is_counted_once(corpus: Path) -> None:
     loud = re.search(r"## False findings still loud \((\d+)\)", said)[1]
     assert loud == re.search(r"## False findings still loud \((\d+)\)",
                              tool.render_measure(alone))[1]  # fmt: skip
+    # What the ledger did counts every verdict, a held one too (round 4).
+    ledger = {"decisions": [{"id": "d", "date": "2026-12-03", "by": "the author", "what": "w",
+                             "source": "s", "rejudge": {"verdict": "false", "findings": [
+                                 {"slug": "paper-a", "report": "audit", "index": 1,
+                                  "batch": "b2"}]}}]}  # fmt: skip
+    (corpus / "report" / "ledger.yaml").write_text(yaml.safe_dump(ledger), "utf-8")
+    again = tool.measure(corpus, "r1")
+    held = next(r for r in again["findings"]
+                if r["batch"] == "b2" and (r["report"], r["index"]) == ("audit", 1))  # fmt: skip
+    assert held["held_by"] and held["rejudged_by"] == "d"
+    assert "1 findings re-judged" in tool.render_measure(again)
 
 
 def tie_first(corpus: Path, index: int, key: str, run: str) -> None:

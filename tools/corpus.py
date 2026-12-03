@@ -580,9 +580,10 @@ def held_once(found: list[Fate]) -> list[Fate]:
     marked `held_by` the one counted for it: a true verdict before a false one, then the
     first verdicts before the batches, then the batches by name, each in the order read
     (Basile, 2026-12-03, "True first" and "Count once, fates kept"). Its fate is kept, so
-    that a gate sees its loss; what counts findings, the measure's tables and lists, the
-    codes a batch is packed by and `counts`, leaves it out, so that no finding is counted
-    twice, while what says how verdicts were paired, or what the ledger did, counts it."""
+    that a gate sees its loss; what counts findings, the measure's verdict tables and its
+    gone and still-loud lists, the codes a batch is packed by and `counts`, leaves it out,
+    so that no finding is counted twice, while what says how verdicts were paired, or what
+    the ledger did, counts it."""
     holders: dict[tuple, Fate] = {}
     # A true verdict first; then the first verdicts, then the batches by name (round 3).
     for fate in sorted(found, key=lambda f: (f.item.verdict != "true", bool(f.item.batch),

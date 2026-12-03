@@ -237,9 +237,14 @@ def _plain_classes(pattern: str) -> str:
                     continue
             else:
                 width = 1
-                doubled = c in "&-|~" and pattern[j + 1] == c
+                starts_range = c == "-" and prev == "single" and pattern[j + 1] != "]"
+                # A doubled sign is a set operation Python warns of, so one is escaped: the
+                # `-` that ends a range, never the one that starts it (round 3 of #951).
+                doubled = c in "&-|~" and pattern[j + 1] == c and not starts_range
+                ends_range = c == "-" and prev == "range"
                 after_class = c == "-" and prev == "named" and pattern[j + 1] != "]"
-                out.append(BACKSLASH + c if c == "[" or doubled or after_class else c)
+                escaped = c == "[" or doubled or ends_range or after_class
+                out.append(BACKSLASH + c if escaped else c)
             if prev == "range":
                 prev = "end"
             elif c == "-" and prev == "single" and pattern[j + 1] != "]":

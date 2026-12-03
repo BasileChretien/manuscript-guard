@@ -187,7 +187,13 @@ def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     ("(x(?i)y)z", "(x(?i:y))z"),
     (r"a\z", r"a\Z"),
     (r"[[a]", r"[\[a]"),
-    (r"[a--b]", r"[a\--b]"),
+    # A `-` that ends a range is written `\-`, so that Python reads that range and no
+    # doubled `-`; a doubled `-` that starts no range keeps its first escaped.
+    (r"[!--]", r"[!-\-]"),
+    (r"[!---]", r"[!-\--]"),
+    (r"[a--b]", r"[a-\-b]"),
+    (r"[--x]", r"[\--x]"),
+    (r"[a-c--e]", r"[a-c\--e]"),
     # RE2's ASCII classes inside a class, as its syntax gives them (Airtable's rule).
     (r"pat[[:alnum:]]{14}", r"pat[0-9A-Za-z]{14}"),
     (r"[[:xdigit:]_-]", r"[0-9A-Fa-f_-]"),
@@ -209,6 +215,13 @@ def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
 ])  # fmt: skip
 def test_an_re2_pattern_is_written_as_python_reads_it(re2: str, python: str) -> None:
     assert _derive_module().python_pattern(re2) == python
+
+
+def test_a_range_that_ends_in_a_dash_reads_as_go_reads_it() -> None:
+    """RE2's `[!--]` is the range from `!` to `-`, `"` and `,` inside it; written `[!\\--]`
+    it was the two characters (round 3 of #951)."""
+    written = re.compile(_derive_module().python_pattern(r"[!--]"), re.ASCII)
+    assert all(written.fullmatch(c) for c in '!",-') and not written.fullmatch(".")
 
 
 def test_a_class_python_cannot_write_leaves_its_rule_out() -> None:

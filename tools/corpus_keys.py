@@ -502,15 +502,19 @@ def tie_group(olds: list[dict], new: list[dict], slug: str,
     return _twins(families, olds, verdicts or ["true"] * len(olds), slug)
 
 
-def still_named(judged: dict, earlier: list[dict], key: str) -> bool:
+def still_named(judged: dict, earlier: list[dict], key: str, slug: str) -> bool:
     """Whether a judged finding still is the finding `key` named in the earlier keyed run:
-    of its gate and code, with its message, or its context, or, where `key` is a list's entry,
-    its form; so that a batch packed again under its name, an index now holding another
-    finding, keeps none of the ties made before (round 1 of #950)."""
+    of its gate and code, at its place (line and file), with its message or its context, or,
+    where `key` is a list's entry, its form; so that a batch packed again under its name, an
+    index now holding another finding, keeps none of the ties made before, though the other
+    says the same elsewhere (rounds 1 and 2 of #950)."""
     for f in earlier:
         if _code(f) != _code(judged):
             continue
         if f.get("key") == key:
+            if (f.get("line"), relative(f.get("path"), slug)) != (
+                    judged.get("line"), relative(judged.get("path"), slug)):  # fmt: skip
+                return False
             context = norm(judged.get("context"))
             return norm(f.get("message")) == norm(judged.get("message")) or (
                 bool(context) and norm(f.get("context")) == context)  # fmt: skip

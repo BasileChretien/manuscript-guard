@@ -406,18 +406,29 @@ def test_an_earlier_tie_holds_only_while_the_judged_finding_is_the_one_it_named(
               {**finding("G14", "abbreviation-undefined", "HR is not defined", line=None),
                "key": "G14|abbreviation-undefined|list@main|-",
                "forms": [{"form": "HR", "key": K_HR}]}]  # fmt: skip
-    assert keys.still_named(color, before, K_SPELL)
+    assert keys.still_named(color, before, K_SPELL, "paper-a")
     assert not keys.still_named({**color, "message": "'behavior' is the American spelling"},
-                                before, K_SPELL)  # fmt: skip
-    assert not keys.still_named({**color, "code": "notation-percent"}, before, K_SPELL)
-    assert not keys.still_named(color, before, "G14|spelling-variant|gone|-")
+                                before, K_SPELL, "paper-a")  # fmt: skip
+    assert not keys.still_named({**color, "code": "notation-percent"}, before, K_SPELL,
+                                "paper-a")  # fmt: skip
+    assert not keys.still_named(color, before, "G14|spelling-variant|gone|-", "paper-a")
+    # A twin saying the same at another line, or in another file, is another finding (round 2).
+    tail = finding("G6", "ai-phrasing", "An -ing tail asserting significance", line=7)
+    twins = [{**tail, "key": "G6|ai-phrasing|tail|a07"}, {**tail, "line": 20,
+                                                           "key": "G6|ai-phrasing|tail|a20"}]
+    assert keys.still_named(tail, twins, "G6|ai-phrasing|tail|a07", "paper-a")
+    assert not keys.still_named({**tail, "line": 20}, twins, "G6|ai-phrasing|tail|a07",
+                                "paper-a")  # fmt: skip
+    assert not keys.still_named({**tail, "path": "appendix.docx"}, twins,
+                                "G6|ai-phrasing|tail|a07", "paper-a")  # fmt: skip
     # A context said alike holds it; a list's entry, by its form.
     said = {**color, "message": "said otherwise", "context": "the colour of"}
-    assert keys.still_named(said, [{**before[0], "context": "the colour of"}], K_SPELL)
+    assert keys.still_named(said, [{**before[0], "context": "the colour of"}], K_SPELL,
+                            "paper-a")  # fmt: skip
     short = finding("G14", "abbreviation-undefined", "HR is used but never defined", line=4)
-    assert keys.still_named(short, before, K_HR)
+    assert keys.still_named(short, before, K_HR, "paper-a")
     assert not keys.still_named({**short, "message": "OR is used but never defined"}, before,
-                                K_HR)  # fmt: skip
+                                K_HR, "paper-a")  # fmt: skip
 
 
 def test_twins_of_one_verdict_tie_one_to_one_in_order() -> None:

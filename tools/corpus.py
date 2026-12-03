@@ -896,7 +896,7 @@ def _earlier(root: Path, judged_run: str, items: list[Judged]) -> dict[tuple, st
         elif made["judged_run"] != judged_run:
             continue
         if corpus_keys.still_named(item.finding, before.findings(item.slug, item.report) or [],
-                                   tie.key):  # fmt: skip
+                                   tie.key, item.slug):  # fmt: skip
             out[item.key] = tie.key
     return out
 

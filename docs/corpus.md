@@ -391,9 +391,10 @@ that stands once in the keyed run (Basile, 2026-12-03, "Earlier tie, then own ke
 1. the key `report/ties.yaml` tied it to, the ties `tie` replaces: a first verdict's where
    those ties were made from the same judged run, a batch's where its packet still names the
    run and scheme they were made from, and either only where the judged finding still is
-   the finding that key named in the run of those ties, of its gate and code, with its
-   message or its context (or, for a list's entry, its form), so that a batch packed again
-   under its name keeps no tie its indices no longer name; never a key family's;
+   the finding that key named in the run of those ties, of its gate and code, at its place
+   (line and file), with its message or its context (or, for a list's entry, its form), so
+   that a batch packed again under its name keeps no tie its indices no longer name; never a
+   key family's;
 2. for a batch's verdict, the key it carries from its own run.
 
 The tie says `earlier tie` or `own key`. The passes come first: a tie of theirs stands, and
@@ -402,6 +403,12 @@ ordinal (`xxxx#2`), which moves when a finding of the same subject is added to i
 and may then name another finding. Where two judged findings of one report would keep one
 key, neither does. A key that stands twice is kept by no one. A tie made so depends on the
 ties it replaced, which the corpus's git keeps.
+
+A key kept so lasts until the next `tie`: the run of those ties then says otherwise than the
+judged finding, which is why the key was kept, so the judged finding no longer still is the
+finding it named, and it is tied by the passes or by its batch's own key, or left untied. Two
+findings at one place alike in gate, code and message cannot be told apart, here as in the
+passes (twins, above).
 
 Measured on the corpus at `main-5e6555da9`, tied again from the scheme-3 ties: 1486 first
 verdicts tied where the passes alone tie 1430, 56 by their earlier tie, and more of each

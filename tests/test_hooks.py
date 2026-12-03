@@ -1251,6 +1251,87 @@ def test_where_the_tool_cannot_ask_a_reader_s_audit_is_refused(
     assert decision(run("guard-submission", payload, capsys)) == "deny"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "manuscript-guard verify --package ~/Downloads/paper-package.zip",
+        "mguard verify --package=../sent/package.zip",
+        'python -m manuscript_guard.cli verify --package "C:/Users/someone/Downloads/p.zip"',
+        "manuscript-guard verify --package build/package/../../elsewhere.zip",
+        "cd build/package && manuscript-guard verify --package demo-package.zip",
+        "manuscript-guard verify --package $PKG",
+        "manuscript-guard verify --only 01_x --package",
+        "manuscript-guard verify --package build/package/demo.zip; mguard verify --package /tmp/x",
+    ],
+)
+def test_running_a_package_this_project_did_not_write_is_put_to_the_person(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    """Basile, 2026-12-03: `verify --package` runs the package's own code, so an agent's run
+    of one this project did not write, or one whose path the hook cannot place, is his to
+    allow; where nobody can be asked, it is refused."""
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    assert "runs the package's own code" in reason(result)
+    assert "say yes if it is yours" in reason(result)
+    payload = _shell(in_claude_code, command, turn_id="turn-1", model="gpt-test")
+    assert decision(run("guard-submission", payload, capsys)) == "deny"
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        "build/package/demo-package.zip",
+        "build/package/demo-package",
+        "./build/deposit/zenodo-release.zip",
+        "{root}/build/package/demo-package.zip",
+        '"{root}/build/deposit/osf-release"',
+    ],
+)
+def test_running_the_project_s_own_package_is_let_through(
+    in_claude_code: Path, named: str, capsys
+) -> None:
+    """The package `package` or `deposit` wrote in this project's build folder, which
+    `package` names as the next step: the author's own, and not put to them."""
+    named = named.format(root=in_claude_code.as_posix())
+    for command in (f"manuscript-guard verify --package {named}",
+                    f"mguard verify --only 01_x --package={named}", "manuscript-guard verify"):
+        assert run("guard-submission", _shell(in_claude_code, command), capsys) is None, command
+
+
+def test_a_change_of_folder_leaves_an_absolute_path_to_the_project_s_own_package_its_own(
+    in_claude_code: Path, capsys
+) -> None:
+    """Round 1 of #945: agents put `cd <folder> &&` before a command, and the path `package`
+    prints is absolute and quoted. A change of folder makes only a relative path unknown."""
+    root = in_claude_code
+    printed = root / "build" / "package" / "demo-package.zip"
+    for command in (f'cd "{root}" && manuscript-guard verify --package "{printed}"',
+                    f"cd {root.as_posix()}; mguard verify --package={printed.as_posix()}"):
+        assert run("guard-submission", _shell(root, command), capsys) is None, command
+    relative = f'cd "{root}" && manuscript-guard verify --package build/package/demo.zip'
+    assert decision(run("guard-submission", _shell(root, relative), capsys)) == "ask"
+
+
+def test_the_project_s_own_build_folder_is_the_one_paper_yaml_names(
+    in_claude_code: Path, capsys
+) -> None:
+    with (in_claude_code / "paper.yaml").open("a", encoding="utf-8") as paper:
+        paper.write("\npaths:\n  build: out\n")
+    own = "manuscript-guard verify --package out/package/demo-package.zip"
+    assert run("guard-submission", _shell(in_claude_code, own), capsys) is None
+    other = "manuscript-guard verify --package build/package/demo-package.zip"
+    assert decision(run("guard-submission", _shell(in_claude_code, other), capsys)) == "ask"
+
+
+def test_a_package_named_from_outside_any_project_is_put_to_the_person(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    command = "manuscript-guard verify --package build/package/demo-package.zip"
+    assert decision(run("guard-submission", _shell(tmp_path, command), capsys)) == "ask"
+
+
 def test_where_the_tool_cannot_ask_the_panel_is_refused(in_claude_code: Path, capsys) -> None:
     """Codex sends `turn_id`, reads "ask" and lets the call through: it is refused there."""
     command = "manuscript-guard review --run --yes"

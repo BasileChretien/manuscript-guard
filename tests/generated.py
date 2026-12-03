@@ -24473,6 +24473,137 @@ def svg_figures(draw: st.DrawFn) -> tuple[str, list[str]]:
     return svg, drawn
 
 
+#: A piece of a script that loads code: its text, and for each line of it that loads a file
+#: of the project, the line's place in the piece, the file and whether the script can do
+#: without it; then the lines said unread, and those said outside the project.
+_Piece = tuple[str, list[tuple[int, str, bool]], list[int], list[int]]
+
+
+def _code_pieces(pieces: list[_Piece], start: int, filler: str, gaps: list[int],
+                 script: str, out: dict[str, list]) -> list[str]:  # fmt: skip
+    """The pieces' lines in order, each after its gap of filler, from line `start`; what each
+    loads is written into `out` with the line it is on."""
+    lines: list[str] = []
+    for (text, found, unread, outside), gap in zip(pieces, gaps, strict=True):
+        lines += [filler] * gap
+        first = start + len(lines)
+        out["found"] += [[script, path, first + at, optional] for at, path, optional in found]
+        out["unread"] += [[script, first + at] for at in unread]
+        out["outside"] += [[script, first + at] for at in outside]
+        lines += text.split("\n")
+    return lines
+
+
+@st.composite
+def code_loads_trees(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, Any]]:
+    """An R script, an R Markdown file and a Python script among the files of a project, and
+    what `package` reads each to load of them (`deposit/code_loads.py`), as `[script, file,
+    line, optional]`, and the lines said unread and said outside the project.
+
+    Every way of loading is in every example, each in its own place among filler lines: in
+    R, a literal path, `file.path`, `here::here`, `paste0`, a name given one value, a `for`
+    over written paths, the files of a folder by `list.files`, `box::use` of a module beside
+    the script, `source_python` and `base::source`; a path the code computes, twice, and one
+    outside the project; and a comment, a member's `source`, a string and a package `box`
+    attaches, each naming a file that is there and loading nothing. In Python, an import from
+    the script's folder, one through a folder added to `sys.path`, a package's module at the
+    root and in `src/`, `run_path`, `exec(open(...).read())`, an import in a function and
+    one a `try` can do without; a folder and a module the code computes, a folder outside the
+    project; and a comment, a string and a module of the standard library that the root and
+    `src/` hold a file of. In R Markdown, a chunk that sources a name the file's folder and
+    the root both hold, and a block that is shown, not run."""
+    prefix = draw(st.sampled_from(("qz", "vk", "pm")))
+    count = iter(range(26 * 26))
+
+    def name() -> str:
+        index = next(count)
+        return prefix + chr(ord("a") + index // 26) + chr(ord("a") + index % 26)
+
+    files: dict[str, str] = {}
+
+    def made(path: str) -> str:
+        files[path] = ""
+        return path
+
+    folder = name()
+    r_script, py_script, rmd = (f"analysis/{name()}.R", f"analysis/{name()}.py",
+                                f"analysis/{name()}.Rmd")  # fmt: skip
+    f = {key: name() for key in range(40)}
+
+    def at(key: int, suffix: str = ".R") -> str:
+        return made(f"{folder}/{f[key]}{suffix}")
+
+    listed = name()
+    r_pieces: list[_Piece] = [
+        (f'source("{folder}/{f[0]}.R")', [(0, at(0), False)], [], []),
+        (f'sys.source(file.path("{folder}", "{f[1]}.R"), envir = e)', [(0, at(1), False)], [], []),
+        (f'source(here::here("{folder}", "{f[2]}.R"))', [(0, at(2), False)], [], []),
+        (f'{f[3].upper()} <- "{folder}"\nsource(file.path({f[3].upper()}, "{f[4]}.R"))',
+         [(1, at(4), False)], [], []),
+        (f'source(paste0("{folder}/", "{f[5]}", ".R"))', [(0, at(5), False)], [], []),
+        (f'box::use(./{f[6]})', [(0, made(f"analysis/{f[6]}.R"), False)], [], []),
+        (f'for ({f[7]} in c("{folder}/{f[8]}.R")) source({f[7]})', [(0, at(8), False)], [], []),
+        (f'invisible(lapply(list.files("{listed}", full.names = TRUE), source))',
+         [(0, made(f"{listed}/{f[9]}.R"), True), (0, made(f"{listed}/{f[10]}.r"), True)], [], []),
+        (f'reticulate::source_python("{folder}/{f[11]}.py")', [(0, at(11, ".py"), False)], [], []),
+        (f'base::source("{folder}/{f[12]}.R", local = TRUE)', [(0, at(12), False)], [], []),
+        (f'{f[13]} <- function({f[14]}) source(file.path({f[14]}, "{f[0]}.R"))', [], [0], []),
+        ("source(commandArgs(TRUE)[1])", [], [0], []),
+        (f'source("/opt/{f[15]}.R")', [], [], [0]),
+        (f'# source("{at(16)}")', [], [], []),
+        (f'{f[17]}$source("{at(18)}")', [], [], []),
+        (f'print("source(\'{at(19)}\')")', [], [], []),
+        (f"box::use({f[20]}[fit])", [], [], []),
+    ]
+    made(f"{listed}/{f[21]}.txt")
+    standard = draw(st.sampled_from(("json", "csv", "statistics")))
+    made(f"{standard}.py")
+    made(f"src/{standard}.py")
+    py_pieces: list[_Piece] = [
+        (f"import {f[22]}", [(0, made(f"analysis/{f[22]}.py"), False)], [], []),
+        (f'sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "{folder}"))\n'
+         f"import {f[23]}", [(1, at(23, ".py"), False)], [], []),
+        (f"from {f[24]} import {f[25]}", [(0, made(f"{f[24]}/__init__.py"), False),
+                                          (0, made(f"{f[24]}/{f[25]}.py"), False)], [], []),
+        (f"import {f[26]}.{f[27]}", [(0, made(f"src/{f[26]}/__init__.py"), False),
+                                     (0, made(f"src/{f[26]}/{f[27]}.py"), False)], [], []),
+        (f'runpy.run_path("{folder}/{f[28]}.py")', [(0, at(28, ".py"), False)], [], []),
+        (f'exec(open("{folder}/{f[29]}.py").read())', [(0, at(29, ".py"), False)], [], []),
+        (f"def {f[30]}():\n    import {f[31]}", [(1, made(f"analysis/{f[31]}.py"), False)],
+         [], []),
+        (f"try:\n    import {f[32]}\nexcept ImportError:\n    {f[32]} = None",
+         [(1, made(f"analysis/{f[32]}.py"), True)], [], []),
+        ("sys.path.append(sys.argv[1])", [], [0], []),
+        ("importlib.import_module(input())", [], [0], []),
+        (f'sys.path.append("/opt/{f[33]}")', [], [], [0]),
+        (f"# import {f[34]}", [], [], []),
+        (f'x = "import {f[34]}"', [], [], []),
+        (f"import {standard}", [], [], []),
+    ]
+    made(f"analysis/{f[34]}.py")
+    head = "import sys\nfrom pathlib import Path\nimport runpy, importlib"
+    out: dict[str, list] = {"found": [], "unread": [], "outside": []}
+    for script, pieces, filler, start, top in ((r_script, r_pieces, "x <- 1", 1, ""),
+                                              (py_script, py_pieces, "x = 1", 4, head)):
+        order = draw(st.permutations(pieces))
+        gaps = draw(st.lists(st.integers(0, 2), min_size=len(order), max_size=len(order)))
+        lines = _code_pieces(order, start, filler, gaps, script, out)
+        files[script] = "\n".join(([top] if top else []) + lines) + "\n"
+    run, shown = name(), name()
+    made(f"analysis/{run}.R")
+    made(f"{run}.R")
+    made(f"analysis/{shown}.R")
+    rmd_pieces: list[_Piece] = [
+        (f'```{{r}}\nsource("{run}.R")\n```', [(1, f"analysis/{run}.R", False)], [], []),
+        (f'```\nsource("{shown}.R")\n```', [], [], []),
+    ]
+    order = draw(st.permutations(rmd_pieces))
+    gaps = draw(st.lists(st.integers(0, 2), min_size=2, max_size=2))
+    files[rmd] = "\n".join(_code_pieces(order, 1, "Some prose.", gaps, rmd, out)) + "\n"
+    given = {"files": files, "scripts": [r_script, py_script, rmd]}
+    return given, {key: sorted(value, key=json.dumps) for key, value in out.items()}
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
@@ -24943,6 +25074,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "figure script numbers": figure_scripts().flatmap(lambda drawn: st.sampled_from(
         [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
+    "code loads": code_loads_trees().map(lambda drawn: drawn[0]),
     "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
 }
 
@@ -24970,3 +25102,50 @@ def marked_values(draw: st.DrawFn) -> tuple[str, str, list[str], list[str], str]
     both.append(f"{low}–{high}" + draw(st.sampled_from("†‡§¶×")))
     both.append(f"{low}-to-{high}-fold")
     return sign + low, sign + high, one, both, JOINED_NAME.format(low, high)
+
+
+#: The letters and digits a key's random part is drawn from.
+KEY_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+#: How a line of a script holds a key, `{}` the key, by the key's kind: a token GitHub's
+#: shape gives away under a name that says nothing, Twilio's, whose rule asks for a word
+#: the line lacks and the file may hold on another line, a value given to a key's name, and
+#: a password (`sent.keys`).
+KEY_PLACES = {
+    "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")"),
+    "word elsewhere": ("client = Client(sid, '{}')", 'sms <- notify(account, "{}")'),
+    "name": ('token = "{}"', "api_key <- '{}'", 'os.environ["ZENODO_TOKEN"] = "{}"',
+             '"client_secret": "{}"'),
+    "password": ('password = "{}"', "dbConnect(Postgres(), pwd = '{}')",
+                 "read_xlsx(path, password = '{}')"),
+}  # fmt: skip
+
+
+@st.composite
+def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+    """A line a finding may quote, as G3 quotes a figure script's: filler words, then a key
+    of each kind of `KEY_PLACES` in a drawn order, each where a script would write it, with
+    words between. Given as the line with `{}` where each key stands, the keys in that
+    order, and their kinds: one key may hold another (`0123456789ABCDEF` in a GitHub
+    token), so where each stands is said, not looked for. Every key is drawn at run time,
+    of characters that are all different, so that it reads as random and is found: none is
+    written in the repository."""
+
+    def random_part(size: int) -> str:
+        return "".join(draw(st.permutations(KEY_CHARACTERS))[:size])
+
+    made = {
+        "shape": "gh" + draw(st.sampled_from("pousr")) + "_" + random_part(36),
+        # Twilio's `SK` and 32 hex digits, each of the sixteen twice.
+        "word elsewhere": "SK" + "".join(draw(st.permutations("0123456789abcdef"))
+                                         + draw(st.permutations("0123456789abcdef"))),
+        # A value given to a key's name reads as a key with a digit and a letter in it.
+        "name": draw(st.sampled_from("0123456789")) + random_part(draw(st.integers(15, 40))),
+        "password": draw(st.sampled_from(FILLER)) + random_part(draw(st.integers(2, 8))),
+    }
+    words = st.lists(st.sampled_from(FILLER), max_size=4).map(" ".join)
+    kinds = draw(st.permutations(sorted(KEY_PLACES)))
+    parts = [draw(words)]
+    for kind in kinds:
+        parts += [draw(st.sampled_from(KEY_PLACES[kind])), draw(words)]
+    line = draw(st.sampled_from(("; ", ", ", " "))).join(p for p in parts if p).strip()
+    return line, [made[kind] for kind in kinds], kinds

@@ -31281,6 +31281,81 @@ def _a_percentage_of_one_bound_is_taken_first(patch: pytest.MonkeyPatch) -> None
                   lambda report, atom, parts, source: real(report, atom, parts[:1], source))
 
 
+# ------------------------------------------ the code a script loads, for the package
+
+# Imported here, not at the top, to keep clear of the import block other branches edit.
+from generated import code_loads_trees  # noqa: E402
+
+
+@holds(40, code_loads_trees())
+def test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else(
+    planted: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """Each file of the project an R script, an R Markdown file or a Python script loads is
+    found, on the line that loads it, and said to be one the script can do without where it
+    is; each path the code computes is said unread, and each outside the project said so, on
+    its line; and nothing is found of a comment, a string, a member's `source`, a package,
+    a block shown and not run, or a module of the standard library."""
+    given, expected = planted
+    answered = answer(READINGS["code loads"](), given)
+    assert "raised" not in answered, answered
+    assert answered["answer"] == expected, given["files"]
+
+
+def _file_path_is_not_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_JOINS", frozenset())
+
+
+def _here_is_not_read_from_the_root(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_FROM_ROOT", frozenset())
+
+
+def _an_r_name_given_one_value_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code._Reader, "_constants", lambda self: {})
+
+
+def _a_member_s_source_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_MEMBER", ())
+
+
+def _an_import_a_try_takes_is_not_optional(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import python_code
+
+    patch.setattr(python_code, "_TAKES_IMPORT", frozenset())
+
+
+def _sys_path_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import python_code
+
+    patch.setattr(python_code, "_is_sys_path", lambda node: False)
+
+
+def _the_standard_library_is_looked_for_at_the_root(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "_STDLIB", frozenset())
+
+
+def _src_is_not_looked_in(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "PROJECT_FOLDERS", ("",))
+
+
+def _r_markdown_is_read_from_the_root_first(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "_KNITTED", frozenset())
+
+
 from generated import interval_levels  # noqa: E402
 
 
@@ -31436,6 +31511,114 @@ def _a_bound_after_an_interval_s_name_is_its_level(patch: pytest.MonkeyPatch) ->
 def _no_level_is_stated_of_the_paper_s_intervals(patch: pytest.MonkeyPatch) -> None:
     _levels_read(patch, lambda pieces, rules: rules["confidence-level-stated"].update(
         pattern="(?!)"))  # fmt: skip
+
+
+# ------------------------------------------------------------ a key in what a finding says
+
+from generated import quoted_keys  # noqa: E402
+
+from manuscript_guard import findings as findings_module  # noqa: E402
+from manuscript_guard import keys as finding_keys  # noqa: E402
+from manuscript_guard.sent import keys as sent_keys  # noqa: E402
+
+
+@holds(60, quoted_keys())
+def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """A finding that quotes a script's line, as G3 does, says each key on it as
+    `[key withheld]` in its message, its context, its hint and its subject, whatever its kind
+    (a token by its own shape, a value given to a key's name, a password) and wherever on the
+    line it stands, and every other character as it was. Nothing printed holds a key, nor a
+    piece of a random one, as text or as `--json`; a key made from the context is the one
+    the line gave it, and a subject's key says the subject withheld and the digest of what
+    it was, so that two subjects keep two keys."""
+    template, planted, kinds = drawn
+    line = template.format(*planted)
+    shown = template.format(*[sent_keys.WITHHELD] * len(planted))
+    path = Path("figures") / "forest.py"
+    said = f"'7' is written into text that the figure draws, in {line}"
+    quoting = findings_module.Finding("G3", "figure-source-text-number", said, path=path,
+                                      line=3, context=line, hint=line)  # fmt: skip
+    naming = dataclasses.replace(quoting, code="code-name-in-prose", subject=line)
+    for finding in (quoting, naming):
+        assert (finding.message, finding.context, finding.hint) == (
+            f"'7' is written into text that the figure draws, in {shown}", shown, shown), line
+    told_apart = f"{shown} ~{finding_keys.digest(finding_keys.NONE, line)}"
+    assert naming.subject == told_apart
+    report = findings_module.Report((quoting, naming))
+    printed = report.render() + report.to_json()
+    for key, kind in zip(planted, kinds, strict=True):
+        assert key not in printed, printed
+        # A password starts with a filler word, which the line may hold on its own.
+        pieces = () if kind == "password" else range(len(key) - 7)
+        assert not any(key[at : at + 8] in printed for at in pieces), printed
+    raw = finding_keys.Keyed("G3", "figure-source-text-number", None, context=line,
+                             message=said, paths=finding_keys.paths_of(path))  # fmt: skip
+    assert quoting.key == finding_keys.key(raw)
+    assert naming.key == f"G3|code-name-in-prose|{finding_keys.subject(told_apart)}|-"
+
+
+def _nothing_a_finding_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sent_keys, "withheld", lambda text: text)
+
+
+def _unremembered(patch: pytest.MonkeyPatch) -> None:
+    """The keys of each text read again, so that a rule broken here is not hidden by what
+    the unbroken one remembered of the same text."""
+    patch.setattr(sent_keys, "_remembered", sent_keys._merged)
+
+
+def _a_password_is_no_key(patch: pytest.MonkeyPatch) -> None:
+    _unremembered(patch)
+    patch.setattr(sent_keys, "_PASSWORD_NAME", re.compile(r"(?!)"))
+
+
+def _a_key_s_name_says_nothing(patch: pytest.MonkeyPatch) -> None:
+    _unremembered(patch)
+    patch.setattr(sent_keys, "_KEY_NAME", re.compile(r"(?!)"))
+
+
+def _no_key_is_known_by_its_shape(patch: pytest.MonkeyPatch) -> None:
+    _unremembered(patch)
+    rules = sent_keys._rules()
+    patch.setattr(sent_keys, "_rules", lambda: ((), *rules[1:]))
+
+
+def _a_key_s_last_character_is_shown(patch: pytest.MonkeyPatch) -> None:
+    _unremembered(patch)
+    real = sent_keys._scan
+
+    def scan(text: str, present: set[str], *args: Any,
+             **kwargs: Any) -> tuple[dict[int, str], list[tuple[int, int]]]:
+        at, spans = real(text, present, *args, **kwargs)
+        return at, [(start, end - 1) for start, end in spans]
+
+    patch.setattr(sent_keys, "_scan", scan)
+
+
+def _the_key_from_the_context_is_made_of_what_is_shown(patch: pytest.MonkeyPatch) -> None:
+    def shown_only(self: findings_module.Finding) -> None:
+        for name in findings_module._SHOWN:
+            object.__setattr__(self, name, findings_module._withheld(getattr(self, name)))
+        object.__setattr__(self, "subject", findings_module._withheld_subject(self.subject))
+
+    patch.setattr(findings_module.Finding, "__post_init__", shown_only)
+
+
+def _a_subject_is_shown_as_it_was_typed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(findings_module, "_withheld_subject", lambda said: said)
+
+
+def _a_withheld_subject_says_nothing_of_what_it_was(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(findings_module, "_withheld_subject", findings_module._withheld)
+
+
+def _a_rule_s_word_is_asked_of_what_a_finding_says(patch: pytest.MonkeyPatch) -> None:
+    _unremembered(patch)
+    real = sent_keys._scan
+    patch.setattr(sent_keys, "_scan", lambda text, present, *args, **kwargs: real(
+        text, sent_keys._present(text.lower()), *args, **kwargs))  # fmt: skip
 
 
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
@@ -41487,6 +41670,55 @@ BROKEN = {
         _a_tag_in_a_saved_page_is_a_space,
         test_a_saved_page_keeps_the_words_of_each_paragraph_and_nothing_unshown,
     ),
+    "nothing a finding says is withheld": (
+        _nothing_a_finding_says_is_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a password is no key": (
+        _a_password_is_no_key,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a key's name says nothing": (
+        _a_key_s_name_says_nothing,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "no key is known by its shape": (
+        _no_key_is_known_by_its_shape,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a key's last character is shown": (
+        _a_key_s_last_character_is_shown,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "the key from the context is made of what is shown": (
+        _the_key_from_the_context_is_made_of_what_is_shown,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a subject is shown as it was typed": (
+        _a_subject_is_shown_as_it_was_typed,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a withheld subject says nothing of what it was": (
+        _a_withheld_subject_says_nothing_of_what_it_was,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a rule's word is asked of what a finding says": (
+        _a_rule_s_word_is_asked_of_what_a_finding_says,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    **{case: (broken, test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else)
+       for case, broken in (
+           ("file.path is not joined", _file_path_is_not_joined),
+           ("here is not read from the root", _here_is_not_read_from_the_root),
+           ("an R name given one value is not read", _an_r_name_given_one_value_is_not_read),
+           ("a member's source is read", _a_member_s_source_is_read),
+           ("an import a try takes is not optional", _an_import_a_try_takes_is_not_optional),
+           ("sys.path is not read", _sys_path_is_not_read),
+           ("the standard library is looked for at the root",
+            _the_standard_library_is_looked_for_at_the_root),
+           ("src is not looked in", _src_is_not_looked_in),
+           ("R Markdown is read from the root first", _r_markdown_is_read_from_the_root_first),
+       )},
 }
 
 

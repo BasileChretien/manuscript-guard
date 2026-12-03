@@ -13527,6 +13527,57 @@ as G4 reads it (round 1 of #388). A DOI is named when a statement writes it, bar
 link, in any case, in emphasis, a code span or quotation marks, or cites by key an entry that
 has it, and not when it writes a longer one that begins the same way.
 
+**What the scripts load goes with them, and the package is run alone** (found on
+2026-12-01 in a copy of the example whose analysis imported `lib/helpers.py`; Basile chose
+each part on 2026-12-02). `verify` copies the whole project, so it reproduced 70 of 70 values,
+while the package, which took `analysis/` and `figures/` only, stopped on ModuleNotFoundError.
+In metacheck's British Ecological Society run, 87 of the first 150 papers' scripts stopped on
+a file neither deposited nor written by another script (their issue 576). So `package` reads
+each script it packages, and each one a results file names as its writer, without running
+it (`deposit/code_loads.py`, from `python_code.py` and `r_code.py`): Python's imports where
+Python looks for them, the folders the code adds to `sys.path`, R's `source()` and its like,
+`box::use()`, `load_all()`. What they load goes where git tracks it, as a file of
+`analysis/` does, at its own path, and is read in turn (`deposit/helpers.py`). What stays
+out refuses the package (`package-code-left-out`): a file git does not track, a link, a file
+of the manuscript's folder without `--with-manuscript`. An import in a `try` that takes the
+`ImportError`, and the files of a folder a script sources through `list.files()`, only warn,
+since the script may do without them. A declared input goes by the input's rule, and is a note
+(`package-code-withheld`), since INPUTS.md says how to obtain it. Code outside the project, or
+named by an absolute path, warns (`package-code-outside`); a path the code computes is a note
+(`package-code-unread`), not a guess.
+
+`verify --package PKG` is the run that decides (`verify_package.py`). It takes the .zip or
+the folder, opens it as `audit --package` does, refuses one where that reading finds
+`package-manifest-invalid`, `package-file-missing` or `package-file-changed`
+(`NOT_AS_WRITTEN`), and runs `verify` on a copy of the package alone: `verify` copies it out of
+the project and empties its results, and runs each script, but not one that declared an
+input the manifest lists as withheld, which is said not run with the input and why, never
+failed; its results stay in the copy for a script that reads them. It was put beside
+`verify`, not under `package`, so that a reader with only the .zip can run it, and `package`
+still runs nothing. In a project's build folder it records the run (`build/package-run.json`)
+with the digest of the package's files, those the package writes of itself left out, so that
+a package and the release made of it are one set of files (`files_digest`). A release says
+the run in VERIFICATION.md and VERIFICATION.json, and warns (`package-not-run-alone`) where
+none was made of its files or a script it ran did not reproduce its results; it does not
+require one, since a
+paper whose data are all restricted has no script that can run from its package, and some
+runs take days.
+
+**The hook asks before an agent runs a package the project did not write** (Basile,
+2026-12-03: "Yes, add the hook", and of when, "Unless it's this project's own"). `audit
+--package` was already put to the person, since its report quotes a manuscript sent in
+confidence; `verify --package` runs the package's own code, which a journal or a colleague
+may have sent, with the person's permissions. The submission guard answers "ask"
+(`hooks._runs_a_package`), and refuses where the tool cannot ask, for every `verify
+--package` in the command but one whose path, read as written from the folder the event was
+sent from, leads into the `package/` or `deposit/` folder of the build folder that project's
+`paper.yaml` names. That is where `package` and `deposit` write, and what `package` prints
+as the next step, so the author's own loop is not interrupted. A path with a variable, a
+wildcard or a home folder, a relative one after a change of folder in the command, and a
+`--package` with no path are not read as the project's own, and are asked; an absolute path
+is read wherever it stands, since agents put `cd <folder> &&` before a command and `package`
+prints the path absolute (round 1 of #945).
+
 The package refuses while G1 fails, as `submit` does while the submission check fails, and
 `--skip-checks` writes it with MANIFEST.yaml saying so. No file it writes holds a date or a
 clock, and the .zip gives every entry the same date and holds them in order, so two packages
@@ -18269,6 +18320,14 @@ shifted by one word, and a true finding read as lost. So every finding `check --
   different files (Known gaps). Keys still shared are the corpus tool's affair: it pairs only
   keys unique in both runs. `keys.shared` names two different findings that share a placed
   key.
+- **A key, token or password in a subject is withheld** (scheme 4): a token in the prose
+  that G14 takes for a name from the code is `G14|code-name-in-prose|[key withheld]
+  ~dabdacab9ee7|-`, the digest of the subject as typed after the mark, so that two tokens
+  with no sentence keep two keys (`findings.Finding`). A key from the context is still the
+  digest of what the gate quoted, the key with it, so no key made that way moved when it
+  was made; a finding a gate rewords after it is made (the audit's escapes put back for
+  Word, a count filled in) keeps the key of what it first said, where before it took the
+  key of the words reworded. Only a finding whose text held a key is keyed so.
 - **A code with no subject yet** falls back on a digest of its context, its message where
   it has none, each path the finding names and every folder above it left out whole and
   then any other absolute path, and says `"key_from": "context"`.
@@ -28367,7 +28426,64 @@ Open, recorded as each change landed:
   A project with no lockfile is warned of, and the README names only the language versions,
   the R packages the R emitter recorded and the versions the analysis declared as software.
   An R analysis that sources the emitter from a path outside the project, as the tests do,
-  runs only where that path is. Accepted.
+  runs only where that path is, and `package` warns of it (`package-code-outside`). Accepted.
+- **What a script loads is read as far as its code writes it, and no further.** A path the
+  code computes is said (`package-code-unread`), never guessed; these are neither followed nor
+  said, and only the run of the package alone finds them: a script another program is told
+  to run (`subprocess.run([sys.executable, "lib/x.py"])`, `system("Rscript lib/x.R")`), an R
+  Markdown child (`child = "x.Rmd"`), Quarto's `{{< include >}}`, `import::from`, a
+  notebook's `%run`, `sys.path` under another name (`import sys as s`), a compiled module
+  (`.pyd`, `.so`), a file a module opens beside itself, and a file that is code to another
+  program but read as data (a Stan model, a SQL query). A SAS, Stata, Julia or SQL script is
+  not read at all.
+  Pinned by `tests/test_package_alone.py::test_what_the_reading_does_not_follow_is_neither_found_nor_said`.
+- **The reading takes each folder a script adds to `sys.path` as added for the whole file,
+  and looks at the project's root and its `src/` for any import.** Python finds a module
+  there only when the project is installed or run as a module, and a module appended after
+  the standard library's is not the file of that name; the reading takes the file in both
+  cases. A file taken that the script never loads is packaged where git tracks it, and
+  refuses the package where git does not. Accepted.
+- **`verify --package` runs on this computer, not on a clean one.** It takes out of the
+  environment only the folders of the project that `PYTHONPATH` names by an absolute path,
+  and only for a package in that project's build folder: a package copied elsewhere runs with
+  `PYTHONPATH` as it is, so a helper the package lacks is still found where `PYTHONPATH`
+  names the project's folder of it (round 1 of #935). A module of the
+  project installed with `pip install -e .`, the project's R package installed in R's
+  library, a file a script names by an absolute path and every program and package the
+  computer has are there for the run as for the project, so a package that runs here may not
+  run where they are not. The record a release reads holds the run to the files of the
+  package, not to the computer it ran on, and a package made with `--with-manuscript` is
+  other files than the release, which holds no manuscript. Accepted.
+- **`verify --package` refuses a package only for three of the findings of `audit --package`,
+  and a release warns of a run only where a script it ran did not reproduce.** The three are
+  `package-manifest-invalid`, `package-file-missing` and `package-file-changed`; any other
+  finding of `audit --package` lets the run go ahead, so a file put into a package folder by
+  hand, for instance, is run with the rest and the run recorded as one of the release's
+  files. A run that passed a script over for another reason than a withheld input, for want
+  of an Rscript for instance, lists the script as not run, in its record and in
+  VERIFICATION.md, and the release does not warn of it (rounds 1 to 3 of #935). Accepted.
+- **Of the project's own R package, the package takes some of what `load_all()` reads, not
+  all of it.** What it takes is in `code_loads.Reading._r_package`; what it leaves out is
+  neither taken nor said, for instance `R/sysdata.rda`, `src/Makevars` and a header in a
+  folder of `src/`, and a package whose R package needs such a file is written without a
+  finding. `library()` of it loads the copy R has installed, whatever the package holds
+  (rounds 1 to 3 of #935). Accepted.
+- **The hook takes any package in the project's own `package/` or `deposit/` folder for the
+  project's.** It reads the path, not who made what is there: a package sent from outside and
+  copied into `build/package/` by hand, or a link put there, runs without being put to the
+  person. And it reads the command only, as the other asks are read: a script, an alias or a
+  task that runs `verify --package` for the agent is not seen.
+  Pinned by `tests/test_hooks.py::test_running_the_project_s_own_package_is_let_through`.
+  - The own project is the one above the folder the event was sent from: a session opened
+    in a workspace above the paper has no package of its own, and each of its runs is
+    asked. A Git Bash path, `/c/paper/build/package/x.zip`, is no absolute path to Windows,
+    and is asked too (round 1 of #945). Accepted.
+  - A command written to get round it is not read as the shell reads it: of two `--package`
+    in one invocation the hook reads the first and the tool the last; a path that goes on
+    past a quote, `build/package/x"/../../elsewhere.zip"`, is read up to the quote; and a
+    change of folder in a brace group, `{ cd ../other; ... }`, or by a launcher, `uv run
+    --directory ../other`, is not seen, so a relative path after it is read from the folder
+    the event was sent from (round 1 of #945). Accepted.
 - **BOUND.md places a LaTeX binding only as far as the reader reads the manuscript.** A
   refusal in a file stops the reading of that file; one at an `\input` the reader cannot
   follow, or of the file's encoding, stops nothing, but BOUND.md takes the first refusal of
@@ -33617,19 +33733,45 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - In a file of code (`sent.keys.is_code`, by its name: R, Python, JavaScript and the
     like) a value given to a key's or a password's name without quotes is read only where it
     is a number: `password = args.password` is a variable's name (round 1 of #937). A
-    report's YAML header, at the file's start, is read as configuration (round 2). SAS is
-    not code here: an option on a line of its own, `password=...;`, is read, one inside a
-    `libname` written on one line is not, nor is `pw=`, and a macro variable, `&dbpass`,
-    stands for a password (round 3). Configuration written inside a string of code, a
-    triple-quoted string or a here-document, is read as code, so a key or a password in it
-    without quotes is missed. A value given to a password's name that is a folder of words,
-    `pwd <- "data/raw"`, is no password either, and a password that reads as one,
-    `"secrets/vault"`, would be missed. Pinned by
-    `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password` and
+    report's YAML header, at the file's start, is read as configuration (round 2).
+    Configuration written inside a string of code, a triple-quoted string or a
+    here-document, is read as code, so a key or a password in it without quotes is missed.
+    A value given to a password's name that is a folder of words, `pwd <- "data/raw"`, is
+    no password either, and a password that reads as one, `"secrets/vault"`, would be
+    missed. Pinned by
+    `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password`,
+    `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration` and
+    `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found`.
+  - SAS is not code here (rounds 2 to 4 of #937). An option on a line of its own,
+    `password=...;`, is read, and so is a quoted one inside a `libname`; one without quotes
+    inside a `libname` written on one line is not, nor is `pw=`, nor a `%let` without
+    quotes, `%let db_password=...;`, which gives a macro variable its value. A value that
+    opens with `&` and a letter, a digit or `_` stands for a macro variable, `&dbpass`, in
+    every file, so a password that opens so, `"&Tr0ub4dor9"`, is missed. Pinned by
+    `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found` and
     `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
-- **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
-  quotes a figure script's line that types a number, and that line can hold a key, which
-  `check` then prints. The key's own finding never prints it. Accepted.
+- **A finding withholds a key only where the key is whole in what it says.** A gate quotes
+  a line, or a window of the text, cut to a length, and a key the cut runs through no
+  longer reads as one: the part inside is printed, at either end. For instance G3 cuts a
+  line at 160 characters, and G14's window around a code name may start inside a token
+  written before it. Pinned by
+  `tests/test_sent.py::test_a_key_cut_where_a_context_ends_is_not_withheld`.
+  - A finding's text is read with every rule, its word there or not, since a gate quotes
+    one line of a file and the word may stand on another, and as configuration is read:
+    a key the reading above finds is withheld where a gate quotes its line whole. A key it
+    does not find is printed as the gate quotes it. Read so, a finding withholds more than
+    a file of code is found to hold: a value without quotes given to a key's name, `token
+    = tokenizer2.encode`, is said as `token = [key withheld]`, though it names a variable;
+    what the gate reports, and its key, are unchanged. Pinned by
+    `tests/test_sent.py::test_a_finding_is_read_with_every_rule_and_as_configuration`.
+  - A key from the context is the digest of the line as the gate quoted it, the key with
+    it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it
+    was: neither prints the key, but a short password could be confirmed by trying guesses
+    against the line printed and the digest. Accepted.
+  - G3 takes each digit inside a token on a figure script's line for a number the figure
+    draws, and says each in a finding of its own, `'8' is written into text that the
+    figure draws`: one character of the key apiece, beside the line withheld. Pinned by
+    `tests/test_corruption.py::test_a_key_on_a_line_another_gate_quotes_is_never_printed`.
 - **Direct identifiers are read in delimited text, by a column's name or a value's shape.**
   A shared spreadsheet, R, SAS, Stata or SPSS file, Parquet, JSON or archive is said as not
   read (`package-data-unread`) and is not read. A file's first row is taken for its header.
@@ -33687,6 +33829,22 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 Closed since, and why each mattered (an open gap goes above this line):
 
+- **A key on a line another gate quoted was printed (2026-12-03).** It stood under
+  "Another gate may quote the line a key stands on": G3's `figure-source-text-number`
+  quotes a figure script's line that types a number into drawn text, and with a token
+  planted on such a line of `figures/forest.py`, `check` and `check --json` printed it
+  whole, though the key's own finding never names one. What the tool prints is kept in CI
+  logs and pasted into issues, and a key printed there is public. A finding now says a key
+  in its message, its context, its hint or its subject as `[key withheld]` from the moment
+  it is made (`findings.Finding`, `sent.keys.withheld`), so nothing that prints a finding
+  prints one: the text, `--json`, the audit's page, a CI job's report, a hook. Every rule
+  is tried on what a finding says, its word there or not: Twilio's key, found in a script
+  that names Twilio on another line, was otherwise printed where G3 quoted its line
+  (round 1 of #947). A key made from the context is made of what the gate said, and stays
+  as it was. A subject is part of
+  its finding's key in `--json`, and a token in the prose that G14 reads as a code name
+  (`code-name-in-prose`) printed it there; it is withheld from the key too, and `SCHEME` is
+  4.
 - **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
   audited paper's tables and figures": the name of a picture's file
   (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
@@ -33697,7 +33855,6 @@ Closed since, and why each mattered (an open gap goes above this line):
   the open point "What a picture says of itself, and a link's definition, cite nothing in
   exact forms" above. `check` keeps its reading (G2's "A typed pointer is held to the number
   of a placement").
-
 - **A link's definition was read as text (2026-11-28).** It stood under "G14 reads a
   definition by its shape": the mask blanked a definition's target, but its label and its
   title stayed, so `[ROR]: https://...` was a use of ROR, and a definition the text did not

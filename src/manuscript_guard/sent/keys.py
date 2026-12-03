@@ -30,7 +30,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
 from importlib import resources
 
 #: How much of a file is read at once, and how much of the end of one piece is read again
@@ -40,6 +40,8 @@ PIECE = 1 << 22
 OVERLAP = 1 << 14
 #: The longest word, in small letters, and the longest number a name is made of.
 WORD, NUMBER = 12, 4
+#: What a finding's text says in place of a key it would quote (`withheld`).
+WITHHELD = "[key withheld]"
 _RUN = re.compile(r"[A-Za-z0-9]+")
 
 
@@ -71,10 +73,15 @@ def _compiled(patterns) -> tuple[re.Pattern, ...]:
 
 
 @cache
-def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]]:
+def _document() -> dict:
     text = resources.files("manuscript_guard.data").joinpath("key_rules.json").read_text(
         encoding="utf-8")  # fmt: skip
-    document = json.loads(text)
+    return json.loads(text)
+
+
+@cache
+def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]]:
+    document = _document()
     rules = tuple(
         _Rule(r["id"], re.compile(r["pattern"], re.ASCII), tuple(r["keywords"]), r.get("group"),
               r.get("entropy_at_most"), r.get("entropy_below"), _compiled(r.get("not")),
@@ -88,8 +95,9 @@ def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]
 
 @cache
 def _keywords() -> frozenset[str]:
-    """Every rule's words, each looked for once in a file however many rules have it."""
-    return frozenset(w for rule in _rules()[0] for w in rule.keywords)
+    """Every rule's words, each looked for once in a file however many rules have it: read
+    without compiling a pattern."""
+    return frozenset(w for rule in _document()["rules"] for w in rule["keywords"])
 
 
 @cache
@@ -137,6 +145,14 @@ def _secret(rule: _Rule, found: re.Match) -> str:
     if rule.group:
         return found.group(rule.group) or ""
     return next((part for part in found.groups() if part), found.group(0))
+
+
+def _secret_span(rule: _Rule, found: re.Match) -> tuple[int, int]:
+    """Where the key `_secret` takes from a match stands in the text."""
+    if rule.group:
+        return found.span(rule.group)
+    return next((found.span(at) for at, part in enumerate(found.groups(), 1) if part),
+                found.span(0))  # fmt: skip
 
 
 def _is_key(rule: _Rule, secret: str, placeholders, lacks) -> bool:
@@ -227,7 +243,8 @@ def _password_value(value: str) -> bool:
 #: `password = args.password`. The rest, `.env`, `.Renviron`, an INI or a YAML file, a shell
 #: script, a Makefile, takes it as the value itself (round 1 of #937), and so does SAS, whose
 #: options are written so, `password=...;` (round 2): one on a line of its own is read, as
-#: CONFIGURED reads a line, and one inside a `libname` written on one line is not.
+#: CONFIGURED reads a line, and one without quotes inside a `libname` written on one line is
+#: not.
 CODE_SUFFIXES = frozenset({
     ".py", ".r", ".rmd", ".qmd", ".rnw", ".ipynb", ".jl", ".m", ".do", ".ado", ".sps",
     ".sql", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".vue", ".stan", ".bug", ".jags",
@@ -253,9 +270,9 @@ def is_code(name: str) -> bool:
     return lowered in CODE_NAMES or any(lowered.endswith(s) for s in CODE_SUFFIXES)
 
 
-def _assigned(text: str, code: bool = False) -> list[tuple[int, str]]:
-    """Each literal given to a key's name or a password's: its offset and its kind. In code
-    a value without quotes is a literal only where it is a number."""
+def _assigned(text: str, code: bool = False) -> list[tuple[int, int, str]]:
+    """Each literal given to a key's name or a password's: where it starts and ends, and its
+    kind. In code a value without quotes is a literal only where it is a number."""
     found = []
     for pattern in (ASSIGNED, CONFIGURED):
         for match in pattern.finditer(text):
@@ -268,10 +285,10 @@ def _assigned(text: str, code: bool = False) -> list[tuple[int, str]]:
             # A raw string given to a password's name is a pattern for one, not one.
             raw = "raw" in match.groupdict() and match["raw"]
             if _PASSWORD_NAME.search(name) and not raw and _password_value(value):
-                found.append((match.start("value"), "a password written into the file"))
+                found.append((*match.span("value"), "a password written into the file"))
             elif (said := _KEY_NAME.search(name)) and _key_value(value):
                 word = said[0].lstrip("_.$-").lower()
-                found.append((match.start("value"), f"a value given to {word}"))
+                found.append((*match.span("value"), f"a value given to {word}"))
     return found
 
 
@@ -287,27 +304,84 @@ def _lines(text: str) -> list[tuple[int, str]]:
     return out
 
 
-def keys_in_text(text: str, start_line: int = 1, *, code: bool = False) -> list[tuple[int, Key]]:
-    """Each key in `text`, by its offset, with its line counted from `start_line`; `code`
-    where the text is a file of code (`is_code`), whose YAML header, where `text` begins the
-    file with one, is read as configuration (round 2 of #937)."""
+def _scan(text: str, present: set[str] | frozenset[str], start_line: int = 1, *,
+          code: bool = False) -> tuple[dict[int, str], list[tuple[int, int]]]:
+    """Each key in `text`, by the rules of the words in `present` (those `text` holds,
+    `_present`, or every rule's, `_keywords`): the offset its
+    finding names with its kind, and where the key itself stands. `start_line` and `code` as
+    `keys_in_text` takes them."""
     rules, placeholders, lacks = _rules()
-    present = _present(text.lower())
     at: dict[int, str] = {}
+    spans: list[tuple[int, int]] = []
     for rule in rules:
         if not present.intersection(rule.keywords):
             continue
         for found in rule.pattern.finditer(text):
             if _is_key(rule, _secret(rule, found), placeholders, lacks):
                 at.setdefault(found.start(), rule.name)
+                spans.append(_secret_span(rule, found))
     if _WORDS.search(text):
         header = _HEADER.match(text) if code and start_line == 1 else None
         configured = header.end() if header else 0
         for offset, line in _lines(text):
-            for where, kind in _assigned(line, code and offset >= configured):
-                at.setdefault(offset + where, kind)
+            for start, end, kind in _assigned(line, code and offset >= configured):
+                at.setdefault(offset + start, kind)
+                spans.append((offset + start, offset + end))
+    return at, spans
+
+
+def keys_in_text(text: str, start_line: int = 1, *, code: bool = False) -> list[tuple[int, Key]]:
+    """Each key in `text`, by its offset, with its line counted from `start_line`; `code`
+    where the text is a file of code (`is_code`), whose YAML header, where `text` begins the
+    file with one, is read as configuration (round 2 of #937)."""
+    at, _spans = _scan(text, _present(text.lower()), start_line, code=code)
     return sorted((where, Key(start_line + text.count("\n", 0, where), kind))
                   for where, kind in at.items())  # fmt: skip
+
+
+# -- a key in what the tool prints ---------------------------------------------------------
+
+#: The longest text whose keys are remembered (`_remembered`): a finding's message, context
+#: or hint, which repeat from one finding to the next.
+REMEMBERED = 2000
+
+
+@lru_cache(maxsize=4096)
+def _remembered(text: str) -> tuple[tuple[int, int], ...]:
+    return _merged(text)
+
+
+def _merged(text: str) -> tuple[tuple[int, int], ...]:
+    """Where each key in `text` stands, those that overlap made one, in order. Every rule
+    is tried, its word in `text` or not: a rule asks for its word anywhere in the piece of
+    a file it reads, and a gate quotes one line of it, so that Twilio's `SK` and 32 hex
+    digits, found in a script that names Twilio on another line, was printed whole where
+    G3 quoted its line (round 1 of #947)."""
+    _at, spans = _scan(text, _keywords())
+    out: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if out and start <= out[-1][1]:
+            out[-1] = (out[-1][0], max(end, out[-1][1]))
+        else:
+            out.append((start, end))
+    return tuple(out)
+
+
+def withheld(text: str) -> str:
+    """`text` with each key `keys_in_text` finds in it said as `WITHHELD`, the rest as it
+    was: what a finding says in place of a key it would quote, since what the tool prints is
+    kept in CI logs and pasted into issues (`findings.Finding`). `text` itself, unchanged,
+    where it holds none."""
+    if not text:
+        return text
+    spans = _remembered(text) if len(text) <= REMEMBERED else _merged(text)
+    if not spans:
+        return text
+    out, last = [], 0
+    for start, end in spans:
+        out += [text[last:start], WITHHELD]
+        last = end
+    return "".join(out) + text[last:]
 
 
 def decoded(data: bytes) -> str | None:
@@ -347,5 +421,5 @@ def keys_in(read, *, code: bool = False) -> list[Key]:
     return sorted(found.values(), key=lambda key: (key.line, key.kind))
 
 
-__all__ = ["ASSIGNED", "CODE_SUFFIXES", "Key", "decoded", "entropy", "is_code", "keys_in",
-           "keys_in_text", "rule_names", "word_like"]
+__all__ = ["ASSIGNED", "CODE_SUFFIXES", "WITHHELD", "Key", "decoded", "entropy", "is_code",
+           "keys_in", "keys_in_text", "rule_names", "withheld", "word_like"]

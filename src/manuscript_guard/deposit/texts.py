@@ -17,6 +17,7 @@ from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Fragment, Results
 
+from .helpers import WHY
 from .plan import Entry, Input, generated, settings
 
 #: How each script is run from the package's root, by its suffix, as `verify` runs it.
@@ -30,7 +31,7 @@ RUN = {
 #: What `paper.yaml` keeps in the package: what `verify` and a reader need, and none of the
 #: journal, the review panel or the models.
 PAPER_KEYS = ("schema", "title", "short_title", "english_variant", "demonstration", "paths",
-              "custodian")  # fmt: skip
+              "custodian", "verify")  # fmt: skip
 
 #: Rows of the table of contents, by the first part of a path, in the order they are shown.
 FOLDERS = (
@@ -223,6 +224,11 @@ def _contents(entries: list[Entry], added: tuple[str, ...] = ()) -> list[str]:
     for prefix in data:
         if prefix not in dict(FOLDERS):
             out.append(f"| `{prefix}` | inputs the analysis read that may be shared |")
+    code = sorted({entry.path.split("/")[0] + ("/" if "/" in entry.path else "")
+                   for entry in entries if entry.why.startswith(WHY)})  # fmt: skip
+    for name in code:
+        if name not in dict(FOLDERS) and name not in data:
+            out.append(f"| `{name}` | code the scripts load |")
     out += [
         "| `BOUND.md` | the results the paper prints, and where |",
         "| `INPUTS.md` | every input the analysis read, whether it is here, and how to obtain "

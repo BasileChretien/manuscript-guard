@@ -10545,6 +10545,38 @@ def test_a_file_changed_after_the_plan_stops_the_package(project: Path) -> None:
     assert not (project / "build" / "package" / f"{plan.name}.zip").exists()
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_a_helper_the_package_would_leave_out_refuses_it(project: Path) -> None:
+    """The probe of 2026-12-01: the analysis imports `lib/helpers.py`, which git was never
+    given. `verify` in the project reproduces every value; the package would stop on its
+    first line, so it is not written."""
+    from test_package import _git
+    from test_package_alone import _probe
+
+    _probe(project)
+    _git(project, "init", "-q")
+    _git(project, "add", "-A")
+    _git(project, "rm", "-q", "--cached", "lib/helpers.py")
+    _git(project, "commit", "-q", "-m", "x")
+    assert _run_cli(["package", str(project)]) == 1
+    assert not (project / "build" / "package").exists()
+
+
+def test_a_package_whose_helper_was_taken_out_fails_its_run_alone(project: Path) -> None:
+    """The helper taken out of a written package and its manifest written again, so that the
+    package is whole as written: run alone, the script fails, and it is said."""
+    from test_package import built
+    from test_package_alone import _manifest_again, _probe
+
+    _probe(project)
+    assert _run_cli(["package", str(project)]) == 0
+    folder = built(project)
+    assert _run_cli(["verify", "--package", str(folder)]) == 0
+    (folder / "lib" / "helpers.py").unlink()
+    _manifest_again(folder)
+    assert _run_cli(["verify", "--package", str(folder)]) == 1
+
+
 #: A key and a token, each put together only when a test runs (`tests/test_sent.py`).
 _PLANTED_KEY = "gh" + "p_" + "Zx8Wv6Ut4Sr2Qp0On8Ml6Kj4Ih2Gf0Ed8Cb6A"
 _PLANTED_TOKEN = "7C1D9E2F" + "4A6B8C0D2E4F6A8B" + "1C3D5E7F"
@@ -10577,6 +10609,40 @@ def test_a_key_planted_in_a_tracked_script_fails_check(project: Path, capsys) ->
     out = capsys.readouterr().out
     assert "[FAIL] G1" in out and "analysis/helpers.py, line 1" in out
     assert _PLANTED_KEY[4:] not in out
+
+
+def _pieces(key: str, size: int = 8) -> set[str]:
+    """Every run of `size` characters of `key`: what a printed part of it would hold."""
+    return {key[at : at + size] for at in range(len(key) - size + 1)}
+
+
+def test_a_key_on_a_line_another_gate_quotes_is_never_printed(project: Path, capsys) -> None:
+    """G3 quotes the line of a figure script that types a number into drawn text, and a key on
+    that line is withheld from all `check` prints, as text and as `--json`; the finding
+    stays, and its key in `--json` is the one the line gave it before. G3 still takes each
+    digit inside the key for a drawn number, one character of it in each message (DESIGN.md,
+    Known gaps)."""
+    from manuscript_guard.keys import NONE, digest
+    from manuscript_guard.sent.keys import WITHHELD
+
+    script = project / "figures" / "forest.py"
+    planted = f"plt.title('Figure 1, n=1452', loc=AUTH := '{_PLANTED_KEY}')"
+    script.write_text(script.read_text(encoding="utf-8") + f"\n{planted}\n", encoding="utf-8")
+    capsys.readouterr()
+    _run_cli(["check", str(project)])
+    shown = capsys.readouterr().out
+    _run_cli(["check", str(project), "--json"])
+    printed = capsys.readouterr().out
+    quoted = [f for f in json.loads(printed)["findings"]
+              if f["code"] == "figure-source-text-number" and WITHHELD in (f["context"] or "")]
+    assert quoted, shown
+    for out in (shown, printed):
+        assert WITHHELD in out
+        assert not any(piece in out for piece in _pieces(_PLANTED_KEY)), out
+    assert {f["key"] for f in quoted} == {
+        f"G3|figure-source-text-number|~{digest(NONE, planted)}|{NONE}"}
+    drawn = {re.match(r"'(\d+)'", f["message"])[1] for f in quoted}
+    assert {"1452", *re.findall(r"\d", _PLANTED_KEY)} <= drawn
 
 
 def test_an_email_column_planted_in_shared_data_stops_the_package(project: Path, capsys) -> None:

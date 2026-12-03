@@ -11,7 +11,7 @@ import json
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path, PurePath
 
-from manuscript_guard.keys import Keyed, keyed_json, paths_of
+from manuscript_guard.keys import NONE, Keyed, Notice, digest, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
 
 FAIL = "fail"
@@ -19,6 +19,35 @@ WARN = "warn"
 INFO = "info"
 
 _ORDER = {FAIL: 0, WARN: 1, INFO: 2}
+#: What a finding says, each a key in it withheld (`Finding.__post_init__`); its subject as
+#: well (`_withheld_subject`).
+_SHOWN = ("message", "context", "hint")
+
+
+def _withheld(said: str | None) -> str | None:
+    """`said` with each key in it withheld (`sent.keys.withheld`), a note on what was read
+    still knowing its subject (`Notice`); `said` itself where it holds none, or where it is
+    no text."""
+    if not isinstance(said, str) or not said:
+        return said
+    # Here, not at the top: the package `sent` makes findings, and imports this module.
+    from manuscript_guard.sent.keys import withheld
+
+    shown = withheld(said)
+    if shown is said:
+        return said
+    return Notice(shown, said.subject) if isinstance(said, Notice) else shown
+
+
+def _withheld_subject(said: str | None) -> str | None:
+    """A subject with each key in it withheld, since it is part of its finding's key in
+    `--json` (`keys.SCHEME` 4), and the digest of what it was after it, 12 hex characters of
+    SHA-256 that say nothing of a key: two findings on two tokens with no sentence keep two
+    keys (round 1 of #947)."""
+    shown = _withheld(said)
+    if shown is said or said is None:
+        return shown
+    return f"{shown} ~{digest(NONE, said)}"
 
 
 @dataclass(frozen=True)
@@ -48,6 +77,23 @@ class Finding:
     #: The words a key from the context is made of, where a finding reworded keeps the key of
     #: what it said before (G7's `reference-uncited`): never shown.
     keyed_on: str | None = field(default=None, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """A key, token or password in what the finding says is said as `[key withheld]`,
+        as soon as the finding is made, so that nothing that prints a finding prints it:
+        the text, `--json`, the audit's page, a CI job's report, a hook. G3 quoted a figure
+        script's line whole, a token on it too. A key made from the context is made of what
+        the gate said (`keyed_on`), and stays the key it was; a subject withheld says the
+        digest of what it was (`_withheld_subject`)."""
+        shown = {name: _withheld(getattr(self, name)) for name in _SHOWN}
+        shown["subject"] = _withheld_subject(self.subject)
+        changed = {name: said for name, said in shown.items() if said is not getattr(self, name)}
+        if not changed:
+            return
+        if self.keyed_on is None and changed.keys() & {"context", "message"}:
+            object.__setattr__(self, "keyed_on", self.context or self.message)
+        for name, said in changed.items():
+            object.__setattr__(self, name, said)
 
     def located(self) -> str:
         if self.path is None:

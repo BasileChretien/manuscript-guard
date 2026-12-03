@@ -61,6 +61,10 @@ class PackageRead:
     receipts: int = 0
     results_dir: Path | None = None
     packaged_with: str | None = None
+    #: What the manifest lists as left out, each with why, and the files it lists, each with
+    #: its digest: what `verify --package` runs by.
+    withheld: dict[str, str] = field(default_factory=dict)
+    digests: dict[str, str] = field(default_factory=dict)
     found: list[Item] = field(default_factory=list)
 
     def say(self, code: str, message: str, severity: str = WARN, counted: bool = False,
@@ -146,6 +150,7 @@ def _listed_files(read: PackageRead, manifest: dict) -> dict[str, dict]:
                      "path inside the package", FAIL, True)  # fmt: skip
             continue
         listed[name] = entry
+        read.digests[name] = entry["sha256"]
     read.listed = len(listed)
     return listed
 
@@ -156,6 +161,7 @@ def _checks_and_withheld(read: PackageRead, manifest: dict) -> None:
         read.say("package-checks-skipped", "the manifest says the package was made with its "
                  "checks skipped", context=checks)  # fmt: skip
     for held in manifest.get("withheld") or []:
+        read.withheld[str(held["path"])] = str(held["why"])
         read.say("package-withheld", f"{held['path']}: withheld, {held['why']}", INFO)
 
 

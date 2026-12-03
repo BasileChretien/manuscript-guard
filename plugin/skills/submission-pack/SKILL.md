@@ -113,11 +113,13 @@ Where the journal asks for the code and results in a repository, `manuscript-gua
 writes them as one folder and a .zip, under `build/package/`: the scripts, the results and
 their digests, the figure scripts, the plan, the literature ledger, the lockfiles, the
 licence, and a README that says how to run it all again and what `manuscript-guard verify`
-checks. Run `--dry-run` first and read what it leaves out.
+checks. Run `--dry-run` first and read what it leaves out. Code a script loads from outside
+`analysis/` goes too where git tracks it, and one left out refuses the package.
 
 ```bash
 manuscript-guard package --dry-run    # what would go in, what stays out, and why
 manuscript-guard package              # writes build/package/<name>/ and <name>.zip
+manuscript-guard verify --package build/package/<name>.zip   # run it from the package alone
 ```
 
 It needs from the author, in `paper.yaml` under `package:`, what only the author can say:

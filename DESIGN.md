@@ -11805,9 +11805,10 @@ open papers. Two shapes, whose title was read right already, are articles now, b
 before a volume, a colon and pages, "Front Oncol (2021) 11:644895", with a supplement between or
 not, as Frontiers prints it; and a year, a volume and pages that hold letters or an article's long
 number, "BMJ 2017, 357, j1794", as MDPI prints it, where only "e" and six digits were read. Nothing
-but a stop or the entry's end follows the pages, so that "(2019) 2:1 mixtures" and "in 2019, 12,
-R14 and others" give none. Of the 1210, 418 and 51 are articles by the two, in 16 and 18 papers,
-and three taken for books by a journal's name are articles.
+but a full stop that opens no decimal, or the entry's end, follows the pages, so that "(2019) 2:1
+mixtures", "in 2019, 12, R14 and others" and "(2019) 11:30.5 hours" give none. The two are
+read after a law's, a book's and a page's marks, which stand (round 1 of #938). Of the 1210,
+418 and 51 are articles by the two, in 16 and 18 papers.
 
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
@@ -32664,9 +32665,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
-    and a page with letters, sort an article whatever the entry is, where a stop or the entry's
-    end follows: a time of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume
-    and a page. Accepted.
+    and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
+    or page's mark sorts the entry otherwise, and a full stop or the entry's end follows: a time
+    of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume and a page. Accepted.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by
     `tests/test_audit_by_title.py::test_a_colon_after_no_people_is_read_as_before`.

@@ -18905,7 +18905,7 @@ def entries_by_their_volume(draw: st.DrawFn) -> list[tuple[str, str, str | None,
 #: Entries with a year right by a volume and its pages, each with its kind and whether its title
 #: is read (Basile, 2026-12-02): the year in brackets before a volume, a colon and pages, "Front
 #: Oncol (2021) 11:644895", and a year, a volume and pages with letters or an article's long
-#: number, "BMJ 2017, 357, j1794" (`by_title._ARTICLE`); and what gives such numbers and is no
+#: number, "BMJ 2017, 357, j1794" (`by_title._BY_A_YEAR`); and what gives such numbers and is no
 #: such article.
 ENTRIES_BY_A_YEAR_AND_A_VOLUME = {
     # The year in brackets, then a volume, a colon and pages.
@@ -18943,10 +18943,23 @@ ENTRIES_BY_A_YEAR_AND_A_VOLUME = {
     "a time of day after a year in brackets": (
         "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30 to midnight.",
         "not sorted", False),
+    "a decimal after a year in a title": (
+        "{a} {d}. Records of care in {year}, {issue}, S3.5 units of homes. Example House.",
+        "not sorted", False),
+    "a decimal after a time of day": (
+        "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30.5 hours.",
+        "not sorted", False),
     "numbers after a year in a title": (
         "{a} {d}. Records of care in {year}, {issue}, R{page} and others at home. Example House.",
         "not sorted", False),
     # Sorted by another mark, as it was.
+    "an official journal before a year in brackets": (
+        "{a} {d}. {t}. Official Journal of the European Union ({year}) {vol}:{page}-{last}.",
+        "legal text", False),
+    "a publisher before a year in brackets": (
+        "{a} {d}. {t}. Example Press ({year}) {vol}:{page}-{last}.", "book", False),
+    "an official journal before a year and lettered pages": (
+        "{a}, {d}. {t}. Federal Register {year}, {vol}, R{page}.", "legal text", False),
     "a chapter with a year in brackets before a volume": (
         "{a} {d}. {t}. In: Records of care ({year}) {vol}:{page}-{last}.", "chapter", False),
 }

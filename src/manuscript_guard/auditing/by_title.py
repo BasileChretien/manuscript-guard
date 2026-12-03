@@ -137,23 +137,27 @@ _ARTICLE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("it gives a year, then a volume", re.compile(
         rf"(?<!\d){_YEAR}[a-z]?(?:\s+[A-Z][a-z]{{2,8}}\.?(?:\s+\d{{1,2}})?"
         r"(?:\s*[-\u2013]\s*[A-Z]?[a-z]{0,8}\.?\s*\d{0,2})?)?\s*;\s*\(?\d")),
-    # A year right before a volume and its pages, in two more forms (Basile, 2026-12-02): in
-    # brackets before a colon's, "Front Oncol (2021) 11:644895", and before a comma's whose
-    # pages hold letters or an article's long number, "BMJ 2017, 357, j1794". Nothing but a
-    # stop or the entry's end follows the pages: "(2019) 2:1 randomisation" opens a
-    # title, and "in 2019, 12, 14 and 20 patients" gives none.
-    ("it gives a year in brackets, then a volume and its pages", re.compile(
-        rf"\({_YEAR}\)\s*\d{{1,4}}(?:\s*\([^()]{{1,15}}\)|\s+Suppl\.?(?:\s*\d{{1,2}})?)?\s*:\s*"
-        rf"{_NUMBERED}(?:\s*[-\u2013]\s*{_NUMBERED})?(?=\s*(?:[.;]|$))")),
-    ("it gives a year, then a volume and its pages", re.compile(
-        rf"(?<![\w/]){_YEAR},\s*\d{{1,4}}(?:\s*\([^()]{{1,15}}\))?,\s*"
-        rf"{_NUMBERED}(?:\s*[-\u2013]\s*{_NUMBERED})?(?=\s*(?:\.|$))")),
     ("it gives a volume and its issue before its pages", re.compile(
         r"(?<![\w/])\d{1,4}\s*\(\s*[\w./\u2013-]{1,15}\s*\)\s*[:,]\s*(?:pp?\.\s*)?[eE]?\d")),
     ("it gives a volume and pages", re.compile(
         r",\s*\d{1,4}\s*,\s*(?:pp?\.\s*)?[eE]?\d{1,6}(?:\s*[-\u2013]\s*\d{1,6})?\s*(?:\.|$)")),
     ("it gives a volume", re.compile(r"\bvol\.?\s*\d+", re.IGNORECASE)),
     ("it is in press", re.compile(r"\bin press\b", re.IGNORECASE)),
+)  # fmt: skip
+#: A year right before a volume and its pages, in two more forms (Basile, 2026-12-02): in
+#: brackets before a colon's, "Front Oncol (2021) 11:644895", and before a comma's whose pages
+#: hold letters or an article's long number, "BMJ 2017, 357, j1794". Nothing but a full stop
+#: that opens no decimal, or the entry's end, follows the pages: "(2019) 2:1 randomisation"
+#: opens a title, and "(2019) 11:30.5 hours" gives none. They are read after a law's, a
+#: book's and a page's marks, so that "Official Journal of the European Union (2010) 276:33-79."
+#: is a legal text still (round 1 of #938).
+_BY_A_YEAR: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("it gives a year in brackets, then a volume and its pages", re.compile(
+        rf"\({_YEAR}\)\s*\d{{1,4}}(?:\s*\([^()]{{1,15}}\)|\s+Suppl\.?(?:\s*\d{{1,2}})?)?\s*:\s*"
+        rf"{_NUMBERED}(?:\s*[-\u2013]\s*{_NUMBERED})?(?=\s*(?:\.(?!\d)|$))")),
+    ("it gives a year, then a volume and its pages", re.compile(
+        rf"(?<![\w/]){_YEAR},\s*\d{{1,4}}(?:\s*\([^()]{{1,15}}\))?,\s*"
+        rf"{_NUMBERED}(?:\s*[-\u2013]\s*{_NUMBERED})?(?=\s*(?:\.(?!\d)|$))")),
 )  # fmt: skip
 #: The conference paper's grammar is closed (Basile, 2026-11-30: "Rewrite it strict", after
 #: three rounds on #899 in which each patch of a wider one opened a hole).
@@ -332,6 +336,9 @@ def _by_its_marks(text: str) -> Sorted:
     found = _legal_or_web(text)
     if found is not None:
         return found
+    for why, pattern in _BY_A_YEAR:
+        if pattern.search(text):
+            return Sorted(ARTICLE, why)
     if _by_its_end(text) is not None:
         return Sorted(ARTICLE, "it ends with a volume, its pages and its year")
     if _in_abnt(text) is not None:

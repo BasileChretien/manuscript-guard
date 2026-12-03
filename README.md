@@ -550,7 +550,7 @@ everywhere.
 | [Data held apart from the agent](docs/vault.md) | the vault: the data in a folder the operating system keeps from the agent, the four setups that do that, most separating first, three traps, what the hooks refuse and what the agent tool's own rules cover; the analysis run on the data in a copy inside the vault, and what it wrote released on a person's word; the profile of each file and the synthetic copy drawn from it |
 | [When manuscript-guard itself fails](docs/failures.md) | the one sentence a fault of the tool's own ends in, the record kept on your machine, and the variables that turn it off |
 | [How often a warning is wrong](docs/false-alarms.md) | for editors and publishers: the share of each kind of warning judged false on real papers, the papers and the version it was measured on, and what it does not measure |
-| [Measuring the gates on real papers](docs/corpus.md) | for people working on manuscript-guard: a corpus of real papers kept outside the repository, its findings judged, each build measured against the verdicts, and the gate a pull request runs |
+| [Measuring the gates on real papers](docs/corpus.md) | for people working on manuscript-guard: a corpus of real papers kept outside the repository, its findings judged, each build measured against the verdicts, the gate a pull request runs, and what the audit reads of a PDF against the publisher's XML |
 | [Supporting the project](docs/funding.md) | grants, collaborations and GitHub Sponsors, and the contributions that cost no money |
 | [DESIGN.md](DESIGN.md) | the architecture, the reasons for its decisions, and the known gaps |
 | [ATTRIBUTION.md](ATTRIBUTION.md) | the reporting guidelines' licences, and the one data file derived from another work |

@@ -69,7 +69,10 @@ scripts that read it. Where no script could run, nothing was verified, and the c
 from anywhere else runs with `PYTHONPATH` as it is.
 
 It runs the package's own code. For a package that is not yours, run it in a container or a
-virtual machine. For a package in a project's `build/` folder, it writes what it found to
+virtual machine. The plugin's hook puts an agent's `verify --package` to you before it runs,
+unless the package is one this project's `package` or `deposit` wrote, in the `package/` or
+`deposit/` folder of its build folder, named by a path the hook can read; under `claude -p`,
+or in a tool that cannot ask, such a run is refused. For a package in a project's `build/` folder, it writes what it found to
 `build/package-run.json`: when it ran, the digest of the files it ran, the values reproduced,
 the scripts not run and why. A release says it: VERIFICATION.md and VERIFICATION.json give the
 last run of the package alone and whether its files are the release's, and `deposit --bundle

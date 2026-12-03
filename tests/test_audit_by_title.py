@@ -389,6 +389,7 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
     ("Roe, A. & Lee, B. Detection of things. Official Journal of the European Union (2010) "
      "12:3-9.", by_title.LEGAL),
     ("Roe, A. Detection of things. Example Press (2010) 12:3-9.", by_title.BOOK),
+    ("Roe A. Bonds of things. In Proceedings of ACL 2019, 12, R14.", by_title.CONFERENCE),
     ("Van Emden, H. F. & Harrington, R. (eds) Aphids as pests (Cabi, 2017).", by_title.BOOK),
     # No title: what stands after the authors is the proceedings.
     ("Roe, A. & Lee, B. In Proceedings of the 5th Workshop on Text, pp. 1-9.",

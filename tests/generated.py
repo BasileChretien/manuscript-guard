@@ -18940,6 +18940,9 @@ ENTRIES_BY_A_YEAR_AND_A_VOLUME = {
     "a ratio opens a title after a year in brackets": (
         "{a} {d} ({year}) {issue}:1 mixtures of sand and gravel in roads. Example House.",
         "not sorted", False),
+    "a ratio before a semicolon after a year in brackets": (
+        "{a} {d} ({year}) {issue}:1; mixtures of sand and gravel in roads. Example House.",
+        "not sorted", False),
     "a time of day after a year in brackets": (
         "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30 to midnight.",
         "not sorted", False),
@@ -18960,6 +18963,9 @@ ENTRIES_BY_A_YEAR_AND_A_VOLUME = {
         "{a} {d}. {t}. Example Press ({year}) {vol}:{page}-{last}.", "book", False),
     "an official journal before a year and lettered pages": (
         "{a}, {d}. {t}. Federal Register {year}, {vol}, R{page}.", "legal text", False),
+    "a meeting's initials and its year before lettered pages": (
+        "{a} {d}. {t}. In Proceedings of ACL {year}, {issue}, R{page}.",
+        "conference paper", False),
     "a chapter with a year in brackets before a volume": (
         "{a} {d}. {t}. In: Records of care ({year}) {vol}:{page}-{last}.", "chapter", False),
 }

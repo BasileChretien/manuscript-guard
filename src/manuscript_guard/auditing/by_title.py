@@ -289,7 +289,10 @@ def sort(text: str) -> Sorted:
     conference, otherwise = _conference(text), _by_its_marks(text)
     if conference is None or otherwise.kind == LEGAL:
         return otherwise
-    if conference.why == _BY_INITIALS and otherwise.kind == ARTICLE:
+    # By a volume, and not by a year right before one, which a meeting's initials end with too,
+    # "In Proceedings of ACL 2019, 12, R14." (round 2 of #938).
+    by_a_year = any(otherwise.why == why for why, _pattern in _BY_A_YEAR)
+    if conference.why == _BY_INITIALS and otherwise.kind == ARTICLE and not by_a_year:
         return otherwise
     return conference
 

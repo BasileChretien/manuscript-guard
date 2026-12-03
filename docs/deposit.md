@@ -32,10 +32,10 @@ folder as "code the scripts load". What it reads, without running anything:
 - in R, `source()` and `sys.source()`, `reticulate::source_python()` and `py_run_file()`,
   `knitr::read_chunk()` and `knit_child()`, `Rcpp::sourceCpp()`, a local module of
   `box::use()`, `targets::tar_source()`, `devtools::load_all()`, `library()` of the R package
-  the project itself is (its DESCRIPTION, NAMESPACE, the files of `R/` ending `.R` or `.r`
-  and the files of `src/` ending `.c`, `.cpp`, `.h`, `.f` or `.f90`; not `R/sysdata.rda`,
-  `src/Makevars`, `.cc` or `.hpp` files, `data/` or `inst/`), and the files a `lapply()` or a
-  `for` hands to `source`, where they are written out or are the files of one folder (`list.files("R")`). A path is looked for
+  the project itself is (its DESCRIPTION, NAMESPACE, R files and some of its sources, not all
+  that `load_all()` reads: DESIGN.md's Known gaps say which), and the files a `lapply()` or a
+  `for` hands to `source`, where they are written out or are the files of one folder
+  (`list.files("R")`). A path is looked for
   from the project's root, where `verify` runs a script, then from the script's folder; in an
   R Markdown or Quarto file the other way round.
 
@@ -53,12 +53,12 @@ A path is worked out from literals, `__file__`, `pathlib`, `os.path`, `file.path
 
 `verify` copies the whole project, so it cannot see what the package leaves out.
 `manuscript-guard verify --package PKG` takes the `.zip` or the folder `package` or `deposit`
-wrote, opens it as `audit --package` does, refuses it where its `MANIFEST.yaml` cannot be
-read or a file it or `SHA256SUMS` lists is missing or is not the one listed (a file neither
-lists is run with the rest, and `audit --package` warns of it; one `SHA256SUMS` lists and the
-manifest does not is run too, and warned of by neither), copies it to a folder outside any
-project and runs there what `verify` runs, comparing each results file with the one
-packaged. It takes `--only`, `--rscript` and `--timeout` as `verify` does.
+wrote, opens it as `audit --package` does, refuses it where that reading finds
+`package-manifest-invalid`, `package-file-missing` or `package-file-changed` (a manifest it
+cannot read, or a listed file missing, for instance), copies it to a
+folder outside any project and runs there what `verify` runs, comparing each results file
+with the one packaged. What else `audit --package` finds does not stop the run: a file the
+records do not name, for instance, is run with the rest. It takes `--only`, `--rscript` and `--timeout` as `verify` does.
 
 A script that declared an input the package withholds is not run, and is said not to have
 been, with the input and why: nothing is wrong with it, and it cannot run. Its results stay
@@ -76,8 +76,8 @@ last run of the package alone and whether its files are the release's, and `depo
 release` warns (`package-not-run-alone`) where there is no such run, where it was of other
 files or where a script it ran did not reproduce its results file. A run that passed a script
 over for another reason than a withheld input, for want of an Rscript for instance, is not
-warned of: VERIFICATION.md lists the script as not run, and says the run passed where every
-script it did run reproduced, as it says of `verify`. The warning stops nothing: a paper whose
+warned of: VERIFICATION.md lists the script as not run, and says whether the run passed as it
+says it of `verify`. The warning stops nothing: a paper whose
 data are all restricted has no script that can run from its package.
 
 `BOUND.md` reads a Markdown manuscript and a LaTeX one alike; of a LaTeX one, the `.tex`

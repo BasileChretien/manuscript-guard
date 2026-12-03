@@ -253,9 +253,27 @@ def test_a_name_given_to_a_password_in_code_is_no_password(text: str) -> None:
     ("analysis/run.py", True), ("analysis/model.R", True), ("analysis/report.qmd", True),
     ("figures/plot.js", True), (".Rprofile", True), (".env", False), (".Renviron", False),
     ("config.yaml", False), ("analysis/run.sh", False), ("Dockerfile", False),
+    # SAS writes an option's value without quotes: `password=...;` (round 2 of #937).
+    ("analysis/extract.sas", False),
 ])  # fmt: skip
 def test_code_is_told_from_configuration_by_its_name(name: str, code: bool) -> None:
     assert keys.is_code(name) is code
+
+
+def test_a_reports_yaml_header_is_read_as_configuration() -> None:
+    """A parameterised report's header gives its values without quotes; its chunks are code
+    (round 2 of #937)."""
+    report = (f"---\ntitle: Cohort\nparams:\n  password: ward7cohort\n  api_key: {REDCAP}\n"
+              "---\n\n```{r}\npassword = params$password\n```\n")  # fmt: skip
+    expected = [(4, "a password written into the file"), (5, "a value given to api_key")]
+    code = keys.is_code("analysis/report.Rmd")
+    assert [(k.line, k.kind) for _at, k in keys.keys_in_text(report, code=code)] == expected
+    found = keys.keys_in(lambda: io.BytesIO(report.encode()), code=code)
+    assert [(k.line, k.kind) for k in found] == expected
+    # A header is a file's first lines only, and a chunk's own `---` opens none.
+    later = "x <- 1\n---\npassword: ward7cohort\n---\n"
+    assert keys.keys_in_text(later, code=True) == []
+    assert keys.keys_in_text("    password=hunter22;", code=keys.is_code("a.sas"))
 
 
 def test_a_private_key_across_lines_and_a_cut_between_pieces_is_found(monkeypatch) -> None:

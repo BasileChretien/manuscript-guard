@@ -224,15 +224,21 @@ def _password_value(value: str) -> bool:
 
 #: The suffixes of code, where a value without quotes is a variable's name or a call:
 #: `password = args.password`. The rest, `.env`, `.Renviron`, an INI or a YAML file, a shell
-#: script, a Makefile, takes it as the value itself (round 1 of #937).
+#: script, a Makefile, takes it as the value itself (round 1 of #937), and so does SAS, whose
+#: options are written so, `password=...;` (round 2).
 CODE_SUFFIXES = frozenset({
-    ".py", ".r", ".rmd", ".qmd", ".rnw", ".ipynb", ".jl", ".m", ".do", ".ado", ".sas", ".sps",
+    ".py", ".r", ".rmd", ".qmd", ".rnw", ".ipynb", ".jl", ".m", ".do", ".ado", ".sps",
     ".sql", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".vue", ".stan", ".bug", ".jags",
     ".smk", ".nf", ".wdl", ".groovy", ".java", ".kt", ".scala", ".go", ".rs", ".rb", ".php",
     ".pl", ".lua", ".swift", ".cs", ".c", ".cc", ".cpp", ".h", ".hpp", ".ps1",
 })  # fmt: skip
 #: Files of code known by their whole name.
 CODE_NAMES = frozenset({".rprofile", "rprofile.site", "snakefile", "_targets.r"})
+
+
+#: A report's YAML header: from a `---` on the file's first line to the next `---` or `...`
+#: alone on its line. R Markdown and Quarto give their parameters there, without quotes.
+_HEADER = re.compile(r"\A---[ \t]*\r?\n.*?^(?:---|\.\.\.)[ \t]*\r?$", re.S | re.M)
 
 
 def is_code(name: str) -> bool:
@@ -277,7 +283,8 @@ def _lines(text: str) -> list[tuple[int, str]]:
 
 def keys_in_text(text: str, start_line: int = 1, *, code: bool = False) -> list[tuple[int, Key]]:
     """Each key in `text`, by its offset, with its line counted from `start_line`; `code`
-    where the text is a file of code (`is_code`)."""
+    where the text is a file of code (`is_code`), whose YAML header, where `text` begins the
+    file with one, is read as configuration (round 2 of #937)."""
     rules, placeholders, lacks = _rules()
     present = _present(text.lower())
     at: dict[int, str] = {}
@@ -288,8 +295,10 @@ def keys_in_text(text: str, start_line: int = 1, *, code: bool = False) -> list[
             if _is_key(rule, _secret(rule, found), placeholders, lacks):
                 at.setdefault(found.start(), rule.name)
     if _WORDS.search(text):
+        header = _HEADER.match(text) if code and start_line == 1 else None
+        configured = header.end() if header else 0
         for offset, line in _lines(text):
-            for where, kind in _assigned(line, code):
+            for where, kind in _assigned(line, code and offset >= configured):
                 at.setdefault(offset + where, kind)
     return sorted((where, Key(start_line + text.count("\n", 0, where), kind))
                   for where, kind in at.items())  # fmt: skip

@@ -33509,10 +33509,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     script), is no key: a real key of that shape would be missed. Pinned by
     `tests/test_sent.py::test_every_rule_finds_a_key_drawn_from_its_own_pattern`.
   - In a file of code (`sent.keys.is_code`, by its name: R, Python, JavaScript and the
-    like) a value given to a password's name without quotes is read only where it is a
-    number: `password = args.password` is a variable's name (round 1 of #937). A value given
-    to a password's name that is a folder of words, `pwd <- "data/raw"`, is no password
-    either, and a password that reads as one, `"secrets/vault"`, would be missed. Pinned by
+    like, not SAS, whose options take their values so) a value given to a key's or a
+    password's name without quotes is read only where it is a number: `password =
+    args.password` is a variable's name (round 1 of #937). A report's YAML header, at the
+    file's first line, is read as configuration (round 2). Configuration written inside a
+    string of code, a triple-quoted string or a here-document, is read as code, so a key or a
+    password in it without quotes is missed. A value given to a password's name that is a
+    folder of words, `pwd <- "data/raw"`, is no password either, and a password that reads as
+    one, `"secrets/vault"`, would be missed. Pinned by
     `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password`.
 - **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
   quotes a figure script's line that types a number, and that line can hold a key, which
@@ -33544,6 +33548,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is printed as the column's name. Accepted.
   - A cell longer than Python's csv reader takes (131,072 characters) ends the reading of
     its file: the rows after it are not read, and nothing says so. Accepted.
+  - A cell of eighteen digits that passes both the Chinese number's date and check and a
+    card's issuer and check is said as a Chinese number, not as a card's. Accepted.
 - **Only the package's shared data are read for identifiers.** The inputs it shares and the
   data files under `analysis/` and `figures/`. A data file under the manuscript's folder of a
   package that carries it, or in a preprint's LaTeX folder, is read for keys and not for

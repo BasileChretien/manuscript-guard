@@ -195,7 +195,13 @@ def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     # A `[` that ends a range is one character to RE2, and a named class starts no range.
     (r"[!-[:digit:]]", r"[!-\[:digit:]]"),
     (r"[!-\x41-[:digit:]]", r"[!-\x41-0-9]"),
-    (r"[[:digit:]-a]", r"[0-9-a]"),
+    # Nor does a class escape; a `-` after either is written so that Python starts none
+    # from the last member it writes (round 2 of #951).
+    (r"[[:digit:]-a]", r"[0-9\-a]"),
+    (r"[[:word:]-a]", r"[0-9A-Za-z_\-a]"),
+    (r"[[:blank:]-~]", r"[\t \-~]"),
+    (r"[\d-[:digit:]]", r"[\d\-0-9]"),
+    (r"[\p{Greek}-a]", r"[\p{Greek}\-a]"),
     # A negated class alone is its complement (round 1 of #951).
     (r"[[:^alpha:]]", r"[^A-Za-z]"),
     (r"[^[:^digit:]]", r"[0-9]"),

@@ -109,10 +109,13 @@ ASCII_CLASSES = {
 }
 #: One of them inside a class, `[:alnum:]`, or its negation, `[:^alnum:]`.
 _ASCII_CLASS = re.compile(r"\[:(\^?)([a-z]+):\]")
-#: An escape inside a class, one item to RE2 whatever its length: `\x41`, `\x{41}`,
-#: `\pL`, `\p{Greek}`, an octal number, or one character.
+#: An escape inside a class, one item to RE2 whatever its length: one character, `\x41`,
+#: `\x{41}` or an octal number, or a class of them, `\d`, `\w`, `\s`, their
+#: capitals, `\pL` or `\p{Greek}`.
 _ESCAPE = re.compile(r"\\(?:x\{[0-9A-Fa-f]+\}|x[0-9A-Fa-f]{2}"
                      r"|[pP]\{[^}]*\}|[pP][A-Za-z]|[0-7]{1,3}|.)", re.S)
+#: The escapes that are a class of characters to RE2, which starts no range.
+_CLASS_ESCAPE = re.compile(r"\\[dDwWsSpP]")
 #: A class whose one item is a negated one, `[[:^alpha:]]`, from after its `[` and `^`.
 _NEGATED_ALONE = re.compile(r"\[:\^([a-z]+):\]\]")
 #: What a rule that knows its key by the service's name before it writes between the two.
@@ -208,7 +211,9 @@ def _plain_classes(pattern: str) -> str:
             continue
         # What the item before is, as RE2 reads a class: a single character, which a `-`
         # after it makes a range's start; the `-` of a range, after which the next item is
-        # one character, a `[` included (round 1 of #951); or another.
+        # one character, a `[` included (round 1 of #951); a named class or a class escape,
+        # which starts no range, so a `-` after it is written `\-` lest Python start one
+        # from the last member it writes (round 2); or another.
         prev = "none"
         if pattern[j] == "]":
             out.append(BACKSLASH + "]")
@@ -225,10 +230,15 @@ def _plain_classes(pattern: str) -> str:
                 escape = _ESCAPE.match(pattern, j)
                 width = escape.end() - j if escape else 2
                 out.append(pattern[j : j + width])
+                if prev != "range" and _CLASS_ESCAPE.match(pattern, j):
+                    prev = "named"
+                    j += width
+                    continue
             else:
                 width = 1
                 doubled = c in "&-|~" and pattern[j + 1] == c
-                out.append(BACKSLASH + c if c == "[" or doubled else c)
+                after_class = c == "-" and prev == "named" and pattern[j + 1] != "]"
+                out.append(BACKSLASH + c if c == "[" or doubled or after_class else c)
             if prev == "range":
                 prev = "end"
             elif c == "-" and prev == "single" and pattern[j + 1] != "]":

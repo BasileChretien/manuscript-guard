@@ -458,7 +458,10 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
     is paired by its finding's key where `run` keys by its packet's scheme, its count held to
     `held` where that keys so too and to the batch's run otherwise; where not, by the key
     `tie` tied it to where the ties hold one, as a first verdict is, and by the matcher
-    otherwise. The first verdicts are paired first, so that no batch changes their fates.
+    otherwise. Every set's key ties come before any matcher, so that a finding a key holds is
+    out of every set's matcher, and a key standing once goes to the judged finding read first,
+    the first verdicts before the batches, the others reading gone (Basile, 2026-12-03). By
+    the matcher the first verdicts are paired first, so that no batch changes their fates.
     Last, a judged finding still gone that a `moved` decision of the run's scheme names takes
     the state of the finding under the decision's key, and that finding is accounted for."""
     successors = [d for d in decisions if d.successor_from]
@@ -498,21 +501,35 @@ def fates(judged: list[Judged], run: Run, decisions: list[Decision],
     by_key: dict[int, Fate] = {}
     for (slug, report), members in groups.items():
         new = run.findings(slug, report) or []
+        keys = run.keys(slug, report)
         taken: set[int] = set()
-        for part in ([n for n in members if not judged[n].batch],
-                     [n for n in members if judged[n].batch]):  # fmt: skip
-            for n in part:
-                tie, counts = tie_of(judged[n])
-                if tie is not None:
-                    by_key[n], used = _by_key(judged[n], tie, run, counts, successors)
-                    by_key[n].used = tuple(used)
-                    # A finding that lists forms stays for the matcher: its other forms are
-                    # other judged findings'.
-                    taken.update(i for i in used if not new[i].get("forms"))
-                    for i in used:
-                        claim((slug, report), [i], _by_form(tie, by_key[n].state, new[i]))
-                    taken_keys[(slug, report)].update(
-                        _keys_taken(tie, by_key[n].state, run.keys(slug, report)))
+        firsts = [n for n in members if not judged[n].batch]
+        parts = (firsts, [n for n in members if judged[n].batch])
+        # Every set's key ties before any matcher, the first verdicts' before the batches':
+        # a finding a key holds is out of every set's matcher, and a key that stands once
+        # goes to the one judged finding read first, the others reading gone (Basile,
+        # 2026-12-03, "Measure PR, then redraw").
+        once: set[str] = set()
+        for n in (*parts[0], *parts[1]):
+            tie, counts = tie_of(judged[n])
+            if tie is None:
+                continue
+            alone_key = not tie.family and tie.key is not None and keys.count(tie.key) == 1
+            if alone_key and tie.key in once:
+                by_key[n] = Fate(judged[n], "gone", missing=run.findings(slug, report) is None,
+                                 by_key=True)  # fmt: skip
+                continue
+            by_key[n], used = _by_key(judged[n], tie, run, counts, successors)
+            by_key[n].used = tuple(used)
+            if alone_key and by_key[n].state in ("reported", "asked"):
+                once.add(tie.key)
+            # A finding that lists forms stays for the matcher: its other forms are other
+            # judged findings'.
+            taken.update(i for i in used if not new[i].get("forms"))
+            for i in used:
+                claim((slug, report), [i], _by_form(tie, by_key[n].state, new[i]))
+            taken_keys[(slug, report)].update(_keys_taken(tie, by_key[n].state, keys))
+        for part in parts:
             rest = [n for n in part if n not in by_key]
             left = [i for i in range(len(new)) if i not in taken]
             alone = frozenset(k for k, n in enumerate(rest) if judged[n].alone)

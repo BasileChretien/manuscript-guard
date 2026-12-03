@@ -194,8 +194,16 @@ the packet's scheme, its count held to the batch's run (at the gate's new run, t
 where that keys so too); in a run of another scheme, by the key `tie` tied it to where the
 ties hold one (Pairing by key, below), as a first verdict is; otherwise by the matcher. The
 batch's run is found at its `folder`, else at `runs/<run>`; where neither is there, the count
-is held to the run measured. The first verdicts are paired before a batch's, so that no batch
-changes their fates. A ledger's matcher re-judges a batch's verdict
+is held to the run measured. A finding goes to one judged verdict (Basile, 2026-12-03,
+"Measure PR, then redraw"): every verdict paired by a key, the first verdicts' and every
+batch's, is paired before any is paired by the matcher, so that a finding a key holds is out
+of every set's matcher; and a key that stands once in the run goes to the verdict read first,
+the first verdicts before the batches and the batches in the order of their names, the others
+under it reading gone. A key family's, and a key the run repeats, are shared as before. By
+the matcher the first verdicts are paired before a batch's, so that no batch's matcher
+changes their fates; `counts` refuses a run where judged warnings outnumber the run's
+(The false-alarm page, below), which two verdicts on one finding made. A ledger's matcher
+re-judges a batch's verdict
 as it does a first one; a ledger's `findings`, by slug, report and index, name first verdicts,
 and with `batch: <its name>` beside them a batch's verdict, never the first verdict at its place. A finding
 named that is no judged verdict, a place or a batch mistyped, re-judges nothing and is not

@@ -563,6 +563,55 @@ def test_the_first_verdicts_are_paired_before_a_batch_s_by_the_matcher(corpus: P
     assert [(r["by_key"], r["state"]) for r in twin] == [(False, "gone")]
 
 
+def first_verdict(corpus: Path, found: dict, verdict: str) -> int:
+    """A finding added to the first packet's paper-a audit with its verdict; its index."""
+    path = corpus / "report" / "packets" / "field.json"
+    packet = json.loads(path.read_text("utf-8"))
+    findings = packet[0]["reports"]["audit"]["findings"]
+    findings.append(found)
+    path.write_text(json.dumps(packet), "utf-8")
+    judged = corpus / "report" / "judged" / "field.json"
+    entries = json.loads(judged.read_text("utf-8"))
+    entries.append({"slug": "paper-a", "report": "audit", "index": len(findings) - 1,
+                    "verdict": verdict})  # fmt: skip
+    judged.write_text(json.dumps(entries), "utf-8")
+    return len(findings) - 1
+
+
+def test_a_finding_a_batch_holds_by_its_key_is_out_of_the_first_verdicts_matcher(
+        corpus: Path) -> None:  # fmt: skip
+    """Basile, 2026-12-03 ("Measure PR, then redraw"): a finding goes to one judged verdict,
+    and one held by a key is out of every set's matcher. docx-educ-B1's finding 8, held by
+    fresh-841's key, was taken again by three first verdicts through the matcher, and
+    `counts` found more judged warnings than the run gave."""
+    agreed(corpus)  # b1's audit 0 holds R1's 'behavior' finding, audit 12, by its key
+    # A first verdict on 'behavior' said otherwise, which the matcher pairs with audit 12.
+    near = first_verdict(corpus, finding("G14", "spelling-variant",
+                                         "'behavior' is spelt the American way", line=98),
+                         "false")  # fmt: skip
+    rows = tool.measure(corpus, "r1")["findings"]
+    held = b1_row(rows, "audit", 0)
+    first = next(r for r in rows if not r["batch"] and r["index"] == near)
+    assert (held["by_key"], held["state"], held["used"]) == (True, "reported", [12])
+    assert 12 not in first["used"] and first["state"] == "gone"
+    tool.corpus_counts.strata(tool.Run(tool.run_folder(corpus, "r1")), rows)
+
+
+def test_a_key_two_batches_carry_goes_to_the_first_batch_alone(corpus: Path) -> None:
+    """Two batches that judged one finding, each holding it by its key: the batch read first
+    keeps it, and the other reads gone, so that no warning is counted twice."""
+    agreed(corpus)
+    for kind in ("packets", "judged"):
+        made = corpus / "report" / kind / "b1.json"
+        (corpus / "report" / kind / "b2.json").write_text(made.read_text("utf-8"), "utf-8")
+    rows = tool.measure(corpus, "r1")["findings"]
+    kept = [r for r in rows if r["batch"] == "b1" and r["by_key"] and r["state"] == "reported"]
+    other = {(r["report"], r["index"]): r for r in rows if r["batch"] == "b2"}
+    assert kept and all(other[(r["report"], r["index"])]["state"] == "gone" for r in kept)
+    assert all(not other[(r["report"], r["index"])]["used"] for r in kept)
+    tool.corpus_counts.strata(tool.Run(tool.run_folder(corpus, "r1")), rows)
+
+
 # --- a batch tied to a keyed run of another scheme (Basile, 2026-11-21) -----------------
 
 

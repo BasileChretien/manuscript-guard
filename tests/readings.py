@@ -2725,6 +2725,13 @@ def _entries_by_their_range() -> Reading:
     return _reference_sorting()
 
 
+@reading("entries with a DOI's link")
+def _entries_with_a_doi_s_link() -> Reading:
+    """`reference sorting`, of entries that give a DOI's link (`by_title._without_doi_links`):
+    apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
 @reading("audit references not sorted")
 def _audit_references_not_sorted() -> Reading:
     """The notes the audit gives on Markdown papers' entries with no DOI and no PMID, nothing

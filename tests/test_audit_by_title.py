@@ -1491,6 +1491,49 @@ def test_another_mark_stands_beside_a_year_right_by_a_volume(text: str, kind: st
     assert by_title.sort(text).kind == kind
 
 
+@pytest.mark.parametrize(("text", "kind"), [
+    # A DOI's link is no web address (Basile, 2026-12-02): the entry is sorted by its other
+    # marks, and by none where it has none.
+    ("Roe A, Lee B (2003) Bonds of things. Nature 489:57-74. https://doi.org/10.1000/a1",
+     by_title.ARTICLE),
+    ("Roe A, Lee B (2003) Bonds of things. Nature 489, 57-74, https://doi.org/10.1000/a1.",
+     by_title.ARTICLE),
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74 (2003). "
+     "[https://doi.org/10.1000/a1]", by_title.ARTICLE),
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74 (2003). "
+     "http://dx.doi.org/10.1000/a1", by_title.ARTICLE),
+    ("Roe A. Bonds of things. Example Press 2003. https://doi.org/10.1000/a1", by_title.BOOK),
+    ("Roe A. Bonds of things. Example House 2003. https://doi.org/10.1000/a1", by_title.OTHER),
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74, https://doi.org/10.1000/a1 "
+     "(2003).", by_title.ARTICLE),
+    # What main sorted as a book is one still: an article's early mark is read with the link
+    # in its place, so a year and pages before it are no volume and pages; without the link
+    # they are, as on main (Basile, 2026-12-03, round 3 of #940).
+    ("Roe A. Bonds of things. Big book. Springer US, Boston, MA, 2005, pp. 55-80, "
+     "https://doi.org/10.1000/a.", by_title.BOOK),
+    ("Roe A. Bonds of things. Big book. Springer US, Boston, MA, 2005, pp. 55-80.",
+     by_title.ARTICLE),
+    ("Roe A. Bonds of things. Nature. 2005;12:55-80, https://doi.org/10.1000/a.",
+     by_title.ARTICLE),
+    # A link a space cut leaves its end behind, and the entry is not sorted.
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74 (2003). https://doi.org/10. "
+     "1038/a1", by_title.OTHER),
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74 (2003). https://doi.org/10.1038/ "
+     "s41586", by_title.OTHER),
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74, https://doi.org/10. 1038/a1 "
+     "(2003).", by_title.OTHER),
+    ("https://doi.org/10.1000/a1", by_title.OTHER),
+    # Another address, beside the link too, and a date of access make a page.
+    ("Roe A. Bonds of things. Example House 2003. https://example.org/doi.org/a", by_title.WEB),
+    ("Roe A. Bonds of things. Example House 2003. https://doi.org/10.1000/a1 "
+     "https://example.org/a", by_title.WEB),
+    ("Roe A. Bonds of things. Example House 2003. https://doi.org/10.1000/a1 (accessed 2 May "
+     "2004).", by_title.WEB),
+])  # fmt: skip
+def test_a_doi_s_link_is_no_web_address(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
+
+
 # ---------------------------------------------------------------------- the near match
 
 

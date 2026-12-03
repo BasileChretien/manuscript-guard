@@ -127,6 +127,12 @@ SPENT = "spent"
 
 _URL = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 _YEAR = r"(?:1[5-9]\d{2}|20\d{2})"
+#: A DOI's link, in brackets or not, with the comma and the space before it, and what
+#: stands between it and the entry's end: the work's identifier, and no page's address (Basile,
+#: 2026-12-02).
+_DOI_LINK = re.compile(
+    r"[\s,;:]*[\[(<]?https?://(?:dx\.)?doi\.org/\S*(?:\s*$)?", re.IGNORECASE
+)
 
 _CHAPTER = re.compile(
     r"\bIn:\s*\S|\bIn\s+[^()]{1,200}?\((?:Eds?|eds?)\.?\)|\bIn\s+[^()]{1,200}?,\s*(?:editors?|eds?\.)"
@@ -286,7 +292,12 @@ def sort(text: str) -> Sorted:
     Congress. Public Law 116-136.", and so is an article by a volume where a conference paper
     would be known by its proceedings' initials alone, "In Proceedings of the IMechE
     2009;223(4):1-9" (Basile, 2026-11-30, round 5 of #899)."""
+    linked, text = text, _without_doi_links(text)
     conference, otherwise = _conference(text), _by_its_marks(text)
+    if otherwise.kind == ARTICLE and text != linked and not _an_early_mark(linked) and any(
+            otherwise.why == why for why, _pattern in _ARTICLE):  # fmt: skip
+        # An early mark that the link's leaving made: read as before, with the later marks.
+        otherwise = _by_its_later_marks(text)
     if conference is None or otherwise.kind == LEGAL:
         return otherwise
     # By a volume, and not by a year right before one, which a meeting's initials end with too,
@@ -295,6 +306,16 @@ def sort(text: str) -> Sorted:
     if conference.why == _BY_INITIALS and otherwise.kind == ARTICLE and not by_a_year:
         return otherwise
     return conference
+
+
+def _without_doi_links(text: str) -> str:
+    """`text` with each DOI's link left out, "https://doi.org/10.1000/a": it says no more of the
+    kind of work than a DOI typed "doi: 10.1000/a" does, so the entry is sorted by its other
+    marks, and by none where it has none. The link goes with the comma before it, and one space
+    stands where it stood inside the entry, so that a closed form reads the pages before it as
+    the entry's end, or as what its year in brackets follows (round 1 of #940)."""
+    bare = _DOI_LINK.sub(lambda found: "" if found.end() == len(text) else " ", text)
+    return " ".join(bare.split())
 
 
 def _by_its_marks(text: str) -> Sorted:
@@ -306,6 +327,21 @@ def _by_its_marks(text: str) -> Sorted:
     for why, pattern in _ARTICLE:
         if pattern.search(text):
             return Sorted(ARTICLE, why)
+    return _by_its_later_marks(text)
+
+
+def _an_early_mark(text: str) -> bool:
+    """Whether `text` gives one of an article's early marks (`_ARTICLE`), which are read before a
+    law's, a book's and a page's. With its DOI's link in its place an entry gives the ones it
+    gave before the link was left out, and no other counts: "Boston, MA, 2005, pp. 55-80,
+    https://doi.org/10.1000/a." is a book by its place, and its year and pages, which end the
+    entry once the link is out, are no volume and pages (Basile, 2026-12-03, round 3 of #940)."""
+    return any(pattern.search(text) for _why, pattern in _ARTICLE)
+
+
+def _by_its_later_marks(text: str) -> Sorted:
+    """The kind of the entry `text` by what is read after a chapter's mark and an article's
+    early ones (`_by_its_marks`)."""
     opening = _LEGAL_OPENING.match(text)
     if opening:
         return Sorted(LEGAL, f'it opens with "{opening.group(1)}"')

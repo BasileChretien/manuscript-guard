@@ -11812,6 +11812,24 @@ read after a law's, a book's and a page's marks, which stand, where "2016;8" is 
 ACL 2019, 12, R14." (round 2). Of the 1210, 418 and 51 are articles by the two, in 16 and 18
 papers, counted again after both.
 
+**A DOI's link is no web address** (Basile, 2026-12-02). "https://doi.org/10.1000/a" is the
+work's identifier, and says no more of its kind than "doi: 10.1000/a" does; an entry that gave one
+and no article's mark was a web page, "no DOI expected", and never looked up by its title: 229 in
+the 200 open papers of the reading measure, in 13. The link is left out before the entry is sorted
+(`by_title._without_doi_links`), with the comma before it, and one space stands where it stood
+inside the entry, so that a closed form reads the pages before it as the entry's end, or as what
+its year in brackets follows, "31, 3210–3212, https://doi.org/10.1000/a (2015)." An entry is then
+sorted by its other marks, and "not sorted" where it has none, which is said once a paper and to
+check by hand: of the 229, 183 are not sorted, 44 are articles by the year in brackets after
+the link, one is a book, and one, which gives another address too, is a web page still. An
+article's early marks (`_ARTICLE`), which are read before a book's,
+are read with the link in its place, as before: "Springer US, Boston, MA, 2005, pp. 55-80,
+https://doi.org/10.1000/a." is a book by its place still, and its year and pages are no volume
+and pages because the link is out (Basile, 2026-12-03, round 3 of #940). `audit` sorts only an
+entry in which it read no DOI, so this reaches a link
+it could not read, cut at a line's end or with spaces inside, and what such a link leaves behind
+keeps a closed form from reading the entry (Known gaps).
+
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
 it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's number or pages or both
@@ -32666,6 +32684,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     145:847–855, 1997"), or before the volume after a stop ("J.
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
+  - A DOI's link that a space cut, "https://doi.org/10. 1038/a1" or "https://doi.org/10.1038/
+    s41586", is left out up to the space, and what follows it stays where it stood, at the
+    entry's end or before its year in brackets: an article by a closed form of its end is not
+    sorted. Pinned by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
     or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and

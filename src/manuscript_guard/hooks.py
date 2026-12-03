@@ -31,7 +31,9 @@ can make, and nothing else can tell an agent's from theirs. There the hook answe
 and the agent tool shows the person the call and the reason before it runs. Claude Code
 honours "ask". Codex reads it and does not support it yet: it fails the hook and lets the
 call through. So where the tool is not known to ask, the hook refuses the call instead, with
-the same reason, and the author makes it themselves.
+the same reason, and the author makes it themselves. Running someone else's code is the
+person's to allow as well: `verify --package` of a package this project did not write is
+asked in the same way (`_runs_a_package`).
 """
 
 from __future__ import annotations
@@ -1359,6 +1361,7 @@ def guard_submission(payload: dict) -> int:
     sends = sends or _opens_report(command)
     sends = sends or _moves_stage_back(command, payload)
     sends = sends or _or_nothing(lambda _path: _reads_in_confidence(command), Path("."))
+    sends = sends or _or_nothing(lambda _path: _runs_a_package(command, payload), Path("."))
     if not _submission_shaped(command):
         return _ask("PreToolUse", sends, payload) if sends else 0
 
@@ -1894,6 +1897,83 @@ def _reads_in_confidence(command: str) -> str | None:
     if reading.search(joined):
         return _READS_IN_CONFIDENCE
     return _COMPARES_IN_CONFIDENCE if _COMPARES.search(joined) else None
+
+
+_RUNS_A_PACKAGE = (
+    "`manuscript-guard verify --package` runs the package's own code on this computer, with "
+    "your permissions, and this one is not a package that this project's `package` or "
+    "`deposit` wrote in its build folder, or its path could not be read. A package a journal "
+    "or a colleague sent may do anything its authors wrote: run it yourself in a container or "
+    "a virtual machine, or say yes if it is yours."
+)
+#: `verify` in one invocation of the tool, where that invocation ends, and the `--package`
+#: it is given, with the path after it in quotes or not.
+_VERIFIES = re.compile(_TOOL + r"verify(?![\w-])", re.IGNORECASE)
+_INVOCATION_ENDS = re.compile(rf"[\n;&|]|{_TOOL}[A-Za-z]", re.IGNORECASE)
+_PACKAGE_GIVEN = re.compile(
+    r"(?<![\w-])--package(?![\w-])(?:(?:=|\s+)(?:\"([^\"]*)\"|'([^']*)'|([^\s\"';&|]+)))?"
+)
+#: A change of folder, after which a relative path is read from a folder the hook does not
+#: know.
+_CHANGES_FOLDER = re.compile(
+    r"(?:^|[;&|(\n])\s*(?:cd|pushd|chdir|set-location|sl|push-location)\b", re.IGNORECASE
+)
+#: The folders of the build folder a package of the project's own is written into.
+_OWN_PACKAGES = ("package", "deposit")
+
+
+def _runs_a_package(command: str, payload: dict) -> str | None:
+    """Why an agent's `verify --package` in this command is put to the person: it runs the
+    package's own code (Basile, 2026-12-03). Not where each package it names is one this
+    project wrote, in `<build>/package/` or `<build>/deposit/` of the project the event was
+    sent from, by a path read from the command after no change of folder."""
+    joined = re.sub(r"[\\`]\r?\n", " ", command)
+    for found in _VERIFIES.finditer(joined):
+        rest = joined[found.end():]
+        ends = _INVOCATION_ENDS.search(rest)
+        given = _PACKAGE_GIVEN.search(rest[: ends.start()] if ends else rest)
+        if given is None:
+            continue
+        written = next((one for one in given.groups() if one is not None), None)
+        # The project is looked for only here: the guard fires on every shell command, and
+        # one that runs no package is let through before any folder is looked at.
+        if written is None or _CHANGES_FOLDER.search(joined[: found.start()]) or \
+                not _own_package(written, payload, _project_root(payload)):  # fmt: skip
+            return _RUNS_A_PACKAGE
+    return None
+
+
+def _own_package(written: str, payload: dict, root: Path | None) -> bool:
+    """Whether a path written after `--package` leads into a folder of the project's build
+    folder that `package` or `deposit` writes: read as written, with no variable, wildcard or
+    home folder, from the folder the event was sent from, its `..` steps taken by their words."""
+    if root is None or not written.strip() or re.search(r"[$`%*?~]", written):
+        return False
+    try:
+        cwd = Path(payload.get("cwd") or Path.cwd()).resolve()
+        build = _build_folder(root)
+        given = Path(written.strip())
+        led = os.path.normcase(os.path.normpath(given if given.is_absolute() else cwd / given))
+    except Exception:  # noqa: BLE001 - a path or a paper.yaml it cannot read is not its own
+        return False
+    for folder in _OWN_PACKAGES:
+        own = os.path.normcase(os.path.normpath(root.resolve() / build / folder))
+        if led.startswith(own + os.sep):
+            return True
+    return False
+
+
+def _build_folder(root: Path) -> str:
+    """The build folder `paper.yaml` names (`paths.build`), or `build`; a setting the hook
+    cannot read is no folder of the project's, and nothing is taken for its own."""
+    import yaml
+
+    document = yaml.safe_load((root / "paper.yaml").read_text(encoding="utf-8")) or {}
+    paths = document.get("paths") if isinstance(document, dict) else None
+    named = paths.get("build", "build") if isinstance(paths, dict) else "build"
+    if not isinstance(named, str) or not named.strip():
+        raise ValueError("paths.build is not a folder")
+    return named
 
 
 #: `references` with `--refuse` in the same invocation, which answers a proposed change.

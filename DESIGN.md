@@ -13509,6 +13509,19 @@ require one, since a
 paper whose data are all restricted has no script that can run from its package, and some
 runs take days.
 
+**The hook asks before an agent runs a package the project did not write** (Basile,
+2026-12-03: "Yes, add the hook", and of when, "Unless it's this project's own"). `audit
+--package` was already put to the person, since its report quotes a manuscript sent in
+confidence; `verify --package` runs the package's own code, which a journal or a colleague
+may have sent, with the person's permissions. The submission guard answers "ask"
+(`hooks._runs_a_package`), and refuses where the tool cannot ask, for every `verify
+--package` in the command but one whose path, read as written from the folder the event was
+sent from, leads into the `package/` or `deposit/` folder of the build folder that project's
+`paper.yaml` names. That is where `package` and `deposit` write, and what `package` prints
+as the next step, so the author's own loop is not interrupted. A path with a variable, a
+wildcard or a home folder, one after a change of folder in the command, and a `--package`
+with no path are not read as the project's own, and are asked.
+
 The package refuses while G1 fails, as `submit` does while the submission check fails, and
 `--skip-checks` writes it with MANIFEST.yaml saying so. No file it writes holds a date or a
 clock, and the .zip gives every entry the same date and holds them in order, so two packages
@@ -28391,6 +28404,12 @@ Open, recorded as each change landed:
   folder of `src/`, and a package whose R package needs such a file is written without a
   finding. `library()` of it loads the copy R has installed, whatever the package holds
   (rounds 1 to 3 of #935). Accepted.
+- **The hook takes any package in the project's own `package/` or `deposit/` folder for the
+  project's.** It reads the path, not who made what is there: a package sent from outside and
+  copied into `build/package/` by hand, or a link put there, runs without being put to the
+  person. And it reads the command only, as the other asks are read: a script, an alias or a
+  task that runs `verify --package` for the agent is not seen.
+  Pinned by `tests/test_hooks.py::test_running_the_project_s_own_package_is_let_through`.
 - **BOUND.md places a LaTeX binding only as far as the reader reads the manuscript.** A
   refusal in a file stops the reading of that file; one at an `\input` the reader cannot
   follow, or of the file's encoding, stops nothing, but BOUND.md takes the first refusal of

@@ -282,10 +282,15 @@ features:
     says: >-
       Runs the analysis again, with the R the author names, and checks that it gives the
       recorded results, value by value, saying which R or Python ran each script; given a
-      package, runs it from the package alone and says which scripts its withheld data stop.
+      package, runs it from the package alone and says which scripts its withheld data stop,
+      after asking the person before an agent runs a package the project did not write.
     status: works
     commands: [verify]
-    tests: [tests/test_verify.py, tests/test_package_alone.py]
+    hooks: [guard-submission]
+    tests:
+      - tests/test_verify.py
+      - tests/test_package_alone.py
+      - tests/test_hooks.py::test_running_a_package_this_project_did_not_write_is_put_to_the_person
 
   - id: vault
     stage: analyse

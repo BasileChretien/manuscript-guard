@@ -363,6 +363,80 @@ def test_the_count_rule_reads_a_family_s_count(corpus: Path) -> None:
     assert tool.gate(corpus, "tied", "new")["ok"]
 
 
+def test_a_key_fills_only_a_judged_finding_the_passes_leave_untied() -> None:
+    """Basile, 2026-12-03 ("Passes first, keys fill gaps"): a judged finding the passes leave
+    untied keeps the first of its earlier tie's key and its batch's own that stands once in
+    the keyed run, where no other judged finding of the report would keep it; never a key
+    with an ordinal, which may name another finding once one of its subject is added to the
+    sentence, nor a key the passes tied another judged finding to (round 1 of #950)."""
+    def keyed(subject: str, digest: str = "-") -> dict:
+        return finding("G6", "vague-attribution", f"'{subject}' with no citation nearby",
+                       key=f"G6|vague-attribution|{subject}|{digest}")  # fmt: skip
+
+    a, b, c, d, e, f = (f"G6|vague-attribution|{s}|-" for s in "abcdef")
+    x1 = "G6|vague-attribution|x#1|0f"
+    run = [keyed("a"), keyed("b"), keyed("b"), keyed("c"), keyed("d"), keyed("e"), keyed("f"),
+           keyed("x#1", "0f"), keyed("x#2", "0f")]
+    said = [("weaker", "", []), ("tie", "message+place", [{"key": c}]), ("none", "", []),
+            ("weaker", "", []), ("weaker", "", []), ("weaker", "", []), ("cross-code", "", [])]
+    wanted = [[(a, keys.EARLIER)],
+              [(e, keys.EARLIER)],  # the passes tie it: they say where
+              [(d, keys.EARLIER)], [(d, keys.OWN)],  # two would keep d: neither does
+              [(b, keys.EARLIER), (f, keys.OWN)],  # b stands twice: its own key f
+              [(x1, keys.EARLIER)],  # an ordinal: never kept
+              [(c, keys.EARLIER)]]  # the passes tied another judged finding to c
+    out = keys.kept(said, wanted, keys.Keys(run))
+    assert [(kind, how, listed[0]["key"] if listed else None) for kind, how, listed in out] == [
+        ("tie", "earlier tie", a),
+        ("tie", "message+place", c),
+        ("none", "", None),
+        ("weaker", "", None),
+        ("tie", "own key", f),
+        ("weaker", "", None),
+        ("cross-code", "", None)]
+    # Nothing wanted, nothing changes.
+    assert keys.kept(said, [[] for _ in said], keys.Keys(run)) == said
+
+
+def test_an_earlier_key_is_held_only_where_the_passes_still_tie_it_there() -> None:
+    """Rounds 1 to 3 of #950: an earlier tie is held where the passes, run again on the judged
+    findings as they are against the run it was made in, tie the judged finding to its key;
+    a batch packed again under its name holds at an index another finding, which they tie
+    elsewhere, whatever it shares with the first."""
+    def held(olds: list[dict], earlier: list[dict], before: list[str | None]) -> list:
+        return keys.held_again(olds, earlier, "paper-a", frozenset(), olds,
+                               ["true"] * len(olds), before)  # fmt: skip
+
+    color = finding("G14", "spelling-variant", "'color' is the American spelling", line=None)
+    assert held([color], [{**color, "key": K_SPELL}], [K_SPELL]) == [K_SPELL]
+    assert held([color], [{**color, "key": K_SPELL}], [None]) == [None]
+    # Another message, another code, or a key the run no longer gives: not held.
+    assert held([{**color, "message": "'behavior' is the American spelling"}],
+                [{**color, "key": K_SPELL}], [K_SPELL]) == [None]  # fmt: skip
+    assert held([{**color, "code": "notation-percent"}], [{**color, "key": K_SPELL}],
+                [K_SPELL]) == [None]  # fmt: skip
+    assert held([color], [{**color, "key": K_SPELL}], ["G14|spelling-variant|gone|-"]) == [None]
+    # Twins of one message at two lines, swapped: each is tied to the other's key.
+    tail = finding("G6", "ai-phrasing", "An -ing tail asserting significance", line=7)
+    later = {**tail, "line": 20}
+    run = [{**tail, "key": "G6|ai-phrasing|tail|a07"}, {**later, "key": "G6|ai-phrasing|tail|a20"}]
+    keyed = ["G6|ai-phrasing|tail|a07", "G6|ai-phrasing|tail|a20"]
+    assert held([tail, later], run, keyed) == keyed
+    assert held([later, tail], run, keyed) == [None, None]
+    # A short form's entries in two parts of the paper, swapped.
+    main = finding("G14", "abbreviation-undefined", "HR is used once in the main text and not "
+                   "defined there", line=20)  # fmt: skip
+    abstract = finding("G14", "abbreviation-undefined", "HR is used once in the abstract and "
+                       "not defined there", line=2)  # fmt: skip
+    question = finding("G14", "abbreviation-undefined", "2 short forms are used and never "
+                       "defined: HR, then HR. Do any need defining?", "info", line=2,
+                       question=True, key="G14|abbreviation-undefined|-|-",
+                       forms=[short_form("HR", "abstract", 2), short_form("HR", "main", 20)])
+    entries = ["G14|abbreviation-undefined|HR@main|-", "G14|abbreviation-undefined|HR@abstract|-"]
+    assert held([main, abstract], [question], entries) == entries
+    assert held([abstract, main], [question], entries) == [None, None]
+
+
 def test_twins_of_one_verdict_tie_one_to_one_in_order() -> None:
     old = finding("G6", "ai-phrasing", "An -ing tail asserting significance", line=7)
     new = [{**old, "key": "G6|ai-phrasing|tail: reflecting the|e13", "col": 90},

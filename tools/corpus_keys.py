@@ -8,7 +8,9 @@ the base to the new run, every judged finding under it is gone; the judged set, 
 before the keys, is tied to keys once (`tie`), and what does not tie one to one by the
 strongest passes, or by the exact rules of 2026-11-20 (`_lineless`, `_form_entry`,
 `_families`, `_twins`), goes to the author where it has several candidates or a repeated
-key, and is left for the matcher otherwise.
+key, and is left for the matcher otherwise. Tied again, a judged finding the passes leave
+untied keeps the key its earlier tie, or its batch's own run, gave it, where that key stands
+once (`kept`, Basile's of 2026-12-03).
 """
 
 from __future__ import annotations
@@ -42,6 +44,9 @@ AMBIGUOUS = Path("report") / "ties-ambiguous.md"
 UNTIED = Path("report") / "ties-untied.md"
 #: The kinds the author settles by hand; the others stay untied, for #705's matcher.
 TO_DECIDE = ("several", "repeated")
+#: How a tie says it kept a key (`kept`): the one the ties it replaced gave the judged
+#: finding, or the one a batch's verdict carries from its own run.
+EARLIER, OWN = "earlier tie", "own key"
 #: The author's decisions on them, which `measure` and `gate` read over the ties.
 DECIDED = Path("report") / "ties-decided.yaml"
 #: The part of the paper a G14 message names, as a key's scope writes it (`HR@main`).
@@ -210,7 +215,8 @@ def load_ties(root: Path) -> dict | None:
     scheme = document.get("scheme", 1)
     if not isinstance(scheme, int):
         raise CorpusError(f"{path}: the scheme of the ties' keys is a number, not {scheme!r}")
-    return {"run": document["run"], "ties": out, "scheme": scheme, "batches": made}
+    return {"run": document["run"], "ties": out, "scheme": scheme, "batches": made,
+            "judged_run": document.get("judged_run")}
 
 
 def check_batches(made: dict, packets: dict) -> None:
@@ -494,6 +500,42 @@ def tie_group(olds: list[dict], new: list[dict], slug: str,
             out.append((kind, how.get(k, ""), listed))
     families = _families(out, olds, judged_all or olds, counts, slug)
     return _twins(families, olds, verdicts or ["true"] * len(olds), slug)
+
+
+def held_again(olds: list[dict], earlier: list[dict], slug: str, alone: frozenset[int],
+               judged_all: list[dict], verdicts: list[str],
+               keys_before: list[str | None]) -> list[str | None]:  # fmt: skip
+    """Each judged finding's key from the ties a new `tie` replaces, where the passes, run
+    again on the judged findings as they are now against the run those ties were made in,
+    still tie it to that key; None elsewhere. An index of a batch packed again under its
+    name holds another finding, which the passes tie to another key, whatever it shares with
+    the first: its code, its message at another place, its form in another part of the
+    paper (rounds 1 to 3 of #950). A key a tie kept for want of a pass is held no longer."""
+    again = tie_group(olds, earlier, slug, alone, judged_all, verdicts)
+    return [key if key and kind == "tie" and listed and listed[0]["key"] == key else None
+            for key, (kind, _how, listed) in zip(keys_before, again, strict=True)]
+
+
+def kept(said: list[Said], wanted: list[list[tuple[str, str]]], counts: Keys) -> list[Said]:
+    """Basile, 2026-12-03 ("Earlier tie, then own key", then "Passes first, keys fill gaps"):
+    each judged finding of one report the passes leave untied keeps the first key of
+    `wanted` (the key the ties a new `tie` replaces gave it, then a batch verdict's own key)
+    that stands once in the keyed run, where no other judged finding of the report would keep
+    it. Never a key whose subject carries an ordinal, which moves when a finding of the same
+    subject is added to its sentence and may then name another finding, nor a key the passes
+    tied another judged finding to, a key family's included (round 1 of #950)."""
+    tied = {listed[0]["key"] for kind, _how, listed in said if kind == "tie" and listed}
+
+    def keeps(key: str) -> bool:
+        return (counts.count(key) == 1 and not ORDINAL.search(parts(key)[2])
+                and key not in tied)  # fmt: skip
+
+    chosen = [None if kind == "tie" else next(((key, how) for key, how in options
+                                                if keeps(key)), None)
+              for (kind, _how, _listed), options in zip(said, wanted, strict=True)]  # fmt: skip
+    many = collections.Counter(choice[0] for choice in chosen if choice)
+    return [("tie", choice[1], [{"key": choice[0]}]) if choice and many[choice[0]] == 1
+            else one for one, choice in zip(said, chosen, strict=True)]
 
 
 def render_ambiguous(rows: list[dict], judged_run: str, keyed_run: str,

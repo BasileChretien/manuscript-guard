@@ -334,7 +334,9 @@ Ties made in a run of one scheme pair runs of that scheme only: `gate` pairs by 
 the base, the new run and the ties share one scheme, and otherwise pairs the whole gate by the
 matcher and says "keys changed scheme (1 → 2): paired by message; tie again after this
 merges"; `measure` does the same for a run of another scheme. After a pull request that
-raises the scheme merges, run the corpus at main and tie again against that run.
+raises the scheme merges, run the corpus at main and tie again against that run, with the
+ties of the scheme before still in `report/ties.yaml`: `tie` keeps their keys where they
+stand (Keys kept from the ties before, below).
 
 The judged findings come from a run with no keys, so they are tied to keys, once for each scheme:
 
@@ -376,6 +378,41 @@ run. A batch whose run is at neither is left untied, its verdicts for the matche
 says so, on the console and in `report/ties-untied.md`, its verdicts counted with the
 batches'. A batch of the keyed run's own scheme is not tied: its verdicts are paired by the
 keys they carry, as before.
+
+### Keys kept from the ties before
+
+A raise of the scheme changes some keys, seldom most, while the findings' messages go on
+changing with the rules: tied again by message alone, a judged finding whose finding now says
+otherwise is left untied, though its key still stands, and every gate then reads it gone at
+the base. So a judged finding the passes leave untied is tied to the first of these keys
+that stands once in the keyed run (Basile, 2026-12-03, "Earlier tie, then own key" and
+"Passes first, keys fill gaps"):
+
+1. the key `report/ties.yaml` tied it to, the ties `tie` replaces: a first verdict's where
+   those ties were made from the same judged run, a batch's where its packet still names the
+   run and scheme they were made from, and either only where the passes, run again on the
+   judged findings as they are now against the run those ties were made in, still tie it to
+   that key; never a key family's. A batch packed again under its name holds at an index
+   another finding, which the passes tie to another key, whatever it shares with the first:
+   its code, its message at another place, its form in another part of the paper;
+2. for a batch's verdict, the key it carries from its own run.
+
+The tie says `earlier tie` or `own key`. The passes come first: a tie of theirs stands, and
+no judged finding keeps a key they tied another to. Never a key whose subject carries an
+ordinal (`xxxx#2`), which moves when a finding of the same subject is added to its sentence
+and may then name another finding. Where two judged findings of one report would keep one
+key, neither does. A key that stands twice is kept by no one. A tie made so depends on the
+ties it replaced, which the corpus's git keeps.
+
+A key kept so is not held at the next `tie`: the passes did not tie the judged finding in
+the run it was kept in, which is why it was kept, and they do not when run there again. The
+judged finding is then tied by the passes or by its batch's own key, or left untied.
+
+Measured on the corpus at `main-5e6555da9`, tied again from the scheme-3 ties: 1489 first
+verdicts tied where the passes alone tie 1430, 59 by their earlier tie, and more of each
+batch's; of the true findings, 1601 reported and 126 gone where the passes alone give 1578
+and 148, and 22 of the 23 true findings the passes alone left gone, each still in the run,
+reported again.
 
 Each tie goes to `report/ties.yaml`, `{slug, report, index, key, how}` and `family` for a
 family, under the name of the keyed run; a batch's under `batches`, by the batch's name, with

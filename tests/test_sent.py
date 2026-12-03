@@ -231,6 +231,8 @@ def test_a_key_or_a_password_given_to_a_name_is_found(text: str, kind: str) -> N
     "AWS_ACCESS_KEY_ID=AKIA" + "IOSFODNN7EXAMPLE",
     # Round 1 of #937: `pwd` names a folder as often as a password.
     'pwd <- "data/raw"', 'out_pwd = "results/figures/2024"',
+    # Round 3: a SAS macro variable, how SAS keeps a password out of the script.
+    "   password=&dbpass;", 'libname db odbc dsn=prod password="&dbpass";',
 ])  # fmt: skip
 def test_what_stands_for_a_key_or_is_no_key_is_not_found(text: str) -> None:
     assert keys.keys_in_text(text) == []
@@ -239,6 +241,8 @@ def test_what_stands_for_a_key_or_is_no_key_is_not_found(text: str) -> None:
 @pytest.mark.parametrize("text", [
     "password = args.password", "password = cfg.db_password", "    password=db_password",
     "PASSWORD = settings.PASSWORD", "con.password = pw_from_vault",
+    # Configuration inside a string of code is read as code (a limit, round 3 of #937).
+    'CONFIG = """\npassword=hunter22\n"""',
 ])  # fmt: skip
 def test_a_name_given_to_a_password_in_code_is_no_password(text: str) -> None:
     """In code a value without quotes is a variable's name; in a `.env` file it is the value
@@ -270,9 +274,18 @@ def test_a_reports_yaml_header_is_read_as_configuration() -> None:
     assert [(k.line, k.kind) for _at, k in keys.keys_in_text(report, code=code)] == expected
     found = keys.keys_in(lambda: io.BytesIO(report.encode()), code=code)
     assert [(k.line, k.kind) for k in found] == expected
-    # A header is a file's first lines only, and a chunk's own `---` opens none.
+    # After blank lines, or a byte-order mark, as rmarkdown takes it (round 3).
+    for opened in ("\n\n" + report, "\r\n" + report.replace("\n", "\r\n")):
+        assert [k.line for _at, k in keys.keys_in_text(opened, code=True)] == [
+            line + opened.count("\n", 0, opened.index("---")) for line in (4, 5)]
+    marked = keys.keys_in(lambda: io.BytesIO(chr(0xFEFF).encode() + report.encode()), code=True)
+    assert [(k.line, k.kind) for k in marked] == expected
+    # A header is a file's first lines only, a chunk's own `---` opens none, and a `---`
+    # with a blank line after it is a rule.
     later = "x <- 1\n---\npassword: ward7cohort\n---\n"
     assert keys.keys_in_text(later, code=True) == []
+    rule = "---\n\npassword = params$password\n---\n"
+    assert keys.keys_in_text(rule, code=True) == []
     assert keys.keys_in_text("    password=hunter22;", code=keys.is_code("a.sas"))
 
 

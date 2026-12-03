@@ -185,11 +185,12 @@ CONFIGURED = re.compile(
     + r"[ \t]*(?:=|:(?!:))[ \t]*(?P<value>[^\s\"'`#;,()\[\]{}]{4,400})[ \t]*(?:[#;].*)?$"
 )
 _WORDS = re.compile(r"(?i)key|token|secret|credential|pass|pwd|mot.de|contrase")
-#: What a value is when it only stands for a key: a variable of the shell, a template's or
-#: the environment's, a placeholder of the author's or a call that reads the key.
+#: What a value is when it only stands for a key: a variable of the shell, of SAS's macros
+#: (`&dbpass`, round 3 of #937), a template's or the environment's, a placeholder of the
+#: author's or a call that reads the key.
 _STANDS_FOR = re.compile(
-    r"(?i)^[\[(<]?(?:\$|%[A-Z_]+%|\{\{|<[^>]*>$|\*+$|x{3,}|\.{3}|your[_ .-]|my[_ .-]|insert|enter|"
-    r"replace|change[_ .-]?me|placeholder|example|dummy|redacted|secret$|password\d*$|"
+    r"(?i)^[\[(<]?(?:\$|&\w|%[A-Z_]+%|\{\{|<[^>]*>$|\*+$|x{3,}|\.{3}|your[_ .-]|my[_ .-]|"
+    r"insert|enter|replace|change[_ .-]?me|placeholder|example|dummy|redacted|secret$|password\d*$|"
     r"passwd$|pwd$|token$|null$|none$|true$|false$|os\.|sys\.|getenv|environ|keyring|"
     r"process\.env|env\(|getpass|readline|input\(|[\^~<>=]{0,2}\d+(?:\.[\dx*]+)+$)"
 )
@@ -225,7 +226,8 @@ def _password_value(value: str) -> bool:
 #: The suffixes of code, where a value without quotes is a variable's name or a call:
 #: `password = args.password`. The rest, `.env`, `.Renviron`, an INI or a YAML file, a shell
 #: script, a Makefile, takes it as the value itself (round 1 of #937), and so does SAS, whose
-#: options are written so, `password=...;` (round 2).
+#: options are written so, `password=...;` (round 2): one on a line of its own is read, as
+#: CONFIGURED reads a line, and one inside a `libname` written on one line is not.
 CODE_SUFFIXES = frozenset({
     ".py", ".r", ".rmd", ".qmd", ".rnw", ".ipynb", ".jl", ".m", ".do", ".ado", ".sps",
     ".sql", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".vue", ".stan", ".bug", ".jags",
@@ -236,9 +238,13 @@ CODE_SUFFIXES = frozenset({
 CODE_NAMES = frozenset({".rprofile", "rprofile.site", "snakefile", "_targets.r"})
 
 
-#: A report's YAML header: from a `---` on the file's first line to the next `---` or `...`
-#: alone on its line. R Markdown and Quarto give their parameters there, without quotes.
-_HEADER = re.compile(r"\A---[ \t]*\r?\n.*?^(?:---|\.\.\.)[ \t]*\r?$", re.S | re.M)
+#: A report's YAML header: from a `---` that opens the file, after blank lines or a
+#: byte-order mark (U+FEFF, or its UTF-8 bytes as Latin-1 reads them) if any, to the next
+#: `---` or `...` alone on its line; a `---` with a blank line after it is a rule. R Markdown
+#: and Quarto give their parameters there, without quotes (rounds 2 and 3 of #937).
+_HEADER = re.compile(r"\A(?:\N{ZERO WIDTH NO-BREAK SPACE}|\xef\xbb\xbf)?(?:[ \t]*\r?\n)*"
+                     r"---[ \t]*\r?\n(?![ \t]*\r?$).*?^(?:---|\.\.\.)[ \t]*\r?$",
+                     re.S | re.M)
 
 
 def is_code(name: str) -> bool:

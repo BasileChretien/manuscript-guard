@@ -33509,15 +33509,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     script), is no key: a real key of that shape would be missed. Pinned by
     `tests/test_sent.py::test_every_rule_finds_a_key_drawn_from_its_own_pattern`.
   - In a file of code (`sent.keys.is_code`, by its name: R, Python, JavaScript and the
-    like, not SAS, whose options take their values so) a value given to a key's or a
-    password's name without quotes is read only where it is a number: `password =
-    args.password` is a variable's name (round 1 of #937). A report's YAML header, at the
-    file's first line, is read as configuration (round 2). Configuration written inside a
-    string of code, a triple-quoted string or a here-document, is read as code, so a key or a
-    password in it without quotes is missed. A value given to a password's name that is a
-    folder of words, `pwd <- "data/raw"`, is no password either, and a password that reads as
-    one, `"secrets/vault"`, would be missed. Pinned by
-    `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password`.
+    like) a value given to a key's or a password's name without quotes is read only where it
+    is a number: `password = args.password` is a variable's name (round 1 of #937). A
+    report's YAML header, at the file's start, is read as configuration (round 2). SAS is
+    not code here: an option on a line of its own, `password=...;`, is read, one inside a
+    `libname` written on one line is not, nor is `pw=`, and a macro variable, `&dbpass`,
+    stands for a password (round 3). Configuration written inside a string of code, a
+    triple-quoted string or a here-document, is read as code, so a key or a password in it
+    without quotes is missed. A value given to a password's name that is a folder of words,
+    `pwd <- "data/raw"`, is no password either, and a password that reads as one,
+    `"secrets/vault"`, would be missed. Pinned by
+    `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password` and
+    `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
 - **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
   quotes a figure script's line that types a number, and that line can hold a key, which
   `check` then prints. The key's own finding never prints it. Accepted.

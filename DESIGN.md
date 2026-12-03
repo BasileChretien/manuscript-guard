@@ -11798,6 +11798,20 @@ papers; 71, in nine, are articles now, where 59 had their title, first author an
 already articles in one paper have a title where they had a journal. About 30 whose PDF lost its
 spaces are left unread, since they would be said to be found nowhere (his answer).
 
+**A year right by a volume and its pages** (Basile, 2026-12-02). The measure of what is read of a
+PDF (docs/corpus.md) put entries not sorted first among what `audit` reads wrong: 1210 in the 200
+open papers. Two shapes, whose title was read right already, are articles now, by loose marks,
+since a year right before a volume and pages is as telling as "2016;8" is: the year in brackets
+before a volume, a colon and pages, "Front Oncol (2021) 11:644895", with a supplement between or
+not, as Frontiers prints it; and a year, a volume and pages that hold letters or an article's long
+number, "BMJ 2017, 357, j1794", as MDPI prints it, where only "e" and six digits were read. Nothing
+but a full stop that opens no decimal, or the entry's end, follows the pages, so that "(2019) 2:1
+mixtures", "in 2019, 12, R14 and others" and "(2019) 11:30.5 hours" give none. The two are
+read after a law's, a book's and a page's marks, which stand, where "2016;8" is read before them
+(round 1 of #938); and a year that follows a meeting's initials is no volume's, "In Proceedings of
+ACL 2019, 12, R14." (round 2). Of the 1210, 418 and 51 are articles by the two, in 16 and 18
+papers, counted again after both.
+
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
 it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's number or pages or both
@@ -32726,9 +32740,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
     journal's word, an entry with no title or whose PDF lost its spaces, a volume that reads as a
     year ("Biochim Biophys Acta 1802:3–10"), a journal named as a book of scripture ("Genesis
     38:45–53"), a "Symposium" or a "Handbook", anything after the pages, the year last ("Genetics,
-    145:847–855, 1997"), in brackets after the journal, or before the volume after a stop ("J.
+    145:847–855, 1997"), or before the volume after a stop ("J.
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
+  - A year in brackets right before two numbers with a colon between them, and a year, a number
+    and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
+    or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and
+    a full stop or the entry's end follows: a time of day that ends a part, "Broadcast (2019)
+    11:30.", is taken for a volume and a page. And a journal named as proceedings by initials is
+    a conference paper where its year stands right before its volume and lettered pages, "In
+    Proceedings of the IMechE 2009, 223, R1-R9.", and an article with other pages. Accepted.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by
     `tests/test_audit_by_title.py::test_a_colon_after_no_people_is_read_as_before`.
@@ -33569,6 +33590,92 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit.py::test_what_is_not_one_over_a_variable_is_a_number_though_known`.
   - A word given to `--known` is the reader's own word that it is a name, for every place it
     is printed in that run: a depth printed as given and wrong passes. Accepted.
+- **A key is found in text, by a shape or a name the rules know.** `package`, `deposit` and
+  G1 read each file as text (`sent.keys`): a key inside a file that is not text, a `.docx`,
+  an `.xlsx`, a `.zip`, a PDF's compressed stream, an `.rds`, is not read. A key whose shape
+  betterleaks does not know is found only where it is given to a name that ends in a key's
+  word (`token`, `api_key`, `secret`, `password` and the like): `openai = "…"`, a key passed
+  to a function by its place, or one split across a concatenation, is not. The shapes are
+  betterleaks' at the commit `tools/derive_key_rules.py` pins, and a provider's new shape is
+  known only once the pin moves. Accepted.
+  - A value given to a key's name is a key only where it reads as one: sixteen characters
+    or more, letters and digits, no file's name or address, not words. A shorter token or
+    one of letters only is not found; a password given to its name is found from four
+    characters. Pinned by `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found`.
+  - A match of betterleaks' rule that reads as a name, words of small letters and short
+    numbers (`lip_corner_distance_left`, which matched Lichess's token on a real project's
+    script), is no key: a real key of that shape would be missed. Pinned by
+    `tests/test_sent.py::test_every_rule_finds_a_key_drawn_from_its_own_pattern`.
+  - In a file of code (`sent.keys.is_code`, by its name: R, Python, JavaScript and the
+    like) a value given to a key's or a password's name without quotes is read only where it
+    is a number: `password = args.password` is a variable's name (round 1 of #937). A
+    report's YAML header, at the file's start, is read as configuration (round 2). SAS is
+    not code here: an option on a line of its own, `password=...;`, is read, one inside a
+    `libname` written on one line is not, nor is `pw=`, and a macro variable, `&dbpass`,
+    stands for a password (round 3). Configuration written inside a string of code, a
+    triple-quoted string or a here-document, is read as code, so a key or a password in it
+    without quotes is missed. A value given to a password's name that is a folder of words,
+    `pwd <- "data/raw"`, is no password either, and a password that reads as one,
+    `"secrets/vault"`, would be missed. Pinned by
+    `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password` and
+    `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
+- **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
+  quotes a figure script's line that types a number, and that line can hold a key, which
+  `check` then prints. The key's own finding never prints it. Accepted.
+- **Direct identifiers are read in delimited text, by a column's name or a value's shape.**
+  A shared spreadsheet, R, SAS, Stata or SPSS file, Parquet, JSON or archive is said as not
+  read (`package-data-unread`) and is not read. A file's first row is taken for its header.
+  A person's name, address or telephone number in a column whose name does not say so, or
+  in free text, is not found, and a column named in a language the lists lack is not read
+  by its name; the national numbers read are those of `sent.numbers`, and another
+  country's, Germany's or Italy's among them, is not. A number whose check one value in ten
+  to thirty-one passes by chance is counted only where it is half of its column's values or
+  more and each one a whole cell, so one such number among other values, or in a sentence,
+  is not. The Spanish, Swedish, Finnish and Chinese numbers are among these: the date or the
+  letter before their check is written by time stamps and records' codes as well (round 1
+  of #937). Pinned by
+  `tests/test_sent.py::test_a_weak_kind_counts_only_where_it_is_most_of_the_column`.
+  - A column named only `name` is said: of four so named among 1,502 CSV files of real
+    projects, two named organisations, and tidyr's `pivot_longer()` names its column of
+    variables `name` unless told otherwise. The data custodian signs those off. Accepted.
+  - A column named only `nombre` is not read by its name, since French writes a count under
+    it; Spanish names read by theirs are `nombre_completo`, `nombre_y_apellidos` and the
+    like. Pinned by `tests/test_sent.py::test_a_column_named_for_something_else_is_not`.
+  - A name whose capitals run together, `NHSNumber`, is read as one word and not found;
+    `NHS_Number` and `NhsNumber` are. Accepted.
+  - A file with no header row still has its first row taken for one. A column said for its
+    values is named by that first cell, or by its place where the cell is a value of the
+    kind found; another value there, a person's name above a column of e-mail addresses,
+    is printed as the column's name. Accepted.
+  - A cell longer than Python's csv reader takes (131,072 characters) ends the reading of
+    its file: the rows after it are not read, and nothing says so. Accepted.
+  - A cell of eighteen digits that passes both the Chinese number's date and check and a
+    card's issuer and check is said as a Chinese number, not as a card's. Accepted.
+- **Only the package's shared data are read for identifiers.** The inputs it shares and the
+  data files under `analysis/` and `figures/`. A data file under the manuscript's folder of a
+  package that carries it, or in a preprint's LaTeX folder, is read for keys and not for
+  identifiers, and a deposit's identifiers are those of the package a release carries.
+  Accepted.
+- **A path is a home folder, or a root in a quoted string.** A Unix path from the root that
+  is no home folder (`/data/study/x.csv`, `/mnt/share`), a path built from its parts
+  (`file.path("C:", "Users", …)`), and a drive's root outside quotes are not said; a folder
+  of one character, `"D:/x"`, is not either, nor a home every computer or container has
+  (`/Users/Shared`, `/home/rstudio`, `/home/jovyan`), so an author whose account bears one
+  of those names is not warned. Pinned by
+  `tests/test_sent.py::test_a_system_folder_a_placeholder_or_an_address_is_no_path_of_the_author`.
+  - A share of the network is read as a Python or R string writes it, `"\\\\server\\share"`:
+    one written with two backslashes, as Stata, SAS, PowerShell or a raw string has it
+    (`"\\server\share"`), or with forward slashes (`"//server/share"`), is not said.
+    Accepted.
+- **Every byte of a shared file is read.** The keys' words are each looked for in the whole
+  file and every cell of a table is tried, so a large shared file slows `package`: the key
+  reading ran at about 0.5 MB a second on a busy machine. A file is read once for each
+  digest in one run, however many packages `sign` plans. Accepted.
+- **G1 reads the scripts git tracks, as text.** A project inside a repository that does not
+  track it gets an empty list from git, and G1 reads none of its scripts; `package` and
+  `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
+  text is, and a password written in its own format (`machine host login me password p`,
+  `host:5432:db:me:p`) is not found. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

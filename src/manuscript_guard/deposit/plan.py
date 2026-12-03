@@ -572,6 +572,12 @@ def plan_package(project: Project, results: Results, *, with_manuscript: bool = 
                                  in_git=tracked is not None, kind=kind)
     entries.sort(key=lambda entry: entry.path)
     signables: list[Signable] = []
+    # Keys, paths on the author's computer and direct identifiers in what would be sent.
+    from .sent_files import package_findings
+
+    carried, identified = package_findings(project, entries, inputs)
+    findings += carried
+    signables += [identified] if identified is not None else []
     small, settled = settled_small_counts(project, results,
                                           _withheld_results(project, results, inputs))
     if small is not None:

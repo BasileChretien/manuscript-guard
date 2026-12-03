@@ -3,8 +3,9 @@
 The test suite holds each rule to the cases it was written for. It cannot say how often a
 finding is right on papers nobody wrote for it. For that the tool is run over real papers,
 a person judges each finding true or false, and every later build is measured against
-those verdicts. `tools/corpus.py` does the running, the measuring and the gate. It is for
-people working on manuscript-guard, not for authors of a paper.
+those verdicts. `tools/corpus.py` does the running, the measuring and the gate, and
+`tools/reading.py` measures what the audit reads of a PDF (What is read of a PDF, below).
+They are for people working on manuscript-guard, not for authors of a paper.
 
 The corpus stays out of the repository: real papers seldom have a licence that allows
 copying them, and the verdicts quote their text. The tool finds it through the variable
@@ -584,3 +585,155 @@ The held-out set is counted only at a milestone, with `--heldout <folder> <run> 
 <n>`, and `counts` keeps its section as it stands otherwise. Its papers are numbered and given
 by format alone, since a field or a source beside it could name a paper, and its rows name
 their report and no code, which would show a builder where to look.
+
+## What is read of a PDF
+
+The measures above say how often a finding is right. They cannot say what the audit never
+read: a reference list it did not find, entries it did not tell apart, a DOI it did not see.
+`tools/reading.py` measures that for PDFs, with the publisher's own XML of the same paper as
+the answer key, so that no judge and no model is needed (Basile, 2026-12-02). It measures
+reading only: it judges no finding and changes no gate.
+
+### The papers
+
+PubMed Central keeps each open-access article's PDF beside its XML (JATS), in its public
+bucket `pmc-oa-opendata`. The papers are drawn there at random, a PMC id at a time, so that
+each reference style comes in the share the literature has it and the order of the work can
+follow how many papers a style reaches: published 2016-2026, under a Creative Commons
+licence, not an author manuscript or a scan, with a body and five references or more. They
+live in a folder of their own outside the repository, named by `MANUSCRIPT_GUARD_READING` or
+`--folder`, never pushed:
+
+```
+papers/<slug>/meta.json        its PMC id, DOI, licence, and each file's URL and SHA-256
+papers/<slug>/files/paper.pdf  the PDF, and paper.xml its XML
+texts/<slug>/<reader>-<order>.txt   the PDF's text by each pdftotext, written by `run`
+runs/<run>/run.json            the commit and the pdftotext versions of a run
+runs/<run>/<slug>.json         what that build's audit read of the PDF
+builds/<sha9>/                 a venv for each commit run
+```
+
+The first draw holds 300 papers: 200 open, which the work looks at, and 100 held out in a
+folder of their own, scored at milestones with totals alone. A folder with a file named
+`HELD-OUT` at its root is scored so: `score` gives its totals and nothing by style, by
+journal or by paper, and refuses `--json`. No paper of the corpus, of a held-out set or of
+the robustness pool is drawn, and none of these papers goes into another set.
+
+```bash
+export MANUSCRIPT_GUARD_READING=/path/to/the/folder
+python tools/reading.py run origin/main --name main-<sha9>
+python tools/reading.py score main-<sha9> --out score.md --json score.json
+python tools/reading.py score <new-run> --base main-<sha9>
+```
+
+`run` installs the commit as `corpus.py run` does, writes each PDF's text with every
+pdftotext there is (the one on `PATH`, and poppler's where `MANUSCRIPT_GUARD_POPPLER` names
+it), in its layout order and its drawing order, and asks the build what its audit reads of
+each PDF: `tools/reading_probe.py`, run by the build's own Python under `-I`, calls the
+functions `audit` calls on a PDF and writes what they read. A file whose SHA-256 is not the
+one its `meta.json` gives is not read. `score` writes Markdown to standard output or `--out`,
+and each paper's counts to `--json`; neither may be inside the checkout.
+
+### The key
+
+`tools/reading_key.py` reads the XML with no entity declared, expanded or fetched: a file
+that declares one, names one XML does not define, or holds an internal subset is refused.
+The key holds the reference list's entries (each one's label, first author, title, journal,
+year, volume, first page, DOI and PMID, and a `mixed-citation`'s own wording), the titles of
+the Abstract's and the body's and back matter's sections, the numbered tables and figures
+("Table S1" and "Figure A2" are not), and the entries the text cites, a range's inner ones
+with them, with how the citations are set: in brackets, raised, in parentheses or by name.
+A sub-article's entries and sections are not the article's.
+
+Then everything the PDF does not print is dropped (`tools/reading_printed.py`), since PMC
+adds a DOI and a PMID to most entries and many journals print neither. What is printed is
+read from pdftotext's own texts, every reader and order, never from what the audit made of
+them, with the lines that stand at the edge of three pages or more taken out. An entry is
+found by its title, by the start of its own wording, by its DOI, or by its first author with
+its volume and first page within sixty words, each compared as letters and digits alone, in
+lower case and without accents, so that a title wrapped at a hyphen is found. Its year, its
+volume, its first page, its PMID and its author are looked for from where the entry before it
+was found (its title, say) to where the one after was, so a value an entry leaves out can be
+found in its neighbour's; the author is looked for as letters, so a short name such as Li is
+found inside a longer word. A section's title is printed where it stands alone on a line or two, its
+number off, or opens a line that goes on (run in); a table's or a figure's where its label
+opens a line.
+
+The same texts give the paper's style, read from where an entry's parts stand: the number in
+front of it ("1.", "[1]", "1", "apart" on the line above, or "none"), the order of its parts
+(A author, Y year, T title, J journal, V volume, P first page) and what stands between them
+after the title, its words as `w`, its numbers as `#` and an issue in brackets left out:
+`1. A T J Y V P (J.Y;V:P)` is Vancouver's, `none A Y T J V P (J,V,P)` an author-year style,
+`apart A T J V P Y` Nature's. The style is the one most of its entries have.
+
+### The scores
+
+`tools/reading_score.py` counts, so that papers add up:
+
+- **The list**: found (the audit cut one), read whole (90% of the entries printed stand in
+  it, by one of their marks, or by their author with their volume and first page within sixty
+  words after), and its entries told apart; and in a list the PDF numbers, each entry told
+  apart whose XML gives its number, numbered as printed.
+- **An entry told apart**: one entry of the audit's holds it and no other entry of the key.
+  An entry the audit read holds one of the key's where it holds its printed title, the start
+  of its wording or its printed DOI, or else its author, volume and first page; a title
+  inside another's ("Walking speed" in "Walking speed and frailty") is the longer one's.
+  Two of the key's in one entry are "merged", one over two entries "split". Last, an entry of
+  the audit's with the key's number that holds its first author and its year holds it: an
+  entry whose XML gives no first page (PLoS ONE's), or whose title the audit's text holds
+  otherwise than the page.
+- **DOIs and PMIDs**: read anywhere in the list, and read with their own entry.
+- **Titles**, in entries told apart, of the works whose title `audit --lookup` searches for
+  (a journal article, a book, a chapter or a conference paper, as the XML's
+  `publication-type` names it; a web page or a report it is right to leave alone): read right
+  (equal as letters and digits), right only among the longer readings the look-up tries,
+  read wrong, not read, or not whole in the entry's text as the audit read it. The year and
+  the first author are scored where a title was read. A title is read as `audit --lookup`
+  reads one to search for it, whatever identifiers the entry holds.
+- **Sections**: each title of the article's own level the PDF prints, found among the
+  audit's headings, and apart those the audit has a name for (`auditing.pdf.HEADINGS`).
+- **Tables and figures**: each numbered one the PDF prints, found among the legends G2 reads.
+- **Citations**: where the text cites by bracketed number and the list numbers its entries,
+  each entry cited, found among the bracketed numbers the audit reads.
+
+Where something was read wrong or not at all, the paper's causes say why, each a phrase of
+its own that counts across papers: no list and the audit's note; the entries not told apart
+and why ("its first line holds no number", with how the PDF numbers them; "a number skipped:
+a DOI or a link wrapped onto a line that opens with digits"; "an entry's number alone on its
+line"); an entry merged or split; a DOI held back whole where it ends a line its entry goes on
+after, cut short at a line's end and held back, cut short at a line's end and looked up as one
+that may run on, cut short within its line, run on, or printed and not read, with how it
+stands in the list ("zero-width spaces inside it", "a space or a line's end inside it", "not
+in the list read"); a title not read because the entry was not sorted as a work with a title
+or was sorted as a web page, not whole in the entry's text, or read as part of the title, the
+title less a word or two before it (which the XML may tag as the title's), the title and
+more, or other words; a section named and not found, with how the page prints it: alone on
+its line, letter-spaced, after a number and a bar, its words run together, or run in.
+
+`score` gives the totals, the share of the XML's DOIs, PMIDs and titles the PDFs do not
+print (of the titles, those of twelve letters or more with no formula), then the same counts by style, by publisher and by journal, every cause by the number
+of papers it reaches (the order in which mending them reaches the most papers), the causes by
+style with how often each stands and in how many papers, and the most common ways the parts
+after a title are set. `--base <run>` sets a run's totals beside another's. A pull request that
+changes how a PDF is read gives the two in its description, the open set's alone.
+
+### What it does not measure
+
+- Only PDFs, and only PubMed Central's: journals that deposit there, in the share they do.
+  Preprints, manuscripts as submitted and other formats are not measured.
+- The key is the publisher's, and it can be wrong: a Frontiers entry tags an author's name as
+  part of its title, an element-citation holds no punctuation. A title the PDF prints otherwise
+  than its XML tags it is dropped from the titles, and one tagged with more or less than the
+  page prints reads as read wrong.
+- A value whose text pdftotext garbles is dropped as not printed, so a reader failing on a
+  PDF's text layer is not counted against the audit.
+- A title in a formula and a title shorter than twelve letters are not found by their
+  title. An entry citing more than one work is found and scored by its first work alone.
+- The style is read from entries whose author, title, journal, volume and first page were all
+  found; a paper with none such has its style "not read".
+- The sections are those of the article's own level; a structured Abstract's and the
+  subsections' are not scored. A title that opens a longer line counts as printed (run in),
+  so "Results showed ..." keeps a Results section in the key that the page may not print.
+- A PDF's texts are written once for each reader's name and order and kept: a run after
+  pdftotext is upgraded reads the old texts while its `run.json` names the new version.
+  Delete `texts/` to read them again.

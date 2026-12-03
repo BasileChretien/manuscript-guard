@@ -10577,6 +10577,56 @@ def test_a_package_whose_helper_was_taken_out_fails_its_run_alone(project: Path)
     assert _run_cli(["verify", "--package", str(folder)]) == 1
 
 
+#: A key and a token, each put together only when a test runs (`tests/test_sent.py`).
+_PLANTED_KEY = "gh" + "p_" + "Zx8Wv6Ut4Sr2Qp0On8Ml6Kj4Ih2Gf0Ed8Cb6A"
+_PLANTED_TOKEN = "7C1D9E2F" + "4A6B8C0D2E4F6A8B" + "1C3D5E7F"
+
+
+@pytest.mark.parametrize("line", [f"auth <- '{_PLANTED_KEY}'\n",
+                                  f'redcap_read(token = "{_PLANTED_TOKEN}")\n'])
+def test_a_key_planted_in_a_script_stops_the_package_and_is_never_printed(
+    project: Path, line: str, capsys
+) -> None:
+    """A key in a script the package carries, by its own shape or given to a token's name:
+    nothing is written, with the checks skipped too, and nothing printed names the key."""
+    _packable(project, licence="MIT")
+    assert _run_cli(["package", str(project), "--dry-run"]) == 0
+    (project / "analysis" / "helpers.R").write_text(line, encoding="utf-8")
+    capsys.readouterr()
+    assert _run_cli(["package", str(project), "--skip-checks"]) == 1
+    out = capsys.readouterr().out
+    assert "analysis/helpers.R, line 1" in out
+    assert _PLANTED_KEY[4:] not in out and _PLANTED_TOKEN not in out
+    assert not (project / "build" / "package").exists()
+
+
+def test_a_key_planted_in_a_tracked_script_fails_check(project: Path, capsys) -> None:
+    """`check` says it before the commit is ever pushed: G1, at every stage."""
+    (project / "analysis" / "helpers.py").write_text(f"KEY = '{_PLANTED_KEY}'\n",
+                                                      encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    _run_cli(["check", str(project), "--stage", "design"])
+    out = capsys.readouterr().out
+    assert "[FAIL] G1" in out and "analysis/helpers.py, line 1" in out
+    assert _PLANTED_KEY[4:] not in out
+
+
+def test_an_email_column_planted_in_shared_data_stops_the_package(project: Path, capsys) -> None:
+    """A data file beside the scripts goes in whole: a column of e-mail addresses in it stops
+    the package, said by its column and count, until the data custodian signs it off."""
+    _packable(project, licence="MIT")
+    (project / "analysis" / "linked.csv").write_text(
+        "report_id,reporter\nR1,a.martin@chu-exemple.fr\nR2,b.durand@chu-exemple.fr\n",
+        encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    assert _run_cli(["package", str(project), "--skip-checks"]) == 1
+    out = capsys.readouterr().out
+    assert "column 'reporter': e-mail address, 2 values" in out
+    assert "PACKAGE/custodian/identifiers" in out
+    assert "a.martin" not in out
+    assert not (project / "build" / "package").exists()
+
+
 def _crate_of(root: Path) -> tuple[dict, str]:
     (folder,) = [p for p in (root / "build" / "package").iterdir() if p.is_dir()]
     document = json.loads((folder / "ro-crate-metadata.json").read_text(encoding="utf-8"))
@@ -17916,6 +17966,8 @@ _NOT_THE_MANUSCRIPT = (
     "check_held_out", "check_held_out_reads",
     # G15's of a mean and its SD: the results and design/data_dictionary.yaml.
     "check_summaries",
+    # G1's of keys and paths in the scripts git tracks: it reads the scripts, not the paper.
+    "check_sent_scripts",
 )  # fmt: skip
 #: The checks that read LaTeX: they run on a LaTeX manuscript as on any. G12's
 #: registration looks for an identifier and a sentence, which a `.tex` file holds
@@ -47636,6 +47688,40 @@ def test_an_audit_holds_an_article_that_ends_with_a_colon_and_pages_to_its_title
     assert len(said) == 5 and all("none found by its title" in one for one in said), said
     said = found("Reciprocal rank fusion outperforms Condorcet")
     assert [FUSION["DOI"] in message for message in said] == [True] * 5, said
+
+
+def test_an_audit_holds_an_article_with_a_year_right_by_its_volume_to_its_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Corrupted: a paper cited with an invented title, of a real first author and year, in the
+    shapes "(2009) 32:758-759" and "2009, 32, e758759", whose type was not read, so that
+    nothing was asked of them. `audit --lookup` must take none for the work Crossref has, and
+    take each with its title right."""
+    from test_audit_by_title import FUSION, Registries
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.lookup import http
+    from manuscript_guard.lookup import run as lookup
+
+    paced = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: paced(sleep=lambda seconds: None))
+
+    def found(title: str) -> list[str]:
+        monkeypatch.setattr(http, "default_transport", Registries([FUSION]))
+        paper = tmp_path / "paper.md"
+        paper.write_text(
+            "# Results\n\nIt rose (Cormack, 2009).\n\n# References\n\n"
+            f"Cormack GV, Clarke C. {title}. *Example J* (2009) 32:758-759.\n\n"
+            f"Cormack, G.V.; Clarke, C. {title}. *Example J.* 2009, 32, e758759.\n",
+            encoding="utf-8")  # fmt: skip
+        main(["audit", str(paper), "--lookup", "--json"])
+        return [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+                if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+
+    said = found("Reciprocal rank fusion beats every classifier known")
+    assert len(said) == 2 and all("none found by its title" in one for one in said), said
+    said = found("Reciprocal rank fusion outperforms Condorcet")
+    assert [FUSION["DOI"] in message for message in said] == [True] * 2, said
 
 
 def test_an_audit_holds_a_title_with_a_word_cut_to_the_word(

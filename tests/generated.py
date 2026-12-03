@@ -18902,6 +18902,83 @@ def entries_by_their_volume(draw: st.DrawFn) -> list[tuple[str, str, str | None,
     return _entries_drawn(draw, ENTRIES_BY_THEIR_VOLUME)
 
 
+#: Entries with a year right by a volume and its pages, each with its kind and whether its title
+#: is read (Basile, 2026-12-02): the year in brackets before a volume, a colon and pages, "Front
+#: Oncol (2021) 11:644895", and a year, a volume and pages with letters or an article's long
+#: number, "BMJ 2017, 357, j1794" (`by_title._BY_A_YEAR`); and what gives such numbers and is no
+#: such article.
+ENTRIES_BY_A_YEAR_AND_A_VOLUME = {
+    # The year in brackets, then a volume, a colon and pages.
+    "a year in brackets before a volume": (
+        "{a} {d}{e}, {b} {k}. {t}. {journal} ({year}) {vol}:{page}\u2013{last}.", "article", True),
+    "a year in brackets after a journal's stop": (
+        "{a} {d}, {b} {k}, et al. {t}. {abbreviated} ({year}) {vol}:{page}-{last}. Epub ahead",
+        "article", True),
+    "a year in brackets before an article's number": (
+        "{a} {d}. {t}. {long} ({year}) {vol}:e{last}{page}", "article", True),
+    "a year in brackets before a supplement in words": (
+        "{a} {d}{e}. {t}. {journal} ({year}) {vol} (Supplement {issue}):{page}-{last}.",
+        "article", True),
+    "a year in brackets before a supplement": (
+        "{a} {d}, {b} {k}. {t}. {long} ({year}) {vol} Suppl {issue}:S{page}-{last}.",
+        "article", True),
+    "a year in brackets before a volume, an address after": (
+        "{a} {d}. {t}. {journal} ({year}) {vol}:{page}. https://example.org/a",
+        "article", True),
+    # A year, a volume and pages with letters or a long number.
+    "a lettered page after a year and a volume": (
+        "{a}, {d}.{e}.; {b}, {k}. {t}. {abbreviated} {year}, {vol}, R{page}\u2013R{last}.",
+        "article", True),
+    "a letter after a page": (
+        "{a}, {d}.; {b}, {k}.; {c}, {j}. {t}. {long} {year}, {vol}, {page}S-{last}S. [CrossRef]",
+        "article", True),
+    "an article's long number after a year and a volume": (
+        "{a}, {d}. {t}. {journal} {year}, {vol}, 0{year}{last}.", "article", True),
+    "a page of small letters after an issue": (
+        "{a}, {d}.{e}. {t}. {long} {year}, {vol} ({issue}), uhae{page}.", "article", True),
+    # The numbers, and no such article.
+    "a ratio opens a title after a year in brackets": (
+        "{a} {d} ({year}) {issue}:1 mixtures of sand and gravel in roads. Example House.",
+        "not sorted", False),
+    "a ratio before a semicolon after a year in brackets": (
+        "{a} {d} ({year}) {issue}:1; mixtures of sand and gravel in roads. Example House.",
+        "not sorted", False),
+    "a time of day after a year in brackets": (
+        "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30 to midnight.",
+        "not sorted", False),
+    "a decimal after a year in a title": (
+        "{a} {d}. Records of care in {year}, {issue}, S3.5 units of homes. Example House.",
+        "not sorted", False),
+    "a decimal after a time of day": (
+        "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30.5 hours.",
+        "not sorted", False),
+    "numbers after a year in a title": (
+        "{a} {d}. Records of care in {year}, {issue}, R{page} and others at home. Example House.",
+        "not sorted", False),
+    # Sorted by another mark, as it was.
+    "an official journal before a year in brackets": (
+        "{a} {d}. {t}. Official Journal of the European Union ({year}) {vol}:{page}-{last}.",
+        "legal text", False),
+    "a publisher before a year in brackets": (
+        "{a} {d}. {t}. Example Press ({year}) {vol}:{page}-{last}.", "book", False),
+    "an official journal before a year and lettered pages": (
+        "{a}, {d}. {t}. Federal Register {year}, {vol}, R{page}.", "legal text", False),
+    "a meeting's initials and its year before lettered pages": (
+        "{a} {d}. {t}. In Proceedings of ACL {year}, {issue}, R{page}.",
+        "conference paper", False),
+    "a chapter with a year in brackets before a volume": (
+        "{a} {d}. {t}. In: Records of care ({year}) {vol}:{page}-{last}.", "chapter", False),
+}
+
+
+@st.composite
+def entries_by_a_year_and_a_volume(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_BY_A_YEAR_AND_A_VOLUME`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_BY_A_YEAR_AND_A_VOLUME)
+
+
 #: A title's words cut at a line's end as a PDF's text keeps them (`auditing.by_title`), by kind:
 #: the title typed, the one registered, and whether the work is the entry's. `{w[n]}` are words,
 #: `{c[n]}` word n cut where drawn, "nephropa- thy", `{h[n]}` and `{s[n]}` by a hyphen proper and a
@@ -24624,6 +24701,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their range": entries_by_their_range().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their volume": entries_by_their_volume().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
+    "entries by a year and a volume": entries_by_a_year_and_a_volume().map(
         lambda drawn: [one[0] for one in drawn]
     ),
     "works taken by their titles": cut_titles().map(

@@ -238,6 +238,12 @@ expected:
       year, is sorted as one where the base sorted it as nothing; and the title of one whose
       authors end at a colon, BMC's style, is read, with its first author and year, where the base
       read its journal's text as the title (Basile, 2026-12-01). The reading is new
+  - reading: entries by a year and a volume
+    why: >-
+      an article is sorted as one by a year in brackets right before its volume, a colon and its
+      pages, "Front Oncol (2021) 11:644895", and by a year, a volume and pages that hold letters
+      or an article's long number, "BMJ 2017, 357, j1794", where the base sorted each as nothing
+      (Basile, 2026-12-02). The reading is new
   - reading: entries by their range
     why: >-
       an article that ends with its volume, a comma, a first and a last page, "Psychological

@@ -218,7 +218,23 @@ def test_a_class_python_cannot_write_leaves_its_rule_out() -> None:
     for re2 in (r"[x[:^digit:]]", r"[[:^alpha:]x]", r"[[:nonesuch:]]", r"[[:^nonesuch:]]"):
         with pytest.raises(ValueError, match="ASCII class"):
             derive.python_pattern(re2)
-    refused = f"""!matchesAny({'finding["secret"]'}, [`[x[:^digit:]]`])"""
+    # A filter holding one is one the script cannot read, which leaves its rule out.
+    assert derive.read_filter(REFUSED) is None
+    assert derive.read_filter(REFUSED.replace("[x[:^digit:]]", "[x[:digit:]]")) == {
+        "only": ["[x0-9]"]}
+
+
+#: A rule's filter whose pattern holds a negated ASCII class beside another member.
+REFUSED = f"""!matchesAny({'finding["secret"]'}, [`[x[:^digit:]]`])"""
+
+
+def test_a_rule_whose_filter_python_cannot_write_is_left_out() -> None:
+    """`derive` leaves out a rule whose filter `read_filter` refuses, and refuses a global
+    filter that holds one (round 1 of #951). It reads TOML with `tomllib`, which Python has
+    from 3.11 on; the script runs where the pinned file is derived, not in the package."""
+    pytest.importorskip("tomllib")
+    derive = _derive_module()
+    refused = REFUSED
     rule = "\n".join(["[[rules]]", 'id = "made-up"', 'confidence = "high"',
                       "regex = '''tok_[a-z0-9]{24}'''", f"filter = '''{refused}'''", ""])
     document, left = derive.derive(rule)

@@ -24920,9 +24920,11 @@ KEY_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 KEY_PLACES = {
     "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")"),
     # `&` and a token is a password's value withheld as the token alone (round 1 of #948);
-    # R's pipe puts a `|` in the subject, which its digest keeps (round 3). Kinds of their
-    # own, so that every example holds each.
-    "after a sign": ('db_password = "&{}"', "pwd <- '&{}'"),
+    # R's pipe puts a `|` in the subject, which its digest keeps (round 3); an accent written
+    # apart from its letter, which its digest composes (round 4). Kinds of their own, so
+    # that every example holds each.
+    "after a sign": ('db_password = "&{}"  # cle' + chr(0x301) + " du serveur",
+                     "pwd <- '&{}'  # mot de passe pre" + chr(0x301) + "vu"),
     "piped": ("req |> req_auth_bearer_token('{}')", "resp <- req |> auth('{}')"),
     "word elsewhere": ("client = Client(sid, '{}')", 'sms <- notify(account, "{}")'),
     "name": ('token = "{}"', "api_key <- '{}'", 'os.environ["ZENODO_TOKEN"] = "{}"',

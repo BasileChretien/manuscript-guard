@@ -47,9 +47,10 @@ def _withheld_subject(said: str | None) -> str | None:
     SHA-256 that say nothing of a key: two findings on two tokens with no sentence keep two
     keys (round 1 of #947), tokens that differ only in their letters' case too (round 2).
     The digest is of the subject with its spaces made one, so that spaces alone make no other
-    key, as they make none for a subject that holds no key (round 1 of #948), and its letters
-    composed (NFC), so that an accent typed apart makes none either (round 3); nothing else
-    is folded, and a `|`, a letter's width or its case still tell two keys apart (round 2).
+    key, as they make none for a subject that holds no key (round 1 of #948), and canonically
+    normalised (NFC), so that an accent typed apart from its letter makes none either (round
+    3); nothing else is folded, and a `|`, a letter's width or its case still tell two keys
+    apart (round 2).
     A finding copied keeps the subject withheld as it was (`Finding.withheld_subject`)."""
     shown = _withheld(said)
     if shown is said or said is None:

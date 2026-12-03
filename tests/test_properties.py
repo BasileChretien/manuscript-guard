@@ -31423,6 +31423,18 @@ def _a_withheld_subject_s_digest_folds_a_bar(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(findings_module, "_withheld_subject", folded)
 
 
+def _a_withheld_subject_s_digest_is_not_composed(patch: pytest.MonkeyPatch) -> None:
+    """The digest of the subject with its spaces made one, but not in NFC (round 4 of #948)."""
+    def apart(said: str | None) -> str | None:
+        shown = findings_module._withheld(said)
+        if shown is said or said is None:
+            return shown
+        digest = hashlib.sha256(" ".join(said.split()).encode()).hexdigest()[:12]
+        return f"{shown} ~{digest}"
+
+    patch.setattr(findings_module, "_withheld_subject", apart)
+
+
 def _unremembered(patch: pytest.MonkeyPatch) -> None:
     """The keys of each text read again, so that a rule broken here is not hidden by what
     the unbroken one remembered of the same text."""
@@ -41390,6 +41402,10 @@ BROKEN = {
     ),
     "a withheld subject's digest folds a bar": (
         _a_withheld_subject_s_digest_folds_a_bar,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a withheld subject's digest is not composed": (
+        _a_withheld_subject_s_digest_is_not_composed,
         test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
     ),
     **{case: (broken, test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else)

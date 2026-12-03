@@ -7,11 +7,13 @@ CI job present the same result three different ways.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import unicodedata
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path, PurePath
 
-from manuscript_guard.keys import NONE, Keyed, Notice, digest, keyed_json, paths_of
+from manuscript_guard.keys import Keyed, Notice, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
 
 FAIL = "fail"
@@ -43,11 +45,24 @@ def _withheld_subject(said: str | None) -> str | None:
     """A subject with each key in it withheld, since it is part of its finding's key in
     `--json` (`keys.SCHEME` 4), and the digest of what it was after it, 12 hex characters of
     SHA-256 that say nothing of a key: two findings on two tokens with no sentence keep two
-    keys (round 1 of #947)."""
+    keys (round 1 of #947), tokens that differ only in their letters' case too (round 2).
+    The digest is of the subject with its spaces made one, so that spaces alone make no other
+    key, as they make none for a subject that holds no key (round 1 of #948), and canonically
+    normalised (NFC), so that an accent typed apart from its letter makes none either (round
+    3); nothing else is folded, and a `|`, a letter's width or its case still tell two keys
+    apart (round 2).
+    A finding copied keeps the subject withheld as it was (`Finding.withheld_subject`)."""
     shown = _withheld(said)
     if shown is said or said is None:
         return shown
-    return f"{shown} ~{digest(NONE, said)}"
+    typed = unicodedata.normalize("NFC", " ".join(said.split()))
+    return f"{shown} ~{hashlib.sha256(typed.encode()).hexdigest()[:12]}"
+
+
+def _subject_kept(subject: str | None, withheld_subject: str | None) -> bool:
+    """Whether a finding's subject is the one it was withheld as, a copy's: it is kept, not
+    withheld again (`Finding.withheld_subject`). A subject given anew is withheld."""
+    return subject is not None and subject == withheld_subject
 
 
 @dataclass(frozen=True)
@@ -77,6 +92,11 @@ class Finding:
     #: The words a key from the context is made of, where a finding reworded keeps the key of
     #: what it said before (G7's `reference-uncited`): never shown.
     keyed_on: str | None = field(default=None, compare=False, repr=False)
+    #: The subject as it was withheld, where it held a key: a finding copied with that
+    #: subject is not withheld again, since a second reading may find a key where the mark
+    #: stands, `password = "&[key withheld]"`, and its key would move (round 1 of #948).
+    #: Never shown.
+    withheld_subject: str | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         """A key, token or password in what the finding says is said as `[key withheld]`,
@@ -84,14 +104,18 @@ class Finding:
         the text, `--json`, the audit's page, a CI job's report, a hook. G3 quoted a figure
         script's line whole, a token on it too. A key made from the context is made of what
         the gate said (`keyed_on`), and stays the key it was; a subject withheld says the
-        digest of what it was (`_withheld_subject`)."""
+        digest of what it was (`_withheld_subject`), and stays as it is when the finding is
+        copied (`withheld_subject`)."""
         shown = {name: _withheld(getattr(self, name)) for name in _SHOWN}
-        shown["subject"] = _withheld_subject(self.subject)
+        if not _subject_kept(self.subject, self.withheld_subject):
+            shown["subject"] = _withheld_subject(self.subject)
         changed = {name: said for name, said in shown.items() if said is not getattr(self, name)}
         if not changed:
             return
         if self.keyed_on is None and changed.keys() & {"context", "message"}:
             object.__setattr__(self, "keyed_on", self.context or self.message)
+        if "subject" in changed:
+            object.__setattr__(self, "withheld_subject", changed["subject"])
         for name, said in changed.items():
             object.__setattr__(self, name, said)
 
@@ -123,7 +147,8 @@ class Finding:
 
     def as_dict(self) -> dict:
         out = {name: value for name, value in asdict(self).items()
-               if name not in ("subject", "sentence", "at", "keyed_on")}  # fmt: skip
+               if name not in ("subject", "sentence", "at", "keyed_on",
+                               "withheld_subject")}  # fmt: skip
         out["path"] = None if self.path is None else str(self.path)
         return keyed_json([self.keyed()], [out])[0]
 

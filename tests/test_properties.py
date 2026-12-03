@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -31532,7 +31533,7 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     line it stands, and every other character as it was. Nothing printed holds a key, nor a
     piece of a random one, as text or as `--json`; a key made from the context is the one
     the line gave it, and a subject's key says the subject withheld and the digest of what
-    it was, so that two subjects keep two keys."""
+    it was, so that two subjects keep two keys. A copy keeps its key and its subject."""
     template, planted, kinds = drawn
     line = template.format(*planted)
     shown = template.format(*[sent_keys.WITHHELD] * len(planted))
@@ -31540,12 +31541,20 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     said = f"'7' is written into text that the figure draws, in {line}"
     quoting = findings_module.Finding("G3", "figure-source-text-number", said, path=path,
                                       line=3, context=line, hint=line)  # fmt: skip
-    naming = dataclasses.replace(quoting, code="code-name-in-prose", subject=line)
+    # Made from the line, not copied: a copy may say a mark without the `&` before it, its
+    # key unmoved (DESIGN.md, Known gaps; round 1 of #948).
+    naming = findings_module.Finding("G3", "code-name-in-prose", said, path=path, line=3,
+                                     context=line, hint=line, subject=line)  # fmt: skip
     for finding in (quoting, naming):
         assert (finding.message, finding.context, finding.hint) == (
             f"'7' is written into text that the figure draws, in {shown}", shown, shown), line
-    told_apart = f"{shown} ~{finding_keys.digest(finding_keys.NONE, line)}"
+    typed = unicodedata.normalize("NFC", " ".join(line.split()))
+    told_apart = f"{shown} ~{hashlib.sha256(typed.encode()).hexdigest()[:12]}"
     assert naming.subject == told_apart
+    # A copy keeps its key, and the subject as it was withheld (round 1 of #948).
+    for finding in (quoting, naming):
+        copied = dataclasses.replace(finding, severity=findings_module.WARN)
+        assert (copied.key, copied.subject) == (finding.key, finding.subject), line
     report = findings_module.Report((quoting, naming))
     printed = report.render() + report.to_json()
     for key, kind in zip(planted, kinds, strict=True):
@@ -31561,6 +31570,34 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
 
 def _nothing_a_finding_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(sent_keys, "withheld", lambda text: text)
+
+
+def _a_copy_s_subject_is_withheld_again(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(findings_module, "_subject_kept", lambda subject, withheld_subject: False)
+
+
+def _a_withheld_subject_s_digest_folds_a_bar(patch: pytest.MonkeyPatch) -> None:
+    """The digest of the subject as a key holds it, `|` made `/` (round 2 of #948)."""
+    def folded(said: str | None) -> str | None:
+        shown = findings_module._withheld(said)
+        if shown is said or said is None:
+            return shown
+        digest = hashlib.sha256(finding_keys.subject(said).encode()).hexdigest()[:12]
+        return f"{shown} ~{digest}"
+
+    patch.setattr(findings_module, "_withheld_subject", folded)
+
+
+def _a_withheld_subject_s_digest_is_not_composed(patch: pytest.MonkeyPatch) -> None:
+    """The digest of the subject with its spaces made one, but not in NFC (round 4 of #948)."""
+    def apart(said: str | None) -> str | None:
+        shown = findings_module._withheld(said)
+        if shown is said or said is None:
+            return shown
+        digest = hashlib.sha256(" ".join(said.split()).encode()).hexdigest()[:12]
+        return f"{shown} ~{digest}"
+
+    patch.setattr(findings_module, "_withheld_subject", apart)
 
 
 def _unremembered(patch: pytest.MonkeyPatch) -> None:
@@ -41704,6 +41741,18 @@ BROKEN = {
     ),
     "a rule's word is asked of what a finding says": (
         _a_rule_s_word_is_asked_of_what_a_finding_says,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a copy's subject is withheld again": (
+        _a_copy_s_subject_is_withheld_again,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a withheld subject's digest folds a bar": (
+        _a_withheld_subject_s_digest_folds_a_bar,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a withheld subject's digest is not composed": (
+        _a_withheld_subject_s_digest_is_not_composed,
         test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
     ),
     **{case: (broken, test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else)

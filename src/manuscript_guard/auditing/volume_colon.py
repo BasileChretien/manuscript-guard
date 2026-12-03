@@ -100,8 +100,9 @@ _RANGE = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}),\s?"
           rf"{_PAGE}\s?[-\u2010-\u2013]\s?{_PAGE}\.?\s*$")  # fmt: skip
 _COMMA_END = re.compile(rf"{_WORD}(?P<at>\s+){_RANGE}")
 _YEAR_AND_END = re.compile(rf"{_WORD}(?P<at>\s+)(?P<year>{_YEAR}),\s{_PAGES}")
-#: A DOI typed with no link, which a line's end may have cut in two.
-_DOI = r"10\.\d{4,9}/\s?\S+(?:\s\S+)?"
+#: A DOI typed with no link, which a line's end may have cut in two: what follows the space is
+#: its rest, and no address nor another identifier, "https://example.org/a" or "PMID:12345678".
+_DOI = r"10\.\d{4,9}/\s?\S+(?:\s(?!\S*(?::|www\.))\S+)?"
 #: A journal's stop before its year, and what follows to the entry's end, where no other stop
 #: stands but the last and a DOI's own: "Rep. 2017, 19:24. 10.1007/s11926-017-0652-x".
 _STOPPED = re.compile(

@@ -1575,6 +1575,7 @@ def test_an_article_with_a_stop_after_its_journal_is_read(
     "Roe A, Lee B: Bonds of things. Biophys. J. 2003, 12:57-74. 10.1000/a1",
     "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. Epub 2003",
     "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1 and two more words",
+    "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1 PMID:12345678",
     "Roe A, Example Consortium: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1",
     "Example Agency: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1",
     "Roe A, Lee B: Nature. 2003, 489:57-74. 10.1000/a1",
@@ -1625,6 +1626,9 @@ def test_an_entry_with_a_stop_after_its_journal_and_no_such_article_is_sorted_as
     ("R.L. Kane, P.E. Johnson, A structured review of the effect of incentives on behavior, "
      "Am. J. Prev. Med. 27 (2004) 327-352, https:// doi.org/10.1016/j.amepre.2004.07.002.",
      ("A structured review of the effect of incentives on behavior", "Kane", 2004)),
+    # A link cut after its DOI's prefix is left out whole.
+    ("A. Roe, B. Lee, Bonds of things in leaves, Nat. Med. 12 (2003) 57-74, "
+     "https://doi.org/10.1000/ a1.", ("Bonds of things in leaves", "Roe", 2003)),
 ])  # fmt: skip
 def test_an_article_with_its_year_in_brackets_after_its_volume_is_read(
     text: str, read: tuple[str, str, int],
@@ -1677,6 +1681,9 @@ def test_a_title_that_may_end_at_two_commas_is_given_both_ways(
     "A. Roe, B. Lee, Nature 12 (2003) 57-74.",
     "A. Roe, Bonds of things, Health policy and planning 12 (2003) 57-74.",
     "A. Roe, Bonds of things, F1000Research 12 (2003) 57.",
+    "A. Roe, Bonds of things in leaves, Proc. Natl. Acad. Sci. U.S.A. 100 (2003) 57-74.",
+    "U.N. Women, Bonds of things, Nat. Med. 12 (2003) 57-74.",
+    "A. Roe, Acta of the small things, Nat. Med. 12 (2003) 57-74.",
     "K. Gyau Baffour Awuah, F. Nikoi Hammond, The cost of land in Ghana, Property Manag. 31 "
     "(5) (2013) 389-403.",
     "S. Lambert, D. Van de Walle, Mobility and inequality in an economy, J. Dev. Econ. 110 "
@@ -1705,6 +1712,9 @@ def test_an_entry_with_a_year_in_brackets_after_its_volume_and_no_such_article_i
     ("A. Roe, Bonds of things, Bundesgesetzblatt 12 (2003) 57-74.", by_title.LEGAL),
     ("A. Roe, Bonds of things, In: Records of Care 12 (2003) 57-74.", by_title.CHAPTER),
     ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74. https://example.org/a", by_title.WEB),
+    # Round 1 of #941: an address after the DOI's link is no rest of a link cut in two.
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi.org/10.1000/a1 "
+     "https://example.org/a", by_title.WEB),
     ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi. org/10.1000/a1.",
      by_title.ARTICLE),
     ("Roe A: Bonds of things. Nature. 2003, 489:57-74. https://example.org/a", by_title.WEB),

@@ -11847,7 +11847,7 @@ both titles are kept, a work being taken by either, unless they hold an abbrevia
 follows may be a group or a name in full: an entry is refused where the title's first part, up to a
 comma before its colon, has no word in small letters, and not, as in Science's style, wherever the
 title holds a comma, which 19 real titles of 177 do. And the end alone, "22 (2016) 1277–1284",
-sorts nothing, though the year stands right by the volume: the 19 entries the reader refuses would
+sorts nothing, though the year stands right by the volume: the entries the reader refuses would
 be looked up by their journal's abbreviation. In the 200 open papers of the reading measure, 47
 of 57 entries in Cureus's style, in 4 papers, and 159 of 177 in Elsevier's, in 3, are articles
 now, each with its title, and the entries not sorted go from 891 to 692.
@@ -32709,10 +32709,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A DOI's link that a space cut, "https://doi.org/10. 1038/a1" or "https://doi.org/10.1038/
     s41586", is left out up to the space, and what follows it stays where it stood, at the
     entry's end or before its year in brackets: an article by a closed form of its end is not
-    sorted. Pinned by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
+    sorted, but in Elsevier's numbered style, whose reader takes the link with one cut in its
+    DOI. Pinned by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - An article as Cureus prints it, a stop after its journal, is known only as BMC's style is
     without that stop. Not read are a journal with stops ("Biophys. J. 2003, 12:57–74"), anything
-    but a DOI after the pages, or more than a DOI cut once, a group or a body before the colon, an
+    but a DOI after the pages, or more than a DOI cut once ("10.1000/a1 PMID:12345678"), a group
+    or a body before the colon, an
     entry with no title, a volume that reads as a year ("Biomed Res Int. 2016, 2016:9103792"), an
     article's number of more than nine digits ("10:23259671221084706"), a part of the title after
     a stop ("Report of a case."), "?." after it, and a stop with no year after it. Each is sorted
@@ -32723,14 +32725,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     abbreviation ("Biochim. Biophys. Acta, Mol. Cell Res."), a group or a name in full after the
     people, a title whose first part has no word in small letters ("Incentives, conditionality
     and collective action ..."), a title in capitals, an entry with no title, a journal in small
-    letters or with a digit ("F1000Research"), a first author's family name of two words ("K. Gyau
+    letters or with a digit ("F1000Research") or with stops and no space ("Proc. Natl. Acad. Sci.
+    U.S.A."), a body by its initials ("U.N. Women"), a title that opens with a journal's word
+    ("Acta of ..."), a first author's family name of two words ("K. Gyau
     Baffour Awuah"), a particle in capitals ("D. Van de Walle"), a name a PDF cut ("J. B€ orner"),
     a book's part, a date, a "Handbook", a book's name after "in:", a body, anything but a DOI
     after the pages, and a year with no brackets. Each is sorted as it was, and a word of its
     journal read as its title, as before. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_year_in_brackets_after_its_volume_and_no_such_article_is_sorted_as_before`.
-  - Where an entry in Elsevier's style is read with two titles, the first is the longer, to the last
-    comma, and the one Crossref is asked for: of an article in a journal with a comma in its full
+  - Where an entry in Elsevier's style is read with two titles, the longer, to the last comma,
+    stands before the other, and is the one Crossref is asked for where no question ends a main
+    title before it: of an article in a journal with a comma in its full
     name it holds the journal's first word, "Bonds of things in leaves, Plant". Pinned by
     `tests/test_audit_by_title.py::test_a_title_that_may_end_at_two_commas_is_given_both_ways`.
   - What opens with people by their initials and ends with capitalised words, a number, a year in

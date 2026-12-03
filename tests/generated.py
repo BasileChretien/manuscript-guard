@@ -19251,6 +19251,9 @@ ENTRIES_AFTER_A_JOURNAL_S_STOP = {
     "words after the DOI": (
         "{a} {d}: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol} and two more words",
         "not sorted", False),
+    "another identifier after the DOI": (
+        "{a} {d}: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol} PMID:1234{vol}",
+        "not sorted", False),
     "a group before the colon": (
         "{a} {d}, Example Consortium: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol}",
         "not sorted", False),
@@ -19306,6 +19309,10 @@ ENTRIES_BY_A_YEAR_AFTER_A_VOLUME = {
     "a link cut after its scheme": (
         "{d}. {a}, {k}. {b}, {t}, {abbreviated} {vol} ({year}) {page}, https:// "
         "doi.org/10.1000/a{vol}.", "article", True),
+    # Its link is left out whole before the entry is sorted (`volume_year.without_link`).
+    "a link cut after its DOI's prefix": (
+        "{d}. {a}, {k}. {b}, {t}, {long} {vol} ({year}) {page}-{last}, https://doi.org/10.1000/ "
+        "a{vol}.", "article", True),
     "a link cut in its name and in its DOI": (
         "{d}. {a}, {t}, {long} {vol} ({year}) R{page}\u2013R{last}, https://doi. "
         "org/10.1000/j. a{vol}.", "article", True),
@@ -19351,6 +19358,14 @@ ENTRIES_BY_A_YEAR_AFTER_A_VOLUME = {
         "not sorted", False),
     "a body": ("Example Health Agency, {t}, {abbreviated} {vol} ({year}) {page}-{last}.",
                "not sorted", False),
+    "a body by its initials": ("U.N. Women, {t}, {abbreviated} {vol} ({year}) {page}-{last}.",
+                               "not sorted", False),
+    "a journal's word opens the title": (
+        "{d}. {a}, Acta of the small things, {long} {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
+    "a name a PDF cut": (
+        "{d}. {a}, {k}. B\u20ac orner, {t}, {abbreviated} {vol} ({year}) {page}-{last}.",
+        "not sorted", False),
     "something after the pages": (
         "{d}. {a}, {t}, {long} {vol} ({year}) {page}-{last}, and others.", "not sorted", False),
     "a year with no brackets": ("{d}. {a}, {t}, {long} {vol} {year} {page}-{last}.",
@@ -19359,6 +19374,9 @@ ENTRIES_BY_A_YEAR_AFTER_A_VOLUME = {
     "another address after the pages": (
         "{d}. {a}, {t}, {long} {vol} ({year}) {page}-{last}. https://example.org/a",
         "web page", False),
+    "another address after the DOI's link": (
+        "{d}. {a}, {t}, {long} {vol} ({year}) {page}-{last}, https://doi.org/10.1000/a{vol} "
+        "https://example.org/a", "web page", False),
     "an official journal": (
         "{d}. {a}, {t}, Bundesgesetzblatt {vol} ({year}) {page}-{last}.", "legal text", False),
 }

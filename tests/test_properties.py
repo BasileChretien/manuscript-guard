@@ -40594,11 +40594,15 @@ BROKEN = {
         test_an_entry_is_read_after_a_stop_that_ends_its_journal,
     ),
     "a DOI after a journal's stop is in one piece": (
-        _the_journal_s_stop_rewritten(r"\S+(?:\s\S+)?", r"\S+"),
+        _the_journal_s_stop_rewritten(r"\S+(?:\s(?!\S*(?::|www\.))\S+)?", r"\S+"),
         test_an_entry_is_read_after_a_stop_that_ends_its_journal,
     ),
     "a DOI after a journal's stop is in any number of pieces": (
-        _the_journal_s_stop_rewritten(r"\S+(?:\s\S+)?", r"\S+(?:\s\S+)*"),
+        _the_journal_s_stop_rewritten(r"\S+(?:\s(?!\S*(?::|www\.))\S+)?", r"\S+(?:\s\S+)*"),
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "another identifier is the rest of a DOI cut in two, after a journal's stop": (
+        _the_journal_s_stop_rewritten(r"(?:\s(?!\S*(?::|www\.))\S+)?", r"(?:\s\S+)?"),
         test_an_entry_is_read_after_a_stop_that_ends_its_journal,
     ),
     "a space before a title's stop stays": (
@@ -40682,6 +40686,27 @@ BROKEN = {
     ),
     "a book's name after in: is a title's before a year in brackets": (
         _of("_IN_A_NAME", re.compile("(?!)")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "an address is the rest of a link cut in two, after a year in brackets": (
+        _the_end_in_brackets_rewritten(r"(?:\s(?!\S*(?::|www\.))\S+)?", r"(?:\s\S+)?"),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a DOI's link stays where an entry ends with a year in brackets and its pages": (
+        _of("without_link", lambda text: text),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a body's initials are a person's before a year in brackets": (
+        _of("_BODY", re.compile("(?!)")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a journal's word opens a title before a year in brackets": (
+        _of("_A_JOURNAL", re.compile("(?!)")),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a person's initial opens a title before a year in brackets": (
+        _of("_PEOPLE", re.compile(
+            volume_year_module._PEOPLE.pattern.replace(r"(?![\w-]{0,3}\.)", ""))),
         test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
     ),
     "anyone is a person before a year in brackets": (

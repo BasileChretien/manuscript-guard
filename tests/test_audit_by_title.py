@@ -1523,6 +1523,11 @@ def test_another_mark_stands_beside_a_year_right_by_a_volume(text: str, kind: st
     ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74, https://doi.org/10. 1038/a1 "
      "(2003).", by_title.OTHER),
     ("https://doi.org/10.1000/a1", by_title.OTHER),
+    # Elsevier's reader takes the link with one cut after its DOI's prefix, and no other.
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi.org/10.1000/ a1.",
+     by_title.ARTICLE),
+    ("A. Roe, Bonds of things, Nat. Med. 12 (2003) 57-74, https://doi.org/10. 1000/a1.",
+     by_title.OTHER),
     # Another address, beside the link too, and a date of access make a page.
     ("Roe A. Bonds of things. Example House 2003. https://example.org/doi.org/a", by_title.WEB),
     ("Roe A. Bonds of things. Example House 2003. https://doi.org/10.1000/a1 "
@@ -1576,6 +1581,8 @@ def test_an_article_with_a_stop_after_its_journal_is_read(
     "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. Epub 2003",
     "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1 and two more words",
     "Roe A, Lee B: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1 PMID:12345678",
+    "Roe A: Bonds of things. Stat Med. 1998, 17:857-72. 10.1002/(SICI)1097- "
+    "0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E",
     "Roe A, Example Consortium: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1",
     "Example Agency: Bonds of things. Nature. 2003, 489:57-74. 10.1000/a1",
     "Roe A, Lee B: Nature. 2003, 489:57-74. 10.1000/a1",
@@ -1626,6 +1633,9 @@ def test_an_entry_with_a_stop_after_its_journal_and_no_such_article_is_sorted_as
     ("R.L. Kane, P.E. Johnson, A structured review of the effect of incentives on behavior, "
      "Am. J. Prev. Med. 27 (2004) 327-352, https:// doi.org/10.1016/j.amepre.2004.07.002.",
      ("A structured review of the effect of incentives on behavior", "Kane", 2004)),
+    # A stop inside the title ends no title (round 2 of #941).
+    ("X. Li, Y. Wang, Antibiotic resistance of E. coli isolates from poultry, Food Control 12 "
+     "(2003) 57-74.", ("Antibiotic resistance of E. coli isolates from poultry", "Li", 2003)),
     # A link cut after its DOI's prefix is left out whole.
     ("A. Roe, B. Lee, Bonds of things in leaves, Nat. Med. 12 (2003) 57-74, "
      "https://doi.org/10.1000/ a1.", ("Bonds of things in leaves", "Roe", 2003)),

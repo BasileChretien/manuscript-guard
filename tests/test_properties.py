@@ -17229,10 +17229,17 @@ def test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages(
         elif ", Land rights, " in text:
             assert said is not None, text
             assert said.title == "Land rights, records and care: a review", text
+        elif " E. coli " in text:
+            assert said is not None, text
+            assert said.titles == ("Records of E. coli in care at home",), text
 
 
 def _no_article_ends_with_its_year_in_brackets_and_its_pages(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_by_a_year_after_its_volume", lambda text: None)
+
+
+def _a_stop_ends_a_main_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_main_titles", lambda body, parts: True)
 
 
 def _a_title_has_one_end(patch: pytest.MonkeyPatch) -> None:
@@ -40590,7 +40597,12 @@ BROKEN = {
         test_an_entry_is_read_after_a_stop_that_ends_its_journal,
     ),
     "no DOI follows the pages after a journal's stop": (
-        _the_journal_s_stop_rewritten(rf"(?:\s+{volume_colon_module._DOI})?", ""),
+        _the_journal_s_stop_rewritten(
+            rf"(?:\s+(?:(?i:https?://(?:dx\.)?doi\.org/))?{volume_colon_module._DOI})?", ""),
+        test_an_entry_is_read_after_a_stop_that_ends_its_journal,
+    ),
+    "no DOI's link follows the pages after a journal's stop": (
+        _the_journal_s_stop_rewritten(r"(?:(?i:https?://(?:dx\.)?doi\.org/))?", ""),
         test_an_entry_is_read_after_a_stop_that_ends_its_journal,
     ),
     "a DOI after a journal's stop is in one piece": (
@@ -40635,6 +40647,10 @@ BROKEN = {
     ),
     "no article ends with a volume, its year in brackets and its pages": (
         _no_article_ends_with_its_year_in_brackets_and_its_pages,
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "a stop inside a title before a year in brackets ends a main title": (
+        _a_stop_ends_a_main_title,
         test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
     ),
     "a title before a year in brackets has one end": (

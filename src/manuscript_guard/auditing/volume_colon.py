@@ -104,9 +104,10 @@ _YEAR_AND_END = re.compile(rf"{_WORD}(?P<at>\s+)(?P<year>{_YEAR}),\s{_PAGES}")
 #: its rest, and no address nor another identifier, "https://example.org/a" or "PMID:12345678".
 _DOI = r"10\.\d{4,9}/\s?\S+(?:\s(?!\S*(?::|www\.))\S+)?"
 #: A journal's stop before its year, and what follows to the entry's end, where no other stop
-#: stands but the last and a DOI's own: "Rep. 2017, 19:24. 10.1007/s11926-017-0652-x".
+#: stands but the last and a DOI's own: "Rep. 2017, 19:24. 10.1007/s11926-017-0652-x". The DOI
+#: may be its link.
 _STOPPED = re.compile(
-    rf"(?<=[^\W_])\.(?P<end>\s+{_YEAR},\s[^.]*\.?)(?:\s+{_DOI})?\s*$"
+    rf"(?<=[^\W_])\.(?P<end>\s+{_YEAR},\s[^.]*\.?)(?:\s+(?:(?i:https?://(?:dx\.)?doi\.org/))?{_DOI})?\s*$"
 )
 #: A space before a stop, which a PDF leaves where a title's last word ends its line or its face.
 _SPACED_STOP = re.compile(r"(?<=[^\W_]) \.(?= )")

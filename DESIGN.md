@@ -32709,12 +32709,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A DOI's link that a space cut, "https://doi.org/10. 1038/a1" or "https://doi.org/10.1038/
     s41586", is left out up to the space, and what follows it stays where it stood, at the
     entry's end or before its year in brackets: an article by a closed form of its end is not
-    sorted, but in Elsevier's numbered style, whose reader takes the link with one cut in its
-    DOI. Pinned by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
+    sorted, but in Elsevier's numbered style where the cut is after the DOI's prefix,
+    "https://doi.org/10.1000/ a1", and not after "10.". Pinned by
+    `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - An article as Cureus prints it, a stop after its journal, is known only as BMC's style is
     without that stop. Not read are a journal with stops ("Biophys. J. 2003, 12:57–74"), anything
-    but a DOI after the pages, or more than a DOI cut once ("10.1000/a1 PMID:12345678"), a group
-    or a body before the colon, an
+    but a DOI or its link after the pages, or more than a DOI cut once ("10.1000/a1
+    PMID:12345678"), a DOI cut before a part with a colon ("10.1002/(SICI)1097-
+    0258(19980430)17:8..."), a group or a body before the colon, an
     entry with no title, a volume that reads as a year ("Biomed Res Int. 2016, 2016:9103792"), an
     article's number of more than nine digits ("10:23259671221084706"), a part of the title after
     a stop ("Report of a case."), "?." after it, and a stop with no year after it. Each is sorted
@@ -32734,15 +32736,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     journal read as its title, as before. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_year_in_brackets_after_its_volume_and_no_such_article_is_sorted_as_before`.
   - Where an entry in Elsevier's style is read with two titles, the longer, to the last comma,
-    stands before the other, and is the one Crossref is asked for where no question ends a main
-    title before it: of an article in a journal with a comma in its full
+    stands before the other, and is the one Crossref is asked for where no "?" or "!" ends a
+    main title before it: of an article in a journal with a comma in its full
     name it holds the journal's first word, "Bonds of things in leaves, Plant". Pinned by
     `tests/test_audit_by_title.py::test_a_title_that_may_end_at_two_commas_is_given_both_ways`.
   - What opens with people by their initials and ends with capitalised words, a number, a year in
     brackets and a number is an article whatever it is: a report in a series, "IFAD Res. Ser. 53
     (2019) 50", and a publisher where a journal would stand, "Example Press 3 (1991) 558". A group
     named with a word in small letters, "Members of the Example group, Title, ...", is read into
-    the title, which is then not found. Accepted.
+    the title, which is then not found. And one word after a DOI, with no colon in it, is read as
+    the rest of a DOI that a line's end cut, in both styles: "10.1000/a1 Epub" ends an article.
+    Accepted.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
     or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and

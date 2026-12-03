@@ -19229,6 +19229,9 @@ ENTRIES_AFTER_A_JOURNAL_S_STOP = {
     "a stop and a DOI": (
         "{a} {d}{e}, {b} {k}, {c} {j}: {t}. {long}. {year}, {vol}:{page}-{last}. 10.1000/a{vol}",
         "article", True),
+    "a stop and a DOI's link": (
+        "{a} {d}, {b} {k}: {t}. {long}. {year}, {vol}:{page}-{last}. "
+        "https://doi.org/10.1000/a{vol}", "article", True),
     "one author, no DOI": ("{a} {d}: {t}. {journal}. {year}, {vol}:{page}.", "article", True),
     "et al., an article's number": (
         "{a} {d}, {b} {k}, et al.: {t}. {long}. {year}, {vol}:e{page}{last}. "
@@ -19329,6 +19332,9 @@ ENTRIES_BY_A_YEAR_AFTER_A_VOLUME = {
         "article", False),
     "a comma in the title": (
         "{d}. {a}, Land rights, records and care: a review, {long} {vol} ({year}) {page}.",
+        "article", False),
+    "a stop in the title": (
+        "{d}. {a}, {k}. {b}, Records of E. coli in care at home, {long} {vol} ({year}) {page}.",
         "article", False),
     # The end, and no such article.
     "a journal with a comma in its name": (

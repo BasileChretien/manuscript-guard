@@ -1003,8 +1003,9 @@ def _by_a_year_after_its_volume(text: str) -> _Styled | None:
     """An article in Elsevier's numbered style, "D. Stanley, L.J. Mason, et al., Translocation of
     bacteria, Nat. Med. 22 (2016) 1277-1284.", its people, its title and its journal read by a
     closed grammar (`volume_year.read`); or None. Each title it may be is given, to each end
-    the title may have, the likeliest first, and up to each stop inside it (Basile,
-    2026-12-02)."""
+    the title may have, the likeliest first, and before each a main title that ends in "?" or
+    "!" (Basile, 2026-12-02). A stop inside it ends no title, "resistance of E. coli isolates"
+    (round 2 of #941)."""
     read = volume_year.read(text)
     if read is None:
         return None
@@ -1012,7 +1013,8 @@ def _by_a_year_after_its_volume(text: str) -> _Styled | None:
     for end in read.ends:
         body = text[read.start:end]
         parts = _parts(body)
-        titles += [_without_marks(body[parts[0][0]:stop]) for _start, stop in parts[:3]]
+        titles += [_without_marks(body[parts[0][0]:stop]) for part in parts[:3]
+                   for stop in part[1:] if _main_titles(body, [part])]  # fmt: skip
         titles.append(_without_marks(body))
     titles = [title for title in dict.fromkeys(titles) if title]
     return _Styled(read.family, tuple(titles), read.start, read.year) if titles else None

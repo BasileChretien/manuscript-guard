@@ -17017,6 +17017,142 @@ def _no_bare_year_before_a_volume(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_with_bare_year", lambda text: None)
 
 
+from generated import entries_by_a_year_and_a_volume  # noqa: E402
+
+
+@holds(100, entries_by_a_year_and_a_volume())
+def test_an_entry_is_sorted_by_a_year_right_by_its_volume(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article is one by a year in brackets right before its volume, a colon and its pages,
+    and by a year, a volume and pages that hold letters or an article's long number; its title,
+    first author and year are read. A ratio or a time of day after a year and numbers in a
+    title are none, and a chapter, a legal text, a book and a paper in proceedings named by
+    initials are sorted so still
+    (`by_title._BY_A_YEAR`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _a_year_by_a_volume_comes_first(patch: pytest.MonkeyPatch) -> None:
+    """The two marks read before a law's, a book's and a page's, as round 1 of #938 found them."""
+    marks = by_title_module._by_its_marks
+
+    def first(text: str) -> by_title_module.Sorted:
+        if by_title_module._CHAPTER.search(text):
+            return marks(text)
+        for why, pattern in by_title_module._BY_A_YEAR:
+            if pattern.search(text):
+                return by_title_module.Sorted(by_title_module.ARTICLE, why)
+        return marks(text)
+
+    patch.setattr(by_title_module, "_by_its_marks", first)
+
+
+def _a_meeting_s_year_is_a_volume_s(patch: pytest.MonkeyPatch) -> None:
+    """An article by a year right before a volume sorted so after a meeting's initials too, as
+    one by a volume is (round 2 of #938)."""
+    marks = by_title_module._by_its_marks
+
+    def unnamed(text: str) -> by_title_module.Sorted:
+        found = marks(text)
+        if found.kind != by_title_module.ARTICLE:
+            return found
+        return dataclasses.replace(found, why="")
+
+    patch.setattr(by_title_module, "_by_its_marks", unnamed)
+
+
+#: Why an article is one by each of the two marks that read a year right before a volume.
+_YEAR_IN_BRACKETS = "it gives a year in brackets, then a volume and its pages"
+_YEAR_THEN_PAGES = "it gives a year, then a volume and its pages"
+
+
+def _no_mark_of_an_article(why: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        kept = tuple(one for one in by_title_module._BY_A_YEAR if one[0] != why)
+        assert len(kept) == len(by_title_module._BY_A_YEAR) - 1
+        patch.setattr(by_title_module, "_BY_A_YEAR", kept)
+
+    return patched
+
+
+def _a_mark_of_an_article_rewritten(why: str, old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        marks = []
+        for said, pattern in by_title_module._BY_A_YEAR:
+            if said == why:
+                assert old in pattern.pattern, pattern.pattern
+                pattern = re.compile(pattern.pattern.replace(old, new))
+            marks.append((said, pattern))
+        patch.setattr(by_title_module, "_BY_A_YEAR", tuple(marks))
+
+    return patched
+
+
+from generated import entries_with_a_doi_s_link  # noqa: E402
+
+
+@holds(100, entries_with_a_doi_s_link())
+def test_a_doi_s_link_is_no_web_address(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An entry with a DOI's link is sorted by its other marks: an article by an end the link
+    follows, after a comma or in brackets too, a book by its publisher, or by its place where a
+    year and pages stand before the link, and nothing where it
+    has no other mark or a space cut the link; another address, beside the link
+    too, and a date of access make a web page still (`by_title._without_doi_links`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _a_doi_s_link_is_a_web_address(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_without_doi_links", lambda text: text)
+
+
+def _the_doi_s_link_rewritten(old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        pattern = by_title_module._DOI_LINK.pattern
+        assert old in pattern, pattern
+        patch.setattr(by_title_module, "_DOI_LINK",
+                      re.compile(pattern.replace(old, new), re.IGNORECASE))  # fmt: skip
+
+    return patched
+
+
+def _an_early_mark_is_read_without_the_link(patch: pytest.MonkeyPatch) -> None:
+    """A year and pages that end the entry once its link is out taken for a volume and pages, as
+    round 3 of #940 found them."""
+    patch.setattr(by_title_module, "_an_early_mark", lambda text: True)
+
+
+def _a_doi_s_link_leaves_two_spaces(patch: pytest.MonkeyPatch) -> None:
+    """The spaces on both sides of a link inside the entry kept, as round 1 of #940 found them."""
+    patch.setattr(by_title_module, "_without_doi_links", lambda text: by_title_module._DOI_LINK.sub(
+        lambda found: "" if found.end() == len(text) else " ", text).rstrip())
+
+
+def _a_doi_s_link_keeps_its_place(patch: pytest.MonkeyPatch) -> None:
+    """A space left where a link ended the entry, and the comma before it."""
+    patch.setattr(by_title_module, "_without_doi_links",
+                  lambda text: re.sub(r"https?://(?:dx[.])?doi[.]org/[^ ]*", " ", text,
+                                      flags=re.IGNORECASE))  # fmt: skip
+
+
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
@@ -40303,6 +40439,101 @@ BROKEN = {
     "what stands before a year in brackets is people": (
         _a_volume_s_authors_are_the_year_s,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
+    ),
+    "no year in brackets stands before a volume and a colon": (
+        _no_mark_of_an_article(_YEAR_IN_BRACKETS),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "anything follows the pages after a year in brackets": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_IN_BRACKETS, r"(?=\s*(?:\.(?!\d)|$))", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a decimal point ends the pages after a year in brackets": (
+        _a_mark_of_an_article_rewritten(_YEAR_IN_BRACKETS, r"(?!\d)", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a decimal point ends the pages after a year and a volume": (
+        _a_mark_of_an_article_rewritten(_YEAR_THEN_PAGES, r"(?!\d)|$", "|$"),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a year right by a volume comes before every other mark": (
+        _a_year_by_a_volume_comes_first,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a semicolon ends the pages after a year in brackets": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_IN_BRACKETS, r"\.(?!\d)|$", r"\.(?!\d)|;|$"),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a year before lettered pages is a volume's after a meeting's initials": (
+        _a_meeting_s_year_is_a_volume_s,
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no supplement stands after a year in brackets and a volume": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_IN_BRACKETS, r"|\s+Suppl\.?(?:\s*\d{1,2})?", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no supplement in words stands after a year in brackets and a volume": (
+        _a_mark_of_an_article_rewritten(_YEAR_IN_BRACKETS, r"\s*\([^()]{1,15}\)|", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no year stands before a volume and lettered pages": (
+        _no_mark_of_an_article(_YEAR_THEN_PAGES),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "anything follows the pages after a year and a volume": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_THEN_PAGES, r"(?=\s*(?:\.(?!\d)|$))", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a page after a year and a volume holds no letter": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_THEN_PAGES, by_title_module._NUMBERED, r"[eE]?\d{1,9}"),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a page after a year and a volume holds six digits at most": (
+        _a_mark_of_an_article_rewritten(
+            _YEAR_THEN_PAGES, by_title_module._NUMBERED, r"[A-Za-z]{0,4}\d{1,6}[A-Za-z]?"),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "no issue stands after a year and a volume before lettered pages": (
+        _a_mark_of_an_article_rewritten(_YEAR_THEN_PAGES, r"(?:\s*\([^()]{1,15}\))?", ""),
+        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a DOI's link is a web address": (
+        _a_doi_s_link_is_a_web_address,
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "any address is left out as a DOI's link": (
+        _the_doi_s_link_rewritten(r"(?:dx\.)?doi\.org/", ""),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "an address that holds doi.org is a DOI's link": (
+        _the_doi_s_link_rewritten(r"https?://(?:dx\.)?doi\.org/", r"https?://\S*doi\.org/"),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "the old resolver's link is a web address": (
+        _the_doi_s_link_rewritten(r"(?:dx\.)?", ""),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "a DOI's link is read in small letters only": (
+        lambda patch: patch.setattr(
+            by_title_module, "_DOI_LINK", re.compile(by_title_module._DOI_LINK.pattern)),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "an article's early mark is read with a DOI's link left out": (
+        _an_early_mark_is_read_without_the_link,
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "two spaces stand where a DOI's link stood": (
+        _a_doi_s_link_leaves_two_spaces,
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "a DOI's link left out keeps its place at the entry's end": (
+        _a_doi_s_link_keeps_its_place,
+        test_a_doi_s_link_is_no_web_address,
     ),
     "a bare year is before no volume and colon": (
         _no_bare_year_before_a_volume,

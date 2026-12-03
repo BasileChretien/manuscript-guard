@@ -465,7 +465,9 @@ finding quotes the one counted. An entry whose title its reader does not find, a
 list that gives the title between commas, is not compared.
 The editor's report asks it of the authors, with its record (Basile, 2026-11-27).
 An entry with neither a DOI nor a PMID is listed at its place and sorted by its shape: a
-journal article (a year and a volume, a volume and its pages, or, after people's names, a
+journal article (a year and a volume, the year in brackets too, "Front Oncol (2021) 11:644895"; a
+volume and its pages, which after a year may hold letters or an article's long number, "BMJ 2017,
+357, j1794"; or, after people's names, a
 volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003).", or, with its year
 before them, a volume, a colon and pages, "Blood 99: 3838–3843.", or the Brazilian standard's end,
 "Sensors, v. 23, n. 11, p. 5206, 2023.", or, after people's names and a year in brackets, a
@@ -474,7 +476,9 @@ or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on 
 "[Conference paper]"); an article or a conference paper, where initials
 and a year alone stand after the title ("ACL 2024."); a web page or a legal or official text,
 listed as "no DOI expected" with what in it says so (an access date, a web address, "Arrêté", an
-official journal); or of a type that could not be read, to check by hand. Those are one note for the
+official journal); or of a type that could not be read, to check by hand. A DOI's link,
+"https://doi.org/...", is no web address: an entry is sorted by what else it gives. Those not
+sorted are one note for the
 paper (`reference-not-sorted`), not a note each: "3 entries not looked up: the type of work
 could not be read from the entry (by its shape neither an article, a book, a conference
 paper, a web page nor a legal text): entries 1, 3 and 4 of the list; check them by hand", at

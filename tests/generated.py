@@ -18902,6 +18902,83 @@ def entries_by_their_volume(draw: st.DrawFn) -> list[tuple[str, str, str | None,
     return _entries_drawn(draw, ENTRIES_BY_THEIR_VOLUME)
 
 
+#: Entries with a year right by a volume and its pages, each with its kind and whether its title
+#: is read (Basile, 2026-12-02): the year in brackets before a volume, a colon and pages, "Front
+#: Oncol (2021) 11:644895", and a year, a volume and pages with letters or an article's long
+#: number, "BMJ 2017, 357, j1794" (`by_title._BY_A_YEAR`); and what gives such numbers and is no
+#: such article.
+ENTRIES_BY_A_YEAR_AND_A_VOLUME = {
+    # The year in brackets, then a volume, a colon and pages.
+    "a year in brackets before a volume": (
+        "{a} {d}{e}, {b} {k}. {t}. {journal} ({year}) {vol}:{page}\u2013{last}.", "article", True),
+    "a year in brackets after a journal's stop": (
+        "{a} {d}, {b} {k}, et al. {t}. {abbreviated} ({year}) {vol}:{page}-{last}. Epub ahead",
+        "article", True),
+    "a year in brackets before an article's number": (
+        "{a} {d}. {t}. {long} ({year}) {vol}:e{last}{page}", "article", True),
+    "a year in brackets before a supplement in words": (
+        "{a} {d}{e}. {t}. {journal} ({year}) {vol} (Supplement {issue}):{page}-{last}.",
+        "article", True),
+    "a year in brackets before a supplement": (
+        "{a} {d}, {b} {k}. {t}. {long} ({year}) {vol} Suppl {issue}:S{page}-{last}.",
+        "article", True),
+    "a year in brackets before a volume, an address after": (
+        "{a} {d}. {t}. {journal} ({year}) {vol}:{page}. https://example.org/a",
+        "article", True),
+    # A year, a volume and pages with letters or a long number.
+    "a lettered page after a year and a volume": (
+        "{a}, {d}.{e}.; {b}, {k}. {t}. {abbreviated} {year}, {vol}, R{page}\u2013R{last}.",
+        "article", True),
+    "a letter after a page": (
+        "{a}, {d}.; {b}, {k}.; {c}, {j}. {t}. {long} {year}, {vol}, {page}S-{last}S. [CrossRef]",
+        "article", True),
+    "an article's long number after a year and a volume": (
+        "{a}, {d}. {t}. {journal} {year}, {vol}, 0{year}{last}.", "article", True),
+    "a page of small letters after an issue": (
+        "{a}, {d}.{e}. {t}. {long} {year}, {vol} ({issue}), uhae{page}.", "article", True),
+    # The numbers, and no such article.
+    "a ratio opens a title after a year in brackets": (
+        "{a} {d} ({year}) {issue}:1 mixtures of sand and gravel in roads. Example House.",
+        "not sorted", False),
+    "a ratio before a semicolon after a year in brackets": (
+        "{a} {d} ({year}) {issue}:1; mixtures of sand and gravel in roads. Example House.",
+        "not sorted", False),
+    "a time of day after a year in brackets": (
+        "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30 to midnight.",
+        "not sorted", False),
+    "a decimal after a year in a title": (
+        "{a} {d}. Records of care in {year}, {issue}, S3.5 units of homes. Example House.",
+        "not sorted", False),
+    "a decimal after a time of day": (
+        "{a} {d}. {t}. Broadcast of the first of May ({year}) {issue}:30.5 hours.",
+        "not sorted", False),
+    "numbers after a year in a title": (
+        "{a} {d}. Records of care in {year}, {issue}, R{page} and others at home. Example House.",
+        "not sorted", False),
+    # Sorted by another mark, as it was.
+    "an official journal before a year in brackets": (
+        "{a} {d}. {t}. Official Journal of the European Union ({year}) {vol}:{page}-{last}.",
+        "legal text", False),
+    "a publisher before a year in brackets": (
+        "{a} {d}. {t}. Example Press ({year}) {vol}:{page}-{last}.", "book", False),
+    "an official journal before a year and lettered pages": (
+        "{a}, {d}. {t}. Federal Register {year}, {vol}, R{page}.", "legal text", False),
+    "a meeting's initials and its year before lettered pages": (
+        "{a} {d}. {t}. In Proceedings of ACL {year}, {issue}, R{page}.",
+        "conference paper", False),
+    "a chapter with a year in brackets before a volume": (
+        "{a} {d}. {t}. In: Records of care ({year}) {vol}:{page}-{last}.", "chapter", False),
+}
+
+
+@st.composite
+def entries_by_a_year_and_a_volume(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_BY_A_YEAR_AND_A_VOLUME`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_BY_A_YEAR_AND_A_VOLUME)
+
+
 #: A title's words cut at a line's end as a PDF's text keeps them (`auditing.by_title`), by kind:
 #: the title typed, the one registered, and whether the work is the entry's. `{w[n]}` are words,
 #: `{c[n]}` word n cut where drawn, "nephropa- thy", `{h[n]}` and `{s[n]}` by a hyphen proper and a
@@ -19079,6 +19156,67 @@ def entries_by_their_range(draw: st.DrawFn) -> list[tuple[str, str, str | None, 
                                                           int | None]]:  # fmt: skip
     """Each of `ENTRIES_BY_THEIR_RANGE`, as `entries_by_their_end` gives its own."""
     return _entries_drawn(draw, ENTRIES_BY_THEIR_RANGE)
+
+
+#: Entries with a DOI's link, "https://doi.org/10.1000/a", each with its kind (Basile,
+#: 2026-12-02): the link is no web address, so each is sorted by its other marks, and by none
+#: where it has none; another address beside it is one still.
+ENTRIES_WITH_A_DOI_S_LINK = {
+    "an article by a comma's end, a link after": (
+        "{a} {d} ({year}) {t}. {long} {vol}, {page}-{last}. https://doi.org/10.1000/a{vol}",
+        "article", True),
+    "an article by a colon's end, a link after a comma": (
+        "{a} {d}, {b} {k} ({year}) {t}. {long} {vol}:{page}-{last}, "
+        "https://doi.org/10.1000/a{vol}.", "article", True),
+    "an article by its end, a link in brackets": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "[https://doi.org/10.1000/a{vol}]", "article", True),
+    "an article by its end, the old resolver": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "http://dx.doi.org/10.1000/a{vol}", "article", True),
+    "a link and no other mark": (
+        "{a} {d}, {b} {k}. {t}. Example House {year}. https://doi.org/10.1000/a{vol}",
+        "not sorted", False),
+    "a link before the year": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last}, "
+        "https://doi.org/10.1000/a{vol} ({year}).", "article", True),
+    "a link cut by a space": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "https://doi.org/10. 1000/a{vol}", "not sorted", False),
+    "a link in capitals and no other mark": (
+        "{a} {d}. {t}. Example House {year}. HTTPS://DOI.ORG/10.1000/a{vol}",
+        "not sorted", False),
+    "a book, a link after": (
+        "{a} {d}. {t}. Example Press {year}. https://doi.org/10.1000/a{vol}", "book", False),
+    # An article's early mark is read with the link in its place, as before: a book by its
+    # place is one still, where its year and its pages end the entry once the link is out.
+    "a book by its place, a link after its year and pages": (
+        "{a} {d}. {t}. Big book. Example House, Boston, MA, {year}, pp. {page}-{last}, "
+        "https://doi.org/10.1000/a{vol}.", "book", False),
+    "a book by its place, its year and pages at its end": (
+        "{a} {d}. {t}. Big book. Example House, Boston, MA, {year}, pp. {page}-{last}.",
+        "article", False),
+    "an article by a year and a volume, a link after": (
+        "{a} {d}. {t}. {journal}. {year};{vol}:{page}-{last}, https://doi.org/10.1000/a{vol}.",
+        "article", True),
+    # An address that is no DOI's link is a page's, beside one too.
+    "another address": ("{a} {d}. {t}. Example House {year}. https://example.org/doi.org/a",
+                        "web page", False),
+    "another address beside a link": (
+        "{a} {d}. {t}. Example House {year}. https://doi.org/10.1000/a{vol} "
+        "https://example.org/a", "web page", False),
+    "a page that says when it was read": (
+        "{a} {d}. {t}. Example House {year}. https://doi.org/10.1000/a{vol} (accessed 2 May "
+        "{year}).", "web page", False),
+}
+
+
+@st.composite
+def entries_with_a_doi_s_link(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_WITH_A_DOI_S_LINK`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_WITH_A_DOI_S_LINK)
 
 
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
@@ -24626,8 +24764,14 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "entries by their volume": entries_by_their_volume().map(
         lambda drawn: [one[0] for one in drawn]
     ),
+    "entries by a year and a volume": entries_by_a_year_and_a_volume().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
     "works taken by their titles": cut_titles().map(
         lambda drawn: [[entry, work] for _kind, entry, work, _taken in drawn]
+    ),
+    "entries with a DOI's link": entries_with_a_doi_s_link().map(
+        lambda drawn: [one[0] for one in drawn]
     ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),
     "whole-number means": mean_tables().map(

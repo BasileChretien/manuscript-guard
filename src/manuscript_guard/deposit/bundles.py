@@ -49,8 +49,10 @@ WHY_NOT = {
     "gh-pages": "a site publishes the release's companion page, `--bundle release`",
 }
 #: The package's findings a deposit asks again in its own preflight: the small counts of what
-#: it carries, and the custodian's sign-off of what it sends.
-ASKED_AGAIN = frozenset({"package-small-count", "package-not-authorised"})
+#: it carries, the custodian's sign-off of what it sends, and the keys and paths of every file
+#: of the bundle (`sent_files.bundle_findings`).
+ASKED_AGAIN = frozenset({"package-small-count", "package-not-authorised", "package-key",
+                         "package-absolute-path"})
 PLAN = "design/plan.md"
 FROZEN = "design/plan.frozen.yaml"
 SOURCES = "design/data_sources.yaml"

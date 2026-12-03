@@ -238,6 +238,12 @@ expected:
       year, is sorted as one where the base sorted it as nothing; and the title of one whose
       authors end at a colon, BMC's style, is read, with its first author and year, where the base
       read its journal's text as the title (Basile, 2026-12-01). The reading is new
+  - reading: entries by a year and a volume
+    why: >-
+      an article is sorted as one by a year in brackets right before its volume, a colon and its
+      pages, "Front Oncol (2021) 11:644895", and by a year, a volume and pages that hold letters
+      or an article's long number, "BMJ 2017, 357, j1794", where the base sorted each as nothing
+      (Basile, 2026-12-02). The reading is new
   - reading: entries by their range
     why: >-
       an article that ends with its volume, a comma, a first and a last page, "Psychological
@@ -248,6 +254,12 @@ expected:
       a title's word cut at a line's end, "nephropa- thy", is compared with a registry's title as the
       word joined beside the two parts, so that the work of that title is taken for the entry, where
       the base took none (Basile, 2026-12-01). The reading is new
+  - reading: entries with a DOI's link
+    why: >-
+      a DOI's link, "https://doi.org/10.1000/a", is no web address: an entry that gives one is
+      sorted by its other marks, an article by its end where the link follows it, and as nothing
+      where it has no other, where the base sorted each as a web page (Basile, 2026-12-02). The
+      reading is new
   - reading: latex refusals
     why: >-
       inline maths in a text argument of display maths, amsmath's `\tag{\(1\)}` or

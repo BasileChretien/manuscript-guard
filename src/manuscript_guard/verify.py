@@ -510,7 +510,7 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
         # miniature — `os.environ.get("PYTHONDONTWRITEBYTECODE")` is readable by the script
         # being checked, and it is not set in an ordinary run. The scratch tree is deleted
         # afterwards anyway, so the .pyc files it bought nothing to suppress.
-        run_in = dict(os.environ if env is None else env)
+        env = dict(os.environ) if env is None else dict(env)
 
         for fragment in fragments:
             on_disk = json.loads(fragment.read_text(encoding="utf-8"))
@@ -554,7 +554,7 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                 (work / str(harvested.get("output", ""))).unlink(missing_ok=True)
             ran = partial(_with_interpreter, report, ran_with)
             try:
-                finished = _run(script, work, run_in, timeout=limit, runner=runner)
+                finished = _run(script, work, env, timeout=limit, runner=runner)
             except subprocess.TimeoutExpired:
                 ran(Comparison(fragment.name, ran=False,
                                error=timed_out(named, limit, limit_from)))  # fmt: skip

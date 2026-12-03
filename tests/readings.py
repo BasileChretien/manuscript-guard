@@ -2725,6 +2725,13 @@ def _entries_by_their_volume() -> Reading:
     return _reference_sorting()
 
 
+@reading("entries by a year and a volume")
+def _entries_by_a_year_and_a_volume() -> Reading:
+    """`reference sorting`, of entries with a year right by a volume and its pages
+    (`by_title._BY_A_YEAR`): apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
 @reading("works taken by their titles")
 def _works_taken_by_their_titles() -> Reading:
     """Whether the audit takes Crossref's work for the entry beside it, by its title, its first
@@ -2745,6 +2752,13 @@ def _works_taken_by_their_titles() -> Reading:
 def _entries_by_their_range() -> Reading:
     """`reference sorting`, of entries that end with a volume, a comma, a first and a last page
     (`auditing.volume_colon`): apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
+@reading("entries with a DOI's link")
+def _entries_with_a_doi_s_link() -> Reading:
+    """`reference sorting`, of entries that give a DOI's link (`by_title._without_doi_links`):
+    apart, as `entries by their end` is."""
     return _reference_sorting()
 
 

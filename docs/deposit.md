@@ -91,6 +91,62 @@ section. A `.tex` file it no longer reaches, or that nothing inputs, is not list
 package warns of both (`package-bound-not-read`), and names each such file that holds a
 binding.
 
+## Keys, direct identifiers and paths on your computer
+
+Before anything is written, `package` reads every file it would write, and `deposit` every
+file of its bundle:
+
+| What | Where | Said as |
+|---|---|---|
+| A key, token, password or private key | every file that is text | a failure: `package-key`, `deposit-key` |
+| A direct identifier | each shared data file: an input declared synthetic or listed in `package.share`, and a data file committed under `analysis/` or `figures/` | a failure until the data custodian signs it off: `package-identifier` |
+| A shared data file the tool cannot read | the same files, in a format other than delimited text (`.xlsx`, `.rds`, `.sav`, `.parquet`, an archive) | a warning: `package-data-unread` |
+| A path on your own computer | every script, and the files that pin its packages | a warning, one for each script: `package-absolute-path`, `deposit-absolute-path` |
+
+**Keys.** A key is known by its own shape, by the rules of
+[betterleaks](https://github.com/betterleaks/betterleaks) that know one so (221 of them, from
+OpenAI's, GitHub's and AWS's to a private key's `-----BEGIN … PRIVATE KEY-----`), and by a
+literal given to a key's name or a password's in any language's way of writing one:
+`token = "…"`, `api_key <- "…"`, `"password": "…"`, `PGPASSWORD=…`, in a script, a
+`.Renviron` or a YAML file. That is how a REDCap token or a database password, which have
+no shape of their own, are found. A value that only stands for a key, `Sys.getenv(...)`,
+`os.environ[...]`, `${TOKEN}` or `your_api_key_here`, is none, and so, in code, is a
+variable's name without quotes, `password = args.password`. The finding names the file,
+the line and the kind of key, never the key, and nobody signs it off: read the key from the
+environment, and revoke it with its provider, since a key in a pushed commit is public
+already. No key is ever sent to be tried, and nothing here opens a connection. `check` reads
+the scripts git tracks for the same (G1, `key-in-script`), at every stage.
+
+**Direct identifiers.** Each column of a shared data file is read for its name and its
+values. A name that says a person's name, a date of birth, how to reach someone or a number
+that is theirs alone (`name`, `last_name`, `prenom`, `date_of_birth`, `dob`, `email`, `phone`,
+`address`, `mrn`, `nhs_number`, `ssn`) is said, written plainly so that `DateOfBirth` is
+`date_of_birth`. Of the values: an e-mail address anywhere in a cell (but at `example.com`,
+`.test`, `.invalid` and the like, which are nobody's); a French NIR, a Norwegian birth
+number, or a Belgian, Swiss or Brazilian national number written in its groups, with its
+check; a card number written in its groups with its issuer's first digits and its check. A
+number whose check one value in ten to thirty-one passes by chance, or that has no check, is
+counted only where it is at least half of its column's values and the whole of each cell: an
+NHS number, a Dutch BSN, a Canadian SIN, a US Social Security number, a Japanese My Number,
+an Aadhaar, a Polish PESEL, a Turkish identity number, a Spanish DNI or NIE, a Swedish,
+Finnish or Chinese personal number (a date before the check does not stop a time stamp or a
+record's code from passing it), an unformatted CPF or card number, and an IP address on the
+internet. The finding names the file, the column and how many values, never a value; a
+column whose header is itself a value is named by its place. The data custodian signs it off
+where it is acceptable to them, `manuscript-guard sign --as <them> --finding
+PACKAGE/custodian/identifiers`, bound to each file's digest and what was found in it: a
+changed file is asked again. Where `authors.yaml` names no data custodian under `roles:`, the
+hint says to name one, an author or not.
+
+**Paths.** A home folder (`C:/Users/<name>/`, `/home/<name>/`, `/Users/<name>/`) anywhere in
+a script, its comments among them; in a quoted string, a path from a drive's root or a share
+of the network; `setwd()` or `os.chdir()` to such a path or to one under `~`. A folder of the
+system's own (`C:/Program Files`), or a home every computer or container has
+(`/Users/Shared`, rocker's `/home/rstudio`, Binder's `/home/jovyan`), is no folder of yours. The warning names the script, how
+many lines and the first, never the path.
+
+What these readings miss is in DESIGN.md's Known gaps.
+
 ## The files the options add
 
 Each is made from the project's records, holds no date the records do not give and no
@@ -221,7 +277,7 @@ stops it before anything is built or written: a count below `custodian.minimum_c
 in a results file the bundle carries (a release carries those the package holds; a plan and
 a preprint carry none), and for a preprint a count the manuscript binds below it (G2's
 `count-below-minimum`); an input declared restricted that git tracks; and, once the bundle
-is planned, a file of it that is an input declared restricted. A count held back ("<5")
+is planned, a file of it that is an input declared restricted or that carries a key (above). A count held back ("<5")
 that a total of a table the bundle carries gives away by subtraction is warned of, as
 `check` warns of one in a table the manuscript binds (G2's `count-recoverable`), and does
 not stop the deposit: a total read from a table's label need not be a sum. Every warning

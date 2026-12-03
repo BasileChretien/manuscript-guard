@@ -18283,6 +18283,14 @@ shifted by one word, and a true finding read as lost. So every finding `check --
   different files (Known gaps). Keys still shared are the corpus tool's affair: it pairs only
   keys unique in both runs. `keys.shared` names two different findings that share a placed
   key.
+- **A key, token or password in a subject is withheld** (scheme 4): a token in the prose
+  that G14 takes for a name from the code is `G14|code-name-in-prose|[key withheld]
+  ~dabdacab9ee7|-`, the digest of the subject as typed after the mark, so that two tokens
+  with no sentence keep two keys (`findings.Finding`). A key from the context is still the
+  digest of what the gate quoted, the key with it, so no key made that way moved when it
+  was made; a finding a gate rewords after it is made (the audit's escapes put back for
+  Word, a count filled in) keeps the key of what it first said, where before it took the
+  key of the words reworded. Only a finding whose text held a key is keyed so.
 - **A code with no subject yet** falls back on a digest of its context, its message where
   it has none, each path the finding names and every folder above it left out whole and
   then any other absolute path, and says `"key_from": "context"`.
@@ -33648,9 +33656,28 @@ What papers converted from Word showed (see "What papers converted from Word sho
     every file, so a password that opens so, `"&Tr0ub4dor9"`, is missed. Pinned by
     `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found` and
     `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
-- **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
-  quotes a figure script's line that types a number, and that line can hold a key, which
-  `check` then prints. The key's own finding never prints it. Accepted.
+- **A finding withholds a key only where the key is whole in what it says.** A gate quotes
+  a line, or a window of the text, cut to a length, and a key the cut runs through no
+  longer reads as one: the part inside is printed, at either end. For instance G3 cuts a
+  line at 160 characters, and G14's window around a code name may start inside a token
+  written before it. Pinned by
+  `tests/test_sent.py::test_a_key_cut_where_a_context_ends_is_not_withheld`.
+  - A finding's text is read with every rule, its word there or not, since a gate quotes
+    one line of a file and the word may stand on another, and as configuration is read:
+    a key the reading above finds is withheld where a gate quotes its line whole. A key it
+    does not find is printed as the gate quotes it. Read so, a finding withholds more than
+    a file of code is found to hold: a value without quotes given to a key's name, `token
+    = tokenizer2.encode`, is said as `token = [key withheld]`, though it names a variable;
+    what the gate reports, and its key, are unchanged. Pinned by
+    `tests/test_sent.py::test_a_finding_is_read_with_every_rule_and_as_configuration`.
+  - A key from the context is the digest of the line as the gate quoted it, the key with
+    it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it
+    was: neither prints the key, but a short password could be confirmed by trying guesses
+    against the line printed and the digest. Accepted.
+  - G3 takes each digit inside a token on a figure script's line for a number the figure
+    draws, and says each in a finding of its own, `'8' is written into text that the
+    figure draws`: one character of the key apiece, beside the line withheld. Pinned by
+    `tests/test_corruption.py::test_a_key_on_a_line_another_gate_quotes_is_never_printed`.
 - **Direct identifiers are read in delimited text, by a column's name or a value's shape.**
   A shared spreadsheet, R, SAS, Stata or SPSS file, Parquet, JSON or archive is said as not
   read (`package-data-unread`) and is not read. A file's first row is taken for its header.
@@ -33708,6 +33735,22 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 Closed since, and why each mattered (an open gap goes above this line):
 
+- **A key on a line another gate quoted was printed (2026-12-03).** It stood under
+  "Another gate may quote the line a key stands on": G3's `figure-source-text-number`
+  quotes a figure script's line that types a number into drawn text, and with a token
+  planted on such a line of `figures/forest.py`, `check` and `check --json` printed it
+  whole, though the key's own finding never names one. What the tool prints is kept in CI
+  logs and pasted into issues, and a key printed there is public. A finding now says a key
+  in its message, its context, its hint or its subject as `[key withheld]` from the moment
+  it is made (`findings.Finding`, `sent.keys.withheld`), so nothing that prints a finding
+  prints one: the text, `--json`, the audit's page, a CI job's report, a hook. Every rule
+  is tried on what a finding says, its word there or not: Twilio's key, found in a script
+  that names Twilio on another line, was otherwise printed where G3 quoted its line
+  (round 1 of #947). A key made from the context is made of what the gate said, and stays
+  as it was. A subject is part of
+  its finding's key in `--json`, and a token in the prose that G14 reads as a code name
+  (`code-name-in-prose`) printed it there; it is withheld from the key too, and `SCHEME` is
+  4.
 - **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
   audited paper's tables and figures": the name of a picture's file
   (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
@@ -33718,7 +33761,6 @@ Closed since, and why each mattered (an open gap goes above this line):
   the open point "What a picture says of itself, and a link's definition, cite nothing in
   exact forms" above. `check` keeps its reading (G2's "A typed pointer is held to the number
   of a placement").
-
 - **A link's definition was read as text (2026-11-28).** It stood under "G14 reads a
   definition by its shape": the mask blanked a definition's target, but its label and its
   title stayed, so `[ROR]: https://...` was a use of ROR, and a definition the text did not

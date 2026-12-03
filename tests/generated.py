@@ -24909,3 +24909,50 @@ def marked_values(draw: st.DrawFn) -> tuple[str, str, list[str], list[str], str]
     both.append(f"{low}–{high}" + draw(st.sampled_from("†‡§¶×")))
     both.append(f"{low}-to-{high}-fold")
     return sign + low, sign + high, one, both, JOINED_NAME.format(low, high)
+
+
+#: The letters and digits a key's random part is drawn from.
+KEY_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+#: How a line of a script holds a key, `{}` the key, by the key's kind: a token GitHub's
+#: shape gives away under a name that says nothing, Twilio's, whose rule asks for a word
+#: the line lacks and the file may hold on another line, a value given to a key's name, and
+#: a password (`sent.keys`).
+KEY_PLACES = {
+    "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")"),
+    "word elsewhere": ("client = Client(sid, '{}')", 'sms <- notify(account, "{}")'),
+    "name": ('token = "{}"', "api_key <- '{}'", 'os.environ["ZENODO_TOKEN"] = "{}"',
+             '"client_secret": "{}"'),
+    "password": ('password = "{}"', "dbConnect(Postgres(), pwd = '{}')",
+                 "read_xlsx(path, password = '{}')"),
+}  # fmt: skip
+
+
+@st.composite
+def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+    """A line a finding may quote, as G3 quotes a figure script's: filler words, then a key
+    of each kind of `KEY_PLACES` in a drawn order, each where a script would write it, with
+    words between. Given as the line with `{}` where each key stands, the keys in that
+    order, and their kinds: one key may hold another (`0123456789ABCDEF` in a GitHub
+    token), so where each stands is said, not looked for. Every key is drawn at run time,
+    of characters that are all different, so that it reads as random and is found: none is
+    written in the repository."""
+
+    def random_part(size: int) -> str:
+        return "".join(draw(st.permutations(KEY_CHARACTERS))[:size])
+
+    made = {
+        "shape": "gh" + draw(st.sampled_from("pousr")) + "_" + random_part(36),
+        # Twilio's `SK` and 32 hex digits, each of the sixteen twice.
+        "word elsewhere": "SK" + "".join(draw(st.permutations("0123456789abcdef"))
+                                         + draw(st.permutations("0123456789abcdef"))),
+        # A value given to a key's name reads as a key with a digit and a letter in it.
+        "name": draw(st.sampled_from("0123456789")) + random_part(draw(st.integers(15, 40))),
+        "password": draw(st.sampled_from(FILLER)) + random_part(draw(st.integers(2, 8))),
+    }
+    words = st.lists(st.sampled_from(FILLER), max_size=4).map(" ".join)
+    kinds = draw(st.permutations(sorted(KEY_PLACES)))
+    parts = [draw(words)]
+    for kind in kinds:
+        parts += [draw(st.sampled_from(KEY_PLACES[kind])), draw(words)]
+    line = draw(st.sampled_from(("; ", ", ", " "))).join(p for p in parts if p).strip()
+    return line, [made[kind] for kind in kinds], kinds

@@ -44,7 +44,11 @@ from pathlib import Path
 #: reads it from each run's commit (from #708), and where the base's and the new run's
 #: differ it pairs their findings by message, not by key, until the corpus is tied again.
 #: 3: G3's confused colours and BUILD's `tex-refused` name their subject (Basile, 2026-11-21).
-SCHEME = 3
+#: 4: a key, token or password in a subject is withheld, the digest of what it was after it
+#: (`findings.Finding`), so that the key of G14's `code-name-in-prose` on a token in the
+#: prose does not print it; and a finding whose context held a key, reworded after it was
+#: made, keeps the key of what it first said.
+SCHEME = 4
 
 #: The parts of a paper a digest is taken in.
 ABSTRACT, MAIN, SUPPLEMENT = "abstract", "main", "supplement"

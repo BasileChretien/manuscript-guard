@@ -11,7 +11,7 @@ import json
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path, PurePath
 
-from manuscript_guard.keys import Keyed, Notice, keyed_json, paths_of
+from manuscript_guard.keys import NONE, Keyed, Notice, digest, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
 
 FAIL = "fail"
@@ -19,9 +19,9 @@ WARN = "warn"
 INFO = "info"
 
 _ORDER = {FAIL: 0, WARN: 1, INFO: 2}
-#: What a finding says, each a key in it withheld (`Finding.__post_init__`). The subject is
-#: part of its key in `--json`, which a key in it would print (`keys.SCHEME` 4).
-_SHOWN = ("message", "context", "hint", "subject")
+#: What a finding says, each a key in it withheld (`Finding.__post_init__`); its subject as
+#: well (`_withheld_subject`).
+_SHOWN = ("message", "context", "hint")
 
 
 def _withheld(said: str | None) -> str | None:
@@ -37,6 +37,17 @@ def _withheld(said: str | None) -> str | None:
     if shown is said:
         return said
     return Notice(shown, said.subject) if isinstance(said, Notice) else shown
+
+
+def _withheld_subject(said: str | None) -> str | None:
+    """A subject with each key in it withheld, since it is part of its finding's key in
+    `--json` (`keys.SCHEME` 4), and the digest of what it was after it, 12 hex characters of
+    SHA-256 that say nothing of a key: two findings on two tokens with no sentence keep two
+    keys (round 1 of #947)."""
+    shown = _withheld(said)
+    if shown is said or said is None:
+        return shown
+    return f"{shown} ~{digest(NONE, said)}"
 
 
 @dataclass(frozen=True)
@@ -72,8 +83,10 @@ class Finding:
         as soon as the finding is made, so that nothing that prints a finding prints it:
         the text, `--json`, the audit's page, a CI job's report, a hook. G3 quoted a figure
         script's line whole, a token on it too. A key made from the context is made of what
-        the gate said (`keyed_on`), and stays the key it was."""
+        the gate said (`keyed_on`), and stays the key it was; a subject withheld says the
+        digest of what it was (`_withheld_subject`)."""
         shown = {name: _withheld(getattr(self, name)) for name in _SHOWN}
+        shown["subject"] = _withheld_subject(self.subject)
         changed = {name: said for name, said in shown.items() if said is not getattr(self, name)}
         if not changed:
             return

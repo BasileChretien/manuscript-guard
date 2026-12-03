@@ -342,20 +342,27 @@ def test_a_long_text_is_read_whole_and_not_remembered() -> None:
 
 
 def test_every_rule_s_key_is_withheld_whole() -> None:
-    """The key each rule finds, drawn from its pattern as above, is gone from the text once
-    withheld: none of it is left beside the mark."""
-    by_name = {rule.name: rule for rule in keys._rules()[0]}
+    """The key each rule finds, drawn from its pattern as above, is gone from a finding's text
+    once withheld, none of it left beside the mark, with none of the rule's words beside it:
+    a gate quotes one line, and the word may stand on another (round 1 of #947). A draw is
+    one the rule takes for a key in it alone: curl's rules otherwise begin their match at
+    the word on a line before it."""
+    rules, placeholders, lacks = keys._rules()
+    by_name = {rule.name: rule for rule in rules}
     left = []
     for rule in _rules():
-        said = "# " + " ".join(rule["keywords"])
-        for attempt in range(60):
+        compiled = by_name[rule["id"]]
+        for attempt in range(300):
             drawn = sample(rule["pattern"], f"{rule['id']}-{attempt}")
-            text = f"{said}\n{drawn}\n"
-            if keys.keys_in_text(text):
+            found = compiled.pattern.search(drawn)
+            secret = found and keys._secret(compiled, found)
+            if secret and keys._is_key(compiled, secret, placeholders, lacks):
                 break
-        found = next(by_name[rule["id"]].pattern.finditer(text))
-        secret = keys._secret(by_name[rule["id"]], found)
-        if secret in keys.withheld(text) or WITHHELD not in keys.withheld(text):
+        else:
+            left.append(f"{rule['id']} (never drawn)")
+            continue
+        shown = keys.withheld(drawn)
+        if secret in shown or WITHHELD not in shown:
             left.append(rule["id"])
     assert left == []
 
@@ -383,13 +390,32 @@ def test_a_finding_withholds_a_key_in_all_it_says_and_keeps_its_key() -> None:
     assert GITHUB[4:] not in printed and WITHHELD in printed
 
     named = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB)
-    assert named.subject == WITHHELD and GITHUB[4:] not in named.key
+    told_apart = f"{WITHHELD} ~{finding_keys.digest(finding_keys.NONE, GITHUB)}"
+    assert named.subject == replace(named, severity=WARN).subject == told_apart
+    assert GITHUB[4:] not in named.key
+    # Two tokens with no sentence keep two keys, as they did before either was withheld.
+    other = Finding("G14", "code-name-in-prose", "a name", subject=GITHUB[:-1] + "B")
+    assert other.key != named.key
     note = finding_keys.Notice(f"read with {line}", "figures/forest.py")
     told = Finding("audit", "audit-note", note)
     assert isinstance(told.message, finding_keys.Notice)
     assert (told.message, told.message.subject) == (f"read with {shown}", "figures/forest.py")
     plain = finding_keys.Notice("nothing to withhold", "a part")
     assert Finding("audit", "audit-note", plain).message is plain
+
+
+def test_a_finding_is_read_with_every_rule_and_as_configuration() -> None:
+    """Twilio's key, whose rule asks for a word the quoted line lacks, is withheld (round 1
+    of #947); and a variable given to a key's name without quotes, which a file of code is
+    not found to hold, is withheld in a finding (DESIGN.md, Known gaps)."""
+    twilio = "SK" + "0123456789abcdef"[::-1] + "0123456789abcdef"
+    line = f"client = Client(sid, '{twilio}')"
+    found = keys.keys_in_text("# twilio" + chr(10) + line)
+    assert [key.kind for _at, key in found] == ["twilio-api-key"]
+    assert keys.withheld(line) == f"client = Client(sid, '{WITHHELD}')"
+    named = "token = tokenizer2.encode"
+    assert keys.keys_in_text(named, code=True) == []
+    assert keys.withheld(named) == f"token = {WITHHELD}"
 
 
 def test_a_key_cut_where_a_context_ends_is_not_withheld() -> None:

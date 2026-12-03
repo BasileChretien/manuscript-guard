@@ -24718,10 +24718,12 @@ def marked_values(draw: st.DrawFn) -> tuple[str, str, list[str], list[str], str]
 #: The letters and digits a key's random part is drawn from.
 KEY_CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 #: How a line of a script holds a key, `{}` the key, by the key's kind: a token GitHub's
-#: shape gives away under a name that says nothing, a value given to a key's name, and a
-#: password (`sent.keys`).
+#: shape gives away under a name that says nothing, Twilio's, whose rule asks for a word
+#: the line lacks and the file may hold on another line, a value given to a key's name, and
+#: a password (`sent.keys`).
 KEY_PLACES = {
     "shape": ("auth = '{}'", "headers <- c(Authorization = '{}')", "login(\"{}\")"),
+    "word elsewhere": ("client = Client(sid, '{}')", 'sms <- notify(account, "{}")'),
     "name": ('token = "{}"', "api_key <- '{}'", 'os.environ["ZENODO_TOKEN"] = "{}"',
              '"client_secret": "{}"'),
     "password": ('password = "{}"', "dbConnect(Postgres(), pwd = '{}')",
@@ -24744,6 +24746,9 @@ def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
 
     made = {
         "shape": "gh" + draw(st.sampled_from("pousr")) + "_" + random_part(36),
+        # Twilio's `SK` and 32 hex digits, each of the sixteen twice.
+        "word elsewhere": "SK" + "".join(draw(st.permutations("0123456789abcdef"))
+                                         + draw(st.permutations("0123456789abcdef"))),
         # A value given to a key's name reads as a key with a digit and a letter in it.
         "name": draw(st.sampled_from("0123456789")) + random_part(draw(st.integers(15, 40))),
         "password": draw(st.sampled_from(FILLER)) + random_part(draw(st.integers(2, 8))),

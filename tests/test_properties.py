@@ -31235,7 +31235,8 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     (a token by its own shape, a value given to a key's name, a password) and wherever on the
     line it stands, and every other character as it was. Nothing printed holds a key, nor a
     piece of a random one, as text or as `--json`; a key made from the context is the one
-    the line gave it, and a subject's key says the subject withheld."""
+    the line gave it, and a subject's key says the subject withheld and the digest of what
+    it was, so that two subjects keep two keys."""
     template, planted, kinds = drawn
     line = template.format(*planted)
     shown = template.format(*[sent_keys.WITHHELD] * len(planted))
@@ -31247,7 +31248,8 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     for finding in (quoting, naming):
         assert (finding.message, finding.context, finding.hint) == (
             f"'7' is written into text that the figure draws, in {shown}", shown, shown), line
-    assert naming.subject == shown
+    told_apart = f"{shown} ~{finding_keys.digest(finding_keys.NONE, line)}"
+    assert naming.subject == told_apart
     report = findings_module.Report((quoting, naming))
     printed = report.render() + report.to_json()
     for key, kind in zip(planted, kinds, strict=True):
@@ -31258,7 +31260,7 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     raw = finding_keys.Keyed("G3", "figure-source-text-number", None, context=line,
                              message=said, paths=finding_keys.paths_of(path))  # fmt: skip
     assert quoting.key == finding_keys.key(raw)
-    assert naming.key == f"G3|code-name-in-prose|{finding_keys.subject(shown)}|-"
+    assert naming.key == f"G3|code-name-in-prose|{finding_keys.subject(told_apart)}|-"
 
 
 def _nothing_a_finding_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
@@ -31303,12 +31305,24 @@ def _the_key_from_the_context_is_made_of_what_is_shown(patch: pytest.MonkeyPatch
     def shown_only(self: findings_module.Finding) -> None:
         for name in findings_module._SHOWN:
             object.__setattr__(self, name, findings_module._withheld(getattr(self, name)))
+        object.__setattr__(self, "subject", findings_module._withheld_subject(self.subject))
 
     patch.setattr(findings_module.Finding, "__post_init__", shown_only)
 
 
 def _a_subject_is_shown_as_it_was_typed(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(findings_module, "_SHOWN", ("message", "context", "hint"))
+    patch.setattr(findings_module, "_withheld_subject", lambda said: said)
+
+
+def _a_withheld_subject_says_nothing_of_what_it_was(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(findings_module, "_withheld_subject", findings_module._withheld)
+
+
+def _a_rule_s_word_is_asked_of_what_a_finding_says(patch: pytest.MonkeyPatch) -> None:
+    _unremembered(patch)
+    real = sent_keys._scan
+    patch.setattr(sent_keys, "_scan", lambda text, present, *args, **kwargs: real(
+        text, sent_keys._present(text.lower()), *args, **kwargs))  # fmt: skip
 
 
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
@@ -41171,6 +41185,14 @@ BROKEN = {
     ),
     "a subject is shown as it was typed": (
         _a_subject_is_shown_as_it_was_typed,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a withheld subject says nothing of what it was": (
+        _a_withheld_subject_says_nothing_of_what_it_was,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a rule's word is asked of what a finding says": (
+        _a_rule_s_word_is_asked_of_what_a_finding_says,
         test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
     ),
 }

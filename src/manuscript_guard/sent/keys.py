@@ -96,8 +96,7 @@ def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]
 @cache
 def _keywords() -> frozenset[str]:
     """Every rule's words, each looked for once in a file however many rules have it: read
-    without compiling a pattern, so that a finding's text with none of them costs none
-    (`withheld`)."""
+    without compiling a pattern."""
     return frozenset(w for rule in _document()["rules"] for w in rule["keywords"])
 
 
@@ -304,9 +303,10 @@ def _lines(text: str) -> list[tuple[int, str]]:
     return out
 
 
-def _scan(text: str, present: set[str], start_line: int = 1, *,
+def _scan(text: str, present: set[str] | frozenset[str], start_line: int = 1, *,
           code: bool = False) -> tuple[dict[int, str], list[tuple[int, int]]]:
-    """Each key in `text`, `present` the rules' words it holds (`_present`): the offset its
+    """Each key in `text`, by the rules of the words in `present` (those `text` holds,
+    `_present`, or every rule's, `_keywords`): the offset its
     finding names with its kind, and where the key itself stands. `start_line` and `code` as
     `keys_in_text` takes them."""
     rules, placeholders, lacks = _rules()
@@ -340,10 +340,6 @@ def keys_in_text(text: str, start_line: int = 1, *, code: bool = False) -> list[
 
 # -- a key in what the tool prints ---------------------------------------------------------
 
-#: What a key's name or a password's ends with in ASCII (`_KEY_WORDS`, `_PASSWORD_WORDS`),
-#: in small letters: a text holding none of them, and no rule's word, holds no key, which
-#: is asked before anything slower.
-_NAMED = ("key", "token", "secret", "credential", "pass", "pwd", "contrase")
 #: The longest text whose keys are remembered (`_remembered`): a finding's message, context
 #: or hint, which repeat from one finding to the next.
 REMEMBERED = 2000
@@ -355,12 +351,12 @@ def _remembered(text: str) -> tuple[tuple[int, int], ...]:
 
 
 def _merged(text: str) -> tuple[tuple[int, int], ...]:
-    """Where each key in `text` stands, those that overlap made one, in order."""
-    lowered = text.lower()
-    present = _present(lowered)
-    if not present and not any(word in lowered for word in _NAMED):
-        return ()
-    _at, spans = _scan(text, present)
+    """Where each key in `text` stands, those that overlap made one, in order. Every rule
+    is tried, its word in `text` or not: a rule asks for its word anywhere in the piece of
+    a file it reads, and a gate quotes one line of it, so that Twilio's `SK` and 32 hex
+    digits, found in a script that names Twilio on another line, was printed whole where
+    G3 quoted its line (round 1 of #947)."""
+    _at, spans = _scan(text, _keywords())
     out: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if out and start <= out[-1][1]:

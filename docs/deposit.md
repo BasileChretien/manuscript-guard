@@ -13,7 +13,72 @@ manuscript-guard package --dry-run      # what would go in and what would be lef
 manuscript-guard package                # the folder and the .zip
 manuscript-guard package --ro-crate     # with the files below
 manuscript-guard package --companion    # and a page to read it by (needs pandoc)
+manuscript-guard verify --package build/package/<name>.zip   # run it from the package alone
 ```
+
+## Code the scripts load from elsewhere
+
+A script that imports or sources a file outside `analysis/` and `figures/`, `lib/helpers.py`
+or `R/clean.R`, needs it in the package. `package` reads each script it packages, and each
+script a results file names as the one that wrote it, and takes what they load where git
+tracks it (outside a repository, as it is on the disk), at the same path, with the script
+that loads it as the reason; then what that file loads, and so on. The README lists its
+folder as "code the scripts load". What it reads, without running anything:
+
+- in Python, each `import` and `from ... import`, a function's body included, looked for in
+  the script's folder, in each folder the code adds to `sys.path`, and at the project's root
+  and in its `src/`; each file run or imported by its path (`runpy.run_path`,
+  `spec_from_file_location`, `exec(open(...).read())`);
+- in R, `source()` and `sys.source()`, `reticulate::source_python()` and `py_run_file()`,
+  `knitr::read_chunk()` and `knit_child()`, `Rcpp::sourceCpp()`, a local module of
+  `box::use()`, `targets::tar_source()`, `devtools::load_all()`, `library()` of the R package
+  the project itself is (its DESCRIPTION, NAMESPACE, R files and some of its sources, not all
+  that `load_all()` reads: DESIGN.md's Known gaps say which), and the files a `lapply()` or a
+  `for` hands to `source`, where they are written out or are the files of one folder
+  (`list.files("R")`). A path is looked for
+  from the project's root, where `verify` runs a script, then from the script's folder; in an
+  R Markdown or Quarto file the other way round.
+
+A path is worked out from literals, `__file__`, `pathlib`, `os.path`, `file.path()`,
+`here::here()` and `paste0()`, and from a name the code gives one such value and no other.
+
+| Code | Says |
+|---|---|
+| `package-code-left-out` | A file a script loads that the package leaves out: one git does not track, a link, a file of the manuscript's folder without `--with-manuscript`. It refuses the package. Commit the file or move it beside the scripts; where it may not be shared, declare it an input of the script and say in `package.request` how to obtain it. An import the code can do without (in a `try` that takes the `ImportError`, under `if TYPE_CHECKING`) and the files of a folder a script sources by `list.files()` only warn. |
+| `package-code-withheld` | A file a script loads that is a declared input the package withholds: INPUTS.md names it and how to obtain it, and `verify --package` does not run the script. A note. |
+| `package-code-outside` | Code outside the project, or named by an absolute path only this computer has. A warning: the package does not hold it. |
+| `package-code-unread` | A path the code computes, a file named that is not where it is looked for, or an import found in no folder looked in where a file of the project the package leaves out has its name. A note: whether the package holds what the script loads is not known, and the run below decides. |
+
+## Running the package alone
+
+`verify` copies the whole project, so it cannot see what the package leaves out.
+`manuscript-guard verify --package PKG` takes the `.zip` or the folder `package` or `deposit`
+wrote, opens it as `audit --package` does, refuses it where that reading finds
+`package-manifest-invalid`, `package-file-missing` or `package-file-changed` (a manifest it
+cannot read, or a listed file missing, for instance), copies it to a
+folder outside any project and runs there what `verify` runs, comparing each results file
+with the one packaged. What else `audit --package` finds does not stop the run: a file the
+records do not name, for instance, is run with the rest. It takes `--only`, `--rscript` and `--timeout` as `verify` does.
+
+A script that declared an input the package withholds is not run, and is said not to have
+been, with the input and why: nothing is wrong with it, and it cannot run. Its results stay
+in the copy for a script that reads them. Every withheld input is named first, with the
+scripts that read it. Where no script could run, nothing was verified, and the command exits
+2. For a package in a project's `build/` folder, the folders of that project that
+`PYTHONPATH` names by an absolute path are taken out of the run's environment; a package run
+from anywhere else runs with `PYTHONPATH` as it is.
+
+It runs the package's own code. For a package that is not yours, run it in a container or a
+virtual machine. For a package in a project's `build/` folder, it writes what it found to
+`build/package-run.json`: when it ran, the digest of the files it ran, the values reproduced,
+the scripts not run and why. A release says it: VERIFICATION.md and VERIFICATION.json give the
+last run of the package alone and whether its files are the release's, and `deposit --bundle
+release` warns (`package-not-run-alone`) where there is no such run, where it was of other
+files or where a script it ran did not reproduce its results file. A run that passed a script
+over for another reason than a withheld input, for want of an Rscript for instance, is not
+warned of: VERIFICATION.md lists the script as not run, and says whether the run passed as it
+says it of `verify`. The warning stops nothing: a paper whose
+data are all restricted has no script that can run from its package.
 
 `BOUND.md` reads a Markdown manuscript and a LaTeX one alike; of a LaTeX one, the `.tex`
 files the LaTeX reader follows from each document's entry. The reader stops at the first
@@ -228,7 +293,9 @@ LaTeX engine, since TeX may write the clock into it. Building the `.docx` replac
 
 **VERIFICATION.md** says, gate by gate, what `check --stage submission` found, counted and
 named by code; what each dimension's gates checked by machine and what no gate decides; the last run
-of `verify` in this checkout, with the date it recorded; the co-authors' checking, counted by
+of `verify` in this checkout, with the date it recorded; the last run of the package alone
+(`verify --package`), with its date, the scripts it did not run and why, and whether its files
+are the release's; the co-authors' checking, counted by
 author; each author's approval; and the digests the approvals and the results are held to.
 It names no one but the authors, as the companion page does. VERIFICATION.json holds the
 same.

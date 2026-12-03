@@ -31116,6 +31116,81 @@ def _a_percentage_of_one_bound_is_taken_first(patch: pytest.MonkeyPatch) -> None
                   lambda report, atom, parts, source: real(report, atom, parts[:1], source))
 
 
+# ------------------------------------------ the code a script loads, for the package
+
+# Imported here, not at the top, to keep clear of the import block other branches edit.
+from generated import code_loads_trees  # noqa: E402
+
+
+@holds(40, code_loads_trees())
+def test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else(
+    planted: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """Each file of the project an R script, an R Markdown file or a Python script loads is
+    found, on the line that loads it, and said to be one the script can do without where it
+    is; each path the code computes is said unread, and each outside the project said so, on
+    its line; and nothing is found of a comment, a string, a member's `source`, a package,
+    a block shown and not run, or a module of the standard library."""
+    given, expected = planted
+    answered = answer(READINGS["code loads"](), given)
+    assert "raised" not in answered, answered
+    assert answered["answer"] == expected, given["files"]
+
+
+def _file_path_is_not_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_JOINS", frozenset())
+
+
+def _here_is_not_read_from_the_root(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_FROM_ROOT", frozenset())
+
+
+def _an_r_name_given_one_value_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code._Reader, "_constants", lambda self: {})
+
+
+def _a_member_s_source_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_MEMBER", ())
+
+
+def _an_import_a_try_takes_is_not_optional(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import python_code
+
+    patch.setattr(python_code, "_TAKES_IMPORT", frozenset())
+
+
+def _sys_path_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import python_code
+
+    patch.setattr(python_code, "_is_sys_path", lambda node: False)
+
+
+def _the_standard_library_is_looked_for_at_the_root(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "_STDLIB", frozenset())
+
+
+def _src_is_not_looked_in(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "PROJECT_FOLDERS", ("",))
+
+
+def _r_markdown_is_read_from_the_root_first(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "_KNITTED", frozenset())
+
+
 from generated import interval_levels  # noqa: E402
 
 
@@ -41140,6 +41215,19 @@ BROKEN = {
         _a_tag_in_a_saved_page_is_a_space,
         test_a_saved_page_keeps_the_words_of_each_paragraph_and_nothing_unshown,
     ),
+    **{case: (broken, test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else)
+       for case, broken in (
+           ("file.path is not joined", _file_path_is_not_joined),
+           ("here is not read from the root", _here_is_not_read_from_the_root),
+           ("an R name given one value is not read", _an_r_name_given_one_value_is_not_read),
+           ("a member's source is read", _a_member_s_source_is_read),
+           ("an import a try takes is not optional", _an_import_a_try_takes_is_not_optional),
+           ("sys.path is not read", _sys_path_is_not_read),
+           ("the standard library is looked for at the root",
+            _the_standard_library_is_looked_for_at_the_root),
+           ("src is not looked in", _src_is_not_looked_in),
+           ("R Markdown is read from the root first", _r_markdown_is_read_from_the_root_first),
+       )},
 }
 
 

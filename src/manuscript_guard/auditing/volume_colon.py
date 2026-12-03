@@ -7,6 +7,11 @@ F1006-1013.", its year given before them (Basile, 2026-12-01). Three shapes give
   M, French S: The role of schools. Future Child 2006, 16:109-142.";
 * a year with no brackets after the authors, read by `by_title._with_bare_year`.
 
+A comma stands in the colon's place too, after the year in brackets and before a first and a last
+page, "Klahr, D., & Nigam, M. (2004). The equivalence of ... Psychological Science 15, 661-667."
+(`end`'s `comma`), where the people may be printed in both ways of one list, "Benjamini, Y., &
+Hochberg Y.".
+
 In the first two all the authors are people by their family name and initials, read to the last
 by a closed grammar: a body, a group, a law and an entry with no author open with no such list.
 What stands before the volume is a journal's name by no word that a book's part, a law, a verse,
@@ -50,6 +55,13 @@ _BRACKETED: tuple[re.Pattern[str], ...] = (
     re.compile(_list(_PERSON) + _BEFORE_YEAR),
     re.compile(_list(_INVERTED) + _BEFORE_YEAR),
 )
+#: People printed in both ways in one list, the first inverted: "Anderson, J.R., Corbett A.T., &
+#: Pelletier R.".
+_EITHER_WAY = rf"{_FAMILY},?\s(?:{_INITIALS}|{_BARE}\.?)"
+_BOTH_WAYS = re.compile(
+    rf"(?P<family>{_FAMILY}),\s(?:{_INITIALS}|{_BARE})(?:,\s{_EITHER_WAY})*"
+    rf"(?:,?\s(?:&|and)\s{_EITHER_WAY})?{_ET_AL}{_BEFORE_YEAR}"
+)
 _COLON: tuple[re.Pattern[str], ...] = (re.compile(_list(_PERSON) + _BEFORE_TITLE),)
 #: A word of a family name that says a body's, or a title's before one letter, "Vitamin D".
 _NO_PERSON = re.compile(
@@ -67,6 +79,8 @@ _OF_A_STATE = frozenset({"UK", "GB", "US", "USA", "EU", "UN", "NZ"})
 _EACH = tuple(re.compile(rf"(?P<family>{_FAMILY}){comma}\s(?P<initials>{_INITIALS}|{_BARE})")
               for comma in ("", ","))  # fmt: skip
 
+_EITHER = re.compile(rf"(?P<family>{_FAMILY}),?\s(?P<initials>{_INITIALS}|{_BARE}\.?)")
+
 #: The end: the journal's last word, a volume that is no year, its issue where it is given, a
 #: colon and the pages or the article's number; and, after a colon's authors, the year before it.
 _WORD = r"(?<![\w'\u2019-])(?P<word>[^\W\d_][^\W_]*(?:['\u2019-][^\W_]+)*)[.)]?"
@@ -76,9 +90,13 @@ _ISSUE = (r"(?:\s?\([\w./ \u2013-]{1,15}\)|\.\d{1,2}(?:[-\u2013]\d{1,2})?|\sSupp
 _PAGES = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}){_ISSUE}\s?:\s?(?!{_YEAR}\.?\s*$){_PAGE}"
           rf"(?:\s?[-\u2010-\u2013]\s?{_PAGE})?\.?\s*$")  # fmt: skip
 _END = re.compile(rf"{_WORD}(?P<at>\s+){_PAGES}")
+#: A volume, a comma, a first and a last page, which are not two years, "World War 2, 1939-1945"
+#: or "1939-45".
+_RANGE = (rf"(?P<volume>(?!{_YEAR}(?!\d))\d{{1,4}}),\s?"
+          rf"(?!{_YEAR}\s?[-\u2010-\u2013]\s?(?:{_YEAR}|\d\d)\.?\s*$)"
+          rf"{_PAGE}\s?[-\u2010-\u2013]\s?{_PAGE}\.?\s*$")  # fmt: skip
+_COMMA_END = re.compile(rf"{_WORD}(?P<at>\s+){_RANGE}")
 _YEAR_AND_END = re.compile(rf"{_WORD}(?P<at>\s+)(?P<year>{_YEAR}),\s{_PAGES}")
-#: The end with a comma where the colon stands, "Eur J Clin Nutr 67, 868-874.", a space after it.
-_COMMA_END = re.compile(_END.pattern.replace(r"\s?:\s?", r",\s"))
 #: A word that the numbers after it make no volume and pages of: a part of a book, of a law or of
 #: a report, a standard, a patent, a month, a ratio, a score or a time of day, and a book of
 #: scripture.
@@ -104,6 +122,27 @@ _NO_JOURNAL = re.compile(
     r"qur['\u2019]?an|koran|surah?)",
     re.IGNORECASE,
 )
+#: A word besides that a number and a comma make no volume of: a report, a paper, a war, ages.
+_NO_JOURNAL_BEFORE_A_COMMA = re.compile(
+    r"(?:report|paper|memo(?:randum)?|monograph|leaflet|circular|war|centur(?:y|ies)|"
+    r"grades?|ages?|aged|years?|months?|class|study|experiment|case|phase|stage|type|group|room)",
+    re.IGNORECASE,
+)
+#: A journal that is a series of papers or reports, or a special issue, by a word anywhere in it.
+_WORKING_PAPERS = re.compile(
+    r"\b(?:Working|Discussion|Occasional) Papers?\b|\bSpecial Issue\b|\bReport\b|"
+    r"\bTechnical Reports\b",
+    re.IGNORECASE,
+)
+#: A journal's word, anywhere in a title in capitals, and a part of a journal that stands alone,
+#: "Series B", after the journal's name.
+_OF_A_JOURNAL = re.compile(
+    r"\b(?:Journal|Annals|Archives|Bulletin|Letters|Proceedings|Quarterly|Reviews?|Transactions|"
+    r"Acta|Revista|Revue|Zeitschrift)\b"
+)
+_ITS_PART = re.compile(r"(?:Series|Part|Section|Supplement)(?![\w-])|[A-Z]$")
+#: A small word that joins a title's in capitals.
+_JOINS = re.compile(r"\s(?:of|in|to|on|and|the|for|from|with|by|an?)\s")
 #: What stands where a journal would and is none: a book of parts by many, a meeting, a patent, a
 #: thesis or a law's publication.
 _NOT_IN_ONE = re.compile(
@@ -156,6 +195,18 @@ def people(text: str, colon: bool) -> People | None:
     return None
 
 
+def people_both_ways(text: str) -> People | None:
+    """`people` up to a year in brackets, or where one list prints them in both ways, with a
+    comma before their initials and without (`_BOTH_WAYS`)."""
+    found = people(text, colon=False)
+    if found is not None:
+        return found
+    both = _BOTH_WAYS.match(text)
+    if both is None or not all(map(_a_person, _EITHER.finditer(both.group()))):
+        return None
+    return People(both["family"], both.end())
+
+
 def _a_person(one: re.Match[str]) -> bool:
     """Whether a family name and its initials are a person's, and no body's: "Diabetes UK",
     "World Health Organization WHO", "WHO EUR" or "Example Study Group A"; nor is one letter a
@@ -186,18 +237,28 @@ class End:
     year: int | None = None
 
 
-def end(text: str, year: bool) -> End | None:
-    """The end of `text`, with a year before its volume or not (`year`), or None."""
-    found = (_YEAR_AND_END if year else _END).search(text)
+def end(text: str, year: bool, comma: bool = False) -> End | None:
+    """The end of `text`, with a year before its volume or not (`year`), or with a comma for its
+    colon and a first and a last page (`comma`); or None."""
+    found = (_COMMA_END if comma else _YEAR_AND_END if year else _END).search(text)
     if found is None:
+        return None
+    if comma and (_NO_JOURNAL_BEFORE_A_COMMA.fullmatch(found["word"])
+                  or _WORKING_PAPERS.search(_its_journal(text, found.end("word")))):  # fmt: skip
         return None
     return End(found.start("at"), found["word"], int(found["year"]) if year else None)
 
 
-def comma_end(text: str) -> End | None:
-    """The end of `text` with a comma before its pages and no year before its volume, or None."""
-    found = _COMMA_END.search(text)
-    return found and End(found.start("at"), found["word"])
+#: What may end a title before a journal, a mark before a space (`by_title._apart`).
+_TITLE_END = re.compile(r"[.?!](?=\s)")
+
+
+def _its_journal(text: str, end: int) -> str:
+    """What stands before `end` after the last full stop, "?" or "!" before a space, as one ends a
+    title (`_TITLE_END`): the journal's name, and no title's word, "What should trials report? Cell"
+    (round 2 of #942), nor a part of the journal's, "Yahoo!Answers" (round 3)."""
+    ends = [found.end() for found in _TITLE_END.finditer(text, 0, end)]
+    return text[ends[-1] if ends else 0 : end]
 
 
 def a_journal(found: End, journal: str, after: str) -> bool:
@@ -226,6 +287,19 @@ def ends_a_title(title: str) -> bool:
     return _A_NAME.fullmatch(word) is not None and not _SHORT.search(word)
 
 
+def in_capitals(title: str) -> bool:
+    """Whether `title` is one printed in capitals, "Effects of Direct Instruction and Discovery
+    Learning": five words or more, one of them small (`_JOINS`), and no journal's word."""
+    return (len(title.split()) > 4 and _JOINS.search(title) is not None
+            and _A_JOURNAL.match(title) is None and _OF_A_JOURNAL.search(title) is None)
+
+
+def a_part(journal: str) -> bool:
+    """Whether `journal` is a part of one alone, "Series B", so that what stands before its stop is
+    the journal's name and no title."""
+    return _ITS_PART.match(journal) is not None
+
+
 def a_title(title: str) -> bool:
     """Whether `title`, the part after the authors, is one and no journal's abbreviation: it has a
     word in small letters after its last comma, and opens with no journal's word, there too."""
@@ -234,5 +308,5 @@ def a_title(title: str) -> bool:
             and _OF_A_TITLE.search(last) is not None)  # fmt: skip
 
 
-__all__ = ["End", "People", "a_body", "a_journal", "a_title", "comma_end", "end", "ends_a_title",
-           "people"]
+__all__ = ["End", "People", "a_body", "a_journal", "a_title", "end", "ends_a_title", "people",
+           "in_capitals", "a_part", "people_both_ways"]

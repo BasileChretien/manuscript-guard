@@ -6752,7 +6752,8 @@ significance level, the `param.alpha` the analysis emits or 0.05. "p < .05" stan
 anything below 0.05.
 
 A sentence that calls its test one-sided, adjusted or corrected, Welch's,
-sphericity-corrected, exact, permutation or simulated is read and not judged: the P of
+sphericity-corrected, exact, permutation or simulated, or names a test against a margin, an
+equivalence or a non-inferiority one, is read and not judged: the P of
 such a test does not follow from the statistic by the textbook formula. All of it is a
 warning, and in `audit` it is listed apart and not counted by `--strict`, because a test
 can be one of those without its sentence saying so.
@@ -6794,8 +6795,14 @@ simulated, Bayesian or credible is read and judged on neither identity. One that
 P one-sided, or adjusted or corrected for multiplicity, is not judged on the second.
 "Adjusted" alone stands nothing down: it is said of estimates far more often than of P
 values, and an adjusted odds ratio's interval is as symmetric as a crude one's. A P is taken
-as the estimate's own only where no other interval stands between them and nothing near it
-says it is a P for interaction, trend or heterogeneity. The words between a name and its
+as the estimate's own only where no other interval stands between them, nothing near it
+says it is a P for interaction, trend or heterogeneity, and its sentence names no test
+against a margin (Basile, 2026-12-02, "Whole sentence"): "hazard ratio, 0.95; 95% CI, 0.85
+to 1.06; P<0.001 for noninferiority", as the New England Journal of Medicine prints it, was
+read as a contradiction, "noninferiority" being none of the words another test's P goes by,
+where "non-inferiority" was one. Those words are still what `interval_words` reads as
+another test's name, so a claim beyond its interval beside such a P is still said. The words
+between a name and its
 estimate do not run across another estimate's name: "No difference in mortality, HR 0.83"
 names a hazard ratio, held to 1. Bounds whose signs cannot be read
 for sure are not read: "-0.9--0.1" is an en dash in Markdown or a hyphen and a minus.
@@ -11628,7 +11635,27 @@ code `p-inconsistent` or `p-decision-error` as G14 keeps `abbreviation-undefined
 beside the test, which `stats/reported.QUIET` already reads. A smaller P is wrong under any
 adjustment and stays a finding. An interval's P (`p-against-interval`) stays a finding too:
 an adjustment may widen the interval as well as raise the P, or touch only one, and no exact
-rule says which way the two would then disagree. A table whose caption, cells or note says
+rule says which way the two would then disagree. In the same way, a paper that says once that
+its tests are one-sided (`stats/one_sided.py`) has a P that is half the two-sided one, or 1
+less that half, asked about (`question-p-one-sided`; Basile, 2026-12-02, "Ask the author",
+over saying nothing of it): the statement may be about another test, a power calculation's
+alpha or one comparison, and a wrong P may be half of the right one by chance. The rule is
+exact where decision 31's is a direction: both ranges are read over the printed digits, of a P
+given with "=" and to two decimals, since "p < .05" and "p = .2" stand for too much to be
+half of anything. An F or a chi-squared on one degree of freedom is the square of a t or a z
+and has no direction, so only its half is read; on more it has no one-sided P. Over 1,937
+papers of one journal in a public set (scienceverse's, Psychological Science, 2026-12-02), main
+finds 1,018 tests whose P does not fit: 112 of them, in 22 papers, are asked about, and 13 are no
+longer judged, each a test its sentence calls an equivalence test or one-tailed. A sentence that
+reports a statistic, or a P given with "=", of its own states nothing of the paper: "by a
+one-tailed test, t(20) = 2.00" and "r(48) = .30, one-tailed p = .02" speak of that test, and to
+call one test so says the rest are not; nor does one that says "two-sided" or "two-tailed" in
+the same clause (round 1 of #930). A threshold given with any sign but "=", "significance
+was set at P < .05 (one-tailed)", is the paper's, and states it (round 2); one given with
+"=" states nothing, and one test's own P given as a bound states it too (Known gaps). A P
+an adjustment may explain
+is asked about as that first. A table whose
+caption, cells or note says
 its shares are weighted has a share off its column's n asked about in the audit
 (`question-share-weighted`, `auditing/adjusted.py`); only that table's, where a header says
 it only that column's, and where a row's label says it only that row's. A note opens with a
@@ -11655,7 +11682,8 @@ table off. `check` holds no n
 (%) of a project's tables to a denominator (`gates/custodian.py` reads the margins only for
 the counts a total gives away), so the weighting has nothing to let off there. Both audit
 questions stand at the number, under "Questions for the author" with their place, are
-counted in `--json` as `asked_p_adjusted` and `asked_share_weighted`, and make the
+counted in `--json` as `asked_p_adjusted`, `asked_p_one_sided` and `asked_share_weighted`,
+and make the
 Arithmetic's tile say "N QUESTIONS" where it has nothing else to say. In the corpus run on
 0223ca005 seven P values became questions, six of docx-sport-A3 ("Bonferroni corrections
 were applied where necessary") and one of docx-psych-A3 (the false discovery rate), the
@@ -11772,19 +11800,14 @@ spaces are left unread, since they would be said to be found nowhere (his answer
 
 **A year right by a volume and its pages** (Basile, 2026-12-02). The measure of what is read of a
 PDF (docs/corpus.md) put entries not sorted first among what `audit` reads wrong: 1210 in the 200
-open papers. Three shapes, whose title was read right already, are articles now. Two are loose
-marks, as "2016;8" is, since a year right before a volume and pages is as telling: the year in
-brackets before a volume, a colon and pages, "Front Oncol (2021) 11:644895", with a supplement
-between or not, as Frontiers prints it; and a year, a volume and pages that hold letters or an
-article's long number, "BMJ 2017, 357, j1794", as MDPI prints it, where only "e" and six digits
-were read. Nothing but a stop or the entry's end follows the pages, so that "(2019) 2:1 mixtures"
-and "in 2019, 12, R14 and others" give none. The third has no year by its volume and is closed:
-a volume, a comma and pages at the end, "Eur J Clin Nutr 67, 868–874.", after people and a year
-in brackets or a year with no brackets, read as the colon's end is (`auditing/volume_colon.py`),
-with a space after the comma, "12,345" being one number. Of the 1210, 546 are articles now, in 36
-papers (418, 51 and 77 by the three), and three taken for books by a journal's name are articles.
-Journals printed with stops before a comma's end, "Chem. Biol. 12, 25–33.", stay unread, as
-before a colon's.
+open papers. Two shapes, whose title was read right already, are articles now, by loose marks as
+"2016;8" is, since a year right before a volume and pages is as telling: the year in brackets
+before a volume, a colon and pages, "Front Oncol (2021) 11:644895", with a supplement between or
+not, as Frontiers prints it; and a year, a volume and pages that hold letters or an article's long
+number, "BMJ 2017, 357, j1794", as MDPI prints it, where only "e" and six digits were read. Nothing
+but a stop or the entry's end follows the pages, so that "(2019) 2:1 mixtures" and "in 2019, 12,
+R14 and others" give none. Of the 1210, 418 and 51 are articles by the two, in 16 and 18 papers,
+and three taken for books by a journal's name are articles.
 
 **A DOI's link is no web address** (Basile, 2026-12-02). "https://doi.org/10.1000/a" is the
 work's identifier, and says no more of its kind than "doi: 10.1000/a" does; an entry that gave one
@@ -11803,9 +11826,11 @@ it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's nu
 capitals, accented letters that a program left small too ("JOãO"), with initials or with given names
 in full ("SILVA, João Carlos da", "Full given names too"), a semicolon between them. One full stop
 ends the title, after a word that no short abbreviation is, and a journal holds a stop only where it
-ends with one, "Rev. Bras. Bot.", and holds no word in small letters nor an article: so a title that
-holds one ("E. coli", a second sentence) is left unread, but before a journal with stops where what
-follows it is in capitals. A body, with or without a place or a unit by a word that is
+ends with one, "Rev. Bras. Bot.", and holds no word of three small letters or more nor an
+article, "Rev. Inst. de Med. Trop.": so a title that holds one ("E. coli", a second sentence) is
+left unread, but cut at it before a journal with stops where what follows it holds no word of three
+small letters or more ("Review of IoT"), and one that parts nothing, "vs.", "St.", leaves it read
+whole. A body, with or without a place or a unit by a word that is
 listed ("OECD, Paris.", "USP, Escola Politécnica."), a law, an official journal, a place and a
 publisher, an edition, a meeting, a thesis and a report are none. The year is the one at the end, not
 a page "1719–1743" before it. On the tuning corpus (issue #890's capture) 67 entries not sorted gave a
@@ -11814,6 +11839,23 @@ year read. **A family name of two to four letters in capitals is one, in every k
 entry"), before a comma and dotted initials, "TANG, B.": it was read as initials, so that the entry
 could match nothing. By this rule only a first author that was not read changes; in ABNT's form a
 name is read whole, "SILVA LUZ, M.", whatever else sorts the entry.
+
+**An article that ends with its volume, a comma and a first and a last page** (Basile, 2026-12-01),
+"Klahr, D., & Nigam, M. (2004). The equivalence of learning paths. Psychological Science 15,
+661–667.", is one where nothing else sorts it, by the first of the three shapes above with a comma
+for the colon (`volume_colon.end`'s `comma`): the year in brackets after the authors, every one read
+as a person, where one list may print them in both ways, "Benjamini, Y., & Hochberg Y.". Both pages
+are given ("First and last page"); the volume is no year and the two pages no two years, "World War
+2, 1939–1945" or "1939–45"; the word before the volume names no report, paper, war, age,
+grade, class or the like, and the journal, what follows the last full stop, "?" or "!", is no
+working paper,
+report or report series nor a special issue (round 1 of #942). The title is held as above, or is one
+in capitals, five words or more with a small one among them and no journal's word, "Effects of
+Direct Instruction and Discovery Learning", before a journal that is no part alone, "Series B",
+after which what stands before the stop is the journal's name. On the tuning corpus (issue #890's
+capture) 7 entries not sorted had this end, in `docx-educ-A3` and `docx-educ-2`; 6 are articles
+now, all with their title, first author and year read. The seventh, "CBE—Life Sci. Educ. 13,
+54–64", has a journal with stops after a title with none, which the rule of #923 keeps out.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier
@@ -11837,7 +11879,16 @@ whole, and the flag a registry puts before a retracted or withdrawn work's title
 the work lists the first author's the entry is read to give, folded the same way, so that an
 entry with its given names first, "K. L. Ross.", is matched by "Ross" (round 1 of #650: it
 had been held to the entry's opening words, and never matched); and, where the entry gives a
-year, one of the work's years that year. Crossref's score is not read. A notice, a peer review
+year, one of the work's years that year. A word of the entry's title cut at a line's end, a
+letter, a hyphen, a space and a small letter, "nephropa- thy", is compared as the two parts and as
+the word joined, each such place on its own, in text from every format, since nothing in the text
+tells a cut from a compound ("Three- dimensional") or a hyphen hung ("first- and second-trimester")
+and a Word paper holds one too, pasted (Basile, 2026-12-01; `_with_words_joined`). In the tuning
+papers 42 of 1,605 titles looked up held such a place, 25 a word cut: Crossref's work was taken for
+none of the 25, and is for 22. The three others are an author's suffix, "Alley WR Jr", a name
+registered with its degrees, and a superscript registered without its brackets. The title sent to
+Crossref is as printed: joined, it found the same 22. The note on a DOI's title below reads the same
+comparison, which can only clear an entry. Crossref's score is not read. A notice, a peer review
 or a part of a work is never the work (`gates/searched._a_work`). Two works that match, with two DOIs, are neither taken. A
 work taken is said as "found by its title: DOI …", and its DOI is then asked of the
 registries as an entry's own DOI is (`by_title.look_up_all`), so a retraction, a withdrawal or
@@ -11880,8 +11931,10 @@ one with an entry not sorted and one with several, one list numbered and one not
 first is a name, hides values: on 146 real papers 8,205 of the 71,724 unexplained numbers
 start with a letter, 1,853 of them hold an "=", and one PDF's "≤8" is printed "B8". So a name
 is one of four shapes, whose every token on those papers was read and none was a value, 876
-tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. Left out, for
-the values, labels or citation marks found in them: one capital and a digit, a capitalised
+tokens in 62 papers (`auditing/names.py`), or a token `--known` gives exactly. A token given
+must start with a letter and hold no "=", or be one over a variable, "1/G" (an outside
+tester's paper, issue #890; Basile, 2026-12-02), which holds no result: "412/N" is a count
+and "1/day" a rate. Left out, for the values, labels or citation marks found in them: one capital and a digit, a capitalised
 word and digits ("Smith1"), small letters ("i-1", "post-2018"), a decimal, anything with "=".
 A shape's letters may not be, or end in, a statistic's, a measure's, a month's or a common
 word's (`LABELS`), so that "BMI-27" or "meanAge65", a space lost, stays a number.
@@ -12838,13 +12891,15 @@ ends the unit's claim to the binding, also between two comments (round 1 of #341
 ## A rule names values, not shapes
 
 The classifier's allowlists are the one place where being generous is the same as being
-wrong, and the same mistake has now been made eight times: a rule written to match a
+wrong, and the same mistake has now been made nine times: a rule written to match a
 *shape* rather than to name specific *values*, which then swallows a real measurement.
 `rate-denominator` took any digit run after "per". `age-band` made the unit optional.
 `categorical-label` and `time-label` took any number after a keyword. `author-year-citation`
 spanned a whole parenthetical. `software-version` was narrowed from `\d+\.\d+` — which had
 classified an odds ratio of 3.84 — to "three or more components", and promptly absorbed
-`2.10-7.02`, which is how a confidence interval is written in this field.
+`2.10-7.02`, which is how a confidence interval is written in this field. `confidence-level`
+let any three words stand between a level and "CI", so "90% of the reported CIs excluded 1"
+and "80% had wide confidence intervals", shares, passed as levels.
 
 Every one of those was caught by a person reading the regex, never by a test, because each
 rule only ever had positive cases. `tests/data/rule_cases.yaml` now carries `accepts` and
@@ -12880,6 +12935,28 @@ its clause, a count is followed by what it counts. `coding-system-code` has to r
 real prose writes "coded with MedDRA version 26.1; the preferred term 10019663" — so the
 bridge between the system name and the code is a whitelist of punctuation, version numbers
 and function words. Nothing a measurement can be written as is allowed to sit in it.
+
+An interval's level is named in its forms (a comment on #890, reported by LUgABeEEE;
+Basile, 2026-12-02). "Confidence intervals are 95% paired bootstrap over queries" was a
+percentage in no output to `audit`, or one of a 0.95 the outputs held, and a number bound to
+nothing to G2, for "95% CI" was the one form read. The rules now read a level of 80, 90, 95,
+99 or 99.9% before an interval's name, the names of 350 papers' intervals among them (HDI,
+HPD, a confidence limit, region or ellipse, a credible region, C.I., and "conﬁdence" or
+"confi- dence" as a PDF spells it) and the same form in none of them (an uncertainty or
+tolerance interval, a confidence band or bound, a credible band or set, limits of agreement);
+a list of levels after "the", "both" or "with" before a plural; "95% intervals", or an
+interval made by a named method; one stated by a sentence that opens on an interval's full
+name, "Confidence intervals are 95%", where the clause ends at the level or a named method
+follows (a sentence opens at the start of the text, after a blank line, or after a stop, a
+question or exclamation mark, a colon or a semicolon and then one space, tab or line break, or
+two spaces or tabs, or after one of those marks, a closing bracket or quote and one space, tab
+or line break: a capital alone, "coverage of Highest Posterior Density intervals was 95%",
+opens none); and one after the name, where no bound follows. Between a level and the name stand
+only named words: how the interval was made, and a few more. The short forms are read in the
+case they are written in, so "95% cis product" and "80% CIS patients" are no levels. On the
+corpus and the robustness pool, none held out, this reads 89 levels more in 13 papers and no
+number it read before is lost. Each name is written once, in `conventions.yaml`'s `pieces:`,
+which the rules name as `<<name>>` and `classify._rules_of` reads into them.
 
 Dates needed no rule at all. A date already binds as one unit, which is what a study period
 should do: `em.value("period.start", "2015-01-01", display="1 January 2015")` and
@@ -18644,6 +18721,52 @@ to fix is pinned until the fix lands, and the fix changes its test.
   - A figure given with `--figures` is read as no part of a paper, and its tests under no
     statement. Accepted.
 
+- **A paper's statement that its tests are one-sided is read by its words alone, and for
+  every test.** "One-sided" or "one-tailed" beside a test, a P, a hypothesis, a comparison,
+  a contrast, an alpha, a threshold or significance in a clause that `;`, `:` and the
+  sentence's end end, with no "two-sided" or "two-tailed" in the clause, in a sentence that
+  reports no statistic and no P given with "=". So the alpha of a power
+  calculation, one analysis's being one-tailed and an equivalence procedure's two one-sided
+  tests are each a statement, and every P of the paper
+  that is half the two-sided one is asked about rather than found. A word of negation anywhere
+  in the clause, though it says something else ("one-tailed tests showed no difference"), and
+  a one-sided test called only "directional", leave main's finding.
+  Pinned by `tests/test_one_sided.py::test_a_one_sided_statement_is_read_by_its_words_alone`
+  and `tests/test_one_sided.py::test_a_negated_clause_and_a_directional_test_state_nothing`.
+  - A clause that names a two-sided exception, "All hypotheses were tested one-tailed, except
+    the manipulation check, which was two-tailed", states nothing, and the paper's one-sided
+    P values stay findings. Pinned by
+    `tests/test_one_sided.py::test_a_two_sided_exception_in_the_clause_states_nothing`.
+  - One test's own P given as a bound, beside a statistic other than a t, an F, a
+    chi-squared or a z, or beside none ("r(48) = .30, one-tailed p < .01", "the effect held
+    (one-tailed p < .001)"), is read as the paper's statement, and the paper's other P
+    values that are half the two-sided one are asked about rather than found (round 3 of
+    #930). Pinned by
+    `tests/test_one_sided.py::test_one_test_s_own_bound_p_is_read_as_the_paper_s_statement`.
+  - A threshold given with "=", "the significance level was set at p = .05, one-tailed",
+    is read as one test's P and states nothing, and the paper's one-sided P values stay
+    findings. Pinned by
+    `tests/test_one_sided.py::test_a_threshold_given_with_equals_states_nothing`.
+  - A sign written as an HTML escape, "p &lt; .05", ends the clause at its ";", as any ";"
+    does (`_NEGATION_END`, shared with the statement of an adjustment), so the words on the
+    other side of the sign are not in the clause of "one-tailed": "the threshold was p &lt;
+    .05, one-tailed" states nothing, while "significance was set at p &lt; .05, one-tailed
+    tests" and "one-tailed significance was set at p &lt; .05" state it. Pinned by
+    `tests/test_one_sided.py::test_a_sign_written_as_an_escape_ends_the_clause`.
+  - A bound ("p < .05" of a P that is 0.08 two-sided) and a P printed to one decimal are not
+    asked about, and stay findings. Pinned by
+    `tests/test_one_sided.py::test_a_one_sided_p_is_half_the_two_sided_one_or_one_less_that`.
+- **A sentence that names a test against a margin has no P held to its interval.** One that
+  says "noninferior" or "noninferiority", or names an equivalence test, margin, bound or
+  range, TOST or a test of equivalence, wherever it is in the sentence and whatever of, so a
+  superiority P its interval contradicts is not found beside it (Basile, 2026-12-02, "Whole
+  sentence", at this cost). In a sentence of a t, F, chi-squared or z the same words leave it
+  unjudged, a test that has "Equivalence Test" in its name among them. "Equivalence" alone
+  and "inferior" name none. The estimate is held to its interval as before.
+  Pinned by
+  `tests/test_one_sided.py::test_a_mismatch_in_a_non_inferiority_sentence_is_not_found`
+  and `tests/test_one_sided.py::test_a_test_named_for_equivalence_stands_its_sentence_down`.
+
 - **A table's shares are taken as weighted only where the table says so.** Its caption (a
   legend or pandoc's), a row's label, its note (the paragraph after it, where it opens with
   "Note", "Abbreviations" or a footnote's mark and is no table's caption; in LaTeX, the
@@ -20143,7 +20266,8 @@ Added by the adversarial review, verified and **not** fixed:
   of freedom with a thousands separator, "F(1, 1,234)", are not read. Decimal degrees of
   freedom are read over their digits by the corners of that range, which is exact where the
   P moves one way with each. A t or a z is read as two-sided unless its sentence says
-  otherwise, so a one-sided test the sentence does not call one is reported. A ledger quote
+  otherwise, so a one-sided test neither its sentence nor its paper calls one is reported, and
+  so is one in a ledger quote, of which only the sentence is read. A ledger quote
   and an audited paper are judged at 0.05; only `check` reads `param.alpha`.
   Pinned by `tests/test_stats.py::test_a_p_written_before_its_statistic_is_read_as_the_next_one_s`,
   `tests/test_stats.py::test_a_point_that_groups_thousands_in_a_decimal_comma_paper_is_read_as_a_point`
@@ -21508,6 +21632,12 @@ Open, recorded as each change landed:
   `tests/test_corruption.py::test_a_caption_typed_above_a_table_is_no_citation_of_it`,
   `tests/test_corruption.py::test_another_paper_s_table_is_read_as_the_paper_s_own`
   and `tests/test_corruption.py::test_a_box_a_section_and_an_equation_are_no_pointers_the_check_counts`.
+  - *A picture placed by hand says a pointer by its file's name, its title and its
+    attributes*, which `audit` reads as none (the author kept this reading, 2026-12-02). The
+    picture leaves the figures uncounted, so it matters only where the name points at a kind
+    still counted: `![The cohort](figures/table3.png)` among tables placed by binding points
+    at a third table. Pinned by
+    `tests/test_corruption.py::test_a_picture_placed_by_hand_says_a_pointer_by_its_file_its_title_and_attributes`.
 - **A ref numbers only what is placed by binding, and only one kind of one document at a
   time.** Where the main text also places a table by hand, or `paper.yaml` sends one of its
   figures as a file, a ref to that kind of that document is refused (`ref-number-unknown`)
@@ -26725,6 +26855,33 @@ Open, recorded as each change landed:
   tolerable; the second fails at submission, so such an item is answered under the heading
   that cites the table or the record, with the sentence that does.
   Pinned by `tests/test_compliance.py::test_pointing_at_a_section_that_does_not_exist_warns`.
+- **An interval's level is read in the forms `conventions.yaml` names** (a comment on #890).
+  Accepted.
+  - A level said otherwise is reported: a level other than 80, 90, 95, 99 and 99.9% ("68%
+    credible region", "50% CrI"); a short form other than CI, CrI, C.I., HDI and HPD ("95% CL",
+    "95% BCI", "95% UI", "95% PI"), since each is short for something else too; "with 95%
+    confidence" and "a 95% confidence level", which raters and classifiers report as results;
+    a level typed against its bound or a word, "90%CI[0.13, 0.36]", "RMSEA(90% C.I.)"; a list
+    of levels with words inside, "90% (white), 95% (grey) and 99% (dark grey) confidence
+    intervals", or before a singular; the second of two levels after the name, "CIs at 90%
+    and 95%", whose first is read; a stated level whose sentence does not open on an
+    interval's full name, "The level of the intervals was 95%", or opens on a short form, "CIs
+    are 95%", or opens where nothing the rule reads shows a sentence opening, for instance
+    after a heading's line or another that ends in no stop, in Markdown or in a Word paper,
+    after a hard wrap, after the emphasis that closes a run-in heading ("**Statistics.**
+    Confidence intervals were 95%"), after a hard line break or a blank line that holds a
+    space, after a stop and both a space and a line break, after a closing bracket and two
+    spaces, or after three spaces or a no-break space;
+    a word between that is not named, or two named words
+    joined by a hyphen, "Newcombe-Wilson"; and a singular "95% interval" with no method before
+    it and none of "for", "of", "around" or two bounds in brackets after it.
+    Pinned by `tests/test_rules.py::test_a_level_said_otherwise_is_reported`.
+  - A percentage beside an interval that is no level is let through where it stands in a
+    form named: a share said without "of", "80% bootstrap CIs and 20% Wald CIs"; and "a CI of
+    80%" or "CIs at 80% power", where CI may be a cumulative incidence and 80% a power; and a
+    stated level after a colon or a semicolon, "Coverage by method: Highest Posterior Density
+    intervals were 95%", where a capital after either is taken to open a sentence.
+    Pinned by `tests/test_rules.py::test_a_number_in_a_level_s_form_is_let_through`.
 - **A Bonferroni-corrected or otherwise derived alpha is not a built-in convention.** Only
   the conventional thresholds are. A corrected threshold goes in the project's own
   `conventions:` with a justification, which is the right amount of ceremony for a value
@@ -31529,6 +31686,52 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_displays.py::test_the_supplement_s_legends_listed_alone_do_not_hide_a_legend_unread`
     and
     `tests/test_audit_displays.py::test_a_legend_below_its_picture_with_the_supplement_in_the_file_counts_the_figures`.
+  - *A picture and the legend under it are one figure in one exact form* (issue #890; the
+    author, 2026-12-02): the picture alone on its line, its alt text nothing but the label,
+    the next paragraph a legend of that kind and number, the main text's or the supplement's
+    alike, whichever word names it ("Fig. 1" under `![Figure 1](a.svg)`). An alt text with a
+    stop, bold or a title in it, a link to the picture, a picture under its legend, or over it
+    with a paragraph or another picture between, is a legend of its own as it was, so that a
+    number stands twice and the kind is not counted. One pair of a kind whose labels differ,
+    in their number, their panel or the supplement's S, leaves every picture of that kind a
+    legend of its own; where no number then stands twice, a picture "Figure 1" over a legend
+    "Figure 2" and no other, they are two figures. Of 109 Word papers, the corpus's 59 and
+    the robustness sweep's 50, none has a picture whose alt text is a label alone. Pinned by
+    `tests/test_audit_displays.py::test_a_picture_and_a_legend_that_are_no_exact_pair_are_two_legends_as_before`
+    and
+    `tests/test_audit_displays.py::test_a_pair_that_does_not_agree_is_no_pair`.
+  - *What a picture says of itself, and a link's definition, cite nothing in exact forms*
+    (the author, 2026-12-02): a picture's file name, its title and its attributes, Word's alt
+    text among them, which pandoc writes there under a caption, the title on the next line and
+    the name in angle brackets too; the alt text of a picture not alone in its paragraph,
+    which pandoc prints nowhere (a backslash after it, words or a comment after it, words
+    before it, a pipe table's cell), where a legend is read as before; and a link's
+    definition, read as G14 reads one, a picture's written by reference among them, and not
+    a line whose label holds a `@`, which pandoc prints. A comment or a listing over a
+    picture are blocks of their own, as pandoc reads them, and leave the picture alone; a
+    line shaped as a fence of backticks over or under it ends its paragraph, as a fence of
+    backticks does in pandoc; a fence of tildes after words does not end their paragraph. A
+    fenced div's line, and a line shaped as a fence of backticks that pandoc reads as no
+    fence (in a comment, an R Markdown chunk's header, indented, never closed), are read as
+    ending a paragraph wherever they stand, though pandoc reads an opener in a paragraph as
+    its text, a closer as a block only where a div is open, and those lines as part of the
+    paragraph of the words over them; a picture with nothing else between it and such a line,
+    over it or under it, and nothing else in its paragraph on its other side, is then read as
+    alone, as before, whatever words stand beyond that line. The alt
+    text of a picture alone in its paragraph is the caption pandoc prints, its pointers read
+    as a legend's text is, so that, for instance, a Word picture with no caption, whose alt
+    text pandoc writes alone in its brackets as it writes a caption, cites by it. A picture
+    written by reference has its alt text read as a caption wherever it stands; one alone in
+    a quotation or in a grid table's cell, which pandoc prints as a figure, is read as not
+    alone; and a link's target and a span's attributes, a Word bookmark's among them, cite as
+    before. Of the Word and Markdown papers
+    of the corpus and the robustness sweep, only md-sw-3 has a pointer in a picture outside a
+    legend, nine file names, and none of the corpus's has one in a link's target, a span's
+    attributes or a definition. Pinned by
+    `tests/test_audit_displays.py::test_what_a_picture_says_of_itself_is_no_citation`,
+    `tests/test_audit_displays.py::test_a_caption_pandoc_prints_and_a_picture_s_legend_are_read_as_before`
+    and
+    `tests/test_audit_displays.py::test_what_the_reading_of_what_is_not_printed_leaves_as_before`.
   - *A legend in a form the check does not read* is read as a citation, or not at all where
     G2's pointer does not see it: bold set with underscores, which pandoc never writes, and a
     legend set as a heading (`## Figure 2. B`), which round 1 of #837 found. Where it is the
@@ -32470,33 +32673,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     145:847–855, 1997"), or before the volume after a stop ("J.
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
-  - An article by its volume, a comma and its pages at its end, its year before its title, is known
-    only as one with a colon is. Not read are a body or a group among the authors, names in full,
-    a journal with stops ("Adv. Sci. 10, 2204487") or with a stop of its own before its volume
-    ("Science. 362, 770–775"), an entry with no title, a journal "In" a book's name, a "Handbook",
-    a report's part ("Example Reports part 2, 15–30"), a day and its year ("Example Gazette 12,
-    2003"), a volume that reads as a year ("J Vis Exp 2011, 2954"), no space after the comma
-    ("12,345"), anything after the pages, and no year; nor, for instance, a journal whose last word
-    is a law's, "Int J Behav Nutr Phys Act 6, 58", initials with a hyphen, "Wang, C-H.", and a year
-    with no brackets and no stop after it, "Platt T. 1986 Title". Each is sorted as it was. Pinned by
-    `tests/test_audit_by_title.py::test_an_entry_with_such_numbers_and_no_such_article_is_sorted_as_before`.
   - An entry whose DOI's link stands inside its end, before the year in brackets, "Bioinformatics
     31, 3210–3212, https://doi.org/10.1000/a (2015).", is not sorted, where it was a web page. Pinned
     by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article whatever the entry is, where a stop or the entry's
     end follows: a time of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume
-    and a page. And what opens with people and a year and ends with a word, a number, a comma and
-    a number is an article whatever it is, a report in a series or a house in a street, "Example
-    Street 12, 75005." Accepted.
+    and a page. Accepted.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by
     `tests/test_audit_by_title.py::test_a_colon_after_no_people_is_read_as_before`.
   - What opens with people and gives a volume, a colon and pages is an article whatever it is: a report
     in a series, "Roe A (2003) Title. Tech Rep Ser 916:1–149", a book's volume named by its
     publisher, "Academic 3:45", and a title word before one letter that is not listed, "Pathway B:
-    Records of care." A title a PDF cut at a line's end, "nephropa- thy", is looked up as it stands
-    and not found, as in every style. A journal's word of five letters or more with the only stop,
+    Records of care." A journal's word of five letters or more with the only stop,
     right after a title with none, "in cells Dermatitis. Today 3:45", ends the title. A book after a
     comma in a title's first part stays in it, "Bonds of things, in Records of care things. Academic
     12:345", and one after "In" and a small letter, or a case's two sides, after a main title in "?"
@@ -32519,17 +32709,44 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - What opens with people and ends so is an article whatever it is: a book's volume named by its
     publisher alone, "Brasiliense, v. 2, p. 3, 2010", or by its place, a newspaper's piece, a
     proceedings series, and a body in capitals with a place or a unit that is not listed, "PETROBRAS,
-    Recife." or "FAO, Roma.", and a chapter "Em" a book with no colon. A title that holds a stop, in
-    capitals after it, before a journal with stops, "Smart cities in Brazil. Systematic Review. J.
+    Recife." or "FAO, Roma.", and a chapter "Em" a book with no colon. A title that holds a stop, with no word of three small letters after it, before a journal with
+    stops, "Smart cities in Brazil. Systematic Review. J.
     Urban Technol.", is asked for up to the stop. An initial before a capital is the author's, "ROE, J. D. Pedro II e a república", and
     the title is read without it. A particle after the given names, "SILVA, João Carlos da", is no
-    part of the family name, so a record that gives "da Silva" does not match. Each is looked up, and
-    said to have none found. Accepted.
+    part of the family name, so a record that gives "da Silva" does not match. Each is looked up, and said to have none found but the chapter, whose title is its own, and the
+    title cut at its stop, whole among the entry's titles where only the query is cut: either is
+    found where the answer holds its work. Accepted.
   - A family name of few capitals is read only before a comma and a dotted initial: "WU H" is none,
     and a body's initials with some after them, "ITU-T, T. S.", are read as a name. Where capitals
     follow another name in another form, "SILVA LUZ, M. Title. London: Example Press; 2019", the first
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
+  - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
+    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
+    are kept by the words they share with it, so a title over a third of whose words are cut finds
+    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
+    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
+    - An article by its volume, a comma and its pages is known only where its year stands in brackets
+    after its authors, every one read, and both its pages are given. Not read are, for instance, one
+    page alone ("Cell 4, 105."), two pages that read as years, 1500 to 2099, which may be an
+    article's ("Psychological Review 4, 1990–2001"), a first page that reads as one before two
+    digits, as pages are printed short ("Pediatrics 115, 1995–98"), a volume that reads as a
+    year, anything after
+    the pages, a body or a group among the authors, a journal with stops ("CBE—Life Sci. Educ. 13,
+    54–64", one of the seven on the tuning corpus) or after a comma, and a title in capitals of
+    fewer than five words or with no small word among them ("Records of Care", "Example Structure
+    Modeling Records Care"), or before a journal's part alone ("Series B"). Each is sorted as it was.
+    Pinned by
+    `tests/test_audit_by_title.py::test_an_entry_with_a_comma_before_its_pages_is_sorted_as_before`
+    and
+    `tests/test_audit_by_title.py::test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read`.
+  - What opens with people and a year in brackets and ends with a volume, a comma and two pages is
+    an article whatever it is: a book's volume named by its publisher, "Academic 3, 45–67", a
+    report in a series named by no word that is listed, "Tech Rep Ser 916, 1–149", and a title
+    word before one letter, "Pathway B: Records of care 4, 1–9". A journal whose last word is
+    listed is none, "Psychological Study 4, 1–9", though "Bulletin" is not. A title a PDF cut at a line's
+    end, "nephropa- thy", is looked up as it stands, as in every style. Accepted.
   - Initials and a year alone are a journal's, "BMJ 2019.", an agency's, "WHO 2019.", or a
     publisher's, "OUP 2010.", as often as a conference's, and the entry is said "an article or a
     conference paper". One of two capitals among small letters is known only where it is listed
@@ -33291,12 +33508,31 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in no output. An asterisk, a comma or a bracket around a name is trimmed. Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
   - A token that starts with a digit, "5-HT2A" or "3-core", or holds an "=", is no name to
-    `--known`, which the reader may give it to, and is reported (round 1 of #897). Pinned by
+    `--known`, which the reader may give it to, and is reported (round 1 of #897), but for one
+    over a variable, "1/G". Pinned by
     `tests/test_audit.py::test_what_the_shapes_of_a_name_leave_is_a_number`.
+  - One over a variable is a name to `--known` by its letters alone: a unit neither the units
+    list nor the rates' list holds, "1/W", "1/mmHg" or "1/K", and a capital alone but "L",
+    "1/H" for one over hours, are taken as one where the reader gives them. More than one over
+    a variable ("412/N"), a number after the letters ("1/G2") and a
+    magnitude ("1.4M") are reported though given. Pinned by
+    `tests/test_audit.py::test_one_over_a_variable_is_a_name_only_where_known_exactly` and
+    `tests/test_audit.py::test_what_is_not_one_over_a_variable_is_a_number_though_known`.
   - A word given to `--known` is the reader's own word that it is a name, for every place it
     is printed in that run: a depth printed as given and wrong passes. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
+
+- **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
+  audited paper's tables and figures": the name of a picture's file
+  (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash
+  ends its line, pandoc's way of printing no caption, were each read as a citation, so that
+  a figure no sentence cites passed as cited, a file named `fig3.png` pointed at nothing,
+  and one named `figure2.png` above the text cited Figure 2 before Figure 1. The audit reads
+  none of them now, nor a link's definition (the author, 2026-12-02); what it still reads is
+  the open point "What a picture says of itself, and a link's definition, cite nothing in
+  exact forms" above. `check` keeps its reading (G2's "A typed pointer is held to the number
+  of a placement").
 
 - **A link's definition was read as text (2026-11-28).** It stood under "G14 reads a
   definition by its shape": the mask blanked a definition's target, but its label and its

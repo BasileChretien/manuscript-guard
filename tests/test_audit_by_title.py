@@ -619,6 +619,130 @@ def test_an_entry_not_in_the_styles_closed_forms_is_read_as_before(text: str) ->
 
 
 @pytest.mark.parametrize(("text", "read"), [
+    # As docx-educ-A3 and docx-educ-2 print them.
+    ("Anderson, J.R., Corbett A.T., Koedinger K, & Pelletier R. (1995). Cognitive tutors: Lessons "
+     "learned. Journal of the Learning Sciences 4, 167\u2013207.",
+     ("Cognitive tutors: Lessons learned", "Anderson", 1995)),
+    ("Benjamini, Y., & Hochberg Y. (1995). Controlling the rate: a powerful approach to testing. J "
+     "R Stat Soc Series B Stat Methodol 57, 289-300.",
+     ("Controlling the rate: a powerful approach to testing", "Benjamini", 1995)),
+    ("Klahr, D., & Carver, S.M. (1988). Objectives in a curriculum: Instruction and transfer. "
+     "Cognitive Psychology 20, 362-404",
+     ("Objectives in a curriculum: Instruction and transfer", "Klahr", 1988)),
+    ("Klahr, D., & Nigam, M. (2004). The Equivalence of Learning Paths in Early Science "
+     "Instruction. Psychological Science 15, 661-667",
+     ("The Equivalence of Learning Paths in Early Science Instruction", "Klahr", 2004)),
+    ("Trigwell, K., Prosser, M., & Taylor, P. (1994). Qualitative Difference in Approaches to "
+     "Teaching First Year University Science. Higher Education 27, 75-84",
+     ("Qualitative Difference in Approaches to Teaching First Year University Science",
+      "Trigwell", 1994)),
+    ("Kriewaldt, J., & Lee, S-J. (2022). Tracking the Extent of Out-of-Field Teaching of "
+     "Geography. Geographical Education 35, 33\u201345.",
+     ("Tracking the Extent of Out-of-Field Teaching of Geography", "Kriewaldt", 2022)),
+    # One author, names with no stops, a page that reads as a year, and a subtitle.
+    ("Roe, A. (2005). Records of care. Cell 4, 1\u20139.", ("Records of care", "Roe", 2005)),
+    ("Roe A, Lee B (2005) Records of care. Scientific Reports 4, e1-e9.",
+     ("Records of care", "Roe", 2005)),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1990-2001.",
+     None),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1541-1555.", None),
+    ("Roe, A. (2005). Records of care. Psychological Review 4, 1499-1550.",
+     ("Records of care", "Roe", 2005)),
+    ("Roe, A. (2005). Effects of Direct Instruction and Discovery Learning. J Physiol 4, 1-9.",
+     ("Effects of Direct Instruction and Discovery Learning", "Roe", 2005)),
+    ("Roe, A. (2005). Is it care? A review of things. Psychological Review 4, 15-55.",
+     ("Is it care?", "Roe", 2005)),
+    # A journal's last word that names none before a comma elsewhere, and a special issue in the
+    # title, not the journal (round 1 of #942).
+    ("Cohen, J. (1992). A power primer. Psychological Bulletin 112, 155\u2013159.",
+     ("A power primer", "Cohen", 1992)),
+    ("Roe, A. (2005). Introduction to the special issue on care. Cell 4, 1-9.",
+     ("Introduction to the special issue on care", "Roe", 2005)),
+    ("Roe, A. (2005). Records of care. Scientific Reports 4, 1-9.",
+     ("Records of care", "Roe", 2005)),
+    # A title that ends in "?" names no journal (round 2 of #942).
+    ("Roe, A. (2005). What should trials report? Cell 4, 1-9.",
+     ("What should trials report?", "Roe", 2005)),
+    ("Roe, A. (2005). What is a special issue? Cell 4, 1-9.",
+     ("What is a special issue?", "Roe", 2005)),
+])  # fmt: skip
+def test_an_article_that_ends_with_its_volume_a_comma_and_a_range_is_read(
+    text: str, read: tuple[str, str, int] | None,
+) -> None:
+    """Basile, 2026-12-01: a first and a last page, after people and a year in brackets; two that
+    read as years are none."""
+    if read is None:
+        assert by_title.sort(text).kind == by_title.OTHER
+        return
+    assert by_title.sort(text).kind == by_title.ARTICLE
+    said = by_title.cited(text)
+    assert (said.title, said.family, said.year) == read
+
+
+@pytest.mark.parametrize("text", [
+    # No range, years, a part of a book, a report, a paper, a special issue, ages and a month.
+    "Roe, A. (2005). Records of care. Cell 4, 105.",
+    "Roe, A. (2005). Records of care. Cell 4, e105.",
+    "Roe, A. (2005). Records of war. World War 2, 1939-1945.",
+    "Roe, A. (2005). Records of war. Example City 12, 1914-1918.",
+    "Roe, A. (2005). Letters home. Example Archive 3, 1939\u201345.",
+    # A first page that reads as a year before two digits, as a range of years (round 2 of #942).
+    "Roe, A. (2005). Records of care. Pediatrics 115, 1995\u201398.",
+    # A mark inside a journal's word ends no title (round 3 of #942).
+    "Roe, A. (2005). Records of care. Example Working Papers on Yahoo!Answers 4, 1-9.",
+    "Roe, A., & Lee, B. (2003). Diet and the prevention of disease. WHO Technical Report Series "
+    "916, 1\u2013149.",
+    "Roe, A. (2005). Records of care. Example Agency Technical Reports 12, 1-40.",
+    "Roe, A. (2005). Records of care. Journal of Affairs, Special issue 2017, 79-84.",
+    "Roe, A. (2005). Records of care. Journal of Affairs Special Issue 4, 79-84.",
+    "Roe, A. (2005). Records of care. Cell 2017, 79-84.",
+    "Roe, A. (2005). Records of care. Chapter 4, 79-84.",
+    "Roe, A. (2005). Records of care. Part 4, 79-84.",
+    "Roe, A. (2005). Records of care. Technical Report 4, 79-84.",
+    "Roe, A. (2005). Records of care. Example Working Paper 4, 79-84.",
+    "Roe, A. (2005). Records of care. Example Working Papers Series 4, 79-84.",
+    "Roe, A. (2005). Records of care. Lessons for Grade 4, 10-12.",
+    "Roe, A. (2005). Records of care. Children aged 4, 6-9.",
+    "Roe, A. (2005). Records of care. Example Times March 4, 6-9.",
+    "Roe, A. (2005). Records of care. Cell 4, 1-9, reprinted.",
+    # No people, or not all read.
+    "Example Agency (2005). Records of care. Cell 4, 1-9.",
+    "Diabetes UK (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A., Example Consortium, & Lee B. (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A., & Lee, Bernd (2005). Records of care. Cell 4, 1-9.",
+    "A. Roe (2005). Records of care. Cell 4, 1-9.",
+    "Roe, A. Records of care. Cell 4, 1-9.",
+    # No title, or a journal for one; a title of few capitals, with a stop, a second sentence, and
+    # a journal with stops or after a comma; a chapter and a handbook.
+    "Roe, A. (2005). Psychological Review of care 4, 1-9.",
+    "Roe, A. (2005). Philosophical Transactions of the Royal Society. Series B 4, 1-9.",
+    "Roe, A. (2005). Philosophical records of the Royal Society. Series B 4, 1-9.",
+    "Roe, A. (2005). American Journal of Public Health and Education. Cell 4, 1-9.",
+    "Roe, A. (2005). Records of the Royal Society of London. Series B 4, 1-9.",
+    "Roe, A. (2005). Records of Care. Cell 4, 1-9.",
+    "Roe, A. (2005). Example Structure Modeling Records Care. Cell 4, 1-9.",
+    "Roe, A. (2005). Growth of E. coli in things. Cell 4, 1-9.",
+    "Roe, A. (2005). Records of care. Evidence from things. Cell 4, 1-9.",
+    "Hester, S., & Nagy, L. (2014). Records of care. CBE\u2014Life Sci. Educ. 13, 54\u201364",
+    "Roe, A. (2005). Records of care in cells, Biophys J 4, 1-9.",
+    "Roe, A. (2005). Records of care. In Books of care 4, 1-9.",
+    "Roe, A. (2005). Records of care. Handbook of Things 4, 1-9.",
+])  # fmt: skip
+def test_an_entry_with_a_comma_before_its_pages_is_sorted_as_before(text: str) -> None:
+    assert by_title.sort(text).kind == by_title.OTHER
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("Roe, A. (2005). Records of care. Cell, 4, 1-9.", by_title.ARTICLE),
+    ("Roe, A. (2005). Records of care. Federal Register 4, 1-9.", by_title.LEGAL),
+    ("Roe, A. (2005). Records of care. Example Press 4, 1-9.", by_title.BOOK),
+    ("Roe, A. (2005). Records of care. Cell 4, 1-9. https://example.org/a", by_title.WEB),
+])  # fmt: skip
+def test_what_another_mark_sorts_is_so_still_before_a_comma(text: str, kind: str) -> None:
+    assert by_title.sort(text).kind == kind
+
+
+@pytest.mark.parametrize(("text", "read"), [
     # As docx-socio-2 prints them.
     ("ADJE, K. D. C. et al. Smart City Based on Open Data: A Survey. IEEE Access, v. 11, p. "
      "56726\u201356748, 2023.", ("Smart City Based on Open Data: A Survey", "ADJE", 2023)),
@@ -1323,27 +1447,12 @@ def test_a_colon_after_no_people_is_read_as_before(text: str) -> None:
      "e202215582.", ("Access to disentangled polyethylene", "Zhang", 2023)),
     ("Cai, R.; Shi, G. Mechanical properties of mortar. J. Mater. Civ. Eng. 2025, 37, "
      "04024451.", ("Mechanical properties of mortar", "Cai", 2025)),
-    # The year before the title, and a volume, a comma and pages at the end.
-    ("Duffey KJ, Pereira RA & Popkin BM (2013) Prevalence and energy intake from snacking in "
-     "Brazil: analysis of the first survey. Eur J Clin Nutr 67, 868-874.",
-     ("Prevalence and energy intake from snacking in Brazil: analysis of the first survey",
-      "Duffey", 2013)),
-    ("Malik VS, Pan A, Willett WC et al. (2013) Sugar-sweetened beverages and weight gain in "
-     "children. Am J Clin Nutr 98, 1084-1102.",
-     ("Sugar-sweetened beverages and weight gain in children", "Malik", 2013)),
-    ("Visbal, A.L., Leighl, N.B., and Shepherd, F.A. (2005). Adjuvant chemotherapy for lung "
-     "cancer. Chest 128, 2933-2943.", ("Adjuvant chemotherapy for lung cancer", "Visbal", 2005)),
-    ("Wood W & Neal DT (2007) A new look at habits and the habit-goal interface. Psychol Rev "
-     "114, 843-863.", ("A new look at habits and the habit-goal interface", "Wood", 2007)),
-    ("Barbui C. 2016. Sharing all types of data. BMC Medicine 14, 63",
-     ("Sharing all types of data", "Barbui", 2016)),
 ])  # fmt: skip
 def test_an_article_with_a_year_right_by_its_volume_is_read(
     text: str, read: tuple[str, str, int],
 ) -> None:
-    """A year in brackets before a volume, a colon and pages; a year, a volume and lettered
-    pages; and a volume, a comma and pages at the end, the year before the title (Basile,
-    2026-12-02)."""
+    """A year in brackets before a volume, a colon and pages, and a year, a volume and lettered
+    pages (Basile, 2026-12-02)."""
     assert by_title.sort(text).kind == by_title.ARTICLE
     said = by_title.cited(text)
     assert (said.title, said.family, said.year) == read
@@ -1354,42 +1463,20 @@ def test_an_article_with_a_year_right_by_its_volume_is_read(
     "Roe A (2019) 2:1 mixtures of sand and gravel in roads. Example House.",
     "Roe A. Bonds of things. Broadcast of the first of May (2019) 11:30 to midnight.",
     "Roe A. Records of care in 2019, 12, R14 and others at home. Example House.",
-    # A comma and pages at the end, and no people all read, no title, no journal apart: a
-    # body, a group, names in full, a journal with stops or one stop of its own, a chapter, a
-    # handbook, a report's part, a day and its year, a year for a volume, a number with a
-    # comma in it, something after the pages, and no year.
-    "United States Renal Data System (1999) Excerpts of the report. Am J Kidney Dis 34, 1-176.",
-    "Roe A, Example Consortium, Lee B (2003) Bonds of things. Nature 489, 57-74.",
-    "Kranz, Dieter & Roe, Bernd (2005). Blended Learning und mehr. Zeitschrift 10, 1.",
-    "Tang, D., and Fu, X. (2023) Fasting: from physiology to pathology. Adv. Sci. 10, 2204487",
-    "Di Francesco, A., and de Cabo, R. (2018) A time to fast. Science. 362, 770-775",
-    "Roe A, Lee B (2003) Nature 489, 57-74.",
-    "Roe A (2003) Bonds of things. In Records of care 12, 345-346.",
-    "Roe A (2003) Bonds of things. Handbook of Records 12, 345-346.",
-    "Roe A (2003) Bonds of things. Example Reports part 2, 15-30.",
-    "Roe A (2003) Bonds of things. Example Gazette 12, 2003.",
-    "Zhou, J., and Rossi, J. (2011) Development of aptamers for delivery. J Vis Exp 2011, 2954.",
-    "Roe A (2003) Bonds of things. Census of people 12,345.",
-    "Roe A, Lee B (2003) Bonds of things. Nature 489, 57-74, Lee et al., 2007.",
-    "Roe A, Lee B. Bonds of things. Nature 489, 57-74.",
 ])  # fmt: skip
 def test_an_entry_with_such_numbers_and_no_such_article_is_sorted_as_before(text: str) -> None:
     assert by_title.sort(text).kind == by_title.OTHER
 
 
 @pytest.mark.parametrize(("text", "kind"), [
-    # What another mark sorts is sorted so still: a chapter before every article's mark, and a
-    # publisher, an official journal and an address before a comma's end.
+    # A chapter's mark comes before every article's, and an article by a year right before its
+    # volume gives its address too, as by a semicolon.
     ("Roe A. Bonds of things. In: Lee B (ed) Records of care (2003) 12:345-346.",
      by_title.CHAPTER),
-    ("Roe A (2003) Bonds of things. Example Press 68, 12-19.", by_title.BOOK),
-    ("Roe A, Lee B (2003) Bonds of things. Federal Register 68, 12-19.", by_title.LEGAL),
-    ("Roe A (2003) Bonds of things. Records 12, 345-346. https://example.org/a", by_title.WEB),
-    # An article by a year right before its volume gives its address too, as by a semicolon.
     ("Roe A. Bonds of things. Records (2003) 12:345-346. https://example.org/a",
      by_title.ARTICLE),
 ])  # fmt: skip
-def test_another_mark_comes_before_a_comma_and_pages(text: str, kind: str) -> None:
+def test_another_mark_stands_beside_a_year_right_by_a_volume(text: str, kind: str) -> None:
     assert by_title.sort(text).kind == kind
 
 
@@ -1468,6 +1555,120 @@ def test_a_work_is_taken_only_when_near_exact(text: str, changed: dict, taken: b
     """The same title, case, punctuation and accents folded; the same first author; and one
     of the work's years the cited one."""
     assert by_title.near_exact(by_title.cited(text), _work(**changed)) is taken
+
+
+#: An entry whose title a PDF cut at a line's end, as its text prints it (Basile, 2026-12-01).
+CUT = "Bani-Hani AH, Meldrum KK. {}. J Urol. 2008;180(1):38-44."
+FOLDED = "Structure-immunogenicity of sensitive assays in obstructive nephropathy: a review"
+
+
+def _cut_work(title: str, **changed) -> dict:
+    work = {"doi": "10.1/x", "title": title, "authors": [{"family": "Bani-Hani"}],
+            "years": {"issued": 2008}}  # fmt: skip
+    return {**work, **changed}
+
+
+@pytest.mark.parametrize(("typed", "registered"), [
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathy"),
+    # A compound cut at its own hyphen is read as it was, and so is a hyphen hung.
+    ("Three- dimensional structure of a protein", "Three-dimensional structure of a protein"),
+    ("Lipids in first- and second-term brains", "Lipids in first- and second-term brains"),
+    # Each place on its own: a compound and two words cut, in one title.
+    ("Structure- immunogenicity of sen- sitive assays in obstructive nephropa- thy: a review",
+     FOLDED),
+    ("Struc- ture- immu- nogenicity of sen- sitive as- says in obstruc- tive nephro- pathy: a re- "
+     "view", FOLDED),
+    ("Cytokines in obstructive nephropa\u2010 thy", "Cytokines in obstructive nephropathy"),
+    ("Cytokines in obstructive nephropa\u00ad thy", "Cytokines in obstructive nephropathy"),
+    ("Cytokines of the r\u00e9- nal disease", "Cytokines of the R\u00e9nal Disease"),
+    ("Cytokines of the re\u0301- nal disease", "Cytokines of the R\u00e9nal Disease"),
+    # The word cut is in what follows a full stop the title holds.
+    ("Use of U.S. FDA reports in nephropa- thy", "Use of U.S. FDA reports in nephropathy"),
+    ("Cytokines in obstructive nephropa- thy", "RETRACTED: Cytokines in obstructive nephropathy"),
+])  # fmt: skip
+def test_a_word_cut_at_a_line_s_end_is_the_word_joined_too(typed: str, registered: str) -> None:
+    """A title's word a PDF cut at a line's end, "nephropa- thy", is compared as the word joined
+    beside the two parts, each such place on its own; its first author and year are compared as
+    any other's, and the title it is looked up by is as printed."""
+    said = by_title.cited(CUT.format(typed))
+    assert by_title.near_exact(said, _cut_work(registered)), said
+    for changed in ({"years": {"issued": 2006}}, {"authors": [{"family": "Meldrum"}]}):
+        assert not by_title.near_exact(said, _cut_work(registered, **changed)), changed
+
+
+@pytest.mark.parametrize(("typed", "registered"), [
+    # Another word than the one cut, or another cut.
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathies"),
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephro pathy"),
+    ("Cytokines in obstructive nephropa- thy", "Cytokines in obstructive nephropathy in mice"),
+    # No line's end: no space after the hyphen, one before it, or no hyphen.
+    ("Cytokines in well-known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in well - known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in well known nephropathy", "Cytokines in wellknown nephropathy"),
+    # A dash, a capital or a digit after it, a digit before it.
+    ("Cytokines in well\u2013 known nephropathy", "Cytokines in wellknown nephropathy"),
+    ("Cytokines in CT- Scan nephropathy", "Cytokines in CTScan nephropathy"),
+    ("Cytokines in CT- 13 nephropathy", "Cytokines in CT13 nephropathy"),
+    ("Cytokines in 12- month nephropathy", "Cytokines in 12month nephropathy"),
+])  # fmt: skip
+def test_no_other_word_is_joined(typed: str, registered: str) -> None:
+    said = by_title.cited(CUT.format(typed))
+    assert not by_title.near_exact(said, _cut_work(registered)), said
+
+
+#: What Crossref has for the entries of the next two tests: one title, as it registers it.
+CYTOKINES = {"DOI": "10.5555/cytokines", "type": "journal-article",
+             "title": ["Cytokines in obstructive nephropathy"],
+             "author": [{"family": "Bani-Hani", "given": "Ahmad"}],
+             "issued": {"date-parts": [[2008]]}}  # fmt: skip
+
+
+def _found_by_audit(tmp_path: Path, capsys, typed: list[str]) -> list[bool]:  # noqa: ANN001
+    entries = "".join(f"{at}. {CUT.format(title)}\n" for at, title in enumerate(typed, 1))
+    paper = _paper(tmp_path, "# Results\n\nIt rose [1].\n\n# References\n\n" + entries)
+    main(["audit", str(paper), "--lookup", "--json"])
+    said = [f["message"] for f in json.loads(capsys.readouterr().out)["findings"]
+            if f["code"] in ("not-found-by-title", "looked-up")]  # fmt: skip
+    return [any(f"entry {at}:" in message and CYTOKINES["DOI"] in message for message in said)
+            for at in range(1, len(typed) + 1)]  # fmt: skip
+
+
+def test_an_audit_finds_a_title_with_a_word_cut(tmp_path: Path, registries, capsys) -> None:
+    registries.items = [CYTOKINES]
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cytokines in obstructive nephropa- thy", "Cytokines in obstruc- tive nephropathy",
+        "Cytokines in obstructive nephropa- thies"]) == [True, True, False]  # fmt: skip
+    assert [shown for shown in registries.searched if "nephropathies" in shown] == []
+
+
+def test_the_limits_of_a_title_s_word_cut_are_as_design_md_says(tmp_path: Path, registries,
+                                                                capsys) -> None:  # fmt: skip
+    """Crossref's answers are kept by the words they share with the title as printed, so that a
+    title over a third of whose words are cut finds none; a capital or a digit after the cut, a
+    dash, and a soft hyphen inside a line are none; and a first author's name cut is not joined."""
+    registries.items = [CYTOKINES]
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cyto- kines in obstruc- tive nephropa- thy", "CYTOKINES IN OBSTRUCTIVE NEPHROPA- THY",
+        "Cytokines in obstructive nephropa\u2013 thy", "Cytokines in obstructive nephropa\u00adthy",
+        "Cytokines in obstructive nephropathy"]) == [False] * 4 + [True]  # fmt: skip
+    # Of six words, two cut are a third, and the work is found; three are over it.
+    registries.items = [{**CYTOKINES, "title": ["Cytokines in obstructive nephropathy older "
+                                                "adults"]}]  # fmt: skip
+    assert _found_by_audit(tmp_path, capsys, [
+        "Cytokines in obstructive nephropa- thy old- er adults",
+        "Cytokines in obstruc- tive nephropa- thy old- er adults"]) == [True, False]
+    typed = CUT.format("Cytokines in nephropa- thy").replace("Bani-Hani", "Ban- ihani")
+    said = by_title.cited(typed)
+    assert not by_title.near_exact(said, _cut_work("Cytokines in nephropathy",
+                                                   authors=[{"family": "Banihani"}]))  # fmt: skip
+
+
+def test_a_title_cut_is_searched_as_printed() -> None:
+    """What is asked of Crossref, and the name its answer is kept under, are as they were."""
+    said = by_title.cited(CUT.format("Cytokines in obstructive nephropa- thy"))
+    assert said.titles[0] == "Cytokines in obstructive nephropa- thy"
+    assert all("nephropathy" not in title for title in said.titles)
+    assert by_title._wanted(said)["title"] == "Cytokines in obstructive nephropa- thy"
 
 
 # ------------------------------------------------------------------------ the audit

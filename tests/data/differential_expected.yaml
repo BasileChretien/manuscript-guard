@@ -24,15 +24,52 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: interval levels
+    why: >-
+      a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
+      Basile, 2026-12-02): a level of 80, 90, 95, 99 or 99.9% is let through before the
+      other names of an interval, in a list after "the", "both" or "with", before
+      "intervals", stated by a sentence that opens on an interval's name, and after the name
+      where no bound follows, where the base reports each; and a share of intervals, a
+      bound, or a short form of something else, "95% cis", is reported where the base let
+      it through as a level
+  - reading: one-sided asked
+    why: >-
+      a P that is half the two-sided one, or 1 less that half, in a paper that says its tests
+      are one-sided is a question to the author, `question-p-one-sided`, where the base gives
+      a number that does not fit (Basile, 2026-12-02, "Ask the author"); a test against a
+      margin, for equivalence or non-inferiority, and one its sentence calls one-sided in
+      another spelling ("onetailed", "1-sided", a non-breaking hyphen) are not judged; and the
+      P of a sentence that names a test against a margin, "P<0.001 for noninferiority", is not
+      held to its interval ("Whole sentence"). Any other P is as it was. The reading is new,
+      what "numbers asked" says of papers drawn for it
+  - reading: reported tests
+    why: >-
+      "one" and "sided" or "tailed" on two lines of a wrapped sentence say the test is
+      one-sided, as they do on one line, so the test is read and not judged; main read only
+      a hyphen or a space between them. "onetailed", "1-sided" and a non-breaking hyphen or
+      an en dash between them do too, and so do the words of a test against a margin, an
+      equivalence or a non-inferiority test (#930)
+  - reading: self-said pictures
+    why: >-
+      a number in a picture's file name, title or attributes, or in its alt text where pandoc
+      prints that nowhere, cites nothing (Basile, 2026-12-02), where the base reads each as a
+      citation: a display no sentence cites passed as cited, and a file named past the legends
+      pointed at nothing
+  - reading: labelled pictures
+    why: >-
+      a picture whose alt text is nothing but its label and the legend of that label in the
+      next paragraph are one table or figure (issue #890; Basile, 2026-12-02), where the base
+      counts each twice and leaves the kind uncounted; a pair whose labels differ leaves its
+      kind as the base reads it. The reading is new, as are its papers; "audit displays" does
+      not differ
   - reading: numbers against outputs
     why: >-
-      a name with a digit in it that is in no output is listed apart, not counted by
-      `--strict`, where the base reports it as a number in no output (#887; Basile,
-      2026-11-30): two or more capitals, a hyphen and a whole number, "GPT-4"; a capital
-      inside the word, "LLaMA-2", "ResNet50"; a code and words after it, "BM25-only", and
-      "F1-score"; two or more capitals and one digit, "TREM2"; and a token `--known` names
-      exactly, "e5", "top-50". A statistic's label, a decimal, one capital and a digit, a
-      word and digits closed up, and anything with "=" are reported as before
+      one over a variable, "1/G", given exactly to `--known` is listed apart as a name, where
+      the base reports it as a number in no output (an outside tester's paper, issue #890;
+      Basile, 2026-12-02). More than one over a variable, one over a unit the audit lists in any
+      case but a capital alone ("1/day", "1/Day", "1/h", "1/mL", "1/dl", "1/GY") and a
+      magnitude are reported as before, though given
   - reading: bold pointers
     why: >-
       a pointer in bold that opens its paragraph is a citation where a word all in small
@@ -204,10 +241,19 @@ expected:
   - reading: entries by a year and a volume
     why: >-
       an article is sorted as one by a year in brackets right before its volume, a colon and its
-      pages, "Front Oncol (2021) 11:644895", by a year, a volume and pages that hold letters or an
-      article's long number, "BMJ 2017, 357, j1794", and, its year before its title, by a volume, a
-      comma and its pages at its end, "Eur J Clin Nutr 67, 868-874.", where the base sorted each
-      as nothing (Basile, 2026-12-02). The reading is new
+      pages, "Front Oncol (2021) 11:644895", and by a year, a volume and pages that hold letters
+      or an article's long number, "BMJ 2017, 357, j1794", where the base sorted each as nothing
+      (Basile, 2026-12-02). The reading is new
+  - reading: entries by their range
+    why: >-
+      an article that ends with its volume, a comma, a first and a last page, "Psychological
+      Science 15, 661-667.", after people's names and a year in brackets, is sorted as one where
+      the base sorted it as nothing (Basile, 2026-12-01). The reading is new
+  - reading: works taken by their titles
+    why: >-
+      a title's word cut at a line's end, "nephropa- thy", is compared with a registry's title as the
+      word joined beside the two parts, so that the work of that title is taken for the entry, where
+      the base took none (Basile, 2026-12-01). The reading is new
   - reading: entries with a DOI's link
     why: >-
       a DOI's link, "https://doi.org/10.1000/a", is no web address: an entry that gives one is
@@ -338,11 +384,6 @@ expected:
       the finding says the date was emitted as a string rather than typed, and its hint adds
       that a year computed from the data is emitted as a number, which is not warned of;
       what is warned of is unchanged
-  - reading: reported tests
-    why: >-
-      a P above 1, "P = 4.1 x 10^5", is not judged; a number with a middle dot or a comma
-      for its point is not read, nor a P cut off before one; and Dunnett's and
-      Games-Howell's procedures stand a test down as the other named adjustments do
   - reading: summaries
     why: >-
       where a paper has no Results heading, a key bound under a heading that names no part

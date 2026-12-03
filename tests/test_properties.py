@@ -133,6 +133,7 @@ from generated import (
     holds,
     interval_wordings,
     keyword_paragraphs,
+    labelled_pictures,
     laid_out,
     latex_bound,
     latex_cited,
@@ -176,6 +177,7 @@ from generated import (
     named_claims,
     named_numbers,
     numbered_displays,
+    one_sided_papers,
     oracle_tables,
     painted_pdfs,
     painted_svgs,
@@ -198,6 +200,7 @@ from generated import (
     revisions,
     saved_pages,
     sectioned_plans,
+    self_said_pictures,
     set_hazards,
     share_tables,
     signed_ticks,
@@ -13953,6 +13956,353 @@ def _a_bold_pointer_s_space_is_the_space_bar_s(patch: pytest.MonkeyPatch) -> Non
     _a_set_off_without(patch, r",?[^\S\n]+", ",? +")
 
 
+@holds(40, labelled_pictures())
+def test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it(
+    drawn: dict[str, dict[str, Any]],
+) -> None:
+    """A picture whose alt text is nothing but its label and the legend of that label under it
+    are one table or figure (issue #890): each paper of them is counted, the main text's and
+    the supplement's, and held to the order, and nothing on the picture's line cites one. A
+    picture and a legend that are no such pair are two legends, and a pair whose labels differ
+    leaves every picture of its kind a legend of its own."""
+    read = READINGS["labelled pictures"]()({name: paper["text"] for name, paper in drawn.items()})
+    for name, paper in drawn.items():
+        said = read[name]
+        found = {(code, line) for code, line, _message in said["findings"]}
+        assert found == set(paper["findings"]), (name, paper, said)
+        notes = [f"its {kind} legends read {', '.join(map(str, numbers))}, not 1 to {len(numbers)} "
+                 f"once each, so its {kind}s were not counted"
+                 for kind, numbers in paper["notes"].items()]  # fmt: skip
+        assert said["notes"] == notes, (name, paper, said)
+        assert said["counted"] == (0 if notes else 2), (name, paper, said)
+        assert said["supplement"] == paper["supplement"], (name, paper, said)
+        assert said["to_supplement"] == [], (name, paper, said)
+
+
+def _a_picture_over_its_legend_is_two(patch: pytest.MonkeyPatch) -> None:
+    # Issue #890.
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset())
+
+
+def _an_alt_text_that_opens_with_a_label_is_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(line, pointer):
+        found = displays._ALONE.fullmatch(line)
+        return found is not None and " ".join(found["alt"].split()).startswith(pointer.shown)
+
+    patch.setattr(displays, "_labelled_alone", broken)
+
+
+def _an_alt_text_in_bold_is_the_label(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(line, pointer):
+        found = displays._ALONE.fullmatch(line)
+        return found is not None and found["alt"].strip("* ").split() == pointer.shown.split()
+
+    patch.setattr(displays, "_labelled_alone", broken)
+
+
+def _a_link_to_a_picture_is_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_ALONE", re.compile(displays._ALONE.pattern.replace("!", "!?", 1)))
+
+
+def _a_picture_s_target_has_no_brackets(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    nested = r"|\([^()\n]*\)"
+    assert nested in displays._ALONE.pattern
+    patch.setattr(displays, "_ALONE", re.compile(displays._ALONE.pattern.replace(nested, "")))
+
+
+def _any_paragraph_may_stand_between(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(lines, line):
+        return next((at + 1 for at in range(line, len(lines))
+                     if displays._LEGEND.match(lines[at])), 0)  # fmt: skip
+
+    patch.setattr(displays, "_next_paragraph", broken)
+
+
+def _a_picture_need_not_end_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(lines, line):
+        after = next((at for at in range(line, len(lines)) if not lines[at].strip()), len(lines))
+        return next((at + 1 for at in range(after, len(lines)) if lines[at].strip()), 0)
+
+    patch.setattr(displays, "_next_paragraph", broken)
+
+
+def _a_picture_is_the_legend_of_the_one_over_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_PICTURE", re.compile("(?!)"))
+
+
+def _a_panel_is_its_figure(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_same_label", lambda picture, legend: (
+        (picture.supplementary, picture.number) == (legend.supplementary, legend.number)))
+
+
+def _the_supplement_s_label_is_the_main_text_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+    patch.setattr(displays, "_same_label", lambda picture, legend: same(
+        dataclasses.replace(picture, supplementary=False),
+        dataclasses.replace(legend, supplementary=False)))
+
+
+def _a_supplement_is_named_by_its_s_alone(patch: pytest.MonkeyPatch) -> None:
+    # Round 1 of #934: "Supplementary Figure 2" over "Figure S2".
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+
+    def broken(picture, legend):
+        def s(pointer):
+            return pointer.shown.split()[-1].startswith("S")
+
+        return same(picture, legend) and s(picture) == s(legend)
+
+    patch.setattr(displays, "_same_label", broken)
+
+
+def _a_pair_that_differs_spares_the_others(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    over = displays._over_their_legends
+    patch.setattr(displays, "_over_their_legends", lambda lines, legends: frozenset().union(
+        *(over(lines, legends[at:at + 2]) for at in range(len(legends)))))
+
+
+def _a_label_is_the_same_only_in_the_same_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    same = displays._same_label
+    patch.setattr(displays, "_same_label", lambda picture, legend: (
+        same(picture, legend) and picture.shown == legend.shown))
+
+
+@holds(40, self_said_pictures())
+def test_what_a_picture_says_of_itself_cites_no_display(drawn: dict[str, Any]) -> None:
+    """A number in a picture's file name, title or attributes, or in its alt text where pandoc
+    prints that nowhere, or in a link definition, cites nothing (the author, 2026-12-02): each
+    display that no sentence
+    and no printed caption cites is said to be cited nowhere, and nothing points past the
+    legends, at the supplement, or out of order. A picture's caption pandoc prints cites as a
+    legend's text does."""
+    said = READINGS["self-said pictures"]()(drawn["text"])
+    found = sorted((code, line) for code, line, _message in said["findings"])
+    assert found == sorted(drawn["findings"]), (drawn, said)
+    assert said["notes"] == [] and said["counted"] == 2, (drawn, said)
+    assert said["supplement"] == {} and said["to_supplement"] == [], (drawn, said)
+
+
+def _a_comment_after_a_picture_leaves_it_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    alone = displays._alone
+    patch.setattr(displays, "_alone",
+                  lambda text, shown, found, blanks: alone(shown, shown, found, blanks))
+
+
+def _a_comment_over_a_picture_is_in_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    alone = displays._alone
+    patch.setattr(displays, "_alone",
+                  lambda text, shown, found, blanks: alone(text, text, found, blanks))
+
+
+def _an_escaped_mark_opens_a_picture(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_escaped", lambda text, at: False)
+
+
+def _a_citation_s_bracket_before_a_colon_is_a_definition(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+    from manuscript_guard.text.link_definitions import definitions
+
+    def broken(text, unread):
+        for start, end, _label, _bracket in definitions(text, printing=True):
+            unread = unread[:start] + re.sub(r"[^\n]", " ", unread[start:end]) + unread[end:]
+        return unread
+
+    patch.setattr(displays, "_without_definitions", broken)
+
+
+def _a_div_s_line_is_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_DIV_FENCE", re.compile("(?!)"))
+
+
+def _a_fence_of_backticks_stays_in_the_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_BACKTICKS", re.compile("(?!)"))
+
+
+def _a_fence_of_backticks_over_a_picture_keeps_the_words_over_it(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(typed, shown):
+        lines = typed.split("\n")[:-1]
+        fences = [at for at, line in enumerate(lines) if displays._DIV_FENCE.fullmatch(line)]
+        return "\n".join(shown.split("\n")[fences[-1] + 1 if fences else 0:])
+
+    patch.setattr(displays, "_ahead", broken)
+
+
+def _colons_beside_a_picture_are_a_div_s_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(typed, shown):
+        lines = typed.split("\n")
+        fences = [at for at, line in enumerate(lines) if displays._ends_a_paragraph(line)]
+        return "\n".join(shown.split("\n")[fences[-1] + 1 if fences else 0:])
+
+    patch.setattr(displays, "_ahead", broken)
+
+
+def _a_fence_of_tildes_ends_the_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_BACKTICKS", re.compile(r"[ ]{0,3}(?:`{3,}[^`\n]*|~{3,}.*)"))
+
+
+def _a_link_definition_cites(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_without_definitions", lambda text, unread: unread)
+
+
+def _a_picture_s_file_name_cites(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    unread = displays._unread
+    patch.setattr(displays, "_unread", lambda found: unread(found)[1:])
+
+
+def _a_picture_s_title_cites(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    unread = displays._unread
+
+    def broken(found):
+        (start, end), *rest = unread(found)
+        named = found["target"].split(" ")[0]
+        return [(start, start + len(named)), *rest]
+
+    patch.setattr(displays, "_unread", broken)
+
+
+def _a_picture_s_attributes_cite(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    unread = displays._unread
+    patch.setattr(displays, "_unread", lambda found: unread(found)[:1])
+
+
+def _every_alt_text_is_printed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_alone", lambda text, shown, found, blanks: True)
+
+
+def _no_alt_text_is_printed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    patch.setattr(displays, "_alone", lambda text, shown, found, blanks: False)
+
+
+def _a_picture_alone_on_its_line_is_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    def broken(text, shown, found, blanks):
+        opens = text.rfind("\n", 0, found.start()) + 1
+        closes = text.find("\n", found.end())
+        closes = len(text) if closes < 0 else closes
+        return not (text[opens:found.start()] + text[found.end():closes]).strip()
+
+    patch.setattr(displays, "_alone", broken)
+
+
+def _an_unprinted_alt_text_is_no_legend(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    what = displays._what_pictures_say
+
+    def broken(text):
+        unread, unprinted = what(text)
+        for start, end in unprinted:
+            unread = unread[:start] + re.sub(r"[^\n]", " ", unread[start:end]) + unread[end:]
+        return unread, unprinted
+
+    patch.setattr(displays, "_what_pictures_say", broken)
+
+
+def _a_backslash_after_a_picture_leaves_it_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    alone = displays._alone
+
+    def broken(text, shown, found, blanks):
+        rest = text[found.end():]
+        cut = len(rest) - len(rest.lstrip("\\"))
+        return alone(text[:found.end()] + " " * cut + rest[cut:], shown, found, blanks)
+
+    patch.setattr(displays, "_alone", broken)
+
+
+def _a_picture_s_pattern_without(patch: pytest.MonkeyPatch, part: str, put: str = "") -> None:
+    from manuscript_guard.auditing import displays
+
+    assert displays._PICTURES.pattern.count(part) == 1, part
+    patch.setattr(displays, "_PICTURES", re.compile(displays._PICTURES.pattern.replace(part, put)))
+
+
+def _an_alt_text_ends_at_its_line_s_end(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    _a_picture_s_pattern_without(patch, "|" + displays._RUNS_ON + r"|\[", r"|\[")
+
+
+def _a_picture_s_target_ends_at_its_line_s_end(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import displays
+
+    _a_picture_s_pattern_without(patch, "|" + displays._RUNS_ON + r")*)\)", r")*)\)")
+
+
+def _a_name_in_angle_brackets_is_read_as_any(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"<[^<>\n]*>|")
+
+
+def _an_alt_text_holds_no_escaped_mark(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"(?P<alt>(?:\\.|", r"(?P<alt>(?:")
+
+
+def _an_alt_text_holds_no_brackets(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"|\[(?:\\.|[^\\\[\]\n])*\]")
+
+
+def _a_file_s_name_holds_no_round_brackets(patch: pytest.MonkeyPatch) -> None:
+    _a_picture_s_pattern_without(patch, r"|\([^()\n]*\)")
+
+
 # --------------------------------------------------------------------------------- bindings
 
 
@@ -14987,6 +15337,53 @@ def _a_known_value_is_a_name(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(names, "is_name", lambda text, known=(): real(text, known) or text in known)
 
 
+def _a_known_count_over_a_variable_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_OVER", re.compile(r"[0-9]+/(?P<letters>[A-Za-z]{1,10})"))
+
+
+def _a_known_rate_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names._may_be_known
+    patch.setattr(names, "_may_be_known", lambda plain: real(plain) or plain.startswith("1/"))
+
+
+def _a_rate_s_own_case_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_PER", frozenset())
+
+
+def _a_unit_is_read_in_its_listed_case_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_per_unit", lambda letters: letters in names._PER
+                  or letters in names._UNITS)  # fmt: skip
+
+
+def _a_rate_s_unit_is_read_only_as_it_is_written(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_per_unit", lambda letters: letters in names._PER or (
+        letters.lower() in names._UNITS and (len(letters) > 1 or letters.islower())))
+
+
+def _a_known_magnitude_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    real = names._may_be_known
+    patch.setattr(names, "_may_be_known", lambda plain: real(plain) or plain[-1:].isalpha()
+                  and "/" not in plain)  # fmt: skip
+
+
+def _one_over_a_variable_is_never_a_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import names
+
+    patch.setattr(names, "_ONE_OVER", re.compile(r"(?P<letters>(?!))"))
+
+
 def _what_starts_with_a_letter_is_a_name(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import names
 
@@ -15670,6 +16067,117 @@ def test_a_registered_work_is_taken_for_an_entry_only_when_near_exact(
             assert not by_title_module.near_exact(said, work), (text, changed)
 
 
+from generated import cut_titles  # noqa: E402
+
+
+@holds(100, cut_titles())
+def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
+    drawn: list[tuple[str, str, dict[str, Any], bool]],
+) -> None:
+    """A word of a title that a hyphen, a space and a small letter part is compared as the one word
+    beside the two, each such place on its own, however many a title holds (`by_title.near_exact`);
+    a hyphen inside a word, one after a space, a dash, a space alone, and one by a capital or a
+    digit part nothing that is joined, and the year and the first author are compared as before."""
+    for kind, text, work, taken in drawn:
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        if kind == "a compound":
+            # The same title registered again with the word joined is no second work of it.
+            joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
+            answer = {"candidates": [work, joined]}
+            assert by_title_module.matches(said, answer) == (work["doi"],), text
+        if kind == "cut after a stop that ends a part":
+            # A work of the first sentence alone beside it: two works, neither taken.
+            first = {**work, "doi": "10.5555/first", "title": said.titles[0]}
+            answer = {"candidates": [first, work]}
+            assert by_title_module.matches(said, answer) == ("10.5555/first", work["doi"]), text
+
+
+def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_taken", lambda said, works: [
+        kept for kept, work in works if by_title_module.near_exact(said, work)])
+
+
+def _the_title_as_printed_is_taken_first(patch: pytest.MonkeyPatch) -> None:
+    def printed_first(said: Any, works: list[tuple[Any, dict[str, Any]]]) -> list[Any]:
+        for joined in (False, True):
+            found = [kept for kept, work in works
+                     if by_title_module.near_exact(said, work, joined)]  # fmt: skip
+            if found:
+                return found
+        return []
+
+    patch.setattr(by_title_module, "_taken", printed_first)
+
+
+def _no_word_is_joined(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_with_words_joined", lambda title: None)
+
+
+def _the_parts_of_a_cut_word_are_dropped(patch: pytest.MonkeyPatch) -> None:
+    same = by_title_module._same_title
+
+    def joined(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
+        return same(dataclasses.replace(said, titles=tuple(
+            by_title_module._CUT.sub("", title) for title in said.titles)), work, False)
+
+    patch.setattr(by_title_module, "_same_title", joined)
+
+
+def _joined(places: Callable[[int], list[tuple[str, ...]]]) -> Callable[[pytest.MonkeyPatch], None]:
+    """`_with_words_joined` as a list of spellings: `places(n)` what stands at each of n places."""
+
+    def rule(patch: pytest.MonkeyPatch) -> None:
+        def spelt(title: str) -> re.Pattern[str] | None:
+            parts = re.split(r"(?<=[^\W\d_])[-\u2010\u00ad]\s+(?=[a-z\u00e0-\u00ff])", title)
+            if len(parts) == 1:
+                return None
+            folded = [by_title_module.fold(part) for part in parts]
+            return re.compile("|".join(
+                "".join(part + sign for part, sign in zip(folded, (*signs, ""), strict=True))
+                for signs in places(len(parts) - 1)))
+
+        patch.setattr(by_title_module, "_with_words_joined", spelt)
+
+    return rule
+
+
+def _cut_by(old: str, new: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def rule(patch: pytest.MonkeyPatch) -> None:
+        pattern = by_title_module._CUT.pattern
+        assert pattern.count(old) == 1
+        patch.setattr(by_title_module, "_CUT", re.compile(pattern.replace(old, new)))
+
+    return rule
+
+
+def _a_cut_title_s_other_words_are_not_compared(patch: pytest.MonkeyPatch) -> None:
+    joined = by_title_module._with_words_joined
+
+    def opened(title: str) -> re.Pattern[str] | None:
+        spelt = joined(title)
+        return spelt and re.compile(spelt.pattern + ".*")
+
+    patch.setattr(by_title_module, "_with_words_joined", opened)
+
+
+def _a_cut_title_s_longer_readings_are_not_joined(patch: pytest.MonkeyPatch) -> None:
+    same = by_title_module._same_title
+
+    def first(said: Any, work: dict[str, Any], joined: bool = True) -> bool:
+        return same(said, work, False) or joined and same(
+            dataclasses.replace(said, titles=said.titles[:1]), work)
+
+    patch.setattr(by_title_module, "_same_title", first)
+
+
+def _a_capital_may_open_a_cut_word_s_rest(patch: pytest.MonkeyPatch) -> None:
+    joined = by_title_module._with_words_joined
+    patch.setattr(by_title_module, "_with_words_joined", lambda title: joined(
+        re.sub(r"(?<=- )[A-Z]", lambda found: found.group().lower(), title)))
+
+
 def _no_access_date_makes_a_web_page(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_WEB", tuple(
         rule for rule in by_title_module._WEB if rule[0] != "it says when it was accessed"))
@@ -15919,7 +16427,136 @@ def _a_retracted_work_s_flag_stays_in_its_title(patch: pytest.MonkeyPatch) -> No
 
 
 def _the_title_is_not_compared(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(by_title_module, "_same_title", lambda said, work: True)
+    patch.setattr(by_title_module, "_same_title", lambda said, work, joined=True: True)
+
+
+from generated import entries_by_their_range  # noqa: E402
+
+
+@holds(100, entries_by_their_range())
+def test_an_entry_is_read_by_its_volume_a_comma_and_its_pages(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article that ends with its volume, a comma, a first and a last page is one after people,
+    printed in one way or in both, and a year in brackets, and its title, first author and year are
+    read, a title in capitals too; a body, a group, an entry with no title, a chapter, a report, a
+    paper, years, a month and one page are none, and what another mark sorts is sorted so
+    (`auditing.volume_colon`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _by_a_range(patch: pytest.MonkeyPatch, part: str, other: str) -> None:
+    """A volume, a comma and pages with `part` of their pattern `other`."""
+    pattern = volume_colon_module._COMMA_END.pattern
+    assert part in pattern
+    patch.setattr(volume_colon_module, "_COMMA_END", re.compile(pattern.replace(part, other)))
+
+
+def _no_article_is_known_by_its_range(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_by_volume_and_a_comma", lambda text: False)
+
+
+def _people_are_printed_in_one_way(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_BOTH_WAYS", re.compile("(?!)"))
+
+
+def _a_person_in_both_ways_is_any_words(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_BOTH_WAYS", re.compile(
+        r"(?P<family>[^.,(]+)[^(]*\s\((?:1[5-9]|20)\d\d\)[.,]?\s+"))
+
+
+def _bare_initials_take_no_stop(patch: pytest.MonkeyPatch) -> None:
+    part = volume_colon_module._EITHER_WAY
+    pattern = volume_colon_module._BOTH_WAYS.pattern
+    assert part in pattern and part.endswith("\\.?)")
+    patch.setattr(volume_colon_module, "_BOTH_WAYS", re.compile(
+        pattern.replace(part, part[: -len("\\.?)")] + ")")))
+
+
+def _one_page_is_a_range(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, volume_colon_module._PAGE + r"\s?[-\u2010-\u2013]\s?", "")
+
+
+def _two_years_are_pages(patch: pytest.MonkeyPatch) -> None:
+    year = volume_colon_module._YEAR
+    _by_a_range(patch, rf"(?!{year}\s?[-\u2010-\u2013]\s?(?:{year}|\d\d)\.?\s*$)", "")
+
+
+def _years_cut_short_are_pages(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, rf"(?:{volume_colon_module._YEAR}|\d\d)", volume_colon_module._YEAR)
+
+
+def _a_journal_is_all_before_its_volume(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_its_journal", lambda text, end: text[:end])
+
+
+def _a_question_ends_no_title_before_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_TITLE_END", re.compile(r"\.(?=\s)"))
+
+
+def _technical_reports_are_a_journal(patch: pytest.MonkeyPatch) -> None:
+    pattern = volume_colon_module._WORKING_PAPERS.pattern
+    assert r"|\bTechnical Reports\b" in pattern
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS",
+                  re.compile(pattern.replace(r"|\bTechnical Reports\b", ""), re.IGNORECASE))
+
+
+def _a_report_series_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    pattern = volume_colon_module._WORKING_PAPERS.pattern
+    assert r"|\bReport\b|" in pattern
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS",
+                  re.compile(pattern.replace(r"|\bReport\b|", "|"), re.IGNORECASE))
+
+
+def _a_year_is_a_range_s_volume(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, rf"(?!{volume_colon_module._YEAR}(?!\d))", "")
+
+
+def _what_follows_a_range_is_nothing(patch: pytest.MonkeyPatch) -> None:
+    _by_a_range(patch, r"\.?\s*$", r"(?:,.*|\.?)\s*$")
+
+
+def _a_report_s_number_is_a_volume(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_NO_JOURNAL_BEFORE_A_COMMA", re.compile("(?!)"))
+
+
+def _a_working_paper_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_WORKING_PAPERS", re.compile("(?!)"))
+
+
+def _a_title_in_capitals_is_none(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "in_capitals", lambda title: False)
+
+
+def _any_title_in_capitals_is_one(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "in_capitals", lambda title: True)
+
+
+def _a_journal_in_capitals_is_a_title(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_OF_A_JOURNAL", re.compile("(?!)"))
+
+
+def _a_journal_s_part_is_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "_ITS_PART", re.compile("(?!)"))
+
+
+def _a_range_comes_before_every_mark(patch: pytest.MonkeyPatch) -> None:
+    marks = by_title_module._by_its_marks
+
+    def first(text: str) -> by_title_module.Sorted:
+        if by_title_module._by_volume_and_a_comma(text):
+            return by_title_module.Sorted(by_title_module.ARTICLE)
+        return marks(text)
+
+    patch.setattr(by_title_module, "_by_its_marks", first)
 
 
 from generated import entries_in_abnt  # noqa: E402
@@ -16290,10 +16927,10 @@ def _a_volume_s_title_is_any_part(patch: pytest.MonkeyPatch) -> None:
 def _a_volume_s_title_needs_no_journal(patch: pytest.MonkeyPatch) -> None:
     apart = by_title_module._apart
 
-    def alone(text: str, start: int, end: Any) -> Any:
+    def alone(text: str, start: int, end: Any, capitals: bool = False) -> Any:
         body = text[start : end.journal].strip()
         whole = len(by_title_module._parts(body)) == 1
-        return apart(text, start, end) or ((body,) if whole else None)
+        return apart(text, start, end, capitals) or ((body,) if whole else None)
 
     patch.setattr(by_title_module, "_apart", alone)
 
@@ -16358,8 +16995,8 @@ def _a_letter_is_a_word_of_a_family_name(patch: pytest.MonkeyPatch) -> None:
 def _a_colon_s_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
     end = volume_colon_module.end
 
-    def none(text: str, year: bool) -> Any:
-        found = end(text, year)
+    def none(text: str, year: bool, comma: bool = False) -> Any:
+        found = end(text, year, comma)
         return found and dataclasses.replace(found, year=None)
 
     patch.setattr(volume_colon_module, "end", none)
@@ -16388,12 +17025,9 @@ def test_an_entry_is_sorted_by_a_year_right_by_its_volume(
     drawn: list[tuple[str, str, str | None, str | None, int | None]],
 ) -> None:
     """An article is one by a year in brackets right before its volume, a colon and its pages,
-    by a year, a volume and pages that hold letters or an article's long number, and, where its
-    year stands before its title, by a volume, a comma and its pages at its end, after people
-    all read; its title, first author and year are read. A ratio or a time of day after a year,
-    numbers in a title, a body, a group, an entry with no title, a chapter, a book's or a
-    report's part, a date, a year for a volume and a number with a comma in it are none, and
-    what another mark sorts is sorted so (`by_title._ARTICLE`, `auditing.volume_colon`)."""
+    and by a year, a volume and pages that hold letters or an article's long number; its title,
+    first author and year are read. A ratio or a time of day after a year and numbers in a
+    title are none, and a chapter is one still (`by_title._ARTICLE`)."""
     assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
         (text, kind) for text, kind, *_ in drawn]  # fmt: skip
     for text, _kind, title, family, year in drawn:
@@ -16428,19 +17062,6 @@ def _a_mark_of_an_article_rewritten(why: str, old: str, new: str):
                 pattern = re.compile(pattern.pattern.replace(old, new))
             marks.append((said, pattern))
         patch.setattr(by_title_module, "_ARTICLE", tuple(marks))
-
-    return patched
-
-
-def _no_article_ends_with_a_comma_and_pages(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(by_title_module, "_by_volume_a_comma_and_pages", lambda text: False)
-
-
-def _the_comma_end_rewritten(old: str, new: str):
-    def patched(patch: pytest.MonkeyPatch) -> None:
-        pattern = volume_colon_module._COMMA_END.pattern
-        assert old in pattern, pattern
-        patch.setattr(volume_colon_module, "_COMMA_END", re.compile(pattern.replace(old, new)))
 
     return patched
 
@@ -29131,6 +29752,213 @@ def _the_old_words_are_deleted_whole(patch: pytest.MonkeyPatch) -> None:
                   lambda old, new: [("replace", 0, len(old), 0, len(new))])  # fmt: skip
 
 
+# ----------------------------------- a P a one-sided test explains, and one held to a margin
+
+
+def _one_sided_asked_and_unfit(text: str) -> dict[str, list[int]]:
+    """Where `audit` asks of a Markdown paper's P values as one-sided, and where it says they do
+    not fit; and where G8 asks and warns of its tests', through the path `check` takes; as
+    `one_sided_papers` gives them."""
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.adjusted import ASKED_ONE_SIDED
+    from manuscript_guard.gates import recomputed
+    from manuscript_guard.stats.one_sided import one_sided_tests
+    from manuscript_guard.stats.reported import judge, reported_tests
+    from manuscript_guard.text.masking import mask
+
+    with tempfile.TemporaryDirectory() as folder:
+        paper = Path(folder) / "paper.md"
+        paper.write_text(text, encoding="utf-8")
+        report = audit([paper], None)
+        printed = mask(text)
+        said = recomputed.adjustment_said(Path(folder), [(paper, text, printed, False)],
+                                          one_sided_tests)  # fmt: skip
+        g8 = [recomputed._p_finding(test, verdict, 0.05, None, paper, text, printed, said)
+              for test in reported_tests(printed)
+              if (verdict := judge(test)) is not None and verdict.inconsistent]  # fmt: skip
+    return {
+        ASKED_ONE_SIDED: sorted(d.line for d in report.arithmetic_asked
+                                if d.code == ASKED_ONE_SIDED),
+        UNFIT: sorted(d.line for d in report.disagreements),
+        G8_ASKED: sorted(f.line for f in g8 if f.question),
+        G8_WARNED: sorted(f.line for f in g8 if not f.question)}  # fmt: skip
+
+
+@holds(15, one_sided_papers())
+def test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of(
+    drawn: tuple[dict[str, str], dict[str, dict[str, list[int]]]],
+) -> None:
+    """Basile, 2026-12-02. A paper for each way of saying that its tests are one-sided, in its
+    Methods or its Discussion: a P half the two-sided one, 1 less that half, and half the P of
+    an F on one degree of freedom, are asked about, by the audit and by G8; a P that is
+    neither, 1 less the half of an F's, half the P of an F on two degrees of freedom, a bound
+    and a P printed to one decimal do not fit, and G8 warns of them. A paper that says it of
+    none, but says tests were not one-sided, two-sided rather than one-sided, gives one-sided
+    Bayes factors and calls a debate one-sided, has every one as a number that does not fit.
+    In each, a test against a margin, one its sentence calls one-sided in another spelling,
+    and an interval beside a P against a margin, labelled so or in a sentence that says it,
+    are said nothing of; the same interval in a sentence of no margin, and a test in one where
+    "equivalence" names none, do not fit."""
+    papers, expected = drawn
+    for name, text in papers.items():
+        assert _one_sided_asked_and_unfit(text) == expected[name], (name, text)
+
+
+def _fits_with(patch: pytest.MonkeyPatch, rule) -> None:
+    """`rule` in place of `one_sided.fits`, for the audit and for G8."""
+    from manuscript_guard.gates import recomputed
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "fits", rule)
+    patch.setattr(recomputed, "fits", rule)
+
+
+def _any_p_off_its_statistic_is_one_sided(patch: pytest.MonkeyPatch) -> None:
+    _fits_with(patch, lambda test, verdict: "half")
+
+
+def _a_reversed_one_sided_p_is_found(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    real = one_sided.fits
+    _fits_with(patch, lambda test, verdict: real(test, verdict) if real(
+        test, verdict) == one_sided.HALF else None)  # fmt: skip
+
+
+def _g8_warns_of_every_one_sided_p(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import recomputed
+
+    patch.setattr(recomputed, "fits", lambda test, verdict: None)
+
+
+def _as_directed(test):
+    """The test as a t on its last degrees of freedom: directed, and the square of nothing."""
+    return dataclasses.replace(test, kind="t", df=test.df[-1:])
+
+
+def _an_f_has_a_direction(patch: pytest.MonkeyPatch) -> None:
+    """An F read as a t is: 1 less the half of its P asked about, and half the P of an F on
+    two degrees of freedom."""
+    from manuscript_guard.stats import one_sided
+
+    real = one_sided.fits
+    _fits_with(patch, lambda test, verdict: real(_as_directed(test), verdict))
+
+
+def _a_bound_is_a_one_sided_p(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    real = one_sided.fits
+
+    def fits(test, verdict):
+        if test.sign == "<":
+            return one_sided.HALF if verdict.high / 2 <= verdict.reported_high else None
+        return real(test, verdict)
+
+    _fits_with(patch, fits)
+
+
+def _a_p_to_one_decimal_is_a_one_sided_p(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "_TWO_DECIMALS", 1.0)
+
+
+def _a_negated_one_sided_statement_counts(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "negated", lambda before, after="": False)
+
+
+def _one_sided_never(patch: pytest.MonkeyPatch, name: str) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, name, re.compile(r"(?!)"))
+
+
+def _rather_than_one_sided_counts(patch: pytest.MonkeyPatch) -> None:
+    _one_sided_never(patch, "_RATHER")
+
+
+def _a_one_sided_bayes_factor_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    _one_sided_never(patch, "BAYES")
+
+
+def _one_sided_anything_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "TESTED", re.compile(r""))
+
+
+def _one_test_s_own_sentence_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    """As first written: "By a onetailed test, t(20) = 2.00" said the paper's tests were."""
+    _one_sided_never(patch, "_STATISTIC")
+
+
+def _a_p_s_own_sentence_is_a_statement(patch: pytest.MonkeyPatch) -> None:
+    """As at 44eec6338: "r(48) = .30, one-tailed p = .02" said the paper's tests were."""
+    _one_sided_never(patch, "_P")
+
+
+def _a_threshold_is_one_test_s_p(patch: pytest.MonkeyPatch) -> None:
+    """As at 6e943b431: "Statistical significance was set at P < .05 (one-tailed)" stated
+    nothing, its P read as one test's."""
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "_OWN", frozenset({"=", "<", ">"}))
+
+
+def _two_sided_beside_it_says_nothing(patch: pytest.MonkeyPatch) -> None:
+    """As at 44eec6338: "Two-tailed tests were used, since one-tailed tests inflate type I
+    error" said the paper's tests were one-sided."""
+    _one_sided_never(patch, "_TWO_SIDED")
+
+
+def _one_sided_is_read_in_one_spelling(patch: pytest.MonkeyPatch) -> None:
+    """A statement read only as "one-sided" or "one-tailed"."""
+    from manuscript_guard.stats import one_sided
+
+    patch.setattr(one_sided, "ONE_SIDED", re.compile(r"\bone-(?:sided|tailed)\b", re.IGNORECASE))
+
+
+def _quiet_without(patch: pytest.MonkeyPatch, words: str, instead: str = r"(?!)") -> None:
+    from manuscript_guard.stats import reported
+
+    assert words in reported.QUIET.pattern
+    patch.setattr(reported, "QUIET", re.compile(
+        reported.QUIET.pattern.replace(words, instead), re.IGNORECASE))  # fmt: skip
+
+
+def _a_test_against_a_margin_is_judged(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import reported
+
+    _quiet_without(patch, reported.MARGIN)
+
+
+def _a_test_s_one_sided_is_read_in_one_spelling(patch: pytest.MonkeyPatch) -> None:
+    """As at 8e7308dbc: "one-sided" and "one-tailed", a hyphen or a space."""
+    from manuscript_guard.stats import reported
+
+    _quiet_without(patch, reported.SIDED, r"one[- ]sided|one[- ]tailed")
+
+
+def _a_p_against_a_margin_is_held_to_its_interval(patch: pytest.MonkeyPatch) -> None:
+    """As at 8e7308dbc: "noninferiority" named no other P, nor did a sentence of a margin."""
+    from manuscript_guard.stats import intervals
+
+    patch.setattr(intervals, "_MARGIN", re.compile(r"(?!)"))
+
+
+def _any_equivalence_is_a_margin(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import intervals, reported
+
+    _quiet_without(patch, r"|(?-i:TOST)", r"|(?-i:TOST)|equivalence")
+    patch.setattr(intervals, "_MARGIN", re.compile(
+        intervals._MARGIN.pattern.replace(r"|(?-i:TOST)", r"|(?-i:TOST)|equivalence"),
+        re.IGNORECASE))  # fmt: skip
+    assert reported.QUIET.search("equivalence")
+
+
 # ------------------------------------- a P an adjustment explains, a share a weighting does
 
 
@@ -30244,9 +31072,242 @@ def _a_percentage_of_one_bound_is_taken_first(patch: pytest.MonkeyPatch) -> None
                   lambda report, atom, parts, source: real(report, atom, parts[:1], source))
 
 
+from generated import interval_levels  # noqa: E402
+
+
+@holds(10, interval_levels())
+def test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is(
+    drawn: tuple[str, list[tuple[int, bool]]],
+) -> None:
+    """A conventional percentage is an interval's level where an exact form says so: before
+    its name, with nothing or a named word between, in a list before a plural, before
+    "intervals", stated of the paper's intervals, or after the name. A share of intervals, an
+    estimate, a bound or a word like a short form is let through by no rule (`data/
+    conventions.yaml`, issue #890's comment)."""
+    text, said = drawn
+    atoms = {atom.start: atom for atom in find_atoms(text, mask(text))}
+    classifier = Classifier.load()
+    scan = classifier.scan(text)
+    for start, level in said:
+        rule = classifier.classify(atoms[start], None, scan).rule
+        assert (rule or "").startswith("confidence-level") if level else rule is None, (
+            rule, text[max(0, start - 60) : start + 80])  # fmt: skip
+
+
+def _levels_read(
+    patch: pytest.MonkeyPatch, change: Callable[[dict[str, Any], dict[str, dict]], None]
+) -> None:
+    """The shipped conventions as `change` leaves their parts and their rules."""
+    import yaml
+
+    from manuscript_guard import classify
+
+    document = yaml.safe_load((classify.DATA_DIR / "conventions.yaml").read_text("utf-8"))
+    before = json.dumps(document)
+    change(document["pieces"], {rule["id"]: rule for rule in document["conventions"]})
+    assert json.dumps(document) != before, "nothing was broken"
+    _conventions, structural, terms = classify._shipped()
+    broken = classify._rules_of(document, "conventions", CONVENTION)
+    patch.setattr(classify, "_shipped", lambda: (broken, structural, terms))
+
+
+def _any_words_stand_between_a_level_and_its_interval(patch: pytest.MonkeyPatch) -> None:
+    """As on main until 2026-12-02."""
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-words": r"[A-Za-z][\w-]*\s+"}))  # fmt: skip
+
+
+def _no_word_stands_between_a_level_and_its_interval(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"interval-words": "(?!)"}))
+
+
+def _a_level_is_read_before_the_old_names_alone(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-name": [pieces["interval-short"], pieces["interval-long"]]}))  # fmt: skip
+
+
+def _limits_of_agreement_have_no_level(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #932: the property drew no name that only `rule_cases.yaml` held."""
+    _levels_read(patch, lambda pieces, rules: pieces.update({"interval-name": [
+        way for way in pieces["interval-name"] if "agreement" not in way]}))  # fmt: skip
+
+
+def _fieller_s_interval_has_no_level(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"interval-method": [
+        way for way in pieces["interval-method"] if way != "Fieller"]}))  # fmt: skip
+
+
+def _a_short_form_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-short": pieces["interval-short"].replace("(?-i:", "(?:")}))  # fmt: skip
+
+
+def _a_short_form_of_anything_is_an_interval_s(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update(
+        {"interval-short": r"(?-i:CIs?|ci|C[rR]Is?|C\.I|BCI|CL|UI|PI)\b"}))  # fmt: skip
+
+
+def _a_paragraph_s_end_parts_no_level_from_its_interval(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"gap": r"\s*"}))
+
+
+def _a_level_takes_no_hyphen(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level"].update(
+        pattern=rules["confidence-level"]["pattern"].replace("(?:-|<<gap>>)", "<<gap>>")))
+
+
+def _a_pdf_s_confidence_is_another_word(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: pieces.update({"confidence": "confidence"}))
+
+
+def _a_list_of_levels_needs_no_word_before_it(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-list"].update(
+        pattern=rules["confidence-level-list"]["pattern"].replace(
+            r"(?:the|both|(?<!compared\s)with)<<space>>", "")))  # fmt: skip
+
+
+def _a_list_of_levels_may_be_compared_with(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-list"].update(
+        pattern=rules["confidence-level-list"]["pattern"].replace(r"(?<!compared\s)", "")))
+
+
+def _any_intervals_have_a_level(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-bare"].update(
+        pattern=r"(?i)\b<<level>><<gap>>(?:[A-Za-z][\w-]*\s+){0,3}intervals?\b"))  # fmt: skip
+
+
+def _a_bare_interval_has_a_level(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-bare"].update(
+        pattern=rules["confidence-level-bare"]["pattern"].replace(
+            r"intervals\b|<<interval-words>>", r"intervals?\b|<<interval-words>>")))  # fmt: skip
+
+
+#: Where the stated level's sentence opens, as `conventions.yaml` writes it.
+_OPENS = (r"(?:\A|(?<=\n\n)|(?<=[.!?:;][ \t\n])"
+          r"""|(?<=[.!?:;][)\]"'”’][ \t\n])|(?<=[.!?:;][ \t][ \t]))""")
+
+
+def _a_level_is_stated_anywhere_in_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-stated"]["pattern"]
+        assert _OPENS in pattern
+        rules["confidence-level-stated"]["pattern"] = pattern.replace(_OPENS, r"\b").replace(
+            "(?-i:(?=[A-Z]))", "")
+
+    _levels_read(patch, change)
+
+
+def _a_capital_opens_a_stated_level_s_sentence(patch: pytest.MonkeyPatch) -> None:
+    """As at a8913cf1f (round 1 of #932): a capitalised name anywhere was read."""
+
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-stated"]["pattern"]
+        assert _OPENS in pattern
+        rules["confidence-level-stated"]["pattern"] = pattern.replace(_OPENS, r"\b")
+
+    _levels_read(patch, change)
+
+
+def _a_stated_level_needs_no_end(patch: pytest.MonkeyPatch) -> None:
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-stated"]["pattern"]
+        rules["confidence-level-stated"]["pattern"] = pattern[: pattern.index(r"(?=[^\S\n]*(?:[;")]
+
+    _levels_read(patch, change)
+
+
+def _a_bound_after_an_interval_s_name_is_its_level(patch: pytest.MonkeyPatch) -> None:
+    def change(pieces: dict[str, Any], rules: dict[str, dict]) -> None:
+        pattern = rules["confidence-level-trailing"]["pattern"]
+        rules["confidence-level-trailing"]["pattern"] = pattern[: pattern.index("(?!<<gap>>(?:to")]
+
+    _levels_read(patch, change)
+
+
+def _no_level_is_stated_of_the_paper_s_intervals(patch: pytest.MonkeyPatch) -> None:
+    _levels_read(patch, lambda pieces, rules: rules["confidence-level-stated"].update(
+        pattern="(?!)"))  # fmt: skip
+
+
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
 BROKEN = {
+    "any words stand between a level and its interval": (
+        _any_words_stand_between_a_level_and_its_interval,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "no word stands between a level and its interval": (
+        _no_word_stands_between_a_level_and_its_interval,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a level is read before the old names alone": (
+        _a_level_is_read_before_the_old_names_alone,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "an interval's short form is read in any case": (
+        _a_short_form_is_read_in_any_case,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a short form of anything is an interval's": (
+        _a_short_form_of_anything_is_an_interval_s,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a paragraph's end parts no level from its interval": (
+        _a_paragraph_s_end_parts_no_level_from_its_interval,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a level takes no hyphen": (
+        _a_level_takes_no_hyphen,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a pdf's confidence is another word": (
+        _a_pdf_s_confidence_is_another_word,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a list of levels needs no word before it": (
+        _a_list_of_levels_needs_no_word_before_it,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a list of levels may be compared with": (
+        _a_list_of_levels_may_be_compared_with,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "any intervals have a level": (
+        _any_intervals_have_a_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a bare interval has a level": (
+        _a_bare_interval_has_a_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a level is stated anywhere in a sentence": (
+        _a_level_is_stated_anywhere_in_a_sentence,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a capital opens a stated level's sentence": (
+        _a_capital_opens_a_stated_level_s_sentence,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "limits of agreement have no level": (
+        _limits_of_agreement_have_no_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "fieller's interval has no level": (
+        _fieller_s_interval_has_no_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a stated level needs no end": (
+        _a_stated_level_needs_no_end,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "a bound after an interval's name is its level": (
+        _a_bound_after_an_interval_s_name_is_its_level,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
+    "no level is stated of the paper's intervals": (
+        _no_level_is_stated_of_the_paper_s_intervals,
+        test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
+    ),
     "a latex percentage stands alone anywhere": (
         _a_latex_percentage_stands_alone_anywhere,
         test_a_latex_percentage_is_found_apart_only_in_plain_text,
@@ -30361,6 +31422,34 @@ BROKEN = {
     ),
     "a known value is a name": (
         _a_known_value_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known count over a variable is a name": (
+        _a_known_count_over_a_variable_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known rate is a name": (
+        _a_known_rate_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a known magnitude is a name": (
+        _a_known_magnitude_is_a_name,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a rate's own case is not read": (
+        _a_rate_s_own_case_is_not_read,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a unit is read in its listed case only": (
+        _a_unit_is_read_in_its_listed_case_only,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "a rate's unit is read only as it is written": (
+        _a_rate_s_unit_is_read_only_as_it_is_written,
+        test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
+    ),
+    "one over a variable is never a name": (
+        _one_over_a_variable_is_never_a_name,
         test_a_name_with_a_digit_is_listed_apart_and_every_number_is_reported,
     ),
     "what starts with a letter is a name": (
@@ -30598,6 +31687,154 @@ BROKEN = {
     "a no-break space after a bold pointer is a caption's": (
         _a_bold_pointer_s_space_is_the_space_bar_s,
         test_a_bold_pointer_a_sentence_follows_is_a_citation_and_no_caption,
+    ),
+    "a picture over its own legend is two legends": (
+        _a_picture_over_its_legend_is_two,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "an alt text that opens with a label is the label": (
+        _an_alt_text_that_opens_with_a_label_is_one,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "an alt text in bold is the label alone": (
+        _an_alt_text_in_bold_is_the_label,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a link to a picture is the picture": (
+        _a_link_to_a_picture_is_one,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a labelled picture's file has no brackets in its name": (
+        _a_picture_s_target_has_no_brackets,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "any paragraph stands between a picture and its legend": (
+        _any_paragraph_may_stand_between,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a labelled picture's paragraph goes on": (
+        _a_picture_need_not_end_its_paragraph,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture is the legend of the picture over it": (
+        _a_picture_is_the_legend_of_the_one_over_it,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a panel's picture is its figure's": (
+        _a_panel_is_its_figure,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a supplement's legend is under the main text's picture": (
+        _the_supplement_s_label_is_the_main_text_s,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "the supplement is named by its S alone": (
+        _a_supplement_is_named_by_its_s_alone,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture over another's legend spares the others": (
+        _a_pair_that_differs_spares_the_others,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture's label is its legend's in the same words alone": (
+        _a_label_is_the_same_only_in_the_same_words,
+        test_a_picture_that_says_its_label_alone_is_one_display_with_the_legend_under_it,
+    ),
+    "a picture's file name cites": (
+        _a_picture_s_file_name_cites,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a link definition cites": (
+        _a_link_definition_cites,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a comment after a picture leaves it alone": (
+        _a_comment_after_a_picture_leaves_it_alone,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a comment over a picture is in its paragraph": (
+        _a_comment_over_a_picture_is_in_its_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "an escaped mark opens a picture": (
+        _an_escaped_mark_opens_a_picture,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a citation's bracket before a colon is a definition": (
+        _a_citation_s_bracket_before_a_colon_is_a_definition,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a div's line is words in a picture's paragraph": (
+        _a_div_s_line_is_words,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of backticks stays in a picture's paragraph": (
+        _a_fence_of_backticks_stays_in_the_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of backticks over a picture keeps the words over it": (
+        _a_fence_of_backticks_over_a_picture_keeps_the_words_over_it,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "colons beside a picture are a div's line": (
+        _colons_beside_a_picture_are_a_div_s_line,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a fence of tildes ends a picture's paragraph": (
+        _a_fence_of_tildes_ends_the_paragraph,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's target ends at its line's end": (
+        _a_picture_s_target_ends_at_its_line_s_end,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's name in angle brackets is read as any": (
+        _a_name_in_angle_brackets_is_read_as_any,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's title cites": (
+        _a_picture_s_title_cites,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's attributes cite": (
+        _a_picture_s_attributes_cite,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "an alt text pandoc prints nowhere cites": (
+        _every_alt_text_is_printed,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a caption pandoc prints cites nothing": (
+        _no_alt_text_is_printed,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture alone on its line is alone in its paragraph": (
+        _a_picture_alone_on_its_line_is_alone,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a backslash after a picture leaves it alone": (
+        _a_backslash_after_a_picture_leaves_it_alone,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "an alt text pandoc prints nowhere is no legend": (
+        _an_unprinted_alt_text_is_no_legend,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's alt text ends at its line's end": (
+        _an_alt_text_ends_at_its_line_s_end,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's alt text holds no escaped mark": (
+        _an_alt_text_holds_no_escaped_mark,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's alt text holds no brackets": (
+        _an_alt_text_holds_no_brackets,
+        test_what_a_picture_says_of_itself_cites_no_display,
+    ),
+    "a picture's file name holds no round brackets": (
+        _a_file_s_name_holds_no_round_brackets,
+        test_what_a_picture_says_of_itself_cites_no_display,
     ),
     "registration numbers are read in the reference list too": (
         _registration_numbers_read_in_the_reference_list,
@@ -38864,6 +40101,86 @@ BROKEN = {
         _a_body_s_initials_are_a_person_s,
         test_an_entry_is_read_by_its_end_and_its_people,
     ),
+    "no article is known by its range": (
+        _no_article_is_known_by_its_range,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "people are printed in one way": (
+        _people_are_printed_in_one_way,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a person printed in both ways is any words": (
+        _a_person_in_both_ways_is_any_words,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "bare initials take no stop": (
+        _bare_initials_take_no_stop,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "one page is a range": (
+        _one_page_is_a_range,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "two years are pages": (
+        _two_years_are_pages,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a year is a range's volume": (
+        _a_year_is_a_range_s_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "what follows a range is nothing": (
+        _what_follows_a_range_is_nothing,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "years cut short are pages": (
+        _years_cut_short_are_pages,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a journal is all before its volume": (
+        _a_journal_is_all_before_its_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a question ends no title before a journal": (
+        _a_question_ends_no_title_before_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "technical reports are a journal": (
+        _technical_reports_are_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a report series is a journal": (
+        _a_report_series_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a report's number is a volume": (
+        _a_report_s_number_is_a_volume,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a working paper is a journal": (
+        _a_working_paper_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a title in capitals is none": (
+        _a_title_in_capitals_is_none,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "any title in capitals is one": (
+        _any_title_in_capitals_is_one,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a journal in capitals is a title": (
+        _a_journal_in_capitals_is_a_title,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a journal's part is a journal": (
+        _a_journal_s_part_is_a_journal,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
+    "a range comes before every mark": (
+        _a_range_comes_before_every_mark,
+        test_an_entry_is_read_by_its_volume_a_comma_and_its_pages,
+    ),
     "no article is known in ABNT's style": (
         _no_article_is_known_in_abnt,
         test_an_entry_in_abnt_is_read_by_its_end_and_its_people,
@@ -39041,50 +40358,6 @@ BROKEN = {
     ),
     "no issue stands after a year and a volume before lettered pages": (
         _a_mark_of_an_article_rewritten(_YEAR_THEN_PAGES, r"(?:\s*\([^()]{1,15}\))?", ""),
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "no article ends with a volume, a comma and its pages": (
-        _no_article_ends_with_a_comma_and_pages,
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "a volume before a comma is a year": (
-        _the_comma_end_rewritten(rf"(?!{volume_colon_module._YEAR}(?!\d))", ""),
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "a page after a comma is a year": (
-        _the_comma_end_rewritten(rf"(?!{volume_colon_module._YEAR}\.?\s*$)", ""),
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "anything follows the pages after a comma": (
-        _the_comma_end_rewritten(r"\.?\s*$", ""),
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "no space follows the comma before the pages": (
-        _the_comma_end_rewritten(r",\s(?!", r",\s?(?!"),
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "what stands before a year in brackets is people, before a comma's end": (
-        _a_volume_s_authors_are_the_year_s,
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "any word is a journal's before a volume and a comma": (
-        _no_word_before_a_volume_is_refused,
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "a book of parts is a journal by its volume and a comma": (
-        _a_book_of_parts_is_a_journal,
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "a journal before a volume and a comma holds stops": (
-        _a_journal_without("."),
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "a title by its volume and a comma needs no journal": (
-        _a_volume_s_title_needs_no_journal,
-        test_an_entry_is_sorted_by_a_year_right_by_its_volume,
-    ),
-    "a bare year is before no volume and comma": (
-        _no_bare_year_before_a_volume,
         test_an_entry_is_sorted_by_a_year_right_by_its_volume,
     ),
     "a DOI's link is a web address": (
@@ -39286,6 +40559,96 @@ BROKEN = {
         _the_first_author_is_not_compared,
         test_a_registered_work_is_taken_for_an_entry_only_when_near_exact,
     ),
+    "a title's word cut at a line's end is compared as printed alone": (
+        _no_word_is_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's word cut at a line's end is compared as joined alone": (
+        _the_parts_of_a_cut_word_are_dropped,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's words cut at a line's end are joined all or none": (
+        _joined(lambda n: [(sign,) * n for sign in ("", " ")]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's first four cuts at a line's end alone are joined": (
+        _joined(lambda n: [(*signs, *(" ",) * (n - 4)) for signs in itertools.product(
+            ("", " "), repeat=min(n, 4))]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title's one cut at a line's end alone is joined": (
+        _joined(lambda n: [
+            tuple("" if at == one else " " for at in range(n)) for one in range(n)]),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a hyphen inside a title's word is a cut": (
+        _cut_by(r"\s+", r"\s*"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a space in a title is a cut": (
+        _cut_by(r"\u00ad]\s+", r"\u00ad]?\s+"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a spaced hyphen in a title is a cut": (
+        _cut_by(r"(?<=[^\W\d_])[", r"(?<=[^\W\d_])\s*["),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a dash in a title is a cut": (
+        _cut_by(r"[-\u2010", r"[-\u2013\u2010"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a hyphen proper cuts no title's word": (
+        _cut_by(r"[-\u2010", r"[-"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a soft hyphen cuts no title's word": (
+        _cut_by(r"\u00ad]", r"]"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a digit's hyphen in a title is a cut": (
+        _cut_by(r"(?<=[^\W\d_])", r"(?<=[^\W_])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "an accent opens no cut word's rest": (
+        _cut_by(r"(?=[^\W\d_])", r"(?=[a-z])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "an accent ends no cut word's start": (
+        _cut_by(r"(?<=[^\W\d_])", r"(?<=[A-Za-z])"),
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a capital may open a cut word's rest": (
+        _a_capital_may_open_a_cut_word_s_rest,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's other words are not compared": (
+        _a_cut_title_s_other_words_are_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a word joined makes a second work of one the title as printed took": (
+        _a_word_joined_makes_a_second_work,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a title as printed is taken before a longer one joined": (
+        _the_title_as_printed_is_taken_first,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's year is not compared": (
+        _the_year_is_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's first author is not compared": (
+        _the_first_author_is_not_compared,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a cut title's longer readings are not joined": (
+        _a_cut_title_s_longer_readings_are_not_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a DOI's title is not compared with its words joined": (
+        _no_word_is_joined,
+        test_a_doi_is_said_to_be_another_work_s_only_where_its_record_holds_under_half_the_title,
+    ),
     "the title is not compared when a title is matched": (
         _the_title_is_not_compared,
         test_a_registered_work_is_taken_for_an_entry_only_when_near_exact,
@@ -39397,6 +40760,82 @@ BROKEN = {
     "a blank line in a comment ends a sentence of what the audit reads": (
         _a_comment_s_blank_line_ends_a_sentence,
         test_the_audit_reads_a_markdown_paper_on_the_lines_it_has,
+    ),
+    "any P off its statistic is asked about as one-sided": (
+        _any_p_off_its_statistic_is_one_sided,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a one-sided P in the other direction is found": (
+        _a_reversed_one_sided_p_is_found,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "G8 warns of every one-sided P": (
+        _g8_warns_of_every_one_sided_p,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "an F's one-sided P has a direction": (
+        _an_f_has_a_direction,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a bound is read as a one-sided P": (
+        _a_bound_is_a_one_sided_p,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a P to one decimal is read as a one-sided P": (
+        _a_p_to_one_decimal_is_a_one_sided_p,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a negated one-sided statement counts": (
+        _a_negated_one_sided_statement_counts,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "rather than one-sided counts as one-sided": (
+        _rather_than_one_sided_counts,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a one-sided Bayes factor is a statement of tests": (
+        _a_one_sided_bayes_factor_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "one-sided anything is a statement of tests": (
+        _one_sided_anything_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a statement beside one test is the whole paper's": (
+        _one_test_s_own_sentence_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a P's own sentence is the whole paper's statement": (
+        _a_p_s_own_sentence_is_a_statement,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a threshold is read as one test's P": (
+        _a_threshold_is_one_test_s_p,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "two-sided beside one-sided says nothing": (
+        _two_sided_beside_it_says_nothing,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a one-sided statement is read in one spelling": (
+        _one_sided_is_read_in_one_spelling,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a test against a margin is judged as one against no effect": (
+        _a_test_against_a_margin_is_judged,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a test its sentence calls one-sided is read in one spelling": (
+        _a_test_s_one_sided_is_read_in_one_spelling,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "a P against a margin is held to its interval": (
+        _a_p_against_a_margin_is_held_to_its_interval,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
+    ),
+    "any equivalence is a test against a margin": (
+        _any_equivalence_is_a_margin,
+        test_a_p_a_one_sided_test_explains_is_asked_and_a_margin_s_is_said_nothing_of,
     ),
     "a smaller P is let off as a question": (
         _a_smaller_p_is_let_off,

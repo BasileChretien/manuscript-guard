@@ -151,14 +151,14 @@ findings in a referee's words: the number, where it stands, and that the author 
 naming no flag. Where a check asks questions and has nothing else to say, its line in "What
 was checked" and its tile on the page and in the PDF say how many are open, "2 QUESTIONS",
 not that nothing was found; a question still never fails a build (Basile, 2026-11-17).
-Nine questions are asked so far: four of the Abstract against Results, below; two of the
+Ten questions are asked so far: four of the Abstract against Results, below; three of the
 Arithmetic, below; and G14's three (under Writing and Language, further down): the one on
 the short forms never defined; one for each short form with a digit in it, CNR1, defined and
 not used again, which `--known` answers where it is a name; and one for each that a table or a
 figure gives another meaning. `--json` counts the two of the Abstract asked of single numbers,
 `abstract_asked_only_in` and `abstract_asked_background`, and `abstract_not_found` counts
-neither; it counts the Arithmetic's as `asked_p_adjusted` and `asked_share_weighted`, where
-any is asked, and neither is a number that does not fit:
+neither; it counts the Arithmetic's as `asked_p_adjusted`, `asked_p_one_sided` and
+`asked_share_weighted`, where any is asked, and none is a number that does not fit:
 
 - **No Abstract found** (`question-no-abstract`): no heading names the Abstract. If the
   paper's first paragraph, or the text under its title, is its Abstract, put the heading
@@ -233,6 +233,20 @@ any is asked, and neither is a number that does not fit:
   recomputed. A P smaller than its statistic gives is wrong under any adjustment and stays
   a number that does not fit, and so does an interval's P, since an adjustment may widen the
   interval as well, or not. A LaTeX paper is read as one across its files.
+- **A P a one-sided test may explain** (`question-p-one-sided`): the paper says, once,
+  anywhere outside its reference list, that tests are one-sided, and a P is half the
+  two-sided one, or 1 less that half, for an effect that went the other way, over every
+  value the printed digits allow. "One-sided" or "one-tailed" ("1-sided", "onetailed",
+  any hyphen) says so in a clause that names a test, a P, a hypothesis, a comparison, a
+  contrast, an alpha, a threshold or significance, with no word of negation or of Bayes in
+  it, no "two-sided" or "two-tailed" beside it, and not after "rather than" or "instead of";
+  a sentence that reports a statistic, or a P given with "=", speaks of that test alone and
+  says nothing of the paper's, where "significance was set at P < .05 (one-tailed)" does. The P is one given with "=" and to two
+  decimals at least, of a t or a z, or of an F or a chi-squared on one degree of freedom,
+  the square of one, for which only the half is read. The question quotes the statement
+  and its place and asks whether it is a one-sided P; saying "one-sided P = 0.020" beside
+  the test ends it. Any other P stays a number that does not fit, "p < .05" among them,
+  and a P an adjustment may explain is asked about as that (Basile, 2026-12-02).
 - **A share its table's weighting may explain** (`question-share-weighted`): an n (%) off its
   column's n in a table whose caption or note says its shares are weighted, in a row whose
   label does, or under a column whose header does ("weighted %", "weighted percentages",
@@ -302,7 +316,7 @@ other. `--known` lists
 the words the paper's readers know, names, an author's initials, an institution's acronym
 and the field's terms (`--known CHU QR licence`): G14 neither asks for them to be defined,
 reports their spelling, nor reads them as names from code, and a number printed exactly as
-one of them, a letter first and no "=" in it, is a name ("A name with a digit in it",
+one of them, a letter first and no "=" in it or one over a variable ("1/G"), is a name ("A name with a digit in it",
 below). A G14 hint that tells a project
 to set something in `paper.yaml` names these instead, which a paper audited alone sets them
 with.
@@ -394,9 +408,15 @@ link to one, and with Word's no-break space between the word and its number. Eve
 pointer is a citation, "Figures 1-3 show", "Figures 1A-C show" and a cross-reference's link
 opening a sentence among them, and so is one in bold that a sentence goes on from, "**Table 1**
 lists the count"; but one in bold followed by a word a caption has, "**Table 1** continued",
-is neither. Counted, the main text's tables and figures are each held to being cited
-(`display-not-cited`), to their first citations coming in the order of their numbers
-(`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
+is neither. A picture whose alternative text is nothing but its label, "Figure 1" alone,
+and the legend of that figure in the next paragraph are one figure, whether the paper is
+Markdown or Word; where one such pair of a kind does not agree, every picture of that kind
+is a legend of its own, as before. What a picture says of itself cites nothing: the name of
+its file, its title, its attributes, Word's alternative text among them, and an alternative
+text pandoc prints nowhere, before a backslash, with words before or after it or a comment
+after it, or in a pipe table's cell; nor does a link's definition. Counted, the main text's tables and figures are each held
+to being cited (`display-not-cited`), to their first citations coming in the order of their
+numbers (`cited-out-of-order`, the first that does not, among the numbers cited), and to no pointer
 past the last legend (`pointer-to-nothing`). A pointer to the supplement, "Table S1",
 "Supplementary Figure 2", "eTable 3", is held to the supplement's legends, read in every paper
 given, the main text's file among them, and only where some are. Legends that number a kind
@@ -449,9 +469,9 @@ journal article (a year and a volume, the year in brackets too, "Front Oncol (20
 volume and its pages, which after a year may hold letters or an article's long number, "BMJ 2017,
 357, j1794"; or, after people's names, a
 volume, pages and a year in brackets at its end, "Nature 423, 190–193 (2003).", or, with its year
-before them, a volume, a colon or a comma and pages, "Blood 99: 3838–3843." or "Eur J Clin Nutr
-67, 868–874.", or the Brazilian standard's end,
-"Sensors, v. 23, n. 11, p. 5206, 2023."), a book, a chapter
+before them, a volume, a colon and pages, "Blood 99: 3838–3843.", or the Brazilian standard's end,
+"Sensors, v. 23, n. 11, p. 5206, 2023.", or, after people's names and a year in brackets, a
+volume, a comma and a first and a last page, "Psychological Science 15, 661–667."), a book, a chapter
 or a conference paper ("In Proceedings of ...", "In 2018 IEEE ... Conference on ...",
 "[Conference paper]"); an article or a conference paper, where initials
 and a year alone stand after the title ("ACL 2024."); a web page or a legal or official text,
@@ -474,7 +494,8 @@ al. Title", is none of the title. In BMC's style the title is the part after the
 ("Story M, French S: Title. Future Child 2006, 16:109–142.").
 With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
-when it is a near-exact match: the same title once case, punctuation and accents are folded,
+when it is a near-exact match: the same title once case, punctuation and accents are folded, a
+word cut at a line's end ("nephropa- thy") read as the two parts or as the word joined,
 the same first author's family name, and the same year where the entry gives one. A work taken
 is shown as "found by its title: DOI …", and that DOI is then looked up for a retraction, a
 withdrawal or an expression of concern like the others. Where Crossref has no such work, or
@@ -613,19 +634,25 @@ the label or the unit: a value against one they lack that has a name's shape, "K
 "inGermany412" with a space lost, is listed as a name, so look the list over. Any other name
 ("e5", "Robust04", "top-50", "recall@5") is reported until you give it to `--known`, exactly
 as printed, if it starts with a letter and holds no "=": `--known e5 Robust04 top-50
-recall@5`. A depth printed wrong, "top-500", is another token and still reported. `check`
+recall@5`. So is one over a variable, "1/G", until it is given the same way. More than one
+over a variable ("412/N", a count), one over a unit the audit lists, in any case ("1/day",
+"1/Day", "1/h", "1/mL", "1/dl", a rate), and a magnitude ("1.4M") stay numbers, given or not.
+One over a unit it does not list, "1/W", and over a capital alone, "1/H" (but "1/L", a litre),
+are taken as names where you give them. A depth printed wrong, "top-500", is another token and still reported. `check`
 reads its numbers as before: there a name is listed under `terms:` in paper.yaml.
 
 One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in
 its sentence is held to that P: the P the statistic gives is worked out over every value
 their printed digits allow, and a P that does not follow is listed apart, with whether it
-falls on the other side of 0.05. A one-sided, adjusted or exact test the sentence names
+falls on the other side of 0.05. A one-sided, adjusted or exact test the sentence names,
+or one against a margin, an equivalence or a non-inferiority test,
 is not judged, and `--strict` does not count these. A middle dot for the point, "0·62", is
 read as one; a number written with a comma for its point, "0,62", is not read, so such a
 paper has none of its tests judged. Each named estimate with a confidence
 interval after it is held to it the same way: an estimate outside its own interval, a
 ratio whose interval is lopsided on the log scale, and an interval that excludes its null beside a P above one less its level, or
-includes it beside one below, are listed with them.
+includes it beside one below, are listed with them. A P in a sentence that names a test
+against a margin, "P<0.001 for noninferiority", is not held to its interval.
 
 A table's n (%) is held to the denominator the table names for it, the count's own
 ("12/40 (30.0)") or the "n = 1200" of its column's header: 300 of 1200 is 25.0%, and a table

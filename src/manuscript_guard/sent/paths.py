@@ -6,7 +6,8 @@ script, its comments among them:
 
 - a home folder, wherever it stands: `C:\\Users\\<name>\\`, `C:/Users/<name>/`,
   `/home/<name>/`, `/Users/<name>/`, but not a folder every computer has
-  (`C:/Users/Public`) nor one that stands for anybody's (`/home/user/`, `/Users/<you>/`);
+  (`C:/Users/Public`, `/Users/Shared`), one a container gives everyone (`/home/rstudio/`,
+  `/home/jovyan/`), nor one that stands for anybody's (`/home/user/`, `/Users/<you>/`);
 - in a quoted string, a path from a drive's root, `"D:/data/raw.csv"`, or a share of the
   network, `"\\\\server\\share"`, but not a folder of the system's own (`C:/Program Files`,
   `C:/Windows`), which the script names as where a program is;
@@ -34,9 +35,12 @@ SCRIPT_NAMES = frozenset({"requirements.txt", "environment.yml", "environment.ya
                           "pipfile", "justfile", "_targets.r"})  # fmt: skip
 
 _SEP = r"(?:\\\\|\\|/)"
-#: Folders under `Users` that every Windows computer has, or that stand for anybody's.
-_ANYBODY = (r"(?:Public|Default|Default User|All Users|user|username|USERNAME|name|you|me|"
-            r"runner|<[^>]*>|\$\w+|\$\{[^}]*\}|%\w+%|\{[^}]*\}|\.\.\.|x+|X+)")
+#: Folders under `Users` or `home` that every computer has (Windows' `Public`, the Mac's
+#: `Shared`), that a container gives everyone (rocker's `rstudio`, Binder's `jovyan`, a
+#: runner's), or that stand for anybody's.
+_ANYBODY = (r"(?:Public|Default|Default User|All Users|Shared|user|username|USERNAME|name|"
+            r"you|me|runner|rstudio|jovyan|<[^>]*>|\$\w+|\$\{[^}]*\}|%\w+%|\{[^}]*\}|"
+            r"\.\.\.|x+|X+)")
 _HOME_WINDOWS = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:" + _SEP + r"(?:Users|Documents and Settings)" + _SEP
     + r"(?!" + _ANYBODY + r"(?:" + _SEP + r"|[\"'`\s]|$))[^\\/\"'`\s<>|*?]+"

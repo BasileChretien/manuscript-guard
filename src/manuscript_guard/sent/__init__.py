@@ -26,7 +26,7 @@ from manuscript_guard.findings import WARN, Finding
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 from .identifiers import TABLES, UNREAD, identifiers_in
-from .keys import keys_in
+from .keys import is_code, keys_in
 from .paths import is_script, paths_in
 
 IDENTIFIERS = "PACKAGE/custodian/identifiers"
@@ -94,7 +94,7 @@ def key_findings(gate: str, code: str, at: str, place: Path, read,
     return [Finding(gate, code, f"{at}, line {key.line}: {_kind(key.kind)}, which would be "
                     "published with it", path=place, line=key.line, hint=KEY_HINT,
                     subject=f"{at} {key.kind}")
-            for key in (keys_in(read) if found is None else found)]  # fmt: skip
+            for key in (keys_in(read, code=is_code(at)) if found is None else found)]  # fmt: skip
 
 
 def _kind(kind: str) -> str:
@@ -149,7 +149,10 @@ def check_sent(project, files: Iterable[Sent], *, gate: str,
     findings: list[Finding] = []
     for sent in files:
         place = _place(project, sent)
-        found = _once(sent, "keys", lambda sent=sent: keys_in(sent.opener()))
+        # Asked by what the file is too: the same bytes are code in one place, not in another.
+        code = is_code(sent.at)
+        found = _once(sent, f"keys code={code}",
+                      lambda sent=sent, code=code: keys_in(sent.opener(), code=code))
         findings += key_findings(gate, f"{prefix}-key", sent.at, place, None, found)
         if is_script(sent.at):
             text = _once(sent, "text", lambda sent=sent: _script_text(sent))

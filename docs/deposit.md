@@ -42,7 +42,8 @@ literal given to a key's name or a password's in any language's way of writing o
 `token = "…"`, `api_key <- "…"`, `"password": "…"`, `PGPASSWORD=…`, in a script, a
 `.Renviron` or a YAML file. That is how a REDCap token or a database password, which have
 no shape of their own, are found. A value that only stands for a key, `Sys.getenv(...)`,
-`os.environ[...]`, `${TOKEN}` or `your_api_key_here`, is none. The finding names the file,
+`os.environ[...]`, `${TOKEN}` or `your_api_key_here`, is none, and so, in code, is a
+variable's name without quotes, `password = args.password`. The finding names the file,
 the line and the kind of key, never the key, and nobody signs it off: read the key from the
 environment, and revoke it with its provider, since a key in a pushed commit is public
 already. No key is ever sent to be tried, and nothing here opens a connection. `check` reads
@@ -53,14 +54,16 @@ values. A name that says a person's name, a date of birth, how to reach someone 
 that is theirs alone (`name`, `last_name`, `prenom`, `date_of_birth`, `dob`, `email`, `phone`,
 `address`, `mrn`, `nhs_number`, `ssn`) is said, written plainly so that `DateOfBirth` is
 `date_of_birth`. Of the values: an e-mail address anywhere in a cell (but at `example.com`,
-`.test`, `.invalid` and the like, which are nobody's); a French NIR, a Belgian, Swiss,
-Spanish, Swedish, Norwegian, Finnish, Chinese or Brazilian national number with its check;
-a card number written in its groups with its issuer's first digits and its check. A number
-whose check one value in ten passes by chance, or that has no check, is counted only where it
-is at least half of its column's values and the whole of each cell: an NHS number, a Dutch
-BSN, a Canadian SIN, a US Social Security number, a Japanese My Number, an Aadhaar, a Polish
-PESEL, a Turkish identity number, an unformatted CPF or card number, and an IP address on
-the internet. The finding names the file, the column and how many values, never a value; a
+`.test`, `.invalid` and the like, which are nobody's); a French NIR, a Norwegian birth
+number, or a Belgian, Swiss or Brazilian national number written in its groups, with its
+check; a card number written in its groups with its issuer's first digits and its check. A
+number whose check one value in ten to thirty-one passes by chance, or that has no check, is
+counted only where it is at least half of its column's values and the whole of each cell: an
+NHS number, a Dutch BSN, a Canadian SIN, a US Social Security number, a Japanese My Number,
+an Aadhaar, a Polish PESEL, a Turkish identity number, a Spanish DNI or NIE, a Swedish,
+Finnish or Chinese personal number (a date before the check does not stop a time stamp or a
+record's code from passing it), an unformatted CPF or card number, and an IP address on the
+internet. The finding names the file, the column and how many values, never a value; a
 column whose header is itself a value is named by its place. The data custodian signs it off
 where it is acceptable to them, `manuscript-guard sign --as <them> --finding
 PACKAGE/custodian/identifiers`, bound to each file's digest and what was found in it: a
@@ -70,7 +73,8 @@ hint says to name one, an author or not.
 **Paths.** A home folder (`C:/Users/<name>/`, `/home/<name>/`, `/Users/<name>/`) anywhere in
 a script, its comments among them; in a quoted string, a path from a drive's root or a share
 of the network; `setwd()` or `os.chdir()` to such a path or to one under `~`. A folder of the
-system's own (`C:/Program Files`) is no folder of yours. The warning names the script, how
+system's own (`C:/Program Files`), or a home every computer or container has
+(`/Users/Shared`, rocker's `/home/rstudio`, Binder's `/home/jovyan`), is no folder of yours. The warning names the script, how
 many lines and the first, never the path.
 
 What these readings miss is in DESIGN.md's Known gaps.

@@ -214,17 +214,43 @@ def _key_value(value: str) -> bool:
 
 
 def _password_value(value: str) -> bool:
-    return len(value) >= 4 and not _A_FILE.search(value) and \
+    """Whether the value given to a password's name reads as one: not a file, not marks
+    alone, and not a folder of words, `pwd <- "data/raw"`, where `pwd` is where the script
+    works (round 1 of #937)."""
+    folder = ("/" in value or "\\" in value) and word_like(value)
+    return len(value) >= 4 and not _A_FILE.search(value) and not folder and \
         not re.fullmatch(r"[\W_]+", value)  # fmt: skip
 
 
-def _assigned(text: str) -> list[tuple[int, str]]:
-    """Each literal given to a key's name or a password's: its offset and its kind."""
+#: The suffixes of code, where a value without quotes is a variable's name or a call:
+#: `password = args.password`. The rest, `.env`, `.Renviron`, an INI or a YAML file, a shell
+#: script, a Makefile, takes it as the value itself (round 1 of #937).
+CODE_SUFFIXES = frozenset({
+    ".py", ".r", ".rmd", ".qmd", ".rnw", ".ipynb", ".jl", ".m", ".do", ".ado", ".sas", ".sps",
+    ".sql", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".vue", ".stan", ".bug", ".jags",
+    ".smk", ".nf", ".wdl", ".groovy", ".java", ".kt", ".scala", ".go", ".rs", ".rb", ".php",
+    ".pl", ".lua", ".swift", ".cs", ".c", ".cc", ".cpp", ".h", ".hpp", ".ps1",
+})  # fmt: skip
+#: Files of code known by their whole name.
+CODE_NAMES = frozenset({".rprofile", "rprofile.site", "snakefile", "_targets.r"})
+
+
+def is_code(name: str) -> bool:
+    """Whether a file, by its name, is code."""
+    lowered = name.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return lowered in CODE_NAMES or any(lowered.endswith(s) for s in CODE_SUFFIXES)
+
+
+def _assigned(text: str, code: bool = False) -> list[tuple[int, str]]:
+    """Each literal given to a key's name or a password's: its offset and its kind. In code
+    a value without quotes is a literal only where it is a number."""
     found = []
     for pattern in (ASSIGNED, CONFIGURED):
         for match in pattern.finditer(text):
             value = match["value"].strip()
             if _STANDS_FOR.search(value):
+                continue
+            if code and pattern is CONFIGURED and not value.isdigit():
                 continue
             name = match["name"]
             # A raw string given to a password's name is a pattern for one, not one.
@@ -249,8 +275,9 @@ def _lines(text: str) -> list[tuple[int, str]]:
     return out
 
 
-def keys_in_text(text: str, start_line: int = 1) -> list[tuple[int, Key]]:
-    """Each key in `text`, by its offset, with its line counted from `start_line`."""
+def keys_in_text(text: str, start_line: int = 1, *, code: bool = False) -> list[tuple[int, Key]]:
+    """Each key in `text`, by its offset, with its line counted from `start_line`; `code`
+    where the text is a file of code (`is_code`)."""
     rules, placeholders, lacks = _rules()
     present = _present(text.lower())
     at: dict[int, str] = {}
@@ -262,7 +289,7 @@ def keys_in_text(text: str, start_line: int = 1) -> list[tuple[int, Key]]:
                 at.setdefault(found.start(), rule.name)
     if _WORDS.search(text):
         for offset, line in _lines(text):
-            for where, kind in _assigned(line):
+            for where, kind in _assigned(line, code):
                 at.setdefault(offset + where, kind)
     return sorted((where, Key(start_line + text.count("\n", 0, where), kind))
                   for where, kind in at.items())  # fmt: skip
@@ -279,9 +306,9 @@ def decoded(data: bytes) -> str | None:
     return data.decode("latin-1")
 
 
-def keys_in(read) -> list[Key]:
+def keys_in(read, *, code: bool = False) -> list[Key]:
     """Each key in a file, read a piece at a time from the binary handle `read` gives, in
-    the order of the file; none of a file that is not text."""
+    the order of the file; none of a file that is not text. `code` as `keys_in_text` takes it."""
     found: dict[tuple[int, str], Key] = {}
     with read() as handle:
         head = handle.read(PIECE)
@@ -290,11 +317,11 @@ def keys_in(read) -> list[Key]:
             return []
         if head[:2] in (b"\xff\xfe", b"\xfe\xff"):
             text = decoded(head + handle.read())
-            return [key for _at, key in keys_in_text(text)]
+            return [key for _at, key in keys_in_text(text, code=code)]
         line, carried = 1, ""
         while True:
             piece = carried + text
-            for _where, key in keys_in_text(piece, line):
+            for _where, key in keys_in_text(piece, line, code=code):
                 found.setdefault((key.line, key.kind), key)
             more = handle.read(PIECE)
             if not more:
@@ -305,5 +332,5 @@ def keys_in(read) -> list[Key]:
     return sorted(found.values(), key=lambda key: (key.line, key.kind))
 
 
-__all__ = ["ASSIGNED", "Key", "decoded", "entropy", "keys_in", "keys_in_text", "rule_names",
-           "word_like"]
+__all__ = ["ASSIGNED", "CODE_SUFFIXES", "Key", "decoded", "entropy", "is_code", "keys_in",
+           "keys_in_text", "rule_names", "word_like"]

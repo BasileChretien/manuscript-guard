@@ -42,12 +42,14 @@ UNREAD = frozenset({
 #: The share of a column's values a weak kind must be before it is said.
 WEAK_SHARE = 0.5
 
+#: Not `nombre` alone, a name in Spanish and a count in French, under which French tables
+#: write how many (round 1 of #937); Spanish names its column of names more fully as well.
 _PERSON = """name full_name fullname first_name firstname last_name lastname surname
 family_name given_name given_names middle_name maiden_name birth_name forename forenames
 initials nom prenom prenoms nom_prenom nom_de_famille nom_naissance nom_de_naissance
-nom_usage nom_marital vorname nachname familienname geburtsname nombre nombres apellido
-apellidos primer_apellido segundo_apellido cognome sobrenome naam voornaam achternaam
-shimei namae"""
+nom_usage nom_marital vorname nachname familienname geburtsname nombre_completo
+nombre_y_apellidos nombres_y_apellidos nombre_apellidos apellido apellidos primer_apellido
+segundo_apellido cognome sobrenome naam voornaam achternaam shimei namae"""
 _BIRTH = """dob date_of_birth birth_date birthdate birthday birth_day date_birth dateofbirth
 birth_dt dt_birth date_naissance date_de_naissance ddn dt_naissance naissance
 geburtsdatum geburtstag fecha_nacimiento fecha_de_nacimiento data_nascimento

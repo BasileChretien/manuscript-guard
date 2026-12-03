@@ -229,9 +229,33 @@ def test_a_key_or_a_password_given_to_a_name_is_found(text: str, kind: str) -> N
     "  password: null,", "  DATACITE_PASSWORD: z.string().min(1).optional(),",
     'logger.info({ password: "[redacted]" })',
     "AWS_ACCESS_KEY_ID=AKIA" + "IOSFODNN7EXAMPLE",
+    # Round 1 of #937: `pwd` names a folder as often as a password.
+    'pwd <- "data/raw"', 'out_pwd = "results/figures/2024"',
 ])  # fmt: skip
 def test_what_stands_for_a_key_or_is_no_key_is_not_found(text: str) -> None:
     assert keys.keys_in_text(text) == []
+
+
+@pytest.mark.parametrize("text", [
+    "password = args.password", "password = cfg.db_password", "    password=db_password",
+    "PASSWORD = settings.PASSWORD", "con.password = pw_from_vault",
+])  # fmt: skip
+def test_a_name_given_to_a_password_in_code_is_no_password(text: str) -> None:
+    """In code a value without quotes is a variable's name; in a `.env` file it is the value
+    itself (round 1 of #937)."""
+    assert keys.keys_in_text(text, code=True) == []
+    for literal in ('password = "hunter22"', "    password = 20241231"):
+        assert [k.kind for _at, k in keys.keys_in_text(literal, code=True)] == [
+            "a password written into the file"]
+
+
+@pytest.mark.parametrize(("name", "code"), [
+    ("analysis/run.py", True), ("analysis/model.R", True), ("analysis/report.qmd", True),
+    ("figures/plot.js", True), (".Rprofile", True), (".env", False), (".Renviron", False),
+    ("config.yaml", False), ("analysis/run.sh", False), ("Dockerfile", False),
+])  # fmt: skip
+def test_code_is_told_from_configuration_by_its_name(name: str, code: bool) -> None:
+    assert keys.is_code(name) is code
 
 
 def test_a_private_key_across_lines_and_a_cut_between_pieces_is_found(monkeypatch) -> None:
@@ -342,6 +366,9 @@ def test_a_path_on_the_authors_computer_is_found(line: str) -> None:
     'rscript <- "C:/Program Files/R/R-4.5.0/bin/Rscript.exe"', 'x = "x:\\\\n  y"',
     '"  | ^E:\\s*$ "', 'url = "https://example.org/home/jane/x"', "# see /home/user/project",
     'path <- "/Users/<you>/x"', "library(here)", 'here::here("data", "x.csv")',
+    # Round 1 of #937: the homes a container gives everyone (rocker's, Binder's) and the
+    # folder every Mac shares.
+    "WORKDIR /home/rstudio/project", "cd /home/jovyan/work", "x <- '/Users/Shared/a.csv'",
 ])  # fmt: skip
 def test_a_system_folder_a_placeholder_or_an_address_is_no_path_of_the_author(line: str) -> None:
     assert paths.paths_in(line) is None
@@ -351,22 +378,55 @@ def test_a_system_folder_a_placeholder_or_an_address_is_no_path_of_the_author(li
 
 
 @pytest.mark.parametrize(("value", "kind"), [
-    ("529.982.247-25", "Brazilian CPF"), ("811218-9876", "Swedish personal number"),
-    ("131052-308T", "Finnish personal identity code"), ("12345678Z", "Spanish DNI or NIE"),
-    ("11010519491231002X", "Chinese resident identity number"),
-    ("756.9217.0769.85", "Swiss AHV number"), ("4111 1111 1111 1111", "card number"),
-    ("85.07.30-033.28", "Belgian national number"),
+    ("529.982.247-25", "Brazilian CPF"), ("756.9217.0769.85", "Swiss AHV number"),
+    ("4111 1111 1111 1111", "card number"), ("85.07.30-033.28", "Belgian national number"),
 ])  # fmt: skip
 def test_a_strong_kind_is_found_by_its_published_example(value: str, kind: str) -> None:
     assert numbers.strong_in(f"seen; {value}") == {kind}
 
 
+#: The numbers whose check one value in ten to thirty-one passes, on a shape other values
+#: share: a date and four digits, as a time stamp is written; eight digits and a letter, as a
+#: sample's code is; eighteen digits, as a post's or a record's identifier is.
+_SHARED_SHAPES = [
+    ("811218-9876", "Swedish personal number"), ("131052-308T", "Finnish personal identity code"),
+    ("12345678Z", "Spanish DNI or NIE"), ("11010519491231002X", "Chinese resident identity number"),
+]  # fmt: skip
+
+
 @pytest.mark.parametrize(("value", "kind"), [
     ("943 476 5919", "NHS number"), ("111222333", "Dutch BSN"), ("8.8.8.8", "IP address"),
     ("2001:4860:4860::8888", "IP address"), ("123-45-6789", "US Social Security number"),
+    *_SHARED_SHAPES,
 ])  # fmt: skip
 def test_a_weak_kind_is_a_whole_cell(value: str, kind: str) -> None:
     assert numbers.weak_of(value) == kind
+
+
+@pytest.mark.parametrize("value", [value for value, _kind in _SHARED_SHAPES] + [
+    # Round 1 of #937: a record's identifier and time stamps, which passed by chance.
+    "123456202001151230", "20240115-1432", "150124-1432",
+])  # fmt: skip
+def test_a_number_of_a_shape_other_values_share_is_not_said_from_one_value(value: str) -> None:
+    assert numbers.strong_in(f"seen; {value}") == set()
+
+
+def test_a_column_of_time_stamps_or_long_identifiers_is_nobody() -> None:
+    """One time stamp in ten passes the Swedish check, and one long identifier in some
+    hundreds the Chinese date and check: neither column is said (round 1 of #937)."""
+    stamps = [f"2024{month:02d}{day:02d}-{hour:02d}{minute:02d}" for month in (1, 6, 11)
+              for day in (3, 17, 28) for hour in (8, 13, 21) for minute in range(0, 60, 7)]
+    draw = random.Random(937)
+    posts = [str(draw.randrange(10**17, 10**18)) for _ in range(2000)]
+    assert sum(numbers.swedish(s) for s in stamps) > 0
+    assert _table("stamp\n" + "\n".join(stamps) + "\n") == []
+    assert _table("post_id\n" + "\n".join(posts) + "\n") == []
+
+
+def test_a_column_of_numbers_of_a_shared_shape_is_said() -> None:
+    for value, kind in _SHARED_SHAPES:
+        assert [c.said() for c in _table(f"number\n{value}\n{value}\n")] == [
+            f"column 'number': {kind}, 2 values"]
 
 
 @pytest.mark.parametrize("value", [
@@ -395,6 +455,7 @@ def test_a_french_nir_is_found_by_its_key_of_97() -> None:
     ("DateOfBirth", "a date of birth"), ("date de naissance", "a date of birth"),
     ("DOB", "a date of birth"), ("mother_dob", "a date of birth"),
     ("E-mail", "how to reach a person"), ("NHS_Number", "a number that is a person's alone"),
+    ("nombre_completo", "a person's name"), ("Nombre y apellidos", "a person's name"),
 ])  # fmt: skip
 def test_a_column_named_for_a_person_is_found(name: str, kind: str) -> None:
     assert named_for(name) == kind
@@ -403,7 +464,9 @@ def test_a_column_named_for_a_person_is_found(name: str, kind: str) -> None:
 @pytest.mark.parametrize("name", ["drug_name", "country_name", "report_id", "age_group",
                                   "year_of_birth", "event", "patient_id",
                                   # MedDRA's preferred term, in five real projects.
-                                  "pt_name", "llt_name"])
+                                  "pt_name", "llt_name",
+                                  # French writes a count under it (round 1 of #937).
+                                  "Nombre", "nombres", "nombre_de_cas"])
 def test_a_column_named_for_something_else_is_not(name: str) -> None:
     assert named_for(name) is None
 
@@ -479,6 +542,26 @@ def test_a_key_in_a_script_stops_the_package_and_check_and_is_never_printed(
     main(["check", str(project), "--json"])
     out = capsys.readouterr().out
     assert "key-in-script" in out and GITHUB[4:] not in out
+
+
+def test_a_password_named_in_code_passes_and_one_in_an_environment_file_stops(
+    project: Path, capsys
+) -> None:
+    """`password = args.password` in a script is a variable; `PGPASSWORD=...` in an
+    environment file is the password (round 1 of #937)."""
+    _ready(project)
+    (project / "analysis" / "connect.py").write_text(
+        "def connect(args):\n    return db.connect(\n        user=args.user,\n"
+        "        password=args.password\n    )\n", encoding="utf-8")  # fmt: skip
+    assert main(["package", str(project), "--dry-run", "--skip-checks"]) == 0, \
+        capsys.readouterr().out  # fmt: skip
+    main(["check", str(project), "--json"])
+    assert "key-in-script" not in capsys.readouterr().out
+    (project / "analysis" / "db.env").write_text("PGPASSWORD=correcthorse\n", encoding="utf-8")
+    assert main(["package", str(project), "--dry-run", "--skip-checks"]) == 1
+    out = capsys.readouterr().out
+    assert "analysis/db.env, line 1: a password written into the file" in out
+    assert "correcthorse" not in out
 
 
 def test_a_home_path_in_a_script_warns_and_stops_nothing(project: Path, capsys) -> None:

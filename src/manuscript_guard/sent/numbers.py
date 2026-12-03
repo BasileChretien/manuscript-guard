@@ -3,12 +3,16 @@ number with its check, a card number with its issuer and its check.
 
 Each kind is one test of one value. A **strong** kind is unlikely to be anything else, and
 one value of it is said wherever it stands in a cell: an e-mail address, a national number
-whose check is one in ninety-seven or a date and a check, a card number written in its
-groups. A **weak** kind is a check that one number in ten or eleven passes by chance, or a
-shape with no check at all; it is said only of a column whose values are mostly of it
-(`identifiers.WEAK_SHARE`), and only of a whole cell. On 1,502 CSV files of real projects
-a column of record numbers had 34 of its 350 values pass the NHS number's check, at the rate
-chance gives.
+whose check one value in ninety-seven or fewer passes (France's, Norway's two of modulus 11),
+or that is written in groups of its own (Belgium's, Switzerland's, a CPF's), a card number
+written in its groups. A **weak** kind is a check that one number in ten to thirty-one passes
+by chance, or a shape with no check at all; it is said only of a column whose values are
+mostly of it (`identifiers.WEAK_SHARE`), and only of a whole cell. On 1,502 CSV files of real
+projects a column of record numbers had 34 of its 350 values pass the NHS number's check, at
+the rate chance gives. A date before the check does not make a kind strong: one time stamp
+written `20240115-1432` in ten passes the Swedish check, one `150124-1432` in thirty-one the
+Finnish, one code of eight digits and a letter in twenty-three the Spanish, and one long
+record identifier in some hundreds the Chinese date and check (round 1 of #937).
 
 The checks are the issuers': the NHS's modulus 11, the Dutch eleven test, the Luhn
 formula of a Canadian SIN and of a card, the French NIR's key of 97 less the number modulo
@@ -307,9 +311,7 @@ def card(text: str) -> bool:
 #: The strong kinds, each with the test of a token of a cell.
 STRONG: dict[str, Callable[[str], bool]] = {
     "French NIR": nir, "Belgian national number": belgian, "Swiss AHV number": swiss,
-    "Spanish DNI or NIE": spanish, "Swedish personal number": swedish,
-    "Norwegian birth number": norwegian, "Finnish personal identity code": finnish,
-    "Chinese resident identity number": chinese, "Brazilian CPF": brazilian,
+    "Norwegian birth number": norwegian, "Brazilian CPF": brazilian,
     "card number": grouped_card,
 }  # fmt: skip
 #: The weak kinds, each with the test of a whole cell.
@@ -318,7 +320,8 @@ WEAK: dict[str, Callable[[str], bool]] = {
     "US Social Security number": american, "Japanese My Number": japanese,
     "Aadhaar number": indian, "Polish PESEL": polish, "Turkish identity number": turkish,
     "Brazilian CPF": plain_cpf, "Belgian national number": plain_belgian,
-    "card number": card,
+    "card number": card, "Spanish DNI or NIE": spanish, "Swedish personal number": swedish,
+    "Finnish personal identity code": finnish, "Chinese resident identity number": chinese,
 }  # fmt: skip
 #: Which weak kinds a cell of so many digits can be, so that each cell is tried for few.
 _BY_DIGITS = {9: ("Dutch BSN", "Canadian SIN", "US Social Security number"),
@@ -327,6 +330,11 @@ _BY_DIGITS = {9: ("Dutch BSN", "Canadian SIN", "US Social Security number"),
                    "Belgian national number"),
               12: ("Japanese My Number", "Aadhaar number")}  # fmt: skip
 _NUMBER_SHAPE = re.compile(r"\d[\d .-]{6,22}\d")
+#: The weak kinds written in a shape of their own, a date and its sign, a letter, an X: tried
+#: first, before the kinds a cell's count of digits gives.
+_SHAPED = ("Swedish personal number", "Finnish personal identity code", "Spanish DNI or NIE",
+           "Chinese resident identity number")
+_SHAPED_CELL = re.compile(r"[0-9XYZxyz][0-9A-Za-z+-]{7,17}")
 _IP_SHAPE = re.compile(r"[0-9.]{7,15}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:.]{1,40}")
 #: Where a strong kind is looked for in a cell: a run of what its numbers are written with.
 #: Not after or before a point or a comma, so that the decimals of "0,846888708777009" are
@@ -352,6 +360,10 @@ def weak_of(cell: str) -> str | None:
     """The weak kind a whole cell is, or None."""
     if _IP_SHAPE.fullmatch(cell) and ip_address(cell):
         return "IP address"
+    if _SHAPED_CELL.fullmatch(cell) and sum(c.isdigit() for c in cell) >= 7:
+        shaped = next((kind for kind in _SHAPED if WEAK[kind](cell)), None)
+        if shaped is not None:
+            return shaped
     if not _NUMBER_SHAPE.fullmatch(cell):
         return None
     size = len(_digits(cell))

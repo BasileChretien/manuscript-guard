@@ -19158,6 +19158,67 @@ def entries_by_their_range(draw: st.DrawFn) -> list[tuple[str, str, str | None, 
     return _entries_drawn(draw, ENTRIES_BY_THEIR_RANGE)
 
 
+#: Entries with a DOI's link, "https://doi.org/10.1000/a", each with its kind (Basile,
+#: 2026-12-02): the link is no web address, so each is sorted by its other marks, and by none
+#: where it has none; another address beside it is one still.
+ENTRIES_WITH_A_DOI_S_LINK = {
+    "an article by a comma's end, a link after": (
+        "{a} {d} ({year}) {t}. {long} {vol}, {page}-{last}. https://doi.org/10.1000/a{vol}",
+        "article", True),
+    "an article by a colon's end, a link after a comma": (
+        "{a} {d}, {b} {k} ({year}) {t}. {long} {vol}:{page}-{last}, "
+        "https://doi.org/10.1000/a{vol}.", "article", True),
+    "an article by its end, a link in brackets": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "[https://doi.org/10.1000/a{vol}]", "article", True),
+    "an article by its end, the old resolver": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "http://dx.doi.org/10.1000/a{vol}", "article", True),
+    "a link and no other mark": (
+        "{a} {d}, {b} {k}. {t}. Example House {year}. https://doi.org/10.1000/a{vol}",
+        "not sorted", False),
+    "a link before the year": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last}, "
+        "https://doi.org/10.1000/a{vol} ({year}).", "article", True),
+    "a link cut by a space": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "https://doi.org/10. 1000/a{vol}", "not sorted", False),
+    "a link in capitals and no other mark": (
+        "{a} {d}. {t}. Example House {year}. HTTPS://DOI.ORG/10.1000/a{vol}",
+        "not sorted", False),
+    "a book, a link after": (
+        "{a} {d}. {t}. Example Press {year}. https://doi.org/10.1000/a{vol}", "book", False),
+    # An article's early mark is read with the link in its place, as before: a book by its
+    # place is one still, where its year and its pages end the entry once the link is out.
+    "a book by its place, a link after its year and pages": (
+        "{a} {d}. {t}. Big book. Example House, Boston, MA, {year}, pp. {page}-{last}, "
+        "https://doi.org/10.1000/a{vol}.", "book", False),
+    "a book by its place, its year and pages at its end": (
+        "{a} {d}. {t}. Big book. Example House, Boston, MA, {year}, pp. {page}-{last}.",
+        "article", False),
+    "an article by a year and a volume, a link after": (
+        "{a} {d}. {t}. {journal}. {year};{vol}:{page}-{last}, https://doi.org/10.1000/a{vol}.",
+        "article", True),
+    # An address that is no DOI's link is a page's, beside one too.
+    "another address": ("{a} {d}. {t}. Example House {year}. https://example.org/doi.org/a",
+                        "web page", False),
+    "another address beside a link": (
+        "{a} {d}. {t}. Example House {year}. https://doi.org/10.1000/a{vol} "
+        "https://example.org/a", "web page", False),
+    "a page that says when it was read": (
+        "{a} {d}. {t}. Example House {year}. https://doi.org/10.1000/a{vol} (accessed 2 May "
+        "{year}).", "web page", False),
+}
+
+
+@st.composite
+def entries_with_a_doi_s_link(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_WITH_A_DOI_S_LINK`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_WITH_A_DOI_S_LINK)
+
+
 #: Entries the audit cannot sort (`auditing.by_title.sort`): neither an article, a book, a web
 #: page nor a legal text by their shape, as `{a}` the first author, `{i}` an initial and
 #: `{year}` its year. A personal communication, field notes, and an author-year entry with
@@ -24225,6 +24286,137 @@ def svg_figures(draw: st.DrawFn) -> tuple[str, list[str]]:
     return svg, drawn
 
 
+#: A piece of a script that loads code: its text, and for each line of it that loads a file
+#: of the project, the line's place in the piece, the file and whether the script can do
+#: without it; then the lines said unread, and those said outside the project.
+_Piece = tuple[str, list[tuple[int, str, bool]], list[int], list[int]]
+
+
+def _code_pieces(pieces: list[_Piece], start: int, filler: str, gaps: list[int],
+                 script: str, out: dict[str, list]) -> list[str]:  # fmt: skip
+    """The pieces' lines in order, each after its gap of filler, from line `start`; what each
+    loads is written into `out` with the line it is on."""
+    lines: list[str] = []
+    for (text, found, unread, outside), gap in zip(pieces, gaps, strict=True):
+        lines += [filler] * gap
+        first = start + len(lines)
+        out["found"] += [[script, path, first + at, optional] for at, path, optional in found]
+        out["unread"] += [[script, first + at] for at in unread]
+        out["outside"] += [[script, first + at] for at in outside]
+        lines += text.split("\n")
+    return lines
+
+
+@st.composite
+def code_loads_trees(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, Any]]:
+    """An R script, an R Markdown file and a Python script among the files of a project, and
+    what `package` reads each to load of them (`deposit/code_loads.py`), as `[script, file,
+    line, optional]`, and the lines said unread and said outside the project.
+
+    Every way of loading is in every example, each in its own place among filler lines: in
+    R, a literal path, `file.path`, `here::here`, `paste0`, a name given one value, a `for`
+    over written paths, the files of a folder by `list.files`, `box::use` of a module beside
+    the script, `source_python` and `base::source`; a path the code computes, twice, and one
+    outside the project; and a comment, a member's `source`, a string and a package `box`
+    attaches, each naming a file that is there and loading nothing. In Python, an import from
+    the script's folder, one through a folder added to `sys.path`, a package's module at the
+    root and in `src/`, `run_path`, `exec(open(...).read())`, an import in a function and
+    one a `try` can do without; a folder and a module the code computes, a folder outside the
+    project; and a comment, a string and a module of the standard library that the root and
+    `src/` hold a file of. In R Markdown, a chunk that sources a name the file's folder and
+    the root both hold, and a block that is shown, not run."""
+    prefix = draw(st.sampled_from(("qz", "vk", "pm")))
+    count = iter(range(26 * 26))
+
+    def name() -> str:
+        index = next(count)
+        return prefix + chr(ord("a") + index // 26) + chr(ord("a") + index % 26)
+
+    files: dict[str, str] = {}
+
+    def made(path: str) -> str:
+        files[path] = ""
+        return path
+
+    folder = name()
+    r_script, py_script, rmd = (f"analysis/{name()}.R", f"analysis/{name()}.py",
+                                f"analysis/{name()}.Rmd")  # fmt: skip
+    f = {key: name() for key in range(40)}
+
+    def at(key: int, suffix: str = ".R") -> str:
+        return made(f"{folder}/{f[key]}{suffix}")
+
+    listed = name()
+    r_pieces: list[_Piece] = [
+        (f'source("{folder}/{f[0]}.R")', [(0, at(0), False)], [], []),
+        (f'sys.source(file.path("{folder}", "{f[1]}.R"), envir = e)', [(0, at(1), False)], [], []),
+        (f'source(here::here("{folder}", "{f[2]}.R"))', [(0, at(2), False)], [], []),
+        (f'{f[3].upper()} <- "{folder}"\nsource(file.path({f[3].upper()}, "{f[4]}.R"))',
+         [(1, at(4), False)], [], []),
+        (f'source(paste0("{folder}/", "{f[5]}", ".R"))', [(0, at(5), False)], [], []),
+        (f'box::use(./{f[6]})', [(0, made(f"analysis/{f[6]}.R"), False)], [], []),
+        (f'for ({f[7]} in c("{folder}/{f[8]}.R")) source({f[7]})', [(0, at(8), False)], [], []),
+        (f'invisible(lapply(list.files("{listed}", full.names = TRUE), source))',
+         [(0, made(f"{listed}/{f[9]}.R"), True), (0, made(f"{listed}/{f[10]}.r"), True)], [], []),
+        (f'reticulate::source_python("{folder}/{f[11]}.py")', [(0, at(11, ".py"), False)], [], []),
+        (f'base::source("{folder}/{f[12]}.R", local = TRUE)', [(0, at(12), False)], [], []),
+        (f'{f[13]} <- function({f[14]}) source(file.path({f[14]}, "{f[0]}.R"))', [], [0], []),
+        ("source(commandArgs(TRUE)[1])", [], [0], []),
+        (f'source("/opt/{f[15]}.R")', [], [], [0]),
+        (f'# source("{at(16)}")', [], [], []),
+        (f'{f[17]}$source("{at(18)}")', [], [], []),
+        (f'print("source(\'{at(19)}\')")', [], [], []),
+        (f"box::use({f[20]}[fit])", [], [], []),
+    ]
+    made(f"{listed}/{f[21]}.txt")
+    standard = draw(st.sampled_from(("json", "csv", "statistics")))
+    made(f"{standard}.py")
+    made(f"src/{standard}.py")
+    py_pieces: list[_Piece] = [
+        (f"import {f[22]}", [(0, made(f"analysis/{f[22]}.py"), False)], [], []),
+        (f'sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "{folder}"))\n'
+         f"import {f[23]}", [(1, at(23, ".py"), False)], [], []),
+        (f"from {f[24]} import {f[25]}", [(0, made(f"{f[24]}/__init__.py"), False),
+                                          (0, made(f"{f[24]}/{f[25]}.py"), False)], [], []),
+        (f"import {f[26]}.{f[27]}", [(0, made(f"src/{f[26]}/__init__.py"), False),
+                                     (0, made(f"src/{f[26]}/{f[27]}.py"), False)], [], []),
+        (f'runpy.run_path("{folder}/{f[28]}.py")', [(0, at(28, ".py"), False)], [], []),
+        (f'exec(open("{folder}/{f[29]}.py").read())', [(0, at(29, ".py"), False)], [], []),
+        (f"def {f[30]}():\n    import {f[31]}", [(1, made(f"analysis/{f[31]}.py"), False)],
+         [], []),
+        (f"try:\n    import {f[32]}\nexcept ImportError:\n    {f[32]} = None",
+         [(1, made(f"analysis/{f[32]}.py"), True)], [], []),
+        ("sys.path.append(sys.argv[1])", [], [0], []),
+        ("importlib.import_module(input())", [], [0], []),
+        (f'sys.path.append("/opt/{f[33]}")', [], [], [0]),
+        (f"# import {f[34]}", [], [], []),
+        (f'x = "import {f[34]}"', [], [], []),
+        (f"import {standard}", [], [], []),
+    ]
+    made(f"analysis/{f[34]}.py")
+    head = "import sys\nfrom pathlib import Path\nimport runpy, importlib"
+    out: dict[str, list] = {"found": [], "unread": [], "outside": []}
+    for script, pieces, filler, start, top in ((r_script, r_pieces, "x <- 1", 1, ""),
+                                              (py_script, py_pieces, "x = 1", 4, head)):
+        order = draw(st.permutations(pieces))
+        gaps = draw(st.lists(st.integers(0, 2), min_size=len(order), max_size=len(order)))
+        lines = _code_pieces(order, start, filler, gaps, script, out)
+        files[script] = "\n".join(([top] if top else []) + lines) + "\n"
+    run, shown = name(), name()
+    made(f"analysis/{run}.R")
+    made(f"{run}.R")
+    made(f"analysis/{shown}.R")
+    rmd_pieces: list[_Piece] = [
+        (f'```{{r}}\nsource("{run}.R")\n```', [(1, f"analysis/{run}.R", False)], [], []),
+        (f'```\nsource("{shown}.R")\n```', [], [], []),
+    ]
+    order = draw(st.permutations(rmd_pieces))
+    gaps = draw(st.lists(st.integers(0, 2), min_size=2, max_size=2))
+    files[rmd] = "\n".join(_code_pieces(order, 1, "Some prose.", gaps, rmd, out)) + "\n"
+    given = {"files": files, "scripts": [r_script, py_script, rmd]}
+    return given, {key: sorted(value, key=json.dumps) for key, value in out.items()}
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
@@ -24578,6 +24770,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "works taken by their titles": cut_titles().map(
         lambda drawn: [[entry, work] for _kind, entry, work, _taken in drawn]
     ),
+    "entries with a DOI's link": entries_with_a_doi_s_link().map(
+        lambda drawn: [one[0] for one in drawn]
+    ),
     "audit references not sorted": unsorted_references().map(lambda drawn: drawn[0]),
     "whole-number means": mean_tables().map(
         lambda drawn: {"text": drawn[0], "labels": drawn[1]}
@@ -24686,6 +24881,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "figure script numbers": figure_scripts().flatmap(lambda drawn: st.sampled_from(
         [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
+    "code loads": code_loads_trees().map(lambda drawn: drawn[0]),
     "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
 }
 

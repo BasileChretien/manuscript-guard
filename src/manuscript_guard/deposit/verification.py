@@ -4,7 +4,8 @@
 They hold, for the release as it is deposited: `check --stage submission` gate by gate, its
 failures, warnings and notes counted and named by their codes; each dimension of `check`'s
 assurance, what its gates found by machine and what no gate decides; the last run of
-`verify` in this checkout, with the date it recorded; where the co-authors' checking stands,
+`verify` in this checkout, and of the package alone (`verify --package`), each with the date
+it recorded; where the co-authors' checking stands,
 counted by author; each author's approval; and the digests the approvals and the results are
 held to. A finding is given by its code and never its words, and no one is named but the
 authors, as on the companion page (decision 4(a)): a message, or a reader's record, may name
@@ -74,6 +75,27 @@ def _verify_run(project: Project) -> dict | None:
     }
 
 
+def package_run(project: Project, files_sha256: str) -> dict | None:
+    """The last run of the project's package alone, and whether it was of the files the
+    release holds."""
+    from manuscript_guard.verify_package import recorded_run
+
+    record = recorded_run(project)
+    if record is None:
+        return None
+    left, failed = record.get("not_run"), record.get("failed")
+    return {
+        "ran_on": str(record.get("ran_on", "an unrecorded date")),
+        "values": record.get("values", 0),
+        "reproduced": record.get("reproduced", 0),
+        "not_run": [{"fragment": str(one.get("fragment")), "why": str(one.get("why"))}
+                    for one in left if isinstance(one, dict)] if isinstance(left, list) else [],
+        "failed": sorted(str(n) for n in failed) if isinstance(failed, list) else [],
+        "passed": bool(record.get("ok")),
+        "files_unchanged_since": record.get("files_sha256") == files_sha256,
+    }
+
+
 def _checker(project: Project) -> dict:
     from manuscript_guard.approvals import authors_of, name_of
     from manuscript_guard.checking.items import ItemsError
@@ -133,13 +155,14 @@ def _digests(project: Project) -> dict[str, str]:
             "results_sha256": fragments_digest(project)}  # fmt: skip
 
 
-def record_of(project: Project, report: Report) -> dict:
+def record_of(project: Project, report: Report, files_sha256: str = "") -> dict:
     return {
         "schema": SCHEMA,
         "title": str(project.paper.get("title", "")),
         "check": {"stage": "submission", "passed": report.ok, "gates": _gates(report)},
         "assurance": _assurance(report),
         "verify": _verify_run(project),
+        "package_run": package_run(project, files_sha256),
         "checker": _checker(project),
         "approvals": _approvals(project),
         "digests": _digests(project),
@@ -179,6 +202,7 @@ def _markdown(record: dict) -> str:
                         else "")
                      + ("." if run["results_unchanged_since"]
                         else "; the results have changed since."))  # fmt: skip
+    lines += _package_run_lines(record["package_run"])
     lines += ["", "## The co-authors' checking", ""]
     checker = record["checker"]
     if not checker["readable"]:
@@ -209,9 +233,28 @@ def _markdown(record: dict) -> str:
     return "\n".join(lines)
 
 
-def verification(project: Project, report: Report) -> tuple[str, str]:
-    """VERIFICATION.md and VERIFICATION.json, from the report of `check --stage submission`."""
-    record = record_of(project, report)
+def _package_run_lines(run: dict | None) -> list[str]:
+    lines = ["", "## The last run of the package alone", ""]
+    if run is None:
+        return [*lines, "No run of the package alone (`verify --package`) is recorded in the "
+                "checkout the release was made in."]  # fmt: skip
+    lines.append(f"`verify --package` ran the analysis from the package alone on "
+                 f"{run['ran_on']}: {run['reproduced']} of {run['values']} values reproduced; "
+                 f"it {'passed' if run['passed'] else 'did not pass'}"
+                 + (f"; run and not reproduced: {', '.join(run['failed'])}" if run["failed"]
+                    else "")
+                 + ("." if run["files_unchanged_since"] else
+                    "; it was of a package of other files than these."))  # fmt: skip
+    if run["not_run"]:
+        lines += ["", "Not run:", ""]
+        lines += [f"- {one['fragment']}: {one['why']}" for one in run["not_run"]]
+    return lines
+
+
+def verification(project: Project, report: Report, files_sha256: str = "") -> tuple[str, str]:
+    """VERIFICATION.md and VERIFICATION.json, from the report of `check --stage submission`
+    and the digest of the files the release holds (`verify_package.files_digest`)."""
+    record = record_of(project, report, files_sha256)
     return _markdown(record), json.dumps(record, indent=2, sort_keys=True,
                                          ensure_ascii=False) + "\n"
 

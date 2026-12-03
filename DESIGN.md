@@ -11812,6 +11812,24 @@ read after a law's, a book's and a page's marks, which stand, where "2016;8" is 
 ACL 2019, 12, R14." (round 2). Of the 1210, 418 and 51 are articles by the two, in 16 and 18
 papers, counted again after both.
 
+**A DOI's link is no web address** (Basile, 2026-12-02). "https://doi.org/10.1000/a" is the
+work's identifier, and says no more of its kind than "doi: 10.1000/a" does; an entry that gave one
+and no article's mark was a web page, "no DOI expected", and never looked up by its title: 229 in
+the 200 open papers of the reading measure, in 13. The link is left out before the entry is sorted
+(`by_title._without_doi_links`), with the comma before it, and one space stands where it stood
+inside the entry, so that a closed form reads the pages before it as the entry's end, or as what
+its year in brackets follows, "31, 3210–3212, https://doi.org/10.1000/a (2015)." An entry is then
+sorted by its other marks, and "not sorted" where it has none, which is said once a paper and to
+check by hand: of the 229, 183 are not sorted, 44 are articles by the year in brackets after
+the link, one is a book, and one, which gives another address too, is a web page still. An
+article's early marks (`_ARTICLE`), which are read before a book's,
+are read with the link in its place, as before: "Springer US, Boston, MA, 2005, pp. 55-80,
+https://doi.org/10.1000/a." is a book by its place still, and its year and pages are no volume
+and pages because the link is out (Basile, 2026-12-03, round 3 of #940). `audit` sorts only an
+entry in which it read no DOI, so this reaches a link
+it could not read, cut at a line's end or with spaces inside, and what such a link leaves behind
+keeps a closed form from reading the entry (Known gaps).
+
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
 it, by a closed grammar (`auditing/abnt.py`) of its end, a volume, an issue's number or pages or both
@@ -13486,6 +13504,42 @@ statement nor a Code (or Software) availability statement names it, and fails at
 as G4 reads it (round 1 of #388). A DOI is named when a statement writes it, bare or in a
 link, in any case, in emphasis, a code span or quotation marks, or cites by key an entry that
 has it, and not when it writes a longer one that begins the same way.
+
+**What the scripts load goes with them, and the package is run alone** (found on
+2026-12-01 in a copy of the example whose analysis imported `lib/helpers.py`; Basile chose
+each part on 2026-12-02). `verify` copies the whole project, so it reproduced 70 of 70 values,
+while the package, which took `analysis/` and `figures/` only, stopped on ModuleNotFoundError.
+In metacheck's British Ecological Society run, 87 of the first 150 papers' scripts stopped on
+a file neither deposited nor written by another script (their issue 576). So `package` reads
+each script it packages, and each one a results file names as its writer, without running
+it (`deposit/code_loads.py`, from `python_code.py` and `r_code.py`): Python's imports where
+Python looks for them, the folders the code adds to `sys.path`, R's `source()` and its like,
+`box::use()`, `load_all()`. What they load goes where git tracks it, as a file of
+`analysis/` does, at its own path, and is read in turn (`deposit/helpers.py`). What stays
+out refuses the package (`package-code-left-out`): a file git does not track, a link, a file
+of the manuscript's folder without `--with-manuscript`. An import in a `try` that takes the
+`ImportError`, and the files of a folder a script sources through `list.files()`, only warn,
+since the script may do without them. A declared input goes by the input's rule, and is a note
+(`package-code-withheld`), since INPUTS.md says how to obtain it. Code outside the project, or
+named by an absolute path, warns (`package-code-outside`); a path the code computes is a note
+(`package-code-unread`), not a guess.
+
+`verify --package PKG` is the run that decides (`verify_package.py`). It takes the .zip or
+the folder, opens it as `audit --package` does, refuses one where that reading finds
+`package-manifest-invalid`, `package-file-missing` or `package-file-changed`
+(`NOT_AS_WRITTEN`), and runs `verify` on a copy of the package alone: `verify` copies it out of
+the project and empties its results, and runs each script, but not one that declared an
+input the manifest lists as withheld, which is said not run with the input and why, never
+failed; its results stay in the copy for a script that reads them. It was put beside
+`verify`, not under `package`, so that a reader with only the .zip can run it, and `package`
+still runs nothing. In a project's build folder it records the run (`build/package-run.json`)
+with the digest of the package's files, those the package writes of itself left out, so that
+a package and the release made of it are one set of files (`files_digest`). A release says
+the run in VERIFICATION.md and VERIFICATION.json, and warns (`package-not-run-alone`) where
+none was made of its files or a script it ran did not reproduce its results; it does not
+require one, since a
+paper whose data are all restricted has no script that can run from its package, and some
+runs take days.
 
 The package refuses while G1 fails, as `submit` does while the submission check fails, and
 `--skip-checks` writes it with MANIFEST.yaml saying so. No file it writes holds a date or a
@@ -28335,7 +28389,48 @@ Open, recorded as each change landed:
   A project with no lockfile is warned of, and the README names only the language versions,
   the R packages the R emitter recorded and the versions the analysis declared as software.
   An R analysis that sources the emitter from a path outside the project, as the tests do,
-  runs only where that path is. Accepted.
+  runs only where that path is, and `package` warns of it (`package-code-outside`). Accepted.
+- **What a script loads is read as far as its code writes it, and no further.** A path the
+  code computes is said (`package-code-unread`), never guessed; these are neither followed nor
+  said, and only the run of the package alone finds them: a script another program is told
+  to run (`subprocess.run([sys.executable, "lib/x.py"])`, `system("Rscript lib/x.R")`), an R
+  Markdown child (`child = "x.Rmd"`), Quarto's `{{< include >}}`, `import::from`, a
+  notebook's `%run`, `sys.path` under another name (`import sys as s`), a compiled module
+  (`.pyd`, `.so`), a file a module opens beside itself, and a file that is code to another
+  program but read as data (a Stan model, a SQL query). A SAS, Stata, Julia or SQL script is
+  not read at all.
+  Pinned by `tests/test_package_alone.py::test_what_the_reading_does_not_follow_is_neither_found_nor_said`.
+- **The reading takes each folder a script adds to `sys.path` as added for the whole file,
+  and looks at the project's root and its `src/` for any import.** Python finds a module
+  there only when the project is installed or run as a module, and a module appended after
+  the standard library's is not the file of that name; the reading takes the file in both
+  cases. A file taken that the script never loads is packaged where git tracks it, and
+  refuses the package where git does not. Accepted.
+- **`verify --package` runs on this computer, not on a clean one.** It takes out of the
+  environment only the folders of the project that `PYTHONPATH` names by an absolute path,
+  and only for a package in that project's build folder: a package copied elsewhere runs with
+  `PYTHONPATH` as it is, so a helper the package lacks is still found where `PYTHONPATH`
+  names the project's folder of it (round 1 of #935). A module of the
+  project installed with `pip install -e .`, the project's R package installed in R's
+  library, a file a script names by an absolute path and every program and package the
+  computer has are there for the run as for the project, so a package that runs here may not
+  run where they are not. The record a release reads holds the run to the files of the
+  package, not to the computer it ran on, and a package made with `--with-manuscript` is
+  other files than the release, which holds no manuscript. Accepted.
+- **`verify --package` refuses a package only for three of the findings of `audit --package`,
+  and a release warns of a run only where a script it ran did not reproduce.** The three are
+  `package-manifest-invalid`, `package-file-missing` and `package-file-changed`; any other
+  finding of `audit --package` lets the run go ahead, so a file put into a package folder by
+  hand, for instance, is run with the rest and the run recorded as one of the release's
+  files. A run that passed a script over for another reason than a withheld input, for want
+  of an Rscript for instance, lists the script as not run, in its record and in
+  VERIFICATION.md, and the release does not warn of it (rounds 1 to 3 of #935). Accepted.
+- **Of the project's own R package, the package takes some of what `load_all()` reads, not
+  all of it.** What it takes is in `code_loads.Reading._r_package`; what it leaves out is
+  neither taken nor said, for instance `R/sysdata.rda`, `src/Makevars` and a header in a
+  folder of `src/`, and a package whose R package needs such a file is written without a
+  finding. `library()` of it loads the copy R has installed, whatever the package holds
+  (rounds 1 to 3 of #935). Accepted.
 - **BOUND.md places a LaTeX binding only as far as the reader reads the manuscript.** A
   refusal in a file stops the reading of that file; one at an `\input` the reader cannot
   follow, or of the file's encoding, stops nothing, but BOUND.md takes the first refusal of
@@ -32674,6 +32769,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     145:847–855, 1997"), or before the volume after a stop ("J.
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
+  - A DOI's link that a space cut, "https://doi.org/10. 1038/a1" or "https://doi.org/10.1038/
+    s41586", is left out up to the space, and what follows it stays where it stood, at the
+    entry's end or before its year in brackets: an article by a closed form of its end is not
+    sorted. Pinned by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
     or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and

@@ -3334,6 +3334,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
     """
     from manuscript_guard.verify import VerifyError, render, verify
 
+    if args.package is not None:
+        return _verify_package(args)
     project, contract_report = load_project(args.path)
     if not contract_report.ok:
         print(contract_report.render(project.root))
@@ -3359,6 +3361,34 @@ def cmd_verify(args: argparse.Namespace) -> int:
         # What `check` says of reproducibility: a run of every script, and only that.
         record_verified(project, result)
     return 0 if result.ok else 1
+
+
+def _verify_package(args: argparse.Namespace) -> int:
+    """`verify --package PKG`: the analysis run again from the package alone, and recorded
+    where the package is one a project has in its build folder."""
+    from manuscript_guard.verify import VerifyError, render
+    from manuscript_guard.verify_package import owner, record_run, verify_package, withheld_lines
+
+    if args.receipt is not None:
+        print("manuscript-guard: --receipt runs where the data are, and a package holds none "
+              "of them; give one of --package and --receipt", file=sys.stderr)  # fmt: skip
+        return 2
+    print(f"manuscript-guard verify --package {args.package}\n"
+          "This runs the package's own code on this computer, in a copy of the package alone.")
+    try:
+        run = verify_package(args.package, only=args.only, rscript=args.rscript,
+                             timeout=args.timeout)  # fmt: skip
+    except VerifyError as exc:
+        print(f"manuscript-guard: {exc}", file=sys.stderr)
+        return 2
+    print("\n".join([*withheld_lines(run), render(run.result, args.package)]))
+    project = None if args.only else owner(args.package)
+    if project is not None:
+        record_run(project, run)
+    if run.result.verified_nothing:
+        print("\nNothing was re-run, so nothing was verified.", file=sys.stderr)
+        return 2
+    return 0 if run.result.ok else 1
 
 
 def _receipt(project, site: str, only: list[str] | None, *, rscript: str | None = None,
@@ -7879,6 +7909,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="at the site that holds the data: run each harvest entry naming SITE in a copy, "
         "and write receipts/SITE.receipt.json of what ran and what came out, by digest; "
         "refused where an output holds a count the custodian forbids",
+    )
+    verify.add_argument(
+        "--package",
+        type=Path,
+        metavar="PKG",
+        help="run the analysis from a package alone, the .zip or the folder `package` or "
+        "`deposit` wrote, in a copy outside any project, and compare with the results packaged; "
+        "a script that reads an input the package withholds is said not to be run. It runs the "
+        "package's own code: for a package that is not yours, in a container or a virtual "
+        "machine",
     )
     verify.add_argument(
         "--rscript",

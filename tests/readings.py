@@ -2014,6 +2014,36 @@ def _software() -> Reading:
     return software
 
 
+@reading("code loads")
+def _code_loads() -> Reading:
+    """What `package` reads each script given to load of the files given, by their paths from
+    the project's folder (`deposit/code_loads.py`): each file found with its line and whether
+    the script can do without it, and the lines said unread and said outside the project."""
+    from manuscript_guard.deposit.code_loads import Reading as Loads
+    from manuscript_guard.deposit.code_places import Tree
+
+    def loads(given: dict[str, Any]) -> dict[str, list[list[Any]]]:
+        folder = Path(tempfile.mkdtemp(prefix="mg-reading-"))
+        try:
+            for name, text in given["files"].items():
+                path = folder / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8", newline="")
+            read = Loads(Tree(folder))
+            out: dict[str, list[list[Any]]] = {"found": [], "unread": [], "outside": []}
+            for script in given["scripts"]:
+                loaded = read.read(script)
+                out["found"] += [[script, one.path, one.line, one.optional]
+                                 for one in loaded.found]  # fmt: skip
+                out["unread"] += [[script, one.line] for one in loaded.unread]
+                out["outside"] += [[script, one.line] for one in loaded.outside]
+            return {key: sorted(value, key=json.dumps) for key, value in out.items()}
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    return loads
+
+
 @reading("baseline tables")
 def _baseline_tables() -> Reading:
     """What G8 says of the tables of a paper of the design given, by `study_type`: those it
@@ -2722,6 +2752,13 @@ def _works_taken_by_their_titles() -> Reading:
 def _entries_by_their_range() -> Reading:
     """`reference sorting`, of entries that end with a volume, a comma, a first and a last page
     (`auditing.volume_colon`): apart, as `entries by their end` is."""
+    return _reference_sorting()
+
+
+@reading("entries with a DOI's link")
+def _entries_with_a_doi_s_link() -> Reading:
+    """`reference sorting`, of entries that give a DOI's link (`by_title._without_doi_links`):
+    apart, as `entries by their end` is."""
     return _reference_sorting()
 
 

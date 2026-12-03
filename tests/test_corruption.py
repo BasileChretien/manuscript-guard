@@ -10545,6 +10545,38 @@ def test_a_file_changed_after_the_plan_stops_the_package(project: Path) -> None:
     assert not (project / "build" / "package" / f"{plan.name}.zip").exists()
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_a_helper_the_package_would_leave_out_refuses_it(project: Path) -> None:
+    """The probe of 2026-12-01: the analysis imports `lib/helpers.py`, which git was never
+    given. `verify` in the project reproduces every value; the package would stop on its
+    first line, so it is not written."""
+    from test_package import _git
+    from test_package_alone import _probe
+
+    _probe(project)
+    _git(project, "init", "-q")
+    _git(project, "add", "-A")
+    _git(project, "rm", "-q", "--cached", "lib/helpers.py")
+    _git(project, "commit", "-q", "-m", "x")
+    assert _run_cli(["package", str(project)]) == 1
+    assert not (project / "build" / "package").exists()
+
+
+def test_a_package_whose_helper_was_taken_out_fails_its_run_alone(project: Path) -> None:
+    """The helper taken out of a written package and its manifest written again, so that the
+    package is whole as written: run alone, the script fails, and it is said."""
+    from test_package import built
+    from test_package_alone import _manifest_again, _probe
+
+    _probe(project)
+    assert _run_cli(["package", str(project)]) == 0
+    folder = built(project)
+    assert _run_cli(["verify", "--package", str(folder)]) == 0
+    (folder / "lib" / "helpers.py").unlink()
+    _manifest_again(folder)
+    assert _run_cli(["verify", "--package", str(folder)]) == 1
+
+
 #: A key and a token, each put together only when a test runs (`tests/test_sent.py`).
 _PLANTED_KEY = "gh" + "p_" + "Zx8Wv6Ut4Sr2Qp0On8Ml6Kj4Ih2Gf0Ed8Cb6A"
 _PLANTED_TOKEN = "7C1D9E2F" + "4A6B8C0D2E4F6A8B" + "1C3D5E7F"

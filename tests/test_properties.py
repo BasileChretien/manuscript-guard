@@ -17097,6 +17097,62 @@ def _a_mark_of_an_article_rewritten(why: str, old: str, new: str):
     return patched
 
 
+from generated import entries_with_a_doi_s_link  # noqa: E402
+
+
+@holds(100, entries_with_a_doi_s_link())
+def test_a_doi_s_link_is_no_web_address(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An entry with a DOI's link is sorted by its other marks: an article by an end the link
+    follows, after a comma or in brackets too, a book by its publisher, or by its place where a
+    year and pages stand before the link, and nothing where it
+    has no other mark or a space cut the link; another address, beside the link
+    too, and a date of access make a web page still (`by_title._without_doi_links`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _a_doi_s_link_is_a_web_address(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_without_doi_links", lambda text: text)
+
+
+def _the_doi_s_link_rewritten(old: str, new: str):
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        pattern = by_title_module._DOI_LINK.pattern
+        assert old in pattern, pattern
+        patch.setattr(by_title_module, "_DOI_LINK",
+                      re.compile(pattern.replace(old, new), re.IGNORECASE))  # fmt: skip
+
+    return patched
+
+
+def _an_early_mark_is_read_without_the_link(patch: pytest.MonkeyPatch) -> None:
+    """A year and pages that end the entry once its link is out taken for a volume and pages, as
+    round 3 of #940 found them."""
+    patch.setattr(by_title_module, "_an_early_mark", lambda text: True)
+
+
+def _a_doi_s_link_leaves_two_spaces(patch: pytest.MonkeyPatch) -> None:
+    """The spaces on both sides of a link inside the entry kept, as round 1 of #940 found them."""
+    patch.setattr(by_title_module, "_without_doi_links", lambda text: by_title_module._DOI_LINK.sub(
+        lambda found: "" if found.end() == len(text) else " ", text).rstrip())
+
+
+def _a_doi_s_link_keeps_its_place(patch: pytest.MonkeyPatch) -> None:
+    """A space left where a link ended the entry, and the comma before it."""
+    patch.setattr(by_title_module, "_without_doi_links",
+                  lambda text: re.sub(r"https?://(?:dx[.])?doi[.]org/[^ ]*", " ", text,
+                                      flags=re.IGNORECASE))  # fmt: skip
+
+
 from generated import unsorted_references  # noqa: E402
 
 #: What the note on an entry not sorted says of why (`by_title.UNSORTED_SAID`).
@@ -31060,6 +31116,81 @@ def _a_percentage_of_one_bound_is_taken_first(patch: pytest.MonkeyPatch) -> None
                   lambda report, atom, parts, source: real(report, atom, parts[:1], source))
 
 
+# ------------------------------------------ the code a script loads, for the package
+
+# Imported here, not at the top, to keep clear of the import block other branches edit.
+from generated import code_loads_trees  # noqa: E402
+
+
+@holds(40, code_loads_trees())
+def test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else(
+    planted: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """Each file of the project an R script, an R Markdown file or a Python script loads is
+    found, on the line that loads it, and said to be one the script can do without where it
+    is; each path the code computes is said unread, and each outside the project said so, on
+    its line; and nothing is found of a comment, a string, a member's `source`, a package,
+    a block shown and not run, or a module of the standard library."""
+    given, expected = planted
+    answered = answer(READINGS["code loads"](), given)
+    assert "raised" not in answered, answered
+    assert answered["answer"] == expected, given["files"]
+
+
+def _file_path_is_not_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_JOINS", frozenset())
+
+
+def _here_is_not_read_from_the_root(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_FROM_ROOT", frozenset())
+
+
+def _an_r_name_given_one_value_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code._Reader, "_constants", lambda self: {})
+
+
+def _a_member_s_source_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import r_code
+
+    patch.setattr(r_code, "_MEMBER", ())
+
+
+def _an_import_a_try_takes_is_not_optional(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import python_code
+
+    patch.setattr(python_code, "_TAKES_IMPORT", frozenset())
+
+
+def _sys_path_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import python_code
+
+    patch.setattr(python_code, "_is_sys_path", lambda node: False)
+
+
+def _the_standard_library_is_looked_for_at_the_root(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "_STDLIB", frozenset())
+
+
+def _src_is_not_looked_in(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "PROJECT_FOLDERS", ("",))
+
+
+def _r_markdown_is_read_from_the_root_first(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.deposit import code_loads
+
+    patch.setattr(code_loads, "_KNITTED", frozenset())
+
+
 from generated import interval_levels  # noqa: E402
 
 
@@ -40479,6 +40610,39 @@ BROKEN = {
         _a_mark_of_an_article_rewritten(_YEAR_THEN_PAGES, r"(?:\s*\([^()]{1,15}\))?", ""),
         test_an_entry_is_sorted_by_a_year_right_by_its_volume,
     ),
+    "a DOI's link is a web address": (
+        _a_doi_s_link_is_a_web_address,
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "any address is left out as a DOI's link": (
+        _the_doi_s_link_rewritten(r"(?:dx\.)?doi\.org/", ""),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "an address that holds doi.org is a DOI's link": (
+        _the_doi_s_link_rewritten(r"https?://(?:dx\.)?doi\.org/", r"https?://\S*doi\.org/"),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "the old resolver's link is a web address": (
+        _the_doi_s_link_rewritten(r"(?:dx\.)?", ""),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "a DOI's link is read in small letters only": (
+        lambda patch: patch.setattr(
+            by_title_module, "_DOI_LINK", re.compile(by_title_module._DOI_LINK.pattern)),
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "an article's early mark is read with a DOI's link left out": (
+        _an_early_mark_is_read_without_the_link,
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "two spaces stand where a DOI's link stood": (
+        _a_doi_s_link_leaves_two_spaces,
+        test_a_doi_s_link_is_no_web_address,
+    ),
+    "a DOI's link left out keeps its place at the entry's end": (
+        _a_doi_s_link_keeps_its_place,
+        test_a_doi_s_link_is_no_web_address,
+    ),
     "a bare year is before no volume and colon": (
         _no_bare_year_before_a_volume,
         test_an_entry_is_read_by_its_volume_a_colon_and_its_pages,
@@ -41195,6 +41359,19 @@ BROKEN = {
         _a_rule_s_word_is_asked_of_what_a_finding_says,
         test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
     ),
+    **{case: (broken, test_each_file_a_script_loads_is_found_where_it_loads_it_and_nothing_else)
+       for case, broken in (
+           ("file.path is not joined", _file_path_is_not_joined),
+           ("here is not read from the root", _here_is_not_read_from_the_root),
+           ("an R name given one value is not read", _an_r_name_given_one_value_is_not_read),
+           ("a member's source is read", _a_member_s_source_is_read),
+           ("an import a try takes is not optional", _an_import_a_try_takes_is_not_optional),
+           ("sys.path is not read", _sys_path_is_not_read),
+           ("the standard library is looked for at the root",
+            _the_standard_library_is_looked_for_at_the_root),
+           ("src is not looked in", _src_is_not_looked_in),
+           ("R Markdown is read from the root first", _r_markdown_is_read_from_the_root_first),
+       )},
 }
 
 

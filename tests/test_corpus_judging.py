@@ -597,21 +597,30 @@ def test_a_finding_a_batch_holds_by_its_key_is_out_of_the_first_verdicts_matcher
     tool.corpus_counts.strata(tool.Run(tool.run_folder(corpus, "r1")), rows)
 
 
-def test_a_key_two_batches_carry_goes_to_the_first_batch_alone(corpus: Path) -> None:
-    """Two batches that judged one finding, each holding it by its key: the batch read first
-    keeps it, and the other reads gone, so that no warning is counted twice."""
+def test_a_key_two_batches_carry_is_counted_once(corpus: Path) -> None:
+    """Basile, 2026-12-03 ("Count once, fates kept"): two batches that judged one finding,
+    each holding it by its key, keep their fates, and the finding is counted once, for the
+    batch read first; the other's row says which holds it."""
     agreed(corpus)
+    alone = tool.measure(corpus, "r1")
     for kind in ("packets", "judged"):
         made = corpus / "report" / kind / "b1.json"
         (corpus / "report" / kind / "b2.json").write_text(made.read_text("utf-8"), "utf-8")
-    rows = tool.measure(corpus, "r1")["findings"]
+    result = tool.measure(corpus, "r1")
+    rows = result["findings"]
     kept = [r for r in rows if r["batch"] == "b1" and r["by_key"] and r["state"] == "reported"]
     other = {(r["report"], r["index"]): r for r in rows if r["batch"] == "b2"}
-    assert kept and all(other[(r["report"], r["index"])]["state"] == "gone" for r in kept)
-    assert all(not other[(r["report"], r["index"])]["used"] for r in kept)
+    assert kept and all(other[(r["report"], r["index"])]["state"] == "reported" for r in kept)
     assert {other[(r["report"], r["index"])]["held_by"] for r in kept} == {
         f"b1 {r['index']}" for r in kept}
-    tool.corpus_counts.strata(tool.Run(tool.run_folder(corpus, "r1")), rows)
+    assert not any(r["held_by"] for r in kept)
+    # Counted once: b2's verdicts add nothing to the tables, and `counts` reads the run, the
+    # editor's records too.
+    assert result["totals"] == alone["totals"]
+    run = tool.Run(tool.run_folder(corpus, "r1"))
+    tool.corpus_counts.strata(run, rows)
+    assert tool.corpus_counts.editor_records(run, rows) == tool.corpus_counts.editor_records(
+        run, alone["findings"])
 
 
 def tie_first(corpus: Path, index: int, key: str, run: str) -> None:
@@ -622,13 +631,13 @@ def tie_first(corpus: Path, index: int, key: str, run: str) -> None:
              "how": "message+place"}]}), "utf-8")  # fmt: skip
 
 
-def test_a_key_held_once_goes_to_the_same_verdict_in_both_runs_of_a_gate(
+def test_a_key_two_verdicts_hold_makes_no_loss_and_hides_none_in_a_gate(
         corpus: Path) -> None:  # fmt: skip
-    """Round 1 of #953: the claim is the key's, whatever the state its count gives. A first
-    verdict tied to a key the run of the ties gave twice reads gone at the base, its count
-    fallen, and reported in the new run; had only a verdict that holds its finding claimed
-    the key, the batch's verdict on it would have read reported, then gone, a loss with
-    nothing changed."""
+    """Rounds 1 and 2 of #953: a first verdict tied to a key the run of the ties gave twice
+    reads gone at the base, its count fallen, and reported in the new run. A claim of the
+    key read from the fates made a batch's verdict on it read reported, then gone, with
+    nothing changed; one made whatever the fates hid its loss when the finding went. Each
+    verdict keeps its fate."""
     agreed(corpus)  # b1's audit 0, judged true, carries R1's 'behavior' key
     audit = R1[("paper-a", "audit")]
     key = audit[12]["key"]
@@ -640,11 +649,17 @@ def test_a_key_held_once_goes_to_the_same_verdict_in_both_runs_of_a_gate(
     write_run(corpus, "new", R1)
     tie_first(corpus, near, key, "tied")
     assert not tool.gate(corpus, "base", "new")["lost"]
+    # Round 2 of #953: with the finding dropped, the batch's true verdict is seen lost.
+    write_run(corpus, "dropped", {**R1, ("paper-a", "audit"): [
+        f for f in audit if f.get("key") != key]})  # fmt: skip
+    lost = tool.gate(corpus, "base", "dropped")["lost"]
+    assert ("b1", "audit", 0) in {(r["batch"], r["report"], r["index"]) for r in lost}
 
 
 def test_a_true_verdict_keeps_a_key_before_a_false_one(corpus: Path) -> None:
     """Basile, 2026-12-03 ("True first"): a false first verdict and a true batch's verdict on
-    one key; the true one holds the finding, so that its loss is seen."""
+    one key; the finding is counted for the true one, and each keeps its fate, so that the
+    true one's loss is seen."""
     agreed(corpus)
     audit = R1[("paper-a", "audit")]
     key = audit[12]["key"]
@@ -654,7 +669,7 @@ def test_a_true_verdict_keeps_a_key_before_a_false_one(corpus: Path) -> None:
     tie_first(corpus, near, key, "r1")
     rows = tool.measure(corpus, "r1")["findings"]
     first = next(r for r in rows if not r["batch"] and r["index"] == near)
-    assert (first["state"], first["held_by"]) == ("gone", "b1 0")
+    assert (first["state"], first["held_by"]) == ("reported", "b1 0")
     assert b1_row(rows, "audit", 0)["state"] == "reported"
     write_run(corpus, "dropped", {**R1, ("paper-a", "audit"): [
         f for f in audit if f.get("key") != key]})  # fmt: skip

@@ -96,7 +96,7 @@ def strata(run, rows: list[dict]) -> tuple[dict, list[list]]:
         at.update({(slug, report, code): n for code, n in said.items()})
     judged: dict[tuple, list[int]] = collections.defaultdict(lambda: [0, 0])
     for row in rows:
-        if row["state"] == "reported" and not row["notice"]:
+        if row["state"] == "reported" and not row["notice"] and not row.get("held_by"):
             judged[(row["slug"], row["report"], row["code"])][row["verdict"] == "false"] += 1
     out = []
     for where in sorted(judged):
@@ -178,7 +178,8 @@ def editor_records(run, rows: list[dict]) -> tuple[dict, int]:
     judged: dict[tuple, list[int]] = collections.defaultdict(lambda: [0, 0])
     left = 0
     for row in rows:
-        if row["notice"] or row["state"] not in ("reported", "asked"):
+        # A row another holds its finding for is counted for that one (`held_once`).
+        if row["notice"] or row["state"] not in ("reported", "asked") or row.get("held_by"):
             continue
         found = run.findings(row["slug"], row["report"]) or []
         kinds = {(kind_of(found[i]), accuses(found[i], row["report"]))

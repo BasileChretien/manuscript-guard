@@ -11,10 +11,10 @@
 #          each row is one report and code of one paper, [paper, report, warnings, judged
 #          true, judged false], the code unnamed
 tuning:
-  run: main-cbd6acacb
-  commit: cbd6acacb2bb7ad1eaba0a73d9282c7a14770574
-  version: 0.2.519
-  date: '2026-11-30'
+  run: main-5e6555da9
+  commit: 5e6555da9108d703a27557adcf2841732c98b513
+  version: 0.2.524
+  date: '2026-12-03'
   verdicts:
     first: 2547
     batches: 1899
@@ -172,7 +172,7 @@ tuning:
   given:
     audit:
       G14/abbreviation-redefined: 307
-      G14/abbreviation-unused: 362
+      G14/abbreviation-unused: 359
       G14/abbreviation-used-before-defined: 83
       G14/notation-interval: 1
       G14/notation-p-symbol: 12
@@ -375,12 +375,12 @@ tuning:
   - [docx-med-C1, check, G14/spelling-variant, 1, 0, 1]
   - [docx-med-C1, check, G5/guideline-claimed-not-declared, 1, 1, 0]
   - [docx-med-C1, check, G7/novelty-unsearched, 2, 2, 0]
-  - [docx-meta-2, audit, G14/abbreviation-redefined, 6, 4, 2]
+  - [docx-meta-2, audit, G14/abbreviation-redefined, 6, 5, 1]
   - [docx-meta-2, audit, G14/abbreviation-unused, 5, 5, 0]
   - [docx-meta-2, audit, G14/abbreviation-used-before-defined, 2, 0, 2]
   - [docx-meta-2, audit, G14/spelling-mixed, 1, 1, 0]
   - [docx-meta-2, audit, G6/ai-phrasing, 1, 1, 0]
-  - [docx-meta-2, check, G14/abbreviation-redefined, 6, 4, 2]
+  - [docx-meta-2, check, G14/abbreviation-redefined, 6, 5, 1]
   - [docx-meta-2, check, G14/abbreviation-used-before-defined, 2, 0, 2]
   - [docx-meta-2, check, G6/ai-phrasing, 1, 1, 0]
   - [docx-meta-C2, audit, G14/spelling-variant, 1, 1, 0]
@@ -623,7 +623,7 @@ tuning:
   - [md-sw-9, audit, G14/spelling-variant, 2, 2, 0]
   - [pdf-biol-1, audit, G14/abbreviation-unused, 6, 5, 1]
   - [pdf-biol-2, audit, G14/abbreviation-redefined, 9, 7, 2]
-  - [pdf-biol-2, audit, G14/abbreviation-unused, 4, 2, 2]
+  - [pdf-biol-2, audit, G14/abbreviation-unused, 3, 2, 1]
   - [pdf-biol-2, audit, G14/notation-sign-spacing, 2, 2, 0]
   - [pdf-biol-2, audit, G14/notation-unit, 1, 1, 0]
   - [pdf-biol-2, audit, G14/spelling-mixed, 1, 0, 1]
@@ -656,7 +656,7 @@ tuning:
   - [pdf-educ-A1, audit, G14/notation-sign-spacing, 1, 1, 0]
   - [pdf-educ-A1, audit, G14/spelling-variant, 6, 6, 0]
   - [pdf-educ-A1, audit, G6/ai-phrasing, 1, 1, 0]
-  - [pdf-educ-B2, audit, G14/abbreviation-redefined, 3, 3, 0]
+  - [pdf-educ-B2, audit, G14/abbreviation-redefined, 3, 2, 1]
   - [pdf-educ-B2, audit, G14/abbreviation-unused, 2, 2, 0]
   - [pdf-educ-B2, audit, G14/spelling-variant, 1, 1, 0]
   - [pdf-educ-B2, audit, G6/ai-phrasing, 1, 1, 0]
@@ -695,7 +695,7 @@ tuning:
   - [pdf-multi-1, audit, G14/notation-space-missing, 1, 0, 1]
   - [pdf-multi-1, audit, G14/notation-unit, 1, 0, 1]
   - [pdf-multi-1, audit, G14/spelling-variant, 1, 0, 1]
-  - [pdf-multi-2, audit, G14/abbreviation-redefined, 8, 4, 4]
+  - [pdf-multi-2, audit, G14/abbreviation-redefined, 8, 3, 4]
   - [pdf-multi-2, audit, G14/abbreviation-unused, 5, 4, 1]
   - [pdf-multi-2, audit, G14/notation-p-symbol, 1, 1, 0]
   - [pdf-multi-2, audit, G14/spelling-variant, 2, 2, 0]
@@ -733,7 +733,6 @@ tuning:
   - [pdf-pharm-C1, audit, G14/abbreviation-unused, 1, 1, 0]
   - [pdf-pharm-C1, audit, G14/notation-unit, 1, 1, 0]
   - [pdf-psych-1, audit, G14/abbreviation-redefined, 1, 1, 0]
-  - [pdf-psych-1, audit, G14/abbreviation-unused, 1, 0, 1]
   - [pdf-psych-1, audit, G14/notation-sign-spacing, 1, 1, 0]
   - [pdf-psych-1, audit, G6/ai-cadence, 1, 1, 0]
   - [pdf-psych-1, audit, G6/ai-phrasing, 1, 0, 1]
@@ -747,7 +746,7 @@ tuning:
   - [pdf-psych-B3, audit, G14/abbreviation-redefined, 1, 1, 0]
   - [pdf-psych-B3, audit, G14/abbreviation-unused, 1, 1, 0]
   - [pdf-psych-B3, audit, G7/entries-not-told-apart, 1, 1, 0]
-  - [pdf-psych-C1, audit, G14/abbreviation-unused, 2, 1, 1]
+  - [pdf-psych-C1, audit, G14/abbreviation-unused, 1, 1, 0]
   - [pdf-psych-C1, audit, G6/ai-phrasing, 1, 0, 1]
   - [pdf-psych-C1, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-pubh-1, audit, G14/abbreviation-unused, 2, 1, 1]

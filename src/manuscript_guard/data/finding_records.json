@@ -1,8 +1,8 @@
 {
  "measured": {
-  "run": "main-cbd6acacb",
-  "commit": "cbd6acacb2bb7ad1eaba0a73d9282c7a14770574",
-  "version": "0.2.519"
+  "run": "main-5e6555da9",
+  "commit": "5e6555da9108d703a27557adcf2841732c98b513",
+  "version": "0.2.524"
  },
  "kinds": {
   "numbers-disagree": {
@@ -43,23 +43,23 @@
   "left-in": {
    "basis": "notes",
    "papers": 6,
-   "judged": 27,
+   "judged": 28,
    "true": 0,
    "right": 0.0
   },
   "abbreviation-redefined": {
    "basis": "warnings",
    "papers": 72,
-   "judged": 536,
+   "judged": 535,
    "true": 477,
-   "right": 0.8918
+   "right": 0.8925
   },
   "abbreviation-unused": {
    "basis": "warnings",
-   "papers": 97,
-   "judged": 352,
+   "papers": 96,
+   "judged": 349,
    "true": 299,
-   "right": 0.8566
+   "right": 0.8631
   },
   "abbreviation-name": {
    "basis": "notes",
@@ -77,10 +77,10 @@
   },
   "abbreviation-undefined": {
    "basis": "notes",
-   "papers": 49,
-   "judged": 334,
+   "papers": 50,
+   "judged": 345,
    "true": 70,
-   "right": 0.1626
+   "right": 0.1602
   },
   "spelling-variant": {
    "basis": "warnings",

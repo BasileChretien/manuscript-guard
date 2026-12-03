@@ -17232,10 +17232,20 @@ def test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages(
         elif " E. coli " in text:
             assert said is not None, text
             assert said.titles == ("Records of E. coli in care at home",), text
+        elif " S. Typhimurium, " in text:
+            assert said is not None, text
+            assert said.titles == ("Records of care for S. Typhimurium",), text
+        elif " in leaves. Plant, " in text:
+            assert said is not None and said.title == "Records of care in leaves", text
 
 
 def _no_article_ends_with_its_year_in_brackets_and_its_pages(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_by_a_year_after_its_volume", lambda text: None)
+
+
+def _a_title_ends_at_any_stop_before_a_journal_s_words(patch: pytest.MonkeyPatch) -> None:
+    assert hasattr(by_title_module, "_A_WORD_AND_ITS_STOP")
+    patch.setattr(by_title_module, "_A_WORD_AND_ITS_STOP", re.compile(r"[.]$"))
 
 
 def _a_stop_ends_a_main_title(patch: pytest.MonkeyPatch) -> None:
@@ -40647,6 +40657,14 @@ BROKEN = {
     ),
     "no article ends with a volume, its year in brackets and its pages": (
         _no_article_ends_with_its_year_in_brackets_and_its_pages,
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "no stop ends a title before a journal with a comma, before a year in brackets": (
+        _of("names_a_journal", lambda words: False),
+        test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
+    ),
+    "an initial's stop ends a title before a journal's word, before a year in brackets": (
+        _a_title_ends_at_any_stop_before_a_journal_s_words,
         test_an_entry_is_read_by_its_volume_its_year_in_brackets_and_its_pages,
     ),
     "a stop inside a title before a year in brackets ends a main title": (

@@ -1636,6 +1636,14 @@ def test_an_entry_with_a_stop_after_its_journal_and_no_such_article_is_sorted_as
     # A stop inside the title ends no title (round 2 of #941).
     ("X. Li, Y. Wang, Antibiotic resistance of E. coli isolates from poultry, Food Control 12 "
      "(2003) 57-74.", ("Antibiotic resistance of E. coli isolates from poultry", "Li", 2003)),
+    # A stop where the style prints a comma, before a journal with a comma in its name: the
+    # title ends at the stop (Basile, 2026-12-03, round 3 of #941).
+    ("A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74.",
+     ("Bonds of things in leaves", "Roe", 2003)),
+    ("A. Roe, Bonds of things for S. Typhimurium, Nat. Med. 12 (2003) 57-74.",
+     ("Bonds of things for S. Typhimurium", "Roe", 2003)),
+    ("A. Roe, Bonds in Salmonella spp. Enteritidis, Nat. Med. 12 (2003) 57-74.",
+     ("Bonds in Salmonella spp. Enteritidis", "Roe", 2003)),
     # A link cut after its DOI's prefix is left out whole.
     ("A. Roe, B. Lee, Bonds of things in leaves, Nat. Med. 12 (2003) 57-74, "
      "https://doi.org/10.1000/ a1.", ("Bonds of things in leaves", "Roe", 2003)),
@@ -1659,6 +1667,9 @@ def test_an_article_with_its_year_in_brackets_after_its_volume_is_read(
       "Guinea worm infection in a wild-caught frog")),
     ("A. Roe, B. Lee, Bonds of things in leaves, Plant, Cell & Environment 12 (2003) 57-74.",
      ("Bonds of things in leaves, Plant", "Bonds of things in leaves")),
+    # A stop where the comma would stand: the title to it, then the one to the comma.
+    ("A. Roe, B. Lee, Bonds of things in leaves. Plant, Cell & Environment 12 (2003) 57-74.",
+     ("Bonds of things in leaves", "Bonds of things in leaves. Plant")),
     ("A. Megersa, B. Chemere, Impacts of things on farming in Arsi zone, Oromia region, "
      "Ethiopia, Arsi J. Sci. Innov. 5 (1) (2020) 92-115.",
      ("Impacts of things on farming in Arsi zone, Oromia region, Ethiopia",
@@ -1693,6 +1704,7 @@ def test_a_title_that_may_end_at_two_commas_is_given_both_ways(
     "A. Roe, Bonds of things, F1000Research 12 (2003) 57.",
     "A. Roe, Bonds of things in leaves, Proc. Natl. Acad. Sci. U.S.A. 100 (2003) 57-74.",
     "U.N. Women, Bonds of things, Nat. Med. 12 (2003) 57-74.",
+    "A. Roe, Bonds of things in leaves. Nature 12 (2003) 57-74.",
     "A. Roe, Acta of the small things, Nat. Med. 12 (2003) 57-74.",
     "K. Gyau Baffour Awuah, F. Nikoi Hammond, The cost of land in Ghana, Property Manag. 31 "
     "(5) (2013) 389-403.",

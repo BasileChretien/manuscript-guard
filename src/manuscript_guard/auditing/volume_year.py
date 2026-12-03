@@ -111,6 +111,12 @@ def _a_journal(journal: str) -> bool:
             and _IN.match(journal) is None)  # fmt: skip
 
 
+def names_a_journal(words: str) -> bool:
+    """Whether `words` are a journal's by their shape alone (`_JOURNAL`), as the first word of a
+    name with a comma is, "Plant" of "Plant, Cell & Environment"."""
+    return _JOURNAL.fullmatch(words.strip()) is not None
+
+
 def _a_title(title: str) -> bool:
     """Whether `title`, what stands after the people, is a title: it has a word in small letters
     (`closing_year._OF_A_TITLE`), opens with no journal's word, and its first part, up to a comma
@@ -128,4 +134,4 @@ def without_link(text: str) -> str:
     return text[:end.end("pages")] if end is not None and end["link"] else text
 
 
-__all__ = ["Read", "read", "without_link"]
+__all__ = ["Read", "names_a_journal", "read", "without_link"]

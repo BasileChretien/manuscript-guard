@@ -19336,6 +19336,12 @@ ENTRIES_BY_A_YEAR_AFTER_A_VOLUME = {
     "a stop in the title": (
         "{d}. {a}, {k}. {b}, Records of E. coli in care at home, {long} {vol} ({year}) {page}.",
         "article", False),
+    "an initial and a capital end the title": (
+        "{d}. {a}, Records of care for S. Typhimurium, {long} {vol} ({year}) {page}-{last}.",
+        "article", False),
+    "a stop ends the title before a journal with a comma": (
+        "{d}. {a}, {k}. {b}, Records of care in leaves. Plant, Cell & Environment {vol} "
+        "({year}) {page}-{last}.", "article", False),
     # The end, and no such article.
     "a journal with a comma in its name": (
         "{d}. {a}, {t}, Biochim. Biophys. Acta, Mol. Cell Res. {vol} ({year}) {page}-{last}.",

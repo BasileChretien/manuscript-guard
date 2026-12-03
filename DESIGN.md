@@ -32728,7 +32728,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     people, a title whose first part has no word in small letters ("Incentives, conditionality
     and collective action ..."), a title in capitals, an entry with no title, a journal in small
     letters or with a digit ("F1000Research") or with stops and no space ("Proc. Natl. Acad. Sci.
-    U.S.A."), a body by its initials ("U.N. Women"), a title that opens with a journal's word
+    U.S.A."), a stop where the comma would stand before the journal ("... in leaves. Nature 12
+    (2003) 57"), a body by its initials ("U.N. Women"), a title that opens with a journal's word
     ("Acta of ..."), a first author's family name of two words ("K. Gyau
     Baffour Awuah"), a particle in capitals ("D. Van de Walle"), a name a PDF cut ("J. B€ orner"),
     a book's part, a date, a "Handbook", a book's name after "in:", a body, anything but a DOI
@@ -32737,7 +32738,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_by_title.py::test_an_entry_with_a_year_in_brackets_after_its_volume_and_no_such_article_is_sorted_as_before`.
   - Where an entry in Elsevier's style is read with two titles, the longer, to the last comma,
     stands before the other, and is the one Crossref is asked for where no "?" or "!" ends a
-    main title before it: of an article in a journal with a comma in its full
+    main title before it, nor a stop after a word in small letters with a journal's words alone
+    after it ("... in leaves. Plant, Cell & Environment", read "... in leaves"): of an article in
+    a journal with a comma in its full
     name it holds the journal's first word, "Bonds of things in leaves, Plant". Pinned by
     `tests/test_audit_by_title.py::test_a_title_that_may_end_at_two_commas_is_given_both_ways`.
   - What opens with people by their initials and ends with capitalised words, a number, a year in

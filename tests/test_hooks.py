@@ -1299,6 +1299,20 @@ def test_running_the_project_s_own_package_is_let_through(
         assert run("guard-submission", _shell(in_claude_code, command), capsys) is None, command
 
 
+def test_a_change_of_folder_leaves_an_absolute_path_to_the_project_s_own_package_its_own(
+    in_claude_code: Path, capsys
+) -> None:
+    """Round 1 of #945: agents put `cd <folder> &&` before a command, and the path `package`
+    prints is absolute and quoted. A change of folder makes only a relative path unknown."""
+    root = in_claude_code
+    printed = root / "build" / "package" / "demo-package.zip"
+    for command in (f'cd "{root}" && manuscript-guard verify --package "{printed}"',
+                    f"cd {root.as_posix()}; mguard verify --package={printed.as_posix()}"):
+        assert run("guard-submission", _shell(root, command), capsys) is None, command
+    relative = f'cd "{root}" && manuscript-guard verify --package build/package/demo.zip'
+    assert decision(run("guard-submission", _shell(root, relative), capsys)) == "ask"
+
+
 def test_the_project_s_own_build_folder_is_the_one_paper_yaml_names(
     in_claude_code: Path, capsys
 ) -> None:

@@ -1926,7 +1926,8 @@ def _runs_a_package(command: str, payload: dict) -> str | None:
     """Why an agent's `verify --package` in this command is put to the person: it runs the
     package's own code (Basile, 2026-12-03). Not where each package it names is one this
     project wrote, in `<build>/package/` or `<build>/deposit/` of the project the event was
-    sent from, by a path read from the command after no change of folder."""
+    sent from, by a path read from the command: an absolute one wherever it stands, a relative
+    one only where the command changes no folder before it (round 1 of #945)."""
     joined = re.sub(r"[\\`]\r?\n", " ", command)
     for found in _VERIFIES.finditer(joined):
         rest = joined[found.end():]
@@ -1935,24 +1936,28 @@ def _runs_a_package(command: str, payload: dict) -> str | None:
         if given is None:
             continue
         written = next((one for one in given.groups() if one is not None), None)
+        moved = bool(_CHANGES_FOLDER.search(joined[: found.start()]))
         # The project is looked for only here: the guard fires on every shell command, and
         # one that runs no package is let through before any folder is looked at.
-        if written is None or _CHANGES_FOLDER.search(joined[: found.start()]) or \
-                not _own_package(written, payload, _project_root(payload)):  # fmt: skip
+        if written is None or not _own_package(written, payload, _project_root(payload),
+                                               moved=moved):  # fmt: skip
             return _RUNS_A_PACKAGE
     return None
 
 
-def _own_package(written: str, payload: dict, root: Path | None) -> bool:
+def _own_package(written: str, payload: dict, root: Path | None, *, moved: bool = False) -> bool:
     """Whether a path written after `--package` leads into a folder of the project's build
     folder that `package` or `deposit` writes: read as written, with no variable, wildcard or
-    home folder, from the folder the event was sent from, its `..` steps taken by their words."""
+    home folder, a relative one from the folder the event was sent from and not after a
+    change of folder (`moved`), its `..` steps taken by their words."""
     if root is None or not written.strip() or re.search(r"[$`%*?~]", written):
         return False
     try:
         cwd = Path(payload.get("cwd") or Path.cwd()).resolve()
         build = _build_folder(root)
         given = Path(written.strip())
+        if not given.is_absolute() and moved:
+            return False
         led = os.path.normcase(os.path.normpath(given if given.is_absolute() else cwd / given))
     except Exception:  # noqa: BLE001 - a path or a paper.yaml it cannot read is not its own
         return False

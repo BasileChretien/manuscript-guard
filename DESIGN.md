@@ -13519,8 +13519,10 @@ may have sent, with the person's permissions. The submission guard answers "ask"
 sent from, leads into the `package/` or `deposit/` folder of the build folder that project's
 `paper.yaml` names. That is where `package` and `deposit` write, and what `package` prints
 as the next step, so the author's own loop is not interrupted. A path with a variable, a
-wildcard or a home folder, one after a change of folder in the command, and a `--package`
-with no path are not read as the project's own, and are asked.
+wildcard or a home folder, a relative one after a change of folder in the command, and a
+`--package` with no path are not read as the project's own, and are asked; an absolute path
+is read wherever it stands, since agents put `cd <folder> &&` before a command and `package`
+prints the path absolute (round 1 of #945).
 
 The package refuses while G1 fails, as `submit` does while the submission check fails, and
 `--skip-checks` writes it with MANIFEST.yaml saying so. No file it writes holds a date or a
@@ -28410,6 +28412,16 @@ Open, recorded as each change landed:
   person. And it reads the command only, as the other asks are read: a script, an alias or a
   task that runs `verify --package` for the agent is not seen.
   Pinned by `tests/test_hooks.py::test_running_the_project_s_own_package_is_let_through`.
+  - The own project is the one above the folder the event was sent from: a session opened
+    in a workspace above the paper has no package of its own, and each of its runs is
+    asked. A Git Bash path, `/c/paper/build/package/x.zip`, is no absolute path to Windows,
+    and is asked too (round 1 of #945). Accepted.
+  - A command written to get round it is not read as the shell reads it: of two `--package`
+    in one invocation the hook reads the first and the tool the last; a path that goes on
+    past a quote, `build/package/x"/../../elsewhere.zip"`, is read up to the quote; and a
+    change of folder in a brace group, `{ cd ../other; ... }`, or by a launcher, `uv run
+    --directory ../other`, is not seen, so a relative path after it is read from the folder
+    the event was sent from (round 1 of #945). Accepted.
 - **BOUND.md places a LaTeX binding only as far as the reader reads the manuscript.** A
   refusal in a file stops the reading of that file; one at an `\input` the reader cannot
   follow, or of the file's encoding, stops nothing, but BOUND.md takes the first refusal of

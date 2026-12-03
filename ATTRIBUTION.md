@@ -242,12 +242,13 @@ SOFTWARE.
 
 # Third-party data
 
-Three files in the package are made from somebody else's work and **are** redistributed. The
+Four files in the package are made from somebody else's work and **are** redistributed. The
 first is `src/manuscript_guard/data/spelling_variants.tsv`, the list G14 reads to tell
 British spelling from American. The second, `src/manuscript_guard/data/claim_strength.yaml`,
 is under [The claim-strength ladder](#the-claim-strength-ladder) below. The
 third, `src/manuscript_guard/data/palettes.json`, the palettes, is under
-[The palettes](#the-palettes), after it.
+[The palettes](#the-palettes), after it. The fourth, `src/manuscript_guard/data/key_rules.json`,
+the shapes of keys, is under [betterleaks: the shapes of keys](#betterleaks-the-shapes-of-keys).
 
 It is derived from **VarCon** (Variant Conversion Info) by Kevin Atkinson and Benjamin
 Titze, which is published with the SCOWL word lists at <http://wordlist.aspell.net/> and
@@ -451,6 +452,55 @@ palettes write one more position in their order than they have colours; the extr
 is dropped. MetBrewer's Tsimshian gives rank 1 twice and no rank 2, and is kept as written:
 one colour of it is two, as `met.brewer` gives it. For anything but choosing a palette for a figure here, take the palettes from
 their makers' packages, which also cite them as their makers ask.
+
+## betterleaks: the shapes of keys
+
+`src/manuscript_guard/data/key_rules.json`, which `package`, `deposit` and `check` read the
+files they would send for keys, tokens and private keys with (`manuscript_guard.sent.keys`),
+holds 221 rules of [betterleaks](https://github.com/betterleaks/betterleaks) by Zachary Rice,
+under the MIT licence. `tools/derive_key_rules.py` reads them from its `config/betterleaks.toml`
+at commit `562c94ae6cf2ee471d22d06acac23c71bcb1cee8` (2026-11-30), and refuses a file whose
+SHA-256 is not the one it names. The licence was read in the repository's `LICENSE` at that
+commit on 2026-12-02. `src/manuscript_guard/data/key_rules_LICENSE.txt`, written by the same
+script, carries its notice beside the data.
+
+**The derived file is a part of betterleaks' rules, changed.** It keeps the rules betterleaks
+gives high confidence that know a key by its own shape; each pattern is written as Python's
+`re` reads it, and of each filter the entropy floor, the exclusions and the global filter's
+placeholders. The script's own text says what is left out and why. A provider's published
+example key that a rule excludes is kept as its SHA-256. betterleaks' `validate`, `analyze`
+and `revoke`, which send a key to its provider, are not taken: the tool sends no key
+anywhere. The question whether a match reads as a name rather than a key, and the rule for a
+literal given to a key's or a password's name, are this project's.
+
+```text
+MIT License
+
+Copyright (c) 2026 Zachary Rice
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The direct identifiers a shared data file is read for (`manuscript_guard.sent.identifiers`,
+`manuscript_guard.sent.numbers`) are this project's, each check written from its issuer's
+published rule; nothing of them is taken from scienceverse/metacheck, whose idea of looking
+for keys in a deposit this follows.
 
 ## The fonts of the landing page's video
 

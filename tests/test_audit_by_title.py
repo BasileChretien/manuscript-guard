@@ -1505,7 +1505,12 @@ def test_another_mark_stands_beside_a_year_right_by_a_volume(text: str, kind: st
     ("Roe A. Bonds of things. Example Press 2003. https://doi.org/10.1000/a1", by_title.BOOK),
     ("Roe A. Bonds of things. Example House 2003. https://doi.org/10.1000/a1", by_title.OTHER),
     ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74, https://doi.org/10.1000/a1 "
-     "(2003).", by_title.OTHER),
+     "(2003).", by_title.ARTICLE),
+    # A link a space cut leaves its end behind, and the entry is not sorted.
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74 (2003). https://doi.org/10. "
+     "1038/a1", by_title.OTHER),
+    ("Roe, A. & Lee, B. Bonds of things. Nature 489, 57-74 (2003). https://doi.org/10.1038/ "
+     "s41586", by_title.OTHER),
     ("https://doi.org/10.1000/a1", by_title.OTHER),
     # Another address, beside the link too, and a date of access make a page.
     ("Roe A. Bonds of things. Example House 2003. https://example.org/doi.org/a", by_title.WEB),

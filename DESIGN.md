@@ -11816,11 +11816,14 @@ papers, counted again after both.
 work's identifier, and says no more of its kind than "doi: 10.1000/a" does; an entry that gave one
 and no article's mark was a web page, "no DOI expected", and never looked up by its title: 229 in
 the 200 open papers of the reading measure, in 13. The link is left out before the entry is sorted
-(`by_title._without_doi_links`), with the comma before it where it ends the entry, so that a
-closed form reads the pages before it as the entry's end. An entry is then sorted by its other
-marks, and "not sorted" where it has none, which is said once a paper and to check by hand: of the
-229, 225 are not sorted and three are books. `audit` sorts only an entry in which it read no DOI,
-so this reaches a link it could not read, cut at a line's end or with spaces inside.
+(`by_title._without_doi_links`), with the comma before it, and one space stands where it stood
+inside the entry, so that a closed form reads the pages before it as the entry's end, or as what
+its year in brackets follows, "31, 3210–3212, https://doi.org/10.1000/a (2015)." An entry is then
+sorted by its other marks, and "not sorted" where it has none, which is said once a paper and to
+check by hand: of the 229, 182 are not sorted, 46 are articles by the year in brackets after
+the link, and one, which gives another address too, is a web page still. `audit` sorts only an entry in which it read no DOI, so this reaches a link
+it could not read, cut at a line's end or with spaces inside, and what such a link leaves behind
+keeps a closed form from reading the entry (Known gaps).
 
 **An article in the Brazilian standard's style** (ABNT; Basile, 2026-12-01), "ALAHI, M. E. E. et al.
 Title. Sensors, v. 23, n. 11, p. 5206, 2023.", is one where nothing else but a bare address sorts
@@ -32676,9 +32679,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     145:847–855, 1997"), or before the volume after a stop ("J.
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
-  - An entry whose DOI's link stands inside its end, before the year in brackets, "Bioinformatics
-    31, 3210–3212, https://doi.org/10.1000/a (2015).", is not sorted, where it was a web page. Pinned
-    by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
+  - A DOI's link that a space cut, "https://doi.org/10. 1038/a1" or "https://doi.org/10.1038/
+    s41586", is left out up to the space, and what follows it stays at the entry's end: an
+    article by a closed form of its end is not sorted. Pinned by
+    `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
     or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and

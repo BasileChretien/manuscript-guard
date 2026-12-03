@@ -19179,7 +19179,10 @@ ENTRIES_WITH_A_DOI_S_LINK = {
         "not sorted", False),
     "a link before the year": (
         "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last}, "
-        "https://doi.org/10.1000/a{vol} ({year}).", "not sorted", False),
+        "https://doi.org/10.1000/a{vol} ({year}).", "article", True),
+    "a link cut by a space": (
+        "{a}, {d}. & {b}, {k}. {t}. {journal} {vol}, {page}-{last} ({year}). "
+        "https://doi.org/10. 1000/a{vol}", "not sorted", False),
     "a link in capitals and no other mark": (
         "{a} {d}. {t}. Example House {year}. HTTPS://DOI.ORG/10.1000/a{vol}",
         "not sorted", False),

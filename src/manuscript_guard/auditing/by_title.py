@@ -127,8 +127,8 @@ SPENT = "spent"
 
 _URL = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 _YEAR = r"(?:1[5-9]\d{2}|20\d{2})"
-#: A DOI's link, in brackets or not, with what stands between it and the entry's end, or
-#: before it where it ends the entry: the work's identifier, and no page's address (Basile,
+#: A DOI's link, in brackets or not, with the comma and the space before it, and what
+#: stands between it and the entry's end: the work's identifier, and no page's address (Basile,
 #: 2026-12-02).
 _DOI_LINK = re.compile(
     r"[\s,;:]*[\[(<]?https?://(?:dx\.)?doi\.org/\S*(?:\s*$)?", re.IGNORECASE
@@ -307,9 +307,11 @@ def sort(text: str) -> Sorted:
 def _without_doi_links(text: str) -> str:
     """`text` with each DOI's link left out, "https://doi.org/10.1000/a": it says no more of the
     kind of work than a DOI typed "doi: 10.1000/a" does, so the entry is sorted by its other
-    marks, and by none where it has none. One that ends the entry goes with the comma before
-    it, so that the pages before it end the entry, as a closed form reads them."""
-    return _DOI_LINK.sub(lambda found: "" if found.end() == len(text) else " ", text).rstrip()
+    marks, and by none where it has none. The link goes with the comma before it, and one space
+    stands where it stood inside the entry, so that a closed form reads the pages before it as
+    the entry's end, or as what its year in brackets follows (round 1 of #940)."""
+    bare = _DOI_LINK.sub(lambda found: "" if found.end() == len(text) else " ", text)
+    return " ".join(bare.split())
 
 
 def _by_its_marks(text: str) -> Sorted:

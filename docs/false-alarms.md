@@ -2,7 +2,7 @@
 
 manuscript-guard was run over real papers that nobody wrote for it, and the warnings it gave were judged true or false against each paper's text. This page gives, for each kind of warning, its code, the share judged false: how far an editor, a referee or an author can take a warning of that kind on trust. It counts warnings and failures only. A note or a question accuses nothing, and the notices that say how a paper was read say nothing about the paper.
 
-Measured with manuscript-guard 0.2.519 (commit `cbd6acacb`), in the corpus's run `main-cbd6acacb`, on 146 papers, and counted on 2026-11-30. The verdicts read are 2,547 from the first judging and 1,899 from the later batches; left out: 19 verdicts on papers found after judging not to be manuscripts; 12 problems a judge noticed that no warning raised; 7 warnings a judge could not settle from the text. The page is drawn by `tools/false_alarms.py` from [its counts](false-alarms.yaml), which hold no paper's text, and is drawn again whenever a new run of main becomes the base of the corpus gate ([Measuring the gates on real papers](corpus.md)).
+Measured with manuscript-guard 0.2.524 (commit `5e6555da9`), in the corpus's run `main-5e6555da9`, on 146 papers, and counted on 2026-12-03. The verdicts read are 2,547 from the first judging and 1,899 from the later batches; left out: 19 verdicts on papers found after judging not to be manuscripts; 12 problems a judge noticed that no warning raised; 7 warnings a judge could not settle from the text. The page is drawn by `tools/false_alarms.py` from [its counts](false-alarms.yaml), which hold no paper's text, and is drawn again whenever a new run of main becomes the base of the corpus gate ([Measuring the gates on real papers](corpus.md)).
 
 ## In all
 
@@ -10,13 +10,13 @@ By command, `audit` first: it is the one an editor or a referee runs on a paper 
 
 | command | papers | warnings | in papers with a verdict | judged | false | share false | 95% interval |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `audit` | all, 133 | 1,281 | 1,193 | 1,153 | 178 | 15% | 12% to 19% |
-|  | Word, 51 |  | 522 | 507 | 45 | 8.8% | 6.0% to 13% |
-|  | PDF, 45 |  | 340 | 337 | 86 | 26% | 18% to 33% |
+| `audit` | all, 133 | 1,278 | 1,190 | 1,149 | 175 | 15% | 12% to 19% |
+|  | Word, 51 |  | 522 | 507 | 44 | 8.6% | 5.9% to 12% |
+|  | PDF, 45 |  | 337 | 333 | 84 | 25% | 18% to 33% |
 |  | LaTeX, 28 |  | 301 | 279 | 43 | 15% | 9.9% to 20% |
 |  | Markdown, 9 |  | 30 | 30 | 4 | 13% | 0% to 30% |
-| `check` | all, 71 | 942 | 637 | 625 | 80 | 13% | 9.0% to 17% |
-|  | Word, 45 |  | 390 | 382 | 41 | 11% | 7.6% to 15% |
+| `check` | all, 71 | 942 | 637 | 625 | 79 | 12% | 8.8% to 17% |
+|  | Word, 45 |  | 390 | 382 | 40 | 10% | 7.4% to 14% |
 |  | LaTeX, 26 |  | 247 | 243 | 39 | 16% | 8.4% to 25% |
 | `compare` | all, 6 | 64 | 54 | 40 | 13 | 24% | 8.3% to 52% |
 |  | LaTeX, 6 |  | 54 | 40 | 13 | 24% | 8.3% to 52% |
@@ -36,8 +36,8 @@ A code's share is given where 10 or more of its warnings were judged, from 3 pap
 | `G7/entries-not-told-apart` | audit | 21 | 21 | 2 | 9.5% | 0% to 29% | 21 (PDF 16, LaTeX 5) |
 | `G7/entry-never-cited` | audit | 24 | 24 | 5 | 21% | 3.3% to 42% | 5 (Word 2, PDF 1, LaTeX 2) |
 | `G7/novelty-unsearched` | check | 35 | 34 | 5 | 14% | 2.6% to 31% | 19 (Word 15, LaTeX 4) |
-| `G14/abbreviation-redefined` | audit, check, compare | 547 | 536 | 59 | 11% | 6.0% to 18% | 72 (Word 30, PDF 22, LaTeX 18, Markdown 2) |
-| `G14/abbreviation-unused` | audit, check, compare | 624 | 352 | 53 | 14% | 9.0% to 21% | 97 (Word 36, PDF 36, LaTeX 18, Markdown 7) |
+| `G14/abbreviation-redefined` | audit, check, compare | 547 | 535 | 58 | 11% | 6.0% to 17% | 72 (Word 30, PDF 22, LaTeX 18, Markdown 2) |
+| `G14/abbreviation-unused` | audit, check, compare | 621 | 349 | 50 | 14% | 8.6% to 20% | 96 (Word 36, PDF 35, LaTeX 18, Markdown 7) |
 | `G14/abbreviation-used-before-defined` | audit, check, compare | 172 | 155 | 28 | 18% | 9.7% to 28% | 36 (Word 22, LaTeX 13, Markdown 1) |
 | `G14/code-name-in-prose` | check | 44 | 44 | 5 | 11% | 2.2% to 39% | 10 (Word 7, LaTeX 3) |
 | `G14/notation-p-symbol` | audit, check | 23 | 23 | 2 | 8.7% | 0% to 27% | 12 (Word 11, PDF 1) |
@@ -144,7 +144,7 @@ The tuning papers are openly licensed preprints and articles, most of them in En
 ## What these shares do not measure
 
 - **Warnings never given.** Only what the tool said was judged. A problem in a paper that no rule flagged is counted nowhere, so this page says nothing of how much the tool misses. The judges noted 12 such problems in passing, but they were not asked to look for them, and that number is no measure of what is missed.
-- **Papers unlike these.** The papers above come from the fields and the sources listed, and most are in English. A field with notation of its own, another language or another kind of file may fare worse. `audit`'s share false on the held-out PDFs was 33%, against 26% on the tuning PDFs.
+- **Papers unlike these.** The papers above come from the fields and the sources listed, and most are in English. A field with notation of its own, another language or another kind of file may fare worse. `audit`'s share false on the held-out PDFs was 33%, against 25% on the tuning PDFs.
 - **The same papers tuned on.** A share above is of the papers the rules were corrected against, and flatters them; the held-out shares show by how much.
 - **Who judged.** Model judges, each given the paper's text and one written brief of what each code claims: in the first judging one judge for each field, and in the later batches two judges blind to each other, the findings they split on decided by the toolkit's author, who also read 20 of their agreements once. No editor judged them.
 - **True but minor.** A warning judged true is one whose statement about the text holds. It may still not be worth an author's time.

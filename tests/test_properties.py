@@ -40331,7 +40331,8 @@ BROKEN = {
         test_an_entry_is_sorted_by_a_year_right_by_its_volume,
     ),
     "a semicolon ends the pages after a year in brackets": (
-        _a_mark_of_an_article_rewritten(_YEAR_IN_BRACKETS, r"\.(?!\d)|$", r"[.;]|$"),
+        _a_mark_of_an_article_rewritten(
+            _YEAR_IN_BRACKETS, r"\.(?!\d)|$", r"\.(?!\d)|;|$"),
         test_an_entry_is_sorted_by_a_year_right_by_its_volume,
     ),
     "a year before lettered pages is a volume's after a meeting's initials": (

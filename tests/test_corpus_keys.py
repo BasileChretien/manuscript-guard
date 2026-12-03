@@ -363,6 +363,43 @@ def test_the_count_rule_reads_a_family_s_count(corpus: Path) -> None:
     assert tool.gate(corpus, "tied", "new")["ok"]
 
 
+def test_a_key_is_kept_where_it_stands_once_and_no_other_judged_finding_keeps_it() -> None:
+    """Basile, 2026-12-03 ("Earlier tie, then own key"): a judged finding keeps the first of
+    its earlier tie's key and its batch's own key that stands once in the keyed run, where no
+    other judged finding of the report would keep it; the passes say the rest, and a tie of
+    theirs to a key kept, or to its family, is its candidate taken."""
+    def keyed(subject: str, digest: str = "-") -> dict:
+        return finding("G6", "vague-attribution", f"'{subject}' with no citation nearby",
+                       key=f"G6|vague-attribution|{subject}|{digest}")  # fmt: skip
+
+    a, b, c, d = (f"G6|vague-attribution|{s}|-" for s in "abcd")
+    x1, family = "G6|vague-attribution|x#1|0f", "G6|vague-attribution|x|0f"
+    run = [keyed("a"), keyed("b"), keyed("b"), keyed("c"), keyed("d"), keyed("x#1", "0f"),
+           keyed("x#2", "0f")]
+    said = [("weaker", "", []),
+            ("tie", "message+place", [{"key": c}]),
+            ("none", "", []),
+            ("weaker", "", []),
+            ("tie", "message+place", [{"key": a}]),
+            ("weaker", "", []),
+            ("tie", "key family", [{"key": family}])]
+    wanted = [[(a, keys.EARLIER)],
+              [(b, keys.EARLIER), (c, keys.OWN)],  # b stands twice: its own key c, as the pass
+              [(d, keys.EARLIER)], [(d, keys.OWN)],  # two would keep d: neither does
+              [], [(x1, keys.EARLIER)], []]
+    out = keys.kept(said, wanted, keys.Keys(run))
+    assert [(kind, how, listed[0]["key"] if listed else None) for kind, how, listed in out] == [
+        ("tie", "earlier tie", a),
+        ("tie", "message+place", c),
+        ("none", "", None),
+        ("weaker", "", None),
+        ("taken", "message+place", a),
+        ("tie", "earlier tie", x1),
+        ("taken", "key family", family)]
+    # Nothing wanted, nothing changes.
+    assert keys.kept(said, [[] for _ in said], keys.Keys(run)) == said
+
+
 def test_twins_of_one_verdict_tie_one_to_one_in_order() -> None:
     old = finding("G6", "ai-phrasing", "An -ing tail asserting significance", line=7)
     new = [{**old, "key": "G6|ai-phrasing|tail: reflecting the|e13", "col": 90},

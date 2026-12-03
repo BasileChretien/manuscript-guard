@@ -8,7 +8,9 @@ the base to the new run, every judged finding under it is gone; the judged set, 
 before the keys, is tied to keys once (`tie`), and what does not tie one to one by the
 strongest passes, or by the exact rules of 2026-11-20 (`_lineless`, `_form_entry`,
 `_families`, `_twins`), goes to the author where it has several candidates or a repeated
-key, and is left for the matcher otherwise.
+key, and is left for the matcher otherwise. Tied again, a judged finding first keeps the key
+its earlier tie, or its batch's own run, gave it, where that key stands once (`kept`,
+Basile's of 2026-12-03).
 """
 
 from __future__ import annotations
@@ -42,6 +44,9 @@ AMBIGUOUS = Path("report") / "ties-ambiguous.md"
 UNTIED = Path("report") / "ties-untied.md"
 #: The kinds the author settles by hand; the others stay untied, for #705's matcher.
 TO_DECIDE = ("several", "repeated")
+#: How a tie says it kept a key (`kept`): the one the ties it replaced gave the judged
+#: finding, or the one a batch's verdict carries from its own run.
+EARLIER, OWN = "earlier tie", "own key"
 #: The author's decisions on them, which `measure` and `gate` read over the ties.
 DECIDED = Path("report") / "ties-decided.yaml"
 #: The part of the paper a G14 message names, as a key's scope writes it (`HR@main`).
@@ -210,7 +215,8 @@ def load_ties(root: Path) -> dict | None:
     scheme = document.get("scheme", 1)
     if not isinstance(scheme, int):
         raise CorpusError(f"{path}: the scheme of the ties' keys is a number, not {scheme!r}")
-    return {"run": document["run"], "ties": out, "scheme": scheme, "batches": made}
+    return {"run": document["run"], "ties": out, "scheme": scheme, "batches": made,
+            "judged_run": document.get("judged_run")}
 
 
 def check_batches(made: dict, packets: dict) -> None:
@@ -494,6 +500,32 @@ def tie_group(olds: list[dict], new: list[dict], slug: str,
             out.append((kind, how.get(k, ""), listed))
     families = _families(out, olds, judged_all or olds, counts, slug)
     return _twins(families, olds, verdicts or ["true"] * len(olds), slug)
+
+
+def kept(said: list[Said], wanted: list[list[tuple[str, str]]], counts: Keys) -> list[Said]:
+    """Basile, 2026-12-03 ("Earlier tie, then own key"): each judged finding of one report
+    keeps the first key of `wanted` (the key the ties a new `tie` replaces gave it, then a
+    batch verdict's own key) that stands once in the keyed run, where no other judged finding
+    of the report would keep it; the passes say the rest. Where the passes tie it to that
+    key too, their pass says how. A tie of the passes to a key kept, or to its key family,
+    is its candidate taken: a tie is one to one."""
+    chosen = [next(((key, how) for key, how in options if counts.count(key) == 1), None)
+              for options in wanted]  # fmt: skip
+    many = collections.Counter(choice[0] for choice in chosen if choice)
+    out, held = list(said), {}
+    for k, choice in enumerate(chosen):
+        if choice is None or many[choice[0]] > 1:
+            continue
+        key, how = choice
+        held[k] = key
+        kind, _pass, listed = said[k]
+        if not (kind == "tie" and listed and listed[0]["key"] == key):
+            out[k] = ("tie", how, [{"key": key}])
+    taken = set(held.values()) | {family_of(key) for key in held.values()}
+    for k, (kind, how, listed) in enumerate(out):
+        if k not in held and kind == "tie" and listed and listed[0]["key"] in taken:
+            out[k] = ("taken", how, listed)
+    return out
 
 
 def render_ambiguous(rows: list[dict], judged_run: str, keyed_run: str,

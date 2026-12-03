@@ -608,6 +608,84 @@ def test_a_batch_tied_to_a_run_of_another_scheme_is_paired_by_its_tied_key(
     assert (row["by_key"], row["state"]) == (True, "reported")
 
 
+def ties_of(corpus: Path, batch: str | None = None) -> dict[tuple[str, int], tuple[str, str]]:
+    """Each tie in report/ties.yaml, the first verdicts' or a batch's: its key and its pass."""
+    document = yaml.safe_load((corpus / "report" / "ties.yaml").read_text("utf-8"))
+    entries = document["batches"][batch]["ties"] if batch else document["ties"]
+    return {(t["report"], t["index"]): (t["key"], t["how"]) for t in entries}
+
+
+def test_a_tie_keeps_the_key_its_earlier_tie_gave_where_that_key_stands_once(
+        corpus: Path) -> None:  # fmt: skip
+    """Basile, 2026-12-03 ("Earlier tie, then own key"): tied again after a raise of the
+    scheme, a judged finding keeps the key the ties it replaces gave it wherever that exact
+    key stands once in the new run, though its finding now says otherwise; it was lost to
+    every gate when its message no longer paired it."""
+    agreed(corpus)  # b1, from r1 at scheme 2; its check 0 is the G3 finding on fig1.png
+    k3 = rekeyed(R1)
+    write_run(corpus, "k3", k3, scheme=3)
+    tool.tie(corpus, "r1", "k3")
+    g3, first = k3[("paper-a", "check")][2]["key"], k3[("paper-a", "audit")][3]["key"]
+    assert ties_of(corpus, "b1")[("check", 0)][0] == g3 and ties_of(corpus)[("audit", 3)][0] == (
+        first)
+    # At scheme 4 the keys stand as they were, and two findings say otherwise.
+    k4 = reworded(reworded(k3, "paper-a", "check", 2), "paper-a", "audit", 3)
+    write_run(corpus, "k4", k4, scheme=4)
+    said = tool.tie(corpus, "r1", "k4")
+    assert ties_of(corpus, "b1")[("check", 0)] == (g3, "earlier tie")
+    assert ties_of(corpus)[("audit", 3)] == (first, "earlier tie")
+    # Where the passes tie it to the key it had, their pass says how, as before.
+    assert ties_of(corpus)[("audit", 4)][1] == "message+place"
+    assert said["by_pass"]["earlier tie"] == 1
+    assert "'earlier tie': 1" in tool.corpus_keys.render_tie(said)
+    rows = tool.measure(corpus, "k4")["findings"]
+    assert (b1_row(rows, "check", 0)["by_key"], b1_row(rows, "check", 0)["state"]) == (
+        True, "reported")
+    # With no earlier ties, the passes leave both untied, as they did.
+    (corpus / "report" / "ties.yaml").unlink()
+    tool.tie(corpus, "r1", "k4")
+    assert ("audit", 3) not in ties_of(corpus) and ("check", 0) not in ties_of(corpus, "b1")
+
+
+def test_a_batch_verdict_keeps_its_own_key_where_no_earlier_tie_stands(corpus: Path) -> None:
+    agreed(corpus)  # b1's verdicts carry r1's keys, of scheme 2
+    write_run(corpus, "k4", reworded(R1, "paper-a", "check", 2), scheme=4)
+    tool.tie(corpus, "r1", "k4")
+    assert ties_of(corpus, "b1")[("check", 0)] == (R1[("paper-a", "check")][2]["key"], "own key")
+    # An earlier tie that stands is kept before the batch's own key, both standing once and
+    # neither finding saying what the judged one said.
+    other = {**R1[("paper-a", "check")][2], "key": "G3|x|fig1|k9", "message": "fig1 again"}
+    k4 = {**R1, ("paper-a", "check"): [*R1[("paper-a", "check")], other]}
+    document = yaml.safe_load((corpus / "report" / "ties.yaml").read_text("utf-8"))
+    ties = document["batches"]["b1"]["ties"]
+    for tie in ties:
+        if (tie["report"], tie["index"]) == ("check", 0):
+            tie["key"] = "G3|x|fig1|k9"
+    (corpus / "report" / "ties.yaml").write_text(yaml.safe_dump(document), "utf-8")
+    write_run(corpus, "k5", reworded(k4, "paper-a", "check", 2), scheme=4)
+    tool.tie(corpus, "r1", "k5")
+    assert ties_of(corpus, "b1")[("check", 0)] == ("G3|x|fig1|k9", "earlier tie")
+
+
+def test_earlier_ties_of_another_judged_set_are_not_kept(corpus: Path) -> None:
+    agreed(corpus)
+    k3 = rekeyed(R1)
+    write_run(corpus, "k3", k3, scheme=3)
+    tool.tie(corpus, "r1", "k3")
+    path = corpus / "report" / "ties.yaml"
+    document = yaml.safe_load(path.read_text("utf-8"))
+    # The first ties made from another judged run, the batch's from another run of b1's.
+    document["judged_run"] = "r9"
+    document["batches"]["b1"]["judged_run"] = "r8"
+    path.write_text(yaml.safe_dump(document), "utf-8")
+    k4 = reworded(reworded(k3, "paper-a", "check", 2), "paper-a", "audit", 3)
+    write_run(corpus, "k4", k4, scheme=4)
+    tool.tie(corpus, "r1", "k4")
+    assert ("audit", 3) not in ties_of(corpus)
+    # b1's own key is r1's, of scheme 2, which k4 does not hold: its check 0 is left untied.
+    assert ("check", 0) not in ties_of(corpus, "b1")
+
+
 def test_a_batch_verdict_no_rule_ties_goes_to_the_author_and_is_decided(corpus: Path) -> None:
     agreed(corpus)  # b1's audit 0 is the G14 'behavior' finding
     k3 = rekeyed(R1)

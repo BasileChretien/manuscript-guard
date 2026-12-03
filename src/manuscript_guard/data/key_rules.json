@@ -71,7 +71,7 @@
   },
   {
    "id": "airtable-personnal-access-token",
-   "pattern": "\\b(pat[\\[:alnum:]]{14}\\.[a-f0-9]{64})\\b",
+   "pattern": "\\b(pat[0-9A-Za-z]{14}\\.[a-f0-9]{64})\\b",
    "keywords": [
     "airtable"
    ],

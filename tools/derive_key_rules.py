@@ -23,7 +23,8 @@ What is taken, and why:
   (`manuscript_guard.sent.keys`). The medium and low rules are left out, the generic
   ones among them.
 * The pattern as Python's `re` reads it, in ASCII as Go's RE2 reads `\\w`, `\\d`, `\\s` and
-  `\\b`: RE2's `\\z` is Python's `\\Z`, and a flag RE2 lets stand in the middle of a pattern,
+  `\\b`: RE2's ASCII classes inside a class, `[[:alnum:]]`, are written out as its syntax
+  gives them, RE2's `\\z` is Python's `\\Z`, and a flag RE2 lets stand in the middle of a pattern,
   `(?i)`, becomes a group of its own to the end of the group it stands in. A rule whose
   pattern Python still refuses is left out, and named on the standard error.
 * Of the filter: the entropy floor of the key, its exclusions (`matchesAny`,
@@ -87,6 +88,26 @@ SOFTWARE.
 """
 
 BACKSLASH = chr(92)
+#: RE2's ASCII classes, as its syntax gives them (github.com/google/re2/wiki/Syntax),
+#: written as the members of a Python class.
+ASCII_CLASSES = {
+    "alnum": "0-9A-Za-z",
+    "alpha": "A-Za-z",
+    "ascii": "\\x00-\\x7f",
+    "blank": "\\t ",
+    "cntrl": "\\x00-\\x1f\\x7f",
+    "digit": "0-9",
+    "graph": "!-~",
+    "lower": "a-z",
+    "print": " -~",
+    "punct": "!-/:-@\\[-`{-~",
+    "space": "\\t\\n\\v\\f\\r ",
+    "upper": "A-Z",
+    "word": "0-9A-Za-z_",
+    "xdigit": "0-9A-Fa-f",
+}
+#: One of them inside a class, `[:alnum:]`, or its negation, `[:^alnum:]`.
+_ASCII_CLASS = re.compile(r"\[:(\^?)([a-z]+):\]")
 #: What a rule that knows its key by the service's name before it writes between the two.
 _NAMED_BEFORE = re.compile(re.escape(r"[ \t\w.-]{0,20}"))
 _SECRET = r'finding\["secret"\]'
@@ -131,10 +152,23 @@ def _group_end(pattern: str, at: int) -> int:
     return j
 
 
+def _ascii_class(found: re.Match[str]) -> str:
+    """The members of RE2's ASCII class `found` names, `[:alnum:]` inside a class, for a
+    Python class. A negated one has no such form beside other members, and a name RE2 does
+    not know is its error: either leaves the rule out (`derive`)."""
+    negated, name = found[1], found[2]
+    if negated:
+        raise ValueError(f"RE2's negated ASCII class [:^{name}:] has no form in a Python class")
+    if name not in ASCII_CLASSES:
+        raise ValueError(f"[:{name}:] is no ASCII class of RE2's")
+    return ASCII_CLASSES[name]
+
+
 def _plain_classes(pattern: str) -> str:
     """Each `[` inside a character class, and each doubled `&`, `-`, `|` or `~` there,
     escaped: RE2 reads them as themselves, and Python warns that it may read them as sets
-    one day."""
+    one day. RE2's ASCII classes there, `[[:alnum:]]`, are written out: Python reads
+    `[:alnum:]` as seven characters, and Airtable's rule found no token of Airtable's."""
     out, j = [], 0
     while j < len(pattern):
         c = pattern[j]
@@ -159,6 +193,10 @@ def _plain_classes(pattern: str) -> str:
             if c == BACKSLASH:
                 out.append(pattern[j : j + 2])
                 j += 2
+                continue
+            if c == "[" and (named := _ASCII_CLASS.match(pattern, j)) is not None:
+                out.append(_ascii_class(named))
+                j = named.end()
                 continue
             doubled = c in "&-|~" and pattern[j + 1] == c
             out.append(BACKSLASH + c if c == "[" or doubled else c)
@@ -253,7 +291,11 @@ def derive(text: str) -> tuple[dict, list[str]]:
         if any(not part.get("optional") for part in rule.get("components", [])):
             left.append(f"{name}: needs another rule's match beside it")
             continue
-        pattern = python_pattern(rule["regex"])
+        try:
+            pattern = python_pattern(rule["regex"])
+        except ValueError as refused:
+            left.append(f"{name}: {refused}")
+            continue
         if not _compiles(pattern):
             left.append(f"{name}: Python's re refuses its pattern")
             continue

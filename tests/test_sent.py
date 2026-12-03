@@ -13,6 +13,7 @@ import io
 import json
 import os
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -186,9 +187,38 @@ def test_the_rules_are_what_the_script_derives_from_betterleaks() -> None:
     (r"a\z", r"a\Z"),
     (r"[[a]", r"[\[a]"),
     (r"[a--b]", r"[a\--b]"),
+    # RE2's ASCII classes inside a class, as its syntax gives them (Airtable's rule).
+    (r"pat[[:alnum:]]{14}", r"pat[0-9A-Za-z]{14}"),
+    (r"[[:xdigit:]_-]", r"[0-9A-Fa-f_-]"),
+    (r"[^[:space:][:punct:]]", r"[^\t\n\v\f\r !-/:-@\[-`{-~]"),
+    (r"[[:a]", r"[\[:a]"),
 ])  # fmt: skip
 def test_an_re2_pattern_is_written_as_python_reads_it(re2: str, python: str) -> None:
     assert _derive_module().python_pattern(re2) == python
+
+
+def test_a_class_python_cannot_write_leaves_its_rule_out() -> None:
+    """RE2's negated ASCII class inside a class, `[[:^alpha:]]`, has no form in a Python
+    class beside other members, and an unknown name is RE2's error: the rule is left out."""
+    for re2 in (r"[[:^alpha:]]", r"[x[:^digit:]]", r"[[:nonesuch:]]"):
+        with pytest.raises(ValueError, match="ASCII class"):
+            _derive_module().python_pattern(re2)
+
+
+def test_no_rule_holds_an_ascii_class_python_reads_as_letters() -> None:
+    """`[[:alnum:]]` written for Python as `[\\[:alnum:]]` matched one of seven characters,
+    and Airtable's rule found no token of Airtable's (betterleaks writes it so)."""
+    assert not [rule["id"] for rule in _rules()
+                if re.search(r"\\\[:\^?[a-z]+:\]", rule["pattern"])]  # fmt: skip
+
+
+def test_a_token_in_airtable_s_shape_is_found_and_withheld() -> None:
+    """Airtable's personal access token: `pat`, 14 letters or digits, a point and 64 hex
+    digits. Built from parts, never written whole."""
+    token = "pat" + "Ab3dE5gH7jK9mN" + "." + "0123456789abcdef"[::-1] * 4
+    found = keys.keys_in_text(f"# airtable\nAIRTABLE <- '{token}'\n")
+    assert "airtable-personnal-access-token" in {key.kind for _at, key in found}
+    assert keys.withheld(f"base = '{token}'") == f"base = '{WITHHELD}'"
 
 
 # -- a literal given to a key's name -------------------------------------------------------

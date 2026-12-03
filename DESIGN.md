@@ -32682,8 +32682,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A year in brackets right before two numbers with a colon between them, and a year, a number
     and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
     or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and
-    a full stop or the entry's end follows: a time
-    of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume and a page. Accepted.
+    a full stop or the entry's end follows: a time of day that ends a part, "Broadcast (2019)
+    11:30.", is taken for a volume and a page. And a journal named as proceedings by initials is
+    a conference paper where its year stands right before its volume and lettered pages, "In
+    Proceedings of the IMechE 2009, 223, R1-R9.", and an article with other pages. Accepted.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by
     `tests/test_audit_by_title.py::test_a_colon_after_no_people_is_read_as_before`.

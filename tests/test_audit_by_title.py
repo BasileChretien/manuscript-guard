@@ -383,6 +383,13 @@ def test_the_author_s_seven_entries_are_sorted_by_their_shape(tmp_path: Path) ->
      "(2010).", by_title.LEGAL),
     ("Roe, A. Detection of things. Example Press 12, 3\u20139 (2010).", by_title.BOOK),
     ("Directive on things. Off. J. L 312, 3-30 (2008).", by_title.LEGAL),
+    # And whatever year stands right by its volume (round 1 of #938).
+    ("Directive 2010/63/EU on the protection of animals. Official Journal of the European Union "
+     "(2010) 276:33-79.", by_title.LEGAL),
+    ("Roe, A. & Lee, B. Detection of things. Official Journal of the European Union (2010) "
+     "12:3-9.", by_title.LEGAL),
+    ("Roe, A. Detection of things. Example Press (2010) 12:3-9.", by_title.BOOK),
+    ("Roe A. Bonds of things. In Proceedings of ACL 2019, 12, R14.", by_title.CONFERENCE),
     ("Van Emden, H. F. & Harrington, R. (eds) Aphids as pests (Cabi, 2017).", by_title.BOOK),
     # No title: what stands after the authors is the proceedings.
     ("Roe, A. & Lee, B. In Proceedings of the 5th Workshop on Text, pp. 1-9.",
@@ -1463,6 +1470,10 @@ def test_an_article_with_a_year_right_by_its_volume_is_read(
     "Roe A (2019) 2:1 mixtures of sand and gravel in roads. Example House.",
     "Roe A. Bonds of things. Broadcast of the first of May (2019) 11:30 to midnight.",
     "Roe A. Records of care in 2019, 12, R14 and others at home. Example House.",
+    # A decimal point ends no pages, and a semicolon none (round 1 of #938).
+    "Roe A. Records of care in 2019, 12, S3.5 units of homes. Example House.",
+    "Roe A. Bonds of things. Broadcast (2019) 11:30.5 hours.",
+    "Roe A (2019) 2:1; ratios of sand in roads. Example House.",
 ])  # fmt: skip
 def test_an_entry_with_such_numbers_and_no_such_article_is_sorted_as_before(text: str) -> None:
     assert by_title.sort(text).kind == by_title.OTHER

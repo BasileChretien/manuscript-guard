@@ -11800,14 +11800,17 @@ spaces are left unread, since they would be said to be found nowhere (his answer
 
 **A year right by a volume and its pages** (Basile, 2026-12-02). The measure of what is read of a
 PDF (docs/corpus.md) put entries not sorted first among what `audit` reads wrong: 1210 in the 200
-open papers. Two shapes, whose title was read right already, are articles now, by loose marks as
-"2016;8" is, since a year right before a volume and pages is as telling: the year in brackets
+open papers. Two shapes, whose title was read right already, are articles now, by loose marks,
+since a year right before a volume and pages is as telling as "2016;8" is: the year in brackets
 before a volume, a colon and pages, "Front Oncol (2021) 11:644895", with a supplement between or
 not, as Frontiers prints it; and a year, a volume and pages that hold letters or an article's long
 number, "BMJ 2017, 357, j1794", as MDPI prints it, where only "e" and six digits were read. Nothing
-but a stop or the entry's end follows the pages, so that "(2019) 2:1 mixtures" and "in 2019, 12,
-R14 and others" give none. Of the 1210, 418 and 51 are articles by the two, in 16 and 18 papers,
-and three taken for books by a journal's name are articles.
+but a full stop that opens no decimal, or the entry's end, follows the pages, so that "(2019) 2:1
+mixtures", "in 2019, 12, R14 and others" and "(2019) 11:30.5 hours" give none. The two are
+read after a law's, a book's and a page's marks, which stand, where "2016;8" is read before them
+(round 1 of #938); and a year that follows a meeting's initials is no volume's, "In Proceedings of
+ACL 2019, 12, R14." (round 2). Of the 1210, 418 and 51 are articles by the two, in 16 and 18
+papers, counted again after both.
 
 **A DOI's link is no web address** (Basile, 2026-12-02). "https://doi.org/10.1000/a" is the
 work's identifier, and says no more of its kind than "doi: 10.1000/a" does; an entry that gave one
@@ -32677,9 +32680,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     31, 3210–3212, https://doi.org/10.1000/a (2015).", is not sorted, where it was a web page. Pinned
     by `tests/test_audit_by_title.py::test_a_doi_s_link_is_no_web_address`.
   - A year in brackets right before two numbers with a colon between them, and a year, a number
-    and a page with letters, sort an article whatever the entry is, where a stop or the entry's
-    end follows: a time of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume
-    and a page. Accepted.
+    and a page with letters, sort an article where no chapter's, conference paper's, law's, book's
+    or page's mark, nor initials and a year alone after the title, sorts the entry otherwise, and
+    a full stop or the entry's end follows: a time
+    of day that ends a part, "Broadcast (2019) 11:30.", is taken for a volume and a page. Accepted.
   - A title after a colon is not read, for instance, before a semicolon ("Roe A, Lee B: Title. Nature
     2011;22(1):15–23"), after a group, and where it opens with a small letter. Pinned by
     `tests/test_audit_by_title.py::test_a_colon_after_no_people_is_read_as_before`.

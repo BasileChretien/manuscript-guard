@@ -33532,15 +33532,22 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - In a file of code (`sent.keys.is_code`, by its name: R, Python, JavaScript and the
     like) a value given to a key's or a password's name without quotes is read only where it
     is a number: `password = args.password` is a variable's name (round 1 of #937). A
-    report's YAML header, at the file's start, is read as configuration (round 2). SAS is
-    not code here: an option on a line of its own, `password=...;`, is read, one inside a
-    `libname` written on one line is not, nor is `pw=`, and a macro variable, `&dbpass`,
-    stands for a password (round 3). Configuration written inside a string of code, a
-    triple-quoted string or a here-document, is read as code, so a key or a password in it
-    without quotes is missed. A value given to a password's name that is a folder of words,
-    `pwd <- "data/raw"`, is no password either, and a password that reads as one,
-    `"secrets/vault"`, would be missed. Pinned by
-    `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password` and
+    report's YAML header, at the file's start, is read as configuration (round 2).
+    Configuration written inside a string of code, a triple-quoted string or a
+    here-document, is read as code, so a key or a password in it without quotes is missed.
+    A value given to a password's name that is a folder of words, `pwd <- "data/raw"`, is
+    no password either, and a password that reads as one, `"secrets/vault"`, would be
+    missed. Pinned by
+    `tests/test_sent.py::test_a_name_given_to_a_password_in_code_is_no_password`,
+    `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration` and
+    `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found`.
+  - SAS is not code here (rounds 2 to 4 of #937). An option on a line of its own,
+    `password=...;`, is read, and so is a quoted one inside a `libname`; one without quotes
+    inside a `libname` written on one line is not, nor is `pw=`, nor a `%let` without
+    quotes, `%let db_password=...;`, which gives a macro variable its value. A value that
+    opens with `&` and a letter, a digit or `_` stands for a macro variable, `&dbpass`, in
+    every file, so a password that opens so, `"&Tr0ub4dor9"`, is missed. Pinned by
+    `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found` and
     `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
 - **Another gate may quote the line a key stands on.** G3's `figure-source-text-number`
   quotes a figure script's line that types a number, and that line can hold a key, which

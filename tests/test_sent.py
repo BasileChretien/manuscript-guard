@@ -231,8 +231,13 @@ def test_a_key_or_a_password_given_to_a_name_is_found(text: str, kind: str) -> N
     "AWS_ACCESS_KEY_ID=AKIA" + "IOSFODNN7EXAMPLE",
     # Round 1 of #937: `pwd` names a folder as often as a password.
     'pwd <- "data/raw"', 'out_pwd = "results/figures/2024"',
+    'password = "secrets/vault"',  # a limit
     # Round 3: a SAS macro variable, how SAS keeps a password out of the script.
     "   password=&dbpass;", 'libname db odbc dsn=prod password="&dbpass";',
+    # Round 4, limits: what opens with `&` is taken for one, and these SAS forms are not read.
+    'password = "&Tr0ub4dor9"', "DB_PASSWORD=&k9Lm2xQ", "   pw=hunter22;",
+    "libname db odbc dsn=prod password=hunter22;",
+    "%let db_password=Hunter2024;\n   password=&db_password;\n",
 ])  # fmt: skip
 def test_what_stands_for_a_key_or_is_no_key_is_not_found(text: str) -> None:
     assert keys.keys_in_text(text) == []
@@ -242,7 +247,7 @@ def test_what_stands_for_a_key_or_is_no_key_is_not_found(text: str) -> None:
     "password = args.password", "password = cfg.db_password", "    password=db_password",
     "PASSWORD = settings.PASSWORD", "con.password = pw_from_vault",
     # Configuration inside a string of code is read as code (a limit, round 3 of #937).
-    'CONFIG = """\npassword=hunter22\n"""',
+    'CONFIG = """\npassword=hunter22\n"""', "conf = <<~EOS\n  password: hunter22\nEOS\n",
 ])  # fmt: skip
 def test_a_name_given_to_a_password_in_code_is_no_password(text: str) -> None:
     """In code a value without quotes is a variable's name; in a `.env` file it is the value
@@ -286,7 +291,8 @@ def test_a_reports_yaml_header_is_read_as_configuration() -> None:
     assert keys.keys_in_text(later, code=True) == []
     rule = "---\n\npassword = params$password\n---\n"
     assert keys.keys_in_text(rule, code=True) == []
-    assert keys.keys_in_text("    password=hunter22;", code=keys.is_code("a.sas"))
+    for sas in ("    password=hunter22;", 'libname db odbc dsn=prod password="hunter22";'):
+        assert keys.keys_in_text(sas, code=keys.is_code("a.sas"))
 
 
 def test_a_private_key_across_lines_and_a_cut_between_pieces_is_found(monkeypatch) -> None:

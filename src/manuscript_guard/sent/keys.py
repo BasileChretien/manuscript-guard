@@ -227,7 +227,8 @@ def _password_value(value: str) -> bool:
 #: `password = args.password`. The rest, `.env`, `.Renviron`, an INI or a YAML file, a shell
 #: script, a Makefile, takes it as the value itself (round 1 of #937), and so does SAS, whose
 #: options are written so, `password=...;` (round 2): one on a line of its own is read, as
-#: CONFIGURED reads a line, and one inside a `libname` written on one line is not.
+#: CONFIGURED reads a line, and one without quotes inside a `libname` written on one line is
+#: not.
 CODE_SUFFIXES = frozenset({
     ".py", ".r", ".rmd", ".qmd", ".rnw", ".ipynb", ".jl", ".m", ".do", ".ado", ".sps",
     ".sql", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".vue", ".stan", ".bug", ".jags",

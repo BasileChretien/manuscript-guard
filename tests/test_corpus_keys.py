@@ -413,6 +413,9 @@ def test_an_earlier_key_is_held_only_where_the_passes_still_tie_it_there() -> No
     # Another message, another code, or a key the run no longer gives: not held.
     assert held([{**color, "message": "'behavior' is the American spelling"}],
                 [{**color, "key": K_SPELL}], [K_SPELL]) == [None]  # fmt: skip
+    assert held([{**color, "code": "notation-percent"}], [{**color, "key": K_SPELL}],
+                [K_SPELL]) == [None]  # fmt: skip
+    assert held([color], [{**color, "key": K_SPELL}], ["G14|spelling-variant|gone|-"]) == [None]
     # Twins of one message at two lines, swapped: each is tied to the other's key.
     tail = finding("G6", "ai-phrasing", "An -ing tail asserting significance", line=7)
     later = {**tail, "line": 20}

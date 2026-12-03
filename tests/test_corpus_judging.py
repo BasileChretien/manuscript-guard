@@ -12,6 +12,7 @@ import importlib.util
 import io
 import json
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -621,6 +622,12 @@ def test_a_key_two_batches_carry_is_counted_once(corpus: Path) -> None:
     tool.corpus_counts.strata(run, rows)
     assert tool.corpus_counts.editor_records(run, rows) == tool.corpus_counts.editor_records(
         run, alone["findings"])
+    # Nor do the codes a batch is packed by, nor the measure's lists (round 3).
+    assert judging.settled_codes(rows, 0, 1) == judging.settled_codes(alone["findings"], 0, 1)
+    said = tool.render_measure(result)
+    loud = re.search(r"## False findings still loud \((\d+)\)", said)[1]
+    assert loud == re.search(r"## False findings still loud \((\d+)\)",
+                             tool.render_measure(alone))[1]  # fmt: skip
 
 
 def tie_first(corpus: Path, index: int, key: str, run: str) -> None:
@@ -676,6 +683,21 @@ def test_a_true_verdict_keeps_a_key_before_a_false_one(corpus: Path) -> None:
     lost = tool.gate(corpus, "r1", "dropped")["lost"]
     assert ("b1", "audit", 0) in {(r["batch"], r["report"], r["index"]) for r in lost}
 
+
+def test_among_verdicts_that_agree_a_first_verdict_is_counted_before_a_batch(
+        corpus: Path) -> None:  # fmt: skip
+    """Round 3 of #953: the first verdicts before the batches, whatever their files' names
+    (the first verdicts' `field.json` sorts after `b1.json`), then the batches by name."""
+    agreed(corpus)
+    key = R1[("paper-a", "audit")][12]["key"]
+    near = first_verdict(corpus, finding("G14", "spelling-variant",
+                                         "'behavior' is spelt the American way", line=98),
+                         "true")  # fmt: skip
+    tie_first(corpus, near, key, "r1")
+    rows = tool.measure(corpus, "r1")["findings"]
+    first = next(r for r in rows if not r["batch"] and r["index"] == near)
+    assert first["held_by"] == "" and b1_row(rows, "audit", 0)["held_by"] == (
+        f"first verdict {near}")
 
 def test_a_list_a_key_holds_whole_is_out_of_the_matcher(tmp_path: Path) -> None:
     """Round 1 of #953: a list taken whole by its own key is not left for another verdict's

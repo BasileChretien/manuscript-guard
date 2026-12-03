@@ -202,12 +202,12 @@ keeps its own fate, so that a gate sees each one's loss; where two hold one find
 that stands once in the run, the finding is counted once ("Count once, fates kept"): for a
 true verdict before a false one ("True first"), and among those that agree, the one read
 first, the first verdicts before the batches and the batches in the order of their names.
-The other's row says which holds it (`held_by`), and the measure's tables and `counts` leave
-it out. A key family's, and a key the run repeats, are shared as before. By
-the matcher the first verdicts are paired before a batch's, so that no batch's matcher
-changes their fates; `counts` refuses a run where judged warnings outnumber the run's
-(The false-alarm page, below), which two verdicts on one finding made. A ledger's matcher
-re-judges a batch's verdict
+The other's row says which holds it (`held_by`), and the measure's tables and lists, the
+codes a batch is packed by, and `counts` leave it out. A key family's, and a key the run
+repeats, are shared as before. By the matcher the first verdicts are paired before a
+batch's, so that no batch's matcher changes their fates; `counts` refuses a run where judged
+warnings outnumber the run's (The false-alarm page, below), which two verdicts on one finding
+made. A ledger's matcher re-judges a batch's verdict
 as it does a first one; a ledger's `findings`, by slug, report and index, name first verdicts,
 and with `batch: <its name>` beside them a batch's verdict, never the first verdict at its place. A finding
 named that is no judged verdict, a place or a batch mistyped, re-judges nothing and is not

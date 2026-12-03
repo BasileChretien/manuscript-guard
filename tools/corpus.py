@@ -582,7 +582,9 @@ def held_once(found: list[Fate]) -> list[Fate]:
     fates kept"). Its fate is kept, so that a gate sees its loss; the measure's tables and
     `counts` leave it out, so that no finding is counted twice."""
     holders: dict[tuple, Fate] = {}
-    for fate in sorted(found, key=lambda f: f.item.verdict != "true"):
+    # A true verdict first; then the first verdicts, then the batches by name (round 3).
+    for fate in sorted(found, key=lambda f: (f.item.verdict != "true", bool(f.item.batch),
+                                             f.item.batch)):  # fmt: skip
         if not fate.once or fate.state not in ("reported", "asked"):
             continue
         where = (fate.item.slug, fate.item.report, fate.once)
@@ -736,12 +738,16 @@ def _line(row: dict) -> str:
 
 
 def render_measure(result: dict) -> str:
-    rows = result["findings"]
+    every = result["findings"]
+    # A row another verdict holds its finding for is counted for that one (`held_once`).
+    rows = [r for r in every if not r.get("held_by")]
     rejudged_n = sum(1 for r in rows if r["rejudged_by"])
     asked_n = sum(1 for r in rows if r["successor_by"])
     moved_n = sum(1 for r in rows if r["moved_by"])
     lines = [f"# Judged findings in {result['run']}", "",
-             f"{len(rows)} judged findings. Left out: {result['skipped'] or 'none'}. Ledger: "
+             f"{len(every)} judged findings, {len(every) - len(rows)} of them counted for "
+             f"another that holds their finding by the same key (`held_by`). Left out: "
+             f"{result['skipped'] or 'none'}. Ledger: "
              + (f"{len(result['decisions'])} decisions, {rejudged_n} findings re-judged, "
                 f"{asked_n} kept by a successor (asked by message, elsewhere by key), "
                 f"{moved_n} moved to the key that carries them now."

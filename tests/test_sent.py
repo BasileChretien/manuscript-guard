@@ -240,7 +240,8 @@ def test_a_key_or_a_password_given_to_a_name_is_found(text: str, kind: str) -> N
     "%let db_password=Hunter2024;\n   password=&db_password;\n",
 ])  # fmt: skip
 def test_what_stands_for_a_key_or_is_no_key_is_not_found(text: str) -> None:
-    assert keys.keys_in_text(text) == []
+    for code in (False, True):  # in a file of configuration and in a file of code
+        assert keys.keys_in_text(text, code=code) == []
 
 
 @pytest.mark.parametrize("text", [
@@ -248,6 +249,7 @@ def test_what_stands_for_a_key_or_is_no_key_is_not_found(text: str) -> None:
     "PASSWORD = settings.PASSWORD", "con.password = pw_from_vault",
     # Configuration inside a string of code is read as code (a limit, round 3 of #937).
     'CONFIG = """\npassword=hunter22\n"""', "conf = <<~EOS\n  password: hunter22\nEOS\n",
+    f'CONFIG = """\napi_key={REDCAP}\n"""',
 ])  # fmt: skip
 def test_a_name_given_to_a_password_in_code_is_no_password(text: str) -> None:
     """In code a value without quotes is a variable's name; in a `.env` file it is the value

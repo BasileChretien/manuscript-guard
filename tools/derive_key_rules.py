@@ -212,8 +212,9 @@ def _plain_classes(pattern: str) -> str:
         # What the item before is, as RE2 reads a class: a single character, which a `-`
         # after it makes a range's start; the `-` of a range, after which the next item is
         # one character, a `[` included (round 1 of #951); a named class or a class escape,
-        # which starts no range, so a `-` after it is written `\-` lest Python start one
-        # from the last member it writes (round 2); or another.
+        # which starts no range, so a `-` after it is written `\-` where anything but `]`
+        # follows, lest Python start one from the last member it writes (round 2); or
+        # another.
         prev = "none"
         if pattern[j] == "]":
             out.append(BACKSLASH + "]")

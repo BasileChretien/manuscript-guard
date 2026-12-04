@@ -112,8 +112,8 @@ its inputs are:
    `pdftotext`, which reads a stored source that is a PDF, and for a LaTeX manuscript the TeX
    Live packages its tests compile with. The runner's package index now and then comes
    without them, so apt-get fetches the index and installs up to three times; after the
-   third, the job fails with an error that names the packages the index lacked, and a rerun
-   of the job tries again. It finds the manuscript and the build folder where `paths:` in
+   third, the job fails with an error that names the packages the index lacked, or says that
+   `apt-get update` itself failed, and a rerun of the job tries again. It finds the manuscript and the build folder where `paths:` in
    `paper.yaml` puts them.
 3. With `verify: true`, it runs `manuscript-guard verify` (below). What verify prints stays in
    the job's log.

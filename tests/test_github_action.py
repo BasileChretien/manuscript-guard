@@ -137,9 +137,10 @@ def test_the_latex_job_keeps_its_tex_packages_under_one_key() -> None:
 
 
 # apt-get and apt-cache for the install steps' tests, one script under both names. `update`
-# writes an index that lists nothing for the first $SHORT updates, as the runner's did in
-# main's run 47127672923, and every package but those in $STATE/unknown after them; `install`
-# finds each name in it, as apt-get does, and records what it installed.
+# fails the first $FAILING times, leaving the index as it was; after them it writes an index
+# that lists nothing for the first $SHORT updates, as the runner's did in main's run
+# 47127672923, and every package but those in $STATE/unknown after them. `install` finds each
+# name in the index, as apt-get does, and records what it installed.
 _APT = r"""#!/usr/bin/env bash
 listed() { [ "$(cat "$STATE/index")" = full ] && ! grep -qx -- "$1" "$STATE/unknown"; }
 me=${0##*/}
@@ -151,7 +152,8 @@ fi
 case "$1" in
   update)
     n=$(( $(cat "$STATE/updates") + 1 )); echo "$n" > "$STATE/updates"
-    if [ "$n" -gt "$SHORT" ]; then echo full; else echo short; fi > "$STATE/index" ;;
+    [ "$n" -gt "$FAILING" ] || { echo "E: Failed to fetch InRelease" >&2; exit 100; }
+    if [ "$n" -gt "$((FAILING + SHORT))" ]; then echo full; else echo short; fi > "$STATE/index" ;;
   install)
     shift; names=(); skip=0
     for word in "$@"; do
@@ -187,10 +189,11 @@ def _install_step(which: str) -> tuple[str, dict]:
 
 def _run_install(
     tmp_path: Path, which: str, short: int, unknown: tuple[str, ...] = (), broken: bool = False,
-    **env: str,
+    failing: int = 0, before: str = "short", **env: str,
 ) -> tuple[subprocess.CompletedProcess, dict]:
     """Run an install step as GitHub runs a step's script, with the stand-ins first on PATH,
-    and return what it printed and what the stand-ins recorded."""
+    and return what it printed and what the stand-ins recorded. `before` is the index the
+    runner has before the first update: "short", none, or "full", an old one."""
     if which == "latex job" and shutil.which("sha256sum") is None:
         pytest.skip("the latex job's step runs sha256sum, which this system lacks")
     folder, state, temp = tmp_path / "bin", tmp_path / "state", tmp_path / "temp"
@@ -200,10 +203,12 @@ def _run_install(
         (folder / name).write_text(text, encoding="utf-8", newline="\n")
         (folder / name).chmod(0o755)
     (state / "updates").write_text("0\n", encoding="utf-8")
+    (state / "index").write_text(f"{before}\n", encoding="utf-8")
     (state / "unknown").write_text("".join(f"{name}\n" for name in unknown), encoding="utf-8")
     script, given = _install_step(which)
     environment = {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}",
-                   "STATE": str(state), "SHORT": str(short), "BROKEN": "1" if broken else "",
+                   "STATE": str(state), "SHORT": str(short), "FAILING": str(failing),
+                   "BROKEN": "1" if broken else "",
                    "RUNNER_TEMP": str(temp), "GITHUB_OUTPUT": str(temp / "output"),
                    "LATEX": "false", "EXTRA": "", **given, **env}  # fmt: skip
     ran = subprocess.run(["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
@@ -277,6 +282,34 @@ def test_after_the_last_try_the_step_fails_and_says_why(
     (error,) = [line for line in ran.stdout.splitlines() if line.startswith("::error::")]
     assert said in error and unsaid not in error, error
     assert ("index was incomplete" in error) is not broken, error
+
+
+@_POSIX
+@pytest.mark.parametrize("which", ["action", "latex job"])
+def test_an_update_that_fails_once_is_tried_again(tmp_path: Path, which: str) -> None:
+    ran, did = _run_install(tmp_path, which, 0, failing=1)
+    assert ran.returncode == 0, (ran.stdout, ran.stderr)
+    assert did["updates"] == 2 and len(did["sleeps"]) == 1 and did["installed"]
+
+
+@_POSIX
+@pytest.mark.parametrize("before", ["short", "full"], ids=["no index", "an old index"])
+@pytest.mark.parametrize("which", ["action", "latex job"])
+def test_an_update_that_fails_every_time_is_said_to_have_failed(
+    tmp_path: Path, which: str, before: str
+) -> None:
+    """Where `apt-get update` exits with an error on the last try too, nothing is installed and
+    the error says that update failed. It says nothing of the packages or the index: with no
+    index, the install would have found none of them, and with an old one, the install was
+    not what failed (round 1 of #956)."""
+    ran, did = _run_install(tmp_path, which, 0, failing=99, before=before)
+    assert ran.returncode != 0
+    assert did["updates"] == 3 and len(did["sleeps"]) == 2
+    assert not [call for call in did["calls"] if call.startswith("apt-get install")]
+    (error,) = [line for line in ran.stdout.splitlines() if line.startswith("::error::")]
+    assert "apt-get update failed" in error, error
+    for claim in ("could not install", "could not find", "could not list", "index was"):
+        assert claim not in error, error
 
 
 def test_an_action_of_a_third_party_is_pinned_to_a_commit(tmp_path: Path) -> None:

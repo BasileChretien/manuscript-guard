@@ -156,10 +156,14 @@ jobs:
         id: tex
         run: |
           try=1
-          until sudo apt-get update -o Acquire::Retries=3 &&
+          until updated=false; sudo apt-get update -o Acquire::Retries=3 && updated=true &&
             apt-get install --print-uris -qq --no-install-recommends $TEX_PACKAGES > "$RUNNER_TEMP/tex-uris.txt"; do
             if [ "$try" -eq 3 ]; then
-              echo "::error::apt-get could not list $TEX_PACKAGES after 3 tries: the runner's package index was incomplete each time, or a name is wrong."
+              if [ "$updated" = false ]; then
+                echo "::error::apt-get update failed on the last of 3 tries: what it said is above."
+              else
+                echo "::error::apt-get could not list $TEX_PACKAGES after 3 tries: the runner's package index was incomplete each time, or a name is wrong."
+              fi
               exit 1
             fi
             sleep $((try * 10))

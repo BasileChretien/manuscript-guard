@@ -136,6 +136,149 @@ def test_the_latex_job_keeps_its_tex_packages_under_one_key() -> None:
     assert keep["if"] == save["if"] == miss
 
 
+# apt-get and apt-cache for the install steps' tests, one script under both names. `update`
+# writes an index that lists nothing for the first $SHORT updates, as the runner's did in
+# main's run 47127672923, and every package but those in $STATE/unknown after them; `install`
+# finds each name in it, as apt-get does, and records what it installed.
+_APT = r"""#!/usr/bin/env bash
+listed() { [ "$(cat "$STATE/index")" = full ] && ! grep -qx -- "$1" "$STATE/unknown"; }
+me=${0##*/}
+echo "$me $*" >> "$STATE/calls"
+if [ "$me" = apt-cache ]; then
+  listed "$2" && exit 0
+  echo "N: Unable to locate package $2" >&2; exit 100
+fi
+case "$1" in
+  update)
+    n=$(( $(cat "$STATE/updates") + 1 )); echo "$n" > "$STATE/updates"
+    if [ "$n" -gt "$SHORT" ]; then echo full; else echo short; fi > "$STATE/index" ;;
+  install)
+    shift; names=(); skip=0
+    for word in "$@"; do
+      if [ "$skip" = 1 ]; then skip=0
+      elif [ "$word" = -o ]; then skip=1
+      elif [ "${word#-}" = "$word" ]; then names+=("$word")
+      fi
+    done
+    for name in "${names[@]}"; do
+      listed "$name" || { echo "E: Unable to locate package $name" >&2; exit 100; }
+    done
+    [ -z "$BROKEN" ] || { echo "E: Sub-process dpkg returned an error code" >&2; exit 100; }
+    printf '%s\n' "${names[@]}" > "$STATE/installed" ;;
+esac
+"""
+_STAND_INS = {"apt-get": _APT, "apt-cache": _APT,
+              "sudo": '#!/usr/bin/env bash\nexec "$@"\n',
+              "pandoc": "#!/usr/bin/env bash\necho pandoc 3.9.0.2\n",
+              "sleep": '#!/usr/bin/env bash\necho "$*" >> "$STATE/sleeps"\n'}  # fmt: skip
+_TEX = ["latexmk", "texlive-latex-base", "texlive-latex-recommended",
+        "texlive-fonts-recommended", "cm-super-minimal", "texlive-luatex"]  # fmt: skip
+
+
+def _install_step(which: str) -> tuple[str, dict]:
+    """The script of the step that installs from the runner's mirror, and the environment
+    GitHub gives it: the action's, or the latex job's step that lists what it will fetch."""
+    if which == "latex job":
+        job = _yaml(CI)["jobs"]["latex"]
+        (step,) = [s for s in job["steps"] if s.get("id") == "tex"]
+        return step["run"], {"TEX_PACKAGES": job["env"]["TEX_PACKAGES"]}
+    return _step("pdftotext, and TeX Live for a LaTeX manuscript")["run"], {}
+
+
+def _run_install(
+    tmp_path: Path, which: str, short: int, unknown: tuple[str, ...] = (), broken: bool = False,
+    **env: str,
+) -> tuple[subprocess.CompletedProcess, dict]:
+    """Run an install step as GitHub runs a step's script, with the stand-ins first on PATH,
+    and return what it printed and what the stand-ins recorded."""
+    if which == "latex job" and shutil.which("sha256sum") is None:
+        pytest.skip("the latex job's step runs sha256sum, which this system lacks")
+    folder, state, temp = tmp_path / "bin", tmp_path / "state", tmp_path / "temp"
+    for made in (folder, state, temp):
+        made.mkdir()
+    for name, text in _STAND_INS.items():
+        (folder / name).write_text(text, encoding="utf-8", newline="\n")
+        (folder / name).chmod(0o755)
+    (state / "updates").write_text("0\n", encoding="utf-8")
+    (state / "unknown").write_text("".join(f"{name}\n" for name in unknown), encoding="utf-8")
+    script, given = _install_step(which)
+    environment = {"PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}",
+                   "STATE": str(state), "SHORT": str(short), "BROKEN": "1" if broken else "",
+                   "RUNNER_TEMP": str(temp), "GITHUB_OUTPUT": str(temp / "output"),
+                   "LATEX": "false", "EXTRA": "", **given, **env}  # fmt: skip
+    ran = subprocess.run(["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                         env=environment, capture_output=True, text=True, timeout=60,
+                         check=False)  # fmt: skip
+
+    def lines(name: str) -> list[str]:
+        path = state / name
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+    return ran, {"updates": int(lines("updates")[0]), "sleeps": lines("sleeps"),
+                 "installed": lines("installed"), "calls": lines("calls")}  # fmt: skip
+
+
+_POSIX = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="the action runs on Ubuntu; a bash on Windows may be WSL's, which takes no "
+    "environment from here")  # fmt: skip
+
+
+@_POSIX
+@pytest.mark.parametrize("short", [0, 1, 2], ids=["whole index", "one short", "two short"])
+@pytest.mark.parametrize(
+    ("which", "env", "wanted"),
+    [("action", {}, ["poppler-utils"]),
+     ("action", {"LATEX": "true", "EXTRA": "texlive-science  texlive-lang-french"},
+      ["poppler-utils", *_TEX, "texlive-science", "texlive-lang-french"]),
+     ("latex job", {}, [*_TEX, "poppler-utils"])],
+    ids=["action", "action, LaTeX", "latex job"],
+)  # fmt: skip
+def test_an_index_that_came_short_is_fetched_again(
+    tmp_path: Path, which: str, env: dict, wanted: list, short: int
+) -> None:
+    """Now and then the runner's `apt-get update` fetches no index of the Ubuntu archive and
+    still exits 0: in main's run 47127672923 it read only Microsoft's repository, 1,702 kB,
+    the install found no poppler-utils and the job failed, and the next runs passed. Each
+    step fetches the index and installs again, up to three times, with a pause between; what
+    it installs is what it installed before, and an index that came whole the first time is
+    fetched once."""
+    ran, did = _run_install(tmp_path, which, short, **env)
+    assert ran.returncode == 0, (ran.stdout, ran.stderr)
+    assert did["updates"] == short + 1
+    assert len(did["sleeps"]) == short
+    assert did["installed"] == wanted
+    fetches = [call for call in did["calls"]
+               if call.startswith(("apt-get update", "apt-get install"))
+               and "--print-uris" not in call]  # fmt: skip
+    assert fetches and all("-o Acquire::Retries=3" in call for call in fetches), fetches
+
+
+@_POSIX
+@pytest.mark.parametrize(
+    ("short", "unknown", "broken", "said", "unsaid"),
+    [(99, (), False, "could not find poppler-utils", "could not install"),
+     (0, ("texlive-no-such-class",), False, "could not find texlive-no-such-class",
+      "poppler-utils"),
+     (0, (), True, "could not install", "could not find")],
+    ids=["index short every time", "no such package", "install fails otherwise"],
+)  # fmt: skip
+def test_after_the_last_try_the_step_fails_and_says_why(
+    tmp_path: Path, short: int, unknown: tuple, broken: bool, said: str, unsaid: str
+) -> None:
+    """A fault that outlasts the tries, or a name that no Ubuntu package has, still fails the
+    job, on the third try, with an error that names the packages the index lacked and says
+    the index was incomplete or the name wrong. An install that fails for another reason is
+    tried again too, and its error claims nothing of the index."""
+    ran, did = _run_install(tmp_path, "action", short, unknown, broken, LATEX="true",
+                            EXTRA="texlive-no-such-class")  # fmt: skip
+    assert ran.returncode != 0
+    assert did["updates"] == 3 and len(did["sleeps"]) == 2 and did["installed"] == []
+    (error,) = [line for line in ran.stdout.splitlines() if line.startswith("::error::")]
+    assert said in error and unsaid not in error, error
+    assert ("index was incomplete" in error) is not broken, error
+
+
 def test_an_action_of_a_third_party_is_pinned_to_a_commit(tmp_path: Path) -> None:
     """GitHub's own actions by their major tag, as ci.yml has them; manuscript-guard's by the
     version installed; any other by a full commit, which its owner cannot move."""

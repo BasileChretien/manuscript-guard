@@ -88,6 +88,16 @@ runs:
         pandoc-version: ${{ inputs.pandoc-version }}
 
     # pdftotext reads a stored source that is a PDF; without it, or pypdf, check cannot.
+    #
+    # Now and then the runner's `apt-get update` fetches no index of the Ubuntu archive and
+    # still exits 0: in manuscript-guard's run 47127672923 (3 December 2026) it read only
+    # Microsoft's repository, 1,702 kB, the install found no poppler-utils, and the job failed
+    # for no fault of the project's; the next runs passed. So the index is fetched and the
+    # packages installed up to three times, with pauses of 10 and 20 seconds, and each fetch
+    # retries a file that fails. What is installed is unchanged. After the third try the step
+    # fails and names the packages the index still lacked, so a name no Ubuntu package has
+    # fails there too. (The `latex` job of manuscript-guard's CI lists its packages the same
+    # way; its cache of the .deb files is its own, kept in manuscript-guard's repository.)
     - name: pdftotext, and TeX Live for a LaTeX manuscript
       shell: bash
       env:
@@ -102,8 +112,24 @@ runs:
           read -r -a extra <<< "$EXTRA"
           packages+=("${extra[@]}")
         fi
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends "${packages[@]}"
+        try=1
+        until sudo apt-get update -o Acquire::Retries=3 &&
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 "${packages[@]}"; do
+          if [ "$try" -eq 3 ]; then
+            missing=()
+            for name in "${packages[@]}"; do
+              apt-cache show "$name" > /dev/null 2>&1 || missing+=("$name")
+            done
+            if [ "${#missing[@]}" -gt 0 ]; then
+              echo "::error::apt-get could not find ${missing[*]} after 3 tries: the runner's package index was incomplete each time, or no Ubuntu package has that name. A rerun of the job tries again."
+            else
+              echo "::error::apt-get could not install ${packages[*]} after 3 tries: what it said is above."
+            fi
+            exit 1
+          fi
+          sleep $((try * 10))
+          try=$((try + 1))
+        done
 
     - name: The analysis's packages
       if: inputs.requirements != ''

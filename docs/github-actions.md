@@ -110,8 +110,11 @@ its inputs are:
    code at the version the workflow names.
 2. It installs pandoc at the version manuscript-guard's own tests run with, poppler's
    `pdftotext`, which reads a stored source that is a PDF, and for a LaTeX manuscript the TeX
-   Live packages its tests compile with. It finds the manuscript and the build folder where
-   `paths:` in `paper.yaml` puts them.
+   Live packages its tests compile with. The runner's package index now and then comes
+   without them, so apt-get fetches the index and installs up to three times; after the
+   third, the job fails with an error that names the packages the index lacked, and a rerun
+   of the job tries again. It finds the manuscript and the build folder where `paths:` in
+   `paper.yaml` puts them.
 3. With `verify: true`, it runs `manuscript-guard verify` (below). What verify prints stays in
    the job's log.
 4. It runs `manuscript-guard check --json` at the stage `paper.yaml` declares. The job's

@@ -31808,6 +31808,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - *may name a tag not yet published*, where `init` ran with a copy installed from the
     repository between a number being raised and its release. Accepted.
   - *runs on Ubuntu, and on GitHub only.* Accepted.
+  - *installs from the runner's package index.* An index that comes without the packages,
+    as in manuscript-guard's run 47127672923 where `apt-get update` read only Microsoft's
+    repository and exited 0, is fetched and the install tried up to three times, with pauses
+    of 10 and 20 seconds; a fault that lasts longer fails the job, with an error that names
+    the packages the index lacked and cannot tell a bad index from a name no Ubuntu package
+    has.
+    Pinned by `tests/test_github_action.py::test_after_the_last_try_the_step_fails_and_says_why`.
   - *The badge* reads through shields.io from `raw.githubusercontent.com`, so it works for a
     public repository only; it shows the last finished run on the default branch; and it is
     check's alone, so a run that fails for its build or its verify can show "passes".

@@ -367,14 +367,29 @@ try {
   if (lateFrames.length) fail(`the policy refused a PDF's frame: ${JSON.stringify(lateFrames)}`);
 
   // The button stands under the question "Is my paper uploaded?", which a reader opens first.
-  await page.$eval("#probe", (button) => { button.closest("details").open = true; });
-  await page.click("#probe");
-  const probe = await page.waitForFunction("window.mgProbe").then((handle) => handle.jsonValue());
-  for (const [what, how] of Object.entries(probe.tried)) {
+  // It is pressed in the page, as the run's button is above, and not clicked at the point
+  // puppeteer measures on the screen: after a run the page scrolls smoothly to its report, a
+  // hosted page comes here straight from its last run, and a frame of that scroll between the
+  // measure and the click took the click to the list around the button, which nothing
+  // answers (the hosted page in Chrome, CI's web job of 2026-11-27 and 11-30). The answer is
+  // waited for under a limit of its own, which says what it waited for: puppeteer ends any
+  // call still running after 180 s with no word of what it was.
+  const PROBE_MS = 60000;
+  const probe = await page.evaluate(async (limit) => {
+    const button = document.getElementById("probe");
+    button.closest("details").open = true;
+    window.mgProbe = null;
+    button.click();
+    const until = performance.now() + limit;
+    while (!window.mgProbe && performance.now() < until) await new Promise((wait) => setTimeout(wait, 100));
+    return window.mgProbe;
+  }, PROBE_MS);
+  if (!probe) fail(`"Test the rules", pressed, gave no answer in ${PROBE_MS / 1000} s`);
+  for (const [what, how] of Object.entries(probe?.tried || {})) {
     console.log(`  ${what}: ${how}`);
     if (how !== "refused by the rules") fail(`the rules let through: ${what}`);
   }
-  if (Object.keys(probe.tried).length < 8) fail("Test the rules tried fewer than eight requests");
+  if (probe && Object.keys(probe.tried).length < 8) fail("Test the rules tried fewer than eight requests");
 
   if (status.startsWith("Ready")) await rulesLinkHeld(page);
   if (hosted && status.startsWith("Ready")) await hostHeld(page, manifest);

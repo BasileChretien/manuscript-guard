@@ -662,7 +662,10 @@ def test_the_skill_says_to_ask_the_author_before_recording_a_refusal() -> None:
 def test_the_gate_s_codes_for_a_reply_are_documented() -> None:
     from manuscript_guard.gates import currency
 
-    design = (Path(__file__).parents[1] / "DESIGN.md").read_text("utf-8")
+    page = Path(__file__).parents[1] / "docs" / "design" / (
+        "a-cited-work-is-held-to-newer-evidence-by-fixed-rules.md"
+    )
+    design = page.read_text("utf-8")
     table = design[design.index("| `currency-record-missing`"):]
     table = table[:table.index("\n\n")]
     for code in ("currency-reply-missing", "currency-reply-quote-not-found",

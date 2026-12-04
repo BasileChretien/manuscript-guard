@@ -552,7 +552,7 @@ everywhere.
 | [How often a warning is wrong](docs/false-alarms.md) | for editors and publishers: the share of each kind of warning judged false on real papers, the papers and the version it was measured on, and what it does not measure |
 | [Measuring the gates on real papers](docs/corpus.md) | for people working on manuscript-guard: a corpus of real papers kept outside the repository, its findings judged, each build measured against the verdicts, the gate a pull request runs, and what the audit reads of a PDF against the publisher's XML |
 | [Supporting the project](docs/funding.md) | grants, collaborations and GitHub Sponsors, and the contributions that cost no money |
-| [DESIGN.md](DESIGN.md) | the architecture, the reasons for its decisions, and the known gaps |
+| [DESIGN.md](DESIGN.md) | the architecture and the reasons for its decisions, a page for each section, and the [known gaps](docs/design/known-gaps.md) |
 | [ATTRIBUTION.md](ATTRIBUTION.md) | the reporting guidelines' licences, and the one data file derived from another work |
 | [SECURITY.md](SECURITY.md) | reporting a vulnerability, and what is in scope |
 
@@ -586,14 +586,15 @@ panel (`review --run`), the co-author checker, `submit`, `proof`, `package` and 
 `communicate`, the vault and `compare`. No study has yet gone from its plan to publication
 with the toolkit, and two things have not been measured: how much of a study an agent can
 carry with it, and whether the research is better for it. What it claims rests on its tests
-and on the measurements recorded in [DESIGN.md](DESIGN.md), under "What a claim rests on".
+and on the measurements recorded in the design, under
+[What a claim rests on](docs/design/what-a-claim-rests-on.md).
 
 A passing `check` means that no finding due at the project's stage is open. At
 `submission` that is what the tables above describe; at an earlier stage the findings not
 yet due are printed and counted, and the run still passes. Neither is evidence that a
-paper is right. What the toolkit cannot see is listed under "Known gaps" in
-[DESIGN.md](DESIGN.md), because a gate whose limits are undocumented gets trusted beyond
-them.
+paper is right. What the toolkit cannot see is listed under
+[Known gaps](docs/design/known-gaps.md), because a gate whose limits are undocumented gets
+trusted beyond them.
 
 ## Contributing without code
 

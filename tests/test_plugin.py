@@ -76,6 +76,7 @@ def test_every_skill_the_project_points_to_exists():
         REPO / "README.md",
         *(REPO / "docs").glob("*.md"),
         REPO / "DESIGN.md",
+        *(REPO / "docs" / "design").glob("*.md"),
         REPO / "CLAUDE.md",
     ]
     named: dict[str, Path] = {}
@@ -865,8 +866,12 @@ def test_the_unsafe_instructions_are_found_where_a_skill_gives_them() -> None:
 def test_no_skill_or_page_tells_an_agent_to_run_what_the_submission_guard_refuses() -> None:
     """Known gaps: the skills and the README told an agent to run `check --submission`,
     which the submission guard holds to the check it names, and the agent was refused
-    once before being told the other spelling. A line may still say the guard holds it."""
-    pages = [*SKILLS.rglob("*.md"), REPO / "README.md", *(REPO / "docs").rglob("*.md")]
+    once before being told the other spelling. A line may still say the guard holds it.
+    The pages of the design are not read, as DESIGN.md was not while it held them: they
+    record what the command did, and tell no agent what to run."""
+    design = REPO / "docs" / "design"
+    guides = [page for page in (REPO / "docs").rglob("*.md") if design not in page.parents]
+    pages = [*SKILLS.rglob("*.md"), REPO / "README.md", *guides]
     told = [
         f"{page.relative_to(REPO)}: {line.strip()}"
         for page in pages

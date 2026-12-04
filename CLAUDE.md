@@ -1,8 +1,8 @@
 # manuscript-guard
 
 A toolkit for writing scientific manuscripts in which every number is traceable to its
-source. Read [DESIGN.md](DESIGN.md) first — it holds the agreed architecture, the
-verified environment findings and the build order.
+source. [DESIGN.md](DESIGN.md) lists the design's sections, each a page of `docs/design/`:
+read the index, then the page of what you are changing, never all of them.
 
 This repository builds **tools for writing papers**. It is not itself a paper.
 
@@ -165,9 +165,9 @@ recipe and re-run, so the profile stays a function of the published checklist.
 - Tests never open a connection to a provider. The client takes its transport as an
   argument; `tests/test_review_transport.py` runs the real one against a server it
   starts on a loopback port.
-- Known limits go in DESIGN.md under "Known gaps", above its "Closed since" line: an entry
-  added at the end of the section reads as closed. A gate whose limits are undocumented gets
-  trusted beyond them. A new entry ends its own text, before any points under it, in
+- Known limits go in `docs/design/known-gaps.md`, above its "Closed since" line (below it
+  an entry reads as closed; a closed one moves to `known-gaps-closed.md`). Search the page,
+  never read it whole. A gate whose limits are undocumented gets trusted beyond them. A new entry ends its own text, before any points under it, in
   `Accepted.` (a limit that stays) or ``Pinned by `tests/test_file.py::test_name`.`` (the
   tests that hold it as written), and so does each point; `tests/test_docs.py` fails on an
   item with neither, and on a named test pytest does not collect.

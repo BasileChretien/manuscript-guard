@@ -7,4 +7,5 @@ before changing anything. It is kept in one place, and this file only points to 
 One of its rules is missed most often: a pull request leaves the version line in each of the
 four version files exactly as `main` has it.
 
-The architecture and the known gaps are in [DESIGN.md](DESIGN.md).
+The architecture is in the pages [DESIGN.md](DESIGN.md) lists, and the known gaps in
+[docs/design/known-gaps.md](docs/design/known-gaps.md).

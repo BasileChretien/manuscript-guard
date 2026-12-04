@@ -5,46 +5,93 @@ exits, or reads configuration of its own, which is what lets the same code back 
 git hook and a CI job without any of the three disagreeing about the verdict.
 """
 
-from manuscript_guard.gates.ai_use import check_ai_use
-from manuscript_guard.gates.bound_comparisons import check_bound_comparisons
-from manuscript_guard.gates.bound_units import check_bound_units
-from manuscript_guard.gates.citations import check_citations, sync_bib
-from manuscript_guard.gates.consistency import check_consistency
-from manuscript_guard.gates.datasets import check_datasets
-from manuscript_guard.gates.design import check_design
-from manuscript_guard.gates.figure_review import check_figure_reviews, review_path
-from manuscript_guard.gates.figure_source import check_figure_source
-from manuscript_guard.gates.figures import check_figures, content_digest
-from manuscript_guard.gates.freshness import check_freshness
-from manuscript_guard.gates.interpretation import check_interpretation
-from manuscript_guard.gates.journal import check_journal
-from manuscript_guard.gates.journal_boxes import check_boxes
-from manuscript_guard.gates.language import check_language
-from manuscript_guard.gates.literature import check_literature_chain
-from manuscript_guard.gates.main_document import check_main_document
-from manuscript_guard.gates.methods import check_methods, reconcile
-from manuscript_guard.gates.models import check_models
-from manuscript_guard.gates.numbers import check_numbers, source_files
-from manuscript_guard.gates.passages import check_passages
-from manuscript_guard.gates.quotations import check_prose_quotations
-from manuscript_guard.gates.recomputed import check_recomputed
-from manuscript_guard.gates.recycling import check_recycling
-from manuscript_guard.gates.relations import check_relations
-from manuscript_guard.gates.reported import check_reported
-from manuscript_guard.gates.reporting import (
-    available_checklists,
-    check_reporting,
-    scaffold_completion,
-)
-from manuscript_guard.gates.review import (
-    check_review,
-    manuscript_digest,
-    open_panel,
-    panels,
-)
-from manuscript_guard.gates.revision import check_revision, rounds
-from manuscript_guard.gates.weak_sources import check_weak_sources
-from manuscript_guard.gates.writing import check_writing
+from typing import TYPE_CHECKING
+
+from manuscript_guard._lazy import attribute_loader
+
+if TYPE_CHECKING:
+    from manuscript_guard.gates.ai_use import check_ai_use
+    from manuscript_guard.gates.bound_comparisons import check_bound_comparisons
+    from manuscript_guard.gates.bound_units import check_bound_units
+    from manuscript_guard.gates.citations import check_citations, sync_bib
+    from manuscript_guard.gates.consistency import check_consistency
+    from manuscript_guard.gates.datasets import check_datasets
+    from manuscript_guard.gates.design import check_design
+    from manuscript_guard.gates.figure_review import check_figure_reviews, review_path
+    from manuscript_guard.gates.figure_source import check_figure_source
+    from manuscript_guard.gates.figures import check_figures, content_digest
+    from manuscript_guard.gates.freshness import check_freshness
+    from manuscript_guard.gates.interpretation import check_interpretation
+    from manuscript_guard.gates.journal import check_journal
+    from manuscript_guard.gates.journal_boxes import check_boxes
+    from manuscript_guard.gates.language import check_language
+    from manuscript_guard.gates.literature import check_literature_chain
+    from manuscript_guard.gates.main_document import check_main_document
+    from manuscript_guard.gates.methods import check_methods, reconcile
+    from manuscript_guard.gates.models import check_models
+    from manuscript_guard.gates.numbers import check_numbers, source_files
+    from manuscript_guard.gates.passages import check_passages
+    from manuscript_guard.gates.quotations import check_prose_quotations
+    from manuscript_guard.gates.recomputed import check_recomputed
+    from manuscript_guard.gates.recycling import check_recycling
+    from manuscript_guard.gates.relations import check_relations
+    from manuscript_guard.gates.reported import check_reported
+    from manuscript_guard.gates.reporting import (
+        available_checklists,
+        check_reporting,
+        scaffold_completion,
+    )
+    from manuscript_guard.gates.review import (
+        check_review,
+        manuscript_digest,
+        open_panel,
+        panels,
+    )
+    from manuscript_guard.gates.revision import check_revision, rounds
+    from manuscript_guard.gates.weak_sources import check_weak_sources
+    from manuscript_guard.gates.writing import check_writing
+
+#: Each submodule and the names this package gives from it. One is imported when a name
+#: of its own is first asked for, so a command that reads one gate imports one.
+_HOMES: dict[str, tuple[str, ...]] = {
+    "manuscript_guard.gates.ai_use": ("check_ai_use",),
+    "manuscript_guard.gates.bound_comparisons": ("check_bound_comparisons",),
+    "manuscript_guard.gates.bound_units": ("check_bound_units",),
+    "manuscript_guard.gates.citations": ("check_citations", "sync_bib"),
+    "manuscript_guard.gates.consistency": ("check_consistency",),
+    "manuscript_guard.gates.datasets": ("check_datasets",),
+    "manuscript_guard.gates.design": ("check_design",),
+    "manuscript_guard.gates.figure_review": ("check_figure_reviews", "review_path"),
+    "manuscript_guard.gates.figure_source": ("check_figure_source",),
+    "manuscript_guard.gates.figures": ("check_figures", "content_digest"),
+    "manuscript_guard.gates.freshness": ("check_freshness",),
+    "manuscript_guard.gates.interpretation": ("check_interpretation",),
+    "manuscript_guard.gates.journal": ("check_journal",),
+    "manuscript_guard.gates.journal_boxes": ("check_boxes",),
+    "manuscript_guard.gates.language": ("check_language",),
+    "manuscript_guard.gates.literature": ("check_literature_chain",),
+    "manuscript_guard.gates.main_document": ("check_main_document",),
+    "manuscript_guard.gates.methods": ("check_methods", "reconcile"),
+    "manuscript_guard.gates.models": ("check_models",),
+    "manuscript_guard.gates.numbers": ("check_numbers", "source_files"),
+    "manuscript_guard.gates.passages": ("check_passages",),
+    "manuscript_guard.gates.quotations": ("check_prose_quotations",),
+    "manuscript_guard.gates.recomputed": ("check_recomputed",),
+    "manuscript_guard.gates.recycling": ("check_recycling",),
+    "manuscript_guard.gates.relations": ("check_relations",),
+    "manuscript_guard.gates.reported": ("check_reported",),
+    "manuscript_guard.gates.reporting": (
+        "available_checklists",
+        "check_reporting",
+        "scaffold_completion",
+    ),
+    "manuscript_guard.gates.review": ("check_review", "manuscript_digest", "open_panel", "panels"),
+    "manuscript_guard.gates.revision": ("check_revision", "rounds"),
+    "manuscript_guard.gates.weak_sources": ("check_weak_sources",),
+    "manuscript_guard.gates.writing": ("check_writing",),
+}
+
+__getattr__ = attribute_loader(__name__, globals(), _HOMES)
 
 GATES = {
     "G1": "results freshness",

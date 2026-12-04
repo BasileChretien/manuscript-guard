@@ -21,23 +21,19 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from manuscript_guard import __version__, digest_cache
+from manuscript_guard import __version__, _lazy, digest_cache
 from manuscript_guard.assurance import assurance, record_verified
-from manuscript_guard.build import (
+from manuscript_guard.build.document import (
     LIVE,
     OFFLINE,
     PLAIN,
     BuildError,
     MisreadError,
-    assemble,
-    build_document,
+    ZoteroNotReady,
+    abbreviations,
 )
-from manuscript_guard.build.assemble import check_shapes
-from manuscript_guard.build.document import ZoteroNotReady, abbreviations
-from manuscript_guard.build.latex_check import check_latex
-from manuscript_guard.build.latex_values import check_values
-from manuscript_guard.build.tex_check import check_tex
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts import (
     ContractError,
@@ -48,83 +44,6 @@ from manuscript_guard.contracts import (
 )
 from manuscript_guard.emit import digests_once, keep_digests
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
-from manuscript_guard.gates import (
-    check_ai_use,
-    check_bound_comparisons,
-    check_bound_units,
-    check_boxes,
-    check_citations,
-    check_consistency,
-    check_datasets,
-    check_design,
-    check_figure_reviews,
-    check_figures,
-    check_freshness,
-    check_interpretation,
-    check_journal,
-    check_language,
-    check_literature_chain,
-    check_main_document,
-    check_methods,
-    check_models,
-    check_numbers,
-    check_passages,
-    check_prose_quotations,
-    check_recomputed,
-    check_recycling,
-    check_relations,
-    check_reported,
-    check_reporting,
-    check_review,
-    check_revision,
-    check_weak_sources,
-    check_writing,
-    content_digest,
-    manuscript_digest,
-    panels,
-    reconcile,
-    scaffold_completion,
-    source_files,
-    sync_bib,
-)
-from manuscript_guard.gates.analyses_named import check_analyses_named
-from manuscript_guard.gates.author_questions import check_author_questions
-from manuscript_guard.gates.baseline import check_baseline
-from manuscript_guard.gates.caption_marks import check_caption_marks
-from manuscript_guard.gates.controls import check_controls
-from manuscript_guard.gates.currency import check_currency
-from manuscript_guard.gates.custodian import (
-    check_recoverable,
-    check_restricted_inputs,
-    check_small_cells,
-)
-from manuscript_guard.gates.data_quality import check_data_quality, check_quality_reported
-from manuscript_guard.gates.data_sources import (
-    check_data_sources,
-    check_declared_datasets,
-    check_statement_sources,
-)
-from manuscript_guard.gates.data_statement import check_deposit_doi, check_package_doi
-from manuscript_guard.gates.design_review import check_design_rounds
-from manuscript_guard.gates.disclosures import check_disclosures
-from manuscript_guard.gates.figure_alt import check_figure_alt
-from manuscript_guard.gates.figure_colours import check_figure_colours
-from manuscript_guard.gates.formats import check_format, not_read_in_latex
-from manuscript_guard.gates.held_out import check_held_out, check_held_out_reads
-from manuscript_guard.gates.methods_review import check_method_passages, check_methods_review
-from manuscript_guard.gates.numbers import chosen_rules, typed_choice, why_no_manuscript
-from manuscript_guard.gates.placed_figures import check_placed
-from manuscript_guard.gates.registration import check_registration
-from manuscript_guard.gates.related import check_related
-from manuscript_guard.gates.rrids import check_rrids
-from manuscript_guard.gates.sent_scripts import check_sent_scripts
-from manuscript_guard.gates.shortlist import check_shortlist
-from manuscript_guard.gates.software import check_software
-from manuscript_guard.gates.software_methods import check_software_cited
-from manuscript_guard.gates.statements import check_statements
-from manuscript_guard.gates.summaries import check_summaries
-from manuscript_guard.gates.synthetic import check_synthetic_inputs
-from manuscript_guard.gates.vault import check_vault_results
 from manuscript_guard.paper_edit import KEYS as PAPER_KEYS
 from manuscript_guard.policy import (
     DESCRIPTIONS,
@@ -152,6 +71,183 @@ from manuscript_guard.text.reader import LATEX, manuscript_files, manuscript_for
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
 from manuscript_guard.text.shown import printable
 from manuscript_guard.text.tokens import find_atoms
+
+if TYPE_CHECKING:
+    from manuscript_guard.build import assemble, build_document
+    from manuscript_guard.build.assemble import check_shapes
+    from manuscript_guard.build.latex_check import check_latex
+    from manuscript_guard.build.latex_values import check_values
+    from manuscript_guard.build.tex_check import check_tex
+    from manuscript_guard.gates import (
+        check_ai_use,
+        check_bound_comparisons,
+        check_bound_units,
+        check_boxes,
+        check_citations,
+        check_consistency,
+        check_datasets,
+        check_design,
+        check_figure_reviews,
+        check_figures,
+        check_freshness,
+        check_interpretation,
+        check_journal,
+        check_language,
+        check_literature_chain,
+        check_main_document,
+        check_methods,
+        check_models,
+        check_numbers,
+        check_passages,
+        check_prose_quotations,
+        check_recomputed,
+        check_recycling,
+        check_relations,
+        check_reported,
+        check_reporting,
+        check_review,
+        check_revision,
+        check_weak_sources,
+        check_writing,
+        content_digest,
+        manuscript_digest,
+        panels,
+        reconcile,
+        scaffold_completion,
+        source_files,
+        sync_bib,
+    )
+    from manuscript_guard.gates.analyses_named import check_analyses_named
+    from manuscript_guard.gates.author_questions import check_author_questions
+    from manuscript_guard.gates.baseline import check_baseline
+    from manuscript_guard.gates.caption_marks import check_caption_marks
+    from manuscript_guard.gates.controls import check_controls
+    from manuscript_guard.gates.currency import check_currency
+    from manuscript_guard.gates.custodian import (
+        check_recoverable,
+        check_restricted_inputs,
+        check_small_cells,
+    )
+    from manuscript_guard.gates.data_quality import check_data_quality, check_quality_reported
+    from manuscript_guard.gates.data_sources import (
+        check_data_sources,
+        check_declared_datasets,
+        check_statement_sources,
+    )
+    from manuscript_guard.gates.data_statement import check_deposit_doi, check_package_doi
+    from manuscript_guard.gates.design_review import check_design_rounds
+    from manuscript_guard.gates.disclosures import check_disclosures
+    from manuscript_guard.gates.figure_alt import check_figure_alt
+    from manuscript_guard.gates.figure_colours import check_figure_colours
+    from manuscript_guard.gates.formats import check_format, not_read_in_latex
+    from manuscript_guard.gates.held_out import check_held_out, check_held_out_reads
+    from manuscript_guard.gates.methods_review import check_method_passages, check_methods_review
+    from manuscript_guard.gates.numbers import chosen_rules, typed_choice, why_no_manuscript
+    from manuscript_guard.gates.placed_figures import check_placed
+    from manuscript_guard.gates.registration import check_registration
+    from manuscript_guard.gates.related import check_related
+    from manuscript_guard.gates.rrids import check_rrids
+    from manuscript_guard.gates.sent_scripts import check_sent_scripts
+    from manuscript_guard.gates.shortlist import check_shortlist
+    from manuscript_guard.gates.software import check_software
+    from manuscript_guard.gates.software_methods import check_software_cited
+    from manuscript_guard.gates.statements import check_statements
+    from manuscript_guard.gates.summaries import check_summaries
+    from manuscript_guard.gates.synthetic import check_synthetic_inputs
+    from manuscript_guard.gates.vault import check_vault_results
+else:
+    # The gates and the build are most of what this module would import, and `--version`,
+    # `--help` and the small commands call none of them. Each is imported at its first call.
+    _lazy.bind(
+        globals(),
+        {
+            "manuscript_guard.build": ("assemble", "build_document"),
+            "manuscript_guard.build.assemble": ("check_shapes",),
+            "manuscript_guard.build.latex_check": ("check_latex",),
+            "manuscript_guard.build.latex_values": ("check_values",),
+            "manuscript_guard.build.tex_check": ("check_tex",),
+            "manuscript_guard.gates": (
+                "check_ai_use",
+                "check_bound_comparisons",
+                "check_bound_units",
+                "check_boxes",
+                "check_citations",
+                "check_consistency",
+                "check_datasets",
+                "check_design",
+                "check_figure_reviews",
+                "check_figures",
+                "check_freshness",
+                "check_interpretation",
+                "check_journal",
+                "check_language",
+                "check_literature_chain",
+                "check_main_document",
+                "check_methods",
+                "check_models",
+                "check_numbers",
+                "check_passages",
+                "check_prose_quotations",
+                "check_recomputed",
+                "check_recycling",
+                "check_relations",
+                "check_reported",
+                "check_reporting",
+                "check_review",
+                "check_revision",
+                "check_weak_sources",
+                "check_writing",
+                "content_digest",
+                "manuscript_digest",
+                "panels",
+                "reconcile",
+                "scaffold_completion",
+                "source_files",
+                "sync_bib",
+            ),
+            "manuscript_guard.gates.analyses_named": ("check_analyses_named",),
+            "manuscript_guard.gates.author_questions": ("check_author_questions",),
+            "manuscript_guard.gates.baseline": ("check_baseline",),
+            "manuscript_guard.gates.caption_marks": ("check_caption_marks",),
+            "manuscript_guard.gates.controls": ("check_controls",),
+            "manuscript_guard.gates.currency": ("check_currency",),
+            "manuscript_guard.gates.custodian": (
+                "check_recoverable",
+                "check_restricted_inputs",
+                "check_small_cells",
+            ),
+            "manuscript_guard.gates.data_quality": ("check_data_quality", "check_quality_reported"),
+            "manuscript_guard.gates.data_sources": (
+                "check_data_sources",
+                "check_declared_datasets",
+                "check_statement_sources",
+            ),
+            "manuscript_guard.gates.data_statement": ("check_deposit_doi", "check_package_doi"),
+            "manuscript_guard.gates.design_review": ("check_design_rounds",),
+            "manuscript_guard.gates.disclosures": ("check_disclosures",),
+            "manuscript_guard.gates.figure_alt": ("check_figure_alt",),
+            "manuscript_guard.gates.figure_colours": ("check_figure_colours",),
+            "manuscript_guard.gates.formats": ("check_format", "not_read_in_latex"),
+            "manuscript_guard.gates.held_out": ("check_held_out", "check_held_out_reads"),
+            "manuscript_guard.gates.methods_review": (
+                "check_method_passages",
+                "check_methods_review",
+            ),
+            "manuscript_guard.gates.numbers": ("chosen_rules", "typed_choice", "why_no_manuscript"),
+            "manuscript_guard.gates.placed_figures": ("check_placed",),
+            "manuscript_guard.gates.registration": ("check_registration",),
+            "manuscript_guard.gates.related": ("check_related",),
+            "manuscript_guard.gates.rrids": ("check_rrids",),
+            "manuscript_guard.gates.sent_scripts": ("check_sent_scripts",),
+            "manuscript_guard.gates.shortlist": ("check_shortlist",),
+            "manuscript_guard.gates.software": ("check_software",),
+            "manuscript_guard.gates.software_methods": ("check_software_cited",),
+            "manuscript_guard.gates.statements": ("check_statements",),
+            "manuscript_guard.gates.summaries": ("check_summaries",),
+            "manuscript_guard.gates.synthetic": ("check_synthetic_inputs",),
+            "manuscript_guard.gates.vault": ("check_vault_results",),
+        },
+    )
 
 
 def _run_gates(

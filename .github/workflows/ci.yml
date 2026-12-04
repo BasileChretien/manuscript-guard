@@ -149,12 +149,22 @@ jobs:
       # and anything else is downloaded as before. The cache is named by that list, so a
       # new version starts a new cache from the old one's files. (cache-apt-pkgs-action
       # was not used: it restores the files without running the packages' install scripts,
-      # and those build the TeX formats.)
+      # and those build the TeX formats.) `apt-get update` can fetch no index of the Ubuntu
+      # archive and still exit 0, as in run 47127672923, so the index is fetched and the list
+      # made up to three times, as the action's install step does (action.yml).
       - name: List the TeX packages to download
         id: tex
         run: |
-          sudo apt-get update
-          apt-get install --print-uris -qq --no-install-recommends $TEX_PACKAGES > "$RUNNER_TEMP/tex-uris.txt"
+          try=1
+          until sudo apt-get update -o Acquire::Retries=3 &&
+            apt-get install --print-uris -qq --no-install-recommends $TEX_PACKAGES > "$RUNNER_TEMP/tex-uris.txt"; do
+            if [ "$try" -eq 3 ]; then
+              echo "::error::apt-get could not list $TEX_PACKAGES after 3 tries: the runner's package index was incomplete each time, or a name is wrong."
+              exit 1
+            fi
+            sleep $((try * 10))
+            try=$((try + 1))
+          done
           # File name, size and checksum; not the address, which names the mirror.
           cut -d' ' -f2- "$RUNNER_TEMP/tex-uris.txt" > "$RUNNER_TEMP/tex-debs.txt"
           echo "key=tex-debs-$(sha256sum < "$RUNNER_TEMP/tex-debs.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
@@ -174,7 +184,7 @@ jobs:
               sudo cp "$kept" /var/cache/apt/archives/
             fi
           done < "$RUNNER_TEMP/tex-debs.txt"
-          sudo apt-get install -y --no-install-recommends -o APT::Keep-Downloaded-Packages=true $TEX_PACKAGES
+          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends -o APT::Keep-Downloaded-Packages=true $TEX_PACKAGES
       # A run that found no cache under its key keeps what it installed. A pull request's
       # cache is read only by that pull request's later runs, and main's by every run.
       - name: Keep the TeX packages

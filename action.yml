@@ -96,7 +96,8 @@ runs:
     # packages installed up to three times, with pauses of 10 and 20 seconds, and each fetch
     # retries a file that fails. What is installed is unchanged. After the third try the step
     # fails and names the packages the index still lacked, so a name no Ubuntu package has
-    # fails there too. (The `latex` job of manuscript-guard's CI lists its packages the same
+    # fails there too; where `apt-get update` itself failed on that try, it says so instead,
+    # since the install did not run. (The `latex` job of manuscript-guard's CI lists its packages the same
     # way; its cache of the .deb files is its own, kept in manuscript-guard's repository.)
     - name: pdftotext, and TeX Live for a LaTeX manuscript
       shell: bash
@@ -113,9 +114,13 @@ runs:
           packages+=("${extra[@]}")
         fi
         try=1
-        until sudo apt-get update -o Acquire::Retries=3 &&
+        until updated=false; sudo apt-get update -o Acquire::Retries=3 && updated=true &&
           sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 "${packages[@]}"; do
           if [ "$try" -eq 3 ]; then
+            if [ "$updated" = false ]; then
+              echo "::error::apt-get update failed on the last of 3 tries, so nothing was installed: what it said is above. A rerun of the job tries again."
+              exit 1
+            fi
             missing=()
             for name in "${packages[@]}"; do
               apt-cache show "$name" > /dev/null 2>&1 || missing+=("$name")

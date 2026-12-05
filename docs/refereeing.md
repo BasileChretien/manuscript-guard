@@ -466,4 +466,4 @@ The reporting checklist (CONSORT, STROBE and the rest) needs the authors' comple
 and the model checks need the analysis's model cards: neither is in a submitted manuscript,
 and the report does not pretend otherwise. A package's analysis is not run, and the package
 is held to its own manifest, which the authors wrote. The limits of each check are in
-[DESIGN.md](../DESIGN.md), under "Known gaps".
+[Known gaps](design/known-gaps.md).

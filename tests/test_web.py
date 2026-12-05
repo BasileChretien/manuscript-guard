@@ -473,8 +473,8 @@ def test_the_pages_workflow_deploys_the_newest_tag_a_limit_known_gaps_names() ->
     how the tag is chosen updates that entry."""
     pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
     assert "git tag --list 'v*' --sort=-v:refname | head -n 1" in pages
-    design = (ROOT / "DESIGN.md").read_text(encoding="utf-8")
-    gaps = design.split("\n## Known gaps", 1)[1].split("Closed since, and why", 1)[0]
+    page = (ROOT / "docs" / "design" / "known-gaps.md").read_text(encoding="utf-8")
+    gaps = page.split("Closed since, and why", 1)[0]
     assert "*The release a page is built from.*" in gaps
 
 

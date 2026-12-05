@@ -445,4 +445,4 @@ refused: export the extract to CSV inside the vault, register that file, and pro
   the terminal's output, and what the run prints there.
 
 What the tool does not check is written down, with the rest of its limits, in
-[DESIGN.md](../DESIGN.md) under "Known gaps".
+[Known gaps](design/known-gaps.md).

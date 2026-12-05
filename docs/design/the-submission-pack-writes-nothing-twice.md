@@ -1,0 +1,80 @@
+# The submission pack writes nothing twice
+
+Everything a journal asks for except the covering letter is already recorded in the project.
+`authors.yaml` becomes the title page, the CRediT statement and the declarations; the
+reporting completion file is copied as it stands; the build produces the document. Nothing
+is transcribed, so the title page cannot list an author who left two revisions ago and the
+funding statement cannot contradict the acknowledgements.
+
+Two places where the generator says something rather than papering over it. An author with
+no CRediT roles produces a statement saying so, because most journals now require them. An
+author whose `competing_interests` field is empty is listed as having made **no
+declaration** — an empty field is not a declaration of none, and journals ask per author.
+
+The manifest records every file with its sha256, because six months later "which version
+did the journal actually get" has no reliable answer otherwise. It also says what made the
+pack: the version of manuscript-guard that checked it (`checked_with`), so that a later fix
+can say which packs to check again; the project's commit, and whether anything in the
+project's folder outside `build/` differed from it (`tree`, each file of a folder git
+has not been given counted, round 1 of #250); the day the journal's profile
+and each reporting checklist were read from their sources; and every review finding a
+person chose to leave as it was, with the reason and who decided (`overrides`, from
+`overridden` and `overridden_by` in the review records). Where a record names nobody,
+the manifest says "not recorded". `git` is asked twice, the commit and the state of the
+folder, and given 30 seconds each time, with its file system monitor off; a project
+outside git says so.
+
+The abstract goes in as `abstract.txt` as well, for the box every submission system has for
+it: the section headed "Abstract" with every binding filled in by the value the build
+prints, as pandoc writes plain text, up to its keywords. Pasted from the .docx, it carried
+whatever Word and the clipboard made of its emphasis and its line breaks; this is the
+checked numbers and nothing else. An abstract that pandoc reads as holding a citation, a
+footnote, an image, a table or a figure gets no `abstract.txt`, and `submit` says so: the
+build formats a citation in the journal's style, or as a live Zotero field, and plain text
+written another way would not be what the document says. The main text is read whole
+through pandoc's own tree, so that a footnote defined at its end is a footnote, and the
+abstract is written only where everything in it is words, their emphasis, quotation marks,
+a link that shows its own address, and sub- and superscripts plain text can carry: digits
+and signs are kept as Unicode scripts, a subscript label ("C~max~") and an ordinal's
+superscript ("2^nd^") are written as their letters, and any other (`2^k^`, `e^x^`) leaves
+the abstract out, since written flat it would be another number; anything else, and a
+keywords label inside a paragraph, leaves it out with the reason. Two drafts that read the
+source by pattern each missed a form of citation or footnote, or cut a sentence that
+mentioned keywords, and a draft that read the abstract alone missed a footnote defined
+below it.
+
+The pack refuses to assemble while `check --submission` fails. That is what the check is
+for.
+
+The main document goes in a format the journal takes. Royal Society Open Science says
+"Please submit a PDF as your main document", and the pack offered the .docx the build makes:
+a profile had no field to say it, and the paper that found it could only list the rule under
+`manual:`. A profile now says it as `submission: {main_document: [pdf]}`, the formats the
+journal takes (pdf, docx, doc, rtf, odt, and tex for the LaTeX source), quoted under
+`quotes.submission.main_document` and held to the stored page as every rule is; each format
+must be named in the quote ("PDF", "Word", ".docx", "Rich Text Format", "OpenDocument",
+"LaTeX"), or G4 fails `journal-format-not-in-quote` from internal review, since `[docx]`
+quoted as RSOS's sentence would silence the warning below (round 1 of #724). The manifest
+records the main document, its formats (a .docx; or a PDF and, where latex/ holds the
+source, tex), and, where the profile says, what the journal takes and whether the pack meets
+it. Where it does not, `submit` says so with the pack and `journal-checklist.md` carries it
+under a heading of its own, "The main document", beside "The rules no check holds" (the
+page's title is the rules to check before sending), written even where the profile has no
+`manual:` rule, each with how to make the one the journal takes: `submit --latex` for a
+Markdown paper's PDF or LaTeX source, or the .docx saved as PDF from Word once its
+citations are refreshed, where the journal takes a PDF; `submit` without `--latex` where it
+takes Word; and at a revision, that the LaTeX route packs no marked-up copy. `submit` does
+not take the LaTeX route by itself: it needs a TeX installation, packs no marked-up Word copy
+at a revision, and is the author's choice of document. G4 says it too,
+`main-document-format`: a warning at submission, a note before. It reads the pack on disk,
+as its manifest records it, a pack for another journal set aside, and predicts the pack
+`submit` will make where there is none. The pack on disk is the last one made, and G4 runs
+before `submit` replaces it, so the next `submit` by the other route (`--latex` or not) packs
+another: that pack's own note then says what it holds, and the hint says so. A warning, as a
+figure in a format the journal does not take is (`figure-format`), and not a failure: the
+pack refuses while the check fails, and `submit --latex`, which makes the PDF, runs the same
+check, so a failure would refuse the remedy with the fault.
+
+The covering letter is deliberately not generated. It is the one part addressed to a
+particular editor about a particular paper at a particular moment, and a generated one reads
+exactly like a generated one.

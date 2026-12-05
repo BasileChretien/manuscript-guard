@@ -68,7 +68,7 @@ every record does; the approval's reference is in the Ethics statement, the Decl
 the Methods; and an author contributions statement, where the paper has one, names each
 author and each role recorded. Each is a warning while the paper is written and a failure at
 submission, and the hint says whether to change the text or the record. Which author holds
-which role is not checked ([Known gaps](../DESIGN.md#known-gaps)).
+which role is not checked ([Known gaps](design/known-gaps.md)).
 
 ## What no gate can check: the checker
 

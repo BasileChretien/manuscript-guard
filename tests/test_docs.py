@@ -486,17 +486,30 @@ def test_the_readme_quotes_what_check_says_of_an_edited_results_file(
 
 # ---------------------------------------------------------------------------- Known gaps
 
+#: The index of the design: its opening, and a link to the page of each section.
 DESIGN = REPO / "DESIGN.md"
-#: An entry of DESIGN.md's Known gaps below this line is closed.
+#: The pages of the design, one for each section DESIGN.md held until 2026-12.
+DESIGN_PAGES = DOCS / "design"
+#: The open limits. What is closed is in the page beside it, known-gaps-closed.md.
+KNOWN_GAPS = DESIGN_PAGES / "known-gaps.md"
+#: An entry of Known gaps below this line is closed.
 CLOSED_SINCE = "Closed since, and why each mattered (an open gap goes above this line):"
 #: The tag of a limit a test holds: the tests' names in backticks, "`a`, `b` and `c`".
 PINNED = re.compile(r"Pinned by ((?:`[^`]+`(?:, | and )?)+)\.")
 CODE_SPAN = re.compile(r"`([^`]+)`")
 
 
+def gaps_start(text: str) -> int:
+    """Where Known gaps begins: the top of its own page, `# Known gaps`, or, in a text that
+    holds it as a section, the end of the line before `## Known gaps`."""
+    if text.startswith("# Known gaps\n"):
+        return 0
+    return text.index("\n## Known gaps\n")
+
+
 def open_gaps(text: str) -> str:
-    """The lines of the lists of DESIGN.md's Known gaps, down to the "Closed since" line."""
-    start = text.index("\n## Known gaps\n")
+    """The lines of the lists of Known gaps, down to the "Closed since" line."""
+    start = gaps_start(text)
     end = text.index(f"\n{CLOSED_SINCE}\n", start)
     lines = text[start:end].splitlines()
     return "\n".join(line for line in lines if line.startswith(("- ", " ")))
@@ -606,7 +619,7 @@ def test_every_test_a_known_gap_is_pinned_by_is_there() -> None:
     in `Pinned by` and the names of the tests that hold the limit as it is written. A test
     renamed or deleted would leave the entry trusted on the word of a test that no longer
     runs."""
-    names, garbled = pins_of(open_gaps(text_of(DESIGN)))
+    names, garbled = pins_of(open_gaps(text_of(KNOWN_GAPS)))
     assert garbled == [], "a Pinned by names its tests in backticks, path::name"
     assert names, "no open entry names a test: has the form of the tag changed?"
     assert unfound(names, REPO) == []
@@ -619,7 +632,7 @@ def known_gap_items(text: str) -> list[dict[str, list]]:
     point's, and a point's point's, to the next one, a blank line or a line indented less. A
     group's paragraph and what an entry goes on to say after its points, blank line or not,
     are no item's. A line that is none of these is refused, not passed over."""
-    start = text.index("\n## Known gaps\n")
+    start = gaps_start(text)
     end = text.index(f"\n{CLOSED_SINCE}\n", start)
     entries: list[dict[str, list]] = []
     entry = point = part = None
@@ -769,11 +782,54 @@ def test_every_open_known_gap_ends_in_accepted_or_pinned_by() -> None:
     that stays as written) or in `Pinned by` and the tests that hold it as written (Basile,
     2026-11-09; every item was sorted by 2026-11-21). An item with neither is a limit nobody
     has decided on, which is how a gate comes to be trusted beyond it."""
-    untagged = [first for first, own in own_texts(text_of(DESIGN)) if not tagged(own)]
+    untagged = [first for first, own in own_texts(text_of(KNOWN_GAPS)) if not tagged(own)]
     assert not untagged, (
         "end each of these items of Known gaps in `Accepted.` or in Pinned by and the tests "
-        "that hold it (DESIGN.md, the preamble of Known gaps):\n" + "\n".join(untagged)
+        "that hold it (docs/design/known-gaps.md, its preamble):\n" + "\n".join(untagged)
     )
+
+
+# ---------------------------------------------------------------------------- the design
+
+
+def design_index() -> list[tuple[str, Path]]:
+    """Each section DESIGN.md lists: its title, and the page the link leads to."""
+    link = re.compile(r"^ *- \[(.+)\]\((docs/design/[^)\s]+)\)$", re.MULTILINE)
+    listed = link.findall(text_of(DESIGN))
+    return [(title, REPO / target) for title, target in listed]
+
+
+def test_the_design_s_index_lists_every_page_of_it_once() -> None:
+    """DESIGN.md was one file of 35,000 lines until 2026-12, and is now the list of its
+    sections, each a page under docs/design/. A page the index does not list is found by
+    nobody who follows "DESIGN.md, and the section's title" from a comment or a test."""
+    pages = [page for _, page in design_index()]
+    assert len(pages) == len(set(pages)), "a page is listed twice"
+    assert set(pages) == set(DESIGN_PAGES.glob("*.md"))
+
+
+def test_each_page_of_the_design_opens_with_the_title_the_index_gives_it() -> None:
+    """A comment names a section by its title, and the index is where that title is looked
+    up: the two are held equal, so that a page renamed is renamed in both."""
+    wrong = [
+        f"{page.name}: {title}"
+        for title, page in design_index()
+        if text_of(page).splitlines()[0] != f"# {title}"
+    ]
+    assert wrong == [], wrong
+
+
+def test_the_closed_gaps_are_on_their_own_page_and_the_open_page_ends_at_the_line() -> None:
+    """An entry written below the "Closed since" line of the open page would be read as
+    closed and held to no tag. Nothing stands below it there but the way to the closed
+    entries, and the closed page holds no line of its own by that name."""
+    lines = text_of(KNOWN_GAPS).splitlines()
+    below = " ".join(lines[lines.index(CLOSED_SINCE) + 1 :])
+    assert below.strip() == (
+        "The entries closed since are in [known-gaps-closed.md](known-gaps-closed.md)."
+    )
+    closed = text_of(DESIGN_PAGES / "known-gaps-closed.md")
+    assert closed.splitlines()[0] == "# Known gaps, closed" and CLOSED_SINCE not in closed
 
 
 # ------------------------------------------------------------------------------ citation

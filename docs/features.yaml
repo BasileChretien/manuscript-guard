@@ -343,7 +343,7 @@ features:
       Reads the outputs of OMOP, CDISC, SAS and Stata analyses through adapters that a
       third party can write for its own provider.
     status: planned
-    docs: DESIGN.md#health-data-warehouses-formats-in-the-middle-adapters-at-the-edges
+    docs: docs/design/health-data-warehouses-formats-in-the-middle-adapters-at-the.md
     limits: Designed on 2026-11-05; nothing is built yet.
 
   # ------------------------------------------------------------------------------ write
@@ -631,7 +631,7 @@ features:
       Runs the searches, the two readings and the rules for up to 30 claims without an
       author, as a weekly job.
     status: planned
-    docs: DESIGN.md#a-cited-work-is-held-to-newer-evidence-by-fixed-rules
+    docs: docs/design/a-cited-work-is-held-to-newer-evidence-by-fixed-rules.md
     limits: PR 6 of the reference-currency design; not started.
 
   # ------------------------------------------------------------------------------ check

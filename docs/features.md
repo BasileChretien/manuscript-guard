@@ -62,7 +62,7 @@ Run the analysis so that each result is kept with what made it.
 | **Small counts held back** | Prints no count below the data custodian's minimum, and no total beside a held-back count that gives it away. | works | [G2](gates.md) | [`test_corruption.py::test_a_small_count_held_back_or_written_with_a_point_is_caught`](../tests/test_corruption.py)<br>[`test_margins.py`](../tests/test_margins.py) |
 | **Models that fit their data** | Holds each model to its variables: a kind of model the outcome calls for, the references and levels declared, and a fit that converged. | works | [`models`](commands.md#analysis--data), [G15](gates.md) | [`test_models.py`](../tests/test_models.py) |
 | **Data held to the dictionary** | Counts each entry and rule of the data dictionary on the data, and asks the Methods to report what the data held. | works | [G16](gates.md) | [`test_quality.py`](../tests/test_quality.py)<br>[`test_r_quality.py`](../tests/test_r_quality.py) |
-| **[Health data warehouses](../DESIGN.md#health-data-warehouses-formats-in-the-middle-adapters-at-the-edges)** | Reads the outputs of OMOP, CDISC, SAS and Stata analyses through adapters that a third party can write for its own provider. *Designed on 2026-11-05; nothing is built yet.* | planned | &mdash; | &mdash; |
+| **[Health data warehouses](design/health-data-warehouses-formats-in-the-middle-adapters-at-the.md)** | Reads the outputs of OMOP, CDISC, SAS and Stata analyses through adapters that a third party can write for its own provider. *Designed on 2026-11-05; nothing is built yet.* | planned | &mdash; | &mdash; |
 
 ## Write
 
@@ -99,7 +99,7 @@ Cite the literature, and keep each citation true to its source.
 | **Research resources** | Looks up each research resource identifier (RRID), and names a cell line that Cellosaurus marks as problematic. | works | [`lookup`](commands.md#literature), [G7](gates.md) | [`test_rrid_lookup.py`](../tests/test_rrid_lookup.py) |
 | **Text from earlier papers** | Names a passage repeated from an earlier paper of the same authors, with the part of the paper it falls in. | works | [G7](gates.md), skill [`manuscript-writing`](agent-tools.md) | [`test_recycling.py`](../tests/test_recycling.py) |
 | **Earlier outputs of the data** | Compares the paper with an earlier abstract, preprint or article on the same data, value by value, and asks for the overlap to be disclosed. | works | [`related`](commands.md#analysis--data), [G8](gates.md), skill [`related-outputs`](agent-tools.md) | [`test_related.py`](../tests/test_related.py) |
-| **[Currency run unattended](../DESIGN.md#a-cited-work-is-held-to-newer-evidence-by-fixed-rules)** | Runs the searches, the two readings and the rules for up to 30 claims without an author, as a weekly job. *PR 6 of the reference-currency design; not started.* | planned | &mdash; | &mdash; |
+| **[Currency run unattended](design/a-cited-work-is-held-to-newer-evidence-by-fixed-rules.md)** | Runs the searches, the two readings and the rules for up to 30 claims without an author, as a weekly job. *PR 6 of the reference-currency design; not started.* | planned | &mdash; | &mdash; |
 
 ## Check
 

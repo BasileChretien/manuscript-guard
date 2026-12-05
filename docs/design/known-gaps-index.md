@@ -1,0 +1,840 @@
+# Known gaps, by title
+
+The open entries of [Known gaps](known-gaps.md), by the title each opens with, under
+the group it stands in and in the page's order. To read one, search that page for the
+first words of its title. Written by `python tools/known_gaps_index.py`, never by
+hand: run it after adding an entry, closing one or changing a title.
+
+## From the start
+
+- `journal-format-not-in-quote` reads a format's name, not the sentence around it
+- The corpus tool finds a judged finding again only by its gate and code, by its line in the same file, or for G14 by its short form
+- G14 finds a table's or a figure's own text by its shape.
+- A short form that needs its definition and is never given one is asked about, not warned of.
+- A paper's statement that it adjusts its P values is read by its words alone, and for every test.
+- A paper's statement that its tests are one-sided is read by its words alone, and for every test.
+- A sentence that names a test against a margin has no P held to its interval.
+- A table's shares are taken as weighted only where the table says so.
+- A block the LaTeX reader skips in the body is matched by its text, and nothing in it is read.
+- A LaTeX paper is read only to its first use of a command its template defines again, but in three exact forms.
+- A definition in the paper's own `.sty` past where the reader stopped in that file is never seen.
+- A part placed by `\subfile` that defines a known command again in its own preamble has its uses refused.
+- `audit` reads a LaTeX paper's tree in one declared encoding, and writes its declarations as UTF-8's.
+- A file two audited trees input, in two encodings, is read once, as the first decodes it.
+- A co-author round records answers, and nothing more.
+- An answers file is not signed, and its name is a claim.
+- A page built on another clone reads as claimed.
+- A re-import is skipped by its answer, not by its file.
+- The hook is a guard against an agent's ordinary commands, not against a deliberate evasion.
+- A page's file name can change when an author is added.
+- Authors who share a full name cannot use checker
+- The latest decision is the latest imported, not the latest given.
+- A file rebuilt after the items changed loses a co-author's unsent progress.
+- A sentence is split by punctuation, and the list of abbreviations is finite.
+- A claim is one sentence citing something.
+- The bibliography is read as fields, not as the format.
+- G7 reads a .bib's TeX with the braces gone.
+- "Any browser" means a current one.
+- The browser's storage is a convenience, not a record.
+- The whole file must fit in mail.
+- Every page carries every author's details.
+- Some of what a co-author sees is outside the digest.
+- On the checker page, a work is shown only from its PDF.
+- The outlined passage is where its letters first stand.
+- A round's page is not written again because poppler has come or gone.
+- A page turned on its side has no outline.
+- On the checker page, a file's depth is the ledger's.
+- A methods item's code is read from disk, and only what the step's digest holds.
+- An "ok" given on code edited and not yet run again is about the old code.
+- A cross-reference in a Methods item prints only where the count is exact.
+- `impact` finds the answers of the other groups by a file's name.
+- A project's own `methods` group is read, and no longer built.
+- Answers about a group that could not be made are refused, not kept.
+- An open Methods paragraph is known by its place.
+- `checker` is still refused for a LaTeX manuscript.
+- Only comments are left out of the sentences.
+- The highlighter can mark inside a character reference.
+- The splitter's time grows with the square of a paragraph's length.
+- A page written with the paper is for an author.
+- `checks/decisions.csv` and `checks/bundles.csv` are for this toolkit to write and a person to read.
+- The recap's chain shows a change only against a head kept elsewhere, and nothing is signed.
+- `--check` names a line of the recap, not a row of the record.
+- An item's digest in the recap is 64 bits.
+- The pack's copy leaves the notes out, and lists the names.
+- The record keeps a name as it was written.
+- Two authors of one name share their row's counts.
+- A header that repeats a column hides its first cell from the chain.
+- `coauthor-flag-open` is held to the person, not to the item.
+- G1 fails only on the script that wrote a results file and on the inputs it declared.
+- The environment is the lockfiles at the project root, and only a warning.
+- The figure-caption style reads one convention and nothing else.
+- A build killed outright leaves its generated reference document in `build/.cache`.
+- After a range of tables, a comma goes on with the list.
+- A quote of a revised sentence is compared with its Markdown.
+- A number a summary gives is looked for by its key, and in a table or figure by its display.
+- A result the Discussion gives is looked for as a summary's is
+- `analysis-not-in-methods` reads names from a list
+- `caption-line-unnamed` reads one shape
+- The second starter round's plain reader reads no figure.
+- A paper with no Results heading reports under every heading that names no part.
+- A summary is held to the Results by the words of the claim lists, sentence against sentence
+- The paper's interpretation is found by the words of the claim ladder alone
+- G8 knows a trial's table of baseline characteristics by what its caption names and a P header of its first row.
+- G8 compares only values whose units agree.
+- G8 tells a count from a measure at nought and one by how each is written.
+- G8 fails no pair of keys for holding one value.
+- G8 holds only the arithmetic an analysis declares.
+- A relation between values is exact, so a value emitted rounded fails it.
+- The printed arithmetic reads the first number of each display.
+- A flow's record is checked step by step, and nothing more.
+- A UTF-16 input without a BOM is normalised as if it were 8-bit text.
+- A blind document is read for the names `authors.yaml` gives, as they are written there.
+- Hidden text is read where a command reads a file, or where `screen` is run on one.
+- Checking a declared text input reads the whole file into memory.
+- A large input rewritten with its size and its time kept is found at submission.
+- An older copy of the R package is found where R usually keeps one.
+- The AI-use statement is in English, and says what is recorded.
+- One pandoc version is tested.
+- The latex job's TeX packages come from the cache only once a run has kept them.
+- Digests are byte-level, so line endings are part of the guarantee.
+- A fenced block tagged with a language the lexer does not know is not read.
+- `verify` cannot hide from the code it runs.
+- `verify` runs untrusted code, so its own machinery is part of the attack surface.
+- A figure render manifest is a drift detector, not a proof.
+- The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
+- The two titles are compared as typed, not as pandoc prints them.
+- A front matter is composed at 15 to 20 seconds a megabyte.
+- The search for a merged abstract or title is not linear, and runs on every block.
+- A YAML block later in a file is read as prose.
+- Nothing asks for a design round before the analysis stage.
+- A planned result is held to its key, not to what the paper says of it.
+- A data dictionary says one condition, and reads its range by its type alone.
+- The plan names a variable by its backticks, and nothing else.
+- A control is held to its script's path, not to its code
+- A control's kind is the plan's word.
+- A control's null is the plan's word too.
+- A control's rule is judged on the scale emitted, as the numbers are stored.
+- A control declared late is dated by the frozen plan.
+- A control stands beside a result of one script.
+- A held-out input is known by its path and its bytes.
+- A script is a reader by the plan it first read the input under.
+- The emitters find held-out data by a line, not by the block.
+- The record of first reads is the emitters' word on the machine that ran them.
+- The order is held by the model's digest at the first read.
+- The REDCap export writes what a data dictionary can say, and no more.
+- A statistic is held to what it belongs to by which bindings share its sentence, and by nothing else.
+- The feasibility results are asked for by their names only.
+- G4's blanking of comments and fences is close to pandoc's reading, not the same.
+- A data statement is the first of two matching headings at one level.
+- A Word citation field with a DOI no entry has is matched to an entry with no DOI by its title.
+- A ledger value is taken out of its quote once.
+
+## Added by the adversarial review, verified and not fixed
+
+- Re-signing still defeats G1
+- Two models' rows are compared by their labels, within one language.
+- Numbers written as words escape the tokeniser.
+- A P is held to its statistic only in a sentence that writes both, for four kinds of test.
+- An estimate is held to its interval only where a name for it stands before it.
+- The words beside an interval are read from lists, over the whole sentence
+- An n (%) is held to its denominator only where the table writes both, in one cell, in a pipe table or a Word table.
+- A mean of whole numbers is checked only where the author says it is one, and only as a mean.
+- An SD is held to its mean only as an SD the table names or leaves unnamed, and only as far as GRIMMER and DEBIT go.
+- A name or a unit typed with pandoc's subscript and superscript signs was an unbound number.
+- `conventions:` and `terms:` in `paper.yaml` are self-service.
+- A figure file is read for its pixels only where it is a PNG, JPEG or TIFF.
+- A PDF figure is read for its first page, and as far as its operators say.
+- An SVG's text and lines are read from its elements, not drawn.
+- A figure's alternative text is checked for being there, not for being right.
+- A figure's colours are read from its SVG or PDF, and compared all with all but white.
+- A marker or a line style is not seen.
+- A palette's verdict is the check's, at its threshold, on its colours as written.
+- `stage:` is declared, not detected.
+- A coding dictionary's release is read from a file only for MedDRA, and found typed only beside its name.
+- G3's script check passes three readings by their form alone.
+- G3 checks a number drawn in a figure for set membership, not identity.
+- A figure that estimates is found by the names of the calls it makes.
+- Bars of means are found by the names of the calls that draw them, in a script under `figures/`.
+- The source-of-truth invariant does not survive a co-author round in Word, and a real paper is the proof.
+- `import` compares only paragraphs that carry an identifier.
+- The dry run of `import` shows each change by its words, not by what it means.
+- A design's sections are found by the words of their headings.
+- Which blocks are paragraphs is decided by pattern, not by pandoc.
+- A caption or a definition is told from a paragraph by its opening alone.
+- A brace an earlier version wrote back is half a pair now.
+- A rewording that splits a brace pair across a number or citation is refused.
+- A line pandoc does not call blank still ends a block for the numbering.
+- A YAML block in the body is followed only where a block starts with it.
+- A block that opens on a line of dashes is taken for a table whatever surrounds it.
+- A table that opens mid-block is followed only under the lines it was seen to open under.
+- Code fences are paired by `text/fences.py`, not by pandoc.
+- A review point anchored to a list or a quote before identifiers moved off them names nothing.
+
+## Recorded by review, judged contrived or rare by the reviewer that found each, and left (2026-10-19)
+
+- Review panels and their records.
+- Sign-offs and approvals.
+- The literature and its lookups.
+- What `impact` reads.
+- Typed releases of a dictionary.
+- The year of a citation typed as text is read in the author-year forms only.
+- Figure estimates.
+- Figure files.
+- Figures drawn as SVG or PDF.
+- Study designs and their plan sections.
+- Planned results.
+- Checklists transcribed from a paper.
+- A journal's quoted rules.
+- Journals on the shortlist.
+- Citations inserted in Word.
+- Text structure.
+- Placeholders.
+- Scripts the gates do not read.
+- The submission pack.
+- Blinding.
+- Revision rounds.
+- Hooks.
+- The emitters.
+- An infinity in a results file.
+- A plain display for an infinite value.
+- The Python emitter blames `paper.yaml` for any project it cannot load.
+- Inputs kept by Git LFS or git-annex.
+- Assurance and verify.
+- Which interpreter verify runs.
+- What says a re-run was another R's.
+- The plugin's own tests.
+- Skills copied for other agents.
+- Test fixtures.
+
+## Open, recorded as each change landed
+
+- A figure review does not survive a change of plotting library.
+- Raster figures cannot be inspected for numeric text.
+- G10 verifies that a review happened, not that it was right.
+- Changing the digest algorithm invalidates every stored review.
+- The supplementary files are joined into one document.
+- A verified quote does not mean the value was read correctly.
+- Nothing checks that a stored source is the work the citekey names.
+- A locator is checked for being there, not for being right.
+- A field the literature schemas call blank is one of white space only.
+- A PDF is read as its reader gives it, less a short table of foldings.
+- What a failed quote is said to nearly be is read by words, not by meaning.
+- An ellipsis set against a value hides it.
+- Retrieval is not automated.
+- A journal profile's quotes prove words are on the stored page, and no more.
+- A page `journal --store` keeps holds what its hidden elements say
+- A rule left out of a journal profile entirely is not seen.
+- No real journal profile is distributed
+- One licence is all-rights-reserved: TRIPOD.
+- The gates read English text.
+- A typed pointer is held to the number of a placement, not to its key, and only where every placement is a binding.
+- A ref numbers only what is placed by binding, and only one kind of one document at a time.
+- `bind --pointers` offers what G2 reads as a pointer, and some of that is not one.
+- A ref counts no word.
+- A range between two nums covers what the build numbers between them.
+- A ref in a reply to the reviewers is not held.
+- A caption typed "Table 2 Counts" reads as a sentence.
+- A caption's number is written one way.
+- A ref G2 does not see is still printed.
+- The Methods are a heading that holds the word, and two gates read fewer headings than G4 counts.
+- A body under an abstract heading of a higher level is the abstract's.
+- An abstract under any other title is main text.
+- A reference's identifiers are checked for their form, not for what they name.
+- Two keys for one work are found by an identifier or a title, and only among what is cited.
+- Some gates read nothing and say nothing, on purpose.
+- A pointer is believed about what it names.
+- A stored citation style is held to its digest, and trusted beyond that.
+- A journal is looked up by its ISSN, and judged by two registries.
+- A lookup record is kept beside what it describes, so it catches an edit, not a forger.
+- A work's kind is PubMed's word, where PubMed has the work.
+- The PMID PubMed gives a DOI is refused where the answer is not one.
+- A later version or a correction is as current as the record.
+- A registration is held to the record as it stood the day it was asked.
+- A quote proves its words are the registry's, and no more.
+- The EU PAS register is read from its pages.
+- A paper that calls an outcome primary is only seen through `paper.yaml`.
+- Which identifiers in the manuscript are this study's is the author's to say.
+- The first results are dated by the plan's frozen copy.
+- A record copied by hand is the copier's word, and has no digest.
+- Only all-synthetic first results are set aside.
+- A change to the protocol is read from the plan, not from the paper.
+- PROSPERO is not asked.
+- `search` orders by the registries' relevance, which knows nothing of the claim.
+- The title comparison is one-sided and by words.
+- A reference with no identifier is found, or said missing, by three registries' searches.
+- Authors are compared by family name, and leniently.
+- No test reads a skill for the user's language or for a reference added to the paper.
+- The manifest lists the review overrides, and no other decision a person made.
+- G11 cannot tell a good review from a bad one.
+- A seal is kept beside what it seals, so it catches an edit, not a forger.
+- A quote found shows that the words are in the manuscript, not that the finding is about them, nor that it is right.
+- Readers at one sentence are readers who quoted it, not readers who raised one problem.
+- `review --seal` goes on its own, and is not told so of every flag.
+- A plain record is not checked against where it is filed.
+- A reading the panel does not name is not counted.
+- Two readers of one remit whose names share their letters and digits cannot both be asked.
+- A reader's name is compared as it is composed, and not otherwise folded.
+- A narrow later round can supersede a broad earlier one.
+- An unfinished earlier round still blocks after a revision.
+- A model reviewing its own draft is worth less than a fresh reader.
+- What a provider does with a manuscript it is sent is outside the toolkit.
+- A provider's reviewer does not see the figures.
+- A provider that is not built in may name any other environment variable as its key.
+- Taking a key out of a message can take a word with it.
+- A connection that cannot be opened in time reads as a timeout.
+- A reviewer is sent the numbers as they print today.
+- The journal profile and the checklist are sent whole.
+- The provider presets are a snapshot.
+- Plain http is taken for this machine only.
+- A server on this machine that passes requests on is recognised only by Ollama's names.
+- The size of a request is an estimate and no price is shown.
+- `--yes` is whoever typed it, where no hook reads the command.
+- An attester is asked about by name, not by the value it attests.
+- A call that has been made cannot be recalled.
+- A refused reply is not asked for again by the run that got it.
+- Part of a key shorter than twelve characters can reach a record, and a key shorter than eight is not looked for.
+- Some readers of a panel do not hold its lock.
+- The panel's lock is a file, and a file can be left behind.
+- On a file system with no hard links a record is not written through a temporary file.
+- Two runs of one round at once are not prevented.
+- A provider is asked one call at a time and there is no pacing beyond that.
+- A panel that gains a reviewer or a reader is written again from its data.
+- A run asks the models listed now, not the readers the panel named before.
+- A reply holding U+0085 is refused, not filed.
+- Submission is the only severity that depends on how the tool was invoked.
+- The hooks depend on `manuscript-guard-hook` being on PATH.
+- The submission guard sees a command only through the tools it is registered for, and only the verbs it knows.
+- A submission build that names no stage is one the submission guard does not hold.
+- Under a name the package does not give it, the command is not a submission the guard sees.
+- `AGENTS.md` is read by some agent tools and not by others, and it is written once.
+- `init` takes a `paper.yaml` alone for a project under way, whatever is in it.
+- Under Codex the hooks are tested against its source, not in a session.
+- The stop watches five folders and two files, and counts from the last stop.
+- On Windows every hook misread a name outside ASCII.
+- The submission guard said nothing about a project it could not read.
+- Where the hooks run, an agent cannot run `check --submission` in a project that fails it.
+- A help is let through only in one exact shape.
+- From a folder with no project, the submission guard finds only a project the command spells out.
+- An installed plugin is a copy, and goes stale silently.
+- Codex installs the plugin from Claude Code's manifests, and only the install has been seen.
+- The package and the plugin are one release with one number.
+- A stale command line tool is warned about, not prevented, and only from 0.2.260 on.
+- The skills are worded for any agent tool, and the test that keeps them so knows a list.
+- The audit cannot tell where a number should be, only whether it exists somewhere.
+- A copy of the skills is found stale in two places only, and by two commands.
+- Two copies run at once into one folder can fail, and the next heals it.
+- A copy shares its folder with every other skill the user has.
+- Gemini CLI, Mistral Vibe and Kimi Code CLI get the skills and no hooks.
+- A thousands separator written as a space is read as two numbers.
+- The audit reads a sign, so a magnitude quoted without one is not found.
+- A number in the outputs starts at its point only where nothing joins the point to a word.
+- A Markdown reference list ends at any line shaped as a thematic break.
+- A .docx list under a paragraph that is no heading ends only where its shape does.
+- A text box anchored in a reference heading is cut with the list.
+- A paragraph run on into a table is read apart from it.
+- The audit and the import read every `mc:Choice` and no `mc:Fallback`, whatever the choice requires.
+- A symbol with no text refuses its paragraph in the import, and reads as a space in the audit.
+- Fonts are resolved as far as the run, its styles, the defaults and the theme.
+- The import refuses a document whose styles, theme, font table or document relationships it cannot read safely.
+- An earlier output's methods are compared as words and cards, never as meaning.
+- An earlier output's data dictionary is compared by variable name, and by what defines and codes a variable.
+- What a comparison read from a PDF cannot see.
+- The copy holds the earlier project's results as they were, unprinted ones included.
+- A sentence that explains or discloses is looked for as text, not as a sentence.
+- A disclosure is a citation or a sentence, and the covering letter is not read.
+- A table, a caption or a heading-styled cell ends a reference list.
+- A table row is read as gone only when it is marked the way Word 16 marks one.
+- A `References` line in code that is not fenced can start a reference list.
+- A reference list under a line that is no heading ends where its shape does, and only a paragraph opens one.
+- The audit cuts a Markdown paper at a link to the references a hard wrap left alone on a line.
+- A header pandoc cannot read is read as prose until it is fixed.
+- A heading under a header that is never closed can be read as a YAML comment.
+- YAML is read by PyYAML, and pandoc reads it with a library of its own.
+- The comment scanner knows code spans, fences and the front matter, and no other Markdown.
+- G2 reads an escaped comparison by a pattern, not as pandoc does.
+- The front-matter boundary still has edges.
+- A line of dashes wholly inside a block quote, or indented four columns in a list item, is not refused by `check`.
+- Some shapes only the build catches.
+- Some listings pandoc makes are refused.
+- A listing commented out with `-->` on its closing line is refused.
+- More listings commented out whole are refused.
+- A fence's attribute letters are Python's Unicode, not pandoc's.
+- A fence in the front matter is read and not refused.
+- Two misreads that cancel pass the build's comparison.
+- Values that move a heading pass the build's comparison.
+- A heading the build refuses that prints as the gates read it.
+- Some lines of dashes after a TeX command are refused that open nothing.
+- A footnote-shaped line in a `<pre>` or a TeX environment is copied to the titles.
+- A title continuing a paragraph over `===` is read as a heading by `check`.
+- A Methods footnote defined outside Methods is read as a finding.
+- The end of a footnote's text is read short of pandoc's in places.
+- A footnote defined in one file and referenced from another is read where it stands.
+- A note's text the gates misread is judged where it stands, and can fail there.
+- Fences are found without knowing what a comment or a code span swallowed.
+- The other masked patterns match greedily, and can cover a number printed beside them.
+- A link's target is read in the shapes pandoc writes most, not in all of them.
+- An unmarked `#` heading counts as no heading.
+- A heading loses its attribute block as pandoc reads it, and nothing else.
+- A quotation in the prose is found by its marks.
+- `impact` follows the edges the gates record, as loosely as they record them.
+- A unit after a binding is read from a list of symbols.
+- A heading nested in a list item is read with its marker, or not at all.
+- What `check` says was recorded is what the records say.
+- A sign-off says who ran `sign`, not who judged the finding.
+- An approval says who ran the command, not who read the manuscript.
+- List numbering is read where pandoc starts a list item, and only in Markdown.
+- A live document's citations are known by their codes, as the build recorded them.
+- A citation a co-author inserts with a reference manager is named as far as its code names it.
+- A document built with `--csl` is compared in the style its digest names.
+- Every indented line under a list is the list's for headings.
+- A fence directly under a line of prose is code to the gates and prose to pandoc.
+- A YAML block in the middle of a document is read as prose.
+- A table written with lines of dashes is read as a paragraph.
+- A line shaped like a heading always ends a section for G2.
+- A pipe table's rows are found more simply than pandoc finds them.
+- A section is Results only by its title.
+- A heading directly under a `{{figure.x}}` line is printed as text.
+- Raw HTML and LaTeX beside a heading are read from lists, not from pandoc's parser.
+- A quote is long enough by its count of words, not by what they say.
+- A headingless reference list is recognised by the signature of its year alone.
+- The design gate cannot tell when a plan was written.
+- A remit covers the figures by its words.
+- The submission pack does not convert figures to a journal's required format.
+- G6 detects habits, not authorship
+- G6 knows a citation typed as text by its shape.
+- A label is read only beside its binding, and only what is written.
+- A reply is checked for what it holds, not for what it claims in prose.
+- A statistic is held to what it declares it belongs to, and only by sentence.
+- A data statement is read by patterns, and only where the profile records a policy.
+- The record of data sources is read for what it says, and the statement for a few phrases.
+- A placeholder is found by its kind, and only in the text the gate reads.
+- A Word paper's reference entry styled as a heading goes on with the list only where it is numbered in brackets or shaped as an entry.
+- A numbered list whose text holds no citation in brackets is reported only where the text cites nothing by number and no author of the list with a year.
+- An assistant's opener is read where a paragraph opens, and a line's last character decides whether one does.
+- A frozen plan holds the plan of the first run, whenever that was.
+- A count named as the data's is taken at its word.
+- A pre-registration holds the plan as it is written.
+- The residue of a revision is found by its words, in English, in the manuscript's prose only.
+- G6's thresholds are measured on people only, in one field.
+- A small count is found where it is bound, by its value.
+- A synthetic input is followed to the results the text binds, and no further.
+- G9 cannot tell a refactor from a change of meaning.
+- A step follows only the analysis's own functions, in its own script.
+- A Python step is marked in a script.
+- An anchor inside a paragraph stops the round trip for that paragraph.
+- A claim's extent is the author's.
+- An anchor on a heading's line is not judged.
+- G9 takes any line that opens with `#` and a space for a heading.
+- An anchor's own line inside a paragraph ends it in the document.
+- Behind a mark, an anchor's line is left, and not warned of.
+- Two anchors at the end of a line inside a paragraph break the line.
+- Taking the anchor off a pair that fails leaves a warning.
+- A code step is held to its commit only where a repository holds its file.
+- A code step's search for a `.git` above its file ignores `GIT_CEILING_DIRECTORIES`.
+- A pair whose text and code both changed is one never read.
+- `methods --reconcile <project>` is read as a step's name.
+- A parameter that is read is not shown to be used.
+- R reads a parameter more loosely than Python does.
+- A parameter declared in a helper is read differently by the two emitters.
+- G15 reads two kinds of fit.
+- Events by level are counted for a term of one categorical variable.
+- Grouped data are read in the forms that say what the trials are.
+- A model's terms are those of its formula.
+- A word that changes the model is known from a list.
+- A model's name in a heading is not read.
+- A mean is held to a floor only where the data dictionary gives one.
+- `audit --non-negative` reads only the rows named, at a floor of 0, in two shapes.
+- Only an equal typed copy fails.
+- Download links rot.
+- A trial named like a guideline is read as a claim of having followed it.
+- A claim of having followed CARE or PROCESS is read only beside a year or a word of a guideline's.
+- TARGET has no recipe.
+- A descriptive case series is held to a surgical guideline or to one with no recipe.
+- A qualitative study's checklists are to download and use, not to share.
+- A qualitative study's design round is sent the Statistician's starter remit.
+- CARE's recipe reads the 2013 article's table, not the checklist on CARE's site.
+- The points of an item set as a list in one cell run together.
+- A paper's table is read only from Europe PMC's JATS.
+- A replaced guideline is known only from its recipe.
+- ARRIVE's items are verified only at their opening clause
+- ARRIVE's items are found only as poppler's `pdftotext` sets them.
+- The TRIPOD adherence assessment form is not transcribed.
+- A rating scale is read line by line, and nothing checks the reading.
+- A table read from where its words sit needs poppler.
+- A table read from where its words sit is checked against nothing else.
+- A table whose numbers stand on their rows' first lines is checked against a second reading by the same program.
+- A checklist read from paragraphs is checked against a second reading by the same program.
+- Recipes are tuned to one document each.
+- A completed checklist proves the words are there, not that they are adequate.
+- One sentence may be quoted for two items.
+- `where` names a heading by containment, so "Methods" names "Supplementary methods".
+- A quote copied across a printed citation, or a printed cross-reference, is not found.
+- A caption is read for a `where` that names a display only in Markdown, and only where it is numbered.
+- A legend typed as "Figure 1." in a supplementary file is filed as the main text's Figure 1.
+- The printed reading keeps pandoc's escapes and footnote marks.
+- A heading inside an HTML comment or the front matter counts for `where`, and the quote reader does not see it.
+- Word counts will not match a journal's own counter exactly.
+- Anyone editing a results fragment can recompute its sidecar.
+- No formatting override in bindings.
+- The R emitter's displays are held by cases, not by generated inputs.
+- `em.cell()` launders whatever its parts are.
+- A number inside a fenced block that is not a string is not judged.
+- The exemption inventory is open-world.
+- G13 checks that a claimed change happened, not that it answers the point.
+- A revision round is only seeded when the reviewer commented in a document this tool built.
+- The marked-up copy compares what the two documents print, and shows a change only as the writer knows to write it.
+- A paragraph identifier is positional, so `import --apply` can re-point it.
+- Text moved between the paper and its supplement is not applied.
+- A supplement of headings, tables and figures cannot be imported.
+- A transposed interval passes inside a composed table cell.
+- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
+- A determined fragment editor is not caught by G2, and never could be.
+- A typed list of letter-prefixed codes passes without `code_list()`.
+- The classifier scans a whole document once per rule, not a window per atom.
+- An atom cut at a bracket keeps what the trimming leaves.
+- The audit tells a Vancouver marker from a value by shape and position.
+- A rule's phrase crosses one line break between words, not two.
+- A study period, a risk window and a censoring horizon must be emitted like any other number.
+- A merged edit can lose the inline formatting it meets.
+- Merging a reworded paragraph refuses, rather than drops, what Word does not show as its text.
+- Two protected tokens with nothing between them cannot be aligned.
+- Where a straight quote opens is read by a rule, not by pandoc.
+- A straight quote from Word is typeset like one in the source.
+- A document from before paragraphs were recorded is judged by the front-matter rules only.
+- Such a document can also be refused needlessly.
+- A paragraph the source changed since the build takes no co-author edit, even under `--force`.
+- A paragraph whose identifier shifted is followed only where nothing beside it changed.
+- A join retyped from a paragraph left out of the comparison into the next reads as a deletion.
+- An edit to a repeated paragraph whose copy was added above it since the build can be reported as a join.
+- A document built before the record held the blocks around each paragraph is read as it was.
+- An edit beside a changed block is refused in a forced import.
+- A paragraph moved in Word past one left out of the comparison may not be reported as moved.
+- Without its record of what it printed, a document is read by the older rules
+- With the record, five things are still refused that are not wrong.
+- Where an identifier's bookmark sits is read for a block carrying one identifier the record holds.
+- The record is read as this release reads a document.
+- A rewording that gained five words in a row, or a number, is refused whenever a paragraph that did not come back said something not known.
+- An identifier Word left behind counts as the paragraph gone only where the text it holds says so.
+- The five-word rule is the rule for a document without its record.
+- A copy of a re-run value, or a copy of part of a paragraph, merges.
+- A sentence cut from a paragraph the `.md` changed since, and pasted into another, merges.
+- A paragraph cut from the supplement and pasted into the main text merges.
+- G13 takes a surviving copy for the paragraph the reviewer read.
+- A tracked change is accepted, not shown.
+- A move is applied only when Word recorded it.
+- A join into a table is neither applied nor reported.
+- A split or a join is refused, not applied.
+- A move is applied only within its section.
+- A paragraph is held in place by its source, not by what the co-author meant.
+- A table, figure or equation is recognised by what it holds, and failing that by its place.
+- An identifier on a figure or an equation is read as one Word left there.
+- A paragraph that reaches Word in parts is only recognised by what lies around it.
+- A paragraph with display maths is not compared.
+- A duplicated heading is matched with the one it copies only when that is unambiguous.
+- The tail of a split paragraph at the end of a section reads as a boundary.
+- A link or footnote definition carries no identifier.
+- `import` refuses a write the next build would not find again, by `tag`'s reading.
+- A paragraph under a heading or a link's definition carries the identifier.
+- A split is recognised by the new text beside it, and that is coarse.
+- A join that lost its bookmark is recognised by resemblance, which is a judgement.
+- A paragraph that is not applied travels with the one before it.
+- Token extents are trusted only where marking changed nothing.
+- A value's unit is what G2 reads as one, and a dash after a number makes a range.
+- The annotated copy shows classification, not correctness.
+- Some numbers are listed in the annotated copy's appendix and not marked in its text.
+- The annotated copy prints a manuscript file's own front matter.
+- An interval is only checked in prose when it was emitted as one.
+- A stop typed against a binding ends a sentence for that binding alone.
+- A stop after an abbreviation ends a sentence between two bounds.
+- A structured abstract cannot state its own signal threshold.
+- A reporting checklist's `where:` can only point at a manuscript heading, or at a table or a figure whose caption G5 reads.
+- An interval's level is read in the forms `conventions.yaml` names
+- A Bonferroni-corrected or otherwise derived alpha is not a built-in convention.
+- `mask()` is quadratic on two inputs no manuscript holds.
+- The linear-time tests measure time, so they see a quadratic only once it shows.
+- A test that times something is found by its syntax, and only in `tests/`.
+- The whole-`check` tests catch a hang or a blow-up, not a scan gone quadratic.
+- `reworded` holds bindings, citation keys and typed numbers, and nothing else.
+- `reworded` reads how strongly a sentence claims from a list of words.
+- G14 reads a definition by its shape, and an abbreviation by its capitals.
+- G14's shapes of decision 29 say where a long form and a short form stand; the letters decide.
+- G14 reads what is no short form by how it is typed, and says each other meaning once
+- A paper that declares no English is held to a count, and is built in no region.
+- `spelling-not-as-declared` counts each spelling as written.
+- G14's spelling is a list of general English, and reads a capital as a name's.
+- G14's notation is counted, in the four places where counting is safe.
+- G14 reads a name from the code by its shape, and a key or a variable by its spelling.
+- G14's vocabulary is a list of words, and reads them as words.
+- The generated tests hold what they hold, on the inputs they draw.
+- `sync-sources` copies what Zotero holds, and does not judge it.
+- A second item is looked for by its DOI, in the user's own library.
+- Copies kept out of git leave CI quotes it cannot check, and an older project as it was.
+- What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
+- `sync-sources --from` matches only a name a DOI spells, at the places the harvester puts it.
+- A design record declared as an input in other capitals is not known for it on macOS.
+- A deposited package is not checked against the results once it is deposited.
+- The custodian's minimum is read in the fragments, not in the figures.
+- What a file is, the package takes from its folder and its name.
+- The package names the versions the results were written with, and installs nothing.
+- What a script loads is read as far as its code writes it, and no further.
+- The reading takes each folder a script adds to `sys.path` as added for the whole file, and looks at the project's root and its `src/` for any import.
+- `verify --package` runs on this computer, not on a clean one.
+- `verify --package` refuses a package only for three of the findings of `audit --package`, and a release warns of a run only where a script it ran did not reproduce.
+- Of the project's own R package, the package takes some of what `load_all()` reads, not all of it.
+- The hook takes any package in the project's own `package/` or `deposit/` folder for the project's.
+- BOUND.md places a LaTeX binding only as far as the reader reads the manuscript.
+- The crate states what the records hold, and the records hold less than a reader may think.
+- The companion page's bytes depend on pandoc's version.
+- The companion page shows what the records hold, and no more.
+- The page reads no typed number for a small count.
+- A gate's finding on the page is its code and its place.
+- .zenodo.json is the legacy deposition API's metadata, as written down, not as Zenodo was seen to read it.
+- A proof is compared as far as its text can be read, and no further.
+- The document's footnotes are not compared.
+- What a page repeats is found by rule.
+- Numbers stand for any number in the alignment.
+- The title page is held to `authors.yaml` by its words, not its layout.
+- A supplement is compared in its own run.
+- A citation is compared as the document printed it.
+- A case change and a style's synonym are not seen.
+- What a proof adds between two parts is shown, not counted, in a table too.
+- The alignment chooses between readings within limits.
+- Affiliation marks are read as digits and signs.
+- A source is named as it stands now.
+- A supplement's Methods are what their headings say.
+- An effect claimed on a weak source is read from words and PubMed's types (`effect-claim-weak-source`).
+- A supporting passage is in its work, and is held to what its sentence says only by how strongly each claims.
+- A cited sentence is held to its passage by a list of words (`passage-claim-stronger`, `passage-claim-moved`).
+- Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
+- A claim of novelty is held to the record of a search, not to the literature (`novelty-*`).
+- An appraisal of a similar study's method is judgement, not a guarantee.
+- A suggested edit is placed only where it can be written exactly.
+- What was decided in Word is read from the bookmark and the comment.
+- What round 1 of #367's review recorded and left.
+- A suggested edit that moves a claim says so in Word, edit by edit.
+- The document of suggestions is built offline.
+- The tests import documents edited the way Word edits them, not ones Word saved.
+- Round 2 of #367 recorded
+- Text recycled from an earlier paper is found as runs of words, and a paraphrase is not.
+- A PDF's columns, running heads and footnotes are its reader's.
+- A citation by author and year is known in parentheses only.
+- A Methods passage counts as cited only where its own paragraph cites the earlier paper.
+- Digits at a word's end are dropped on both sides,
+- An earlier form of the study is a preprint, an abstract or a protocol, and nothing else.
+- A statement is known by its heading's whole title, from a list.
+- The Methods are the sections whose title holds "methods", in the supplement as in the main text.
+- A title over the Discussion and its conclusions alone is not taken for a title over the paper.
+- In single curly marks, a closing mark before a letter is an apostrophe.
+- The earlier outputs are those the author lists.
+- A journal template's instruction is found only in the words of the templates read on 2026-10-21.
+- The extraction date is the author's word, pinned to a file.
+- A file derived from the extract is another input.
+- The words that date the data are a list.
+- A braced citation key is read as words.
+- A narrative key after an underscore or a backquote is not read.
+- A display is read in English, in three orders, or in figures.
+- R counts the data's dates from one.
+- The English a dataset's date is printed in is read when the analysis runs.
+- A chosen source's coverage is not compared with a dataset's.
+- Every dataset is to be a source the record chose.
+- "After today" is the machine's today.
+- What filing a co-author's comments does not do.
+- `check_data` reads a table one value at a time in Python.
+- A date and time is compared as the clock it was written with.
+- A pattern is read by Python's `re` and by R's PCRE.
+- The R emitter does not run the dictionary's loader.
+- A table is checked once in a project.
+- An identifier read as a number is read as one.
+- The readers the script uses decide what the data hold before `check_data` sees them.
+- A condition on a variable of another table needs its column.
+- A computed rule counts what the script says.
+- One count bound satisfies `quality-not-reported`.
+- A name is compared as written.
+- A Word table's rows stacked in one cell become one row.
+- A merged cell's text stands in its first column only.
+- A rule in a Word table's cell is as long as the converter's line.
+- What `init --from` sets aside is chosen by a count of words.
+- `init --from` finds an abstract on the title page by its style alone.
+- A Word paper's typed titles are headings only by a closed list of names.
+- `init --from` reads no affiliation, ORCID or e-mail address, and splits no name.
+- A table `init --from` leaves as a grid table keeps pandoc's numbering.
+- Word comments are not brought in by `init --from`.
+- A power at the end of a Word title is taken for a note's mark.
+- A Word title's mark inside a wrapper stays in the title.
+- `init --from` reads a typed reference entry in two of APA's shapes only.
+- A title or a publisher ending in an abbreviation of one word loses its stop.
+- `init --from` reads no numbered reference list.
+- A typed citation is made a key by its authors and its year alone.
+- A word in capitals before a year in brackets is listed as a citation left typed.
+- `sync-bib` writes over the `references.bib` that `init --from` wrote.
+- G7 counts a typed citation for an entry only in brackets, as exactly its names and year.
+- One piece of a bracket G7 does not read voids the exact citations beside it.
+- A piece of a bracket is held to a citation's shape alone.
+- G7 takes a season or a place for an author, and a bare page for a further year.
+- G2 reads no number in a typed reference list up to where the list is taken to end.
+- G7 names a cited work as the manuscript cites it only where it read the citation.
+- From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
+- In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.
+- `lines-cited-alone` is not tried anywhere in a LaTeX document that sets out an algorithm or a listing.
+- A comment's line breaks are NUL in the Markdown mask.
+
+## What papers converted from Word showed (see "What papers converted from Word showed")
+
+- A reference list is known by its title in eight languages.
+- An interleukin is a term, and other names with digits are not.
+- A term counts directly after any other.
+- An e-mail address is one whose domain ends in letters.
+- `set` writes five settings, and only as values.
+- The guard on `set` reads shell commands only, and asks more than it must.
+- The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.
+- A change of English or of study type is not asked.
+- Left by round 2 of #452 (2026-10-28), to fix later.
+- The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
+- What `audit` reads of a LaTeX paper, its words and its references (Task 3, PR 1, 2026-10-28).
+- A table's totals are read in English, as partitions, a line at a time
+- A count held back is worked out a line at a time
+- A flow is read from a list's shape only
+- A number found in the outputs only as a rounding is one of any of their numbers
+- What `audit --against` reads of a number, the outputs' and the paper's
+- A percentage found in the outputs only as a proportion is one of any of theirs
+- The Abstract is held to the Results by weak membership
+- A LaTeX paper's numbers in user macros, and its `csvautotabular` and `pgfplotstable` tables, are not read
+- What is sent to Zenodo and OSF was sent to servers that stand in for them.
+- OSF gives a private project no DOI, and is staged once.
+- A Zenodo draft staged again keeps a file the new bundle no longer has.
+- The hooks read commands and edits, not every way of running them.
+- A terminal can be stood in for.
+- A release published with an answer not taken is not held to its DOI.
+- A patch that renames a key above an unchanged `doi:` line is not put to the person.
+- A later version's DOI is not a receipt's.
+- A receipt that cannot be read is not a receipt to G4.
+- "Preprint-related" is read as every release.
+- arXiv and medRxiv take nothing from the tool.
+- What a bundle holds beyond the package is not in the crate.
+- A preprint's documents are built again, and the arXiv archive holds one document.
+- What a bundle's sign-off leaves out
+- `next` is advice, and its order is a rule.
+- A prefix or a gate names a coarser skill than a code's own.
+- `next` runs every gate at every call.
+- `next` shows no co-author checker for a LaTeX manuscript
+- The journals offered are only those the project knows.
+- Showing the command and asking is an agent's to keep.
+- A code made at run time is routed only by its prefix.
+- Tier 10 lists only the commands there are.
+- `next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.
+- A G15 warning only a sign-off closes is offered as `models`.
+- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
+- One person-only warning makes its skill's group the author's.
+- That the answers in `design/setup.yaml` are the authors' is the skill's guidance, not a check.
+- The three designs offered are the agent's pick.
+- A blank is read narrowly.
+- A failure part-way through `apply` leaves what was written before it.
+- R is looked for as `verify` looks for it.
+- Another language is declared by declaring no English.
+- A journal's profile is named by the journal's name, folded.
+- `setup` asks nothing of the keywords, a short title, the review panel's models or the AI use.
+- That the guide asks before it runs is the skill's guidance, not a check.
+- Projects made before the guide have no paragraph on conversation.
+- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
+- The status line's "Next:" is the first action's title and no more.
+- At `submission` the line says "Next: Have the review panel read the paper" every time.
+- That a script writes the output it is declared to is declared, until `verify` runs it.
+- A script `verify` has no runner for is declared for good.
+- `package` carries no `harvest.yaml`, no output and no receipt.
+- Which cells are counts is the entry's word.
+- A centre's copy at an input's path is compared with the site's data.
+- A year as a header is refused.
+- An output's digest leaves its line endings out.
+- A receipt is unsigned.
+- Deposit reads a harvested "<2" as nothing.
+- A header that states a count is only ever a warning.
+- Text with a digit is refused at a site where `counts` names none.
+- A receipt is never refused for a count given away by subtraction.
+- What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
+- What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
+- What `communicate approve` and `publish` rest on (Task 5, PR 4, 2026-10-29).
+- A paper read by its editor or a referee (`audit --journal`, `--authors`) has these limits.
+- A PDF's paragraphs are rebuilt from where each word is set, for G6 and G14 alone
+- A PDF manuscript (`audit paper.pdf`, `compare`) is read as `pdftotext` sets out its text.
+- A package read by `audit --package` is held to its own manifest, which the authors wrote.
+- The report draft is the report's findings laid out, and says no more than they do.
+- A record of the tool's own failure holds what the scrub caught out of it, and no more.
+- `compare` sets two versions side by side by labels, titles and quoted words, and says nothing of why a change was made.
+- A report about a gate checks its snippet for `audit`, G6 and G14 only, and checks the snippet, not the manuscript.
+- The vault (Task F, part 1): what registration, the probe and the guards do not hold.
+- The profile and the synthetic copy (Task F, part 3): what they do not hold.
+- The vault (Task F, part 2): what a run and its release do not hold.
+- A paper's CI is not the author's machine.
+- An audited paper's tables and figures (`auditing.displays`, docs/audit.md): what its legends cannot tell.
+- The audit page (`web/`, docs/audit-page.md): what its rules and its checks do not hold.
+- The audit page a journal's host builds (`web/build.py --host`, docs/hosting-the-audit-page.md): what it does not hold.
+- `.zenodo.json` names one affiliation per creator.
+- `verify` runs the analysis in a copy without `.git`.
+- The tests that hold the README and the docs pages to the tool read some phrasings and not others.
+- The brand drawings' test holds the SVGs, not the PNGs.
+- The AI-use statement is held to names, and to the records that say a model made them.
+- The declarations are held to the words of authors.yaml, not to what they mean.
+- The plan's Software section is held to the names a script writes, not to what runs.
+- A package is held to the Methods by its name and a citation in its sentence, not by what is cited.
+- A heading in bold is not the Methods.
+- A known word is matched as it is typed.
+- A .docx's two readers count its paragraphs apart where one drops a paragraph.
+- A PDF report is set in the standard fonts and marks no structure.
+- A commented copy places a finding by its quote.
+- A quote on the page and in the PDF is the gate's context, cut where the gate cut it.
+- A placement marker passes G6 wherever it stands, and a gap rounding could make is a note in any table.
+- The audit's one question on short forms left undefined, and its list.
+- Names written as code writes them that are none of the paper's code.
+- G14's edits are held back wherever a quotation or another edit may stand
+- A comparison beside a binding is read beside a statistic's symbol, and fails only for a plural.
+- A figure placed the ordinary way is reviewed, described and read for its colours, and its numbers are not traced.
+- G14 finds a title page by the shape of its lines, and leans towards finding none.
+- The audit page's report is an untagged PDF
+- Only an RRID typed with its label is read, and the resolver's answer is taken as it is.
+- An RRID's digits are an identifier's to G2, and its accession no word to G14, only after "RRID:".
+- A correction the copy in Track Changes cannot give exactly stays a comment
+- A correction is found by its words and 40 characters either side
+- A notation finding stays a comment where any correction of its kind is left out
+- The copy in Track Changes does not turn Track Changes on
+- The audit sorts an entry with no DOI or PMID by its shape, and a shape can mislead.
+- An article or a book is looked up by the title read from it, and taken only on a near-exact match.
+- The Abstract against Results takes the Results by another name from a closed list, in English, by the whole title.
+- `compare` marks a one-line note new when anything it lists changes.
+- Two entries of one label are told apart only as far as their places differ.
+- What stands after a reference list is searched for the Abstract's numbers as far as the cut is right.
+- An Abstract's percentage is looked for as a percentage, never as a proportion.
+- G14 reads a Word paper's shapes and places by how they are typed (Basile, 2026-11-27).
+- G14's places that owe no definition are read by their places, not their meaning (decision 28).
+- Where a Word paper's parts begin and end is read from how they are typed (Basile, 2026-11-27).
+- An Abstract's power is found only as the same number in the same notation.
+- An answer to the audit's questions lasts one run.
+- A number of the Abstract found only where the paper reports nothing is matched there as anywhere else.
+- A structured Abstract's Background is read by its run-in labels.
+- A finding's key is as stable as its subject and its sentence, and some codes name no subject yet.
+- A re-wrap that begins a line with what opens a block cuts the sentence there.
+- What says a citation is not a Zotero field reads the source and the document.
+- The editor's report parts each finding by its code.
+- The letter asks what the editor's report parts, and in English.
+- The heading the build puts over the reference list is known by its bookmark only.
+- No heading is added over a reference list placed inside another block.
+- The place and the heading are given before citeproc formats the list.
+- An author's empty heading of the list takes it only where the next printed block is a heading of its level or above.
+- "Literature" alone is no reference list's name, and German's "Literatur" is one.
+- The note `import` gives of the heading compares it with a fresh build.
+- The marked-up copy writes the build's heading where its walk reaches it.
+- The audit asks about every registration number the text names, whoever's it is.
+- A DOI is said to be another work's where the entry gives its title in translation.
+- A link with a journal's rules is as long as its rules, and anyone who holds it reads them.
+- A revision compared on the audit page names each version by the folder the page reads it from.
+- The statements every paper makes are found by their headings and labels.
+- An author question is closed by any answer in its field.
+- A `\providecommand` of `\tag` or `\shortintertext` makes it the author's command.
+- G7 takes a `nocite` of every entry for what the build prints, as typed, and a live build prints only the works cited.
+- The audit tells a name with a digit in it by four shapes
+- A key is found in text, by a shape or a name the rules know.
+- A finding withholds a key only where the key is whole in what it says.
+- Direct identifiers are read in delimited text, by a column's name or a value's shape.
+- Only the package's shared data are read for identifiers.
+- A path is a home folder, or a root in a quoted string.
+- Every byte of a shared file is read.
+- G1 reads the scripts git tracks, as text.

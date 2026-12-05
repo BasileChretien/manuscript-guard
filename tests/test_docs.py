@@ -832,6 +832,71 @@ def test_the_closed_gaps_are_on_their_own_page_and_the_open_page_ends_at_the_lin
     assert closed.splitlines()[0] == "# Known gaps, closed" and CLOSED_SINCE not in closed
 
 
+def gaps_index():
+    """`tools/known_gaps_index.py`, which writes the open gaps' titles to a page."""
+    spec = importlib.util.spec_from_file_location(
+        "known_gaps_index", REPO / "tools" / "known_gaps_index.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_page_of_titles_is_the_one_the_tool_writes_from_the_open_gaps() -> None:
+    """The open gaps are some fifteen thousand lines, and the page of their titles is how a
+    reader sees what is recorded. A title added, changed or closed without the tool run
+    again would leave that page saying what the gaps no longer say."""
+    tool = gaps_index()
+    assert tool.CLOSED_SINCE == CLOSED_SINCE
+    stale = "docs/design/known-gaps-index.md is stale: run python tools/known_gaps_index.py"
+    assert text_of(tool.PAGE) == tool.render(text_of(KNOWN_GAPS)), stale
+
+
+def test_the_page_of_titles_lists_each_open_entry_this_file_reads() -> None:
+    """The tool finds the entries by its own reading of the page, and the tags are held by
+    this file's (`known_gap_items`). The two agree on which lines are entries, in order, so
+    that an entry held to a tag is one a reader can find by its title, and the reverse."""
+    text = text_of(KNOWN_GAPS)
+    titles = [title for _, titles in gaps_index().groups(text) for title in titles]
+    opened = [" ".join(" ".join(entry["own"]).split()) for entry in known_gap_items(text)]
+    assert len(titles) == len(opened)
+    astray = [title for title, own in zip(titles, opened, strict=True)
+              if not own.startswith(f"- **{title}**")]  # fmt: skip
+    assert astray == []
+
+
+def test_the_titles_are_read_by_group_down_to_the_closed_line() -> None:
+    """A title may run over two lines, a group is named by the first sentence of the
+    paragraph that opens it, a point under an entry is no entry, and what stands below the
+    "Closed since" line is not listed. An entry that opens with no title in bold is refused,
+    not left out: left out, it would be a limit no reader of the titles is told of."""
+    tool = gaps_index()
+    text = (
+        "# Known gaps\n\nRecorded because. What the tags mean.\n\n"
+        "- **One, of the first list.** Its text. Accepted.\n"
+        "- **Two, whose title\n  runs on.** Its text.\n  - **A point.** Accepted.\n\n"
+        "Added by a review, and **not** fixed:\n\n"
+        "- **Three (`code`).** Accepted.\n\n"
+        "Left as rare (2026-10-19). Each is named.\n\n"
+        "- **Four.** Accepted.\n\n"
+        f"{CLOSED_SINCE}\n\n- **Closed.** Fixed.\n"
+    )
+    assert tool.groups(text) == [
+        (tool.FIRST_GROUP, ["One, of the first list.", "Two, whose title runs on."]),
+        ("Added by a review, and not fixed", ["Three (`code`)."]),
+        ("Left as rare (2026-10-19)", ["Four."]),
+    ]
+    page = tool.render(text)
+    assert page.startswith(f"{tool.TITLE}\n") and "- Closed." not in page
+    assert "\n## Added by a review, and not fixed\n\n- Three (`code`).\n" in page
+    untitled = text.replace("- **Four.** Accepted.", "- Four, with no title in bold. Accepted.")
+    with pytest.raises(ValueError, match="no title in bold"):
+        tool.groups(untitled)
+    with pytest.raises(ValueError, match="no line reads"):
+        tool.groups(text.replace(CLOSED_SINCE, "Closed:"))
+
+
 # ------------------------------------------------------------------------------ citation
 
 

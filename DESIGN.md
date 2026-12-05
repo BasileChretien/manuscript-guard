@@ -152,5 +152,6 @@ comment or a test, is to the page of that title below.
 - [A paper's numbers are matched to an output's rows, a group at a time](docs/design/a-paper-s-numbers-are-matched-to-an-output-s-rows-a-group-at.md)
 - [One set of plan questions, answered before the data or quoted from a draft](docs/design/one-set-of-plan-questions-answered-before-the-data-or-quoted.md)
 - [Known gaps](docs/design/known-gaps.md)
+  - [Known gaps, by title](docs/design/known-gaps-index.md)
   - [Known gaps, closed](docs/design/known-gaps-closed.md)
 - [Still open](docs/design/still-open.md)

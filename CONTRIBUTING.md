@@ -40,7 +40,7 @@ and the output of `manuscript-guard check`. For a gate, `manuscript-guard report
   what a gate reports says so in `tests/data/differential_expected.yaml`.
 - **Known limits are documented.** A gate whose limits are undocumented gets trusted beyond
   them, so [Known gaps](docs/design/known-gaps.md) is corrected in the same commit as the
-  code.
+  code, and `python tools/known_gaps_index.py` writes its titles again.
 - **A claim says what it rests on.** A statement in the docs or a pull request rests on a
   deterministic test green in CI, a measurement on real inputs (dated, negative results
   included), the author's use on a real manuscript, or someone else's, and says which.

@@ -1,6 +1,7 @@
 # Known gaps
 
-Recorded because a gate whose limits are undocumented gets trusted beyond them.
+Recorded because a gate whose limits are undocumented gets trusted beyond them. The open
+entries are listed by title in [known-gaps-index.md](known-gaps-index.md).
 
 An open entry ends its own text, before any points under it, in one of two tags, and so does
 each point under one. `Accepted.` marks a limit that stays as it is written. ``Pinned by

@@ -855,7 +855,7 @@ def test_init_s_gitattributes_advice_applied_keeps_svgs_and_binaries_as_bytes(
     import shutil
     import subprocess
 
-    from manuscript_guard.cli import _say_git_lines
+    from manuscript_guard.cli_setup import _say_git_lines
     from manuscript_guard.scaffold import (
         attributes_advice,
         git_lines_to_add,

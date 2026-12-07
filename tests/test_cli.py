@@ -2181,3 +2181,28 @@ def test_the_package_runs_as_the_command_does(module: str) -> None:
                            capture_output=True, text=True, env=env, timeout=600)  # fmt: skip
     assert usage.returncode == 2, usage.stdout
     assert "usage: manuscript-guard" in usage.stderr and "__main__" not in usage.stderr
+
+
+def test_the_module_run_as_a_program_is_read_once() -> None:
+    """`python -m manuscript_guard.cli` runs `cli.py` as `__main__`. The commands of
+    `cli_setup.py` take what they use of `cli` by its name, `manuscript_guard.cli`, and under
+    that name Python knew no module yet: it read the file a second time, for every command
+    (#972's review). The program now gives itself that name before it runs."""
+    import os
+    import subprocess
+
+    import manuscript_guard
+
+    source = str(Path(manuscript_guard.__file__).resolve().parent.parent)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [source, env.get("PYTHONPATH")]))
+    for module in ("manuscript_guard.cli", "manuscript_guard"):
+        ran = subprocess.run([sys.executable, "-X", "importtime", "-m", module, "stages"],
+                             capture_output=True, text=True, env=env, timeout=600)  # fmt: skip
+        assert ran.returncode == 0, ran.stderr
+        assert ran.stdout.startswith("design")
+        imported = [line.rsplit("|", 1)[-1].strip() for line in ran.stderr.splitlines()
+                    if line.startswith("import time:")]  # fmt: skip
+        assert "manuscript_guard.cli_setup" in imported, "the list is of what was imported"
+        # As the package, `cli` is imported, once; as the program, it is `__main__` and no more.
+        assert imported.count("manuscript_guard.cli") == (module == "manuscript_guard"), module

@@ -7631,8 +7631,9 @@ DAILY_COMMANDS: tuple[tuple[str, str], ...] = (
     ("build", "produce the .docx"),
 )
 HOW_TO_START = (
-    "To start a paper: `manuscript-guard init` scaffolds the project, and "
-    "`manuscript-guard setup` lists the decisions still open and writes your answers."
+    "To start a paper: `manuscript-guard init` scaffolds the project, "
+    "`manuscript-guard setup questions` lists the decisions still open, and "
+    "`manuscript-guard setup apply` writes your answers."
 )
 HELP_ALL = "--help-all"
 

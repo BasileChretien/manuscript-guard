@@ -2032,7 +2032,7 @@ def _top_help(capsys, option: str = "--help") -> str:
 def test_the_help_leads_with_the_daily_commands_one_line_each(capsys) -> None:
     """What a new user reads first: how to start, then the few commands of every day, each
     on one line whatever its own help runs to."""
-    from manuscript_guard.cli import DAILY_COMMANDS
+    from manuscript_guard.cli import DAILY_COMMANDS, HOW_TO_START
 
     out = _top_help(capsys)
     assert USAGE in out
@@ -2046,8 +2046,20 @@ def test_the_help_leads_with_the_daily_commands_one_line_each(capsys) -> None:
     assert all(len(line) <= 78 for line in daily.splitlines())
     start = next(at for at, block in enumerate(blocks) if block.startswith("To start a paper:"))
     assert start < blocks.index(daily)
-    assert "manuscript-guard setup" in blocks[start] and "manuscript-guard init" in blocks[start]
+    assert " ".join(blocks[start].split()) == HOW_TO_START
     assert set(dict(DAILY_COMMANDS)) | {"setup", "init"} <= set(_commands())
+
+
+def test_every_command_the_start_line_names_can_be_run_as_written() -> None:
+    """A newcomer types what the line says. It named `manuscript-guard setup`, which needs
+    `questions` or `apply` after it and ended in a usage error (round 1 of #971)."""
+    from manuscript_guard.cli import HOW_TO_START
+
+    named = re.findall(r"`manuscript-guard ([^`]+)`", HOW_TO_START)
+    assert [words.split()[0] for words in named] == ["init", "setup", "setup"], named
+    assert len(re.findall(r"`[^`]+`", HOW_TO_START)) == len(named)
+    for words in named:
+        build_parser().parse_args(words.split())  # a usage error is SystemExit, and fails
 
 
 def test_the_help_names_every_command_under_its_group_and_no_more(capsys) -> None:

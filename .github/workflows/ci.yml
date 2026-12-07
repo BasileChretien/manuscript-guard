@@ -39,8 +39,17 @@ jobs:
     # as before, so a green run has run every job it always did; it is only longer, by this
     # job. Not 3.14, quicker still: the newest Python fails for reasons of its own, and its
     # failure should not keep the other platforms from saying whether they pass.
-    name: test (ubuntu-latest, 3.13)
+    #
+    # In four parts, side by side, each a quarter of the suite (`--part` in
+    # tests/conftest.py): as one job this took 50 minutes of main's run on 5 December 2026,
+    # and every job below waited for them. The parts are Ubuntu runners, which the account
+    # does not lack. All four run to the end, so that a change is told everything it fails.
+    name: test (ubuntu-latest, 3.13, part ${{ matrix.part }} of 4)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     env:
       MANUSCRIPT_GUARD_REQUIRE_POPPLER: "24.04.0"
@@ -110,8 +119,8 @@ jobs:
       # -rs names each test that still skips, and why. The suite runs on parallel workers,
       # and the tests that read a clock after them in one process: a worker beside a timed
       # test takes some of the time it measures (`timing` in tests/conftest.py).
-      - run: pytest -q -rs -n auto -m "not timing"
-      - run: pytest -q -rs -m timing
+      - run: pytest -q -rs -n auto -m "not timing" --part ${{ matrix.part }}/4
+      - run: pytest -q -rs -m timing --part ${{ matrix.part }}/4
 
   latex:
     # The PDF of a LaTeX manuscript (step 9 of DESIGN.md's LaTeX plan): the tests that compile

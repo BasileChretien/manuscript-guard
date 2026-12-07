@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,43 @@ _TERMINAL: int | None = None
 TIMING = "timing"
 #: The mark of a test that asks the Zotero running on this machine. See `zotero_kept_away`.
 REAL_ZOTERO = "real_zotero"
+
+
+#: The option that runs one part of the suite. See `part_of`.
+PART = "--part"
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        PART,
+        default=None,
+        metavar="K/N",
+        help="run the tests of part K of N only; the N parts together are the whole suite",
+    )
+
+
+def part_wanted(text: str) -> tuple[int, int]:
+    """`--part`'s value, `2/4`, as the part and how many there are. Anything else is refused:
+    a part misread as no part, or as one that holds no test, would pass having run nothing."""
+    found = re.fullmatch(r"([1-9][0-9]*)/([1-9][0-9]*)", text.strip())
+    if found is None or int(found.group(1)) > int(found.group(2)):
+        raise pytest.UsageError(f"{PART} {text!r}: not a part K of N, as in `{PART} 2/4`")
+    return int(found.group(1)), int(found.group(2))
+
+
+def part_of(nodeid: str, parts: int) -> int:
+    """Which of `parts` parts a test stands in, from 1.
+
+    CI's first job is the whole suite on Ubuntu, and every other test job waits for it. Run
+    as four jobs side by side it answers in a quarter of the time, each job with
+    `--part K/4`. A test's part comes from its name alone, so that every runner and every
+    parallel worker draws the same line, a test stands in exactly one part, and adding a
+    test moves no other. CRC-32 and not `hash`, which Python seeds anew in each process.
+
+    The parts are even because the tests are many: main's 31,000, cut in four on 7 December
+    2026, came to parts within a tenth of each other in the time they took.
+    """
+    return zlib.crc32(nodeid.encode("utf-8")) % parts + 1
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -278,6 +316,13 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             timed = bool(seen[path] & ({function.__name__} | _names(function.__code__)))
         if timed:
             item.add_marker(TIMING)
+    wanted = config.getoption(PART)
+    if wanted is not None:
+        part, parts = part_wanted(wanted)
+        left_out = [item for item in items if part_of(item.nodeid, parts) != part]
+        if left_out:
+            items[:] = [item for item in items if part_of(item.nodeid, parts) == part]
+            config.hook.pytest_deselected(items=left_out)
 
 
 @pytest.fixture

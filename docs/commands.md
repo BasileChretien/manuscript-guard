@@ -1,7 +1,9 @@
 # Commands
 
 Every command of `manuscript-guard`, in the groups and the order `manuscript-guard --help`
-lists them. Each takes `--help`, which gives its options. `verify` is a separate command
+lists them. `--help` leads with the commands of every day (`next`, `check`, `explain`, `bind`,
+`build`) and names the rest under their groups; `manuscript-guard --help-all` prints each
+with a line on what it does. Each takes `--help`, which gives its options. `verify` is a separate command
 because it executes your analysis, which a gate never does, and because it takes as long
 as the analysis does.
 

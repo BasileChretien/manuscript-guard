@@ -437,8 +437,9 @@ number in the file and the rule that classified it.
 
 ## Commands
 
-`manuscript-guard --help` lists the commands in groups, and [Commands](docs/commands.md) has
-each with what it does. Each takes `--help`.
+`manuscript-guard --help` leads with the five commands of every day and names the others in
+groups; `manuscript-guard --help-all` and [Commands](docs/commands.md) have each with what it
+does. Each takes `--help`.
 
 - **[Setup & Guide](docs/commands.md#setup--guide):** start a project (`init`), or start it
   from the authors' answers (`setup`), say what to do now (`next`), and write a setting of

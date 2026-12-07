@@ -7622,7 +7622,8 @@ def _command_list(commands: argparse._SubParsersAction) -> str:
 
 
 #: The commands of an ordinary day, which the top-level help leads with, each with what it
-#: does in words short enough for one line. A command's own help may run to three.
+#: does in words short enough for one line at 80 columns. A command's own help may run to
+#: three.
 DAILY_COMMANDS: tuple[tuple[str, str], ...] = (
     ("next", "say what to do now, with the exact command"),
     ("check", "run every gate"),
@@ -7643,7 +7644,11 @@ def _short_list() -> str:
     each, then every command by name under its group. What each does is `--help-all`."""
     width = max(shutil.get_terminal_size().columns - 2, 40)
     column = 4 + max(len(name) for name, _ in DAILY_COMMANDS)
-    daily = ["Every day:"] + [f"  {name:<{column - 2}}{says}" for name, says in DAILY_COMMANDS]
+    daily = ["Every day:"]
+    for name, says in DAILY_COMMANDS:
+        lines = textwrap.wrap(says, max(width - column, 20))
+        daily.append(f"  {name:<{column - 2}}{lines[0]}")
+        daily.extend(" " * column + line for line in lines[1:])
     groups = ["Every command, by group:"]
     for heading, names in COMMAND_GROUPS:
         groups.extend(

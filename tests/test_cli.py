@@ -2029,11 +2029,12 @@ def _top_help(capsys, option: str = "--help") -> str:
     return capsys.readouterr().out
 
 
-def test_the_help_leads_with_the_daily_commands_one_line_each(capsys) -> None:
+def test_the_help_leads_with_the_daily_commands_one_line_each(capsys, monkeypatch) -> None:
     """What a new user reads first: how to start, then the few commands of every day, each
-    on one line whatever its own help runs to."""
+    on one line at 80 columns whatever its own help runs to."""
     from manuscript_guard.cli import DAILY_COMMANDS, HOW_TO_START
 
+    monkeypatch.setenv("COLUMNS", "80")
     out = _top_help(capsys)
     assert USAGE in out
     assert [name for name, _ in DAILY_COMMANDS] == ["next", "check", "explain", "bind", "build"]
@@ -2089,17 +2090,24 @@ def test_the_help_names_every_command_under_its_group_and_no_more(capsys) -> Non
 
 
 def test_the_help_is_whole_at_any_width(capsys, monkeypatch) -> None:
-    """The names wrap under their heading: no line runs past the terminal, and at the
-    narrowest the list is still whole, no name cut at its hyphen."""
-    from manuscript_guard.cli import COMMAND_GROUPS
+    """What the help writes itself, from the start line down, wraps to the terminal, two
+    columns short of it and never narrower than 40: the daily lines under their own text,
+    the names under their heading. At the narrowest each list is still whole, no name cut at
+    its hyphen. The description above them is argparse's and is printed as written."""
+    from manuscript_guard.cli import COMMAND_GROUPS, DAILY_COMMANDS
 
-    for columns in ("40", "80", "200"):
-        monkeypatch.setenv("COLUMNS", columns)
+    for columns in (40, 60, 80, 200):
+        monkeypatch.setenv("COLUMNS", str(columns))
         out = _top_help(capsys)
-        assert max(len(line) for line in out.splitlines()) <= max(int(columns), 80), columns
-        flat = " ".join(out.split())
+        own = out[out.index("To start a paper:"):]
+        assert max(len(line) for line in own.splitlines()) <= max(columns - 2, 40), columns
+        flat = " ".join(own.split())
+        for name, says in DAILY_COMMANDS:
+            assert f" {name} {says} " in flat, (columns, name)
         for heading, names in COMMAND_GROUPS:
             assert f"{heading}: {', '.join(names)}" in flat, (columns, heading)
+    (daily,) = [block for block in out.split("\n\n") if block.startswith("Every day:\n")]
+    assert len(daily.splitlines()) == 1 + len(DAILY_COMMANDS), "at 200 columns, one line each"
 
 
 def test_help_all_lists_the_commands_under_their_headings_in_order(capsys) -> None:

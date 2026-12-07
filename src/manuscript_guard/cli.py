@@ -6750,8 +6750,9 @@ HIDDEN_COMMANDS = frozenset({"hook"})
 class _GroupedHelp(argparse.RawDescriptionHelpFormatter):
     """The top-level help, with the commands left out of argparse's own list.
 
-    The usage line still names `<command>`; the commands themselves are listed under their
-    groups by `_command_list`, in the epilog, which this formatter prints as written.
+    The usage line still names `<command>`; the commands themselves are in the epilog, which
+    this formatter prints as written: by name under their groups for `--help` (`_short_list`),
+    and each with its line of help for `--help-all` (`_command_list`).
     """
 
     def add_arguments(self, actions) -> None:
@@ -6777,6 +6778,70 @@ def _command_list(commands: argparse._SubParsersAction) -> str:
     return "\n\n".join(blocks)
 
 
+#: The commands of an ordinary day, which the top-level help leads with, each with what it
+#: does in words short enough for one line at 80 columns. A command's own help may run to
+#: three.
+DAILY_COMMANDS: tuple[tuple[str, str], ...] = (
+    ("next", "say what to do now, with the exact command"),
+    ("check", "run every gate"),
+    ("explain", "show how each number in a file was classified"),
+    ("bind", "show every unbound number and how to give it a source"),
+    ("build", "produce the .docx"),
+)
+HOW_TO_START = (
+    "To start a paper: `manuscript-guard init` scaffolds the project, "
+    "`manuscript-guard setup questions` lists the decisions still open, and "
+    "`manuscript-guard setup apply` writes your answers."
+)
+HELP_ALL = "--help-all"
+
+
+def _short_list() -> str:
+    """What `--help` prints under the options: how to start, the daily commands with a line
+    each, then every command by name under its group. What each does is `--help-all`."""
+    width = max(shutil.get_terminal_size().columns - 2, 40)
+    column = 4 + max(len(name) for name, _ in DAILY_COMMANDS)
+    daily = ["Every day:"]
+    for name, says in DAILY_COMMANDS:
+        lines = textwrap.wrap(says, max(width - column, 20))
+        daily.append(f"  {name:<{column - 2}}{lines[0]}")
+        daily.extend(" " * column + line for line in lines[1:])
+    groups = ["Every command, by group:"]
+    for heading, names in COMMAND_GROUPS:
+        groups.extend(
+            textwrap.wrap(
+                f"{heading}: {', '.join(names)}",
+                width,
+                initial_indent="  ",
+                subsequent_indent="      ",
+                break_on_hyphens=False,
+            )
+        )
+    last = f"`manuscript-guard {HELP_ALL}` says what each does. Each command takes --help."
+    return "\n\n".join(
+        [
+            textwrap.fill(HOW_TO_START, width, break_on_hyphens=False),
+            "\n".join(daily),
+            "\n".join(groups),
+            textwrap.fill(last, width, break_on_hyphens=False),
+        ]
+    )
+
+
+class _HelpAll(argparse.Action):
+    """`--help-all`: the help as `--help` prints it, with each command's own line of help
+    under its group in place of the short list."""
+
+    def __init__(self, option_strings, dest, help=None) -> None:
+        super().__init__(option_strings, dest, nargs=0, default=argparse.SUPPRESS, help=help)
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        (commands,) = parser._subparsers._group_actions
+        parser.epilog = _command_list(commands)
+        parser.print_help()
+        parser.exit()
+
+
 class _Parser(argparse.ArgumentParser):
     """A parser that reads an option only where it is written in full.
 
@@ -6798,8 +6863,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = _Parser(
         prog="manuscript-guard",
-        description="Make every number in a scientific manuscript traceable to its source.",
+        # Wrapped here: the formatter prints the description as written, as it must the epilog.
+        description=textwrap.fill(
+            "Make every number in a scientific manuscript traceable to its source.",
+            max(shutil.get_terminal_size().columns - 2, 40),
+        ),
         formatter_class=_GroupedHelp,
+    )
+    parser.add_argument(
+        HELP_ALL, action=_HelpAll, help="list every command with what it does, and exit"
     )
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
@@ -8207,7 +8279,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cli_setup.add_init(sub)
 
-    parser.epilog = _command_list(sub)
+    parser.epilog = _short_list()
     return parser
 
 

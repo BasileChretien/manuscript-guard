@@ -164,3 +164,14 @@ def test_the_version_is_printed_without_the_gates() -> None:
         "    cli.main(['--version'])"
     )
     assert not [name for name in NOT_AT_START if name in loaded]
+
+
+@pytest.mark.parametrize("option", ["--help", "--help-all"])
+def test_the_help_is_printed_without_the_gates(option: str) -> None:
+    loaded = _modules_after(
+        "import contextlib, io\n"
+        "from manuscript_guard import cli\n"
+        "with contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(SystemExit):\n"
+        f"    cli.main([{option!r}])"
+    )
+    assert not [name for name in NOT_AT_START if name in loaded]

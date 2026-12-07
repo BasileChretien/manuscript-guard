@@ -2019,18 +2019,114 @@ def test_every_command_but_hook_is_in_exactly_one_group() -> None:
     assert len(headings) == len(set(headings)) == 6
 
 
-def _top_help(capsys) -> str:
+USAGE = "usage: manuscript-guard [-h] [--help-all] [--version] <command> ...\n"
+
+
+def _top_help(capsys, option: str = "--help") -> str:
     with pytest.raises(SystemExit) as exit_:
-        run("--help")
+        run(option)
     assert exit_.value.code == 0
     return capsys.readouterr().out
 
 
-def test_the_help_lists_the_commands_under_their_headings_in_order(capsys) -> None:
+def test_the_help_leads_with_the_daily_commands_one_line_each(capsys, monkeypatch) -> None:
+    """What a new user reads first: how to start, then the few commands of every day, each
+    on one line at 80 columns whatever its own help runs to."""
+    from manuscript_guard.cli import DAILY_COMMANDS, HOW_TO_START
+
+    monkeypatch.setenv("COLUMNS", "80")
+    out = _top_help(capsys)
+    assert USAGE in out
+    assert [name for name, _ in DAILY_COMMANDS] == ["next", "check", "explain", "bind", "build"]
+    blocks = out.split("\n\n")
+    (daily,) = [block for block in blocks if block.startswith("Every day:\n")]
+    width = 2 + max(len(name) for name, _ in DAILY_COMMANDS) + 2
+    assert daily.splitlines()[1:] == [
+        f"  {name:<{width - 2}}{says}" for name, says in DAILY_COMMANDS
+    ]
+    assert all(len(line) <= 78 for line in daily.splitlines())
+    start = next(at for at, block in enumerate(blocks) if block.startswith("To start a paper:"))
+    assert start < blocks.index(daily)
+    assert " ".join(blocks[start].split()) == HOW_TO_START
+    assert set(dict(DAILY_COMMANDS)) | {"setup", "init"} <= set(_commands())
+
+
+def test_every_command_the_start_line_names_can_be_run_as_written() -> None:
+    """A newcomer types what the line says. It named `manuscript-guard setup`, which needs
+    `questions` or `apply` after it and ended in a usage error (round 1 of #971)."""
+    from manuscript_guard.cli import HOW_TO_START
+
+    named = re.findall(r"`manuscript-guard ([^`]+)`", HOW_TO_START)
+    assert [words.split()[0] for words in named] == ["init", "setup", "setup"], named
+    assert len(re.findall(r"`[^`]+`", HOW_TO_START)) == len(named)
+    for words in named:
+        build_parser().parse_args(words.split())  # a usage error is SystemExit, and fails
+
+
+def test_the_help_names_every_command_under_its_group_and_no_more(capsys) -> None:
+    """Each group's commands by name, in the group's order, without what each does: that is
+    `--help-all`, which the help's last lines name."""
     from manuscript_guard.cli import COMMAND_GROUPS
 
     out = _top_help(capsys)
-    assert "usage: manuscript-guard [-h] [--version] <command> ...\n" in out
+    blocks = out.split("\n\n")
+    (listed,) = [block for block in blocks if block.startswith("Every command, by group:\n")]
+    flat = " ".join(listed.split())
+    at = 0
+    for heading, names in COMMAND_GROUPS:
+        row = f"{heading}: {', '.join(names)}"
+        assert row in flat, heading
+        assert flat.index(row) >= at, heading
+        at = flat.index(row)
+    assert "`manuscript-guard --help-all` says what each does." in out
+    assert out.rstrip().endswith("Each command takes --help.")
+    (commands,) = build_parser()._subparsers._group_actions
+    helps = {choice.dest: " ".join(choice.help.split()) for choice in commands._choices_actions}
+    whole = " ".join(out.split())
+    long = [name for name, says in helps.items() if len(says) > 78]
+    assert long and not [name for name in long if helps[name] in whole]
+    assert "{check," not in out and "hook" not in out
+    assert len(out.splitlines()) <= 40, len(out.splitlines())
+
+
+def test_the_help_is_whole_at_any_width(capsys, monkeypatch) -> None:
+    """Every line of the help wraps to the terminal, two columns short of it and never
+    narrower than 40: the description, the daily lines under their own text, the names under
+    their heading. At the narrowest each is still whole, no name cut at its hyphen."""
+    from manuscript_guard.cli import COMMAND_GROUPS, DAILY_COMMANDS
+
+    for columns in (40, 60, 80, 200):
+        monkeypatch.setenv("COLUMNS", str(columns))
+        out = _top_help(capsys)
+        assert max(len(line) for line in out.splitlines()) <= max(columns - 2, 40), columns
+        flat = " ".join(out.split())
+        said = "Make every number in a scientific manuscript traceable to its source."
+        assert f"<command> ... {said} options:" in flat, columns
+        for name, says in DAILY_COMMANDS:
+            assert f" {name} {says} " in flat, (columns, name)
+        for heading, names in COMMAND_GROUPS:
+            assert f"{heading}: {', '.join(names)}" in flat, (columns, heading)
+    (daily,) = [block for block in out.split("\n\n") if block.startswith("Every day:\n")]
+    assert len(daily.splitlines()) == 1 + len(DAILY_COMMANDS), "at 200 columns, one line each"
+
+
+def test_the_suite_reads_help_without_colour(capsys) -> None:
+    """From Python 3.14 argparse colours its help, captured or not, where `FORCE_COLOR` is
+    set, and the escape codes count in a line's length and split the usage line the tests
+    above look for. `tests/conftest.py` takes the variables away (round 4 of #971)."""
+    import os
+
+    assert not {"FORCE_COLOR", "PYTHON_COLORS"} & set(os.environ)
+    for option in ("--help", "--help-all"):
+        assert "\x1b" not in _top_help(capsys, option), option
+
+
+def test_help_all_lists_the_commands_under_their_headings_in_order(capsys) -> None:
+    from manuscript_guard.cli import COMMAND_GROUPS
+
+    out = _top_help(capsys, "--help-all")
+    assert USAGE in out
+    assert "Every day:" not in out
     blocks = out.split("\n\n")
     starts = [
         next(at for at, block in enumerate(blocks) if block.startswith(f"{heading}:\n"))

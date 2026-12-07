@@ -40,7 +40,7 @@ def test_a_co_author_s_comment_is_printed_as_a_quotation(capsys) -> None:
     takes the comment for the tool speaking; and shown, not acted on, by the terminal."""
     from types import SimpleNamespace
 
-    from manuscript_guard.cli import _report_comments
+    from manuscript_guard.cli_review import _report_comments
 
     comment = SimpleNamespace(
         author="Anne\x1b[2J Fictional",

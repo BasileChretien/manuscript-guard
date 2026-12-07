@@ -2090,18 +2090,18 @@ def test_the_help_names_every_command_under_its_group_and_no_more(capsys) -> Non
 
 
 def test_the_help_is_whole_at_any_width(capsys, monkeypatch) -> None:
-    """What the help writes itself, from the start line down, wraps to the terminal, two
-    columns short of it and never narrower than 40: the daily lines under their own text,
-    the names under their heading. At the narrowest each list is still whole, no name cut at
-    its hyphen. The description above them is argparse's and is printed as written."""
+    """Every line of the help wraps to the terminal, two columns short of it and never
+    narrower than 40: the description, the daily lines under their own text, the names under
+    their heading. At the narrowest each is still whole, no name cut at its hyphen."""
     from manuscript_guard.cli import COMMAND_GROUPS, DAILY_COMMANDS
 
     for columns in (40, 60, 80, 200):
         monkeypatch.setenv("COLUMNS", str(columns))
         out = _top_help(capsys)
-        own = out[out.index("To start a paper:"):]
-        assert max(len(line) for line in own.splitlines()) <= max(columns - 2, 40), columns
-        flat = " ".join(own.split())
+        assert max(len(line) for line in out.splitlines()) <= max(columns - 2, 40), columns
+        flat = " ".join(out.split())
+        said = "Make every number in a scientific manuscript traceable to its source."
+        assert f"<command> ... {said} options:" in flat, columns
         for name, says in DAILY_COMMANDS:
             assert f" {name} {says} " in flat, (columns, name)
         for heading, names in COMMAND_GROUPS:

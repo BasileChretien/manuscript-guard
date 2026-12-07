@@ -7706,7 +7706,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = _Parser(
         prog="manuscript-guard",
-        description="Make every number in a scientific manuscript traceable to its source.",
+        # Wrapped here: the formatter prints the description as written, as it must the epilog.
+        description=textwrap.fill(
+            "Make every number in a scientific manuscript traceable to its source.",
+            max(shutil.get_terminal_size().columns - 2, 40),
+        ),
         formatter_class=_GroupedHelp,
     )
     parser.add_argument(

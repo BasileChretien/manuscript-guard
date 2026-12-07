@@ -213,10 +213,20 @@ def test_a_finding_is_settled_by_the_words_of_one_defect_alone() -> None:
     assert tool.matched(both, RUBRIC) == ["case-definition", "duplicates"]
 
 
-def test_the_whole_path_answers_scores_adjudicates_and_reports(
-    prepared: tuple[Path, dict], tmp_path: Path
-) -> None:
+@pytest.fixture(scope="module")
+def adjudicated(
+    prepared: tuple[Path, dict], tmp_path_factory: pytest.TempPathFactory
+) -> dict[str, object]:
+    """The prepared folder answered, scored and adjudicated by a person, with what each
+    step returned.
+
+    A fixture, and not the first half of one test, because two tests read what it leaves:
+    the one of the whole path, and the one of an answer that is no defect id, which read
+    the other's `adjudicate.yaml` and skipped where the other had not run before it. Run in
+    parts (`--part`), the two stand in different parts, and it skipped in every run.
+    """
     work, key = prepared
+    tmp_path = tmp_path_factory.mktemp("stand-in")
     # A stand-in for `claude -p`: it reads the request on stdin and answers as the copy's
     # reviewer would, with the JSON Claude Code prints. Replies are found by the digest of
     # the request and the reviewer its system text names.
@@ -230,12 +240,28 @@ def test_the_whole_path_answers_scores_adjudicates_and_reports(
     stand_in = tmp_path / "claude.py"
     stand_in.write_text(STAND_IN.format(replies=str(replies)), encoding="utf-8")
     answered = tool.answer_with_claude_code(work, "opus", [sys.executable, str(stand_in)])
+    scored = tool.score(work, RUBRIC, seed=1)
+    adjudicate = yaml.safe_load((work / "adjudicate.yaml").read_text(encoding="utf-8"))
+    answers = {c["finding"]: c["defect"] for c in RUBRIC["controls"]}
+    answers[TWO] = "duplicates, case-definition"
+    for item in adjudicate["items"]:
+        item["defects"] = answers.get(item["finding"], "none")
+    (work / "adjudicate.yaml").write_text(yaml.safe_dump(adjudicate, allow_unicode=True),
+                                          encoding="utf-8")  # fmt: skip
+    return {"answered": answered, "scored": scored, "adjudicate": adjudicate,
+            "answers": answers}  # fmt: skip
+
+
+def test_the_whole_path_answers_scores_adjudicates_and_reports(
+    prepared: tuple[Path, dict], adjudicated: dict, tmp_path: Path
+) -> None:
+    work, key = prepared
+    answered, scored = adjudicated["answered"], adjudicated["scored"]
+    adjudicate, answers = adjudicated["adjudicate"], adjudicated["answers"]
     assert answered["answered"] == len(key)
     # The system text as the panel wrote it, its line ends LF on every system.
     assert b"\r\n" not in (work / "system.txt").read_bytes()
 
-    scored = tool.score(work, RUBRIC, seed=1)
-    adjudicate = yaml.safe_load((work / "adjudicate.yaml").read_text(encoding="utf-8"))
     # Every reply's "Well argued.", the praise in a defect's words, the finding that raises
     # two defects and the controls go to the adjudicator; nothing says where an item came
     # from, not even its `where`.
@@ -245,12 +271,6 @@ def test_the_whole_path_answers_scores_adjudicates_and_reports(
     assert set(adjudicate["items"][0]) == {"item", "finding", "defects"}
     with pytest.raises(SystemExit, match="already scored"):
         tool.score(work, RUBRIC, seed=1)
-    answers = {c["finding"]: c["defect"] for c in RUBRIC["controls"]}
-    answers[TWO] = "duplicates, case-definition"
-    for item in adjudicate["items"]:
-        item["defects"] = answers.get(item["finding"], "none")
-    (work / "adjudicate.yaml").write_text(yaml.safe_dump(adjudicate, allow_unicode=True),
-                                          encoding="utf-8")  # fmt: skip
 
     text = tool.report(work, RUBRIC)
     counted = tool.tally(tool._adjudicated(work, RUBRIC)[0], key, RUBRIC)
@@ -334,17 +354,15 @@ def test_an_adjudicating_call_that_failed_or_answered_otherwise_is_refused(
         tool._model_said(run, [{"item": 1, "finding": "f"}, {"item": 2, "finding": "g"}], known)
 
 
-def test_an_answer_that_is_no_defect_id_is_refused(prepared: tuple[Path, dict]) -> None:
+def test_an_answer_that_is_no_defect_id_is_refused(
+    prepared: tuple[Path, dict], adjudicated: dict, tmp_path: Path
+) -> None:
     work, _key = prepared
-    if not (work / "adjudicate.yaml").exists():
-        pytest.skip("the whole path has not run")
     adjudicate = yaml.safe_load((work / "adjudicate.yaml").read_text(encoding="utf-8"))
+    assert all(item["defects"] for item in adjudicate["items"]), "adjudicated, as it is read"
     adjudicate["items"][0]["defects"] = "case definition"
-    broken = work.parent / "broken"
-    if not broken.exists():
-        import shutil
-
-        shutil.copytree(work, broken)
+    broken = tmp_path / "broken"
+    shutil.copytree(work, broken)
     (broken / "adjudicate.yaml").write_text(yaml.safe_dump(adjudicate), encoding="utf-8")
     with pytest.raises(SystemExit, match="no defect id"):
         tool.report(broken, RUBRIC)

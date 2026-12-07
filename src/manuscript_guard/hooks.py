@@ -153,9 +153,16 @@ ALLOWED = ("profiles/reporting/recipes/",)
 #
 # The command, under each name it is installed or run by: `mguard` is its second name, both
 # end in `.exe` on Windows, and `python -m manuscript_guard.cli` runs it with no script at
-# all. A quote may close the name, as in PowerShell's `& "C:\Tools\mguard.exe" submit`.
+# all, as `python -m manuscript_guard` does (`__main__.py`). The package's name is the tool
+# only after `-m`: it is also a folder, and what `pip show` is asked for. A quote may close
+# the name, as in PowerShell's `& "C:\Tools\mguard.exe" submit`.
 # tests/test_hooks.py holds the names to the ones `pyproject.toml` installs.
-_TOOL = r"\b(?:(?:manuscript-guard|mguard)(?:\.exe)?|manuscript_guard\.cli)[\"']?\s+"
+_TOOL = (
+    r"(?:\b(?:(?:manuscript-guard|mguard)(?:\.exe)?|manuscript_guard\.cli)"
+    r"|(?<![\w-])-m\s+[\"']?manuscript_guard)[\"']?\s+"
+)
+#: The modules `python -m` runs as the command: the command line's, and the package.
+_MODULES = ("manuscript_guard.cli", "manuscript_guard")
 # What follows a subcommand and may belong to it: up to a `;`, `&` or `|`, in quotes or not,
 # and up to the end of the line unless it ends in `\` or a backtick, which is how bash and
 # PowerShell continue one. The guard does not know which shell runs the command, so it
@@ -1505,7 +1512,7 @@ def _plain_checker(words: list[str]) -> bool:
     if words and _TOOL_WORD.fullmatch(words[0]):
         rest = words[1:]
     elif (len(words) > 2 and re.fullmatch(r"(?i)(?:.*[\\/])?python[\d.]*(?:\.exe)?", words[0])
-          and words[1] == "-m" and words[2] == "manuscript_guard.cli"):  # fmt: skip
+          and words[1] == "-m" and words[2] in _MODULES):  # fmt: skip
         rest = words[3:]
     else:
         return False
@@ -1589,7 +1596,7 @@ def _tool_words(words: list[str]) -> list[str] | None:
     if words and _TOOL_WORD.fullmatch(words[0]):
         return words[1:]
     if (len(words) > 2 and re.fullmatch(r"(?i)(?:.*[\\/])?python[\d.]*(?:\.exe)?", words[0])
-            and words[1] == "-m" and words[2] == "manuscript_guard.cli"):  # fmt: skip
+            and words[1] == "-m" and words[2] in _MODULES):  # fmt: skip
         return words[3:]
     return None
 

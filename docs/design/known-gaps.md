@@ -3851,7 +3851,8 @@ Open, recorded as each change landed:
   sees.** The markers for the pack and for a build at the submission stage begin with the
   command's name, and the names known are the ones the package installs or runs by:
   `manuscript-guard` and `mguard`, each with `.exe` or without, at the end of a path or
-  between quotes, and `python -m manuscript_guard.cli`. Until 2026-10-08 only the first
+  between quotes, `python -m manuscript_guard.cli` and, since the package runs as its
+  module does, `python -m manuscript_guard`. Until 2026-10-08 only the first
   was known, and `mguard submit --offline --skip-checks` went through in a project that
   fails. A shell alias, a wrapper script, a `make submit` and
   `python -c "from manuscript_guard.cli import main; main(['submit'])"` are names the

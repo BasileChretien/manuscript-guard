@@ -10733,7 +10733,10 @@ def _help_line(draw: st.DrawFn, kind: str) -> str:
         "substituted": f"{tool} submit " + draw(st.sampled_from(("$(echo --help)", "`echo -h`"))),
         "by a path": draw(st.sampled_from(_PATHS)) + helped,
         "after an assignment": "FOO=1 " + helped,
-        "run by Python": f"python -m manuscript_guard.cli submit {asked}",
+        # The command line's module, or the package, which runs as it does.
+        "run by Python": "python -m "
+        + draw(st.sampled_from(("manuscript_guard.cli", "manuscript_guard")))
+        + f" submit {asked}",
         "a quote inside a word":
             f"{tool} submit --csl {draw(st.sampled_from(_WORDS_WITH_A_QUOTE))} {asked}",
         "continued": helped + draw(st.sampled_from(_CONTINUED)) + draw(st.sampled_from(_COPIED)),

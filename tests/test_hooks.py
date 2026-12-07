@@ -694,8 +694,11 @@ UNDER_ANOTHER_NAME = [
     "mguard.exe submit",
     "manuscript-guard.exe submit --skip-checks",
     "python -m manuscript_guard.cli submit",
+    "python -m manuscript_guard submit",
     "python3 -m manuscript_guard.cli submit --offline --skip-checks",
+    "python3 -m manuscript_guard submit --offline --skip-checks",
     "py -3 -m manuscript_guard.cli submit",
+    "py -3 -m manuscript_guard submit",
     ".venv/bin/mguard submit",
     "uv run mguard submit",
     "cd . && mguard submit",
@@ -707,6 +710,7 @@ UNDER_ANOTHER_NAME = [
     'manuscript-guard build --stage "submission" --offline',
     "mguard build --stage submission --skip-checks",
     "python -m manuscript_guard.cli build --skip-checks --stage submission",
+    "python -m manuscript_guard build --skip-checks --stage submission",
     "manuscript-guard build --offline \\\n  --stage submission --skip-checks",
     "manuscript-guard build --offline `\n  --stage submission --skip-checks",
 ]
@@ -718,6 +722,7 @@ NOT_A_SUBMISSION = [
     "manuscript-guard check --stage submission",
     "mguard check --stage submission",
     "python -m manuscript_guard.cli check --stage submission",
+    "python -m manuscript_guard check --stage submission",
     "manuscript-guard build --offline",
     "mguard build --offline --skip-checks",
     "manuscript-guard build --stage drafting --offline",
@@ -746,6 +751,7 @@ NOT_A_SUBMISSION = [
     "if ($quick) { mguard build --offline } else { mguard check --stage submission }",
     "python -m manuscript_guard.cli build --offline, then "
     "python -m manuscript_guard.cli check --stage submission",
+    "python -m manuscript_guard check --stage submission",
 ]
 
 #: And what the nearest invocation does not let through: a second build that is a
@@ -895,6 +901,14 @@ def test_every_name_the_package_installs_is_one_the_guard_knows() -> None:
     for name, module in commands.items():
         assert SUBMISSION_MARKERS.search(f"{name} submit"), name
         assert SUBMISSION_MARKERS.search(f"python -m {module} submit"), module
+        # The package runs as its module does (`__main__.py`), so its name alone is one too.
+        package = module.removesuffix(".cli")
+        assert (Path(manuscript_guard.__file__).parent / "__main__.py").is_file()
+        assert SUBMISSION_MARKERS.search(f"python -m {package} submit"), package
+        assert SUBMISSION_MARKERS.search(f'py -3 -m "{package}" submit'), package
+    # A module beside the command line's is not the command, and its name not the tool's.
+    assert not SUBMISSION_MARKERS.search("python -m manuscript_guard.ci_report submit")
+    assert not SUBMISSION_MARKERS.search("pip show manuscript_guard submit")
 
 
 #: The tool asked for its help in the one shape the guard lets through: its name, a subcommand
@@ -919,6 +933,7 @@ NOT_ONLY_ITS_HELP = [
     "manuscript-guard build --stage submission -h",
     'manuscript-guard submit "--help"',
     "python -m manuscript_guard.cli submit --help",
+    "python -m manuscript_guard submit --help",
     "FOO=1 manuscript-guard submit --help",
     "./mguard submit --help",
     "manuscript-guard submit --help ",
@@ -1132,6 +1147,7 @@ def _with_models(project: Path) -> None:
         "cd . && mguard review --yes --one-each --run",
         "manuscript-guard review --run \\\n  --yes",
         "python -m manuscript_guard.cli review --run --yes",
+        "python -m manuscript_guard review --run --yes",
     ],
 )
 def test_a_panel_sent_without_asking_is_put_to_the_author(
@@ -1179,6 +1195,7 @@ def test_a_panel_that_asks_or_sends_nothing_is_let_through(
         "manuscript-guard audit paper.docx --journal journal.yaml --authors authors.yaml",
         "cd submission && manuscript-guard audit main.tex \\\n  --journal j.yaml",
         "python -m manuscript_guard.cli audit paper.md --authors a.yaml",
+        "python -m manuscript_guard audit paper.md --authors a.yaml",
         "manuscript-guard audit paper.docx --design observational",
         "mguard audit paper.tex --cited table.md --lookup",
     ],
@@ -1216,6 +1233,7 @@ def test_an_audit_without_a_reader_option_is_let_through(
         "mguard compare v1.md v2.md --response letter.md --json",
         "cd round-2 && manuscript-guard compare \\\n  old.tex new.tex --comments mine.md",
         "python -m manuscript_guard.cli compare a.docx b.docx --out report.txt",
+        "python -m manuscript_guard compare a.docx b.docx --out report.txt",
     ],
 )
 def test_a_comparison_of_two_versions_is_put_to_the_person(
@@ -1363,6 +1381,7 @@ def test_a_submission_refused_says_the_panel_too(in_claude_code: Path, capsys) -
         'manuscript-guard approve --as "Ada Example"',
         "cd paper && mguard approve --as 0000-0002-1825-0097",
         "python -m manuscript_guard.cli approve --as Example --note fine",
+        "python -m manuscript_guard approve --as Example --note fine",
     ],
 )
 def test_an_approval_given_by_an_agent_is_put_to_the_author(
@@ -1401,6 +1420,7 @@ def test_a_search_naming_approve_is_asked_and_a_shell_copy_of_an_approval_is_not
         'manuscript-guard communicate approve bluesky-thread --as "Ada Example"',
         "cd paper && mguard communicate --as Example approve mastodon",
         "python -m manuscript_guard.cli communicate approve bluesky . --as 0000-0002-1825-0097",
+        "python -m manuscript_guard communicate approve bluesky . --as 0000-0002-1825-0097",
     ],
 )
 def test_an_agents_approval_of_a_post_is_put_to_the_author(
@@ -1420,6 +1440,7 @@ def test_an_agents_approval_of_a_post_is_put_to_the_author(
         "manuscript-guard communicate publish bluesky-thread --post",
         "cd paper && mguard communicate publish mastodon . --post --resume",
         "python -m manuscript_guard.cli communicate --post publish bluesky",
+        "python -m manuscript_guard communicate --post publish bluesky",
         'manuscript-guard communicate publish bluesky "--post"',
         "BLUESKY_HANDLE=x manuscript-guard communicate publish bluesky --post",
         r'& "C:\Tools\mguard.exe" communicate publish bluesky --post',
@@ -1522,6 +1543,7 @@ def test_an_approval_written_by_a_codex_patch_is_put_to_the_author(
         "manuscript-guard checker import --answers answers-ada.json answers-blaise.json",
         "cd paper && mguard checker import . --answers a.json",
         "python -m manuscript_guard.cli checker --items checks/items.json import",
+        "python -m manuscript_guard checker --items checks/items.json import",
         # Round 2 of #455: cut at the operator inside the quotes, these ran unasked.
         'manuscript-guard checker --title "Drugs & safety" import --answers a.json',
         'manuscript-guard checker --for "Smith; Jones" import --answers a.json',
@@ -1566,6 +1588,7 @@ def test_an_import_of_answers_run_by_an_agent_is_put_to_the_author(
     for other in ("manuscript-guard checker build --all", "mguard checker status",
                   'manuscript-guard checker build --title "Drug import and safety"',
                   "python -m manuscript_guard.cli checker status --items import.json",
+                  "python -m manuscript_guard checker status --items import.json",
                   "mguard checker build --for import",
                   "mguard checker recap --check imports/recap.md"):  # fmt: skip
         assert run("guard-submission", _shell(in_claude_code, other), capsys) is None, other
@@ -1577,6 +1600,7 @@ def test_an_import_of_answers_run_by_an_agent_is_put_to_the_author(
         'manuscript-guard sign --as "Blaise Sample" --finding G15/model-few-events/adjusted',
         "cd paper && mguard sign --as Sample --finding G15/x/y --note fine",
         "python -m manuscript_guard.cli sign . --as 0000-0001-5109-3700 --finding G15/x/y",
+        "python -m manuscript_guard sign . --as 0000-0001-5109-3700 --finding G15/x/y",
     ],
 )
 def test_a_sign_off_given_by_an_agent_is_put_to_the_person(
@@ -5062,6 +5086,7 @@ def test_a_vault_file_that_cannot_be_read_costs_the_line_and_no_more(
         "manuscript-guard vault run",
         "mguard vault run analysis/01_model.py",
         "python -m manuscript_guard.cli vault release 3 --as Ada",
+        "python -m manuscript_guard vault release 3 --as Ada",
         r'& "C:\Tools\mguard.exe" vault run',
         "cd paper && LANG=C manuscript-guard vault release 2026-10-30-1",
         "manuscript-guard vault --path . run",

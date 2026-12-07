@@ -202,7 +202,7 @@ def test_a_work_cited_in_word_is_matched_to_a_key_only_when_it_is_that_work(
 ) -> None:
     """Round 1 of #298: titles compared in Latin letters alone made two works one."""
     from manuscript_guard.citationfields import Work
-    from manuscript_guard.cli import _said_inserted
+    from manuscript_guard.cli_review import _said_inserted
 
     said = _said_inserted(Work(**work), {"k": fields})
     assert ("[@k]" in said) is (key is not None), said
@@ -214,7 +214,7 @@ def test_a_field_s_doi_no_entry_has_is_matched_to_an_entry_without_one_by_its_ti
     conference abstract filed without its DOI, a title of one letter is enough, and the year
     and first author are compared only where both give them."""
     from manuscript_guard.citationfields import Work
-    from manuscript_guard.cli import _said_inserted
+    from manuscript_guard.cli_review import _said_inserted
 
     paper = Work(doi="10.1/paper", title="Hepatic injury", year="2021", author="Fictional")
     abstract = {"title": "Hepatic Injury", "year": "2021", "author": "Fictional, Anne"}
@@ -235,7 +235,7 @@ def test_the_entry_with_the_field_s_doi_is_taken_before_a_duplicate_without_one(
     """Round 1 of #350: a Zotero duplicate with no DOI, above the entry that has it, matched
     by its title first, and the import named the duplicate's key."""
     from manuscript_guard.citationfields import Work
-    from manuscript_guard.cli import _said_inserted
+    from manuscript_guard.cli_review import _said_inserted
 
     work = Work(doi="10.1/abc", title="A study of hepatic injury", year="2021", author="Fictional")
     same = {"title": "A study of hepatic injury", "year": "2021", "author": "Fictional, Anne"}
@@ -248,6 +248,6 @@ def test_the_entry_with_the_field_s_doi_is_taken_before_a_duplicate_without_one(
     # And on the field's side, where only the DOI can match the entry.
     dressed = Work(doi="https://dx.doi.org/10.1/ABC", title="X")
     assert "[@a]" in _said_inserted(dressed, {"a": {"doi": "doi:10.1/abc", "title": "Y"}})
-    from manuscript_guard.cli import _the_work
+    from manuscript_guard.cli_review import _the_work
 
     assert _the_work(dressed, {"doi": "https://doi.org/10.1/abc", "title": "Y"})

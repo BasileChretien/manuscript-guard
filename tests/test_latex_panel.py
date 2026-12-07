@@ -85,7 +85,7 @@ def test_a_panel_round_on_a_latex_manuscript_is_not_refused(project: Path, twin:
 def test_a_round_keeps_the_sources_the_journal_received(project: Path, twin: Path) -> None:
     """Beside the printed copy G13 reads, the documents as the submission folder writes
     them."""
-    from manuscript_guard.cli import _keep_submitted
+    from manuscript_guard.cli_review import _keep_submitted
 
     folder = _keep_submitted(load_project(project)[0], 1)
     kept = (folder / "latex" / "manuscript.tex").read_text(encoding="utf-8")

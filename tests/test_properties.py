@@ -189,6 +189,7 @@ from generated import (
     planned_plans,
     post_links,
     previewed_edits,
+    printed_reference_lists,
     printings,
     profile_tables,
     proofs,
@@ -12001,6 +12002,61 @@ def _a_new_stop_goes_on_the_list(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import references
 
     patch.setattr(references, "_same_list", lambda run, stop, list_at: run[2] == list_at)
+
+
+@holds(100, printed_reference_lists())
+def test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form(
+    drawn: tuple[str, list[tuple[int, int]], list[list[str] | None]],
+) -> None:
+    """Each entry of a PDF's reference list opens at the number after the last, in the form
+    the first has: with a stop, a parenthesis or brackets, or alone before a capital. A
+    wrapped line that opens with a volume and a capital, with the next number and a small
+    letter, with a year or with a word goes on its entry; and a list by author whose first
+    line opens with a number other than 1 is not told apart (`census_of_printed`)."""
+    from manuscript_guard.auditing.references import NUMBERED, UNTOLD, census_of_printed
+
+    text, spans, expected = drawn
+    for span, entries in zip(spans, expected, strict=True):
+        census = census_of_printed(Path("p.pdf"), text, [span], "As shown.\n", [])
+        if entries is None:
+            assert census.style == UNTOLD, (text, span)
+            continue
+        assert (census.style, census.untold) == (NUMBERED, ""), (text, span, census.untold)
+        assert [entry.text for entry in census.entries] == entries, (text, span)
+        assert [entry.number for entry in census.entries] == list(range(1, len(entries) + 1))
+
+
+def _a_number_alone_opens_no_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_BARE_NUMBER", re.compile(r"(?!)"))
+
+
+def _a_number_alone_needs_no_capital(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    real = references._number_of
+
+    def read(line: str, first: bool) -> tuple[int | None, tuple[bool, str] | None]:
+        bare = references._BARE_NUMBER.match(line)
+        if references._NUMBERED_ENTRY.match(line) or bare is None or first:
+            return real(line, first)
+        return int(bare.group(1)), references._BARE
+
+    patch.setattr(references, "_number_of", read)
+
+
+def _a_number_alone_above_the_next_is_a_skip(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_counted_on", lambda *given: True)
+
+
+def _any_number_alone_opens_a_list(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    real = references._number_of
+    patch.setattr(references, "_number_of", lambda line, first: real(line, False))
 
 
 # ------------------------------------------------------- a table's means of whole numbers
@@ -37408,6 +37464,22 @@ BROKEN = {
     "a number pandoc escaped is no number": (
         _an_escaped_number_is_no_number,
         test_a_markdown_reference_list_is_numbered_as_pandoc_prints_it,
+    ),
+    "a number alone opens no entry of a printed list": (
+        _a_number_alone_opens_no_entry,
+        test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form,
+    ),
+    "a number alone opens an entry before a small letter": (
+        _a_number_alone_needs_no_capital,
+        test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form,
+    ),
+    "a number alone above the next is always a skip": (
+        _a_number_alone_above_the_next_is_a_skip,
+        test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form,
+    ),
+    "any number alone opens a printed list": (
+        _any_number_alone_opens_a_list,
+        test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form,
     ),
     "a new stop goes on the Markdown list before it": (
         _a_new_stop_goes_on_the_list,

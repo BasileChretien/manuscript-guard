@@ -29283,6 +29283,20 @@ def test_a_list_in_a_file_of_its_own_is_held_to_every_file_audited(
     assert "entry-never-cited" not in both
 
 
+def test_an_entry_never_cited_of_a_list_numbered_alone_is_reported(tmp_path: Path) -> None:
+    """A PDF's list numbered "1 Swerdlow SH", with neither stop nor bracket, was not told
+    apart, and an entry nothing cites went unreported with a citation of an entry the list
+    does not hold: its entries are numbered, and both are said."""
+    from manuscript_guard.auditing.references import NUMBERED, census_of_printed
+
+    text = ("References\n1 Swerdlow SH. One. Blood.\n2016;127:2375.\n2 Olins AL. Two. Science.\n"
+            "1974;183:330.\n3 Cremer T. Three. Nat Rev Genet. 2001;2:292.\n")
+    census = census_of_printed(tmp_path / "paper.pdf", text, [(0, 6)], "As shown [1, 3, 7].\n", [])
+    assert (census.style, [entry.number for entry in census.entries]) == (NUMBERED, [1, 2, 3])
+    assert sorted(problem.code for problem in census.problems) == [
+        "citation-beyond-list", "entry-never-cited"]
+
+
 def test_a_pdf_s_numbered_list_with_no_marker_is_never_reported(tmp_path: Path) -> None:
     """A PDF's text sets a superscript as plain digits, so any number after a word may be a
     citation: its numbered list is held to bracketed citations alone, and with none, no

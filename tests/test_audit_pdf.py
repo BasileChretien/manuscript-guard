@@ -2002,3 +2002,38 @@ def test_a_bare_number_above_the_next_is_a_skip_only_where_the_count_goes_on_fro
                       "2 B. Two.\n3 C. Three.\n")  # fmt: skip
     assert [entry.text for entry in census.entries][1:] == [
         "2 Suppl 7: 53. 2 B. Two.", "3 C. Three."]
+
+
+def test_what_a_list_numbered_alone_misreads(tmp_path: Path) -> None:
+    """A known gap (Known gaps, "A PDF manuscript"): in a list numbered alone, the last
+    entry but one left out is no skip seen; a list by author that opens "1" and a capital
+    is one numbered entry; and a number before a small letter opens no entry."""
+    from manuscript_guard.auditing.references import NUMBERED
+
+    census = _printed(tmp_path, "References\n1 A. One.\n2 B. Two.\n4 D. Four.\n")
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1, 2]
+    census = _printed(tmp_path, "References\n1 Day Sooner (2021). A report.\n"
+                      "Abel A (2020). Two.\n")  # fmt: skip
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1]
+    census = _printed(tmp_path, "References\n1 A. One.\n2 de Vries A. Two.\n3 C. Three.\n")
+    assert [entry.text for entry in census.entries] == ["1 A. One. 2 de Vries A. Two. 3 C. Three."]
+
+
+def test_an_entry_numbered_alone_is_read_without_its_number(tmp_path: Path) -> None:
+    """The reading measure, run `bare-660316e4d`: every first author of a list numbered
+    alone was read with the number, "1 Chamilos". The number is off before the entry is
+    sorted, and a number before a small letter is the entry's own words."""
+    from dataclasses import replace
+
+    from manuscript_guard.auditing import by_title
+
+    name = "\N{LATIN CAPITAL LETTER O WITH DIAERESIS}zturk A."
+    census = _printed(tmp_path, "References\n1 Chamilos G, Luna M, Lewis RE et al. Invasive "
+                      "fungal infections in patients\nwith hematologic malignancies. "
+                      f"Haematologica 2006; 91: 986-9.\n2 {name} A second study of them. "
+                      "J Ex 2007; 1: 2-3.\n")  # fmt: skip
+    first, second = (by_title._text(entry, census.style) for entry in census.entries)
+    assert first.startswith("Chamilos G, Luna M") and second.startswith(name)
+    assert by_title.cited(first).family == "Chamilos"
+    typed = replace(census.entries[0], text="1 in 5 adults were seen. J Ex 2007; 1: 2-3.")
+    assert by_title._text(typed, census.style).startswith("1 in 5 adults")

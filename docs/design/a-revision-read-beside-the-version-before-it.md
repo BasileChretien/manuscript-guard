@@ -345,9 +345,14 @@ paragraph is.
 **The reference list** (`references.census_of_printed`). A PDF's text has no blank line
 between two entries, so an entry is told apart only by its number: the list's first line opens
 one, and a line opens the next only where it starts with the number after the last, in the
-form the first's number has. Where the first carries no number (an author-year list), an entry
+form the first's number has: "2." or "2)" or "[2]", or the number alone before a capital, "2
+Rosenquist R" after "1 Swerdlow SH", as Wiley, Oxford and the Royal Society of Chemistry
+print one (Basile, 2026-12-07, "Bare numbers first"; a first line numbered alone opens such a
+list only at 1). Where the first carries no number (an author-year list), an entry
 holds more than one DOI or more than one PMID, or a line in the list's own form opens with a
-number above the next one (an entry left out, "1. 2. 4."; round 2 of #486), the entries are
+number above the next one (an entry left out, "1. 2. 4."; round 2 of #486; in a list numbered
+alone, where a wrapped line opens "18 Suppl 7", only where the number after it opens a line
+before the one expected does), the entries are
 not told apart, and the report says why, naming the numbers ("its numbers go from 2 to 4"): each
 identifier is looked up alone, one that ends a line among them, so that a retracted work is
 asked about; no citation is held to an entry or to their count (no `entry-never-cited`, no

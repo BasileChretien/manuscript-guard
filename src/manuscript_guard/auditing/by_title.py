@@ -1426,14 +1426,17 @@ class Searched:
 
 
 def _text(entry: Any, style: str) -> str:
-    """An entry as it is sorted: its number, its marks of emphasis and its TeX off."""
+    """An entry as it is sorted: its number, its marks of emphasis and its TeX off. A number
+    printed alone before a capital, "12 Swerdlow SH", is its number too, as
+    `references.census_of_printed` reads one."""
     from manuscript_guard.auditing.reader import excerpt
     from manuscript_guard.auditing.references import BY_PLACE, KEYED
     from manuscript_guard.lookup.unidentified import plain
 
     text = " ".join(entry.text.split())
     if entry.number is not None and style != BY_PLACE:
-        text = re.sub(r"^\\?[\[(]?\d{1,4}\\?[\].)]\s+", "", text, count=1)
+        text = re.sub(r"^(?:\\?[\[(]?\d{1,4}\\?[\].)]|\d{1,3}(?=\s+[^\W\d_a-z]))\s+", "", text,
+                      count=1)  # fmt: skip
     if style == KEYED:
         # A tie is a space, and "--" a dash, as TeX prints them.
         text = plain(re.sub(r"\\newblock\b", " ", text)).replace("~", " ").replace("--", "-")

@@ -152,14 +152,19 @@ ALLOWED = ("profiles/reporting/recipes/",)
 # project that preceded this one.
 #
 # The command, under each name it is installed or run by: `mguard` is its second name, both
-# end in `.exe` on Windows, and `python -m manuscript_guard.cli` runs it with no script at
-# all, as `python -m manuscript_guard` does (`__main__.py`). The package's name is the tool
-# only after `-m`: it is also a folder, and what `pip show` is asked for. A quote may close
-# the name, as in PowerShell's `& "C:\Tools\mguard.exe" submit`.
+# end in `.exe` on Windows. Python runs it with no script at all, by the package or by a
+# module of it: `python -m manuscript_guard`, `manuscript_guard.cli` and
+# `manuscript_guard.__main__`, and by the path of the folder or of either file,
+# `python src/manuscript_guard` and `.../manuscript_guard/cli.py`. The package's name is read
+# as the tool wherever it stands, as the command's is, and not only after `-m` with a space:
+# Python takes `-Im`, `-mmanuscript_guard` and a quote, a runner `--module`, and a line may
+# be continued between the two (round 1 of #967). So `pip show manuscript_guard submit` is
+# held too, as `pip show manuscript-guard submit` is. A quote may close the name, as in
+# PowerShell's `& "C:\Tools\mguard.exe" submit`.
 # tests/test_hooks.py holds the names to the ones `pyproject.toml` installs.
 _TOOL = (
-    r"(?:\b(?:(?:manuscript-guard|mguard)(?:\.exe)?|manuscript_guard\.cli)"
-    r"|(?<![\w-])-m\s+[\"']?manuscript_guard)[\"']?\s+"
+    r"(?:\b(?:manuscript-guard|mguard)(?:\.exe)?"
+    r"|manuscript_guard(?:\.cli|\.__main__|[\\/](?:(?:cli|__main__)\.py)?)?)[\"']?\s+"
 )
 #: The modules `python -m` runs as the command: the command line's, and the package.
 _MODULES = ("manuscript_guard.cli", "manuscript_guard")

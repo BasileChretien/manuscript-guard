@@ -2061,10 +2061,12 @@ def test_every_command_takes_help(command: str, capsys) -> None:
     assert "Each command takes --help." not in out
 
 
-@pytest.mark.parametrize("module", ["manuscript_guard", "manuscript_guard.cli"])
+@pytest.mark.parametrize(
+    "module", ["manuscript_guard", "manuscript_guard.cli", "manuscript_guard.__main__"]
+)
 def test_the_package_runs_as_the_command_does(module: str) -> None:
     """`python -m manuscript_guard`, where the `manuscript-guard` script is not on PATH, as a
-    virtual environment not activated leaves it. Until 0.2.529 only the module
+    virtual environment not activated leaves it. Before #967 only the module
     `manuscript_guard.cli` ran, and the package answered that it could not be executed."""
     import os
     import subprocess

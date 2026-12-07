@@ -699,6 +699,24 @@ UNDER_ANOTHER_NAME = [
     "python3 -m manuscript_guard submit --offline --skip-checks",
     "py -3 -m manuscript_guard.cli submit",
     "py -3 -m manuscript_guard submit",
+    # The package under each spelling Python runs it by (round 1 of #967): its own
+    # `__main__`, `-m` among other flags or with nothing after it, the long option some
+    # runners take, a quote, a line continued, and the folder or the file by its path.
+    "python -m manuscript_guard.__main__ submit --offline --skip-checks",
+    "python -Im manuscript_guard submit",
+    "python -Im manuscript_guard.cli submit",
+    "python -mmanuscript_guard submit",
+    "python -mmanuscript_guard.cli submit --skip-checks",
+    "uv run --module manuscript_guard submit",
+    'python -m"manuscript_guard" submit',
+    "python -m " + chr(92) + "\n  manuscript_guard submit",
+    "python -m `\n  manuscript_guard submit",
+    "python src/manuscript_guard submit",
+    "python src/manuscript_guard/ submit --skip-checks",
+    "python src/manuscript_guard/__main__.py submit",
+    "python src/manuscript_guard/cli.py submit --offline",
+    "py " + chr(92).join(("C:", "site-packages", "manuscript_guard", "__main__.py")) + " submit",
+    "python -m manuscript_guard.__main__ build --skip-checks --stage submission",
     ".venv/bin/mguard submit",
     "uv run mguard submit",
     "cd . && mguard submit",
@@ -751,6 +769,7 @@ NOT_A_SUBMISSION = [
     "if ($quick) { mguard build --offline } else { mguard check --stage submission }",
     "python -m manuscript_guard.cli build --offline, then "
     "python -m manuscript_guard.cli check --stage submission",
+    "python -m manuscript_guard build --offline, then "
     "python -m manuscript_guard check --stage submission",
 ]
 
@@ -906,9 +925,10 @@ def test_every_name_the_package_installs_is_one_the_guard_knows() -> None:
         assert (Path(manuscript_guard.__file__).parent / "__main__.py").is_file()
         assert SUBMISSION_MARKERS.search(f"python -m {package} submit"), package
         assert SUBMISSION_MARKERS.search(f'py -3 -m "{package}" submit'), package
-    # A module beside the command line's is not the command, and its name not the tool's.
+        assert SUBMISSION_MARKERS.search(f"python -m {package}.__main__ submit"), package
+    # A module beside the command line's is not the command.
     assert not SUBMISSION_MARKERS.search("python -m manuscript_guard.ci_report submit")
-    assert not SUBMISSION_MARKERS.search("pip show manuscript_guard submit")
+    assert not SUBMISSION_MARKERS.search("python -m manuscript_guard.clip submit")
 
 
 #: The tool asked for its help in the one shape the guard lets through: its name, a subcommand

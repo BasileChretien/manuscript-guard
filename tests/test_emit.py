@@ -1403,6 +1403,54 @@ def test_software_is_found_imported_without_a_top_level_txt(
     assert emitter(scratch).software("hypothesis") == importlib.metadata.version("hypothesis")
 
 
+def test_software_the_run_imported_is_found_from_its_own_distribution(
+    scratch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`packages_distributions` reads every installed distribution, and where several hundred
+    are installed that was seconds of each script that recorded a version. The named
+    distribution says what it provides, and the others are read only before a refusal."""
+    import importlib.metadata
+
+    import hypothesis  # noqa: F401 - imported so that the run has used it
+    import yaml  # noqa: F401
+
+    def every_distribution() -> dict:
+        raise AssertionError("every installed distribution was read")
+
+    monkeypatch.setattr(importlib.metadata, "packages_distributions", every_distribution)
+    em = emitter(scratch)
+    assert em.software("PyYAML") == importlib.metadata.version("PyYAML")
+    assert em.software("hypothesis") == importlib.metadata.version("hypothesis")
+
+
+def test_software_whose_own_distribution_names_no_module_is_looked_up_among_all(
+    scratch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A distribution that lists no files and declares no module, under a name that is not
+    its module's, is still found through the table of every distribution."""
+    import importlib.metadata
+
+    import yaml  # noqa: F401 - imported so that the run has used it
+
+    installed = importlib.metadata.distribution
+
+    class Silent:
+        files = None
+
+        def __init__(self, name: str) -> None:
+            self._installed = installed(name)
+
+        def read_text(self, filename: str) -> str | None:
+            return None if filename == "top_level.txt" else self._installed.read_text(filename)
+
+        def __getattr__(self, attribute: str) -> object:
+            return getattr(self._installed, attribute)
+
+    monkeypatch.setattr(importlib.metadata, "distribution", Silent)
+    monkeypatch.setattr(importlib.metadata, "packages_distributions", lambda: {"yaml": ["PyYAML"]})
+    assert emitter(scratch).software("PyYAML") == installed("PyYAML").version
+
+
 def test_software_named_with_an_underscore_for_its_hyphen_is_found_imported(
     scratch: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -21,6 +21,7 @@ import contextvars
 import copy
 import hashlib
 import importlib.metadata
+import inspect
 import json
 import numbers
 import os
@@ -882,36 +883,57 @@ def _meddra_release(path: Path) -> str:
     return version
 
 
-def _modules_of(name: str) -> set[str]:
-    """The top-level modules an installed distribution provides.
+def _same_distribution(name: str) -> str:
+    """A distribution's name as the version lookup compares it, `scikit_learn` and
+    `Scikit.Learn` being `scikit-learn`."""
+    return re.sub(r"[-_.]+", "-", name).lower()
 
-    `packages_distributions` answers from each distribution's `top_level.txt`, and in Python
-    3.10 from nothing else. A wheel built without one (statsmodels 0.15, by meson-python) then
-    provides no module at all, and `software("statsmodels")` was refused in a run that had
-    imported it. The distribution's own list of files says the same thing in every version.
 
-    A name is compared as the version lookup compares it, `scikit_learn` and `Scikit.Learn`
-    being `scikit-learn`: where a distribution lists no files, a name the lookup had found
-    was refused as never imported.
+def _own_modules(name: str) -> set[str]:
+    """The top-level modules an installed distribution says it provides.
+
+    Read from that distribution alone: the modules its `top_level.txt` declares, and those its
+    list of files names. A wheel built without a `top_level.txt` (statsmodels 0.15, by
+    meson-python) declares none, and its files name them in every version of Python.
     """
-
-    def _same(distribution: str) -> str:
-        return re.sub(r"[-_.]+", "-", distribution).lower()
-
-    modules = {
-        module
-        for module, owners in importlib.metadata.packages_distributions().items()
-        if any(_same(owner) == _same(name) for owner in owners)
-    }
-    for file in importlib.metadata.distribution(name).files or ():
+    distribution = importlib.metadata.distribution(name)
+    modules = set((distribution.read_text("top_level.txt") or "").split())
+    for file in distribution.files or ():
         top = file.parts[0] if file.parts else ""
         if not top or top.startswith(".") or top.endswith((".dist-info", ".data", ".pth")):
             continue
-        modules.add(top.removesuffix(".py"))
+        # A module that is one compiled file is named before its first suffix.
+        single = inspect.getmodulename(top) if len(file.parts) == 1 else None
+        modules.add(single or top.removesuffix(".py"))
     # A distribution installed by a system package manager may list no files either; its
     # module is then most often its own name.
     modules.add(re.sub(r"[-.]", "_", name.lower()))
     return modules
+
+
+def _modules_of(name: str) -> set[str]:
+    """The top-level modules an installed distribution provides, by every account.
+
+    `_own_modules`, and what `packages_distributions` gives the distribution. That table is
+    built from every installed distribution, seconds where several hundred are installed, so
+    `_imported` asks for it only where the distribution's own account names nothing the run
+    has imported.
+
+    A name is compared as the version lookup compares it: where a distribution lists no
+    files, a name the lookup had found was refused as never imported.
+    """
+    wanted = _same_distribution(name)
+    return _own_modules(name) | {
+        module
+        for module, owners in importlib.metadata.packages_distributions().items()
+        if any(_same_distribution(owner) == wanted for owner in owners)
+    }
+
+
+def _imported(name: str) -> bool:
+    """Whether this run has imported a module of the installed distribution `name`."""
+    loaded = set(sys.modules)
+    return bool(_own_modules(name) & loaded or _modules_of(name) & loaded)
 
 
 def _level(level: object) -> str:
@@ -1987,7 +2009,7 @@ class Emitter:
                 raise ValueError(
                     f"software {name!r}: no installed distribution has that name"
                 ) from None
-            if not _modules_of(name) & set(sys.modules):
+            if not _imported(name):
                 raise ValueError(
                     f"software {name!r}: version {version} is installed, but this run has not "
                     f"imported it, so it computed none of these results"

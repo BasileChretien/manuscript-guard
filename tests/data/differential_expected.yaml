@@ -598,3 +598,9 @@ expected:
       a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the
       figure draws, where the base read svglite's `stroke-miterlimit: 10.00` as two numbers
       of the figure; its `<text>`, its metadata and its attributes are read as before
+  - reading: submission shaped
+    why: >-
+      the package runs as the command does (`python -m manuscript_guard`, #967), so the
+      guard reads its name as the tool's: `python -m manuscript_guard submit --help`, which
+      the generated command lines "run by Python" now draw beside `manuscript_guard.cli`,
+      is a submission to hold, where the base, in which that name runs nothing, lets it by

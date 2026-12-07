@@ -100,6 +100,12 @@ for _credential in ("BLUESKY_HANDLE", "BLUESKY_APP_PASSWORD", "BLUESKY_SERVICE",
                     "MASTODON_BASE_URL", "MASTODON_TOKEN"):  # fmt: skip
     os.environ.pop(_credential, None)
 
+#: From Python 3.14 argparse colours its help where one of these is set, even into a pipe or
+#: a capture, and a test that reads a usage line or measures a line then fails on the escape
+#: codes with nothing wrong. Whoever runs the suite may have set them for another tool.
+for _colour in ("FORCE_COLOR", "PYTHON_COLORS"):
+    os.environ.pop(_colour, None)
+
 
 #: How long one generated test may take before the run is stopped, in seconds. Such a test
 #: takes seconds, and half a minute on a machine busy with other suites. See

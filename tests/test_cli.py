@@ -2110,6 +2110,17 @@ def test_the_help_is_whole_at_any_width(capsys, monkeypatch) -> None:
     assert len(daily.splitlines()) == 1 + len(DAILY_COMMANDS), "at 200 columns, one line each"
 
 
+def test_the_suite_reads_help_without_colour(capsys) -> None:
+    """From Python 3.14 argparse colours its help, captured or not, where `FORCE_COLOR` is
+    set, and the escape codes count in a line's length and split the usage line the tests
+    above look for. `tests/conftest.py` takes the variables away (round 4 of #971)."""
+    import os
+
+    assert not {"FORCE_COLOR", "PYTHON_COLORS"} & set(os.environ)
+    for option in ("--help", "--help-all"):
+        assert "\x1b" not in _top_help(capsys, option), option
+
+
 def test_help_all_lists_the_commands_under_their_headings_in_order(capsys) -> None:
     from manuscript_guard.cli import COMMAND_GROUPS
 

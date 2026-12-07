@@ -1165,8 +1165,30 @@ def _read_pdf(report: AuditReport, sources: list[_Source], path: Path) -> None:
         for at, (start, end) in enumerate(spans, 1)), *(
         Notice(f"{path.name}: {what}", f"{path.name} pdf {at}")
         for at, what in enumerate(PDF_NOT_READ, 1))]
-    report.references.append(census_of_printed(path, text, spans, hidden,
-                                               _intervals(blanked)))  # fmt: skip
+    report.references.append(census_of_printed(path, text, spans, hidden, _intervals(blanked),
+                                               lambda: _set_at(pdf, spans)))  # fmt: skip
+
+
+def _set_at(pdf, spans: list[tuple[int, int]]) -> list | None:
+    """Where each line of a PDF's text is set, for the lines of its reference lists
+    (`auditing.unnumbered.placed`), None for each other line; None where poppler gives no
+    word's place of it (`pdf_layout.NotRebuilt`). What a list with no number is told into
+    entries by, and asked only for one."""
+    from manuscript_guard.auditing import pdf_layout
+    from manuscript_guard.auditing.unnumbered import placed
+
+    try:
+        marked, _name = pdf_layout.markup(pdf.path)
+    except pdf_layout.NotRebuilt:
+        return None
+    lines = pdf.text.split("\n")
+    listed = [at for start, end in spans for at in range(start + 1, min(end, len(lines)))]
+    found = placed(marked, [lines[at] for at in listed],
+                   [pdf.places[at].page for at in listed])  # fmt: skip
+    at_line: list = [None] * len(lines)
+    for at, where in zip(listed, found, strict=True):
+        at_line[at] = where
+    return at_line
 
 
 def pdf_spans(pdf) -> list[tuple[int, int]]:

@@ -466,17 +466,21 @@ seven as "not looked up". Some were plainly articles or a book, others web pages
 decree. His decision of 2026-11-12, which replaces his choice of 2026-11-11 to make no title
 search, is in three parts, and `auditing/by_title.py` holds them.
 
-**No new shape is added (Basile, 2026-12-07).** The shapes `sort` reads, and those of
-`auditing/abnt.py`, `closing_year.py`, `volume_colon.py` and `volume_year.py`, stay as they
-are: a pull request to these modules mends a shape already read that is read wrong, and
-adds none, nor a new reading of a title. Eleven pull requests added a shape or a reading
-between 2026-11-13 and 2026-12-03, and the entry of Known gaps on sorting by shape came to
-35 points. On the 200 open papers of the reading measure ([corpus.md](../corpus.md), "What
-is read of a PDF") the titles read right went from 72% to 82% in that time, while the
-entries told apart stayed at 63%, none of them in a list by author and year with no number:
-an entry not told apart reaches no shape rule. An entry in a style not read keeps its note,
-`reference-not-sorted` or `title-not-searchable`, and is not looked up by its title. The
-author lifts this, shape by shape or whole.
+**A new shape is added only where the reading measure shows what it gains (Basile,
+2026-12-07).** The shapes `sort` reads, and those of `auditing/abnt.py`, `closing_year.py`,
+`volume_colon.py` and `volume_year.py`, grow one measured step at a time. A pull request
+that adds a shape to these modules, or a new reading of a title, runs the reading measure
+([corpus.md](../corpus.md), "What is read of a PDF") at its head and scores it against the
+run of `main`, and its body carries the figures: the titles read right or the entries told
+apart are more than on `main`, and the titles read wrong are no more. Where neither rises,
+the shape is not added, and an entry in that style keeps its note, `reference-not-sorted`
+or `title-not-searchable`, and is not looked up by its title. A pull request that mends a
+shape already read, where it is read wrong, needs no such figures. Eleven pull requests
+added a shape or a reading between 2026-11-13 and 2026-12-03, and the entry of Known gaps
+on sorting by shape came to 35 points. On the 200 open papers of the measure the titles
+read right went from 72% to 82% in that time, while the entries told apart stayed at 63%,
+none of them in a list by author and year with no number: an entry not told apart reaches
+no shape rule, so that is where the next gain is.
 
 **Each entry is sorted by its shape** (`sort`), the first rule that holds: a conference paper
 (below), a chapter ("In:" after its title, or "In" and its editors), a journal article (a year then a volume, a volume

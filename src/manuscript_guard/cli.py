@@ -8435,4 +8435,7 @@ def _unexpected(command: str | None, exc: Exception) -> int:
 
 
 if __name__ == "__main__":
+    # `python -m manuscript_guard.cli`: this file is `__main__`, and `cli_setup` asks for
+    # `manuscript_guard.cli`, which Python would read from the file a second time.
+    sys.modules.setdefault("manuscript_guard.cli", sys.modules[__name__])
     sys.exit(main())

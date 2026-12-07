@@ -75,8 +75,9 @@ defeat prefix matching. That is not hypothetical: it is how a submission slipped
 guard in the project this one learned from. It reads a command whichever tool runs it
 (`Bash`, `PowerShell` or `Monitor` under Claude Code), and knows the PowerShell words for
 its verbs, `Compress-Archive` and `Send-MailMessage` among them. It knows the command by
-each name it is installed or run under (`manuscript-guard`, `mguard`, and
-`python -m manuscript_guard.cli`), and holds a build asked for at the submission stage,
+each name it is installed or run under (`manuscript-guard`, `mguard`, and the package
+as Python runs it: `python -m manuscript_guard`, its modules `.cli` and `.__main__`, and
+the folder or either file by its path), and holds a build asked for at the submission stage,
 `build --stage submission`, as it holds `build --submission`.
 
 The command is held to the project at the folder the agent is in, and to each other

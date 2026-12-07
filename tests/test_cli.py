@@ -2059,3 +2059,29 @@ def test_every_command_takes_help(command: str, capsys) -> None:
     out = capsys.readouterr().out
     assert out.startswith(f"usage: manuscript-guard {command} ")
     assert "Each command takes --help." not in out
+
+
+@pytest.mark.parametrize(
+    "module", ["manuscript_guard", "manuscript_guard.cli", "manuscript_guard.__main__"]
+)
+def test_the_package_runs_as_the_command_does(module: str) -> None:
+    """`python -m manuscript_guard`, where the `manuscript-guard` script is not on PATH, as a
+    virtual environment not activated leaves it. Before #967 only the module
+    `manuscript_guard.cli` ran, and the package answered that it could not be executed."""
+    import os
+    import subprocess
+
+    import manuscript_guard
+
+    source = str(Path(manuscript_guard.__file__).resolve().parent.parent)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [source, env.get("PYTHONPATH")]))
+    version = subprocess.run([sys.executable, "-m", module, "--version"],
+                             capture_output=True, text=True, env=env, timeout=600)  # fmt: skip
+    assert version.returncode == 0, version.stderr
+    assert version.stdout.strip() == manuscript_guard.__version__
+    # It names itself as the command, not as the file Python ran.
+    usage = subprocess.run([sys.executable, "-m", module, "no-such-command"],
+                           capture_output=True, text=True, env=env, timeout=600)  # fmt: skip
+    assert usage.returncode == 2, usage.stdout
+    assert "usage: manuscript-guard" in usage.stderr and "__main__" not in usage.stderr

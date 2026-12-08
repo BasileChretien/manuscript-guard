@@ -197,6 +197,36 @@ def test_the_last_entry_before_a_statement_is_not_one_filed_out_of_its_place(
     assert census.entries[-1].text.endswith("neutral with regard to claims.")
 
 
+@pytest.mark.parametrize("last, statements", [
+    (["Lee", "Zhou"], ["Publisher's Note Springer Nature remains neutral with regard to",
+                       "jurisdictional claims in published maps.",
+                       "Springer Nature or its licensor holds exclusive rights to this",
+                       "article under a publishing agreement."]),
+    (["Smith", "Wang"], ["Supplementary Material",
+                         "is given online.",
+                         "The Supplementary Material for this article can be found",
+                         "online at the journal's site."]),
+])  # fmt: skip
+def test_two_statements_in_order_after_a_long_list_are_no_entries(
+    last: list[str], statements: list[str],
+) -> None:
+    """Round 3 of #980: two statements whose first words are in order between the last two
+    entries', Springer's "Publisher's Note" and "Springer Nature or its licensor" after
+    "Lee" and "Zhou", made the last entry read as filed out of its place, and in a list of
+    twenty-two entries that hangs each statement was counted as a reference. Neither is an
+    entry, which opens as an author's name does and holds a year: the list ends at its last
+    entry, and both go on it."""
+    names = ["Abel", "Adams", "Baker", "Brown", "Clark", "Cole", "Davis", "Dunn", "Ellis",
+             "Evans", "Ford", "Fox", "Green", "Hall", "Hill", "Jones", "Katz", "Kim", "King",
+             "Klein", *last]
+    lines = [part for line in _one_line(names) for part in line.split(" of ")]
+    opens = [True, False] * 24
+    census = _census([*lines, *statements], _set(opens))
+    assert (census.style, census.split, len(census.entries)) == (UNNUMBERED, INDENT, 22)
+    assert census.entries[-1].text.startswith(last[-1])
+    assert census.entries[-1].text.endswith(statements[-1])
+
+
 def test_a_journal_s_line_that_opens_as_a_name_does_cuts_an_entry_of_a_long_list() -> None:
     """Known gaps, "A PDF manuscript" (round 1 of #980, finding 2): read by how each line
     opens, a line that opens on a journal's short name, "Am J Epidemiol", after a title that

@@ -15236,6 +15236,127 @@ def printed_reference_lists(
     return "\n".join(lines) + "\n", spans, expected
 
 
+#: The first authors a generated list by author is sorted by, in order: a particle, and a
+#: capital with an accent, which sorts as its letter does, among them.
+AUTHORS_IN_ORDER = (
+    "Abel", "Baker", "Cole", "de Vries", "Evans", "Ford", "Green", "Hall", "Jones", "Klein",
+    "Nash", "\N{LATIN CAPITAL LETTER O WITH DIAERESIS}zt\N{LATIN SMALL LETTER U WITH DIAERESIS}rk",
+    "Park", "Reed",
+)  # fmt: skip
+#: The entries how each line opens tells apart, each by its name: `{name}` its first
+#: author, `{n}` digits. A line of authors after a comma, the tail of a DOI and a line that
+#: opens on a year go on their entry, and the entry after each opens.
+ENTRIES_BY_SHAPE = {
+    "one line": ["{name} A, Lee B (2019) A study of things. J Ex 1:2-3."],
+    "authors over two lines": ["{name} A, Lee B, Chen C, Diaz D, Egan E,",
+                               "Faure F, Gallo G (2020) A long study. J Ex 2:3-4."],
+    "a DOI's tail": ["{name} A (2021) A study. J Ex 3:4. https://doi.org/10.5555/",
+                     "s{n}-023-{n}-x"],
+    "a year's line": ["{name} A (2018) A study of the disease. Blood",
+                      "2018;127:2375-90."],
+}  # fmt: skip
+#: The entries only where each line is set tells apart: one whose author is a body, and one
+#: that ends with no stop, after which the next opens.
+ENTRIES_BY_PLACE = {
+    "a body": ["{name} Thing Agency (2019) Guidance on", "things. ETA, Paris."],
+    "no stop": ["{name} A (2017) A book of", "things. Thing Press, Paris"],
+}
+#: What a journal sets after its list under no heading, each a paragraph at the list's edge.
+AFTER_A_LIST = ["Conflict of Interest: The authors declare none.",
+                "Copyright 2020 The Authors. This is an", "open-access article."]
+#: How a generated list by author is set, each by its name; every example holds one of each.
+LISTS_BY_AUTHOR = ("hangs", "set in", "at one edge", "not placed", "in no order")
+
+
+def bbox_markup(pages: list[list[tuple[float, float, str]]]) -> str:
+    """Poppler's `-bbox-layout` markup of pages whose lines are `(left, top, text)`."""
+    out = ["<doc>"]
+    for lines in pages:
+        out.append('<page width="595.0" height="842.0"><flow><block xMin="40.0" yMin="90.0" '
+                   'xMax="540.0" yMax="800.0">')
+        for left, top, said in lines:
+            words, x = [], left
+            for word in said.split():
+                words.append(f'<word xMin="{x:.1f}" yMin="{top:.1f}" xMax="{x + 20:.1f}" '
+                             f'yMax="{top + 9:.1f}">{word}</word>')
+                x += 25
+            out.append(f'<line xMin="{left:.1f}" yMin="{top:.1f}" xMax="{x:.1f}" '
+                       f'yMax="{top + 9:.1f}">{"".join(words)}</line>')
+        out.append("</block></flow></page>")
+    return "".join([*out, "</doc>"])
+
+
+@st.composite
+def lists_by_author(draw: st.DrawFn) -> list[tuple]:
+    """A PDF's reference list by author and year, with no number, set in each way of
+    `LISTS_BY_AUTHOR`, in an order drawn: `(how it is set, the list's lines, poppler's
+    markup of them or None, each line's page, its entries as they are to be read or None)`.
+
+    Each list holds seven to ten of `AUTHORS_IN_ORDER`, in order, an entry of each kind of
+    `ENTRIES_BY_SHAPE` among them. The two set at two edges, one hanging and one with each
+    entry's first line set in, hold an entry of each kind of `ENTRIES_BY_PLACE` too, and
+    Klein's, whose accent the text gives on a line of its own and the markup before its
+    letter; they go on on a second page with another left edge, from an entry's first line
+    drawn, and `AFTER_A_LIST` stands after each, which goes on its last entry. The one in
+    no order holds its entries last first, and is not told apart (None)."""
+    cases = []
+    accent = "\N{DIAERESIS}"
+    for how in draw(st.permutations(LISTS_BY_AUTHOR)):
+        placed = how in ("hangs", "set in")
+        kinds = [*ENTRIES_BY_SHAPE, *(ENTRIES_BY_PLACE if placed else ())]
+        others = [name for name in AUTHORS_IN_ORDER if name not in ("Klein", "Reed")]
+        count = draw(st.integers(max(6, len(kinds)), 8))
+        names = set(draw(st.permutations(others))[:count]) | {"Klein", "Reed"}
+        names = [name for name in AUTHORS_IN_ORDER if name in names]
+        free = [name for name in names if name != "Klein" or not placed]
+        given = dict(zip(draw(st.permutations(free)), kinds, strict=False))
+        entries: list[list[str]] = []
+        marked: list[list[str]] = []
+        for name in names:
+            if placed and name == "Klein":
+                entries.append(["Kl", f"{accent}ein A (2016) A study of", "things. J Ex 5:6."])
+                marked.append([f"K{accent}lein A (2016) A study of", "things. J Ex 5:6."])
+                continue
+            kind = given.get(name, "one line")
+            shapes = ENTRIES_BY_SHAPE.get(kind) or ENTRIES_BY_PLACE[kind]
+            digits = str(draw(st.integers(10000, 99999)))
+            entries.append([line.format(name=name, n=digits) for line in shapes])
+            marked.append(entries[-1])
+        if how == "in no order":
+            entries.reverse()
+        lines = [line for entry in entries for line in entry]
+        expected = [" ".join(entry) for entry in entries]
+        markup, pages = None, [1] * len(lines)
+        if how == "at one edge":
+            markup = bbox_markup([[(56.0, 100.0 + 11.0 * at, line)
+                                   for at, line in enumerate(lines)]])
+        elif placed:
+            out, into = (0.0, 12.0) if how == "hangs" else (8.0, 0.0)
+            set_lines = [(out if at == 0 else into, line) for entry in marked
+                         for at, line in enumerate(entry)]  # fmt: skip
+            set_lines += [(out, line) for line in AFTER_A_LIST[:2]] + [(into, AFTER_A_LIST[2])]
+            lines += AFTER_A_LIST
+            expected[-1] = " ".join([expected[-1], *AFTER_A_LIST])
+            # The page breaks before an entry's first line, or before what follows the list.
+            starts = [sum(len(entry) for entry in marked[:at]) for at in range(1, len(marked) + 1)]
+            first = draw(st.sampled_from(starts))
+            sheets = [[(56.0 + edge, 100.0 + 11.0 * at, line)
+                       for at, (edge, line) in enumerate(set_lines[:first])],
+                      [(70.0 + edge, 100.0 + 11.0 * at, line)
+                       for at, (edge, line) in enumerate(set_lines[first:])]]  # fmt: skip
+            markup = bbox_markup(sheets)
+            # A line of the text is on the page its line of the markup is on, both parts
+            # of Klein's with its one.
+            pages, at = [], 0
+            for entry, set_as in zip([*entries, *[[line] for line in AFTER_A_LIST]],
+                                     [*marked, *[[line] for line in AFTER_A_LIST]],
+                                     strict=True):  # fmt: skip
+                pages += [1 if at < first else 2] * len(entry)
+                at += len(set_as)
+        cases.append((how, lines, markup, pages, None if how == "in no order" else expected))
+    return cases
+
+
 @st.composite
 def mean_tables(draw: st.DrawFn) -> tuple[str, list[str], list[Meant]]:
     """A paper with a table of means, whose header names each arm's n, the first under 100

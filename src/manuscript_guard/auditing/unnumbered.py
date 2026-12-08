@@ -49,13 +49,13 @@ HANGING = 0.2
 #: `ENTRIES` entries at least.
 ORDERED = 0.95
 SORTED = 4
-ENTRIES = 3
+ENTRIES = 5
+#: The most lines after a list's last entry in order that are read as what the PDF sets
+#: after the list (`_ended`): with more, the list is not in order.
+TAIL = 16
 #: The most lines of the text that one line of the PDF is read in parts as (`placed`).
 PARTS = 6
 
-#: What a line that ends a page range ends with, which no entry ends with
-#: (`references._RANGE_OPEN`).
-_RANGE_OPEN = ("-", "\N{EN DASH}", "\N{EM DASH}")
 _NAME = r"[^\W\d_a-z][\w'\N{RIGHT SINGLE QUOTATION MARK}\N{HYPHEN}-]*"
 _PARTICLE = r"(?:(?:de|del|della|der|den|di|da|dos|du|la|le|van|von|ten|ter|el|al)\s+)*"
 #: A line that opens as an entry by author does: a surname, its particles before it or not,
@@ -69,8 +69,6 @@ _OPENS = re.compile(
 #: that holds a digit and a stop, a slash or a hyphen, the end of a DOI or of a link,
 #: "s41598-023-38514-x", "tb02448.x".
 _ENDS = re.compile(r"(?:[.\])]|\d|(?<!\S)(?=\S*\d)(?=\S*[./-])\S+)\s*$")
-#: What a line that goes on ends with, whatever comes before it.
-_GOES_ON = (",", "&", " and", ";", ":")
 #: The first word of an entry, which its list is sorted by.
 _FIRST = re.compile(r"[^\W\d_][\w'\N{RIGHT SINGLE QUOTATION MARK}]*")
 
@@ -100,12 +98,19 @@ def split(lines: Sequence[str], places: Sequence[Set | None] | None) -> Split | 
     """The lines of one list with no number told into entries: by indent where `places`,
     one for each line or None where it was not placed, shows the list set in two edges,
     else by shape; the first of them whose entries are in alphabetical order. Otherwise,
-    why not, as the end of "its first entry carries no number, ..."."""
+    why not, as the end of "its first entry carries no number, ...".
+
+    Of a list's two edges, the one more of whose lines start as an author's name does is
+    the one its entries open at, and that way is tried first: read the other way, a short
+    list's lines that go on can be in order by chance."""
     tried = []
     ways = [(SHAPE, by_shape(lines))]
-    if places is not None:
-        ways = [(INDENT, by_indent(lines, places)),
-                (INDENTED, by_indent(lines, places, hanging=False)), *ways]  # fmt: skip
+    set_out = edges(lines, places) if places is not None else None
+    if set_out is not None:
+        two = [(INDENT, by_indent(lines, places)),
+               (INDENTED, by_indent(lines, places, hanging=False))]  # fmt: skip
+        ways = [*(two if _named(lines, set_out, 1) >= _named(lines, set_out, -1)
+                  else reversed(two)), *ways]  # fmt: skip
     for how, opens in ways:
         if opens is None:
             continue
@@ -117,47 +122,48 @@ def split(lines: Sequence[str], places: Sequence[Set | None] | None) -> Split | 
             + " give no list in alphabetical order")
 
 
+def _named(lines: Sequence[str], set_out: Sequence[int], edge: int) -> float:
+    """The share of the lines set at one edge, out (1) or in (-1), that start as an author's
+    name does (`_OPENS`); 0 where none is set there."""
+    at_edge = [line for line, state in zip(lines, set_out, strict=True) if state * edge > 0]
+    return sum(1 for line in at_edge if _OPENS.match(line.strip())) / max(len(at_edge), 1)
+
+
 def _whole(lines: Sequence[str], opens: Sequence[bool]) -> list[bool]:
-    """`opens` with the first line opening an entry, and no line after one that ends in a
-    hyphen or a dash: "112-" then "118." is a page range wrapped."""
-    return [at == 0 or (bool(here) and not lines[at - 1].rstrip().endswith(_RANGE_OPEN))
-            for at, here in enumerate(opens)]  # fmt: skip
+    """`opens` with the first line opening an entry, as in a numbered list."""
+    return [at == 0 or bool(here) for at, here in enumerate(opens)]
 
 
 def _ended(lines: Sequence[str], opens: Sequence[bool]) -> list[bool]:
     """`opens` with the list ended at its last entry in order, the last whose first word
     sorts no earlier than every entry's before it: what the PDF sets after the list under
     no heading, a statement of interests or of copyright, opens no entry and goes on the
-    last one, as the lines after a numbered list's last number do."""
+    last one, as the lines after a numbered list's last number do. `TAIL` such lines at
+    most: with more, `opens` as it is, a list in no order."""
     last, highest = 0, ""
     for at, (line, here) in enumerate(zip(lines, opens, strict=True)):
         word = first_word(line)[:SORTED] if here else ""
         if word and word >= highest:
             last, highest = at, word
+    if sum(1 for here in opens[last + 1:] if here) > TAIL:
+        return list(opens)
     return [here and at <= last for at, here in enumerate(opens)]
 
 
 def by_shape(lines: Sequence[str]) -> list[bool]:
     """Whether each line opens an entry by its shape: it starts as an author's name does
-    (`_OPENS`) and the line before it ends as an entry does (`_ENDS`), not on a comma, an
-    "and" or a colon."""
-    opens = []
-    for at, line in enumerate(lines):
-        before = lines[at - 1].rstrip() if at else "."
-        ended = bool(_ENDS.search(before)) and not before.endswith(_GOES_ON)
-        opens.append(ended and bool(_OPENS.match(line.strip())))
-    return opens
+    (`_OPENS`) and the line before it ends as an entry does (`_ENDS`), not on a comma, as a
+    line of authors that goes on does."""
+    return [bool(_ENDS.search(lines[at - 1] if at else ".")) and bool(_OPENS.match(line.strip()))
+            for at, line in enumerate(lines)]  # fmt: skip
 
 
-def by_indent(lines: Sequence[str], places: Sequence[Set | None], *,
-              hanging: bool = True) -> list[bool] | None:  # fmt: skip
-    """Whether each line opens an entry by where it is set, or None where the list's indent
-    says nothing: too few of its lines are placed (`PLACED`), or it is not set in two edges
-    (`HANGING`). Of two lines one under the other in a column, the one set out opens and the
-    one set in goes on, in a list that hangs; in one that does not (`hanging` false), the
-    one set in opens. Lines that start together are alike. A line its neighbours say nothing
-    of, a column of lines all set alike, opens where its shape does; a part of the line
-    before it (`Set.within`) opens none."""
+def edges(lines: Sequence[str], places: Sequence[Set | None]) -> list[int] | None:
+    """For each line, whether it is set out, above 0, or set in, below 0, of the two edges
+    a list's lines are set at, 0 where nothing says; None where too few of the lines are
+    placed for the list's edges to be read (`PLACED`). Of two lines one under the other in
+    a column, the one that starts left of the other is set out and the other set in; lines
+    that start together are alike, and are what most of them are."""
     count = len(lines)
     if not count or sum(1 for place in places if place is not None) < PLACED * count:
         return None
@@ -191,10 +197,23 @@ def by_indent(lines: Sequence[str], places: Sequence[Set | None], *,
         votes[of(at)] = votes.get(of(at), 0) + 1
     for at in into:
         votes[of(at)] = votes.get(of(at), 0) - 1
-    sign = 1 if hanging else -1
-    states = [sign * votes.get(of(at), 0) if places[at] is not None else 0
-              for at in range(count)]  # fmt: skip
-    if (sum(1 for state in states if state < 0) < HANGING * len(whole)
+    return [votes.get(of(at), 0) if places[at] is not None else 0 for at in range(count)]
+
+
+def by_indent(lines: Sequence[str], places: Sequence[Set | None], *,
+              hanging: bool = True) -> list[bool] | None:  # fmt: skip
+    """Whether each line opens an entry by where it is set (`edges`), or None where the
+    list's indent says nothing: its edges are not read, or it is not set at two
+    (`HANGING`). In a list that hangs, the line set out opens and the one set in goes on;
+    in one that does not (`hanging` false), the line set in opens. A line nothing says the
+    edge of, a column of lines all set alike, opens where its shape does; a part of the
+    line before it (`Set.within`) opens none."""
+    set_out = edges(lines, places)
+    if set_out is None:
+        return None
+    states = [state if hanging else -state for state in set_out]
+    whole = sum(1 for place in places if place is None or not place.within)
+    if (sum(1 for state in states if state < 0) < HANGING * whole
             or sum(1 for state in states if state > 0) < 2):
         return None
     shaped = by_shape(lines)

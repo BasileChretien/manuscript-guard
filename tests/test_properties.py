@@ -166,6 +166,7 @@ from generated import (
     legend_displays,
     lines,
     linked_lines,
+    lists_by_author,
     margin_tables,
     markdown_cited_claims,
     markdown_claims,
@@ -12024,6 +12025,99 @@ def test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form(
         assert (census.style, census.untold) == (NUMBERED, ""), (text, span, census.untold)
         assert [entry.text for entry in census.entries] == entries, (text, span)
         assert [entry.number for entry in census.entries] == list(range(1, len(entries) + 1))
+
+
+@holds(100, lists_by_author())
+def test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order(
+    drawn: list[tuple],
+) -> None:
+    """A PDF's list by author is told into entries by where each line is set, where it is
+    set at two edges, an entry's first line left of the others or right of them, and else by
+    how each line opens; what stands after the list goes on its last entry, a line the text
+    gives in parts is found by its letters, and a list in no order is not told apart
+    (`auditing.unnumbered`; Basile, 2026-12-08, "Indent, then shape")."""
+    from manuscript_guard.auditing import unnumbered
+    from manuscript_guard.auditing.references import UNNUMBERED, UNTOLD, census_of_printed
+
+    read_by = {"hangs": unnumbered.INDENT, "set in": unnumbered.INDENTED,
+               "at one edge": unnumbered.SHAPE, "not placed": unnumbered.SHAPE}  # fmt: skip
+    for how, listed, markup, pages, expected in drawn:
+        text = "\n".join(["References", *listed]) + "\n"
+        set_at = None
+        if markup is not None:
+            set_at = lambda markup=markup, listed=listed, pages=pages: [  # noqa: E731
+                None, *unnumbered.placed(markup, listed, pages)]
+        census = census_of_printed(Path("p.pdf"), text, [(0, len(listed) + 1)], "As shown.\n",
+                                   [], set_at)  # fmt: skip
+        if expected is None:
+            assert census.style == UNTOLD, (how, text)
+            continue
+        assert (census.style, census.untold, census.split) == (UNNUMBERED, "", read_by[how]), (
+            how, text, census.untold, census.split)
+        assert [entry.text for entry in census.entries] == expected, (how, text)
+
+
+def _any_list_by_author_is_in_order(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "in_order", lambda lines, opens: True)
+
+
+def _no_indent_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "by_indent", lambda lines, places, **how: None)
+
+
+def _every_list_set_at_two_edges_hangs(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    real = unnumbered.by_indent
+    patch.setattr(unnumbered, "by_indent", lambda lines, places, **how: real(lines, places))
+
+
+def _a_dois_tail_ends_no_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "_ENDS", re.compile(r"(?:[.\])]|\d)\s*$"))
+
+
+def _a_line_of_authors_opens_an_entry_after_any_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "_ENDS", re.compile(""))
+
+
+def _an_accent_is_kept_in_the_word_a_list_is_sorted_by(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    def first_word(line: str) -> str:
+        found = unnumbered._FIRST.search(line)
+        return "" if found is None or line[:found.start()].strip() else found.group(0).casefold()
+
+    patch.setattr(unnumbered, "first_word", first_word)
+
+
+def _what_follows_a_list_by_author_opens_entries(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "_ended", lambda lines, opens: list(opens))
+
+
+def _a_part_of_a_line_opens_an_entry(patch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from manuscript_guard.auditing import unnumbered
+
+    real = unnumbered.by_indent
+    patch.setattr(unnumbered, "by_indent", lambda lines, places, **how: real(
+        lines, [place and replace(place, within=False) for place in places], **how))
+
+
+def _a_line_is_found_by_its_words_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "_letters", lambda line: "".join(line.split()))
 
 
 def _a_number_alone_opens_no_entry(patch: pytest.MonkeyPatch) -> None:
@@ -37464,6 +37558,42 @@ BROKEN = {
     "a number pandoc escaped is no number": (
         _an_escaped_number_is_no_number,
         test_a_markdown_reference_list_is_numbered_as_pandoc_prints_it,
+    ),
+    "a list by author is told into entries whatever its order": (
+        _any_list_by_author_is_in_order,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "where the lines of a list by author are set is not read": (
+        _no_indent_is_read,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "a list by author whose entries open set in is read as one that hangs": (
+        _every_list_set_at_two_edges_hangs,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "the tail of a DOI ends no entry of a list by author": (
+        _a_dois_tail_ends_no_entry,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "a line of authors opens an entry of a list by author whatever ends the line before": (
+        _a_line_of_authors_opens_an_entry_after_any_line,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "an accent is kept in the word a list by author is sorted by": (
+        _an_accent_is_kept_in_the_word_a_list_is_sorted_by,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "what a PDF sets after a list by author opens entries of it": (
+        _what_follows_a_list_by_author_opens_entries,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "a part of a line the text gives in parts opens an entry": (
+        _a_part_of_a_line_opens_an_entry,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "a line of a list is found in poppler's markup by its words as typed": (
+        _a_line_is_found_by_its_words_as_typed,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
     ),
     "a number alone opens no entry of a printed list": (
         _a_number_alone_opens_no_entry,

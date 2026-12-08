@@ -32,8 +32,8 @@ _MODULE = "|".join(sorted(HOOK_MODULES, key=len, reverse=True))
 # an object or in a dotted string, and an assignment, which a script a test writes out for
 # another process uses.
 _REPLACES = (
-    re.compile(rf'setattr\(\s*({_MODULE})\s*,\s*"(\w+)"'),
-    re.compile(rf'setattr\(\s*"manuscript_guard\.({_MODULE})\.(\w+)"'),
+    re.compile(rf"""setattr\(\s*({_MODULE})\s*,\s*["'](\w+)["']"""),
+    re.compile(rf"""setattr\(\s*["']manuscript_guard\.({_MODULE})\.(\w+)["']"""),
     re.compile(rf"(?<![\w.])({_MODULE})\.(\w+) = "),
 )
 
@@ -69,10 +69,14 @@ def taken_by_name(sources: dict[str, str]) -> dict[tuple[str, str], list[str]]:
     found: dict[tuple[str, str], list[str]] = {}
     for file, source in sources.items():
         for node in ast.walk(ast.parse(source)):
-            if not isinstance(node, ast.ImportFrom) or node.level:
+            if not isinstance(node, ast.ImportFrom) or not node.module:
                 continue
-            module = (node.module or "").removeprefix("manuscript_guard.")
-            if node.module == f"manuscript_guard.{module}" and module in HOOK_MODULES:
+            # `from manuscript_guard.hooks_base import x`, and `from .hooks_base import x`
+            # in a module beside it.
+            module = node.module.removeprefix("manuscript_guard.")
+            beside = node.level == 1 and "/" not in file
+            named = not node.level and node.module == f"manuscript_guard.{module}"
+            if (named or beside) and module in HOOK_MODULES:
                 for alias in node.names:
                     found.setdefault((module, alias.name), []).append(file)
     return found
@@ -127,9 +131,11 @@ def test_a_replacement_in_a_module_that_only_imports_the_name_is_reported() -> N
 
 def test_a_replacement_of_a_name_another_module_imports_is_reported() -> None:
     """Replaced where it is defined, `_deny` would still be the original in `hooks.py`,
-    which imports it by name. In each of the three ways."""
+    which imports it by name. In each of the three ways, and in either quotes."""
     for line in (
         'monkeypatch.setattr(hooks_base, "_deny", refuse)\n',
+        "monkeypatch.setattr(hooks_base, '_deny', refuse)\n",
+        "monkeypatch.setattr('manuscript_guard.hooks_base._deny', refuse)\n",
         'monkeypatch.setattr("manuscript_guard.hooks_base._deny", refuse)\n',
         '"hooks_base._deny = refuse\\n"\n',
     ):
@@ -145,4 +151,13 @@ def test_a_name_no_module_defines_is_reported() -> None:
     planted = {"test_planted.py": 'monkeypatch.setattr(hooks_words, "_no_such_name", None)\n'}
     assert misses(planted, _sources()) == [
         "test_planted.py replaces hooks_words._no_such_name, which hooks_words.py does not define"
+    ]
+
+
+def test_an_import_by_name_written_from_the_package_itself_is_read() -> None:
+    """`from .hooks_base import _emit`, in a module beside it, is the same import."""
+    sources = {**_sources(), "planted.py": "from .hooks_base import _emit\n"}
+    planted = {"test_planted.py": 'monkeypatch.setattr(hooks_base, "_emit", emit)\n'}
+    assert misses(planted, sources) == [
+        "test_planted.py replaces hooks_base._emit, which planted.py imports by name"
     ]

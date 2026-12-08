@@ -1058,7 +1058,7 @@ def test_a_recipe_the_project_wrote_is_told_the_commands_too(project: Path) -> N
 
 
 def test_the_hint_and_the_commands_agree_on_which_recipes_exist(project: Path) -> None:
-    from manuscript_guard.cli import _recipe_paths
+    from manuscript_guard.cli_checking import _recipe_paths
     from manuscript_guard.gates.reporting import recipe_names
 
     recipes = project / "profiles" / "reporting" / "recipes"

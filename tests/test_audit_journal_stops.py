@@ -41,7 +41,7 @@ def test_an_article_with_a_year_in_no_brackets_is_sorted_by_its_journal_with_sto
     ("Roe A (2003) Bonds of things. Biophys. J. 12:3-9.", "Bonds of things"),
     ("Roe A (2003) Bonds of things. Gastroenterol. 12:3-9.", "Bonds of things"),
 ])  # fmt: skip
-def test_three_entries_held_not_sorted_until_2026_12_08_are_articles(entry: str, title: str) -> None:
+def test_three_entries_held_not_sorted_before_are_articles(entry: str, title: str) -> None:
     """They were pinned as not sorted in `test_audit_by_title.py`, a journal with a stop being
     read by no form; Basile's "Both readings" reads it."""
     assert by_title.sort(entry).kind == by_title.ARTICLE

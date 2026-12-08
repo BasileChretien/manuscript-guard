@@ -532,7 +532,9 @@ def test_a_fingerprint_leaves_out_line_numbers() -> None:
     inner = [{"file": "manuscript_guard/gates/numbers.py", "line": 10, "function": "f"}]
     moved = [{"file": "manuscript_guard/gates/numbers.py", "line": 99, "function": "f"}]
     elsewhere = [{"file": "manuscript_guard/gates/numbers.py", "line": 10, "function": "g"}]
+    refiled = [{"file": "manuscript_guard/gates/numerals.py", "line": 10, "function": "f"}]
     one = crashes.fingerprint("gate", "G2", "KeyError", inner)
     assert one == crashes.fingerprint("gate", "G2", "KeyError", moved)
     assert one != crashes.fingerprint("gate", "G2", "KeyError", elsewhere)
+    assert one != crashes.fingerprint("gate", "G2", "KeyError", refiled)
     assert one != crashes.fingerprint("gate", "G2", "ValueError", inner)

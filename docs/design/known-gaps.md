@@ -12733,8 +12733,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     value (`--stage`, a path) needs the person to say it.
     Pinned by `tests/test_crash_records.py::test_flag_values_and_positional_words_are_never_kept`.
   - A fingerprint leaves out line numbers, so that one fault keeps it across small edits; it
-    changes when the failing function is renamed or the fault moves to another, and one fault
-    can then have two.
+    changes when the failing function is renamed, when the fault moves to another, or when
+    the function moves to another file, and one fault can then have two. The commands that
+    left `cli.py` for `cli_setup.py`, `cli_review.py`, `cli_data.py` and `cli_literature.py`
+    (#972, #976, #979, #981) are such a move: a fault in one of them recorded before its
+    move and the same fault recorded after are two records.
     Pinned by `tests/test_crash_records.py::test_a_fingerprint_leaves_out_line_numbers`.
   - An error raised on purpose by a command, as a sentence about the author's files, of a
     class `main` does not catch (`HarvestError`, `PackageError` and their like, where a

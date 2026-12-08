@@ -10617,7 +10617,8 @@ DOI_NOT_NAMED = (
     "10.52810/zenodo.1234567", "https://doi.org/10.5281/zenodo.1234567-v2",
 )  # fmt: skip
 
-#: The ways a shell command names the vault (`hooks._names_the_vault`), and the paths beside it
+#: The ways a shell command names the vault (`hooks_vault._names_the_vault`), and the paths
+#: beside it
 #: that are not it, each as `tests/readings.py` writes it (`vault_spelling`): quoted with its
 #: space or escaped, by the folder or a file inside, from the project or after an `=` or `@`.
 VAULT_NAMED = ("quoted", "single quoted", "forward slashes", "inside", "relative",

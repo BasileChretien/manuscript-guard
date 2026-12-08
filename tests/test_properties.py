@@ -7224,7 +7224,8 @@ def test_a_command_names_the_vault_however_it_writes_the_folder_and_no_path_besi
     path by a colon or a semicolon, or inside a program the command quotes, or where it names
     MANUSCRIPT_GUARD_VAULT; and not where a
     word is a folder whose name begins with the vault's (alone or in a search path), the folder
-    above it, a file beside it, another variable or the word "vault" (`hooks._names_the_vault`,
+    above it, a file beside it, another variable or the word "vault"
+    (`hooks_vault._names_the_vault`,
     which the shell guard refuses or asks on)."""
     lines, expected = drawn
     read = READINGS["vault named"]()
@@ -27743,15 +27744,15 @@ def _a_link_keeps_the_stop_after_it(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_folder_beginning_as_the_vault_is_in_it(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks
+    from manuscript_guard import hooks_vault
 
-    patch.setattr(hooks, "_within", lambda path, folder: path.startswith(folder))
+    patch.setattr(hooks_vault, "_within", lambda path, folder: path.startswith(folder))
 
 
 def _the_home_is_read_by_its_tilde_only(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks
+    from manuscript_guard import hooks_vault
 
-    patch.setattr(hooks, "_HOME_VARIABLE", re.compile("(?!)"))
+    patch.setattr(hooks_vault, "_HOME_VARIABLE", re.compile("(?!)"))
 
 
 def _loosened(patch: pytest.MonkeyPatch, pattern: str) -> None:
@@ -27782,15 +27783,15 @@ def _no_help_is_let_through(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_word_joined_by_colons_is_read_whole(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks
+    from manuscript_guard import hooks_vault
 
-    patch.setattr(hooks, "_pieces", lambda word: [word])
+    patch.setattr(hooks_vault, "_pieces", lambda word: [word])
 
 
 def _a_quoted_word_is_read_whole(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks
+    from manuscript_guard import hooks_vault
 
-    patch.setattr(hooks, "_sub_words", lambda word: [word])
+    patch.setattr(hooks_vault, "_sub_words", lambda word: [word])
 
 
 def _a_quoted_path_is_split_at_its_spaces(patch: pytest.MonkeyPatch) -> None:

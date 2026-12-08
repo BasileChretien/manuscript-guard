@@ -12,6 +12,8 @@ import os
 import re
 from pathlib import Path
 
+from manuscript_guard.hooks_base import _MODULES
+
 # The words of a shell command, for the one thing asked of each below: whether it is a path.
 # A string in quotes is one word, whatever it holds. Outside quotes a word ends at white space
 # and at what a shell or PowerShell puts between two commands, around a value or between the
@@ -195,3 +197,109 @@ def _named_projects(command: str, cwd: Path) -> list[Path]:
         except (ContractError, OSError, ValueError):
             continue  # a word that is no path, or a path with no project above it
     return list(dict.fromkeys(roots))
+
+
+#: The command's own name, as a word: under either name, with `.exe`, by a path, or as the
+#: module `python -m` runs.
+_TOOL_WORD = re.compile(
+    r"(?:.*[\\/])?(?:manuscript-guard|mguard)(?:\.exe)?|manuscript_guard\.cli", re.IGNORECASE
+)
+
+
+#: The three words a command must hold, anywhere and inside quotes too, to be put to the
+#: person as an import: the tool's name, `checker` and `import`.
+_NAMES_TOOL = re.compile(r"manuscript[-_]guard|mguard", re.IGNORECASE)
+
+
+#: Quotation marks PowerShell reads as quotes and a POSIX shell as letters: a command holding one
+#: is read two ways, and so not cleanly.
+_TYPOGRAPHIC_QUOTES = "".join(chr(c) for c in (0x2018, 0x2019, 0x201A, 0x201B, 0x201C, 0x201D,
+                                               0x201E))  # fmt: skip
+
+
+#: What runs a command of its own: substitution, process substitution, a subshell, a block.
+_RUNS_ITS_OWN = ("$(", "<(", ">(", "`")
+
+
+def _command_words(command: str, *, posix: bool) -> tuple[list[list[str]], bool]:
+    """The command as its invocations, each a list of words, read as a shell reads quotes; and
+    whether it read cleanly. A `;`, `&`, `|` or line end outside quotes ends an invocation, and
+    one inside quotes is part of a word. Outside single quotes the character after the escape
+    is kept: a backslash in POSIX mode, a backtick in Windows mode, where a backslash is a
+    character like any other.
+
+    Not read cleanly, since what runs there is not what these words say: a command
+    substitution or a process substitution (`$(`, a backtick, `<(`, `>(`), a word that opens
+    with `(`, `@(` or `{` (a subshell, a PowerShell expression, a block), a typographic quote,
+    an unclosed quote, or a backslash at the end."""
+    invocations: list[list[str]] = [[]]
+    word: list[str] | None = None
+    clean = not any(mark in command for mark in _TYPOGRAPHIC_QUOTES)
+    i, n = 0, len(command)
+
+    def end_word() -> None:
+        nonlocal word
+        if word is not None:
+            invocations[-1].append("".join(word))
+            word = None
+
+    while i < n:
+        c = command[i]
+        if word is None and (c in "({" or command.startswith("@(", i)):
+            clean = False
+        if any(command.startswith(mark, i) for mark in _RUNS_ITS_OWN):
+            clean = False
+        if c in " \t\r":
+            end_word()
+        elif c in ";&|\n":
+            end_word()
+            invocations.append([])
+        elif c == "'":
+            close = command.find("'", i + 1)
+            if close < 0:
+                return invocations, False
+            word = word if word is not None else []
+            word.append(command[i + 1 : close])
+            i = close
+        elif c == '"':
+            word = word if word is not None else []
+            i += 1
+            while i < n and command[i] != '"':
+                if any(command.startswith(mark, i) for mark in ("$(", "`")):
+                    clean = False
+                if command[i] == ("\\" if posix else "`") and i + 1 < n:
+                    i += 1
+                word.append(command[i])
+                i += 1
+            if i >= n:
+                return invocations, False
+        elif (c == "\\" and posix) or (c == "`" and not posix):
+            # The escape of each: a backslash to a POSIX shell, a backtick to PowerShell.
+            if i + 1 >= n:
+                return invocations, False
+            i += 1
+            word = word if word is not None else []
+            word.append(command[i])
+        else:
+            word = word if word is not None else []
+            word.append(c)
+        i += 1
+    end_word()
+    return invocations, clean
+
+
+#: `NAME=value` before a command, which a POSIX shell sets for it alone.
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.DOTALL)
+
+
+def _tool_words(words: list[str]) -> list[str] | None:
+    """The words after the tool's name where an invocation is plainly the tool: named first,
+    by either name, a path or `python -m`, after any `NAME=value`; else None."""
+    while words and _ASSIGNMENT.fullmatch(words[0]):
+        words = words[1:]
+    if words and _TOOL_WORD.fullmatch(words[0]):
+        return words[1:]
+    if (len(words) > 2 and re.fullmatch(r"(?i)(?:.*[\\/])?python[\d.]*(?:\.exe)?", words[0])
+            and words[1] == "-m" and words[2] in _MODULES):  # fmt: skip
+        return words[3:]
+    return None

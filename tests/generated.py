@@ -15271,9 +15271,16 @@ ENTRIES_BY_PLACE = {
 }
 #: What a journal sets after its list under no heading, each a paragraph at the list's
 #: edge: two statements whose first words are in order between those of the last two
-#: entries of every list, "Park" or the name before it and "Reed".
-AFTER_A_LIST = ["Peer review information: The journal thanks its reviewers.",
-                "Publisher's Note: The publisher is neutral in", "all claims."]
+#: entries of every list, "Park" or the name before it and "Reed". After the list that
+#: hangs, each opens as an author's name does, "Publisher and", and holds no year; after
+#: the one whose entries open set in, each holds a year and opens as no name does. Neither
+#: pair is two entries, which do both.
+AFTER_A_LIST = {
+    "hangs": ["Publisher and Editor: No claim is made.",
+              "Readers and Authors: Letters are welcome and", "are printed."],
+    "set in": ["Peer review information 2020: The journal thanks its reviewers.",
+               "Publisher's note 2020: The publisher is neutral in", "all claims."],
+}
 #: How a generated list by author is set, each by its name; every example holds one of each.
 LISTS_BY_AUTHOR = ("hangs", "set in", "at one edge", "not placed", "in no order",
                    "one filed out of its place")
@@ -15355,9 +15362,10 @@ def lists_by_author(draw: st.DrawFn) -> list[tuple]:
             out, into = (0.0, 12.0) if how == "hangs" else (8.0, 0.0)
             set_lines = [(out if at == 0 else into, line) for entry in marked
                          for at, line in enumerate(entry)]  # fmt: skip
-            set_lines += [(out, line) for line in AFTER_A_LIST[:2]] + [(into, AFTER_A_LIST[2])]
-            lines += AFTER_A_LIST
-            expected[-1] = " ".join([expected[-1], *AFTER_A_LIST])
+            after = AFTER_A_LIST[how]
+            set_lines += [(out, line) for line in after[:2]] + [(into, after[2])]
+            lines += after
+            expected[-1] = " ".join([expected[-1], *after])
             # The page breaks before an entry's first line, or before what follows the list.
             starts = [sum(len(entry) for entry in marked[:at]) for at in range(1, len(marked) + 1)]
             first = draw(st.sampled_from(starts))
@@ -15369,8 +15377,8 @@ def lists_by_author(draw: st.DrawFn) -> list[tuple]:
             # A line of the text is on the page its line of the markup is on, both parts
             # of Klein's with its one.
             pages, at = [], 0
-            for entry, set_as in zip([*entries, *[[line] for line in AFTER_A_LIST]],
-                                     [*marked, *[[line] for line in AFTER_A_LIST]],
+            for entry, set_as in zip([*entries, *[[line] for line in after]],
+                                     [*marked, *[[line] for line in after]],
                                      strict=True):  # fmt: skip
                 pages += [1 if at < first else 2] * len(entry)
                 at += len(set_as)

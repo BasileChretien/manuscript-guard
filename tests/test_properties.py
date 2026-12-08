@@ -12167,6 +12167,36 @@ def _any_two_openings_in_order_file_an_entry_out_of_its_place(
     patch.setattr(unnumbered, "_ended", ended)
 
 
+def _an_entry_after_one_out_of_its_place_needs_no_year(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "_YEAR", re.compile(""))
+
+
+def _an_entry_after_one_out_of_its_place_opens_on_any_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    def ended(lines, opens):
+        words = [(at, unnumbered.first_word(line)[:unnumbered.SORTED])
+                 for at, (line, here) in enumerate(zip(lines, opens, strict=True)) if here]
+        starts = [at for at, _word in words] + [len(lines)]
+        last, highest = 0, ""
+        for index, (at, word) in enumerate(words):
+            if not word or word < highest:
+                continue
+            after = [found for _at, found in words[index + 1:index + 3]]
+            if (len(after) == 2 and highest <= after[0] <= after[1] < word and all(
+                    unnumbered._YEAR.search(" ".join(lines[starts[one]:starts[one + 1]]))
+                    for one in (index + 1, index + 2))):
+                continue
+            last, highest = at, word
+        if sum(1 for here in opens[last + 1:] if here) > unnumbered.TAIL:
+            return list(opens)
+        return [here and at <= last for at, here in enumerate(opens)]
+
+    patch.setattr(unnumbered, "_ended", ended)
+
+
 def _what_follows_a_list_by_author_opens_entries(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import unnumbered
 
@@ -37712,6 +37742,14 @@ BROKEN = {
     ),
     "any two openings in order after it file an entry of a list by author out of its place": (
         _any_two_openings_in_order_file_an_entry_out_of_its_place,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "an entry after one of a list by author out of its place needs no year": (
+        _an_entry_after_one_out_of_its_place_needs_no_year,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "an entry after one of a list by author out of its place opens on any word": (
+        _an_entry_after_one_out_of_its_place_opens_on_any_word,
         test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
     ),
     "what a PDF sets after a list by author opens entries of it": (

@@ -227,6 +227,42 @@ def test_two_statements_in_order_after_a_long_list_are_no_entries(
     assert census.entries[-1].text.endswith(statements[-1])
 
 
+@pytest.mark.parametrize("next_entry", [
+    "Evans A (in press) Study number 7 of things. J Things 1:7-9.",
+    "Evans A (n.d.) Study number 7 of things. J Things.",
+    "European Thing Agency (2010) Study number 7 of things. J Things 1:7-9.",
+    "Evans, Eric. 2010. Study number 7 of things. J Things 1:7-9.",
+])  # fmt: skip
+def test_an_entry_out_of_its_place_before_one_with_no_year_or_no_short_name_ends_the_list(
+    next_entry: str,
+) -> None:
+    """Known gaps, "A PDF manuscript" (round 4 of #980; Basile, 2026-12-08, "Write the limit
+    down"): an entry filed out of its place ends no list only where the two entries after
+    it each open as an author's name does and hold a year. Where one of them holds none
+    ("in press", "n.d."), or opens on a body's name or a given name in full, no later entry
+    sorts at or after it and sixteen entries at most follow, the list is ended at it and
+    every entry after goes on it: twenty-two entries are read as six. With a year and a
+    short name on each, they are twenty-two; and where the entry so made holds two DOIs the
+    list is not told apart."""
+    names = ["Abel", "Baker", "Brown", "Cole", "Dunn", "van Dijk", "Evans", "Ford", "Fox",
+             "Green", "Hall", "Hill", "Jones", "King", "Lee", "Nash", "Park", "Reed", "Smith",
+             "Taylor", "Thomas", "Turner"]
+    entries = _one_line(names)
+    places = _set([True, False] * 22)
+
+    def census(of: list[str]):
+        return _census([part for line in of for part in line.split(" of ")], places)
+
+    whole = census(entries)
+    assert (whole.style, whole.split, len(whole.entries)) == (UNNUMBERED, INDENT, 22)
+    entries[6] = next_entry
+    cut = census(entries)
+    assert (cut.style, cut.split, len(cut.entries)) == (UNNUMBERED, INDENT, 6)
+    assert cut.entries[-1].text.startswith("van Dijk A (2010)")
+    assert cut.entries[-1].text.endswith("things. J Things 1:22-9.")
+    assert census([f"{line} doi:10.5555/x.{at}" for at, line in enumerate(entries)]).style == UNTOLD
+
+
 def test_a_journal_s_line_that_opens_as_a_name_does_cuts_an_entry_of_a_long_list() -> None:
     """Known gaps, "A PDF manuscript" (round 1 of #980, finding 2): read by how each line
     opens, a line that opens on a journal's short name, "Am J Epidemiol", after a title that

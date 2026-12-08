@@ -268,7 +268,7 @@ The difference is a file edit, which the other two read. Codex makes it with one
 `file_path`. The files are named in the patch's headers, relative to `cwd`, and one patch may
 write several.
 
-`hooks.patch_paths` reads those headers by the rules of Codex's own parser
+`hooks_base.patch_paths` reads those headers by the rules of Codex's own parser
 (`codex-rs/apply-patch/src/parser.rs` and `streaming_parser.rs`, read 2026-10-02): nothing
 before `*** Begin Patch` or after `*** End Patch`; a header is a whole line of the envelope,
 which inside an update must start at the first column, since a line of the file's text starts

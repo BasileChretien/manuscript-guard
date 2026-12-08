@@ -672,7 +672,7 @@ def test_the_person_named_in_a_record_yaml_cannot_read_is_its_scalar(
     line: str, named: str
 ) -> None:
     """Round 2 of #386: the name was the line's rest up to a comma, quoted or not."""
-    from manuscript_guard.hooks import _DECIDED_BY, _named_after
+    from manuscript_guard.hooks_write import _DECIDED_BY, _named_after
 
     assert _named_after(line, _DECIDED_BY.search(line), "nobody named") == named
 

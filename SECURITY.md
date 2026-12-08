@@ -25,7 +25,8 @@ it. Say what someone could do, with what access, and how to make it happen.
 
 ## In scope
 
-- **The hooks** (`plugin/hooks/hooks.json`, `src/manuscript_guard/hooks.py`). They run
+- **The hooks** (`plugin/hooks/hooks.json`, `src/manuscript_guard/hooks.py` and the
+  `hooks_*.py` modules beside it). They run
   `manuscript-guard-hook` before every file edit and every shell command, after a `Write`
   or `Edit`, and when a session starts, on the author's machine. A hook that can be made to run something,
   write anywhere, or reach the network by what a project's files hold is in scope.

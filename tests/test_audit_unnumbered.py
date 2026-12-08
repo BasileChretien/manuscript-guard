@@ -211,7 +211,8 @@ def test_what_a_list_with_no_number_misreads() -> None:
     """Known gaps, "A PDF manuscript": read by how each line opens, an entry after one
     that ends with no stop, and one whose author is a body, go on the entry before; a list
     whose entries open on a bullet, one of fewer than five entries, and one sorted otherwise
-    than by its first authors stay not told apart."""
+    than by its first authors stay not told apart; and a second list in order after the
+    first goes on the first's last entry."""
     lines = [BY_AUTHOR[0], BY_AUTHOR[1], "Baker B (2020) A book. Thing Press, Paris",
              "Cole C (2018) Three. J Things 1:2.", "Centers for Things (2019) A report.",
              *BY_AUTHOR[5:], "Ford F (2023) Six. J Things 2:3."]
@@ -227,6 +228,10 @@ def test_what_a_list_with_no_number_misreads() -> None:
                "Baker B (2020) Three. J Things 1:4.", "Dunn D (2021) Four. J Things 1:5.",
                "Evans E (2022) Five. J Things 1:6.", "Able A (2023) Six. J Things 1:7."]
     assert _census(by_year).style == UNTOLD
+    further = [f"{name} Z (2001) More. J Things 9:{at}." for at, name in enumerate(
+        ("Adams", "Brown", "Clark", "Davis", "Ellis"), 1)]  # fmt: skip
+    census = _census([*BY_AUTHOR, *further])
+    assert len(census.entries) == 5 and census.entries[-1].text.endswith("J Things 9:5.")
 
 
 def test_the_report_says_how_a_list_with_no_number_was_told_apart(capsys) -> None:

@@ -12647,6 +12647,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_pdf.py::test_an_entry_number_is_not_read_as_a_pmid`,
     `tests/test_audit_pdf.py::test_a_bare_number_above_the_next_is_a_skip_only_where_the_count_goes_on_from_it`
     and `tests/test_audit_pdf.py::test_what_a_list_numbered_alone_misreads`.
+  - A list by author and year, with no number, is told into entries only where the entries
+    that gives are in alphabetical order by their first words: one sorted by year or as cited,
+    one of fewer than five entries and one whose entries open on a bullet stay not told
+    apart. Read by how each line opens (no word's place given, or a list set at one edge), an
+    entry after one that ends with no stop, and one whose author is a body's name, go on the
+    entry before. What stands after the list's last entry in order goes on that entry, a
+    second list in order under the same heading among it, where it would open sixteen entries
+    at most.
+    Pinned by `tests/test_audit_unnumbered.py::test_what_a_list_with_no_number_misreads`,
+    `tests/test_audit_unnumbered.py::test_a_list_in_no_alphabetical_order_stays_not_told_apart`
+    and `tests/test_audit_unnumbered.py::test_what_a_pdf_sets_after_the_list_goes_on_its_last_entry`.
   - A heading between a PDF's Abstract and its Introduction that is no part of the abstract,
     an "Abbreviations" or a "Funding" of the paper, is placed under a structured Abstract,
     and its words count toward the abstract's limit in G4.

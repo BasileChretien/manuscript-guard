@@ -953,7 +953,9 @@ features:
       title, one that is or may be a conference paper in OpenAlex too where Crossref has none.
       In a Word or Markdown paper, every entry
       is reported where the text cites nothing by number and no author of the list with a
-      year; a PDF's list and a LaTeX paper's are never reported so.
+      year; a PDF's list and a LaTeX paper's are never reported so. A PDF's list by author,
+      with no number, is told into entries by the indent of its lines or by how each opens,
+      where the entries that gives are in alphabetical order.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -963,6 +965,9 @@ features:
       - tests/test_audit_percentages.py
       - tests/test_audit_sections.py
       - tests/test_audit_pdf.py
+      - tests/test_audit_unnumbered.py
+      - tests/test_properties.py::test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order
+      - tests/test_corruption.py::test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up
       - tests/test_corruption.py::test_a_numbered_list_in_a_text_that_cites_nothing_by_number_is_every_entry_uncited
       - tests/test_corruption.py::test_an_audit_reports_a_value_beside_a_name_with_a_digit
       - tests/test_properties.py::test_a_numbered_list_is_never_cited_only_where_nothing_cites_by_number

@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -215,6 +215,9 @@ class Census:
     unsent: list[tuple[int, str]] = field(default_factory=list)
     #: In a PDF's list, why its entries are not told apart, where they are not (`UNTOLD`).
     untold: str = ""
+    #: In a PDF's list that prints no number, how its entries were told apart
+    #: (`unnumbered.INDENT` or `unnumbered.SHAPE`), where they were.
+    split: str = ""
     #: Whether its text holds a bracketed citation or what a citation by number may be
     #: (`cites_by_number`, `numbered_link`), and the names it cites with a year, folded
     #: (`cited_names`): what the other files of an audit are held to (`held_across`).
@@ -518,6 +521,7 @@ def census_of_printed(
     spans: list[tuple[int, int]],
     hidden: str,
     intervals: list[tuple[int, int]],
+    set_at: Callable[[], Sequence[Any] | None] | None = None,
 ) -> Census:
     """A PDF's census (`auditing.pdf`). Its text has no blank line between two entries, so an
     entry is told apart only by its number: the first line of the list opens one, and a line
@@ -525,7 +529,14 @@ def census_of_printed(
     1, in the form the first entry's number has; "2 Rosenquist R" after "1 Swerdlow SH", a
     number alone before a capital, is a form too (`_number_of`).
 
-    The entries are not told apart (`UNTOLD`) where the list's first line carries no number,
+    A list whose first line carries no number, one by author and year, is told into entries
+    by the indent of its lines or by how each opens, and only where what that gives is in
+    alphabetical order (`auditing.unnumbered`; Basile, 2026-12-08, "Indent, then shape"):
+    its style is then `UNNUMBERED`, `Census.split` says how it was read, and no citation is
+    held to an entry. `set_at` gives where each line of `text` is set, or None where the PDF
+    gives none; it is asked only of such a list.
+
+    The entries are not told apart (`UNTOLD`) where such a list is not in order either way,
     where an entry holds more than one DOI or more than one PMID, or where a line in the list's
     own form opens with a number above the next one (an entry left out, or a number carried onto
     a line of its own; in a list numbered alone, only where the count goes on from that number,
@@ -546,7 +557,7 @@ def census_of_printed(
         return Census(path, note="no reference list was found under a heading, so none was "
                       "counted", **said)  # fmt: skip
     lines = text.split("\n")
-    found: list[tuple[int | None, list[tuple[int, str]]]] = []
+    found: _Found = []
     census = Census(path, **said)
     # Whether one of the lists is numbered alone: every list's entries are held together.
     alone = False
@@ -580,17 +591,17 @@ def census_of_printed(
                                  "before carried onto a line of its own")  # fmt: skip
             found[-1][1].append((index + 1, line))
     if not census.untold and any(number is None for number, _parts in found):
-        census.untold = "its first entry carries no number, so none is told from the next"
+        found, census.split, census.untold = _told_by_author(found, set_at)
     entries: list[Entry] = []
-    for number, parts in found:
+    for place, (number, parts) in enumerate(found, 1):
+        label = f"entry {number}" if number is not None else f"entry {place} of the list"
         held = _identifiers_of(parts)
         dois = [said for _at, said, kind, _ends in held if kind == "doi"]
         pmids = [said for _at, said, kind, _ends in held if kind == "pmid"]
         if not census.untold and (len(dois) > 1 or len(pmids) > 1):
-            census.untold = (f"entry {number} holds more than one "
+            census.untold = (f"{label} holds more than one "
                              f"{'DOI' if len(dois) > 1 else 'PMID'}")  # fmt: skip
-        entries.append(Entry(f"entry {number}" if number is not None else "an entry",
-                             parts[0][0], number=number,
+        entries.append(Entry(label, parts[0][0], number=number,
                              text=" ".join(" ".join(line for _at, line in parts).split())))
     census.markers = len(markers_in(hidden, intervals))
     census.unsent = [(at, said) for _number, parts in found for at, said in _cut_short(parts)]
@@ -613,12 +624,45 @@ def census_of_printed(
                             held_back=any(ends for *_said, ends in held)
                             or bool(_cut_short(parts))))  # fmt: skip
     census.entries = tuple(told)
-    if told:
+    if told and not census.split:
         census.style = NUMBERED
         census.problems = _held_to_numbers(path, told, markers_in(hidden, intervals),
                                            _sentences(hidden, intervals),
                                            short=alone)  # fmt: skip
     return census
+
+
+_Found = list[tuple[int | None, list[tuple[int, str]]]]
+
+
+def _told_by_author(found: _Found, set_at: Callable[[], Sequence[Any] | None] | None,
+                    ) -> tuple[_Found, str, str]:  # fmt: skip
+    """The lists of `found` whose first line carries no number, each one "entry" of every
+    line, told into entries (`unnumbered.split`): the entries, how they were told apart, and
+    "", or `found` as it is, "", and why its entries are not told apart. Where one list is
+    numbered and another is not, none is told apart."""
+    from manuscript_guard.auditing import unnumbered
+
+    why = "its first entry carries no number, "
+    if any(number is not None for number, _parts in found):
+        return found, "", why + "so none is told from the next"
+    places = set_at() if set_at is not None else None
+    told: _Found = []
+    ways = []
+    for _number, parts in found:
+        split = unnumbered.split(
+            [line for _at, line in parts],
+            None if places is None else [places[at - 1] if at <= len(places) else None
+                                         for at, _line in parts])  # fmt: skip
+        if isinstance(split, str):
+            return found, "", why + split
+        ways.append(split.how)
+        for part, opens in zip(parts, split.opens, strict=True):
+            if opens:
+                told.append((None, [part]))
+            else:
+                told[-1][1].append(part)
+    return told, " and ".join(dict.fromkeys(ways)), ""
 
 
 def _identifiers_of(parts: list[tuple[int, str]]) -> list[tuple[int, str, str, bool]]:

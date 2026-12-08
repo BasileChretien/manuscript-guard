@@ -29283,6 +29283,29 @@ def test_a_list_in_a_file_of_its_own_is_held_to_every_file_audited(
     assert "entry-never-cited" not in both
 
 
+def test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up() -> None:
+    """A PDF's list by author and year was not told apart, so only its DOIs were looked up,
+    each alone, and an entry with none went unsaid: 1,987 entries of 26 of 200 published
+    PDFs. Its entries are told apart, each DOI is its entry's, and the entry with no
+    identifier is among those to look up by title."""
+    from manuscript_guard.auditing import by_title
+    from manuscript_guard.auditing.references import UNNUMBERED, census_of_printed
+
+    lines = ["References", "Abel A, Baker B (2019) A first study of things. J Things",
+             "12:345-356. https://doi.org/10.5555/a.1",
+             "Baker B (2020) A second study of the same things. J Things 13:1-9.",
+             "Cole C (2018) A third study of things. J Things 11:2-3.",
+             "Dunn D (2021) A fourth study of things. J Things 14:2-8.",
+             "Evans E (2022) A fifth. J Things 15:3-4. doi:10.5555/e.5"]
+    census = census_of_printed(Path("p.pdf"), "\n".join(lines) + "\n", [(0, len(lines))],
+                               "As shown.\n", [])  # fmt: skip
+    assert (census.style, len(census.entries), census.dois) == (UNNUMBERED, 5, 2)
+    unasked = by_title.unasked(census)
+    assert [one.entry.label for one in unasked] == [
+        "entry 2 of the list", "entry 3 of the list", "entry 4 of the list"]
+    assert unasked[0].cited.title.startswith("A second study of the same things")
+
+
 def test_an_entry_never_cited_of_a_list_numbered_alone_is_reported(tmp_path: Path) -> None:
     """A PDF's list numbered "1 Swerdlow SH", with neither stop nor bracket, was not told
     apart, and an entry nothing cites went unreported: its entries are numbered, and it is

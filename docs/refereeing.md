@@ -79,8 +79,11 @@ and `--lookup`, the causal words, the cited sentences, and the words (G6, G14). 
   the Results, a journal's limits on the abstract's and the main text's words are not
   checked, and the report says why.
 - **The reference list.** An entry is told apart by its number only, 1, 2, 3 in turn, with
-  a stop, a parenthesis or brackets, or alone before a capital. Where
-  the list is not numbered so (author and year, a number skipped), or an entry holds two DOIs,
+  a stop, a parenthesis or brackets, or alone before a capital. A list by author and year,
+  with no number, is told into entries by the indent of its lines, or by how each line opens,
+  and only where the entries that gives are in alphabetical order; the report says which. Where
+  a list is told apart neither way (a number skipped, a list by author in no order), or an
+  entry holds two DOIs,
   the report says why, as a warning in `--json`, each DOI and PMID is looked up alone, and no
   citation is held to an entry; one that ends a line there may run on to the next, and a
   registry's "not found" for it is said as not found as printed. In a numbered list, a DOI or

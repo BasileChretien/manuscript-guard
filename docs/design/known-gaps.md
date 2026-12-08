@@ -12654,6 +12654,35 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_pdf.py::test_no_citation_is_beyond_a_list_numbered_alone`,
     `tests/test_audit_pdf.py::test_no_citation_is_beyond_a_list_numbered_alone_before_another_list`
     and `tests/test_audit_pdf.py::test_what_a_list_numbered_alone_misreads`.
+  - A list by author and year, with no number, is told into entries only where the entries
+    that gives are in alphabetical order by their first words: one sorted by year or as cited,
+    one of fewer than five entries and one whose entries open on a bullet stay not told
+    apart. Read by how each line opens (no word's place given, or a list set at one edge), an
+    entry after one that ends with no stop, and one whose author is a body's name, go on the
+    entry before. What stands after the list's last entry in order goes on that entry, a
+    second list in order under the same heading among it, where it would open sixteen entries
+    at most. An entry filed out of its place, "van Dijk" under D, ends no list where two
+    entries in order follow it, each opening as an author's name does and holding a year, but
+    it is out of order: a list of fewer than twenty-one entries that holds one stays not told
+    apart. Where one entry only follows it, or one of the two after it holds no year ("n.d.",
+    "in press") or opens on a body's name or a given name in full ("Nash, John. 2010."), the
+    list is ended at it if no later entry sorts at or after it and sixteen entries at most
+    follow: every entry after it goes on it, and
+    twenty-two entries are counted as six. Where the entry so made holds two DOIs the list is
+    not told apart, as before (round 4 of #980; Basile, 2026-12-08, "Write the limit down").
+    In a longer one, read by how each line opens, a line that opens on a journal's short name
+    or a publisher's place ("Am J Epidemiol 2019;", "Cambridge, MA:") after a title that ends
+    with a stop is let through as the one entry out of order, and its entry is counted as two,
+    the part with no identifier listed to look up by its title.
+    Pinned by `tests/test_audit_unnumbered.py::test_what_a_list_with_no_number_misreads`,
+    `tests/test_audit_unnumbered.py::test_a_name_that_opens_on_a_letter_with_a_stroke_ends_no_list`,
+    `tests/test_audit_unnumbered.py::test_an_entry_filed_out_of_its_place_ends_no_list`,
+    `tests/test_audit_unnumbered.py::test_an_entry_out_of_its_place_before_one_with_no_year_or_no_short_name_ends_the_list`,
+    `tests/test_audit_unnumbered.py::test_the_last_entry_before_a_statement_is_not_one_filed_out_of_its_place`,
+    `tests/test_audit_unnumbered.py::test_two_statements_in_order_after_a_long_list_are_no_entries`,
+    `tests/test_audit_unnumbered.py::test_a_journal_s_line_that_opens_as_a_name_does_cuts_an_entry_of_a_long_list`,
+    `tests/test_audit_unnumbered.py::test_a_list_in_no_alphabetical_order_stays_not_told_apart`
+    and `tests/test_audit_unnumbered.py::test_what_a_pdf_sets_after_the_list_goes_on_its_last_entry`.
   - A heading between a PDF's Abstract and its Introduction that is no part of the abstract,
     an "Abbreviations" or a "Funding" of the paper, is placed under a structured Abstract,
     and its words count toward the abstract's limit in G4.

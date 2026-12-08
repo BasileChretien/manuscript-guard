@@ -1967,7 +1967,8 @@ def test_a_bare_number_opens_no_entry_where_the_list_is_not_numbered_so(tmp_path
     case after it, and in a list numbered "1." a wrapped line that opens "2 Suppl"."""
     from manuscript_guard.auditing.references import NUMBERED, UNTOLD
 
-    first = "its first entry carries no number, so none is told from the next"
+    first = ("its first entry carries no number, and its lines told into entries by how each "
+             "line opens give no list in alphabetical order")
     for opening in ("3 Rivers Trust (2019). A report.", "1 in 5 adults (2019). A report.",
                     "3M Company (2019). A report."):  # fmt: skip
         census = _printed(tmp_path, f"References\n{opening}\nAbel A (2020). Two.\n")

@@ -1604,6 +1604,10 @@ def _references(report, show) -> list[str]:
         style = census.style
         if census.markers and style not in ("not numbered", UNTOLD):
             style += f", {census.markers} citation{'s' if census.markers != 1 else ''} read"
+        if census.split:
+            # A PDF's list with no number (`auditing.unnumbered`).
+            style += (f", its entries told apart {census.split}, and kept as the list they "
+                      "give is in alphabetical order")  # fmt: skip
         if style == UNTOLD:
             # One "entry" an identifier (`references.census_of_printed`).
             lines.append(f"  {show(census.path)}: {census.dois} DOI(s) and {census.pmids} "

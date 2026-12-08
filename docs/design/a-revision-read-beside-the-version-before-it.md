@@ -348,7 +348,27 @@ one, and a line opens the next only where it starts with the number after the la
 form the first's number has: "2." or "2)" or "[2]", or the number alone before a capital, "2
 Rosenquist R" after "1 Swerdlow SH", as Wiley, Oxford and the Royal Society of Chemistry
 print one (Basile, 2026-12-07, "Bare numbers first"; a first line numbered alone opens such a
-list only at 1). Where the first carries no number (an author-year list), an entry
+list only at 1).
+
+A list whose first line carries no number, one by author and year, is told into entries
+another way (`auditing.unnumbered`; Basile, 2026-12-08, "Indent, then shape"; 1,987 entries of
+26 of the 200 PDFs of the reading measure were not told apart for this reason alone). Where
+poppler gives each word's place and the list's lines are set at two edges, a line opens an
+entry by the edge it is set at: the one set out in a list that hangs, the one set in where a
+journal indents an entry's first line, as Frontiers sets some of its lists; the edge more of whose
+lines start as an author's name does is the one tried first. Elsewhere, and for a line whose
+edge nothing says, a line opens an entry where it starts as an author's name does after a
+line that ends as an entry does. Either reading is kept only where the entries it gives are
+in alphabetical order by their first words, 95% of them at least and five entries at least: a
+list by author is sorted, and the lines a wrong reading opens on are not. The list ends at its
+last entry in order, and what the PDF sets after it under no heading the audit reads, a
+statement of interests or of copyright, goes on that entry, as the lines after a numbered
+list's last number do. Such a list is "not numbered": its entries are counted, each
+identifier is its entry's, an entry with none is looked up by its title, no citation is held to
+an entry, and the report says how the entries were told apart. The audit asks poppler for the
+words' places of such a list only.
+
+Where a list with no number is in order neither way, an entry
 holds more than one DOI or more than one PMID, or a line in the list's own form opens with a
 number above the next one (an entry left out, "1. 2. 4."; round 2 of #486; in a list numbered
 alone, where a wrapped line opens "18 Suppl 7", only where the number after it opens a line

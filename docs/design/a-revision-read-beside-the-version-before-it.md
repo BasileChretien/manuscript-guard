@@ -355,7 +355,7 @@ another way (`auditing.unnumbered`; Basile, 2026-12-08, "Indent, then shape"; 1,
 26 of the 200 PDFs of the reading measure were not told apart for this reason alone). Where
 poppler gives each word's place and the list's lines are set at two edges, a line opens an
 entry by the edge it is set at: the one set out in a list that hangs, the one set in where a
-journal indents an entry's first line, as Frontiers does since 2020; the edge more of whose
+journal indents an entry's first line, as Frontiers sets some of its lists; the edge more of whose
 lines start as an author's name does is the one tried first. Elsewhere, and for a line whose
 edge nothing says, a line opens an entry where it starts as an author's name does after a
 line that ends as an entry does. Either reading is kept only where the entries it gives are

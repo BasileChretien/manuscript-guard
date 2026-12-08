@@ -522,12 +522,14 @@ def census_of_printed(
     """A PDF's census (`auditing.pdf`). Its text has no blank line between two entries, so an
     entry is told apart only by its number: the first line of the list opens one, and a line
     opens the next only where it starts with the number after the last, "2." or "[2]" after
-    1, in the form the first entry's number has.
+    1, in the form the first entry's number has; "2 Rosenquist R" after "1 Swerdlow SH", a
+    number alone before a capital, is a form too (`_number_of`).
 
     The entries are not told apart (`UNTOLD`) where the list's first line carries no number,
     where an entry holds more than one DOI or more than one PMID, or where a line in the list's
     own form opens with a number above the next one (an entry left out, or a number carried onto
-    a line of its own), and `Census.untold` says why. A line after one that ends in a hyphen or
+    a line of its own; in a list numbered alone, only where the count goes on from that number,
+    `_counted_on`), and `Census.untold` says why. A line after one that ends in a hyphen or
     a dash goes on that entry ("112-" then "118. doi..." is a page range wrapped). Each
     identifier is then looked up alone, as an entry of its own, so that a retracted work among
     them is asked about, one that ends a line among them (`Entry.ends_line`); and no citation
@@ -546,6 +548,8 @@ def census_of_printed(
     lines = text.split("\n")
     found: list[tuple[int | None, list[tuple[int, str]]]] = []
     census = Census(path, **said)
+    # Whether one of the lists is numbered alone: every list's entries are held together.
+    alone = False
     for start, end in spans:
         expected: int | None = None
         form: tuple[bool, str] | None = None
@@ -560,17 +564,17 @@ def census_of_printed(
                 # before is the entry's last, with or without a blank line between.
                 found[-1][1].append((index + 1, line))
                 continue
-            numbered = _NUMBERED_ENTRY.match(line)
-            number = int(numbered.group(1) or numbered.group(2)) if numbered else None
-            shape = (bool(numbered.group(1)), numbered.group(4) or "") if numbered else None
+            number, shape = _number_of(line, first)
             if first or (number is not None and number == expected and shape == form):
                 first = False
                 found.append((number, [(index + 1, line)]))
                 expected = number + 1 if number is not None else None
                 form = shape
+                alone = alone or shape == _BARE
                 continue
             if (number is not None and expected is not None and shape == form
-                    and number > expected and not census.untold):  # fmt: skip
+                    and number > expected and not census.untold
+                    and (shape != _BARE or _counted_on(lines, index, end, expected, number))):
                 census.untold = (f"its numbers go from {expected - 1} to {number}, at line "
                                  f"{index + 1}: an entry left out, or a number of the entry "
                                  "before carried onto a line of its own")  # fmt: skip
@@ -612,7 +616,8 @@ def census_of_printed(
     if told:
         census.style = NUMBERED
         census.problems = _held_to_numbers(path, told, markers_in(hidden, intervals),
-                                           _sentences(hidden, intervals))  # fmt: skip
+                                           _sentences(hidden, intervals),
+                                           short=alone)  # fmt: skip
     return census
 
 
@@ -643,6 +648,41 @@ def _identifiers_of(parts: list[tuple[int, str]]) -> list[tuple[int, str, str, b
                 ends = at + 1 < len(parts) - 1 and not after[digits.end():].strip(" .,;")
                 found.append((next_at, said, "pmid", ends))
     return found
+
+
+#: The form of a number printed with neither a stop nor a bracket, "1 Swerdlow SH", as
+#: `census_of_printed` holds a list's form: no bracket, and a space where a stop would be.
+_BARE: tuple[bool, str] = (False, " ")
+#: A line that opens with such a number; a capital comes after it (`_number_of`).
+_BARE_NUMBER = re.compile(r"\s*(\d{1,3})\s+(?=\S)")
+
+
+def _number_of(line: str, first: bool) -> tuple[int | None, tuple[bool, str] | None]:
+    """The number a line of a printed list opens with and its form, bracketed or not and its
+    stop: "12." / "12)" / "[12]" (`_NUMBERED_ENTRY`), or a number alone before a capital,
+    "12 Swerdlow SH", as Wiley, Oxford and the Royal Society of Chemistry print one
+    (Basile, 2026-12-07, "Bare numbers first"). A list's first line is numbered alone only
+    by 1: "3 Rivers Trust (2019)" opens a list by author."""
+    numbered = _NUMBERED_ENTRY.match(line)
+    if numbered:
+        return (int(numbered.group(1) or numbered.group(2)),
+                (bool(numbered.group(1)), numbered.group(4) or ""))  # fmt: skip
+    bare = _BARE_NUMBER.match(line)
+    if bare is None or not line[bare.end()].isupper() or (first and bare.group(1) != "1"):
+        return None, None
+    return int(bare.group(1)), _BARE
+
+
+def _counted_on(lines: list[str], index: int, end: int, expected: int, number: int) -> bool:
+    """Whether the count of a list numbered alone goes on from `number`, a number above the
+    one expected that opens line `index`: the number after it opens a line before the one
+    expected does. A wrapped line opens with a volume and a capital, "18 Suppl 7: 53", far
+    more often than an entry is left out, and the entry expected then comes after it."""
+    for line in lines[index + 1:min(end, len(lines))]:
+        after, shape = _number_of(line, False)
+        if shape == _BARE and after in (expected, number + 1):
+            return after == number + 1
+    return False
 
 
 #: What a line that ends a page range ends with, which no entry ends with.
@@ -712,14 +752,19 @@ def _numbered_by_word(
 
 def _held_to_numbers(
     path: Path, entries: list[Entry], markers: list[tuple[int, str, list[int]]],
-    sentences: list[str] | tuple = (), *, uncited: bool = False,
+    sentences: list[str] | tuple = (), *, uncited: bool = False, short: bool = False,
 ) -> list[Problem]:
     """What is wrong between a numbered list's `entries` and the text's bracketed citations,
     `markers`: each citation of a number the list does not hold, and, where there is a
     citation, each entry none names. With none, each entry is reported only where the text
     cites nothing by number and no author of the list with a year (`uncited`,
     `cites_by_number`, `cites_by_author`), and the message says so: its key is the one an
-    entry no citation names has."""
+    entry no citation names has.
+
+    With `short`, the list may be read short of its last entries, as a PDF's list numbered
+    alone is where one opens "12 de Vries A": a citation of a number after its last is then
+    reported as nothing (Basile, 2026-12-08, round 1 of #977). Several lists of one paper
+    are held together, so one of them numbered alone is enough (round 2)."""
     numbers = {entry.number for entry in entries}
     highest = max((number for number in numbers if number is not None), default=0)
     problems = []
@@ -728,7 +773,8 @@ def _held_to_numbers(
     for index, (line, written, cites) in enumerate(markers):
         sentence = sentences[index] if index < len(sentences) else None
         cited.update(cites)
-        missing = [number for number in dict.fromkeys(cites) if number not in numbers]
+        missing = [number for number in dict.fromkeys(cites)
+                   if number not in numbers and not (short and number > highest)]  # fmt: skip
         if missing:
             which = ", ".join(map(str, missing)) if len(missing) < 4 else (
                 f"{missing[0]} to {missing[-1]}")  # fmt: skip

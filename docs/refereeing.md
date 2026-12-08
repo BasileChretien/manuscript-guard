@@ -78,7 +78,8 @@ and `--lookup`, the causal words, the cited sentences, and the words (G6, G14). 
   paper's is not read: the lines are placed in no section, the Abstract is not compared with
   the Results, a journal's limits on the abstract's and the main text's words are not
   checked, and the report says why.
-- **The reference list.** An entry is told apart by its number only, 1, 2, 3 in turn. Where
+- **The reference list.** An entry is told apart by its number only, 1, 2, 3 in turn, with
+  a stop, a parenthesis or brackets, or alone before a capital. Where
   the list is not numbered so (author and year, a number skipped), or an entry holds two DOIs,
   the report says why, as a warning in `--json`, each DOI and PMID is looked up alone, and no
   citation is held to an entry; one that ends a line there may run on to the next, and a

@@ -12634,10 +12634,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
     112-") runs on into the next, whose number then reads as a skip and leaves the list not
     told apart, a blank line between them or not. A PMID of three digits or fewer on the line
     after "PMID:", a stop after it ("123. Epub"), reads as an entry's number: it is listed as
-    not looked up.
+    not looked up. In a list numbered alone, "1 Swerdlow SH", the phantom entry is opened by a
+    volume or an issue that is the next number expected before a capital ("2012;" then "2
+    Suppl 7: 53"), and the true entry 2 then goes on it; an entry left out is seen only
+    where the number after the one printed opens a line before the one expected does, so the
+    last entry but one left out is not; a list by author whose first line opens "1" and a
+    capital ("1 Day Sooner (2021)") is read as numbered, one entry long, and where a
+    manuscript's line numbers start again at such a list, each line that opens with a capital
+    is read as an entry; and a number alone
+    before a small letter or a digit ("12 de Vries A") opens no entry, so its entry goes on
+    the one before. Such a list may so be read short of its last entries, and a citation of a
+    number after the last read is reported as nothing, one of an entry the list does not
+    print among them, and so in a paper with a second list in another form, whose entries are
+    held with the first's.
     Pinned by `tests/test_audit_pdf.py::test_two_dois_a_wrapped_next_number_and_a_hyphen_at_an_entry_s_end_misread_a_list`,
-    `tests/test_audit_pdf.py::test_a_number_that_skips_tells_no_entry_apart` and
-    `tests/test_audit_pdf.py::test_an_entry_number_is_not_read_as_a_pmid`.
+    `tests/test_audit_pdf.py::test_a_number_that_skips_tells_no_entry_apart`,
+    `tests/test_audit_pdf.py::test_an_entry_number_is_not_read_as_a_pmid`,
+    `tests/test_audit_pdf.py::test_a_bare_number_above_the_next_is_a_skip_only_where_the_count_goes_on_from_it`,
+    `tests/test_audit_pdf.py::test_no_citation_is_beyond_a_list_numbered_alone`,
+    `tests/test_audit_pdf.py::test_no_citation_is_beyond_a_list_numbered_alone_before_another_list`
+    and `tests/test_audit_pdf.py::test_what_a_list_numbered_alone_misreads`.
   - A heading between a PDF's Abstract and its Introduction that is no part of the abstract,
     an "Abbreviations" or a "Funding" of the paper, is placed under a structured Abstract,
     and its words count toward the abstract's limit in G4.

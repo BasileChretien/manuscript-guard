@@ -1936,3 +1936,141 @@ def test_only_g6_and_g14_of_an_audit_read_a_pdf_s_rebuilt_lines(
     assert main(["compare", str(old), str(paper), "--json"]) in (0, 1)
     capsys.readouterr()
     reading._REBUILT.clear()
+
+
+def _printed(tmp_path: Path, text: str, cited: str = "As shown.\n"):
+    from manuscript_guard.auditing.references import census_of_printed
+
+    return census_of_printed(tmp_path / "p.pdf", text, [(0, text.count("\n"))], cited, [])
+
+
+def test_a_number_with_no_stop_opens_an_entry_of_a_printed_list(tmp_path: Path) -> None:
+    """Wiley, Oxford and the Royal Society of Chemistry print "1 Swerdlow SH" with neither a
+    stop nor a bracket: 13 of the 200 measured PDFs, about 700 entries, were not told apart
+    (Basile, 2026-12-07, "Bare numbers first"). A list that opens "1" and a capital is
+    numbered so, each entry at the number after the last."""
+    from manuscript_guard.auditing.references import NUMBERED
+
+    census = _printed(tmp_path, "References\n1 Swerdlow SH, Campo E. The 2016 revision. Blood.\n"
+                      "2016;127:2375\N{EN DASH}90.\n2 K. Luger and T. J. Richmond, Nature, 1997,\n"
+                      "389, 251.\n3 \N{LATIN CAPITAL LETTER O WITH DIAERESIS}zturk A. Three. "
+                      "doi:10.5555/c.3\n")  # fmt: skip
+    assert (census.style, census.untold) == (NUMBERED, "")
+    assert [entry.number for entry in census.entries] == [1, 2, 3]
+    assert census.entries[0].text.endswith("2016;127:2375\N{EN DASH}90.")
+    assert census.entries[2].dois == ("10.5555/c.3",)
+
+
+def test_a_bare_number_opens_no_entry_where_the_list_is_not_numbered_so(tmp_path: Path) -> None:
+    """What the form must not read: a list by author whose first line opens with a number
+    other than 1 ("3M Company" is no number; "3 Rivers Trust" is), a first number in lower
+    case after it, and in a list numbered "1." a wrapped line that opens "2 Suppl"."""
+    from manuscript_guard.auditing.references import NUMBERED, UNTOLD
+
+    first = "its first entry carries no number, so none is told from the next"
+    for opening in ("3 Rivers Trust (2019). A report.", "1 in 5 adults (2019). A report.",
+                    "3M Company (2019). A report."):  # fmt: skip
+        census = _printed(tmp_path, f"References\n{opening}\nAbel A (2020). Two.\n")
+        assert (census.style, census.untold) == (UNTOLD, first), opening
+    census = _printed(tmp_path, "References\n1. A. One. Clin Infect 2012; 18\n2 Suppl 7: 53.\n"
+                      "2. B. Two.\n")  # fmt: skip
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1, 2]
+    # And a list numbered bare takes no "2." for its second entry.
+    census = _printed(tmp_path, "References\n1 A. One, vol.\n2. Two, 2019.\n2 B. Two.\n")
+    assert [entry.number for entry in census.entries] == [1, 2]
+    assert census.entries[0].text == "1 A. One, vol. 2. Two, 2019."
+
+
+def test_a_bare_number_above_the_next_is_a_skip_only_where_the_count_goes_on_from_it(
+    tmp_path: Path,
+) -> None:
+    """A wrapped line of a bare list often opens with a volume and a capital, "18 Suppl 7":
+    it is a number skipped only where the one after it opens a line before the number
+    expected does. Else the line goes on its entry."""
+    from manuscript_guard.auditing.references import NUMBERED, UNTOLD
+
+    wrapped = ("References\n1 A. One. Clin Infect 2012;\n18 Suppl 7: 53.\n2 B. Two.\n"
+               "3 C. Three.\n")  # fmt: skip
+    census = _printed(tmp_path, wrapped)
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1, 2, 3]
+    assert census.entries[0].text == "1 A. One. Clin Infect 2012; 18 Suppl 7: 53."
+    census = _printed(tmp_path, "References\n1 A. One.\n2 B. Two.\n4 D. Four.\n5 E. Five.\n")
+    assert census.style == UNTOLD and "its numbers go from 2 to 4, at line 4" in census.untold
+    # The volume that is the number expected is the known gap of every numbered form: a
+    # phantom entry, and the true one goes on it.
+    census = _printed(tmp_path, "References\n1 A. One. Clin Infect 2012;\n2 Suppl 7: 53.\n"
+                      "2 B. Two.\n3 C. Three.\n")  # fmt: skip
+    assert [entry.text for entry in census.entries][1:] == [
+        "2 Suppl 7: 53. 2 B. Two.", "3 C. Three."]
+
+
+def test_what_a_list_numbered_alone_misreads(tmp_path: Path) -> None:
+    """A known gap (Known gaps, "A PDF manuscript"): in a list numbered alone, the last
+    entry but one left out is no skip seen; a list by author that opens "1" and a capital
+    is one numbered entry; a number before a small letter opens no entry; and the line
+    numbers of a manuscript under review, where they start again at a list by author, are
+    read as its entries' (round 1 of #977, finding 3)."""
+    from manuscript_guard.auditing.references import NUMBERED
+
+    census = _printed(tmp_path, "References\n1 A. One.\n2 B. Two.\n4 D. Four.\n")
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1, 2]
+    census = _printed(tmp_path, "References\n1 Day Sooner (2021). A report.\n"
+                      "Abel A (2020). Two.\n")  # fmt: skip
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1]
+    census = _printed(tmp_path, "References\n1 A. One.\n2 de Vries A. Two.\n3 C. Three.\n")
+    assert [entry.text for entry in census.entries] == ["1 A. One. 2 de Vries A. Two. 3 C. Three."]
+    census = _printed(tmp_path, "References\n1 Abel A (2019). A title that\n"
+                      "2 Journal of X 12: 1-9.\n3 Brown B (2020). Two.\n")  # fmt: skip
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("listed", [
+    "1 A. One.\n2 B. Two.\n3 de Vries A. Three.\n",
+    "1 A. One.\n2 de Vries B. Two.\n3 C. Three.\n",
+])  # fmt: skip
+def test_no_citation_is_beyond_a_list_numbered_alone(tmp_path: Path, listed: str) -> None:
+    """Round 1 of #977: an entry that opens with a number before a small letter opens none,
+    so the list was read one or two entries short, and "[1-3]" was reported as citing an
+    entry the list does not hold, which it prints. A list numbered alone may be read short of
+    its last entries, so a citation after its last raises nothing; one numbered "1." is held
+    as before."""
+    from manuscript_guard.auditing.references import NUMBERED
+
+    census = _printed(tmp_path, f"References\n{listed}", "As shown [1-3].\n")
+    assert census.style == NUMBERED and len(census.entries) < 3
+    assert "citation-beyond-list" not in [problem.code for problem in census.problems]
+    stopped = _printed(tmp_path, "References\n1. A. One.\n2. B. Two.\n", "As shown [1-3].\n")
+    assert [problem.code for problem in stopped.problems] == ["citation-beyond-list"]
+
+
+def test_no_citation_is_beyond_a_list_numbered_alone_before_another_list(tmp_path: Path) -> None:
+    """Round 2 of #977: with a second list in another form after it, the list numbered alone
+    was held as that form's, and the citation of its entry 3, which it prints, was reported
+    as beyond the list again."""
+    from manuscript_guard.auditing.references import census_of_printed
+
+    refs = ("References\n1 A. One.\n2 B. Two.\n3 de Vries A. Three.\n"
+            "Supplementary references\n1. S. One.\n")  # fmt: skip
+    census = census_of_printed(tmp_path / "paper.pdf", refs, [(0, 4), (4, 6)],
+                               "As shown [1-3].\n", [])  # fmt: skip
+    assert "citation-beyond-list" not in [problem.code for problem in census.problems]
+
+
+def test_an_entry_numbered_alone_is_read_without_its_number(tmp_path: Path) -> None:
+    """The reading measure, run `bare-660316e4d`: every first author of a list numbered
+    alone was read with the number, "1 Chamilos". The number is off before the entry is
+    sorted, and a number before a small letter is the entry's own words."""
+    from dataclasses import replace
+
+    from manuscript_guard.auditing import by_title
+
+    name = "\N{LATIN CAPITAL LETTER O WITH DIAERESIS}zturk A."
+    census = _printed(tmp_path, "References\n1 Chamilos G, Luna M, Lewis RE et al. Invasive "
+                      "fungal infections in patients\nwith hematologic malignancies. "
+                      f"Haematologica 2006; 91: 986-9.\n2 {name} A second study of them. "
+                      "J Ex 2007; 1: 2-3.\n")  # fmt: skip
+    first, second = (by_title._text(entry, census.style) for entry in census.entries)
+    assert first.startswith("Chamilos G, Luna M") and second.startswith(name)
+    assert by_title.cited(first).family == "Chamilos"
+    typed = replace(census.entries[0], text="1 in 5 adults were seen. J Ex 2007; 1: 2-3.")
+    assert by_title._text(typed, census.style).startswith("1 in 5 adults")

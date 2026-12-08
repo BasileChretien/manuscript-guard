@@ -15183,6 +15183,59 @@ def typed_reference_lists(
     return lines, spans, expected
 
 
+#: How a printed reference list numbers its entries, each by its name: what stands before
+#: the number and after it.
+PRINTED_NUMBERS = {"a stop": ("", "."), "a parenthesis": ("", ")"), "brackets": ("[", "]"),
+                   "alone": ("", "")}  # fmt: skip
+#: What a wrapped line of an entry opens with, each by its name: `{above}` a number above
+#: every entry's, `{next}` the number of the entry after it.
+PRINTED_WRAPS = {
+    "a volume and a capital": "{above} Suppl 7: 53-67.",
+    "the next number and a small letter": "{next} in 5 adults were seen. J Ex.",
+    "a year": "2016;127:2375-90.",
+    "a word": "nosis and care of the disease. J Ex.",
+}
+
+
+@st.composite
+def printed_reference_lists(
+    draw: st.DrawFn,
+) -> tuple[str, list[tuple[int, int]], list[list[str] | None]]:
+    """A PDF's text holding a reference list numbered in each way of `PRINTED_NUMBERS`, in
+    an order drawn, each a span of its own, and a list by author whose first line opens with
+    a number other than 1 and a capital; with each list's entries as they are to be read,
+    every line of an entry joined by a space, or None for the list by author, whose entries
+    nothing tells apart. Every list holds a wrapped line of each kind of `PRINTED_WRAPS`, so
+    that a rule that opens an entry at one of them, or reads a skip in one, fails in every
+    example."""
+    lines: list[str] = []
+    spans: list[tuple[int, int]] = []
+    expected: list[list[str] | None] = []
+    for kind in draw(st.permutations((*PRINTED_NUMBERS, "by author"))):
+        start = len(lines)
+        lines.append("References")
+        if kind == "by author":
+            lines += [f"{draw(st.integers(2, 9))} Rivers Trust (2019). A report.",
+                      f"{draw(word_names())} A (2020). A study. J Ex 1, 1-2."]
+            expected.append(None)
+        else:
+            before, after = PRINTED_NUMBERS[kind]
+            count = draw(st.integers(len(PRINTED_WRAPS), len(PRINTED_WRAPS) + 3))
+            wraps = draw(st.permutations((*PRINTED_WRAPS, *[None] * (count - len(PRINTED_WRAPS)))))
+            entries = []
+            for number, wrap in enumerate(wraps, start=1):
+                entry = [f"{before}{number}{after} {draw(word_names())} A. A study of the"]
+                if wrap is not None:
+                    entry.append(PRINTED_WRAPS[wrap].format(
+                        above=count + draw(st.integers(2, 50)), next=number + 1))
+                entry.append("J Ex. 2019;1:1.")
+                lines += entry
+                entries.append(" ".join(entry))
+            expected.append(entries)
+        spans.append((start, len(lines)))
+    return "\n".join(lines) + "\n", spans, expected
+
+
 @st.composite
 def mean_tables(draw: st.DrawFn) -> tuple[str, list[str], list[Meant]]:
     """A paper with a table of means, whose header names each arm's n, the first under 100

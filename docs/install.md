@@ -28,10 +28,11 @@ change to either, and each number is released to PyPI within minutes of being ra
 Claude Code and Codex install the plugin from the repository, and its skills describe the
 commands of the version they came with, so keep the two together (see
 [the plugin](agent-tools.md#the-claude-code-plugin)). When the plugin is newer than the
-installed command line tool, its session-start hook says so, once, with an upgrade command,
-and blocks nothing. That warning comes from the tool itself, so a copy older than 0.2.260
+installed command line tool, its session-start hook says so, once, with the command that
+takes the plugin's release, and blocks nothing. That warning comes from the tool itself, so a copy older than 0.2.260
 cannot give it: upgrade such a copy once, by hand. When the plugin is the older of the two,
-the hook says that once too, with the commands that update the plugin.
+the hook says that once too, with the commands that update the plugin, and the one that
+takes the tool back to the plugin's release.
 
 Between a change landing on `main` and the number being raised, the repository holds code
 that no release has. To install what `main` has:
@@ -40,18 +41,62 @@ that no release has. To install what `main` has:
 pip install --upgrade git+https://github.com/BasileChretien/manuscript-guard
 ```
 
+## The named release
+
+The number moves two or three times a day, which suits whoever follows the work and nobody
+who wants to try the tool on a paper, report what they find and come back a month later. For
+that there is the named release: one release among those on PyPI, chosen by the maintainer,
+that stays the same until the maintainer names the next. It is the one GitHub shows as
+[the latest release](https://github.com/BasileChretien/manuscript-guard/releases/latest),
+with notes on what changed since the one before, and the `stable` branch of the repository
+is at its commit. The others are marked pre-release there.
+
+Install it by its number, which is the title of that page:
+
+```bash
+pip install manuscript-guard==<number>
+```
+
+With Claude Code, take the plugin from the `stable` branch, so that the skills are those of
+the same release (Codex: `codex plugin marketplace add BasileChretien/manuscript-guard --ref stable`):
+
+```bash
+claude plugin marketplace add BasileChretien/manuscript-guard@stable
+claude plugin install manuscript-guard@manuscript-guard
+```
+
+When a new release is named, update the plugin, with the same two commands as anyone:
+
+```bash
+claude plugin marketplace update manuscript-guard
+claude plugin update manuscript-guard@manuscript-guard
+```
+
+The next session then says that the plugin is ahead of the command line tool, and gives the
+command that takes the plugin's release, with its number in it. Without the plugin, read the
+number from the page above and install it as before.
+
+Two things to know. `pip install manuscript-guard` with no number, and `pip install --upgrade
+manuscript-guard`, take the newest release on PyPI, not the named one: PyPI has one line of
+releases and no way to mark one of them. A copy that went ahead of the plugin that way is told
+so at the next session, with the command that goes back. And a named release is not mended in
+place: a fault found in it is fixed in the next one, which is then named sooner.
+
+When you report a problem, give the number `manuscript-guard --version` prints.
+
 ## Upgrading
 
-A copy installed from PyPI takes the latest release:
+To follow every release instead, a copy installed from PyPI takes the latest:
 
 ```bash
 pip install --upgrade manuscript-guard
 pipx upgrade manuscript-guard
 ```
 
-The warning at the start of a session gives the pip command, and for pipx
-`pipx install --force manuscript-guard`: either moves a copy to the latest release wherever
-it was installed from.
+The warning at the start of a session names the plugin's release, not the latest:
+`pip install manuscript-guard==<number>`, and for pipx `pipx install --force
+manuscript-guard==<number>`. Either moves a copy to that release wherever it was installed
+from. With the plugin taken from `main`, that is the latest release or the one before it.
 
 To keep a copy on the repository instead, upgrade it from there, with the command in the
 section above. With pipx, `pipx upgrade` refuses a copy installed from git (it checks a

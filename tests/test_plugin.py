@@ -247,6 +247,21 @@ def test_where_codex_is_required_it_is_there():
 
 
 @pytest.mark.skipif(CODEX is None, reason="Codex is not installed")
+def test_codex_takes_a_marketplace_at_a_branch_as_the_pages_say(tmp_path):
+    """docs/install.md and docs/agent-tools.md give `--ref stable` for the named release. The
+    option is Codex's, and a Codex that renamed it would leave the pages wrong with nothing
+    here failing."""
+    home = tmp_path / "h"
+    home.mkdir()
+    said = codex_plugin(home, "marketplace", "add", "--help")
+    assert said.returncode == 0, said.stdout + said.stderr
+    assert "--ref" in said.stdout, said.stdout
+    for page in ("docs/install.md", "docs/agent-tools.md"):
+        text = (REPO / page).read_text(encoding="utf-8")
+        assert "codex plugin marketplace add BasileChretien/manuscript-guard --ref stable" in text
+
+
+@pytest.mark.skipif(CODEX is None, reason="Codex is not installed")
 def test_codex_installs_the_plugin_from_the_manifests_claude_code_reads(tmp_path):
     market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))

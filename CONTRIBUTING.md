@@ -150,6 +150,35 @@ in `pyproject.toml`), since a page on PyPI has nothing beside it. `tests/test_do
 a wheel and reads its description for a relative target left in it, in the forms its
 `relative_targets` names.
 
+## The named release
+
+Someone trying the tool needs one release to install, report against and come back to, and
+the releases above come two or three a day. So one of them at a time is the named release
+(docs/install.md, "The named release"). Nothing is built for it and it has no number of its
+own: it is a release already on PyPI, with three marks on GitHub. The `stable` branch is at
+its commit, it is the one release not marked pre-release since the scheme began, and it is
+the one marked latest. The version lines and the bump are as they were.
+
+It moves on the maintainer's word and on nothing else: no calendar, and no session's own
+judgement that it is time. When the maintainer says to name a release, with `main` green:
+
+1. Take the newest version whose release went through: `gh release view v<number>` shows
+   it, and https://pypi.org/project/manuscript-guard/<number>/ has both files.
+2. Write the notes for a reader who last saw the named release before it: what changed
+   that they would notice, what a finding they reported became, what to do differently. The
+   maintainer reads them before anything is marked.
+3. Move the branch, without force, so that it only ever goes forward:
+   `git push origin "refs/tags/v<number>^{commit}:refs/heads/stable"`.
+4. Mark the release:
+   `gh release edit v<number> --prerelease=false --latest --notes-file <the notes>`.
+
+The order matters to a reader in between: with the branch moved first, a plugin updated in
+those minutes is told the release's number by the session-start hook, and PyPI has it.
+
+A fault in the named release is fixed on `main` and the next release is named sooner. There
+is no branch of fixes for an old release, and `stable` takes no commit of its own: a pull
+request is never opened against it.
+
 ## Running it
 
 ```bash

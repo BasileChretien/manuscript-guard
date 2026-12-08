@@ -33,7 +33,13 @@ claude plugin update manuscript-guard@manuscript-guard
 ```
 
 When the installed copy is older than the command line tool, the session-start hook says so
-once, with these two commands, and blocks nothing.
+once, with these two commands and the one that takes the tool back to the plugin's release,
+and blocks nothing.
+
+Installed as above, the plugin follows `main`, which moves several times a day. To stay on
+[the named release](install.md#the-named-release) instead, add the marketplace at the
+`stable` branch, `claude plugin marketplace add BasileChretien/manuscript-guard@stable`: the
+two update commands then take a new release only when one is named.
 
 To work on the skills themselves, load the directory for one session instead, and edits
 apply on the next start: `claude --plugin-dir ./plugin`.
@@ -179,6 +185,9 @@ same five hooks. After the pip package:
 codex plugin marketplace add BasileChretien/manuscript-guard
 codex plugin add manuscript-guard@manuscript-guard
 ```
+
+For [the named release](install.md#the-named-release), add the marketplace at its branch
+instead: `codex plugin marketplace add BasileChretien/manuscript-guard --ref stable`.
 
 Neither command needs a login. Start a new Codex session afterwards. Both need the `codex`
 command line tool; the desktop app on its own may not put it on your `PATH`.

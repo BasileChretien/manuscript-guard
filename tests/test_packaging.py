@@ -497,6 +497,30 @@ def test_every_job_builds_the_commit_ci_tested_and_none_cancels_another():
     assert grouped == {"release": {"group": "publish-to-pypi", "cancel-in-progress": False}}
 
 
+def test_a_release_of_every_day_never_takes_the_place_of_the_named_one():
+    """GitHub shows one release as the latest, and it is the named one, which a person new to
+    the tool installs: the maintainer marks it by hand when the `stable` branch moves. A
+    release the workflow made without the pre-release mark would become the latest in its
+    place, two or three times a day."""
+    steps = release_workflow()["jobs"]["release"]["steps"]
+    made = [step["run"] for step in steps if "gh release create" in step.get("run", "")]
+    assert len(made) == 1, "one step makes the GitHub Release"
+    (command,) = [
+        line + following
+        for line, following in zip(
+            made[0].splitlines(), [*made[0].splitlines()[1:], ""], strict=True
+        )
+        if "gh release create" in line
+    ]
+    assert "--prerelease" in command, command
+    assert "--latest" not in made[0], "none marks itself the latest"
+    # And nothing else in the workflow makes or edits one.
+    for name, job in release_workflow()["jobs"].items():
+        for step in job["steps"]:
+            if step.get("run") not in made:
+                assert "gh release" not in step.get("run", ""), name
+
+
 def test_only_the_upload_asks_for_an_identity_and_only_the_release_job_may_write():
     workflow = release_workflow()
     assert workflow["permissions"] == {}, "a job is given what it needs, and no more"

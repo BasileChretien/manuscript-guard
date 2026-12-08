@@ -16,6 +16,15 @@ item with neither tag, on a line of this section it cannot give to an item or a 
 and on a tag that names a test pytest does not collect. A limit that is a defect to fix is
 pinned until the fix lands, and the fix changes its test.
 
+- **`pip install manuscript-guard` takes the newest release, not the named one**
+  (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
+  the releases of every day are plain numbers there, so only a number typed after `==` gives
+  the named release, and `pip install --upgrade` leaves it. With the plugin installed from
+  the `stable` branch the session-start hook says so at the next session, with the command
+  that goes back; without the plugin nothing does. Releasing the others as PyPI pre-releases
+  would close it, and was set aside (Basile, 2026-12-08): it changes the form of the number
+  in every place that reads it, and a number on PyPI is never taken back. Accepted.
+
 - **`journal-format-not-in-quote` reads a format's name, not the sentence around it**
   (`gates/journal_quotes.py`, `_FORMAT_WORDS`). It proves a format is named in the quote, not
   that it is the one taken, and some wordings slip past it: "a 250 word abstract", "an

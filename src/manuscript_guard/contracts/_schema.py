@@ -7,7 +7,10 @@ three malformed files reports all three, instead of stopping at the first.
 from __future__ import annotations
 
 import codecs
+import copy
 import json
+import threading
+from collections import OrderedDict
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
@@ -121,22 +124,94 @@ def read_text(path: Path) -> str:
         raise Unreadable(path, *_not_utf8(data, exc)) from exc
 
 
+#: The documents parsed so far, each under the text it was parsed from and whether that text
+#: was read as JSON, the last one asked for last. One `check` of the example read 49 files 142
+#: times, the journal's profile 31 times, and parsing them again was a quarter of its run.
+#: Kept under the text and not under the file: a file is read from the disk at every call, so
+#: one rewritten is parsed as it now is, whatever its size and its time say, and nothing has
+#: to be forgotten when a command, a test or the browser's page writes one. A text that does
+#: not parse is not kept, since the sentence that refuses it names its file.
+_PARSED: OrderedDict[tuple[bool, str], Any] = OrderedDict()
+#: How many documents are kept. A project's settings, records and review files are a few
+#: hundred; past that the one asked for longest ago goes.
+KEPT = 512
+#: In characters: a text longer than this is parsed at each reading, as before. What is kept
+#: is the text and its document, and a results file of a large study is both many megabytes.
+LARGEST = 1 << 20
+#: The hooks' server and the panel read from more than one thread.
+_PARSED_LOCK = threading.Lock()
+_NOT_KEPT = object()
+#: What a document holds that no caller can change, so that one copy serves every reader.
+_FIXED = (str, int, float, bool, type(None))
+
+
+def _own(node: Any) -> Any:
+    """A copy of a parsed document that is its caller's to change. Callers fill in defaults
+    and take keys out of what they are given, and the next reader must not see that."""
+    if isinstance(node, _FIXED):
+        return node
+    if type(node) is dict:
+        return {key: _own(value) for key, value in node.items()}
+    if type(node) is list:
+        return [_own(value) for value in node]
+    # A `!!set`, a `!!binary` or a key that is a tuple: rare, and copied whatever it is.
+    return copy.deepcopy(node)
+
+
+def _kept(as_json: bool, text: str) -> Any:
+    """The caller's own copy of the document this text was parsed to, or `_NOT_KEPT`."""
+    if len(text) > LARGEST:
+        return _NOT_KEPT
+    with _PARSED_LOCK:
+        document = _PARSED.get((as_json, text), _NOT_KEPT)
+        if document is not _NOT_KEPT:
+            _PARSED.move_to_end((as_json, text))
+    return document if document is _NOT_KEPT else _own(document)
+
+
+def _keep(as_json: bool, text: str, document: Any) -> Any:
+    """Keep the document this text was parsed to, and give the caller its own copy."""
+    if len(text) > LARGEST:
+        return document
+    with _PARSED_LOCK:
+        _PARSED[(as_json, text)] = document
+        _PARSED.move_to_end((as_json, text))
+        while len(_PARSED) > KEPT:
+            _PARSED.popitem(last=False)
+    return _own(document)
+
+
+def forget_parsed() -> None:
+    """Drop every document kept. Nothing needs it for a right answer; a test that counts
+    the parser's calls starts from none."""
+    with _PARSED_LOCK:
+        _PARSED.clear()
+
+
 def read_structured(path: Path) -> Any:
     """Read a .json, .yaml or .yml file. Returns None when the file does not exist.
 
     Whatever stops the file being read is raised as `ContractError`, in a sentence that names
     the file; see `read_text`.
+
+    The file is read from the disk at every call, and its text parsed once: see `_PARSED`.
     """
     if not path.exists():
         return None
     text = read_text(path)
+    as_json = path.suffix.lower() == ".json"
+    kept = _kept(as_json, text)
+    if kept is not _NOT_KEPT:
+        return kept
     try:
-        if path.suffix.lower() == ".json":
+        if as_json:
             # Without the mark of UTF-8 in front, which Notepad's "UTF-8 with BOM" writes
             # and YAML's parser has always passed over: `json` refused it, "Unexpected UTF-8
             # BOM", and `check` stopped on a fragment it could read.
-            return json.loads(text.removeprefix("\N{ZERO WIDTH NO-BREAK SPACE}"))
-        return _plain(yaml.safe_load(text))
+            document = json.loads(text.removeprefix("\N{ZERO WIDTH NO-BREAK SPACE}"))
+        else:
+            document = _plain(yaml.safe_load(text))
+        return _keep(as_json, text, document)
     except Exception as exc:  # noqa: BLE001 - whatever the parser raises is about this file
         # Not only the parsers' own two errors. `verified_on: 2026-09-31` is a date to YAML
         # until the date is made, and that fails with a plain `ValueError`; a list that holds

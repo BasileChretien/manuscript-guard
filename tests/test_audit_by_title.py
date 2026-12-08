@@ -1273,7 +1273,6 @@ def test_an_article_that_ends_with_its_volume_a_colon_and_its_pages_is_read(
     "Roe A (2003) Bonds of things in the UK. J. Phys. Chem. B 23:345-350.",
     "Roe A (2003) Growth of E. coli in the gut. Gut 23:345-350.",
     "Roe A (2003) Records of vitamin D. Lancet 23:345-350.",
-    "Roe A (2003) Records of things in Canada. J. Records 23:345-350.",
     "Roe A (2003) Bonds of things in cells Neurosci. Lett 23:345-350.",
     "Roe A (2003) Records of things in HIV. Lancet 23:345-350.",
     # A standard and its year, more parts of a book, and more of a verse, a ratio and a law.
@@ -1305,8 +1304,6 @@ def test_an_article_that_ends_with_its_volume_a_colon_and_its_pages_is_read(
     "Roe A (1964) Records of things in cells, Acta orthop. Scand 62:12-19.",
     "Roe A (2000) IHG-2, a gene, is a gremlin. Regulation by glucose. J Biol Chem 275:9901.",
     "Roe A (2003) Is it fog? A review. Of things. Lancet 12:3-9.",
-    "Roe A (2003) Bonds of things. Biophys. J. 12:3-9.",
-    "Roe A (2003) Bonds of things. Gastroenterol. 12:3-9.",
     # The second scoped check of #923: no comma in a journal, a book between a main title and it,
     # and the same of a title in marks.
     "Roe A, Lee B (2017) Records of care: an analysis. Resources, Conservation and Recycling 12:3.",

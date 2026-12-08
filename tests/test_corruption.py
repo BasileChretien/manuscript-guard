@@ -29326,16 +29326,16 @@ def test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up() 
 
 def test_an_entry_never_cited_of_a_list_numbered_alone_is_reported(tmp_path: Path) -> None:
     """A PDF's list numbered "1 Swerdlow SH", with neither stop nor bracket, was not told
-    apart, and an entry nothing cites went unreported with a citation of an entry the list
-    does not hold: its entries are numbered, and both are said."""
+    apart, and an entry nothing cites went unreported: its entries are numbered, and it is
+    said. A citation of a number after the list's last is not, since such a list may be read
+    short of its last entries (Basile, 2026-12-08, round 1 of #977)."""
     from manuscript_guard.auditing.references import NUMBERED, census_of_printed
 
     text = ("References\n1 Swerdlow SH. One. Blood.\n2016;127:2375.\n2 Olins AL. Two. Science.\n"
             "1974;183:330.\n3 Cremer T. Three. Nat Rev Genet. 2001;2:292.\n")
     census = census_of_printed(tmp_path / "paper.pdf", text, [(0, 6)], "As shown [1, 3, 7].\n", [])
     assert (census.style, [entry.number for entry in census.entries]) == (NUMBERED, [1, 2, 3])
-    assert sorted(problem.code for problem in census.problems) == [
-        "citation-beyond-list", "entry-never-cited"]
+    assert [problem.code for problem in census.problems] == ["entry-never-cited"]
 
 
 def test_a_pdf_s_numbered_list_with_no_marker_is_never_reported(tmp_path: Path) -> None:

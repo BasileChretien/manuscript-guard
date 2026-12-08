@@ -496,7 +496,7 @@ def test_save_url_never_writes_into_the_installed_package(tmp_path: Path) -> Non
     every other project on the machine, and a PermissionError traceback on a system-wide
     install. The shipped copy has to stay exactly as released.
     """
-    from manuscript_guard.cli import _record_download_url
+    from manuscript_guard.cli_checking import _record_download_url
     from manuscript_guard.paths import SHIPPED_RECIPES
 
     shipped = SHIPPED_RECIPES / "RECORD.recipe.yaml"
@@ -516,7 +516,7 @@ def test_save_url_keeps_the_licence_reasoning(tmp_path: Path) -> None:
     read from, and why a related licence does not settle the question. Recording a URL is not
     worth losing the argument that says the file may be redistributed at all.
     """
-    from manuscript_guard.cli import _record_download_url
+    from manuscript_guard.cli_checking import _record_download_url
     from manuscript_guard.paths import SHIPPED_RECIPES
 
     shipped = SHIPPED_RECIPES / "RECORD.recipe.yaml"
@@ -533,7 +533,7 @@ def test_save_url_keeps_the_licence_reasoning(tmp_path: Path) -> None:
 
 def test_save_url_edits_the_projects_own_recipe_in_place(tmp_path: Path) -> None:
     """A recipe the project already owns is edited where it is, not copied beside itself."""
-    from manuscript_guard.cli import _record_download_url
+    from manuscript_guard.cli_checking import _record_download_url
 
     local = tmp_path / "profiles" / "reporting" / "recipes" / "LOCAL.recipe.yaml"
     local.parent.mkdir(parents=True)
@@ -552,7 +552,7 @@ def test_save_url_edits_the_projects_own_recipe_in_place(tmp_path: Path) -> None
 
 def test_save_url_refuses_a_recipe_it_cannot_place_the_url_in(tmp_path: Path) -> None:
     """Rather than append the key at top level, where `meta` is not, and read as recorded."""
-    from manuscript_guard.cli import _record_download_url
+    from manuscript_guard.cli_checking import _record_download_url
 
     local = tmp_path / "profiles" / "reporting" / "recipes" / "ODD.recipe.yaml"
     local.parent.mkdir(parents=True)

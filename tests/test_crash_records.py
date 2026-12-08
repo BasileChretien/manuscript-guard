@@ -537,4 +537,10 @@ def test_a_fingerprint_leaves_out_line_numbers() -> None:
     assert one == crashes.fingerprint("gate", "G2", "KeyError", moved)
     assert one != crashes.fingerprint("gate", "G2", "KeyError", elsewhere)
     assert one != crashes.fingerprint("gate", "G2", "KeyError", refiled)
+    # A fault raised deeper keeps its fingerprint when the command above it changes file.
+    before = [{"file": "manuscript_guard/cli.py", "line": 5, "function": "cmd_check"}, *inner]
+    after = [{"file": "manuscript_guard/cli_checking.py", "line": 5, "function": "cmd_check"},
+             *inner]  # fmt: skip
+    assert crashes.fingerprint("gate", "G2", "KeyError", before) == one
+    assert crashes.fingerprint("gate", "G2", "KeyError", after) == one
     assert one != crashes.fingerprint("gate", "G2", "ValueError", inner)

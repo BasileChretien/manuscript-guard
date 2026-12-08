@@ -9299,7 +9299,8 @@ def test_submit_packs_what_each_co_author_checked_and_warns_of_an_open_flag(
     """Task 1, PR 3, decision 7 (a): `submit` packs `coauthor-verification.md` where the
     project has a record, and warns `coauthor-flag-open` of each current wrong or code with no
     later ok by its maker. It does not refuse."""
-    from manuscript_guard.cli import _coauthor_verification, main
+    from manuscript_guard.cli import main
+    from manuscript_guard.cli_build import _coauthor_verification
 
     assert main(["build", str(project), "--offline"]) == 0
     document = str(project / "build" / "manuscript.docx")
@@ -9391,7 +9392,8 @@ def test_a_register_saved_by_a_spreadsheet_leaves_the_pack_with_a_note(
     traceback where it packed before. The pack is made without `coauthor-verification.md`, and
     says why; the flags, which need the record and the items only, are still warned of (round
     2); `checker recap` refuses with a message."""
-    from manuscript_guard.cli import _coauthor_verification, main
+    from manuscript_guard.cli import main
+    from manuscript_guard.cli_build import _coauthor_verification
 
     assert main(["checker", "build", str(project), "--all"]) == 0
     _answered(project, _checker_page(project, "blaise-sample"), "literature", "wrong",

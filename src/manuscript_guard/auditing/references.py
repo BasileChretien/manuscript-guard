@@ -613,7 +613,8 @@ def census_of_printed(
     if told:
         census.style = NUMBERED
         census.problems = _held_to_numbers(path, told, markers_in(hidden, intervals),
-                                           _sentences(hidden, intervals))  # fmt: skip
+                                           _sentences(hidden, intervals),
+                                           short=form == _BARE)  # fmt: skip
     return census
 
 
@@ -748,14 +749,18 @@ def _numbered_by_word(
 
 def _held_to_numbers(
     path: Path, entries: list[Entry], markers: list[tuple[int, str, list[int]]],
-    sentences: list[str] | tuple = (), *, uncited: bool = False,
+    sentences: list[str] | tuple = (), *, uncited: bool = False, short: bool = False,
 ) -> list[Problem]:
     """What is wrong between a numbered list's `entries` and the text's bracketed citations,
     `markers`: each citation of a number the list does not hold, and, where there is a
     citation, each entry none names. With none, each entry is reported only where the text
     cites nothing by number and no author of the list with a year (`uncited`,
     `cites_by_number`, `cites_by_author`), and the message says so: its key is the one an
-    entry no citation names has."""
+    entry no citation names has.
+
+    With `short`, the list may be read short of its last entries, as a PDF's list numbered
+    alone is where one opens "12 de Vries A": a citation of a number after its last is then
+    reported as nothing (Basile, 2026-12-08, round 1 of #977)."""
     numbers = {entry.number for entry in entries}
     highest = max((number for number in numbers if number is not None), default=0)
     problems = []
@@ -764,7 +769,8 @@ def _held_to_numbers(
     for index, (line, written, cites) in enumerate(markers):
         sentence = sentences[index] if index < len(sentences) else None
         cited.update(cites)
-        missing = [number for number in dict.fromkeys(cites) if number not in numbers]
+        missing = [number for number in dict.fromkeys(cites)
+                   if number not in numbers and not (short and number > highest)]  # fmt: skip
         if missing:
             which = ", ".join(map(str, missing)) if len(missing) < 4 else (
                 f"{missing[0]} to {missing[-1]}")  # fmt: skip

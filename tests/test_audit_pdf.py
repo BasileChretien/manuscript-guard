@@ -2007,7 +2007,9 @@ def test_a_bare_number_above_the_next_is_a_skip_only_where_the_count_goes_on_fro
 def test_what_a_list_numbered_alone_misreads(tmp_path: Path) -> None:
     """A known gap (Known gaps, "A PDF manuscript"): in a list numbered alone, the last
     entry but one left out is no skip seen; a list by author that opens "1" and a capital
-    is one numbered entry; and a number before a small letter opens no entry."""
+    is one numbered entry; a number before a small letter opens no entry; and the line
+    numbers of a manuscript under review, where they start again at a list by author, are
+    read as its entries' (round 1 of #977, finding 3)."""
     from manuscript_guard.auditing.references import NUMBERED
 
     census = _printed(tmp_path, "References\n1 A. One.\n2 B. Two.\n4 D. Four.\n")
@@ -2017,6 +2019,28 @@ def test_what_a_list_numbered_alone_misreads(tmp_path: Path) -> None:
     assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1]
     census = _printed(tmp_path, "References\n1 A. One.\n2 de Vries A. Two.\n3 C. Three.\n")
     assert [entry.text for entry in census.entries] == ["1 A. One. 2 de Vries A. Two. 3 C. Three."]
+    census = _printed(tmp_path, "References\n1 Abel A (2019). A title that\n"
+                      "2 Journal of X 12: 1-9.\n3 Brown B (2020). Two.\n")  # fmt: skip
+    assert census.style == NUMBERED and [entry.number for entry in census.entries] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("listed", [
+    "1 A. One.\n2 B. Two.\n3 de Vries A. Three.\n",
+    "1 A. One.\n2 de Vries B. Two.\n3 C. Three.\n",
+])  # fmt: skip
+def test_no_citation_is_beyond_a_list_numbered_alone(tmp_path: Path, listed: str) -> None:
+    """Round 1 of #977: an entry that opens with a number before a small letter opens none,
+    so the list was read one or two entries short, and "[1-3]" was reported as citing an
+    entry the list does not hold, which it prints. A list numbered alone may be read short of
+    its last entries, so a citation after its last raises nothing; one numbered "1." is held
+    as before."""
+    from manuscript_guard.auditing.references import NUMBERED
+
+    census = _printed(tmp_path, f"References\n{listed}", "As shown [1-3].\n")
+    assert census.style == NUMBERED and len(census.entries) < 3
+    assert "citation-beyond-list" not in [problem.code for problem in census.problems]
+    stopped = _printed(tmp_path, "References\n1. A. One.\n2. B. Two.\n", "As shown [1-3].\n")
+    assert [problem.code for problem in stopped.problems] == ["citation-beyond-list"]
 
 
 def test_an_entry_numbered_alone_is_read_without_its_number(tmp_path: Path) -> None:

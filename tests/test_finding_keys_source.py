@@ -31,9 +31,10 @@ MAKERS = {
     "manuscript_guard.auditing.adjusted": {"Asked": (4, None, "audit", None)},
 }  # fmt: skip
 #: The lists of the audit's notes on its inputs, each of which is a `keys.Notice`, and the
-#: modules that fill them.
+#: modules that fill them: the audit's own, and every module of the command line, so that a
+#: command moved from one of those to another is still read (the review of #984).
 NOTES = {"passed_over", "not_audited", "headings"}
-NOTED_IN = ("audit.py", "auditing/latex.py", "cli.py")
+NOTED_IN = ("audit.py", "auditing/latex.py", *sorted(one.name for one in SRC.glob("cli*.py")))
 #: What makes a finding that keys itself, or keys one it is handed.
 KEYING = {"about", "of_number", "_notice"}
 SELF_KEYED = {"Asked", "Listed", "Undefined"}
@@ -376,6 +377,14 @@ def test_no_code_a_family_keys_is_made_without_a_subject() -> None:
     assert made == [], made
 
 
+def test_the_command_lines_notes_are_read_where_they_are_added() -> None:
+    """The module of the command line that fills the audit's lists is one the walk reads: a
+    list of files that named another would pass with nothing read."""
+    assert "cli_checking.py" in NOTED_IN
+    text = (SRC / "cli_checking.py").read_text(encoding="utf-8")
+    assert "report.passed_over +=" in text and "report.not_audited +=" in text
+
+
 def test_every_note_on_the_inputs_is_a_notice() -> None:
     """A note added to the audit's lists of what it read is a `Notice`, which knows the file
     or the part it is about, made where it is added or by a function of `NOTE_MAKERS`."""
@@ -403,7 +412,8 @@ def test_every_way_a_plain_string_reaches_the_notes_is_caught() -> None:
     notes another way: an append in `read_latex` beside the helper that makes its Notices, a
     slice assigned, `dataclasses.replace`, `AuditReport(**...)`, a name that is bound to
     Notices and then appended to or given a plain string at an index, and a note maker that
-    returns a plain string (the reviews of #706's follow-up)."""
+    returns a plain string (the reviews of #706's follow-up); and one added in the command
+    line's own module of the audit, where `_audit` fills the lists (the review of #984)."""
     cases = [
         ("auditing/latex.py", "read_latex", 'read.passed_over.append("plain")'),
         ("audit.py", "_read_pdf", 'report.not_audited[0:] = ["plain"]'),
@@ -416,6 +426,7 @@ def test_every_way_a_plain_string_reaches_the_notes_is_caught() -> None:
         ("audit.py", "_read_pdf", 'said = [Notice("a", "b")]\nsaid[0] += "plain"\n'
                                   "report.passed_over += said"),
         ("auditing/latex.py", "_passed_over", 'said = "plain"\nreturn [said]'),
+        ("cli_checking.py", "_audit", 'report.passed_over += ["plain"]'),
     ]  # fmt: skip
     for where, function, lines in cases:
         caught = [site for site, _line in unnoted(_with(where, function, lines))]

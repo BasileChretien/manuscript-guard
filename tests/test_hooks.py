@@ -4303,6 +4303,10 @@ def test_a_plugin_newer_than_the_cli_says_so_with_the_upgrade_command(
     # The latest release is not asked for: a plugin kept on the named release is behind it,
     # and a tool taken past the plugin would have the other notice the next morning.
     assert UPGRADE_PIP not in shown and "--upgrade" not in shown, shown
+    # A number is on `main`, and so in a plugin taken from there, an hour and a half or more
+    # before PyPI has it. The command then fails where an upgrade did nothing, so the notice
+    # says what the failure means.
+    assert "not on PyPI yet" in shown and "run it again later" in shown, shown
     assert "git+" not in shown, shown
     assert shown in context(result), "the model is told as well as the person"
     assert decision(result) is None, "a stale CLI blocks nothing"
@@ -4346,6 +4350,7 @@ def test_a_plugin_older_than_the_cli_says_so_with_the_update_command(
     # A plugin kept on the named release has nothing newer to take: the other way to bring
     # the two together is the tool at the plugin's number.
     assert PIN_PIP.format("0.0.1") in shown and PIN_PIPX.format("0.0.1") in shown, shown
+    assert "not on PyPI yet" not in shown, "an older plugin's number was released long ago"
     assert shown.index(UPDATE_CLAUDE[0]) < shown.index(PIN_PIP.format("0.0.1")), shown
     assert shown in context(result), "the model is told as well as the person"
     assert decision(result) is None, "a stale plugin blocks nothing"

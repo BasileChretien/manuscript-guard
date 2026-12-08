@@ -65,6 +65,14 @@ claude plugin marketplace add BasileChretien/manuscript-guard@stable
 claude plugin install manuscript-guard@manuscript-guard
 ```
 
+Where the marketplace is already added, from `main`, Claude Code refuses to add it again
+from the branch. Remove it first, which takes the plugin with it, then run the two commands
+above:
+
+```bash
+claude plugin marketplace remove manuscript-guard
+```
+
 When a new release is named, update the plugin, with the same two commands as anyone:
 
 ```bash
@@ -96,7 +104,9 @@ pipx upgrade manuscript-guard
 The warning at the start of a session names the plugin's release, not the latest:
 `pip install manuscript-guard==<number>`, and for pipx `pipx install --force
 manuscript-guard==<number>`. Either moves a copy to that release wherever it was installed
-from. With the plugin taken from `main`, that is the latest release or the one before it.
+from. With the plugin taken from `main`, the number may be one PyPI does not have yet: it is
+raised an hour and a half or more before its release is uploaded. pip then says it finds no
+matching distribution, the notice says why, and the same command works later.
 
 To keep a copy on the repository instead, upgrade it from there, with the command in the
 section above. With pipx, `pipx upgrade` refuses a copy installed from git (it checks a

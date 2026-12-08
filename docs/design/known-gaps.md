@@ -4624,15 +4624,16 @@ Open, recorded as each change landed:
 - **A stale command line tool is warned about, not prevented, and only from 0.2.260 on.**
   Skills and the tool update separately, so the plugin can be newer than the installed tool.
   The session-start hook compares the plugin's version (read from
-  `$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json`) with the tool's and says so once, with the
-  upgrade command, and blocks nothing. The command takes the latest release from PyPI. The
+  `$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json`) with the tool's and says so once, with
+  the command that takes the plugin's release by its number, and blocks nothing. The
   plugin's number is raised on `main` an hour and a half or more before that release is
   uploaded, since the release waits for CI to pass on the commit, and a release can fail:
-  until PyPI has the number, the command finds nothing newer and the next session warns
-  again. The pipx half of the command reinstalls whatever PyPI has,
-  where pip's upgrade only ever goes up: a copy that is ahead of PyPI, one from the
-  repository or an editable one after a release that failed, is put back to the older
-  release. Read from pipx's documentation, not run. The hook says nothing when the
+  until PyPI has the number, pip finds no such version and the command fails, which the
+  notice says, and the next session warns again. A plugin on the `stable` branch is never
+  in that case. Both halves of the command install the number they name whatever the copy
+  has, so they go back as well as up: a tool ahead of its plugin is told the same command,
+  after those that update the plugin. That pipx's half replaces a copy from the repository
+  is read from pipx's documentation, not run. The hook says nothing when the
   variable is unset, the file is unreadable, or the version is not plain dotted digits.
   The comparison lives in the tool's own handler, so a tool older than 0.2.260, which is
   every copy installed before it, runs the old handler and never warns: its first upgrade

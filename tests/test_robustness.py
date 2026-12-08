@@ -66,9 +66,9 @@ CONFIRM = 3
 
 def run_check(project: Path) -> None:
     """One `check` on `project`, untimed."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    _run_gates(project, stage="drafting")
+    run_all(project, stage="drafting")
 
 
 def timed_check(project: Path) -> float:

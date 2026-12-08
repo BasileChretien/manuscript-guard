@@ -2566,13 +2566,13 @@ def _submission_refusal(root: Path, *, named_from: Path | None = None) -> str | 
     names carries the project's folder: from `named_from`, the folder the command was sent
     from, the check alone finds no project.
     """
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.contracts import ContractError
+    from manuscript_guard.running import run_all
 
     which = root.name if named_from is None else f"{root.name}, which this command names"
     check = FULL_CHECK if named_from is None else _check_from(named_from, root)
     try:
-        report, _project, _stage, _deferred = _run_gates(root, submission=True)
+        report, _project, _stage, _deferred = run_all(root, submission=True)
     except ContractError as error:
         # Not an unexpected failure: a file of the project's own cannot be parsed, so no gate
         # ran. Left to `dispatch` this ended in silence and the command went through, from a
@@ -2664,12 +2664,12 @@ def _status_in_time(root: Path) -> str | None:
 def _status_of(root: Path) -> str:
     """The status line of the project at `root`: its stage, how many findings fail and warn,
     and what `next` would put first; or which file of it cannot be used and why."""
-    from manuscript_guard.cli import _gate_run
     from manuscript_guard.contracts import ContractError
     from manuscript_guard.policy import DESCRIPTIONS
+    from manuscript_guard.running import gate_run
 
     try:
-        report, project, stage, deferred, namespace = _gate_run(root, cached=True)
+        report, project, stage, deferred, namespace = gate_run(root, cached=True)
     except ContractError as error:
         # Silence here read as "no project", and the author met the file at submission.
         return (

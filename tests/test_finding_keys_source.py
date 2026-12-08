@@ -79,7 +79,7 @@ VARIABLE_SITES = {
     "gates/numbers.py:abstract_in_header": "the front matter's abstract, a settings note",
     "gates/numbers.py:unreadable_header": "the front matter that could not be read",
     "contracts/_schema.py:validate": "a settings file's schema, a project record",
-    "cli.py:_guarded": "a gate that raised, `gate-errored`, which names the gate",
+    "running.py:guarded": "a gate that raised, `gate-errored`, which names the gate",
     "gates/recomputed.py:_p_finding": "G8's recomputation from the results, a project record",
     "gates/recomputed.py:_worded_finding": "G8's recomputation from the results",
     "gates/relations.py:_finding": "G8's relations between results, a project record",

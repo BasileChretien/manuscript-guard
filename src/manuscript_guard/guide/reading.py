@@ -39,10 +39,10 @@ def inspect(start: Path, *, stage: str | None = None, cwd: Path | None = None) -
         kind = AUTHORS_ONLY if (folder / AUTHORS_FILE).is_file() else NO_PROJECT
         return State(kind=kind, root=folder, cwd=here, format=None, stage=None,
                      candidates=_candidates(folder))  # fmt: skip
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
     try:
-        report, project, chosen, deferred, namespace = _gate_run(root, stage=stage,
+        report, project, chosen, deferred, namespace = gate_run(root, stage=stage,
                                                                  cached=True)  # fmt: skip
     except ContractError as exc:
         return State(kind=UNREADABLE, root=root, cwd=here, format=None, error=str(exc),
@@ -58,7 +58,7 @@ def inspect(start: Path, *, stage: str | None = None, cwd: Path | None = None) -
 
 
 def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
-    """What reads the state of a gate run the caller has already made, `cli._gate_run`'s five
+    """What reads the state of a gate run the caller has already made, `running.gate_run`'s five
     parts, for `rules.first_action`: the hooks' status line decides on the run it reports and
     does not run the gates again, and reads which numbers one published value reads as and
     where the co-authors' round stands only where the first action turns on them."""

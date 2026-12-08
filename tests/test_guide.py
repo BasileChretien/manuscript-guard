@@ -1097,8 +1097,8 @@ def test_a_design_set_to_other_is_settled_and_asks_the_plan_for_the_seven(
     """`set study_type other` is taken, `next` no longer asks for the design, and the gates
     read the paper as one that names none: the plan is asked for the seven sections only,
     and no guideline is said to be missing for the design."""
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.contracts import load_project
+    from manuscript_guard.running import run_all
 
     asked = [a for a in decide(guide.inspect(project)) if a.rule == "choose-study-type"]
     assert asked
@@ -1111,7 +1111,7 @@ def test_a_design_set_to_other_is_settled_and_asks_the_plan_for_the_seven(
     loaded, report = load_project(project)
     assert report.ok, report.render()
     assert loaded.study_type == "other"
-    codes = {f.code for f in _run_gates(project, stage="drafting")[0].findings}
+    codes = {f.code for f in run_all(project, stage="drafting")[0].findings}
     assert not codes & {"plan-section-missing", "plan-section-empty",
                         "reporting-guideline-for-design", "schema-violation"}  # fmt: skip
 
@@ -1219,9 +1219,9 @@ def test_what_cannot_be_read_of_a_round_is_a_note_and_next_still_decides(
 
 
 def _codes_of(root: Path, stage: str) -> set[str]:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(root, stage=stage)
+    report, *_ = run_all(root, stage=stage)
     return {finding.code for finding in report.findings}
 
 

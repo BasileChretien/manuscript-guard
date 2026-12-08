@@ -1126,7 +1126,7 @@ def test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_docume
     stale beside it. While drafting it prints `check`'s count. The 2026-11-09 triage
     planned a fix (F08), which will change this test."""
     from manuscript_guard.build.document import SOURCE_STAMP
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     staged = ("--stage", stage) if stage else ()
     assert run("build", str(project), "--offline", *staged) == 0
@@ -1136,7 +1136,7 @@ def test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_docume
         supplement.with_name(supplement.name + SOURCE_STAMP).unlink()
     path = project / "manuscript" / "main.md"
     path.write_text(path.read_text(encoding="utf-8") + "\n\n99999 loose.\n", encoding="utf-8")
-    report, _p, _s, _d = _run_gates(project, stage=stage)
+    report, _p, _s, _d = run_all(project, stage=stage)
     failing = [f.code for f in report.findings if f.severity == "fail"]
     assert sorted(failing) == sorted(["unclassified-number"] + ["document-stale"] * len(stale))
     both = {"manuscript.docx", "supplementary.docx"}
@@ -1148,9 +1148,9 @@ def test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_docume
 
 
 def _findings(project: Path):
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _p, _s, _d = _run_gates(project, stage="internal-review")
+    report, _p, _s, _d = run_all(project, stage="internal-review")
     return report.findings
 
 
@@ -1168,9 +1168,9 @@ def test_a_document_with_no_stamp_is_reported_rather_than_skipped(project: Path)
 
 
 def capsys_text(project: Path) -> str:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _p, _s, _d = _run_gates(project, stage="internal-review")
+    report, _p, _s, _d = run_all(project, stage="internal-review")
     return report.render(project)
 
 

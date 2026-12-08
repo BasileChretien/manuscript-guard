@@ -488,15 +488,15 @@ def _below_submission(root: Path) -> None:
     """A project that passes `check` at its stage and fails `check --stage submission`: a
     reporting item left unanswered, which G5 fails from internal review
     (`checklist-item-unanswered`)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     path = root / "reporting" / "DEMO-OBS.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     document["items"][0] = {"id": document["items"][0]["id"]}
     path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
                     encoding="utf-8")  # fmt: skip
-    assert _run_gates(root, stage="drafting")[0].ok
-    assert not _run_gates(root, submission=True)[0].ok
+    assert run_all(root, stage="drafting")[0].ok
+    assert not run_all(root, submission=True)[0].ok
 
 
 @pytest.mark.parametrize("target", ["arxiv", "medrxiv"])

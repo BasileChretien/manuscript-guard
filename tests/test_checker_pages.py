@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from manuscript_guard import cli
+from manuscript_guard import cli, running
 from manuscript_guard.checking import ItemsError
 from manuscript_guard.checking.bundle import same_page, standing_page
 from manuscript_guard.cli import main
@@ -480,14 +480,14 @@ def test_a_build_of_the_latex_writes_them_where_it_is_made_from_a_checked_draft(
     from manuscript_guard.findings import FAIL, Finding, Report
 
     failing = Report((Finding(gate="G0", code="x", severity=FAIL, message="x"),))
-    real = cli._run_gates
+    real = running.run_all
 
     def run(*args, **kwargs):
         _report, loaded, chosen, deferred = real(*args, **kwargs)
         return Report() if ok else failing, loaded, chosen, deferred
 
     shutil.rmtree(project / "checks", ignore_errors=True)
-    monkeypatch.setattr(cli, "_run_gates", run)
+    monkeypatch.setattr(running, "run_all", run)
     monkeypatch.setattr(cli, "_build_markdown_latex", lambda *_args: done)
     assert main(["build", str(project), "--latex", "--stage", stage]) == done
     assert bool(pages(project)) is written
@@ -497,8 +497,8 @@ def test_a_build_of_the_latex_writes_them_where_it_is_made_from_a_checked_draft(
 def test_an_annotated_copy_writes_none(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.findings import Report
 
-    real = cli._run_gates
-    monkeypatch.setattr(cli, "_run_gates",
+    real = running.run_all
+    monkeypatch.setattr(running, "run_all",
                         lambda *a, **k: (Report(), *real(*a, **k)[1:]))  # fmt: skip
     (project / "checks").mkdir(exist_ok=True)
     assert main(["build", str(project), "--offline", "--annotated"]) == 0
@@ -512,8 +512,8 @@ def test_a_document_that_is_not_to_be_sent_goes_without_its_pages(
     from manuscript_guard.build import hidden_text
     from manuscript_guard.findings import Report
 
-    real = cli._run_gates
-    monkeypatch.setattr(cli, "_run_gates",
+    real = running.run_all
+    monkeypatch.setattr(running, "run_all",
                         lambda *a, **k: (Report(), *real(*a, **k)[1:]))  # fmt: skip
     monkeypatch.setattr(hidden_text, "hides", lambda _report: True)
     (project / "checks").mkdir(exist_ok=True)
@@ -610,13 +610,13 @@ def test_a_build_at_internal_review_writes_the_pages_and_one_at_drafting_none(
     from manuscript_guard.findings import Report
 
     shutil.rmtree(project / "checks", ignore_errors=True)
-    real = cli._run_gates
+    real = running.run_all
 
     def passing(*args, **kwargs):
         _report, loaded, stage, deferred = real(*args, **kwargs)
         return Report(), loaded, stage, deferred
 
-    monkeypatch.setattr(cli, "_run_gates", passing)
+    monkeypatch.setattr(running, "run_all", passing)
     assert main(["build", str(project), "--offline"]) == 0
     assert pages(project) == []
     assert main(["build", str(project), "--offline", "--stage", "internal-review"]) == 0

@@ -826,7 +826,7 @@ def test_an_artefact_is_not_said_again_as_a_residue(project: Path) -> None:
 
 
 def test_check_fails_at_submission_on_a_residue_and_counts_it(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     main = project / "manuscript" / "main.md"
     main.write_text(
@@ -837,8 +837,8 @@ def test_check_fails_at_submission_on_a_residue_and_counts_it(project: Path) -> 
         ),
         encoding="utf-8",
     )
-    drafting, _project, _stage, _deferred = _run_gates(project, stage="drafting")
-    submitted, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    drafting, _project, _stage, _deferred = run_all(project, stage="drafting")
+    submitted, _project, _stage, _deferred = run_all(project, stage="submission")
     said = {
         stage: [f.severity for f in report.findings if f.code == "revision-residue"]
         for stage, report in (("drafting", drafting), ("submission", submitted))

@@ -306,25 +306,25 @@ def test_a_kept_word_in_paper_yaml_is_not_read(project: Path) -> None:
 
 
 def test_a_kept_word_with_a_space_is_refused_by_the_schema(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     written(project, "# Results\n\nPlain words.\n", code_names_kept=["two words"])
-    report, _project, _chosen, _deferred = _run_gates(project, stage=DRAFTING)
+    report, _project, _chosen, _deferred = run_all(project, stage=DRAFTING)
     assert any(f.code == "schema-violation" and "code_names_kept" in f.message
                for f in report.failures)  # fmt: skip
 
 
 def test_check_fails_at_submission_on_a_code_name(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     path = project / "manuscript" / "main.md"
     text = path.read_text(encoding="utf-8")
     old = "Several limitations follow from the design."
     path.write_text(text.replace(old, old + " The hr_adj_main model held."), encoding="utf-8")
-    drafted, _p, _c, _d = _run_gates(project, stage=DRAFTING)
+    drafted, _p, _c, _d = run_all(project, stage=DRAFTING)
     assert drafted.ok and any(f.code == CODE for f in drafted.findings)
     # The edit makes the panel's reading stale too, which fails at submission as well.
-    submitted, _p, _c, _d = _run_gates(project, stage=SUBMISSION)
+    submitted, _p, _c, _d = run_all(project, stage=SUBMISSION)
     assert CODE in {f.code for f in submitted.failures}
 
 

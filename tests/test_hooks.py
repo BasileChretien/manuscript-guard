@@ -1099,14 +1099,14 @@ def test_the_command_a_refusal_names_lists_every_failure(
     """The refusal shows eight failures and says where the rest are. Plain `check` is let
     through as well, but at the stage this project declares it counts one failure fewer than
     the guard refused for: the command named has to be the submission check."""
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.cli import main as cli
+    from manuscript_guard.running import run_all
 
     _without_a_review(project)
     path = project / "manuscript" / "main.md"
     loose = ", ".join(str(number) for number in range(4321, 4331))
     path.write_text(path.read_text(encoding="utf-8") + f"\n\nUnbound: {loose}.\n", encoding="utf-8")
-    report, *_ = _run_gates(project, submission=True)
+    report, *_ = run_all(project, submission=True)
 
     refusal = _refused(project, capsys)
     hidden = [failure for failure in report.failures if failure.message not in refusal]
@@ -2317,21 +2317,21 @@ def test_the_status_line_says_what_next_puts_first_from_one_run_of_the_gates(
 ) -> None:
     """The line ends with the title of `next`'s first action, decided on the report the line
     already has. A gate run is a gate called: one, however the decision reads the project."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
     from manuscript_guard.guide import decide, inspect
 
     runs: list[Path] = []
-    gate = cli.check_freshness
+    gate = running.check_freshness
 
     def counted(*args, **kwargs):
         runs.append(args[0].root)
         return gate(*args, **kwargs)
 
-    monkeypatch.setattr(cli, "check_freshness", counted)
+    monkeypatch.setattr(running, "check_freshness", counted)
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)  # no notice after the line
     text = context(run("session-start", {"cwd": str(project)}, capsys))
     assert len(runs) == 1, runs
-    monkeypatch.setattr(cli, "check_freshness", gate)
+    monkeypatch.setattr(running, "check_freshness", gate)
     first = decide(inspect(project, cwd=project))[0].title
     assert text.endswith(f"Next: {first} (`manuscript-guard next`)."), text
     assert "0 failing" in text, "the counts come first, as they did"
@@ -2346,7 +2346,7 @@ def test_at_submission_the_panel_comes_first_after_any_round(
     start. The 2026-11-09 triage planned a fix (F16), which will change this test."""
     import dataclasses
 
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     paper = project / "paper.yaml"
     text = paper.read_text(encoding="utf-8")
@@ -2358,16 +2358,16 @@ def test_at_submission_the_panel_comes_first_after_any_round(
             1), encoding="utf-8")  # fmt: skip
 
     declared("submission")
-    report = cli._run_gates(project)[0]
+    report = running.run_all(project)[0]
     assert not [f for f in report.findings if f.gate == "G11" and f.severity == "fail"]
-    gate = cli._gate_run
+    gate = running.gate_run
 
     def clean(*args, **kwargs):
         """The gate run with nothing found: the paper as clean as the line can be told."""
         found, read, stage, _deferred, namespace = gate(*args, **kwargs)
         return dataclasses.replace(found, findings=()), read, stage, {}, namespace
 
-    monkeypatch.setattr(cli, "_gate_run", clean)
+    monkeypatch.setattr(running, "gate_run", clean)
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)  # no notice after the line
     panel = "Next: Have the review panel read the paper (`manuscript-guard next`)."
     for read in (True, False):  # after the last round, then with no round at all
@@ -2426,16 +2426,16 @@ def slow_decision(project: Path, monkeypatch):
     """Gates that answer at once with the project's real report, a decision that does not
     finish until the test lets it, and a limit of two seconds."""
     import manuscript_guard.guide as guide
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
-    ran = cli._gate_run(project)
+    ran = running.gate_run(project)
     finish = threading.Event()
 
     def wait(*_args, **_kwargs):
         finish.wait(60)
         return []
 
-    monkeypatch.setattr(cli, "_gate_run", lambda *_a, **_k: ran)
+    monkeypatch.setattr(running, "gate_run", lambda *_a, **_k: ran)
     monkeypatch.setattr(guide, "decide", wait)
     monkeypatch.setattr(guide.rules, "decide", wait)
     monkeypatch.setattr(hooks, "CHECK_LIMIT", 2.0)
@@ -2841,8 +2841,8 @@ def test_the_process_ends_without_waiting_for_the_gates_it_gave_up_on(
     """Started as the tool starts it, with gates that would take ten minutes: the hook answers
     and its process ends, and nothing is said on standard error.
 
-    The gates are replaced where the status line calls them, `cli._gate_run`, and the hook's
-    answer waits until the replacement has begun. They were replaced in `cli._run_gates`,
+    The gates are replaced where the status line calls them, `running.gate_run`, and the hook's
+    answer waits until the replacement has begun. They were replaced in `running.run_all`,
     which the status line has not called since it began to ask `next` what comes first
     (#466): the real gates ran, and a macOS runner finished them inside the half second and
     said where the paper stood, which failed the test on main."""
@@ -2863,7 +2863,7 @@ def test_the_process_ends_without_waiting_for_the_gates_it_gave_up_on(
         "def emit(payload, emitted=hooks._emit):\n"
         "    began.wait(30)\n"
         "    return emitted(payload)\n"
-        "manuscript_guard.cli._gate_run = gates\n"
+        "manuscript_guard.running.gate_run = gates\n"
         "hooks._emit = emit\n"
         "hooks.CHECK_LIMIT = 0.5\n"
         "sys.exit(hooks.main(['stop']))\n"
@@ -3018,9 +3018,9 @@ def test_a_manuscript_file_that_is_not_utf8_is_a_failing_check_that_names_it(
 
 def _gate_errors(project: Path) -> dict[str, str]:
     """The message of each `gate-errored` finding a check of the project gives, by gate."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _project, _stage, _deferred = _run_gates(project)
+    report, _project, _stage, _deferred = run_all(project)
     return {f.gate: f.message for f in report.findings if f.code == "gate-errored"}
 
 
@@ -3052,11 +3052,11 @@ def test_a_folder_named_like_a_source_fails_g11_and_review(
     stops on it in one sentence of an error it did not expect and exits 2, a traceback only
     under `MANUSCRIPT_GUARD_DEBUG` or on CI, with or without the dry run of a panel. The 2026-11-09
     triage planned a fix (F16), which will change this test."""
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.cli import main as cli
+    from manuscript_guard.running import run_all
 
     (project / "manuscript" / "notes.md").mkdir()
-    findings = _run_gates(project, stage="submission")[0].findings
+    findings = run_all(project, stage="submission")[0].findings
     unreadable = [f for f in findings if f.code == "manuscript-unreadable"]
     assert [Path(f.path).name for f in unreadable] == ["notes.md"]
     raised = PermissionError if sys.platform == "win32" else IsADirectoryError
@@ -3210,7 +3210,7 @@ def test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks(
 
     # The edit let through, a value of a fragment under `output/` typed over, is reported by
     # G1 once the entry is put right.
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     fragment = next((project / "output").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -3218,7 +3218,7 @@ def test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks(
     fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
     paper.write_text(paper.read_text(encoding="utf-8").replace("  figures:\n", "", 1),
                      encoding="utf-8")  # fmt: skip
-    found = _run_gates(project)[0].findings
+    found = run_all(project)[0].findings
     assert [(f.gate, Path(f.path).name) for f in found if f.code == "results-edited"] == [
         ("G1", fragment.name)]
 
@@ -3235,9 +3235,9 @@ def test_a_failure_that_is_not_the_projects_own_still_ends_in_silence(
     def broken(*_args, **_kwargs):
         raise RuntimeError("anything at all")
 
-    # `_gate_run`, which `_run_gates` calls and the status line calls itself, for the namespace
+    # `gate_run`, which `run_all` calls and the status line calls itself, for the namespace
     # that `next`'s decision reads.
-    monkeypatch.setattr("manuscript_guard.cli._gate_run", broken)
+    monkeypatch.setattr("manuscript_guard.running.gate_run", broken)
     assert run("guard-submission", {**SUBMIT, "cwd": str(project)}, capsys) is None
     assert run("session-start", {"cwd": str(project), "source": "startup"}, capsys) is None
 
@@ -3848,16 +3848,16 @@ def test_a_passing_project_named_beside_a_failing_one_is_not_in_the_refusal(
 
 
 def test_a_project_named_twice_is_checked_once(above: Path, monkeypatch, capsys) -> None:
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     checked: list[Path] = []
-    gates = cli._run_gates
+    gates = running.run_all
 
     def counted(start: Path, **options):
         checked.append(start)
         return gates(start, **options)
 
-    monkeypatch.setattr(cli, "_run_gates", counted)
+    monkeypatch.setattr(running, "run_all", counted)
     command = "cd paper && zip sent.zip ./paper/build/manuscript.docx paper/build/x.docx"
     assert decision(sent(command, above, capsys)) == "deny"
     assert checked == [(above / "paper").resolve()]
@@ -4180,16 +4180,16 @@ def test_inside_a_project_a_path_into_that_project_names_no_second_one(
     each path stops at a folder that was looked in already, so that the comparison with
     the project the command was sent from is never reached and the test passes with it
     taken out."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     checked: list[Path] = []
-    real = cli._run_gates
+    real = running.run_all
 
     def counting(root: Path, **kwargs):
         checked.append(Path(root).resolve())
         return real(root, **kwargs)
 
-    monkeypatch.setattr(cli, "_run_gates", counting)
+    monkeypatch.setattr(running, "run_all", counting)
     _without_a_review(project)
     (project.parent / "sent").mkdir()
     (project / "build").mkdir()

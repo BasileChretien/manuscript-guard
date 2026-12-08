@@ -245,10 +245,10 @@ def skeleton(asked: Asked) -> str:
         which = f' if finding.gate == "{about}"' if about in GATES else ""
         counted = True
         body = [
-            "from manuscript_guard.cli import _run_gates",
+            "from manuscript_guard.running import run_all",
             "",
             "def counted() -> list[str]:",
-            "    report, _project, _chosen, _deferred = _run_gates(project)",
+            "    report, _project, _chosen, _deferred = run_all(project)",
             f"    return [finding.code for finding in report.findings{which}]",
             "",
             *text,

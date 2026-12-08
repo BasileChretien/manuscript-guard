@@ -10,7 +10,7 @@ project only, and none: the cache, with everything read again at submission.
 its path, with its size and the time it was last written in nanoseconds (`digest_cache.py`). A
 run that may answer from it reads such a file only where one of the three differs. Those are
 `check` before submission, `next` and the line the hooks print, and each asks for it
-(`_gate_run(cached=True)`): a caller that does not ask reads everything, so that `build`,
+(`gate_run(cached=True)`): a caller that does not ask reads everything, so that `build`,
 `submit`, `package`, `deposit` and `verify` do, and so does any run held to the submission stage,
 by `--submission`, by `--stage` or by `paper.yaml` where neither is given, and any run with `CI`
 set, where a workflow may restore `build/`

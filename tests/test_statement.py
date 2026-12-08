@@ -166,15 +166,15 @@ def test_the_latex_written_from_markdown_holds_the_digits_of_the_statement(proje
 
 
 def codes(root: Path) -> set[str]:
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
-    return {finding.code for finding in _gate_run(root)[0].findings}
+    return {finding.code for finding in gate_run(root)[0].findings}
 
 
 def findings(root: Path, code: str) -> list:
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
-    return [finding for finding in _gate_run(root)[0].findings if finding.code == code]
+    return [finding for finding in gate_run(root)[0].findings if finding.code == code]
 
 
 def test_a_project_that_places_none_has_none_in_its_namespace(project: Path) -> None:

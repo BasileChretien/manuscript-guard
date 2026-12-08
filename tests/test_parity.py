@@ -87,9 +87,9 @@ def render(project: Path) -> str:
 
 
 def findings(project: Path) -> list:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
     return list(report.findings)
 
 
@@ -130,9 +130,9 @@ def test_the_example_itself_has_no_unread_numbers(project: Path) -> None:
     fixture: if a future change starts hiding the example's own values from G2, the counts
     move and this notices.
     """
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
     assert report.ok, report.render(project)
     assert report.counts["numeric_atoms"] > 10, "G2 is reading far less than it used to"
     assert report.counts["bindings"] > 20

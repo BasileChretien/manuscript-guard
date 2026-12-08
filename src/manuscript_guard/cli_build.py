@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
+from manuscript_guard import running
 from manuscript_guard.build.document import LIVE, OFFLINE, BuildError, MisreadError, ZoteroNotReady
 from manuscript_guard.classify import Classifier
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
@@ -581,7 +582,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         print("manuscript-guard: --since, --since-supplement, --round and --highlight go with "
               "--marked-up", file=sys.stderr)  # fmt: skip
         return 2
-    report, project, stage, _deferred = _cli()._run_gates(
+    report, project, stage, _deferred = running.run_all(
         args.path, submission=args.submission, stage=getattr(args, "stage", None)
     )
     if manuscript_format(project.path("manuscript")) == LATEX:
@@ -738,7 +739,7 @@ def cmd_submit(args: argparse.Namespace) -> int:
     """Assemble everything a journal asks for, once the submission check passes."""
     from manuscript_guard.build import SubmissionError, assemble_pack
 
-    report, project, _stage, _deferred = _cli()._run_gates(args.path, submission=True)
+    report, project, _stage, _deferred = running.run_all(args.path, submission=True)
     from manuscript_guard.gates.revision import rounds
 
     # A marked-up copy given as the document is refused by name before the copies are

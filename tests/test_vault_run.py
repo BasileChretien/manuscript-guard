@@ -19,9 +19,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from manuscript_guard.cli import _run_gates, main
+from manuscript_guard.cli import main
 from manuscript_guard.contracts._schema import validate
 from manuscript_guard.emit import Emitter, sha256_of
+from manuscript_guard.running import run_all
 from manuscript_guard.vault import RUN_VARIABLE, VARIABLE, checked_label, person
 from manuscript_guard.vault.summary import r_failure
 
@@ -404,7 +405,7 @@ def test_release_puts_the_results_in_the_project_and_records_it(
     assert [one["path"] for one in record["scripts"]] == ["analysis/01_model.py"]
     assert record["ran"] == ["analysis/01_model.py"]
     # G1 has nothing to say of it, and the digest beside it is the file's.
-    report, *_rest = _run_gates(paper, stage="internal-review")
+    report, *_rest = run_all(paper, stage="internal-review")
     assert not [f for f in report.findings if f.code.startswith("vault-")
                 or f.code in ("results-edited", "input-missing")]  # fmt: skip
     # A second release of the run is refused.
@@ -442,7 +443,7 @@ def test_a_release_brings_the_run_s_first_reads_into_the_project(
     released = json.loads((paper / "approvals" / "vault-releases" / f"{run}.json")
                           .read_text(encoding="utf-8"))  # fmt: skip
     assert "first reads" in [one["kind"] for one in released["files"]]
-    report, *_rest = _run_gates(paper, stage="submission")
+    report, *_rest = run_all(paper, stage="submission")
     assert not [f for f in report.findings if f.code in ("held-out-unread",
                                                          "held-out-order-unknown") and
                 f.severity != "info"]  # fmt: skip
@@ -714,7 +715,7 @@ def test_a_harvested_output_is_held_to_the_custodian_as_a_receipt_holds_it(
 
 
 def _vault_codes(paper: Path, stage: str) -> dict[str, str]:
-    report, *_rest = _run_gates(paper, stage=stage)
+    report, *_rest = run_all(paper, stage=stage)
     return {f.code: f.severity for f in report.findings if f.code.startswith("vault-")}
 
 
@@ -727,7 +728,7 @@ def test_a_fragment_copied_from_the_outbox_by_hand_is_unreleased(
         shutil.copyfile(outbox / name, paper / "results" / name)
     assert _vault_codes(paper, "drafting") == {"vault-result-unreleased": "warn"}
     assert _vault_codes(paper, "internal-review") == {"vault-result-unreleased": "fail"}
-    report, *_rest = _run_gates(paper, stage="drafting")
+    report, *_rest = run_all(paper, stage="drafting")
     assert "input-missing" not in {f.code for f in report.findings}
 
 
@@ -763,7 +764,7 @@ def test_a_released_fragment_edited_afterwards_is_unreleased(
     document["values"]["cohort.n"]["value"] = 13
     released.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     write_digest(released)
-    report, *_rest = _run_gates(paper, stage="internal-review")
+    report, *_rest = run_all(paper, stage="internal-review")
     found = [f for f in report.findings if f.code == "vault-result-unreleased"]
     assert [f.severity for f in found] == ["fail"]
     assert "changed since" in found[0].message

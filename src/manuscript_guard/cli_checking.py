@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
-from manuscript_guard import __version__
+from manuscript_guard import __version__, running
 from manuscript_guard.assurance import assurance
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts import Unreadable, load_namespace, load_project, read_text
@@ -206,7 +206,7 @@ def cmd_screen(args: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    report, project, stage, deferred = _cli()._run_gates(
+    report, project, stage, deferred = running.run_all(
         args.path, submission=args.submission, stage=args.stage, cached=True
     )
     if args.json:

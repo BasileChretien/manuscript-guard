@@ -86,7 +86,7 @@ and twelve hex digits of the snippet's SHA-256, in the file and the shape the su
 uses for that reading: `audit`
 on `tmp_path / "paper.md"` in `tests/test_audit.py`, `written` and `codes` in
 `tests/test_writing.py` and `tests/test_language.py`, and for any other gate the example with
-the snippet appended to `main_md(project)` and `_run_gates` in `tests/test_corruption.py`, the
+the snippet appended to `main_md(project)` and `run_all` in `tests/test_corruption.py`, the
 codes taken of that gate alone and at every severity (`gate_report` there runs seven of the
 checks and counts failures only, so a warning or another gate's code would not be seen). For
 a command other than `audit` and `check` it is `main` with `capsys` in the same file, the

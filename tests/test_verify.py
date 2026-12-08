@@ -358,9 +358,9 @@ def _ci_from_helpers(project: Path, *, declared: bool) -> None:
 
 
 def _g1_of(project: Path) -> list[tuple[str, str, str]]:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(project)
+    report, *_ = run_all(project)
     assert report.ok or "input-changed" in {f.code for f in report.failures}
     return sorted((f.code, f.severity, f.message) for f in report.findings
                   if f.gate == "G1" and f.severity != "info")  # fmt: skip

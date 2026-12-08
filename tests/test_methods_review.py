@@ -439,12 +439,12 @@ def test_a_manuscript_file_that_cannot_be_read_does_not_stop_the_plan_s_gate(
     project: Path,
 ) -> None:
     """The unreadable file is said once, of the file; the plan's citations still count."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     main_md = project / "manuscript" / "main.md"
     main_md.write_bytes(main_md.read_bytes().replace(b"Methods", "Méthods".encode("cp1252"), 1))
     with_method(project, decision=DECIDED)
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     [unreadable] = [f for f in report.findings if f.code == "manuscript-unreadable"]
     # G12 is named among the gates that stopped, for its registration check, which reads the
     # manuscript (#390); the plan's checks still ran, as the finding below shows.

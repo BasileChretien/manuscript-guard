@@ -12792,7 +12792,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the function moves to another file, and one fault can then have two. The commands that
     left `cli.py` for `cli_setup.py`, `cli_review.py`, `cli_data.py`, `cli_literature.py`,
     `cli_checking.py` and `cli_build.py` (#972, #976, #979, #981, #984 and the split that
-    followed) are such a move: a fault whose
+    followed), and the run of the gates that left it for `running.py`, are such a move: a
+    fault whose
     innermost frame inside the toolkit is in a function that moved, recorded before the
     move and again after, is two records. One raised deeper, in a module a command calls,
     keeps its fingerprint.

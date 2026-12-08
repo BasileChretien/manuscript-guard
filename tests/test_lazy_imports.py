@@ -28,6 +28,7 @@ LAZY_MODULES = {
     "manuscript_guard.gates": ("gates/__init__.py", "_HOMES"),
     "manuscript_guard.build": ("build/__init__.py", "_HOMES"),
     "manuscript_guard.cli": ("cli.py", None),
+    "manuscript_guard.running": ("running.py", None),
 }
 
 

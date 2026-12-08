@@ -477,13 +477,13 @@ def test_an_unreadable_record_is_not_written_over(
 
 
 def test_check_reads_the_records(tmp_path: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     root = _project(tmp_path / "p", "KB cells RRID:CVCL_0372 and RRID:AB_0000000000.")
-    report, *_ = _run_gates(root, stage="submission")
+    report, *_ = run_all(root, stage="submission")
     assert {f.code for f in report.findings if f.gate == "G7"} >= {"rrid-not-looked-up"}
     _look_up(root, Table())
-    report, *_ = _run_gates(root, stage="submission")
+    report, *_ = run_all(root, stage="submission")
     said = {f.code: f.severity for f in report.findings if f.code.startswith(("rrid", "cell"))}
     assert said == {"rrid-unresolved": "warn", "cell-line-problematic": "warn"}
 

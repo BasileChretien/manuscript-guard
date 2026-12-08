@@ -386,11 +386,11 @@ def _opened(monkeypatch: pytest.MonkeyPatch, target: Path) -> list[str]:
 def test_a_check_reads_an_input_two_fragments_declare_once(
     project: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
     target = _declared_by_two(project, name, 64 * 1024)
     opened = _opened(monkeypatch, target)
-    report, *_ = _gate_run(project)
+    report, *_ = gate_run(project)
     assert "input-changed" not in codes(report)
     assert len(opened) == 1, f"{name} was opened {len(opened)} times in one check: {opened}"
 
@@ -402,7 +402,7 @@ def test_a_binary_input_is_streamed_never_read_whole(
     the whole of a 1.4 GB file is 1.4 GB held while it is hashed."""
     import pathlib
 
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
     target = _declared_by_two(project, "shared.parquet", 64 * 1024)
     recorded = input_digest(target)
@@ -417,7 +417,7 @@ def test_a_binary_input_is_streamed_never_read_whole(
     monkeypatch.setattr(pathlib.Path, "read_bytes", refusing)
     assert input_digest(target) == recorded == sha256_of(target)
     assert input_digest_matches(target, recorded)
-    report, *_ = _gate_run(project)
+    report, *_ = gate_run(project)
     assert "input-changed" not in codes(report)
 
 
@@ -442,12 +442,12 @@ def test_a_stale_record_of_a_binary_input_reads_it_no_more(
 ) -> None:
     """A binary input has one digest: once the run has it, a second fragment recording
     another, written before the data were refreshed, is told from it without a read."""
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
     target = _declared_by_two(project, "shared.parquet", 64 * 1024)
     _recorded_as(project, "09_second", "shared.parquet", "0" * 64)
     opened = _opened(monkeypatch, target)
-    report, *_ = _gate_run(project)
+    report, *_ = gate_run(project)
     changed = [f for f in report.findings if f.code == "input-changed"]
     assert [f.path.name for f in changed] == ["09_second.json"]
     assert len(opened) == 1, f"opened {len(opened)} times in one check: {opened}"
@@ -459,7 +459,7 @@ def test_a_text_input_recorded_in_two_spellings_is_read_once(
     """One fragment records a CSV's content with LF, as the emitter does, and another its
     CRLF bytes, as an emitter before line endings were left out did: both match, from the
     one reading of the file."""
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
     target = _declared_by_two(project, "shared.csv", 64 * 1024)
     target.write_bytes(b"id,value\r\n" + b"1,10\r\n" * 4096)
@@ -468,7 +468,7 @@ def test_a_text_input_recorded_in_two_spellings_is_read_once(
     _recorded_as(project, "09_second", "shared.csv", sha256_of(target))
     assert input_digest(target) != sha256_of(target)
     opened = _opened(monkeypatch, target)
-    report, *_ = _gate_run(project)
+    report, *_ = gate_run(project)
     assert "input-changed" not in codes(report)
     assert len(opened) == 1, f"opened {len(opened)} times in one check: {opened}"
 
@@ -478,17 +478,17 @@ def test_the_digests_a_run_takes_end_with_the_run(project: Path) -> None:
     is read again by the second: nothing a run learnt is kept for the next one."""
     import os
 
-    from manuscript_guard.cli import _gate_run
+    from manuscript_guard.running import gate_run
 
     target = _declared_by_two(project, "shared.parquet", 64 * 1024)
-    first, *_ = _gate_run(project)
+    first, *_ = gate_run(project)
     assert "input-changed" not in codes(first)
     stamp = target.stat()
     target.write_bytes(bytes(reversed(target.read_bytes())))
     os.utime(target, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
     assert target.stat().st_size == stamp.st_size
     assert target.stat().st_mtime_ns == stamp.st_mtime_ns
-    second, *_ = _gate_run(project)
+    second, *_ = gate_run(project)
     assert "input-changed" in codes(second)
 
 

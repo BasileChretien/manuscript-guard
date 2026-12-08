@@ -1754,7 +1754,7 @@ def test_a_projects_own_allowlist_is_reported_not_silent(
 def test_a_convention_the_schema_refuses_exempts_nothing(project: Path, conventions) -> None:
     """A `conventions:` in the wrong shape is not read, so the gate runs where it raised. What
     it must not do is read part of it: a pattern with no reason is not an exemption."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     paper = project / "paper.yaml"
     document = yaml.safe_load(paper.read_text(encoding="utf-8"))
@@ -1764,7 +1764,7 @@ def test_a_convention_the_schema_refuses_exempts_nothing(project: Path, conventi
         main_md(project).read_text(encoding="utf-8") + "\n\nLoose 4321 here.\n", encoding="utf-8"
     )
 
-    report, _project, _chosen, _deferred = _run_gates(project)
+    report, _project, _chosen, _deferred = run_all(project)
     assert {"schema-violation", "unclassified-number"} <= codes(report)
     assert "gate-errored" not in codes(report)
     assert report.counts["atoms_project_exempt"] == 0
@@ -1795,7 +1795,7 @@ def test_conventions_under_one_name_each_exempt_their_own_number(
     """A rule's matches were kept under its name, so a second convention under the same
     name, an `id` given twice or two patterns whose first 24 characters agree, replaced the
     first one's: the number the first was written for failed as unbound."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     paper = project / "paper.yaml"
     document = yaml.safe_load(paper.read_text(encoding="utf-8"))
@@ -1807,7 +1807,7 @@ def test_conventions_under_one_name_each_exempt_their_own_number(
         encoding="utf-8",
     )
 
-    report, _project, _chosen, _deferred = _run_gates(project)
+    report, _project, _chosen, _deferred = run_all(project)
     assert "unclassified-number" not in codes(report), report.render(project)
     assert report.counts["atoms_project_exempt"] == 2
 
@@ -1815,14 +1815,15 @@ def test_conventions_under_one_name_each_exempt_their_own_number(
 def test_a_number_typed_into_a_file_that_is_not_utf8_is_not_a_pass(project: Path) -> None:
     """G2 cannot read the file, so it cannot report the number in it. The run fails all the
     same at every stage, on a finding that names the file, and nothing is built from it."""
-    from manuscript_guard.cli import _run_gates, main
+    from manuscript_guard.cli import main
     from manuscript_guard.policy import STAGES
+    from manuscript_guard.running import run_all
 
     path = main_md(project)
     path.write_bytes(path.read_bytes() + b"\nThe caf\xe9 saw 4321 patients.\n")
 
     for stage in STAGES:
-        report, _project, _chosen, _deferred = _run_gates(project, stage=stage)
+        report, _project, _chosen, _deferred = run_all(project, stage=stage)
         assert "manuscript-unreadable" in codes(report), stage
         assert "gate-errored" not in codes(report), stage
     assert main(["build", str(project), "--offline"]) == 1
@@ -3256,7 +3257,7 @@ def test_a_count_below_the_custodians_minimum_is_not_printed(project: Path) -> N
     all above five; three serious cases are not, at a minimum of five, and are at one of
     three. Nought is no small cell, and a parameter, a number with a unit and a label are
     no count of people. The finding binds from internal review."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _custodian(project, 5)
     assert _small(project) == []
@@ -3287,9 +3288,9 @@ def test_a_count_below_the_custodians_minimum_is_not_printed(project: Path) -> N
     assert _small(project) == []
 
     _value_has(project, "case.n_serious", value=3, display="3", unit=None, label=False)
-    report, _project, _chosen, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _chosen, _deferred = run_all(project, stage="drafting")
     assert "count-below-minimum" not in codes(report)
-    report, _project, _chosen, _deferred = _run_gates(project, stage="internal-review")
+    report, _project, _chosen, _deferred = run_all(project, stage="internal-review")
     assert "count-below-minimum" in codes(report)
 
 
@@ -3341,10 +3342,10 @@ def test_a_count_held_back_that_a_total_gives_away_warns_or_fails(project: Path)
     table's label alone may be no sum, so G2's count-recoverable warns of it; it fails, from
     internal review as count-below-minimum does, where the analysis declares the total a
     sum (Basile, 2026-10-29). A count printed as it is gives nothing away."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     def found(stage: str) -> list[str]:
-        report, _project, _chosen, _deferred = _run_gates(project, stage=stage)
+        report, _project, _chosen, _deferred = run_all(project, stage=stage)
         return [f.severity for f in report.findings if f.code == "count-recoverable"]
 
     _custodian(project, 5)
@@ -5339,7 +5340,7 @@ def test_set_moves_the_stage_and_not_the_lines_that_look_like_it(project: Path) 
     holds the paper to it: a small count fails from internal review. A regular expression
     for `stage:` would have hit the commented example above the setting, or a citekey
     named `stage` under `lookup: not_indexed:`, and left the stage where it was."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     paper = project / "paper.yaml"
     text = paper.read_text(encoding="utf-8").replace(
@@ -5350,11 +5351,11 @@ def test_set_moves_the_stage_and_not_the_lines_that_look_like_it(project: Path) 
     text += "\ncustodian:\n  minimum_cell_count: 5\n# stage: internal-review\nstage: drafting\n"
     paper.write_bytes(text.encode("utf-8"))
     _value_has(project, "case.n_serious", value=3, display="3", unit=None, label=False)
-    report, _project, chosen, _deferred = _run_gates(project)
+    report, _project, chosen, _deferred = run_all(project)
     assert chosen == "drafting" and "count-below-minimum" not in codes(report)
 
     assert _run_cli(["set", "stage", "internal-review", "--path", str(project)]) == 0
-    report, _project, chosen, _deferred = _run_gates(project)
+    report, _project, chosen, _deferred = run_all(project)
     assert chosen == "internal-review" and "count-below-minimum" in codes(report)
     after = paper.read_bytes().decode("utf-8")
     assert after == text.replace("\nstage: drafting\n", "\nstage: internal-review\n")
@@ -5403,8 +5404,8 @@ def _git(root: Path, *args: str) -> None:
 def test_an_input_declared_restricted_is_not_tracked_by_git(project: Path) -> None:
     """An input the custodian keeps may not be in the repository. Outside one, or
     ignored, it passes; added to git, G1 fails, from the first stage."""
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.gates.custodian import check_restricted_inputs
+    from manuscript_guard.running import run_all
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -5426,7 +5427,7 @@ def test_an_input_declared_restricted_is_not_tracked_by_git(project: Path) -> No
     assert tracked() == []
     _git(project, "add", "-f", data)
     assert tracked() == [f"{data} is declared restricted, and git tracks it"]
-    report, _project, _chosen, _deferred = _run_gates(project, stage="design")
+    report, _project, _chosen, _deferred = run_all(project, stage="design")
     assert "restricted-input-tracked" in codes(report)
 
 
@@ -5481,8 +5482,8 @@ def test_a_restricted_input_copied_elsewhere_or_removed_from_git_is_not_seen(
     does not read: G1 says nothing of either."""
     import subprocess
 
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.gates.custodian import check_restricted_inputs
+    from manuscript_guard.running import run_all
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -5501,7 +5502,7 @@ def test_a_restricted_input_copied_elsewhere_or_removed_from_git_is_not_seen(
         return [(f.code, f.message) for f in check_restricted_inputs(loaded, results).findings]
 
     def gates() -> list:
-        report, _project, _chosen, _deferred = _run_gates(project, stage="design")
+        report, _project, _chosen, _deferred = run_all(project, stage="design")
         return list(report.findings)
 
     _git(project, "init", "-q")
@@ -5677,7 +5678,7 @@ def test_a_result_quoted_from_synthetic_data_fails_at_submission(project: Path) 
     a run that read an input declared synthetic: a warning while the paper is written, a
     failure at submission. The example declares its simulated data, and is a
     demonstration."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     [(severity, message)] = _synthetic_said(project)
     assert severity == "info" and message.endswith("; the paper is a demonstration")
@@ -5686,7 +5687,7 @@ def test_a_result_quoted_from_synthetic_data_fails_at_submission(project: Path) 
     [(severity, message)] = _synthetic_said(project)
     assert severity == "warn" and "results.case.n_cases" in message
     assert [s for s, _ in _synthetic_said(project, submission=True)] == ["fail"]
-    report, _project, _chosen, _deferred = _run_gates(project, submission=True)
+    report, _project, _chosen, _deferred = run_all(project, submission=True)
     assert "synthetic-input-quoted" in [f.code for f in report.failures]
 
 
@@ -5826,7 +5827,7 @@ def test_a_number_a_summary_gives_and_the_paper_reports_nowhere_is_warned(projec
     """An abstract or a conclusion introduces no data. The example's abstract gives
     nothing the Methods or the Results do not, and passes; a key given in the Abstract, or
     under a "Conclusions" heading, and bound in neither, is warned of where it was given."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     assert _unreported(project) == []
     _swap(project, _CONCLUDES, _SERIOUS)
@@ -5839,7 +5840,7 @@ def test_a_number_a_summary_gives_and_the_paper_reports_nowhere_is_warned(projec
         ("results.case.n_serious", "Conclusions", _line_of(project, "were serious.")),
     ]
     assert _unreported(project) == said
-    report, _project, _chosen, _deferred = _run_gates(project)
+    report, _project, _chosen, _deferred = run_all(project)
     assert sum(f.code == "summary-not-reported" for f in report.findings) == 2
     # The abstract's period is reported in the Methods, which its own Methods restate.
     _swap(project, "{{results.cohort.period_start}} to {{results.cohort.period_end}}, a period",
@@ -6020,7 +6021,7 @@ def test_a_result_the_discussion_interprets_is_one_the_results_report(project: P
     note, since a reader of the paper meets its interpretation and not the result; one the
     paper reports nowhere, a warning, as a summary's is. A Limitations under the Discussion is
     the Discussion's; a Conclusions under it is a summary, held as one and not twice."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     assert _discussed(project) == []
     _swap(project, _NOT_INCIDENCE,
@@ -6033,7 +6034,7 @@ def test_a_result_the_discussion_interprets_is_one_the_results_report(project: P
     _swap(project, "{{results.case.n_serious}} were flagged", "some were flagged")
     serious = ("discussion-not-reported", "warn", "results.case.n_serious", line)
     assert _discussed(project) == [control, serious]
-    report, _project, _chosen, _deferred = _run_gates(project)
+    report, _project, _chosen, _deferred = run_all(project)
     codes = [f.code for f in report.findings if f.code.startswith("discussion-")]
     assert codes == ["discussion-in-supplement", "discussion-not-reported"]
     # Under a Limitations of the Discussion, the same, once for a key in a file; under its
@@ -6125,14 +6126,14 @@ def test_an_analysis_the_results_name_is_one_the_methods_name(project: Path) -> 
     it under another of its names, in another case or with "'s" or not, is enough, and so are
     the supplement's Methods. Named in the Abstract, the Introduction or the Discussion, or in
     a binding's key, a citation or code, it is not read."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     assert _unexplained(project) == []
     _swap(project, _ADJUSTED, "can reconstruct it. The proportions differed by Fisher's "
           "exact test, and again by a Fisher test. Adjusted for age group and sex")
     line = _line_of(project, "differed by Fisher's")
     assert _unexplained(project) == [("fisher-exact", "main.md", line)]
-    report, _project, _chosen, _deferred = _run_gates(project)
+    report, _project, _chosen, _deferred = run_all(project)
     (found,) = [f for f in report.findings if f.code == "analysis-not-in-methods"]
     assert found.gate == "G9" and "Fisher's exact test" in found.message
     assert "and 1 more time after" in found.message
@@ -6244,7 +6245,7 @@ def test_a_caption_that_points_at_a_line_says_which_line_it_is(project: Path) ->
     one that names it, by its style or by what it marks, here or once before, is not, and
     neither is a sentence of the text. An image's caption and a table's emitted caption are
     read too."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     assert _unnamed_lines(project) == []
     # The legend as the results-binding skill writes it, opened with the figure's ref.
@@ -6255,7 +6256,7 @@ def test_a_caption_that_points_at_a_line_says_which_line_it_is(project: Path) ->
     assert _unnamed_lines(project) == [("line", "main.md", legend)]
     _swap(project, "{{ref.figure.forest}}. The", "**Figure 1.** The")
     assert _unnamed_lines(project) == [("line", "main.md", legend)]
-    report, _project, _chosen, _deferred = _run_gates(project)
+    report, _project, _chosen, _deferred = run_all(project)
     (found,) = [f for f in report.findings if f.code == "caption-line-unnamed"]
     assert found.gate == "G3" and "'to the right of the line'" in found.message
     for named in ("right of the line of no association", "right of the line (an odds ratio "
@@ -7144,13 +7145,13 @@ def test_an_emitted_baseline_table_with_p_values_in_a_trial_warns_at_every_stage
 ) -> None:
     """CONSORT 2010 (item 15) and 2025 (item 25): a test of a baseline difference in a
     randomised trial tests what the randomisation made true. A warning, never a failure."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _paper_field(project, "study_type", "trial")
     _emit_baseline(project, "Baseline characteristics of the reports, by group.")
     assert _baseline_said(project) == [("results/01_disproportionality.json", None)]
     for stage in ("drafting", "submission"):
-        report, _project, _stage, _deferred = _run_gates(project, stage=stage)
+        report, _project, _stage, _deferred = run_all(project, stage=stage)
         (found,) = [f for f in report.findings if f.code == "baseline-p-values"]
         assert found.severity == "warn" and found not in report.failures, stage
         assert "item 15" in found.message and "item 25" in found.message, found.message
@@ -11093,13 +11094,13 @@ def test_a_statement_that_loses_the_deposits_doi_fails_at_submission(project: Pa
 def test_a_sandbox_doi_given_as_the_packages_fails_at_every_stage(project: Path) -> None:
     """A test DOI resolves for no reader: written into paper.yaml by hand, it fails G4 from
     the first stage, as `check` runs it."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _packable(project, doi="10.5281/zenodo.7654321")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     assert "package-doi-test-prefix" not in codes(report)
     _packable(project, doi="10.5072/zenodo.7654321")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     assert "package-doi-test-prefix" in codes(report)
 
 
@@ -11147,11 +11148,11 @@ def test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_depos
     """A known gap (DESIGN.md, Known gaps, "A receipt that cannot be read is not a receipt to
     G4"): `deposit-doi-differs` reads the receipts that parse and name their own target and
     bundle; one damaged by hand is passed over, and `deposit` itself refuses to act on it."""
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.deposit.remote import receipts
+    from manuscript_guard.running import run_all
 
     def said() -> set[str]:
-        report, _project, _stage, _deferred = _run_gates(project, submission=True)
+        report, _project, _stage, _deferred = run_all(project, submission=True)
         return {f.code for f in report.findings}
 
     _packable(project, doi="10.5281/zenodo.7654320")
@@ -13276,12 +13277,12 @@ def test_a_caption_typed_above_a_table_is_no_citation_of_it(project: Path) -> No
 
 def test_a_pointer_to_nothing_fails_from_the_internal_review(project: Path) -> None:
     """Basile's choice on 2026-10-14: while the draft is written its tables move."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _add_to_results(project, "As Table 9 shows.")
-    drafting, *_ = _run_gates(project, stage="drafting")
+    drafting, *_ = run_all(project, stage="drafting")
     assert [f.severity for f in drafting.findings if f.code == "pointer-to-nothing"] == ["info"]
-    reviewing, *_ = _run_gates(project, stage="internal-review")
+    reviewing, *_ = run_all(project, stage="internal-review")
     assert "pointer-to-nothing" in codes(reviewing)
 
 
@@ -13555,9 +13556,9 @@ def test_a_form_g2_does_not_read_is_refused(project: Path) -> None:
 
 def test_a_form_without_its_number_breaks_the_profile(project: Path) -> None:
     _journal_forms(project, '{figure: "Figure"}')
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    assert "schema-violation" in codes(_run_gates(project)[0])
+    assert "schema-violation" in codes(run_all(project)[0])
 
 
 def test_a_list_of_nums_is_read_whole(project: Path) -> None:
@@ -13636,14 +13637,14 @@ def test_words_around_a_bound_pointer_that_point_elsewhere_are_said(
 
 def test_a_word_mismatch_fails_from_the_internal_review(project: Path) -> None:
     """Like a typed pointer that names the wrong table: the words go stale as tables move."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _rewrite(project, ("shown in Table 1.", "shown in Figure {{num.table.baseline}}."))
-    drafting, *_ = _run_gates(project, stage="drafting")
+    drafting, *_ = run_all(project, stage="drafting")
     assert [f.severity for f in drafting.findings if f.code == "pointer-word-mismatch"] == [
         "info"
     ]
-    reviewing, *_ = _run_gates(project, stage="internal-review")
+    reviewing, *_ = run_all(project, stage="internal-review")
     assert "pointer-word-mismatch" in codes(reviewing)
 
 
@@ -14137,14 +14138,14 @@ def test_a_caption_two_paragraphs_above_its_table_is_not_held(project: Path) -> 
 
 
 def test_a_wrong_caption_fails_from_the_internal_review(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _rewrite(project, ("{{figure.forest}}", "{{figure.forest}}\n\nFigure 2. The estimate."))
-    drafting, *_ = _run_gates(project, stage="drafting")
+    drafting, *_ = run_all(project, stage="drafting")
     assert [f.severity for f in drafting.findings if f.code == "caption-names-another"] == [
         "info"
     ]
-    reviewing, *_ = _run_gates(project, stage="internal-review")
+    reviewing, *_ = run_all(project, stage="internal-review")
     assert "caption-names-another" in codes(reviewing)
 
 
@@ -14202,7 +14203,7 @@ def test_a_ref_the_count_cannot_number_is_refused_from_the_start(
 ) -> None:
     """Exact numbers only, Basile's choice on 2026-10-20: refused, and from the drafting
     stage on, since the build would have nothing to print."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     if change is None:
         _declare(project, "displays: {figures_as_files: 1}")
@@ -14211,7 +14212,7 @@ def test_a_ref_the_count_cannot_number_is_refused_from_the_start(
     _rewrite(project, ("can reconstruct it.", f"can reconstruct it. See {ref}."))
     said = [s for s in _ref_findings(project) if s[0] == "ref-number-unknown"]
     assert len(said) == 1 and why in said[0][1], _ref_findings(project)
-    drafting, *_ = _run_gates(project, stage="drafting")
+    drafting, *_ = run_all(project, stage="drafting")
     assert "ref-number-unknown" in codes(drafting)
 
 
@@ -15117,14 +15118,14 @@ def test_a_manuscript_file_that_does_not_read_stops_the_controls_check(project: 
     """Read past a file that is not UTF-8, the bindings in it were missed, and every
     control the paper reports read as unreported: the check stops at such a file instead,
     and the file is named once."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _declare_controls(project, _NEGATIVE)
     _emit_control(project, "control.headache", 1.04, 0.81, 1.33)
     _add_to_results(project, _REPORTED)
     main = main_md(project)
     main.write_bytes(main.read_bytes() + b"\ncaf\xe9\n")
-    codes = [f.code for f in _run_gates(project, submission=True)[0].findings]
+    codes = [f.code for f in run_all(project, submission=True)[0].findings]
     assert "manuscript-unreadable" in codes and "control-unreported" not in codes
 
 
@@ -16368,12 +16369,12 @@ def test_an_outcome_added_to_an_updated_registration_warns_then_fails(project: P
 
 
 def test_check_holds_the_paper_to_its_registration(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _register(project, record={})
-    report, _project, _stage, _deferred = _run_gates(project, stage="internal-review")
+    report, _project, _stage, _deferred = run_all(project, stage="internal-review")
     assert "registration-not-looked-up" in {f.code for f in report.failures}
-    report, *_ = _run_gates(project, stage="drafting")
+    report, *_ = run_all(project, stage="drafting")
     assert "registration-not-looked-up" not in {f.code for f in report.failures}
 
 
@@ -16445,11 +16446,11 @@ def _dictionary_failures(root: Path, text: str, stage: str) -> list[str]:
     """What the whole check fails on at a stage, with this dictionary in the example in
     place of its own: less G1's `input-changed`, since the example's analysis read the one
     replaced."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     path = root / "design" / "data_dictionary.yaml"
     path.write_bytes(text.encode("utf-8"))
-    report, _project, _chosen, _deferred = _run_gates(root, stage=stage)
+    report, _project, _chosen, _deferred = run_all(root, stage=stage)
     return [f"{f.gate} {f.code}" for f in report.failures if f.code != "input-changed"]
 
 
@@ -16483,10 +16484,10 @@ def test_a_dictionary_that_does_not_read_fails_the_check_at_every_stage(
 def _collection_said(root: Path, text: str, stage: str) -> tuple[list[str], list[str]]:
     """What the whole check fails on and what G12 warns of the collection plan, at a stage:
     less G1's `input-changed`, since the example's analysis read the dictionary replaced."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     (root / "design" / "data_dictionary.yaml").write_bytes(text.encode("utf-8"))
-    report, _project, _chosen, _deferred = _run_gates(root, stage=stage)
+    report, _project, _chosen, _deferred = run_all(root, stage=stage)
     warned = [f.code for f in report.warnings
               if f.code.startswith(("plan-variable", "dictionary-"))]  # fmt: skip
     return [f.code for f in report.failures if f.code != "input-changed"], warned
@@ -17097,11 +17098,11 @@ def test_a_variable_the_dictionary_has_no_entry_for_is_not_in_dictionary(project
 
 @pytest.mark.parametrize("stage", ["design", "drafting", "submission"])
 def test_the_skew_warning_is_a_warning_at_every_stage(project: Path, stage: str) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _with_floor(project, "crp", 0)
     _mean_and_sd(project, 5, 4, variable="crp")
-    report, _project, _stage, _deferred = _run_gates(project, stage=stage)
+    report, _project, _stage, _deferred = run_all(project, stage=stage)
     assert [(f.gate, f.severity) for f in report.findings if f.code == "mean-sd-skewed"] == [
         ("G15", "warn")]
 
@@ -17895,10 +17896,10 @@ def _mistyped(root: Path) -> str:
 
 @pytest.mark.parametrize("empty", [_as_quarto, _set_aside, _mistyped], ids=lambda f: f.__name__)
 def test_a_manuscript_folder_the_gates_cannot_read_is_named(project: Path, empty) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     said = empty(project)
-    report, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
     found = [f for f in report.failures if f.code == "manuscript-empty"]
     assert len(found) == 1 and said in found[0].message, report.render(project)
     assert "unquoted-result" not in codes(report), "the one finding, not one per result"
@@ -17920,24 +17921,24 @@ def _as_latex(root: Path) -> Path:
 
 
 def test_a_manuscript_in_two_formats_is_refused_at_every_stage(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     (project / "manuscript" / "main.tex").write_text("\\documentclass{article}\n", "utf-8")
     for stage in ("design", "submission"):
-        report, _project, _stage, _deferred = _run_gates(project, stage=stage)
+        report, _project, _stage, _deferred = run_all(project, stage=stage)
         found = [f for f in report.failures if f.code == "two-formats"]
         assert len(found) == 1, (stage, report.render(project))
 
 
 def test_markdown_in_a_latex_manuscript_is_refused(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _as_latex(project)
     notes = project / "manuscript" / "notes.md"
     notes.write_text("Of 4100 reports, 12 were fatal.\n", encoding="utf-8")
     (project / "manuscript" / "_drafts").mkdir()
     (project / "manuscript" / "_drafts" / "old.md").write_text("Old.\n", encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     found = [f for f in report.failures if f.code == "other-format-file"]
     assert [f.path for f in found] == [notes], report.render(project)
 
@@ -17948,17 +17949,17 @@ def test_a_gate_not_taught_latex_reads_nothing_and_fails_at_submission(
     """Each gate that reads only Markdown would read nothing of a LaTeX manuscript and pass.
     It does not run, and says so: a note while the paper is written, a failure at
     submission. What it would have said of a folder with no Markdown is not said."""
-    from manuscript_guard import cli
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard import running
+    from manuscript_guard.running import run_all
 
     _as_latex(project)
     # Every gate reads LaTeX from step 13, G2's pointers to tables and figures the last
     # (`gates/pointers_latex.py`): none says it does not.
-    drafting, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    drafting, _project, _stage, _deferred = run_all(project, stage="drafting")
     assert not [f for f in drafting.findings if f.code == "not-read-in-latex"]
     # The mechanism stays for a check added later that reads Markdown only, here G14's.
-    monkeypatch.setattr(cli, "_NOT_READ_IN_LATEX", frozenset({"check_language"}))
-    drafting, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    monkeypatch.setattr(running, "NOT_READ_IN_LATEX", frozenset({"check_language"}))
+    drafting, _project, _stage, _deferred = run_all(project, stage="drafting")
     unread = sorted(f.gate for f in drafting.findings if f.code == "not-read-in-latex")
     expected = ["G14"]
     assert unread == expected, drafting.render(project)
@@ -17967,7 +17968,7 @@ def test_a_gate_not_taught_latex_reads_nothing_and_fails_at_submission(
     assert "manuscript-empty" not in said, drafting.render(project)
     typed = {f.context for f in drafting.findings if f.code == "unclassified-number"}
     assert typed == {"Of 4100 reports, 12 were fatal."}, drafting.render(project)
-    submission, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    submission, _project, _stage, _deferred = run_all(project, stage="submission")
     failing = sorted(f.gate for f in submission.failures if f.code == "not-read-in-latex")
     assert failing == expected, submission.render(project)
 
@@ -18066,7 +18067,7 @@ def test_each_check_not_taught_latex_is_not_run_and_the_others_are(
 ) -> None:
     """Pinned check by check, not gate by gate (round 1 of #370): a check left out of the set
     shares its gate with one still in it, so the gates' names did not change."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
     from manuscript_guard.findings import Report
 
     called: list[str] = []
@@ -18075,25 +18076,25 @@ def test_each_check_not_taught_latex_is_not_run_and_the_others_are(
         return lambda *_args, **_kwargs: called.append(name) or Report()
 
     for name in _MARKDOWN_ONLY + _MARKDOWN_BUILD + _NOT_THE_MANUSCRIPT + _READS_LATEX:
-        monkeypatch.setattr(cli, name, recorder(name))
+        monkeypatch.setattr(running, name, recorder(name))
     _as_latex(project)
-    cli._run_gates(project, stage="drafting")
+    running.run_all(project, stage="drafting")
     assert sorted(called) == sorted(_NOT_THE_MANUSCRIPT + _READS_LATEX)
     # One entry calls two checks, so the set is pinned name by name as well (round 2). A
     # check an entry of the runner's table gains must be put in one of the tuples, and
     # the one the runner calls in its own body is `check_format` (round 3).
-    assert set(_MARKDOWN_ONLY) == cli._NOT_READ_IN_LATEX
-    assert set(_MARKDOWN_BUILD) == cli._MARKDOWN_BUILD
-    # The body is `_gate_run`'s, which `next` calls for the namespace too; `_run_gates`
+    assert set(_MARKDOWN_ONLY) == running.NOT_READ_IN_LATEX
+    assert set(_MARKDOWN_BUILD) == running.MARKDOWN_BUILD
+    # The body is `gate_run`'s, which `next` calls for the namespace too; `run_all`
     # calls it and no check of its own (#462).
-    wrapper = cli._run_gates.__code__.co_names
-    assert "_gate_run" in wrapper and not [n for n in wrapper if n.startswith("check_")]
-    body = {name for name in cli._gate_run.__code__.co_names if name.startswith("check_")}
+    wrapper = running.run_all.__code__.co_names
+    assert "gate_run" in wrapper and not [n for n in wrapper if n.startswith("check_")]
+    body = {name for name in running.gate_run.__code__.co_names if name.startswith("check_")}
     assert body == {"check_format"}
     runner = {
         name
-        for code in cli._gate_run.__code__.co_consts
-        if isinstance(code, type(cli._gate_run.__code__))
+        for code in running.gate_run.__code__.co_consts
+        if isinstance(code, type(running.gate_run.__code__))
         for name in code.co_names
         if name.startswith("check_")
     }
@@ -18103,11 +18104,11 @@ def test_each_check_not_taught_latex_is_not_run_and_the_others_are(
 def test_a_main_tex_without_a_class_leaves_a_markdown_manuscript_markdown(project: Path) -> None:
     """A header pandoc includes may be called `main.tex`: it declares no class, so it is no
     entry file, and the Markdown beside it is read as before (round 1 of #370)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     header = project / "manuscript" / "main.tex"
     header.write_text("\\usepackage{booktabs}\n", "utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
     said = {f.code for f in report.findings}
     assert not {"two-formats", "other-format-file", "not-read-in-latex"} & said
 
@@ -18115,7 +18116,7 @@ def test_a_main_tex_without_a_class_leaves_a_markdown_manuscript_markdown(projec
 def test_what_the_latex_reader_refuses_fails_build_at_its_file_and_line(project: Path) -> None:
     """A brace left open in an input file, and an `\\input` of a file that is not there, each
     fail BUILD at every stage where they stand; a file nothing inputs is a warning."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     folder = entry.parent
@@ -18126,7 +18127,7 @@ def test_what_the_latex_reader_refuses_fails_build_at_its_file_and_line(project:
     )
     (folder / "methods.tex").write_text("Of 4100.\nAn {open brace\n", encoding="utf-8")
     (folder / "notes.tex").write_text("Nobody inputs this.\n", encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     found = {(f.code, f.path.name, f.line) for f in report.failures if f.gate == "BUILD"}
     assert ("tex-unbalanced", "methods.tex", 2) in found, report.render(project)
     assert ("tex-refused", "main.tex", 4) in found, report.render(project)
@@ -18172,7 +18173,7 @@ def test_inline_maths_in_a_text_argument_of_display_maths_is_read_to_the_end(
 ) -> None:
     """The whole file is read, nothing is refused as unbalanced, and G7 sees the work cited
     after the display as cited."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.text.latex.mask import read
 
     text = _latex_with_display(display)
@@ -18182,7 +18183,7 @@ def test_inline_maths_in_a_text_argument_of_display_maths_is_read_to_the_end(
     assert [c.key for c in reading.cited] == ["fictionalHepaticCohort2021",
                                               "fictionalClassSignal2019"]  # fmt: skip
     _as_latex(project).write_text(text, encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
     refused = [f for f in report.findings if f.gate == "BUILD" and f.code.startswith("tex-")]
     assert refused == [], report.render(project)
     uncited = [f for f in _g7(project).findings if f.code == "reference-uncited"]
@@ -18226,14 +18227,14 @@ def test_inline_maths_left_unbalanced_in_display_maths_is_still_refused(
 ) -> None:
     """A `\\(` a text argument does not close, a `\\)` that closes nothing, and inline maths
     in the display's own maths, where LaTeX stops on it, fail BUILD at the display's line."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.text.latex.mask import read
 
     text = _latex_with_display(display)
     [refusal] = read(text).refusals
     assert refusal.code == "tex-unbalanced" and said in refusal.message, refusal
     _as_latex(project).write_text(text, encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
     found = [(f.code, f.line) for f in report.failures if f.gate == "BUILD"]
     assert ("tex-unbalanced", 6) in found, report.render(project)
 
@@ -18356,7 +18357,7 @@ def test_the_files_a_refused_file_inputs_past_its_refusal_are_named_by_its_findi
     the reader cannot read exactly, are each warned of as before (Basile, 2026-11-21, "Fold
     the warnings": a paper refused at its preamble's `[latin1]` had 17 files warned of as
     named by no `\\input`, 15 of them judged false)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     folder = entry.parent
@@ -18372,7 +18373,7 @@ def test_the_files_a_refused_file_inputs_past_its_refusal_are_named_by_its_findi
     (folder / "parts" / "results.tex").write_text("\\input{parts/nested}\n", encoding="utf-8")
     for name in ("parts/nested", "parts/built", "notes"):
         (folder / f"{name}.tex").write_text("Words.\n", encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     warned = sorted(f.path.name for f in report.findings if f.code == "tex-not-input")
     assert warned == ["built.tex", "notes.tex"], report.render(project)
     (refused,) = [f for f in report.failures
@@ -18387,9 +18388,9 @@ def test_the_files_a_refused_file_inputs_past_its_refusal_are_named_by_its_findi
 def _build_said(project: Path) -> tuple[list[str], dict[str, str]]:
     """The files BUILD warns of as named by no `\\input`, by their path in `manuscript/`, and
     the message of each refusal, by its file's."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     folder = project / "manuscript"
     warned = sorted(f.path.relative_to(folder).as_posix() for f in report.findings
                     if f.code == "tex-not-input")  # fmt: skip
@@ -18429,7 +18430,7 @@ def test_a_file_input_through_a_second_document_past_a_stop_is_named_by_the_stop
     a stop through a document of its own was warned of as named by no `\\input`, and named
     as not followed by `audit`. Both look among every `.tex` file now; the second document
     keeps its own failure."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     folder = entry.parent
@@ -18441,7 +18442,7 @@ def test_a_file_input_through_a_second_document_past_a_stop_is_named_by_the_stop
     warned, refused = _build_said(project)
     assert warned == [], (warned, refused)
     assert "the file its inputs past it reach, manuscript/inner.tex," in refused["main.tex"]
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     assert [f.path.name for f in report.failures if f.code == "tex-second-document"] == [
         "other.tex"]
 
@@ -18522,7 +18523,7 @@ def test_a_delimited_command_where_it_prints_and_an_import_of_nothing_fail_build
     imports prints it, not where it is defined; an `\\import` of a file that is not there fails
     it where it stands, and one of a file that is there is followed (2026-10-23: two journals'
     templates)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     (entry.parent / "sections").mkdir()
@@ -18533,7 +18534,7 @@ def test_a_delimited_command_where_it_prints_and_an_import_of_nothing_fail_build
     )
     (entry.parent / "sections" / "methods.tex").write_text("Of 4100.\nWe use $\\bSig$.\n",
                                                            encoding="utf-8")  # fmt: skip
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     found = {(f.code, f.path.name, f.line) for f in report.failures if f.gate == "BUILD"}
     assert ("tex-refused", "methods.tex", 2) in found, report.render(project)
     assert ("tex-refused", "main.tex", 5) in found, report.render(project)
@@ -18546,7 +18547,7 @@ def test_a_placed_part_s_preamble_defines_nothing_for_the_paper_s_build(project:
     with delimited parameters had BUILD refuse the main file's own command of that name
     (round 1 of #452). One the part's body defines is the paper's, and refused where main
     prints it."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     entry.write_text(
@@ -18560,7 +18561,7 @@ def test_a_placed_part_s_preamble_defines_nothing_for_the_paper_s_build(project:
                     encoding="utf-8")  # fmt: skip
 
     def refused() -> set[tuple[str, int]]:
-        report, _project, _stage, _deferred = _run_gates(project, stage="design")
+        report, _project, _stage, _deferred = run_all(project, stage="design")
         return {(f.path.name, f.line) for f in report.failures if f.code == "tex-refused"}
 
     assert ("main.tex", 4) not in refused()
@@ -18577,7 +18578,7 @@ def test_a_classs_own_file_is_not_main_text_and_a_second_document_fails_build(
     of its own beside `main.tex` fails BUILD at its `\\begin{document}`, and none of its
     numbers is read as the main text's (2026-10-23: a journal's list of its journals, and a
     supplement kept as a second document, were both read as main text)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     folder = entry.parent
@@ -18589,7 +18590,7 @@ def test_a_classs_own_file_is_not_main_text_and_a_second_document_fails_build(
         "\\documentclass{article}\n\\begin{document}\nOf 9183 patients.\n\\end{document}\n",
         "utf-8",
     )
-    report, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
     named = {(f.code, f.path.name if f.path else None) for f in report.findings}
     assert "names.tex" not in {name for _code, name in named}, report.render(project)
     assert {code for code, name in named if name == "supplement.tex"} == {
@@ -18608,7 +18609,7 @@ def test_an_input_in_a_definition_a_standalone_picture_and_a_refused_file_are_re
     a file refused before the `\\begin{document}` it shows in a listing, which keeps its own
     refusal (round 1 of #445: the first was read by no gate, with no warning, and the other
     two failed BUILD as documents of their own)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     folder = entry.parent
@@ -18628,7 +18629,7 @@ def test_an_input_in_a_definition_a_standalone_picture_and_a_refused_file_are_re
     (folder / "notes.tex").write_text(
         "\\csname x\\endcsname 42.\n\\begin{verbatim}\\begin{document}\\end{verbatim}\n", "utf-8"
     )
-    report, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
     codes: dict[str, set[str]] = {}
     for f in report.findings:
         codes.setdefault(f.path.name if f.path else "", set()).add(f.code)
@@ -18644,7 +18645,7 @@ def test_a_part_the_paper_places_is_read_there_and_not_warned_of(project: Path) 
     gates, and neither is warned of as a file nothing inputs (Known gaps, 2026-10-27: the
     `\\subfile` failed BUILD as refused, and the picture was read under no heading and warned
     of)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     folder = entry.parent
@@ -18665,7 +18666,7 @@ def test_a_part_the_paper_places_is_read_there_and_not_warned_of(project: Path) 
         "\\begin{tikzpicture}\\node{n = 42};\\end{tikzpicture}\n\\end{document}\n",
         "utf-8",
     )
-    report, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
     codes: dict[str, set[str]] = {}
     for f in report.findings:
         codes.setdefault(f.path.name if f.path else "", set()).add(f.code)
@@ -18679,7 +18680,7 @@ def test_a_preamble_input_without_braces_is_read_and_not_warned_of(project: Path
     """`\\input macros` in the preamble, TeX's form without braces, reads the author's
     `macros.tex` as preamble: it is not warned of as a file nothing inputs, and a command it
     defines prints its text where the paper uses it (Known gaps, 2026-10-27)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     entry.write_text(
@@ -18690,7 +18691,7 @@ def test_a_preamble_input_without_braces_is_read_and_not_warned_of(project: Path
     (entry.parent / "macros.tex").write_text(
         "\\newcommand{\\cohort}{Of 9183 patients, 12 died.}\n", "utf-8"
     )
-    report, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
     found = {(f.code, f.path.name if f.path else "") for f in report.findings}
     assert ("tex-not-input", "macros.tex") not in found, found
     assert ("unclassified-number", "macros.tex") in found, found
@@ -18700,7 +18701,7 @@ def test_g2_reads_no_number_of_a_typed_reference_list(project: Path) -> None:
     """A reference list typed in `thebibliography` is not read by G2, as a Markdown project's
     is never read: its years, volumes and pages are no unbound numbers (Known gaps,
     2026-10-27: each was `unclassified-number`). A number in the text still is."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     entry.write_text(
@@ -18709,7 +18710,7 @@ def test_g2_reads_no_number_of_a_typed_reference_list(project: Path) -> None:
         "\\end{thebibliography}\n\\end{document}\n",
         "utf-8",
     )
-    report, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
     lines = {f.line for f in report.findings
              if f.code == "unclassified-number" and f.path and f.path.name == "main.tex"}
     assert 3 in lines and 5 not in lines, report.render(project)
@@ -18722,7 +18723,7 @@ def test_what_papers_from_arxiv_hold_that_latex_reads_passes_build(project: Path
     between an environment's arguments, a reference list BibTeX wrote with natbib's and
     REVTeX's headers, an article's own `\\unit` with no siunitx, `latin9` in a file of ASCII,
     and `\\def\\eg/{e.g.\\@}` in the author's package. None fails BUILD."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     (entry.parent / "shortcuts.sty").write_text(
@@ -18755,7 +18756,7 @@ def test_what_papers_from_arxiv_hold_that_latex_reads_passes_build(project: Path
         "\\end{document}\n",
         encoding="utf-8",
     )
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     refused = [f for f in report.findings if f.code in ("tex-refused", "tex-unbalanced")]
     assert refused == [], report.render(project)
 
@@ -18765,7 +18766,7 @@ def test_what_the_reader_still_refuses_of_those_papers_fails_build(project: Path
     keys G7 would not see; a definition of siunitx's `\\unit` where the author's package loads
     siunitx; and `latin9` in an entry file of ASCII where a file it inputs is not ASCII, which
     TeX reads in `latin9` and the reader in UTF-8. Each fails BUILD where it stands."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     (entry.parent / "macros.sty").write_text("\\RequirePackage{siunitx}\n", encoding="utf-8")
@@ -18779,7 +18780,7 @@ def test_what_the_reader_still_refuses_of_those_papers_fails_build(project: Path
         encoding="utf-8",
     )
     (entry.parent / "b.tex").write_text("\\newcommand{\\unit}[1]{#1}\n", encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     found = {(f.code, f.path.name, f.line) for f in report.failures if f.gate == "BUILD"}
     assert ("tex-refused", "main.tex", 2) in found, report.render(project)
     assert ("tex-refused", "a.tex", 1) in found, report.render(project)
@@ -18817,14 +18818,14 @@ def test_a_template_s_redefinitions_pass_build_and_a_use_of_one_fails_it(
     the author's definition, not what the gates read, and fails BUILD where it stands; but
     the heading restyled through `\\@startsection` and the `\\eqref` defined as `\\ref`, which
     are read as before (2026-11-12)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     for name, text in _TEMPLATES.items():
         (entry.parent / name).write_text(text, encoding="utf-8")
     entry.write_text(_TEMPLATE_PREAMBLE + f"{used}Of 4100 reports, 12 were fatal.\n"
                      "\\end{document}\n", encoding="utf-8")  # fmt: skip
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     found = {(f.code, f.path.name, f.line) for f in report.failures if f.gate == "BUILD"}
     refused = {("tex-refused", "main.tex", 7)} if "addcontentsline" in used else set()
     assert found == refused, report.render(project)
@@ -18836,12 +18837,12 @@ def test_an_input_the_tree_cannot_follow_fails_build_and_leaves_the_file_read(
     """Round 1 of #637, finding 1: BUILD's hint said the rest of the file was not read past
     any `tex-refused`, though past an `\\input` the tree cannot follow it is, and a number
     there is still judged. The hint says so."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     entry.write_text("\\documentclass{article}\n\\begin{document}\nOf 4100 reports.\n"
                      "\\input{absent}\nThen 9999 died.\n\\end{document}\n", encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     (refused,) = [f for f in report.failures if f.gate == "BUILD" and f.code == "tex-refused"]
     assert refused.line == 4 and refused.hint.endswith("the rest of the file is read"), refused
     lines = {f.line for f in report.findings if f.code == "unclassified-number"}
@@ -18858,12 +18859,12 @@ def test_a_block_skipped_in_the_body_fails_build_and_the_gates_read_past_it(
     `\\makeatletter` or a conditional in the body stopped the reading, and no gate read the
     rest of the file. The block is skipped to its end and the file read on: a typed number
     past it is G2's, none in it is, and BUILD still fails it, its hint saying so."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     entry.write_text("\\documentclass{article}\n\\begin{document}\nOf 4100 reports.\n"
                      f"{block}\nThen 9999 died.\n\\end{{document}}\n", encoding="utf-8")
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     (refused,) = [f for f in report.failures if f.gate == "BUILD" and f.code == "tex-refused"]
     assert refused.line == 4 and "nothing in it is read" in refused.hint, refused
     lines = {f.line for f in report.findings if f.code == "unclassified-number"}
@@ -19066,11 +19067,11 @@ def test_a_binding_the_twin_would_print_as_typed_is_refused_where_it_stands(
 ) -> None:
     """A binding in a listing or a `\\verb` prints as typed, and siunitx parses the number it
     is given: each is refused under BUILD, at every stage (step 4)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _twin(project)
     _into_results(entry, snippet)
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     refused = [f for f in report.failures if f.code == "tex-refused"]
     assert len(refused) == 1 and "binding" in refused[0].message, report.render(project)
 
@@ -19915,13 +19916,13 @@ def test_g5_fails_at_submission_a_checklist_answer_whose_sentence_is_gone(
     answers each stand under their heading, in Markdown and in the LaTeX twin, and with the
     Funding sentence reworded the answer that quotes it fails at submission, naming the
     heading searched, and only warns from internal review."""
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.findings import FAIL, WARN
+    from manuscript_guard.running import run_all
 
     entry = _twin(project) if latex else main_md(project)
 
     def told(stage: str) -> list[tuple[str, str, str]]:
-        report, _project, _stage, _deferred = _run_gates(project, stage=stage)
+        report, _project, _stage, _deferred = run_all(project, stage=stage)
         return [(f.code, f.severity, f.message) for f in report.findings
                 if f.code.startswith("checklist-quote")]  # fmt: skip
 
@@ -20187,12 +20188,12 @@ def test_a_latex_file_that_is_not_utf8_is_named_as_a_markdown_one_is(
 ) -> None:
     """In a code page, or as UTF-16, which round 2 of #370 found taken for an empty Markdown
     folder: its `\\documentclass` was not seen in the bytes."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     entry = _as_latex(project)
     text = "\\documentclass{article}\nCaf\N{LATIN SMALL LETTER E WITH ACUTE}\n"
     entry.write_bytes(text.encode(encoding))
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     found = [f for f in report.failures if f.code == "manuscript-unreadable"]
     assert [f.path for f in found] == [entry], report.render(project)
 
@@ -20449,8 +20450,8 @@ def test_g7_notes_a_cause_claimed_on_a_case_report_alone(project: Path) -> None:
     PubMed types as a case report, is a note at its line, naming the word, the work, its
     types and the day they were looked up. The same sentence hedged, or citing a work whose
     types are not known, is not; nor is one whose record was changed by hand."""
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.literature.lookups import record_path
+    from manuscript_guard.running import run_all
 
     main = project / "manuscript" / "main.md"
     _replace_once(main, _BEFORE_WHETHER, f"{_CAUSE_ON_ONE}\n\n{_BEFORE_WHETHER}")
@@ -20462,7 +20463,7 @@ def test_g7_notes_a_cause_claimed_on_a_case_report_alone(project: Path) -> None:
     assert "'caused' (causation)" in note.message, note.message
     assert ("@fictionalHepaticCohort2021 (Case Reports, Journal Article; looked up on "
             "2026-10-01)") in note.message, note.message  # fmt: skip
-    report, *_ = _run_gates(project)
+    report, *_ = run_all(project)
     assert "effect-claim-weak-source" in {f.code for f in report.findings}
     # A study beside it in PubMed's types is a work that can show an effect.
     _looked_up(project, pmid="31000001",
@@ -23113,14 +23114,14 @@ _BLANK_FIELDS = [
 def test_a_literature_value_with_a_blank_field_fails(
     project: Path, file: str, field: str, blank: str
 ) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     path = project / "literature" / f"{file}.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     document["entries"][0][field] = blank
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
-    report, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
     assert any(
         f.code == "schema-violation" and f"entries/0/{field}" in f.message
         for f in report.failures
@@ -23139,14 +23140,14 @@ def test_an_attestation_signed_with_an_invisible_character_passes(
     of white space only"): the schemas' `\\S` takes a zero-width space or a byte-order mark
     for a character, so `attested_by` made of either passes the schema and G7 as a
     signature that shows nothing, where one of white space fails."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     path = project / "literature" / "attested.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     document["entries"][0]["attested_by"] = signature
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
-    report, _project, _stage, _deferred = _run_gates(project, stage="drafting")
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
     about = [(f.code, f.message) for f in report.failures
              if "attested" in f.message or "agency.withdrawn_estimate" in f.message]  # fmt: skip
     if refused:
@@ -23270,8 +23271,8 @@ def _recorded_then_gone(root: Path, *, sources_in_git: bool | None = None, **awa
 
 
 def test_a_recorded_source_not_on_this_computer_is_noted_and_unverifiable(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.findings import INFO
+    from manuscript_guard.running import run_all
 
     _recorded_then_gone(project)
     report = _literature_report(project)
@@ -23284,7 +23285,7 @@ def test_a_recorded_source_not_on_this_computer_is_noted_and_unverifiable(projec
     assert (counts["literature_verified"], counts["literature_unverifiable"],
             counts["literature_failed"]) == (1, 1, 0), counts  # fmt: skip
     # `check`, at every stage, says the same: a note, not a failure.
-    gated, _project, _stage, _deferred = _run_gates(project, stage="submission")
+    gated, _project, _stage, _deferred = run_all(project, stage="submission")
     assert "literature-source-not-here" in {f.code for f in gated.findings}
     assert "literature-source-missing" not in {f.code for f in gated.failures}
 
@@ -26098,7 +26099,7 @@ def test_a_custodian_rule_paper_yaml_lacks_warns_then_fails_from_internal_review
     only, so a rule the record holds and paper.yaml lacks is a check that never runs."""
     from test_data_sources import record, set_statement
 
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _named_everywhere(project, "Example National Claims Database")
     set_statement(project, "The Example National Claims Database is available on application "
@@ -26110,7 +26111,7 @@ def test_a_custodian_rule_paper_yaml_lacks_warns_then_fails_from_internal_review
     for stage in ("internal-review", "submission"):
         said = _sources_said(project, document, stage=stage)
         assert said == [("custodian-rule-undeclared", "fail")] * 2
-    report, _project, _stage, _deferred = _run_gates(project, stage="internal-review")
+    report, _project, _stage, _deferred = run_all(project, stage="internal-review")
     assert {f.code for f in report.failures} >= {"custodian-rule-undeclared"}
     paper = project / "paper.yaml"
     text = paper.read_bytes().decode("utf-8")
@@ -26175,7 +26176,7 @@ def test_a_record_written_as_yaml_is_written_by_hand_is_read(project: Path) -> N
     put aside, and the custodian rule it held was never asked of paper.yaml."""
     from test_data_sources import PAGES, record
 
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _named_everywhere(project, "ENCD")
     document = record()
@@ -26197,7 +26198,7 @@ def test_a_record_written_as_yaml_is_written_by_hand_is_read(project: Path) -> N
 
     said = [(f.code, f.severity) for f in check_data_sources(loaded, "internal-review").findings]
     assert said == [("custodian-rule-undeclared", "fail")] * 2, said
-    report, _project, _stage, _deferred = _run_gates(project, stage="internal-review")
+    report, _project, _stage, _deferred = run_all(project, stage="internal-review")
     assert "custodian-rule-undeclared" in {f.code for f in report.failures}
     # A redistribution answered "no" is an answer, not a broken record.
     path.write_bytes(text.replace("  terms:\n    minimum_cell_count: 11",
@@ -26446,10 +26447,10 @@ def test_a_dataset_the_record_did_not_choose_is_warned_of(project: Path) -> None
     the dataset's name and the ids the record chose."""
     from test_data_sources import write_record
 
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     def said() -> list:
-        report, *_ = _run_gates(project, stage="submission")
+        report, *_ = run_all(project, stage="submission")
         return [f for f in report.findings if f.code == "dataset-not-chosen"]
 
     assert said() == []
@@ -27463,9 +27464,9 @@ def _alt(root: Path, alt: object = None, **rules) -> None:
 def _alt_said(root: Path, stage: str = "drafting") -> list[tuple[str, str]]:
     """What `check` says of the figure's alternative text at `stage`, the stage's policy
     applied."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _project, _chosen, _deferred = _run_gates(root, stage=stage)
+    report, _project, _chosen, _deferred = run_all(root, stage=stage)
     return [(f.code, f.severity) for f in report.findings if f.code.startswith("figure-alt-")]
 
 
@@ -27697,10 +27698,10 @@ def test_a_comment_in_the_alternative_text_is_read_as_it_is_printed(project: Pat
 def test_a_declared_parameter_typed_into_the_alternative_text_fails(project: Path) -> None:
     """Round 1 of #387: G2 fails a threshold typed in the prose once the analysis declares
     it, and the alternative text passed it as the convention it reads as."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _alt(project, "The estimate, {{results.ror.point}}, is significant at p < 0.05.")
-    report, _project, _chosen, _deferred = _run_gates(project)
+    report, _project, _chosen, _deferred = run_all(project)
     [found] = [f for f in report.findings if f.code.startswith("figure-alt-")]
     assert (found.code, found.severity) == ("figure-alt-number", "fail")
     assert "'0.05'" in found.message and "which the analysis declares" in found.message
@@ -28421,10 +28422,10 @@ def test_a_figure_with_only_a_raster_is_said_to_be_unread(project: Path) -> None
 
 
 def test_confused_colours_warn_and_never_fail(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     _painted(project, _RED, _GREEN)
-    report, _project, _chosen, _deferred = _run_gates(project, submission=True)
+    report, _project, _chosen, _deferred = run_all(project, submission=True)
     said = [(f.code, f.severity) for f in report.findings if f.code.startswith("figure-colours")]
     assert said == [("figure-colours-confused", "warn")]
 
@@ -28468,9 +28469,9 @@ def _drawn(path: Path, *marks: str) -> None:
 def _said_of(root: Path, stem: str, stage: str) -> list[tuple[str, str]]:
     """What `check` says at `stage`, its policy applied, of the figure whose files are named
     `stem`, by G10 and G3's alternative text and colours."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(root, stage=stage)
+    report, *_ = run_all(root, stage=stage)
     return sorted((f.code, f.severity) for f in report.findings
                   if f.code.startswith(_SAID_OF_A_FIGURE) and f.path is not None
                   and Path(f.path).name.split(".")[0] == stem)  # fmt: skip
@@ -28564,12 +28565,12 @@ def test_a_placed_figure_reviewed_and_described_is_told_nothing(project: Path) -
 def test_the_numbers_of_a_placed_figure_are_said_once_to_be_untraced(project: Path) -> None:
     """What a placed figure draws is not traced to the results, and `check` says so in one
     note naming each such figure, and no more."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(project, stage="submission")
+    report, *_ = run_all(project, stage="submission")
     assert "figure-untraced" not in codes(report)
     _latex_placing(project)
-    report, *_ = _run_gates(project, stage="submission")
+    report, *_ = run_all(project, stage="submission")
     [found] = [f for f in report.findings if f.code == "figure-untraced"]
     assert found.severity == "info" and "manuscript/figs/chart.pdf" in found.message
 
@@ -31889,14 +31890,14 @@ def test_a_header_pandoc_cannot_read_is_read_as_prose_by_the_other_gates(
     """A known gap (DESIGN.md, Known gaps, "A header pandoc cannot read is read as prose until
     it is fixed"): while G2 names the YAML's error, the `# Methods` in the header heads the
     first section the other gates read, and its words are counted as the main text's."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.text.sections import headings
 
-    words = _run_gates(project)[0].counts["main_text_words"]
+    words = run_all(project)[0].counts["main_text_words"]
     source = main_md(project)
     body = source.read_text(encoding="utf-8").split("\n---\n", 1)[1]
     source.write_text(header + body, encoding="utf-8")
-    report = _run_gates(project)[0]
+    report = run_all(project)[0]
     assert "front-matter-unreadable" in codes(report)
     assert headings(source.read_text(encoding="utf-8"))[:2] == ["Methods", "Abstract"]
     assert report.counts["main_text_words"] > words
@@ -32517,16 +32518,16 @@ def test_a_yaml_block_later_in_a_file_is_counted_as_prose(
     pandoc prints none of the block, and the gates count its words. Its closing `---` heads
     nothing: over an indented `Methods` alone, no Methods heading is read, and the
     `p < 0.001` after the block, under Results, is unbound either way."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.text.sections import headings
 
-    before = _run_gates(project)[0].counts["main_text_words"]
+    before = run_all(project)[0].counts["main_text_words"]
     claim = "\nThe excess was significant (p < 0.001).\n"
     path = main_md(project)
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("\n# Discussion", f"\n{block}{claim}\n# Discussion", 1),
                     encoding="utf-8")  # fmt: skip
-    report = _run_gates(project)[0]
+    report = run_all(project)[0]
     # The claim's own words are six.
     assert report.counts["main_text_words"] - before == 6 + words
     assert headings(path.read_text(encoding="utf-8")).count("Methods") == 1
@@ -38962,12 +38963,12 @@ def test_a_title_changed_in_paper_yaml_alone_is_a_warning_of_check(
 ) -> None:
     """At every stage: the stage decides which failures are due, and a warning is not one."""
     from manuscript_guard.build.assemble import assemble
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    before = {f.code for f in _run_gates(project, stage=stage)[0].failures}
+    before = {f.code for f in run_all(project, stage=stage)[0].failures}
     was = retitled(project)
 
-    report = _run_gates(project, stage=stage)[0]
+    report = run_all(project, stage=stage)[0]
     (found,) = two_titles(report)
     assert found.severity == "warn"
     assert (found.path, found.line) == (main_md(project), 2), "at the header's own title"
@@ -38983,17 +38984,17 @@ def test_a_title_changed_in_paper_yaml_alone_is_a_warning_of_check(
 def test_one_title_is_not_a_finding_of_check(project: Path) -> None:
     """The baseline: the example as shipped, whose two titles agree; a header that holds
     another key and no title; and a file with no header. Neither of these declares one."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    assert two_titles(_run_gates(project)[0]) == []
+    assert two_titles(run_all(project)[0]) == []
     was = retitled(project)
     text = main_md(project).read_text(encoding="utf-8")
     line = 'title: "' + was + '"'
     main_md(project).write_text(text.replace(line, "lang: en-GB", 1), encoding="utf-8")
     assert main_md(project).read_text(encoding="utf-8").startswith("---\nlang: en-GB\n---\n")
-    assert two_titles(_run_gates(project)[0]) == []
+    assert two_titles(run_all(project)[0]) == []
     main_md(project).write_text(text.split("---\n", 2)[2].lstrip("\n"), encoding="utf-8")
-    assert two_titles(_run_gates(project)[0]) == []
+    assert two_titles(run_all(project)[0]) == []
 
 
 def test_check_prints_the_two_titles_and_still_passes(project: Path, capsys) -> None:
@@ -39535,7 +39536,7 @@ def test_a_heading_swallowed_by_a_header_never_closed_is_said_by_nothing(
     can be read as a YAML comment"): `check`'s gates report the example with a heading
     swallowed by its header as they report it with a YAML comment there that no reader
     takes for a heading, `#keep` with no space after its mark."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     source = main_md(project)
     text = source.read_text(encoding="utf-8")
@@ -39546,7 +39547,7 @@ def test_a_heading_swallowed_by_a_header_never_closed_is_said_by_nothing(
         source.write_text(
             text.replace(opening, f"\n{line}\n\n---\n\n# Abstract\n", 1), encoding="utf-8"
         )
-        return sorted((f.code, f.severity) for f in _run_gates(project)[0].findings)
+        return sorted((f.code, f.severity) for f in run_all(project)[0].findings)
 
     assert said("# Note to the editor") == said("#keep")
 
@@ -43741,7 +43742,7 @@ def test_g2_reads_chinese_prose_as_unspaced_tokens_and_its_numerals_as_words(
 
 
 def test_a_title_quoted_in_another_script_warns_and_fails_nothing(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     main = main_md(project)
     text = main.read_text(encoding="utf-8").replace(
@@ -43753,7 +43754,7 @@ def test_a_title_quoted_in_another_script_warns_and_fails_nothing(project: Path)
     main.write_text(text, encoding="utf-8")
     (found,) = _script_findings(project)
     assert "Han" in found.message and "Hiragana" not in found.message
-    report, *_ = _run_gates(project, stage="submission")
+    report, *_ = run_all(project, stage="submission")
     assert "script-not-read" not in codes(report)
 
 
@@ -46910,10 +46911,10 @@ def test_a_code_step_edited_in_its_fragment_fails(
 
 
 def _disclosure_findings(root: Path, stage: str | None = None) -> list[tuple[str, str]]:
-    from manuscript_guard.cli import _run_gates
     from manuscript_guard.gates.disclosures import GATE
+    from manuscript_guard.running import run_all
 
-    report, _project, _chosen, _deferred = _run_gates(root, stage=stage)
+    report, _project, _chosen, _deferred = run_all(root, stage=stage)
     ours = ("funding-", "interests-", "ethics-approval-", "credit-")
     return sorted((f.code, f.severity) for f in report.findings
                   if f.gate == GATE and f.code.startswith(ours))  # fmt: skip
@@ -47061,9 +47062,9 @@ def test_the_declarations_of_the_latex_twin_are_held_to_authors_yaml(project: Pa
 
 
 def _statement_findings(root: Path, stage: str) -> list[tuple[str, str, str]]:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(root, stage=stage)
+    report, *_ = run_all(root, stage=stage)
     return sorted((f.code, f.severity, f.subject or "") for f in report.findings
                   if f.code in ("section-empty", "declaration-missing"))  # fmt: skip
 
@@ -47115,9 +47116,9 @@ def test_a_declarations_section_of_labels_over_comments_is_caught(project: Path)
 
 
 def _ai_use_findings(root: Path, stage: str | None = None) -> list[tuple[str, str]]:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _project, _chosen, _deferred = _run_gates(root, stage=stage)
+    report, _project, _chosen, _deferred = run_all(root, stage=stage)
     return [(f.code, f.severity) for f in report.findings if f.code.startswith("ai-use-")]
 
 
@@ -47232,9 +47233,9 @@ def _rrid_typed(root: Path, text: str, *, supplement: bool = False) -> None:
 
 
 def _rrid_findings(root: Path, stage: str = "drafting") -> list[tuple[str, str, str]]:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(root, stage=stage)
+    report, *_ = run_all(root, stage=stage)
     return sorted((f.code, f.severity, Path(f.path).name) for f in report.findings
                   if f.code.startswith("rrid-") or f.code == "cell-line-problematic")  # fmt: skip
 
@@ -47330,9 +47331,9 @@ _RRIDS_TYPED = ("Neurons were stained with the antibody (RRID:AB_2298772) in the
 
 
 def _g2_g14(root: Path) -> set[tuple[str, str, str]]:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(root, stage="submission")
+    report, *_ = run_all(root, stage="submission")
     return {(f.gate, f.code, f.message) for f in report.findings if f.gate in ("G2", "G14")}
 
 

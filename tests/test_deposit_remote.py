@@ -378,10 +378,10 @@ def test_a_release_is_published_only_with_every_authors_current_approval(
     assert hosts.hosts.files == {}
     # Named, as tests/test_package.py holds G4 to: a change of the manuscript here would leave
     # the example's review rounds behind it, which the submission check holds as well.
-    from manuscript_guard import cli
+    from manuscript_guard import running
     from manuscript_guard.findings import Report
 
-    monkeypatch.setattr(cli, "check_package_doi", lambda *_args, **_kwargs: Report())
+    monkeypatch.setattr(running, "check_package_doi", lambda *_args, **_kwargs: Report())
     assert deposit(project, "zenodo", "release", "--stage") == 0, capsys.readouterr()
     assert "ro-crate-preview.html" in hosts.hosts.files
     capsys.readouterr()

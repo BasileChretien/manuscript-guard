@@ -280,7 +280,7 @@ def test_a_label_over_a_placeholder_is_said_by_g4_s_other_checks_too(tmp_path: P
     to this check's finding. A label over a placeholder with a grant on record is also
     `funding-grant-missing`, and a heading over one with a model on record also
     `ai-use-model-unnamed`."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.scaffold import init_project
 
     root = tmp_path / "paper"
@@ -295,7 +295,7 @@ def test_a_label_over_a_placeholder_is_said_by_g4_s_other_checks_too(tmp_path: P
         "    competing_interests: None declared.\n"
         "ai_use:\n  declared_by: Ada Example\n  declared_on: 2026-11-26\n  uses:\n"
         "    - tool: Claude Opus 5\n      purpose: editing\n", encoding="utf-8")
-    report, *_ = _run_gates(root, stage="drafting")
+    report, *_ = run_all(root, stage="drafting")
     codes = {finding.code for finding in report.findings}
     assert {"funding-grant-missing", MISSING, "ai-use-model-unnamed", EMPTY} <= codes, codes
 
@@ -515,9 +515,9 @@ def test_a_statement_in_the_supplement_is_read(tmp_path: Path) -> None:
 
 
 def _gate_codes(root: Path, stage: str = "drafting") -> list[tuple[str, str]]:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, *_ = _run_gates(root, stage=stage)
+    report, *_ = run_all(root, stage=stage)
     return sorted((f.code, f.subject or "") for f in report.findings if f.code in (
         MISSING, "funding-not-stated", "interests-not-stated", "ai-use-not-stated"))
 
@@ -526,7 +526,7 @@ def test_one_gap_is_one_finding_with_the_notes_of_g4_s_other_checks(tmp_path: Pa
     """Where `declaration-missing` asks for the funding, competing interests or AI-use
     statement, the note that says the same is not raised, and what it said of the records is
     in the hint (round 1 of #819)."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.scaffold import init_project
 
     root = tmp_path / "paper"
@@ -543,7 +543,7 @@ def test_one_gap_is_one_finding_with_the_notes_of_g4_s_other_checks(tmp_path: Pa
     assert authors  # init wrote one, replaced here
     assert _gate_codes(root) == [(MISSING, "ai_use"), (MISSING, "funding"),
                                  (MISSING, "interests")]
-    report, *_ = _run_gates(root, stage="drafting")
+    report, *_ = run_all(root, stage="drafting")
     hints = {f.subject: f.hint for f in report.findings if f.code == MISSING}
     assert "ANR-20-CE17-0001" in hints["funding"]
     assert "Consulting fees from Pharma X." in hints["interests"]
@@ -551,12 +551,12 @@ def test_one_gap_is_one_finding_with_the_notes_of_g4_s_other_checks(tmp_path: Pa
 
 
 def test_a_new_project_is_warned_while_drafting_and_told_before(tmp_path: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.scaffold import init_project
 
     root = tmp_path / "fresh"
     init_project(root, title="Something new")
     for stage, severity in (("design", INFO), ("drafting", WARN)):
-        report, *_ = _run_gates(root, stage=stage)
+        report, *_ = run_all(root, stage=stage)
         ours = {(f.code, f.severity) for f in report.findings if f.code in (EMPTY, MISSING)}
         assert ours == {(EMPTY, severity), (MISSING, severity)}, ours

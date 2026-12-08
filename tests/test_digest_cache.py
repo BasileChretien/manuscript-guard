@@ -15,8 +15,9 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard import digest_cache
-from manuscript_guard.cli import _gate_run, main
+from manuscript_guard.cli import main
 from manuscript_guard.emit import Emitter, digests_once, input_digest, keep_digests
+from manuscript_guard.running import gate_run
 
 LARGE = digest_cache.SMALLEST
 CRLF = bytes([13, 10])
@@ -83,7 +84,7 @@ def test_a_large_input_unchanged_is_not_read_by_the_next_check(
     target = declared(project, name)
     read = opened(monkeypatch, target)
     for _ in range(3):
-        report, *_rest = _gate_run(project, cached=True)
+        report, *_rest = gate_run(project, cached=True)
         assert "input-changed" not in codes(report)
     assert len(read) == 1, f"read {len(read)} times in three runs"
 
@@ -93,12 +94,12 @@ def test_a_large_input_whose_size_or_time_changed_is_read_again(
     project: Path, change: str
 ) -> None:
     target = declared(project)
-    assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" not in codes(gate_run(project, cached=True)[0])
     data = bytes(reversed(target.read_bytes()))
     target.write_bytes(data + b"\0" if change in ("size", "both") else data)
     when = LONG_AGO if change == "size" else LONG_AGO + 10**9
     os.utime(target, ns=(when, when))
-    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" in codes(gate_run(project, cached=True)[0])
 
 
 def test_a_small_input_is_read_every_time(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,7 +108,7 @@ def test_a_small_input_is_read_every_time(project: Path, monkeypatch: pytest.Mon
     target = declared(project, size=LARGE - 1)
     read = opened(monkeypatch, target)
     for _ in range(2):
-        _gate_run(project, cached=True)
+        gate_run(project, cached=True)
     assert len(read) == 2
     assert not cache_of(project).exists()
 
@@ -121,7 +122,7 @@ def test_an_input_written_just_before_it_is_read_is_not_kept(
     monkeypatch.setattr(digest_cache, "SETTLED", 3600 * 10**9)
     target = declared(project)
     os.utime(target)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     assert not cache_of(project).exists()
 
 
@@ -129,7 +130,7 @@ def test_an_input_dated_ahead_of_this_clock_is_not_kept(project: Path) -> None:
     target = declared(project)
     ahead = 4_102_444_800 * 10**9  # the first day of 2100
     os.utime(target, ns=(ahead, ahead))
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     assert not cache_of(project).exists()
 
 
@@ -148,7 +149,7 @@ def test_an_input_that_changes_while_it_is_read_is_not_kept(
         return iter(found)
 
     monkeypatch.setattr(emit, "_spellings", meanwhile)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     assert not cache_of(project).exists()
 
 
@@ -158,21 +159,21 @@ def test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_onl
     """A known gap (DESIGN.md, Known gaps, "A large input rewritten with its size and its
     time kept"): the cache answers for it until submission, where every input is read."""
     target = declared(project)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     rewritten_alike(target)
-    assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
-    assert "input-changed" in codes(_gate_run(project, cached=True, submission=True)[0])
-    assert "input-changed" in codes(_gate_run(project, cached=True, stage="submission")[0])
-    assert "input-changed" in codes(_gate_run(project)[0])
+    assert "input-changed" not in codes(gate_run(project, cached=True)[0])
+    assert "input-changed" in codes(gate_run(project, cached=True, submission=True)[0])
+    assert "input-changed" in codes(gate_run(project, cached=True, stage="submission")[0])
+    assert "input-changed" in codes(gate_run(project)[0])
 
 
 def test_a_project_at_submission_reads_every_input(project: Path) -> None:
     """Its stage is in paper.yaml, and no option says it."""
     target = declared(project)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     rewritten_alike(target)
     assert main(["set", "stage", "submission", "--path", str(project)]) == 0
-    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" in codes(gate_run(project, cached=True)[0])
 
 
 @pytest.mark.parametrize(("ci", "asked"), [("true", False), ("woodpecker", False),
@@ -185,28 +186,28 @@ def test_a_runner_s_own_value_is_ci(monkeypatch: pytest.MonkeyPatch, ci: str, as
 def test_a_run_in_ci_reads_every_input(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A workflow may restore `build/` from another run."""
     target = declared(project)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     rewritten_alike(target)
     monkeypatch.setenv("CI", "true")
     kept = cache_of(project).read_bytes()
-    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" in codes(gate_run(project, cached=True)[0])
     assert cache_of(project).read_bytes() == kept, "and it writes none"
 
 
 def test_check_next_and_the_status_line_ask_for_the_cache_and_a_build_does_not(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from manuscript_guard import cli, hooks
+    from manuscript_guard import hooks, running
 
     asked: list[tuple[str, bool]] = []
-    real = cli._gate_run
+    real = running.gate_run
     now = ""
 
     def noted(*args, **kwargs):
         asked.append((now, kwargs.get("cached", False)))
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(cli, "_gate_run", noted)
+    monkeypatch.setattr(running, "gate_run", noted)
     for now, run in (  # noqa: B007
         ("check", lambda: main(["check", str(project)])),
         ("next", lambda: main(["next", str(project)])),
@@ -232,13 +233,13 @@ def test_a_cache_that_does_not_read_or_is_another_release_s_is_as_none(
     project: Path, written: str
 ) -> None:
     target = declared(project)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     made = cache_of(project).read_bytes()
     rewritten_alike(target)
     if '"0.0.1"' in written:
         written = made.decode().replace(digest_cache.__version__, "0.0.1")
     cache_of(project).write_text(written, encoding="utf-8")
-    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" in codes(gate_run(project, cached=True)[0])
 
 
 @pytest.mark.parametrize("entry", [
@@ -256,11 +257,11 @@ def test_an_entry_that_is_not_one_this_writes_is_left_out(tmp_path: Path, entry)
 
 def test_an_input_no_longer_declared_leaves_the_cache(project: Path) -> None:
     declared(project)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     assert len(json.loads(cache_of(project).read_text(encoding="utf-8"))["files"]) == 1
     for path in (project / "results").glob("09_large.json*"):
         path.unlink()
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     assert json.loads(cache_of(project).read_text(encoding="utf-8"))["files"] == {}
 
 
@@ -271,9 +272,9 @@ def test_a_build_folder_that_cannot_be_written_to_keeps_none(project: Path) -> N
     target = declared(project)
     shutil.rmtree(project / "build", ignore_errors=True)
     (project / "build").write_text("not a folder\n", encoding="utf-8")
-    assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" not in codes(gate_run(project, cached=True)[0])
     rewritten_alike(target)
-    assert "input-changed" in codes(_gate_run(project, cached=True)[0])
+    assert "input-changed" in codes(gate_run(project, cached=True)[0])
 
 
 @pytest.mark.parametrize("refused", ["mkdir", "write_text", "replace"])
@@ -304,7 +305,7 @@ def test_a_cache_that_cannot_be_written_stops_nothing(
     else:
         monkeypatch.setattr(pathlib.Path, refused, refuse(refused))
     monkeypatch.setattr(pathlib.Path, "unlink", refuse("unlink"))
-    report, *_ = _gate_run(project, cached=True)
+    report, *_ = gate_run(project, cached=True)
     assert "input-changed" not in codes(report)
     assert not cache_of(project).exists()
 
@@ -351,13 +352,13 @@ def test_a_script_declared_as_an_input_is_read_as_a_script(tmp_path: Path) -> No
 def test_a_run_inside_one_that_answers_from_the_cache_reads_the_files(project: Path) -> None:
     """Round 1 of #882. Nobody asked the inner one to answer from it."""
     target = declared(project)
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     with digests_once():
         keep_digests(project / "build")
-        assert "input-changed" not in codes(_gate_run(project, cached=True)[0])
+        assert "input-changed" not in codes(gate_run(project, cached=True)[0])
         rewritten_alike(target)
-        assert "input-changed" in codes(_gate_run(project, submission=True)[0])
-        assert "input-changed" in codes(_gate_run(project)[0])
+        assert "input-changed" in codes(gate_run(project, submission=True)[0])
+        assert "input-changed" in codes(gate_run(project)[0])
 
 
 def test_a_block_inside_another_does_not_give_the_other_s_run_the_cache(tmp_path: Path) -> None:
@@ -460,7 +461,7 @@ def test_the_cache_is_where_paths_puts_the_build_folder(project: Path) -> None:
     paper = project / "paper.yaml"
     paper.write_text(paper.read_text(encoding="utf-8") + "\npaths:\n  build: made\n",
                      encoding="utf-8")  # fmt: skip
-    _gate_run(project, cached=True)
+    gate_run(project, cached=True)
     assert (project / "made" / digest_cache.PLACE).is_file()
     assert not cache_of(project).exists()
 

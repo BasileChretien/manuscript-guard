@@ -253,17 +253,17 @@ def test_the_default_is_drafting() -> None:
 
 
 def test_the_example_passes_at_every_stage(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     for stage in STAGES:
-        report, _project, chosen, _deferred = _run_gates(project, stage=stage)
+        report, _project, chosen, _deferred = run_all(project, stage=stage)
         assert chosen == stage
         assert report.ok, f"{stage}: {report.render(project)}"
 
 
 def test_an_early_project_is_not_buried_in_failures(tmp_path: Path) -> None:
     """The point of the whole mechanism: starting a project must not produce a wall of red."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.scaffold import init_project
 
     root = tmp_path / "fresh"
@@ -271,11 +271,11 @@ def test_an_early_project_is_not_buried_in_failures(tmp_path: Path) -> None:
     (root / "analysis" / "01_model.py").write_text("# in progress\n", encoding="utf-8")
 
     for stage in (DESIGN, ANALYSIS):
-        report, _project, _chosen, deferred = _run_gates(root, stage=stage)
+        report, _project, _chosen, deferred = run_all(root, stage=stage)
         assert report.ok, f"{stage}: {report.render(root)}"
         assert deferred, "and the outstanding work is still listed"
 
-    report, _project, _chosen, _deferred = _run_gates(root, stage=DRAFTING)
+    report, _project, _chosen, _deferred = run_all(root, stage=DRAFTING)
     assert not report.ok, "by drafting, the same things are due"
 
 
@@ -289,7 +289,7 @@ def test_the_gates_run_even_when_there_are_no_results_yet(tmp_path: Path) -> Non
     manuscript that had never been looked at. Passing quietly and passing because nothing
     was checked are different answers, and only one of them is true.
     """
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.scaffold import init_project
 
     root = tmp_path / "fresh"
@@ -299,7 +299,7 @@ def test_the_gates_run_even_when_there_are_no_results_yet(tmp_path: Path) -> Non
         encoding="utf-8",
     )
 
-    report, _project, _chosen, _deferred = _run_gates(root, stage=DESIGN)
+    report, _project, _chosen, _deferred = run_all(root, stage=DESIGN)
     codes = {f.code for f in report.findings}
     assert "unclassified-number" in codes, "G2 did not run"
     assert "ai-phrasing" in codes, "G6 did not run"
@@ -308,13 +308,13 @@ def test_the_gates_run_even_when_there_are_no_results_yet(tmp_path: Path) -> Non
 
 def test_a_gate_that_crashes_is_reported_rather_than_dropped(project: Path, monkeypatch) -> None:
     """A gate that raised used to take every gate after it out of the run with it."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     def explode(*_args, **_kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(cli, "check_writing", explode)
-    report, _project, _chosen, _deferred = cli._run_gates(project)
+    monkeypatch.setattr(running, "check_writing", explode)
+    report, _project, _chosen, _deferred = running.run_all(project)
     assert not report.ok
     failure = next(f for f in report.failures if f.code == "gate-errored")
     assert "RuntimeError: boom" in failure.message
@@ -327,12 +327,12 @@ def test_a_file_a_gate_cannot_read_is_named_and_not_called_a_bug(project: Path) 
     It read "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0", with no
     file named, under a hint that began with a bug in the tool.
     """
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     record = project / "review" / "round-1" / "biostatistician.yaml"
     record.write_bytes(record.read_text(encoding="utf-8").encode("utf-16"))
 
-    report, _project, _chosen, _deferred = cli._run_gates(project)
+    report, _project, _chosen, _deferred = running.run_all(project)
     failure = next(f for f in report.failures if f.code == "gate-errored")
     assert failure.gate == "G11"
     assert failure.message == (
@@ -366,12 +366,12 @@ def test_a_manuscript_file_that_is_not_utf8_is_one_finding_that_names_it(
     UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 6105", none naming
     the file, under a hint that began with a bug in the tool. It fails at every stage, as
     those did."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     source = project / "manuscript" / "main.md"
     line = in_a_code_page(source)
 
-    report, _project, _chosen, _deferred = cli._run_gates(project, stage=stage)
+    report, _project, _chosen, _deferred = running.run_all(project, stage=stage)
     (failure,) = (f for f in report.failures if f.code == "manuscript-unreadable")
     # G11 reads the bytes, not the text, so it ran: the file changed after the panel read
     # it, which is a finding of its own once the review binds.
@@ -394,14 +394,14 @@ def test_a_manuscript_file_that_is_not_utf8_is_one_finding_that_names_it(
 def test_each_manuscript_file_that_is_not_utf8_is_named(project: Path) -> None:
     """A gate stops at the first file it cannot read, so the gates alone would name one file
     at a time, and which one would depend on the gate: G4 does not read the supplement."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     main = project / "manuscript" / "main.md"
     extra = project / "manuscript" / "supplementary" / "zz_notes.md"
     in_a_code_page(main)
     extra.write_bytes("# Notes\n\nText.\n".encode("utf-16"))
 
-    report, _project, _chosen, _deferred = cli._run_gates(project)
+    report, _project, _chosen, _deferred = running.run_all(project)
     unread = [f for f in report.failures if f.code == "manuscript-unreadable"]
     said = {f.path: (f.line, f.message) for f in unread}
     assert set(said) == {main, extra}
@@ -415,13 +415,13 @@ def test_each_manuscript_file_that_is_not_utf8_is_named(project: Path) -> None:
 
 def test_the_gates_that_do_not_read_the_manuscript_still_report(project: Path) -> None:
     """What `check` is for when one file cannot be read: everything else it can still say."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     in_a_code_page(project / "manuscript" / "main.md")
     shutil.rmtree(project / "review")
     (project / "figures" / "forest.review.yaml").unlink()
 
-    report, _project, _chosen, _deferred = cli._run_gates(project, submission=True)
+    report, _project, _chosen, _deferred = running.run_all(project, submission=True)
     codes = {f.code for f in report.failures}
     assert "manuscript-unreadable" in codes
     assert "no-review" in codes, "G11 did not run"
@@ -434,7 +434,7 @@ def test_a_gate_that_reads_a_manuscript_file_reports_it_where_nothing_else_has(
 ) -> None:
     """The finding comes from reading every file before the gates run. A file that goes bad
     after that, or one only a gate finds, is still said by the gate that met it."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
     from manuscript_guard.contracts import Unreadable
 
     source = project / "manuscript" / "main.md"
@@ -442,8 +442,8 @@ def test_a_gate_that_reads_a_manuscript_file_reports_it_where_nothing_else_has(
     def refuse(*_args, **_kwargs):
         raise Unreadable(source, "cannot read: Permission denied")
 
-    monkeypatch.setattr(cli, "check_writing", refuse)
-    report, _project, _chosen, _deferred = cli._run_gates(project)
+    monkeypatch.setattr(running, "check_writing", refuse)
+    report, _project, _chosen, _deferred = running.run_all(project)
     failure = next(f for f in report.failures if f.code == "gate-errored")
     assert failure.message == f"G6 could not run: {source}: cannot read: Permission denied"
     assert "bug" not in failure.hint
@@ -485,7 +485,7 @@ def test_a_setting_in_the_wrong_shape_is_one_finding_that_names_the_key(
     """Beside the schema's finding stood "G2 could not run: TypeError: 'int' object is not
     iterable", under the hint that begins with a bug in the tool. The gate now runs as if the
     key were not set, and the schema's finding fails at every stage."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
 
     key, value, where, gate = NOT_THE_SHAPE[case]
     paper = project / "paper.yaml"
@@ -493,7 +493,7 @@ def test_a_setting_in_the_wrong_shape_is_one_finding_that_names_the_key(
     document[key] = value
     paper.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
-    report, _project, _chosen, _deferred = cli._run_gates(project, stage=DESIGN)
+    report, _project, _chosen, _deferred = running.run_all(project, stage=DESIGN)
     assert not report.ok
     assert [f.message for f in report.findings if f.code == "gate-errored"] == [], gate
     violations = [f for f in report.failures if f.code == "schema-violation"]
@@ -507,49 +507,49 @@ def test_a_crash_in_the_literature_chain_is_reported_under_its_own_gate(
     """It was reported as "G5 could not run", and G5 is the reporting checklist: the reader
     was sent to a checklist that had been checked, away from the ledger that had not. Every
     finding the literature chain makes is a G7 finding, and so is its failure to run."""
-    from manuscript_guard import cli
+    from manuscript_guard import running
     from manuscript_guard.gates import literature
 
     def explode(*_args, **_kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(cli, "check_literature_chain", explode)
-    report, _project, _chosen, _deferred = cli._run_gates(project)
+    monkeypatch.setattr(running, "check_literature_chain", explode)
+    report, _project, _chosen, _deferred = running.run_all(project)
     failure = next(f for f in report.failures if f.code == "gate-errored")
     assert failure.gate == literature.GATE == "G7"
     assert failure.message.startswith("G7 could not run")
 
 
 def test_a_deferred_finding_still_appears_in_the_output(tmp_path: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.scaffold import init_project
 
     root = tmp_path / "fresh"
     init_project(root, title="Something new")
-    report, _project, _chosen, _deferred = _run_gates(root, stage=DESIGN)
+    report, _project, _chosen, _deferred = run_all(root, stage=DESIGN)
     rendered = report.render(root)
     assert "not due until drafting" in rendered
 
 
 def test_the_declared_stage_is_read_from_paper_yaml(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     path = project / "paper.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     document["stage"] = "analysis"
     path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
-    _report, _project, chosen, _deferred = _run_gates(project)
+    _report, _project, chosen, _deferred = run_all(project)
     assert chosen == ANALYSIS
 
 
 def test_review_findings_do_not_block_a_draft_but_do_block_submission(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     shutil.rmtree(project / "review")
-    report, _project, _chosen, _deferred = _run_gates(project, stage=DRAFTING)
+    report, _project, _chosen, _deferred = run_all(project, stage=DRAFTING)
     assert report.ok
-    report, _project, _chosen, _deferred = _run_gates(project, submission=True)
+    report, _project, _chosen, _deferred = run_all(project, submission=True)
     assert not report.ok
 
 
@@ -605,7 +605,7 @@ def test_every_way_of_saying_submission_gives_the_same_verdict(project: Path) ->
     `stage: submission` — what an author naturally writes when submitting — never had the
     review gate enforced by `check` at all. Three spellings of one thing, two answers.
     """
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     shutil.rmtree(project / "review")
     path = project / "paper.yaml"
@@ -613,9 +613,9 @@ def test_every_way_of_saying_submission_gives_the_same_verdict(project: Path) ->
     document["stage"] = SUBMISSION
     path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
-    by_flag, _p, _s, _d = _run_gates(project, submission=True)
-    by_stage, _p, _s, _d = _run_gates(project, stage=SUBMISSION)
-    by_declaration, _p, _s, _d = _run_gates(project)
+    by_flag, _p, _s, _d = run_all(project, submission=True)
+    by_stage, _p, _s, _d = run_all(project, stage=SUBMISSION)
+    by_declaration, _p, _s, _d = run_all(project)
 
     assert not by_flag.ok
     assert not by_stage.ok

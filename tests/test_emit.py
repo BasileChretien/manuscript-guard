@@ -500,7 +500,7 @@ def test_a_latex_project_reports_nothing_of_a_latex_binding_in_an_emitted_table(
     `{{results.x}}` is `binding-in-table`."""
     import shutil
 
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     shutil.rmtree(project / "manuscript")
     shutil.copytree(Path(__file__).parent / "data" / "latex" / "manuscript",
@@ -516,7 +516,7 @@ def test_a_latex_project_reports_nothing_of_a_latex_binding_in_an_emitted_table(
     fragment = em.write()
 
     def naming() -> list[tuple[str, str]]:
-        report = _run_gates(project)[0]
+        report = run_all(project)[0]
         return [(f.code, f.message) for f in report.findings
                 if "exposure_notes" in f.message or "results.x" in f.message]  # fmt: skip
 

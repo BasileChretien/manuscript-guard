@@ -1089,12 +1089,12 @@ def test_a_plan_with_a_byte_order_mark_is_read(project: Path) -> None:
 
 
 def test_a_plan_that_is_not_utf8_does_not_fail_check(project: Path) -> None:
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     path = plan_path(load_project(project)[0])
     text = path.read_text(encoding="utf-8").replace("Agreed", "Agréed")
     path.write_bytes(text.encode("cp1252"))
-    report, _project, _stage, _deferred = _run_gates(project, stage="design")
+    report, _project, _stage, _deferred = run_all(project, stage="design")
     assert "gate-errored" not in {f.code for f in report.findings}
 
 

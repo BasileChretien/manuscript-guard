@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from manuscript_guard import cli
+from manuscript_guard import cli, running
 from manuscript_guard.cli import build_parser, main
 
 
@@ -205,14 +205,14 @@ def _subcommands() -> set[str]:
 def _gates_run(root: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[set[str], object]:
     """The names `check` runs its gates under, and its report."""
     names: set[str] = set()
-    guarded = cli._guarded
+    guarded = running.guarded
 
     def recording(name, gate, unreadable=()):
         names.add(name)
         return guarded(name, gate, unreadable)
 
-    monkeypatch.setattr(cli, "_guarded", recording)
-    report, _project, _stage, _deferred = cli._run_gates(root, stage="drafting")
+    monkeypatch.setattr(running, "guarded", recording)
+    report, _project, _stage, _deferred = running.run_all(root, stage="drafting")
     return names, report
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from manuscript_guard import cli, hooks
+from manuscript_guard import cli, hooks, running
 from manuscript_guard.diagnostics import crashes
 from manuscript_guard.diagnostics.scrub import scrub
 
@@ -166,7 +166,7 @@ def test_a_gate_that_fails_is_still_a_finding_and_is_recorded(kept) -> None:
     def gate():
         raise ValueError("unexpected shape")
 
-    report = cli._guarded("G7", gate)
+    report = running.guarded("G7", gate)
     (finding,) = report.findings
     assert finding.code == "gate-errored" and "ValueError" in finding.message
     (found,) = _records(kept)
@@ -179,7 +179,7 @@ def test_a_gate_that_cannot_read_the_authors_file_is_not_recorded(kept) -> None:
     def gate():
         raise ContractError("authors.yaml: not a mapping")
 
-    assert cli._guarded("G4", gate).findings[0].code == "gate-errored"
+    assert running.guarded("G4", gate).findings[0].code == "gate-errored"
     assert not kept.exists()
 
 
@@ -209,7 +209,7 @@ def test_next_that_cannot_run_the_gates_still_decides_and_records(kept, tmp_path
     def broken(*_args, **_kwargs):
         raise AttributeError("'NoneType' object has no attribute 'findings'")
 
-    monkeypatch.setattr(cli, "_gate_run", broken)
+    monkeypatch.setattr(running, "gate_run", broken)
     state = inspect(tmp_path)
     assert "the gates could not be run" in state.error
     (found,) = _records(kept)

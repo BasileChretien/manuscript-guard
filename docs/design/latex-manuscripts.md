@@ -1299,8 +1299,8 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
 
 1. The seam, in two pull requests. The first, built: `text/reader.py` with the format and the
    files; G11's digests and the unreadable-file check through it; format detection,
-   `two-formats` and `other-format-file`; `not-read-in-latex`, given by `_run_gates` for each
-   check in `_NOT_READ_IN_LATEX`, a set each later step takes its check out of. The second,
+   `two-formats` and `other-format-file`; `not-read-in-latex`, given by `run_all` for each
+   check in `NOT_READ_IN_LATEX`, a set each later step takes its check out of. The second,
    built: the refusing commands. `main` refuses, before a command runs, each one in
    `_MARKDOWN_COMMANDS` whose invocation reads the manuscript, where the project's manuscript
    or a file it is given is LaTeX: a sentence, and exit 2. They had read nothing and said so
@@ -1374,7 +1374,7 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
    command whose name holds `cite` that it does not know; `cite.py` gives them as
    `CitationUse` records, `\nocite{*}` as each key of `references.bib`; `reader.citation_uses`
    gives either format's, and G7's citation check, `sync-bib` and `lookup` read it, which
-   takes `check_citations` out of `_NOT_READ_IN_LATEX`. The multi-citation forms are in the
+   takes `check_citations` out of `NOT_READ_IN_LATEX`. The multi-citation forms are in the
    table, their global notes blanked. Tests: `tests/test_latex_cite.py`, the twin's citations
    against the example's, G7 on the twin, `latex citations`, `latex_cited()` with four
    `BROKEN` rules. G6's citation positions move with G6 (step 7). The plan as written: `cite.py`;
@@ -1391,7 +1391,7 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
    the preamble under Abstract, and a single opening quote as a typographic one, which opens
    no code span. G4's `main_text` gives it
    for a LaTeX manuscript, so its counts, required sections and statements read the twin as
-   they read the example, which takes `check_journal` out of `_NOT_READ_IN_LATEX`. The
+   they read the example, which takes `check_journal` out of `NOT_READ_IN_LATEX`. The
    scanner records the spans it needs (`maths`, `floats`, `code`, `body_start`, each
    heading's end). Tests: the twin's counts and findings against the example's, G4's cases on
    the twin, `latex_printed()` with five `BROKEN` rules, and the order a document of several
@@ -1416,7 +1416,7 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
    is input inside it, and a reference list typed in `thebibliography` is not read. A file's
    passages are its Markdown view, so the notation reads a bound value in an interval or a
    percentage as it does in Markdown. That takes `check_language` out of
-   `_NOT_READ_IN_LATEX`. The scanner records each float that holds a figure
+   `NOT_READ_IN_LATEX`. The scanner records each float that holds a figure
    (`Reading.figures`) and each typed reference list (`Reading.references`), and the include
    tree the environments a file is input inside (`Source.environments`). Tests:
    `tests/test_latex_words.py`, G14 on the twin, `latex words`, `latex_words()` with seven
@@ -1428,7 +1428,7 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
    and the words as G4 counts them in the printed view. `\nocite{*}` cites every entry whose
    printed fields G6 reads, and supports no claim beside it. Its preamble is read as the reader
    reads it, and a reference list typed in `thebibliography` and a table's cells are no prose
-   of the paper: the list is read as a cited entry's fields in `references.bib` are. That takes `check_writing` out of `_NOT_READ_IN_LATEX`. Tests: G6
+   of the paper: the list is read as a cited entry's fields in `references.bib` are. That takes `check_writing` out of `NOT_READ_IN_LATEX`. Tests: G6
    on the twin, its cases on the twin, `latex writing`, `latex_writing()` with three
    `BROKEN` rules. The plan as
    written: `words`, accents, both gates moved. Tests: `latex words`, planted terms and
@@ -1440,11 +1440,11 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
    So a gate that reads a document's sections as Markdown reads a LaTeX one in its printed
    view, unchanged, and names the `.tex` file and line of what it finds. G8's check that a
    summary's number is reported elsewhere (`check_reported`) reads it so, which takes it out
-   of `_NOT_READ_IN_LATEX`; a file nothing inputs is not printed, and reports nothing. The
+   of `NOT_READ_IN_LATEX`; a file nothing inputs is not printed, and reports nothing. The
    view writes the bindings a formula or a typed table holds, which a sentence of the
    summary may give. G8's recomputation of each P and interval (`check_recomputed`) reads
    each file's Markdown view with its values put in, a line break inside a `\mg` kept, and
-   leaves `_NOT_READ_IN_LATEX` too. Tests: G8 on the twin and its cases there (a number the
+   leaves `NOT_READ_IN_LATEX` too. Tests: G8 on the twin and its cases there (a number the
    Abstract alone gives, a display holding `%`, a binding split over two lines, one in a
    formula or a typed table), `latex places`, and where the view places each word and what
    it prints over `latex_trees()` and `latex_printed()` with `BROKEN` rules for each.
@@ -1506,7 +1506,7 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
    as their dashes, and the mask writes `\ldots`, `\textendash` and `\textemdash` as their
    characters (`commands.SYMBOLS`); a sentence opens at a typographic quotation mark, as at a
    straight one. That leaves only BUILD's checks
-   (`check_shapes`, `check_tex`) in `_NOT_READ_IN_LATEX`, which are the PDF build's (step
+   (`check_shapes`, `check_tex`) in `NOT_READ_IN_LATEX`, which are the PDF build's (step
    9), and G2's pointers. Tests: G7 on the twin, its quotations (``...'', typographic, in a
    comment, a narrative citation, in a file the twin inputs) and its cited statements, and
    `latex_quotations()` with `BROKEN` rules for the line and the citations printed.
@@ -1704,11 +1704,11 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
     words; where the last is in another file, the passage ends on its first line. BUILD's
     Markdown checks (`check_shapes`, `check_tex`) do not run on a LaTeX manuscript, and
     nothing is said: its build is checked by `check_latex`, which reads it as the reader
-    does, and by its compile (`_MARKDOWN_BUILD`); its `\title` against paper.yaml's is a
+    does, and by its compile (`MARKDOWN_BUILD`); its `\title` against paper.yaml's is a
     known gap.
     G16's check that the Methods or the supplement bind a count of the data's checks
     (`check_quality_reported`, #389) reads a LaTeX manuscript's Methods as G9 does, and the
-    bindings of its supplement's files, one nothing inputs among them. `_NOT_READ_IN_LATEX`
+    bindings of its supplement's files, one nothing inputs among them. `NOT_READ_IN_LATEX`
     is then empty. Tests: `tests/test_recycling.py`, `tests/test_corruption.py`, and
     `_planted_latex_recycling` in `tests/test_properties.py`, with `BROKEN` rules for the
     file and the lines. The second part: G2's pointers to tables and figures

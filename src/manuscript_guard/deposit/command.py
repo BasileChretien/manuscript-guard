@@ -49,9 +49,9 @@ def _carried(project: Project, results: Results, bundle: str) -> frozenset[str]:
 
 def _checked(root: Path) -> object:
     """`check --stage submission`'s report; a refusal while it fails."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, project, _stage, _deferred = _run_gates(root, submission=True)
+    report, project, _stage, _deferred = run_all(root, submission=True)
     if not report.ok:
         print(report.render(project.root))
         raise DepositError(f"{len(report.failures)} failing in `check --stage submission`. What is "

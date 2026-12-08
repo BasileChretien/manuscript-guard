@@ -163,7 +163,7 @@ def test_panel_rounds_are_counted_without_their_panel_and_never_said_stale(proje
     """A known gap (DESIGN.md, Known gaps, "Assurance and verify"): a round folder is counted
     with no panel beside it, the last round is not said stale when G11 finds it stale, and a
     folder named with a superscript digit raises."""
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
     said = "    recorded:    13 panel rounds read; the last, round 13, by Claude Code on 2026-11-10"
     assert said in _said(project)
@@ -171,7 +171,7 @@ def test_panel_rounds_are_counted_without_their_panel_and_never_said_stale(proje
     main.write_text(main.read_text(encoding="utf-8").replace("Several limitations",
                                                              "Many limitations"),
                     encoding="utf-8")  # fmt: skip
-    report, *_ = _run_gates(project)
+    report, *_ = run_all(project)
     assert "review-stale" in {f.code for f in report.findings}, report.render(project)
     assert said in _said(project)
     for panel in (project / "review").glob("panel-*.yaml"):

@@ -4,7 +4,7 @@
 not chosen and an English not declared, none of which says where to start. An agent asked
 "what now?" read the list and picked, and two agents picked differently. `manuscript-guard
 next` (the `guide` package) reads the project once and decides in a fixed order. `inspect(start)`
-runs every gate through `cli._gate_run`, which is `_run_gates` with the namespace returned
+runs every gate through `running.gate_run`, which is `run_all` with the namespace returned
 too, so that an unbound number can be asked which published value it reads as; it reads the
 choices `paper.yaml` has made, the journals `set target_journal` takes, the English the
 journal's profile asks for and the study designs, and, where a round of co-authors' checks
@@ -119,7 +119,7 @@ split, `route-guide` and `near-guide-not-setup`, both in a copy of the example.
 
 Where the hooks run, the status line at the session's start and at the end of a turn that
 changed what the gates read ends with "Next: <title> (`manuscript-guard next`)". The hook
-runs the gates once, through `cli._gate_run`, and decides on that run's report, project and
+runs the gates once, through `running.gate_run`, and decides on that run's report, project and
 namespace (`guide.reading.from_run`); a test counts one call of a gate. Two parts of the state
 are slow to read: which published value each unbound number reads as, which classifies every
 number a second time (`binding.unbound`), and where a round of co-authors' checks stands. In

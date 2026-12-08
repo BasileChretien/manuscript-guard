@@ -56,9 +56,9 @@ def test_a_fresh_project_starts_at_design_and_passes_there(tmp_path: Path) -> No
     init_project(root, title="A fresh project")
     assert "stage: design" in (root / "paper.yaml").read_text(encoding="utf-8")
 
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
 
-    report, _project, chosen, deferred = _run_gates(root)
+    report, _project, chosen, deferred = run_all(root)
     assert chosen == "design"
     assert report.ok, report.render(root)
     assert deferred, "the outstanding work is still listed, just not yet due"
@@ -72,13 +72,13 @@ def test_a_scaffolded_project_passes_its_own_number_gate(tmp_path: Path) -> None
     convention only in Methods, and the two example keys do not exist. It is an HTML comment
     now, which also stops it reaching the built document if the author forgets to delete it.
     """
-    from manuscript_guard.cli import _run_gates
+    from manuscript_guard.running import run_all
     from manuscript_guard.scaffold import init_project
 
     root = tmp_path / "fresh"
     root.mkdir()
     init_project(root, title="T")
-    report, _project, _stage, _deferred = _run_gates(root, stage="drafting")
+    report, _project, _stage, _deferred = run_all(root, stage="drafting")
     numbers = [f for f in report.findings if f.gate == "G2"]
     assert not numbers, "\n".join(f.message for f in numbers)
 
@@ -455,14 +455,15 @@ def test_init_with_an_awkward_title_gives_a_project_that_passes_check(
 ) -> None:
     """From the command to `check` on what it made. A tab and a line break in a title are
     written as a space, which is what the build prints for each."""
-    from manuscript_guard.cli import _run_gates, main
+    from manuscript_guard.cli import main
+    from manuscript_guard.running import run_all
 
     title = AWKWARD_TITLES[case]
     root = tmp_path / "paper"
     assert main(["init", str(root), "--title", title]) == 0
     assert main(["check", str(root)]) == 0, capsys.readouterr().out
 
-    report, project, _chosen, _deferred = _run_gates(root)
+    report, project, _chosen, _deferred = run_all(root)
     assert project.paper["title"] == " ".join(title.replace(chr(9), " ").split(chr(10)))
     assert not {f.code for f in report.findings} & {"schema-violation", "front-matter-unreadable"}
     # The header's title is what the build compares with paper.yaml's, and warns of.

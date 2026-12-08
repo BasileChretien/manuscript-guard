@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from manuscript_guard import __version__, cli, hooks
+from manuscript_guard import __version__, cli, hooks, running
 from manuscript_guard.diagnostics import crashes, issue
 
 PAGE = "https://github.com/example/manuscript-guard/issues"
@@ -303,7 +303,7 @@ def test_a_gate_errored_finding_names_its_record(kept) -> None:
     def gate():
         raise ValueError("x")
 
-    (finding,) = cli._guarded("G7", gate).findings
+    (finding,) = running.guarded("G7", gate).findings
     (record,) = crashes.records()
     assert f"report-issue {record['fingerprint']}" in finding.hint
 

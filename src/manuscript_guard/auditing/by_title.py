@@ -74,7 +74,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from manuscript_guard.auditing import abnt, closing_year, volume_colon, volume_year
+from manuscript_guard.auditing import (
+    abnt,
+    closing_year,
+    journal_stops,
+    volume_colon,
+    volume_year,
+)
 
 ARTICLE = "article"
 BOOK = "book"
@@ -392,6 +398,12 @@ def _by_its_later_marks(text: str) -> Sorted:
         return Sorted(ARTICLE, "it ends with a volume, a comma and its pages")
     if _after_a_journal_s_stop(text) is not None:
         return Sorted(ARTICLE, "it ends with a year, a volume, a colon and its pages")
+    # A journal abbreviated with stops, and a DOI typed after the pages (Basile, 2026-12-08).
+    plain = journal_stops.without(text)
+    if plain is not None and _by_volume_and_pages(plain):
+        return Sorted(ARTICLE, "it ends with a volume, a colon and its pages")
+    if plain is not None and _by_volume_and_a_comma(plain):
+        return Sorted(ARTICLE, "it ends with a volume, a comma and its pages")
     return Sorted(OTHER)
 
 

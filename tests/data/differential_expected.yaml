@@ -234,10 +234,10 @@ expected:
       first author (Basile, 2026-12-01). The reading is new
   - reading: entries by their volume
     why: >-
-      an article that ends with its volume, a colon and its pages, after people's names and a
-      year, is sorted as one where the base sorted it as nothing; and the title of one whose
-      authors end at a colon, BMC's style, is read, with its first author and year, where the base
-      read its journal's text as the title (Basile, 2026-12-01). The reading is new
+      an article whose journal is abbreviated with stops, "Int. J. Pest Manage. 67: 20-31", or
+      is one abbreviation, "Gastroenterol. 12:3-9", is sorted as one, with its title, where
+      the base sorted it as nothing (Basile, 2026-12-08, "Both readings"; #983). The entries
+      of the other kinds are read as they were
   - reading: entries by a year and a volume
     why: >-
       an article is sorted as one by a year in brackets right before its volume, a colon and its
@@ -246,9 +246,10 @@ expected:
       (Basile, 2026-12-02). The reading is new
   - reading: entries by their range
     why: >-
-      an article that ends with its volume, a comma, a first and a last page, "Psychological
-      Science 15, 661-667.", after people's names and a year in brackets, is sorted as one where
-      the base sorted it as nothing (Basile, 2026-12-01). The reading is new
+      an article whose journal is abbreviated with stops, "Int. J. Pest Manage. 67, 20-31.",
+      after people's names and a year in brackets, is sorted as one, with its title, where the
+      base sorted it as nothing (Basile, 2026-12-08, "Both readings"; #983). The entries of
+      the other kinds are read as they were
   - reading: works taken by their titles
     why: >-
       a title's word cut at a line's end, "nephropa- thy", is compared with a registry's title as the

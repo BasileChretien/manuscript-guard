@@ -17370,6 +17370,52 @@ def test_a_doi_s_link_is_no_web_address(
         assert read == (_title_read(title, text), family, year), text
 
 
+from generated import entries_with_a_journal_s_stops  # noqa: E402
+
+from manuscript_guard.auditing import journal_stops as journal_stops_module  # noqa: E402
+
+
+@holds(100, entries_with_a_journal_s_stops())
+def test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed(
+    drawn: list[tuple[str, str, str | None, str | None, int | None]],
+) -> None:
+    """An article that ends with a volume and its pages is one where its journal is abbreviated
+    with stops and where a DOI is typed after the pages, cut in two or not, after a year in
+    brackets or in none, and its title, first author and year are read; a title that goes on
+    after a short form's stop, a second sentence, a part of a series, an entry with no title, a
+    handbook, a meeting, a DOI after no pages or with words after it, and a year before the
+    volume are none, and an address makes a web page still (`auditing.journal_stops`)."""
+    assert [(text, by_title_module.sort(text).kind) for text, *_ in drawn] == [
+        (text, kind) for text, kind, *_ in drawn]  # fmt: skip
+    for text, _kind, title, family, year in drawn:
+        if title is None:
+            continue
+        said = by_title_module.cited(text)
+        assert said is not None, text
+        read = (said.title, said.family, said.year)
+        assert read == (_title_read(title, text), family, year), text
+
+
+def _a_typed_doi_after_the_pages_stays(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_stops_module, "_TYPED", re.compile("(?!)"))
+
+
+def _a_journal_s_stops_stay(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_stops_module, "_unstopped", lambda text, end: None)
+
+
+def _a_short_form_s_stop_ends_a_title_before_a_journal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_stops_module, "_GOES_ON", frozenset())
+
+
+def _a_part_of_a_series_is_a_journal_with_stops(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(volume_colon_module, "a_part", lambda journal: False)
+
+
+def _any_words_after_a_stop_are_a_journal_with_stops(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_stops_module.volume_year, "names_a_journal", lambda words: True)
+
+
 def _a_doi_s_link_is_a_web_address(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_without_doi_links", lambda text: text)
 
@@ -41136,6 +41182,26 @@ BROKEN = {
     "no issue stands after a year and a volume before lettered pages": (
         _a_mark_of_an_article_rewritten(_YEAR_THEN_PAGES, r"(?:\s*\([^()]{1,15}\))?", ""),
         test_an_entry_is_sorted_by_a_year_right_by_its_volume,
+    ),
+    "a DOI typed after an article's pages keeps it not sorted": (
+        _a_typed_doi_after_the_pages_stays,
+        test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed,
+    ),
+    "a journal's stops keep an article not sorted": (
+        _a_journal_s_stops_stay,
+        test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed,
+    ),
+    "a short form's stop ends a title before a journal with stops": (
+        _a_short_form_s_stop_ends_a_title_before_a_journal,
+        test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed,
+    ),
+    "a part of a series alone is a journal with stops": (
+        _a_part_of_a_series_is_a_journal_with_stops,
+        test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed,
+    ),
+    "any words after a stop are a journal with stops": (
+        _any_words_after_a_stop_are_a_journal_with_stops,
+        test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed,
     ),
     "a DOI's link is a web address": (
         _a_doi_s_link_is_a_web_address,

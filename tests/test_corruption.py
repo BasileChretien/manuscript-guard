@@ -29285,6 +29285,24 @@ def test_a_list_in_a_file_of_its_own_is_held_to_every_file_audited(
     assert "entry-never-cited" not in both
 
 
+def test_an_article_with_a_journal_s_stops_and_no_identifier_is_looked_up_by_its_title() -> None:
+    """An entry by author and year whose journal is abbreviated with stops was sorted as no
+    work with a title, so it was not looked up, said only as a type of work not read: 1,301
+    entries of the lists by author of 200 published PDFs, most of them so. It is an article,
+    with its title, its first author and its year."""
+    from manuscript_guard.auditing import by_title
+
+    entry = ("Aylor, D. E., and Anagnostakis, S. L. (1991). Active discharge distance of "
+             "ascospores of Venturia inaequalis. Int. J. Pest Manage. 81, 548-551.")  # fmt: skip
+    assert by_title.sort(entry).kind == by_title.ARTICLE
+    assert by_title.ARTICLE in by_title.SEARCHED
+    said = by_title.cited(entry)
+    assert (said.title, said.family, said.year) == (
+        "Active discharge distance of ascospores of Venturia inaequalis", "Aylor", 1991)
+    typed = entry.replace("Int. J. Pest Manage.", "Phytopathology") + " doi: 10.1094/a-81-548"
+    assert by_title.sort(typed).kind == by_title.ARTICLE
+
+
 def test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up() -> None:
     """A PDF's list by author and year was not told apart, so only its DOIs were looked up,
     each alone, and an entry with none went unsaid: 1,987 entries of 26 of 200 published

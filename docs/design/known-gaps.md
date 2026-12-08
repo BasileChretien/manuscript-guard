@@ -14176,7 +14176,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     brackets "[", with no word of three small letters after its last comma ("Youth in things of
     Ontario, Canada"), one that holds a full stop that ends a part ("Growth of E. coli in the gut",
     "Synechocystis sp. PCC 6803", a second sentence), a journal with a comma ("Resources,
-    Conservation and Recycling") or with stops ("Biophys. J. 12:3"), a title that ends with capitals
+    Conservation and Recycling"), a title that ends with capitals
     ("vitamin D", "HIV"), one that opens with a small letter after a colon, one that opens with a
     journal's word, an entry with no title or whose PDF lost its spaces, a volume that reads as a
     year ("Biochim Biophys Acta 1802:3–10"), a journal named as a book of scripture ("Genesis
@@ -14184,6 +14184,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     145:847–855, 1997"), or before the volume after a stop ("J.
     Pediatr. 2004, 145: S12-S18"). Each is sorted as it was. Pinned by
     `tests/test_audit_by_title.py::test_an_entry_with_a_colon_before_its_pages_is_sorted_as_before`.
+  - An article whose journal is abbreviated with stops, or whose DOI is typed after its pages, is
+    read only where the entry then ends with a volume, a colon or a comma, and its pages
+    (`auditing/journal_stops.py`). Not read are, for instance, a title that goes on after a
+    short form's stop ("enterica ser. Typhimurium."), a second sentence after the title, a
+    part of a series where a journal would stand ("Part B."), an entry with no title ("(2018).
+    J. Appl. Cryst. 51, 420–427."), a handbook or a meeting abbreviated, a DOI typed after no
+    pages or with words after it, a DOI typed with a space after "10.", a year before the
+    volume ("Biophys. J. 2003, 12:3-9. doi: 10.1000/a"), one page after a comma ("Nat. Commun.
+    12, 3377."), and a year with no brackets before a comma's end ("Baker, J.L., 2007. Title.
+    N. Engl. J. Med. 357, 2329–2337."). A short form that is in no list, "f. sp." apart, parts
+    a title from a journal's words after it, and the title read is then cut at it. Each other
+    is sorted as it was.
+    Pinned by `tests/test_audit_journal_stops.py::test_what_is_no_title_and_journal_apart_stays_not_sorted`
+    and `tests/test_audit_journal_stops.py::test_a_typed_doi_is_left_out_only_at_the_entry_s_end`.
   - A DOI's link that a space cut, "https://doi.org/10. 1038/a1" or "https://doi.org/10.1038/
     s41586", is left out up to the space, and what follows it stays where it stood, at the
     entry's end or before its year in brackets: an article by a closed form of its end is not

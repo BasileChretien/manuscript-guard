@@ -19062,7 +19062,7 @@ ENTRIES_BY_THEIR_VOLUME = {
         "{a} {d} ({year}) Bonds of things in cells Neurosci. Lett {vol}:{page}-{last}.",
         "not sorted", False),
     "a journal of one abbreviation": (
-        "{a} {d} ({year}) {t}. Gastroenterol. {vol}:{page}-{last}.", "not sorted", False),
+        "{a} {d} ({year}) {t}. Gastroenterol. {vol}:{page}-{last}.", "article", True),
     "a chapter in small letters": (
         "{a} {d} ({year}) {t}. In records of care {vol}:{page}-{last}.", "not sorted", False),
     "a chapter after a main title and a subtitle": (
@@ -19080,7 +19080,7 @@ ENTRIES_BY_THEIR_VOLUME = {
     "a law after a title in marks": (
         '{a}, {d}. {year}. "{t}." C.F.R. {vol}:{page}.', "not sorted", False),
     "a journal with stops": ("{a} {d} ({year}) {t}. {abbreviated} {vol}:{page}-{last}.",
-                             "not sorted", False),
+                             "article", True),
     "a journal with stops after a colon": (
         "{a} {d}, {b} {k}: {t}. {abbreviated} {year}, {vol}:{page}-{last}.", "not sorted", False),
     "a stop of a journal's own alone": (
@@ -19309,7 +19309,7 @@ ENTRIES_BY_THEIR_RANGE = {
     "a title of few capitals": ("{a}, {d}. ({year}). Records of Care. {long} {vol}, {page}-{last}.",
                                 "not sorted", False),
     "a journal with stops": ("{a}, {d}. ({year}). {t}. {abbreviated} {vol}, {page}-{last}.",
-                             "not sorted", False),
+                             "article", True),
     "a journal after a comma": (
         "{a}, {d}. ({year}). Growth of resistant E. coli in hospital, {long} {vol}, {page}-{last}.",
         "not sorted", False),
@@ -19425,6 +19425,70 @@ def entries_with_a_doi_s_link(
 ) -> list[tuple[str, str, str | None, str | None, int | None]]:
     """Each of `ENTRIES_WITH_A_DOI_S_LINK`, drawn as `entries_by_their_end` draws its own."""
     return _entries_drawn(draw, ENTRIES_WITH_A_DOI_S_LINK)
+
+
+#: Entries whose journal is abbreviated with stops, "Int. J. Pest Manage. 67, 20-31.", or whose
+#: DOI is typed after their pages, "doi: 10.1080/a", each with its kind and whether its title is
+#: read (`auditing.journal_stops`; Basile, 2026-12-08, "Both readings"): after a year in
+#: brackets or in none, before a comma's end or a colon's; and what has such stops or such a
+#: DOI and is no such article.
+ENTRIES_WITH_A_JOURNAL_S_STOPS = {
+    "a comma's end": (
+        "{a}, {d}.{e}., and {b}, {k}. ({year}). {t}. {abbreviated} {vol}, {page}–{last}.",
+        "article", True),
+    "a comma's end, a typed DOI": (
+        "{a}, {d}. ({year}). {t}. {long} {vol}, {page}-{last}. doi: 10.1000/a{vol}", "article",
+        True),
+    "a comma's end, stops and a typed DOI": (
+        "{a}, {d}., {b}, {k}., et al. ({year}). {t}. {abbreviated} {vol}, {page}–{last}. "
+        "doi:10.1000/a{vol}", "article", True),
+    "a colon's end, a DOI typed in capitals": (
+        "{a} {d}, {b} {k} ({year}) {t}. {abbreviated} {vol}:{page}-{last}. DOI 10.1000/a{vol}",
+        "article", True),
+    "a colon's end, a typed DOI cut in two": (
+        "{a}, {d}. ({year}). {t}. {abbreviated} {vol}:e{page}. doi: 10.1000/journal. a{vol}",
+        "article", True),
+    "a year in no brackets": (
+        "{a} {d}{e}, {b} {k}. {year}. {t}. {abbreviated} {vol}:{page}–{last}.", "article",
+        True),
+    "a stop after a journal of one word": (
+        "{a}, {d}. ({year}). {t}. Gastroenterol. {vol}, {page}-{last}.", "article", True),
+    # Such stops or such a DOI, and no such article.
+    "a short form's stop in the title": (
+        "{a}, {d}. ({year}). Bonds of Salmonella enterica ser. Typhimurium. {abbreviated} {vol}, "
+        "{page}-{last}.", "not sorted", False),
+    "a second sentence": (
+        "{a}, {d}. ({year}). {t}. Evidence from care. {abbreviated} {vol}, {page}-{last}.",
+        "not sorted", False),
+    "a part of a series alone": (
+        "{a}, {d}. ({year}). {t}. Part B. {vol}, {page}-{last}.", "not sorted", False),
+    "no title": ("{a}, {d}. & {b}, {k}. ({year}). {abbreviated} {vol}, {page}-{last}.",
+                 "not sorted", False),
+    "a handbook": ("{a}, {d}. ({year}). {t}. Handbook Plant Dis. {vol}, {page}-{last}.",
+                   "not sorted", False),
+    "a meeting": ("{a}, {d}. ({year}). {t}. Proc. Int. Conf. Records {vol}, {page}-{last}.",
+                  "not sorted", False),
+    "a typed DOI after no pages": (
+        "{a}, {d}. ({year}). {t}. {abbreviated} doi: 10.1000/a{vol}", "not sorted", False),
+    "words after a typed DOI": (
+        "{a}, {d}. ({year}). {t}. {long} {vol}, {page}-{last}. doi: 10.1000/a{vol} Retracted in "
+        "part.", "not sorted", False),
+    "a year before the volume": (
+        "{a} {d}, {b} {k}: {t}. {abbreviated} {year}, {vol}:{page}-{last}. doi: 10.1000/a{vol}",
+        "not sorted", False),
+    # Sorted by another mark, as it was.
+    "an address after the pages": (
+        "{a}, {d}. ({year}). {t}. {abbreviated} {vol}, {page}-{last}. https://example.org/a",
+        "web page", False),
+}
+
+
+@st.composite
+def entries_with_a_journal_s_stops(
+    draw: st.DrawFn,
+) -> list[tuple[str, str, str | None, str | None, int | None]]:
+    """Each of `ENTRIES_WITH_A_JOURNAL_S_STOPS`, drawn as `entries_by_their_end` draws its own."""
+    return _entries_drawn(draw, ENTRIES_WITH_A_JOURNAL_S_STOPS)
 
 
 #: Entries as Cureus prints them, "Rep. 2017, 19:24. 10.1007/a", each with its kind and whether

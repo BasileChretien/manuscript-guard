@@ -16,6 +16,15 @@ item with neither tag, on a line of this section it cannot give to an item or a 
 and on a tag that names a test pytest does not collect. A limit that is a defect to fix is
 pinned until the fix lands, and the fix changes its test.
 
+- **`pip install manuscript-guard` takes the newest release, not the named one**
+  (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
+  the releases of every day are plain numbers there, so only a number typed after `==` gives
+  the named release, and `pip install --upgrade` leaves it. With the plugin installed from
+  the `stable` branch the session-start hook says so at the next session, with the command
+  that goes back; without the plugin nothing does. Releasing the others as PyPI pre-releases
+  would close it, and was set aside (Basile, 2026-12-08): it changes the form of the number
+  in every place that reads it, and a number on PyPI is never taken back. Accepted.
+
 - **`journal-format-not-in-quote` reads a format's name, not the sentence around it**
   (`gates/journal_quotes.py`, `_FORMAT_WORDS`). It proves a format is named in the quote, not
   that it is the one taken, and some wordings slip past it: "a 250 word abstract", "an
@@ -4615,15 +4624,16 @@ Open, recorded as each change landed:
 - **A stale command line tool is warned about, not prevented, and only from 0.2.260 on.**
   Skills and the tool update separately, so the plugin can be newer than the installed tool.
   The session-start hook compares the plugin's version (read from
-  `$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json`) with the tool's and says so once, with the
-  upgrade command, and blocks nothing. The command takes the latest release from PyPI. The
+  `$CLAUDE_PLUGIN_ROOT/.claude-plugin/plugin.json`) with the tool's and says so once, with
+  the command that takes the plugin's release by its number, and blocks nothing. The
   plugin's number is raised on `main` an hour and a half or more before that release is
   uploaded, since the release waits for CI to pass on the commit, and a release can fail:
-  until PyPI has the number, the command finds nothing newer and the next session warns
-  again. The pipx half of the command reinstalls whatever PyPI has,
-  where pip's upgrade only ever goes up: a copy that is ahead of PyPI, one from the
-  repository or an editable one after a release that failed, is put back to the older
-  release. Read from pipx's documentation, not run. The hook says nothing when the
+  until PyPI has the number, pip finds no such version and the command fails, which the
+  notice says, and the next session warns again. A plugin on the `stable` branch is never
+  in that case. Both halves of the command install the number they name whatever the copy
+  has, so they go back as well as up: a tool ahead of its plugin is told the same command,
+  after those that update the plugin. That pipx's half replaces a copy from the repository
+  is read from pipx's documentation, not run. The hook says nothing when the
   variable is unset, the file is unreadable, or the version is not plain dotted digits.
   The comparison lives in the tool's own handler, so a tool older than 0.2.260, which is
   every copy installed before it, runs the old handler and never warns: its first upgrade

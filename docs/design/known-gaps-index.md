@@ -7,6 +7,7 @@ hand: run it after adding an entry, closing one or changing a title.
 
 ## From the start
 
+- `pip install manuscript-guard` takes the newest release, not the named one
 - `journal-format-not-in-quote` reads a format's name, not the sentence around it
 - The corpus tool finds a judged finding again only by its gate and code, by its line in the same file, or for G14 by its short form
 - G14 finds a table's or a figure's own text by its shape.

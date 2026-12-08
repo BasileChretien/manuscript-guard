@@ -388,6 +388,10 @@ pip install manuscript-guard
 manuscript-guard --version
 ```
 
+That takes the newest release, and there are two or three a day. To try the tool on a paper
+and come back to the same one, take [the named release](docs/install.md#the-named-release),
+which moves only when the maintainer names the next.
+
 To audit one paper without installing anything, [uv](https://docs.astral.sh/uv/) runs it in
 one line, fetching a Python if there is none:
 

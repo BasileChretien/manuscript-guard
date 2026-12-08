@@ -2780,6 +2780,33 @@ def _plugin_version() -> str | None:
     return version if isinstance(version, str) else None
 
 
+def _pinned_command(version: str) -> str:
+    """The commands that install one release, named by its number.
+
+    The number is the plugin's, not the latest: a plugin installed from the `stable` branch
+    stays on the named release while PyPI moves on, and a tool upgraded to the latest would
+    be ahead of its skills by the next session. It is plain dotted digits here: both callers
+    have read it as a version first.
+
+    A number is raised on `main` an hour and a half or more before its release is uploaded,
+    since the release waits for CI, and a release can fail. A plugin taken from `main` in
+    that time names a number PyPI does not have, and pip then finds no such version: the
+    notice for a tool behind its plugin says so (`NOT_YET`). A plugin on `stable` never does,
+    the branch moving only to a release that is out.
+    """
+    return (
+        f"pip install manuscript-guard=={version} "
+        f"(with pipx: pipx install --force manuscript-guard=={version})"
+    )
+
+
+#: What pip says of a number not uploaded yet is "No matching distribution found".
+NOT_YET = (
+    "If pip finds no such version, the release is not on PyPI yet, as for an hour or two "
+    "after the plugin's number is raised: run it again later."
+)
+
+
 def stale_cli_notice() -> str | None:
     """A sentence, when the plugin is newer than this command line tool; otherwise None.
 
@@ -2798,7 +2825,7 @@ def stale_cli_notice() -> str | None:
     return (
         f"manuscript-guard: the plugin is at {plugin.strip()} but the installed command line "
         f"tool is at {__version__}, so a skill may name a command or option this copy lacks. "
-        f"Upgrade it with: {UPGRADE_COMMAND}."
+        f"Take that release with: {_pinned_command(plugin.strip())}. {NOT_YET}"
     )
 
 
@@ -2829,7 +2856,9 @@ def stale_plugin_notice() -> str | None:
     return (
         f"manuscript-guard: the plugin is at {plugin.strip()} but the installed command line "
         f"tool is at {__version__}, so the skills may lack a command or a skill the tool "
-        f"names. Update the plugin with {PLUGIN_UPDATE_COMMAND}."
+        f"names. Update the plugin with {PLUGIN_UPDATE_COMMAND}. To keep the plugin's "
+        f"release instead, as a plugin installed from the stable branch does until the next "
+        f"named release: {_pinned_command(plugin.strip())}."
     )
 
 

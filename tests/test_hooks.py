@@ -4266,7 +4266,9 @@ def test_a_search_for_named_projects_is_made_only_for_a_submission(
 # ------------------------------------------------- a CLI and its plugin at different releases
 
 UPGRADE_PIP = "pip install --upgrade manuscript-guard"
-UPGRADE_PIPX = "pipx install --force manuscript-guard"
+#: The two commands that take one release by its number, which is the plugin's.
+PIN_PIP = "pip install manuscript-guard=={}"
+PIN_PIPX = "pipx install --force manuscript-guard=={}"
 #: The commands docs/agent-tools.md gives for taking a new release of the plugin.
 UPDATE_CLAUDE = (
     "claude plugin marketplace update manuscript-guard",
@@ -4293,11 +4295,18 @@ def test_a_plugin_newer_than_the_cli_says_so_with_the_upgrade_command(
     result = run("session-start", {"cwd": str(tmp_path), "source": "startup"}, capsys)
     assert result is not None
     shown = result["systemMessage"]
-    # Both versions and both upgrade commands. Each takes the release from PyPI, where every
-    # version goes within minutes of being raised, and neither names the repository:
-    # `pipx upgrade` would leave a copy that was installed from git where it is.
-    for needle in ("99.0.0", __version__, UPGRADE_PIP, UPGRADE_PIPX):
+    # Both versions and both commands. Each takes from PyPI the release the plugin is at, by
+    # its number, and neither names the repository: `pipx upgrade` would leave a copy that
+    # was installed from git where it is.
+    for needle in ("99.0.0", __version__, PIN_PIP.format("99.0.0"), PIN_PIPX.format("99.0.0")):
         assert needle in shown, needle
+    # The latest release is not asked for: a plugin kept on the named release is behind it,
+    # and a tool taken past the plugin would have the other notice the next morning.
+    assert UPGRADE_PIP not in shown and "--upgrade" not in shown, shown
+    # A number is on `main`, and so in a plugin taken from there, an hour and a half or more
+    # before PyPI has it. The command then fails where an upgrade did nothing, so the notice
+    # says what the failure means.
+    assert "not on PyPI yet" in shown and "run it again later" in shown, shown
     assert "git+" not in shown, shown
     assert shown in context(result), "the model is told as well as the person"
     assert decision(result) is None, "a stale CLI blocks nothing"
@@ -4338,6 +4347,11 @@ def test_a_plugin_older_than_the_cli_says_so_with_the_update_command(
     for needle in ("0.0.1", __version__, *UPDATE_CLAUDE, UPDATE_CODEX):
         assert needle in shown, needle
     assert UPGRADE_PIP not in shown, "the tool is the newer of the two"
+    # A plugin kept on the named release has nothing newer to take: the other way to bring
+    # the two together is the tool at the plugin's number.
+    assert PIN_PIP.format("0.0.1") in shown and PIN_PIPX.format("0.0.1") in shown, shown
+    assert "not on PyPI yet" not in shown, "an older plugin's number was released long ago"
+    assert shown.index(UPDATE_CLAUDE[0]) < shown.index(PIN_PIP.format("0.0.1")), shown
     assert shown in context(result), "the model is told as well as the person"
     assert decision(result) is None, "a stale plugin blocks nothing"
 
@@ -4418,7 +4432,7 @@ def test_versions_are_compared_as_numbers_not_as_text(
     if newer is None:
         assert said is None
     elif newer == "plugin":
-        assert UPGRADE_PIP in said and UPDATE_CLAUDE[1] not in said, said
+        assert PIN_PIP.format(plugin) in said and UPDATE_CLAUDE[1] not in said, said
     else:
         assert UPDATE_CLAUDE[1] in said and UPGRADE_PIP not in said, said
 

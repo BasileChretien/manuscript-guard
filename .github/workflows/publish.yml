@@ -154,8 +154,13 @@ jobs:
               exit 1
             fi
           fi
+          # Marked a pre-release on GitHub, which is a label there and changes nothing on
+          # PyPI: the release GitHub shows as the latest is the named one, which the
+          # maintainer marks by hand when the `stable` branch moves (CONTRIBUTING.md, "The
+          # named release"). A release made without the mark would take that place from it.
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --target "$COMMIT" --title "$TAG" --generate-notes
+            gh release create "$TAG" --target "$COMMIT" --title "$TAG" --generate-notes \
+              --prerelease
           fi
 
   publish:

@@ -33,7 +33,14 @@ claude plugin update manuscript-guard@manuscript-guard
 ```
 
 When the installed copy is older than the command line tool, the session-start hook says so
-once, with these two commands, and blocks nothing.
+once, with these two commands and the one that takes the tool back to the plugin's release,
+and blocks nothing.
+
+Installed as above, the plugin follows `main`, which moves several times a day. To stay on
+[the named release](install.md#the-named-release) instead, add the marketplace at the
+`stable` branch, `claude plugin marketplace add BasileChretien/manuscript-guard@stable`: the
+two update commands then take a new release only when one is named. Where the marketplace is
+already added from `main`, that command is refused: [remove it first](install.md#the-named-release).
 
 To work on the skills themselves, load the directory for one session instead, and edits
 apply on the next start: `claude --plugin-dir ./plugin`.
@@ -46,7 +53,7 @@ nothing, but for the submission guard where a command names a project (below).
 
 | Hook | What it does |
 |---|---|
-| session start | One line: the stage, how many findings fail and warn, the questions only the authors can answer that are open, and the title of what `manuscript-guard next` puts first, decided on the same run of the gates. Where a file of the project cannot be used, which file and why, in place of that line. And once, when the installed tool is older than the plugin, a notice with the upgrade command, and when the plugin is older than the tool, one with the commands that update it |
+| session start | One line: the stage, how many findings fail and warn, the questions only the authors can answer that are open, and the title of what `manuscript-guard next` puts first, decided on the same run of the gates. Where a file of the project cannot be used, which file and why, in place of that line. And once, when the installed tool is older than the plugin, a notice with the command that takes the plugin's release by its number, and when the plugin is older than the tool, one with the commands that update it and the one that takes the tool back to the plugin's release |
 | before a write | Refuses edits to `results/`, `build/` and generated checklist profiles. These are written by something else, and editing one desynchronises it. Puts to you an edit of `literature/attested.yaml` that names an attester, or changes one, and an edit of an author's approval or a named person's sign-off under `approvals/` |
 | after a write | For a manuscript file, classifies the numbers just saved and names any bound to nothing, while you are still in the paragraph. For an analysis file, says the results are now stale and the Methods may no longer describe the code |
 | before a submission-shaped shell command | Runs the submission check and blocks if it fails, or if a file of the project cannot be used and the check cannot run. A command that is exactly the tool, a subcommand and `--help` or `-h`, as `manuscript-guard submit --help`, goes through. Puts to you a `review --run --yes`, which would send the manuscript without asking, an `approve`, which only the author approving can run, and a `sign`, which only the person `authors.yaml` names for the role can run. Puts to you a `verify --package` of a package this project's `package` or `deposit` did not write in its build folder, or one whose path it cannot read, since the run executes the package's own code |
@@ -179,6 +186,9 @@ same five hooks. After the pip package:
 codex plugin marketplace add BasileChretien/manuscript-guard
 codex plugin add manuscript-guard@manuscript-guard
 ```
+
+For [the named release](install.md#the-named-release), add the marketplace at its branch
+instead: `codex plugin marketplace add BasileChretien/manuscript-guard --ref stable`.
 
 Neither command needs a login. Start a new Codex session afterwards. Both need the `codex`
 command line tool; the desktop app on its own may not put it on your `PATH`.

@@ -133,8 +133,11 @@ def test_a_replacement_of_a_name_another_module_imports_is_reported() -> None:
         'monkeypatch.setattr("manuscript_guard.hooks_base._deny", refuse)\n',
         '"hooks_base._deny = refuse\\n"\n',
     ):
-        assert misses({"test_planted.py": line}, _sources()) == [
-            "test_planted.py replaces hooks_base._deny, which hooks.py imports by name"
+        found = misses({"test_planted.py": line}, _sources())
+        # One sentence for each module that imports it: the handlers' and the edit hook's.
+        assert found == [
+            "test_planted.py replaces hooks_base._deny, which hooks.py imports by name",
+            "test_planted.py replaces hooks_base._deny, which hooks_write.py imports by name",
         ], line
 
 

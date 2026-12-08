@@ -2044,6 +2044,19 @@ def test_no_citation_is_beyond_a_list_numbered_alone(tmp_path: Path, listed: str
     assert [problem.code for problem in stopped.problems] == ["citation-beyond-list"]
 
 
+def test_no_citation_is_beyond_a_list_numbered_alone_before_another_list(tmp_path: Path) -> None:
+    """Round 2 of #977: with a second list in another form after it, the list numbered alone
+    was held as that form's, and the citation of its entry 3, which it prints, was reported
+    as beyond the list again."""
+    from manuscript_guard.auditing.references import census_of_printed
+
+    refs = ("References\n1 A. One.\n2 B. Two.\n3 de Vries A. Three.\n"
+            "Supplementary references\n1. S. One.\n")  # fmt: skip
+    census = census_of_printed(tmp_path / "paper.pdf", refs, [(0, 4), (4, 6)],
+                               "As shown [1-3].\n", [])  # fmt: skip
+    assert "citation-beyond-list" not in [problem.code for problem in census.problems]
+
+
 def test_an_entry_numbered_alone_is_read_without_its_number(tmp_path: Path) -> None:
     """The reading measure, run `bare-660316e4d`: every first author of a list numbered
     alone was read with the number, "1 Chamilos". The number is off before the entry is

@@ -559,6 +559,8 @@ def census_of_printed(
     lines = text.split("\n")
     found: _Found = []
     census = Census(path, **said)
+    # Whether one of the lists is numbered alone: every list's entries are held together.
+    alone = False
     for start, end in spans:
         expected: int | None = None
         form: tuple[bool, str] | None = None
@@ -579,6 +581,7 @@ def census_of_printed(
                 found.append((number, [(index + 1, line)]))
                 expected = number + 1 if number is not None else None
                 form = shape
+                alone = alone or shape == _BARE
                 continue
             if (number is not None and expected is not None and shape == form
                     and number > expected and not census.untold
@@ -625,7 +628,7 @@ def census_of_printed(
         census.style = NUMBERED
         census.problems = _held_to_numbers(path, told, markers_in(hidden, intervals),
                                            _sentences(hidden, intervals),
-                                           short=form == _BARE)  # fmt: skip
+                                           short=alone)  # fmt: skip
     return census
 
 
@@ -804,7 +807,8 @@ def _held_to_numbers(
 
     With `short`, the list may be read short of its last entries, as a PDF's list numbered
     alone is where one opens "12 de Vries A": a citation of a number after its last is then
-    reported as nothing (Basile, 2026-12-08, round 1 of #977)."""
+    reported as nothing (Basile, 2026-12-08, round 1 of #977). Several lists of one paper
+    are held together, so one of them numbered alone is enough (round 2)."""
     numbers = {entry.number for entry in entries}
     highest = max((number for number in numbers if number is not None), default=0)
     problems = []

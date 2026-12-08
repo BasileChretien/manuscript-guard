@@ -12664,8 +12664,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     at most. An entry filed out of its place, "van Dijk" under D, ends no list where two
     entries in order follow it, each opening as an author's name does and holding a year, but
     it is out of order: a list of fewer than twenty-one entries that holds one stays not told
-    apart. With one such entry after it, or with a body's name among the two, the list is
-    ended at it, and what follows goes on it.
+    apart. Where one entry only follows it, or one of the two after it holds no year ("n.d.",
+    "in press") or opens on a body's name or a given name in full ("Nash, John. 2010."), the
+    list is ended at it if no later entry sorts at or after it and sixteen entries at most
+    follow: every entry after it goes on it, and
+    twenty-two entries are counted as six. Where the entry so made holds two DOIs the list is
+    not told apart, as before (round 4 of #980; Basile, 2026-12-08, "Write the limit down").
     In a longer one, read by how each line opens, a line that opens on a journal's short name
     or a publisher's place ("Am J Epidemiol 2019;", "Cambridge, MA:") after a title that ends
     with a stop is let through as the one entry out of order, and its entry is counted as two,
@@ -12673,6 +12677,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_unnumbered.py::test_what_a_list_with_no_number_misreads`,
     `tests/test_audit_unnumbered.py::test_a_name_that_opens_on_a_letter_with_a_stroke_ends_no_list`,
     `tests/test_audit_unnumbered.py::test_an_entry_filed_out_of_its_place_ends_no_list`,
+    `tests/test_audit_unnumbered.py::test_an_entry_out_of_its_place_before_one_with_no_year_or_no_short_name_ends_the_list`,
     `tests/test_audit_unnumbered.py::test_the_last_entry_before_a_statement_is_not_one_filed_out_of_its_place`,
     `tests/test_audit_unnumbered.py::test_two_statements_in_order_after_a_long_list_are_no_entries`,
     `tests/test_audit_unnumbered.py::test_a_journal_s_line_that_opens_as_a_name_does_cuts_an_entry_of_a_long_list`,

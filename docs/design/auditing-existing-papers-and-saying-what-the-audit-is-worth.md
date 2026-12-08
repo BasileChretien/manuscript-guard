@@ -671,7 +671,29 @@ Direct Instruction and Discovery Learning", before a journal that is no part alo
 after which what stands before the stop is the journal's name. On the tuning corpus (issue #890's
 capture) 7 entries not sorted had this end, in `docx-educ-A3` and `docx-educ-2`; 6 are articles
 now, all with their title, first author and year read. The seventh, "CBE—Life Sci. Educ. 13,
-54–64", has a journal with stops after a title with none, which the rule of #923 keeps out.
+54–64", has a journal with stops after a title with none, which the rule of #923 kept out.
+
+**A journal abbreviated with stops, and a DOI typed after the pages** (Basile, 2026-12-08, "Both
+readings"). Once a PDF's list by author and year was told into entries, 1,301 of its entries in
+the 200 PDFs of the reading measure were sorted as no work with a title, most of them as
+Frontiers prints one: "Aragaw, G., and Terefe, H. (2021). Spatial distribution of factors. Int.
+J. Pest Manage. 67, 20–31. doi: 10.1080/09670874.2019.1668075". Two things kept the two forms
+above from reading it, and each is now left out before they do (`auditing/journal_stops.py`).
+A DOI typed after the pages, "doi: 10.1080/a" or "DOI 10.1080/a", cut in two by a line's end or
+not, says no more of the kind of work than its link does: it is left out where it ends the
+entry, and nowhere else. A journal's stops are left out where the journal is what stands between
+the first stop that may end a title and the volume, is a journal's words by their shape
+(`volume_year.names_a_journal`), and holds a stop: "Int. J. Pest Manage.", "Sci. Rep.", and a
+journal of one word with a stop after it, "Gastroenterol.". The two forms then hold the rest as
+they did: one stop between the title and the journal, the authors, and what is no journal. So
+a title that holds a stop that ends a part is still not read ("Growth of E. coli in the gut", a
+second sentence), nor one that goes on after a short form's stop, "Salmonella enterica ser.
+Typhimurium. Appl. Environ. Microbiol.", by a closed list of such forms ("ser.", "sp.", "var.",
+"cv." and the like), nor a part of a series alone, "Part B.". The title is read by what read it
+before. On the reading measure, against the run before it: titles read right go from 5,604 to
+6,403 of 7,813 (72% to 82%), titles read wrong stay at 269, first authors read right at 99%,
+and nothing else moves. Three entries pinned as not sorted until then, "Biophys. J. 12:3-9",
+"J. Records 23:345-350" and "Gastroenterol. 12:3-9", are articles.
 
 **An article, a book, a chapter or a conference paper is looked up in Crossref by its title**, with `--lookup`
 only, through the search `lookup` already makes for a reference with no identifier

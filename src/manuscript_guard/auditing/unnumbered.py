@@ -72,6 +72,8 @@ _OPENS = re.compile(
 _ENDS = re.compile(r"(?:[.\])]|\d|(?<!\S)(?=\S*\d)(?=\S*[./-])\S+)\s*$")
 #: The first word of an entry, which its list is sorted by.
 _FIRST = re.compile(r"[^\W\d_][\w'\N{RIGHT SINGLE QUOTATION MARK}]*")
+#: A year, which a list by author prints in each of its entries.
+_YEAR = re.compile(r"(?<!\d)(?:1[5-9]|20)\d\d(?!\d)")
 #: The letters Unicode gives no letter and accent for, each as a list files it: "Łukasz"
 #: under L and "Østergaard" under O, which would else sort after "z".
 _FILED = str.maketrans({
@@ -154,15 +156,25 @@ def _ended(lines: Sequence[str], opens: Sequence[bool]) -> list[bool]:
     first word sorts after those of the two entries after it, where those two are in order
     after the entries before, "van Dijk" between "Dunn" and "Evans, Ford". The list does
     not end at it (round 1 of #980). With one such entry after it only, it is the list's
-    last, and what follows a statement: "Reed" before "Publisher's Note" (round 2)."""
+    last, and what follows a statement: "Reed" before "Publisher's Note" (round 2). And
+    the two after it are entries by more than their order, each opening as an author's name
+    does (`_OPENS`) and holding a year: Springer's two statements in order after "Zhou"
+    are none (round 3)."""
     words = [(at, first_word(line)[:SORTED])
              for at, (line, here) in enumerate(zip(lines, opens, strict=True)) if here]
+    starts = [at for at, _word in words] + [len(lines)]
+
+    def an_entry(index: int) -> bool:
+        return bool(_OPENS.match(lines[starts[index]].strip())) and bool(
+            _YEAR.search(" ".join(lines[starts[index]:starts[index + 1]])))
+
     last, highest = 0, ""
     for index, (at, word) in enumerate(words):
         if not word or word < highest:
             continue
         after = [found for _at, found in words[index + 1:index + 3]]
-        if len(after) == 2 and highest <= after[0] <= after[1] < word:
+        if (len(after) == 2 and highest <= after[0] <= after[1] < word
+                and an_entry(index + 1) and an_entry(index + 2)):
             continue
         last, highest = at, word
     if sum(1 for here in opens[last + 1:] if here) > TAIL:

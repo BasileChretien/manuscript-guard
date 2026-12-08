@@ -15269,9 +15269,11 @@ ENTRIES_BY_PLACE = {
     "a body": ["{name} Thing Agency (2019) Guidance on", "things. ETA, Paris."],
     "no stop": ["{name} A (2017) A book of", "things. Thing Press, Paris"],
 }
-#: What a journal sets after its list under no heading, each a paragraph at the list's edge.
-AFTER_A_LIST = ["Publisher's Note: The publisher is neutral.",
-                "Copyright 2020 The Authors. This is an", "open-access article."]
+#: What a journal sets after its list under no heading, each a paragraph at the list's
+#: edge: two statements whose first words are in order between those of the last two
+#: entries of every list, "Park" or the name before it and "Reed".
+AFTER_A_LIST = ["Peer review information: The journal thanks its reviewers.",
+                "Publisher's Note: The publisher is neutral in", "all claims."]
 #: How a generated list by author is set, each by its name; every example holds one of each.
 LISTS_BY_AUTHOR = ("hangs", "set in", "at one edge", "not placed", "in no order",
                    "one filed out of its place")

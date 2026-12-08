@@ -12144,6 +12144,29 @@ def _one_entry_in_order_after_it_files_an_entry_out_of_its_place(
     patch.setattr(unnumbered, "_ended", ended)
 
 
+def _any_two_openings_in_order_file_an_entry_out_of_its_place(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    def ended(lines, opens):
+        words = [(at, unnumbered.first_word(line)[:unnumbered.SORTED])
+                 for at, (line, here) in enumerate(zip(lines, opens, strict=True)) if here]
+        last, highest = 0, ""
+        for index, (at, word) in enumerate(words):
+            if not word or word < highest:
+                continue
+            after = [found for _at, found in words[index + 1:index + 3]]
+            if len(after) == 2 and highest <= after[0] <= after[1] < word:
+                continue
+            last, highest = at, word
+        if sum(1 for here in opens[last + 1:] if here) > unnumbered.TAIL:
+            return list(opens)
+        return [here and at <= last for at, here in enumerate(opens)]
+
+    patch.setattr(unnumbered, "_ended", ended)
+
+
 def _what_follows_a_list_by_author_opens_entries(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import unnumbered
 
@@ -37685,6 +37708,10 @@ BROKEN = {
     ),
     "one entry in order after it files an entry of a list by author out of its place": (
         _one_entry_in_order_after_it_files_an_entry_out_of_its_place,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "any two openings in order after it file an entry of a list by author out of its place": (
+        _any_two_openings_in_order_file_an_entry_out_of_its_place,
         test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
     ),
     "what a PDF sets after a list by author opens entries of it": (

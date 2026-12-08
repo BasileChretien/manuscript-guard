@@ -12040,7 +12040,8 @@ def test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order(
     from manuscript_guard.auditing.references import UNNUMBERED, UNTOLD, census_of_printed
 
     read_by = {"hangs": unnumbered.INDENT, "set in": unnumbered.INDENTED,
-               "at one edge": unnumbered.SHAPE, "not placed": unnumbered.SHAPE}  # fmt: skip
+               "at one edge": unnumbered.SHAPE, "not placed": unnumbered.SHAPE,
+               "one filed out of its place": unnumbered.SHAPE}  # fmt: skip
     for how, listed, markup, pages, expected in drawn:
         text = "\n".join(["References", *listed]) + "\n"
         set_at = None
@@ -12096,6 +12097,28 @@ def _an_accent_is_kept_in_the_word_a_list_is_sorted_by(patch: pytest.MonkeyPatch
         return "" if found is None or line[:found.start()].strip() else found.group(0).casefold()
 
     patch.setattr(unnumbered, "first_word", first_word)
+
+
+def _a_letter_with_a_stroke_sorts_after_z(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    patch.setattr(unnumbered, "_FILED", {})
+
+
+def _a_list_by_author_ends_at_its_highest_first_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    def ended(lines, opens):
+        last, highest = 0, ""
+        for at, (line, here) in enumerate(zip(lines, opens, strict=True)):
+            word = unnumbered.first_word(line)[:unnumbered.SORTED] if here else ""
+            if word and word >= highest:
+                last, highest = at, word
+        if sum(1 for here in opens[last + 1:] if here) > unnumbered.TAIL:
+            return list(opens)
+        return [here and at <= last for at, here in enumerate(opens)]
+
+    patch.setattr(unnumbered, "_ended", ended)
 
 
 def _what_follows_a_list_by_author_opens_entries(patch: pytest.MonkeyPatch) -> None:
@@ -37627,6 +37650,14 @@ BROKEN = {
     ),
     "an accent is kept in the word a list by author is sorted by": (
         _an_accent_is_kept_in_the_word_a_list_is_sorted_by,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "a letter with a stroke sorts after z in a list by author": (
+        _a_letter_with_a_stroke_sorts_after_z,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "a list by author ends at its highest first word": (
+        _a_list_by_author_ends_at_its_highest_first_word,
         test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
     ),
     "what a PDF sets after a list by author opens entries of it": (

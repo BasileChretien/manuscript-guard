@@ -16,7 +16,8 @@ not: a line that goes on an entry opens on any word. So the order of what a spli
 says whether it is right (`in_order`), and a list neither way splits in order stays not
 told apart. A list sorted otherwise, by year or as cited, is refused with them. The list
 ends at its last entry in order (`_ended`): a statement the PDF sets after it under no
-heading goes on that entry, as the lines after a numbered list's last number do.
+heading goes on that entry, as the lines after a numbered list's last number do. One entry
+filed out of its place, "van Dijk" under D, ends no list: the entries after it are its too.
 
 Nothing here runs a program: `placed` reads what `pdf_layout.markup` wrote.
 """
@@ -71,6 +72,14 @@ _OPENS = re.compile(
 _ENDS = re.compile(r"(?:[.\])]|\d|(?<!\S)(?=\S*\d)(?=\S*[./-])\S+)\s*$")
 #: The first word of an entry, which its list is sorted by.
 _FIRST = re.compile(r"[^\W\d_][\w'\N{RIGHT SINGLE QUOTATION MARK}]*")
+#: The letters Unicode gives no letter and accent for, each as a list files it: "Łukasz"
+#: under L and "Østergaard" under O, which would else sort after "z".
+_FILED = str.maketrans({
+    "\N{LATIN SMALL LETTER L WITH STROKE}": "l", "\N{LATIN SMALL LETTER O WITH STROKE}": "o",
+    "\N{LATIN SMALL LETTER AE}": "ae", "\N{LATIN SMALL LIGATURE OE}": "oe",
+    "\N{LATIN SMALL LETTER D WITH STROKE}": "d", "\N{LATIN SMALL LETTER ETH}": "d",
+    "\N{LATIN SMALL LETTER THORN}": "th", "\N{LATIN SMALL LETTER DOTLESS I}": "i",
+})  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -139,12 +148,21 @@ def _ended(lines: Sequence[str], opens: Sequence[bool]) -> list[bool]:
     sorts no earlier than every entry's before it: what the PDF sets after the list under
     no heading, a statement of interests or of copyright, opens no entry and goes on the
     last one, as the lines after a numbered list's last number do. `TAIL` such lines at
-    most: with more, `opens` as it is, a list in no order."""
+    most: with more, `opens` as it is, a list in no order.
+
+    An entry filed out of its place is not one the entries before are held to: one whose
+    first word sorts after the next entry's, where that one is in order after those before,
+    "van Dijk" between "Dunn" and "Evans". The list does not end at it (round 1 of #980)."""
+    words = [(at, first_word(line)[:SORTED])
+             for at, (line, here) in enumerate(zip(lines, opens, strict=True)) if here]
     last, highest = 0, ""
-    for at, (line, here) in enumerate(zip(lines, opens, strict=True)):
-        word = first_word(line)[:SORTED] if here else ""
-        if word and word >= highest:
-            last, highest = at, word
+    for index, (at, word) in enumerate(words):
+        if not word or word < highest:
+            continue
+        after = words[index + 1][1] if index + 1 < len(words) else ""
+        if after and highest <= after < word:
+            continue
+        last, highest = at, word
     if sum(1 for here in opens[last + 1:] if here) > TAIL:
         return list(opens)
     return [here and at <= last for at, here in enumerate(opens)]
@@ -225,11 +243,12 @@ def by_indent(lines: Sequence[str], places: Sequence[Set | None], *,
 
 def first_word(line: str) -> str:
     """The word a list is sorted by at `line`, an entry's first: its first word, without
-    its accents and in no case, "" where it opens on none."""
+    its accents and in no case, a letter with a stroke or two letters in one as a list
+    files them (`_FILED`); "" where it opens on none."""
     found = _FIRST.search(line)
     if found is None or line[:found.start()].strip():
         return ""
-    plain = unicodedata.normalize("NFKD", found.group(0))
+    plain = unicodedata.normalize("NFKD", found.group(0).casefold().translate(_FILED))
     return "".join(char for char in plain if not unicodedata.combining(char)).casefold()
 
 

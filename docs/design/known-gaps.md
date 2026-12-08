@@ -12639,13 +12639,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Suppl 7: 53"), and the true entry 2 then goes on it; an entry left out is seen only
     where the number after the one printed opens a line before the one expected does, so the
     last entry but one left out is not; a list by author whose first line opens "1" and a
-    capital ("1 Day Sooner (2021)") is read as numbered, one entry long; and a number alone
+    capital ("1 Day Sooner (2021)") is read as numbered, one entry long, and where a
+    manuscript's line numbers start again at such a list, each line that opens with a capital
+    is read as an entry; and a number alone
     before a small letter or a digit ("12 de Vries A") opens no entry, so its entry goes on
-    the one before.
+    the one before. Such a list may so be read short of its last entries, and a citation of a
+    number after the last read is reported as nothing, one of an entry the list does not
+    print among them.
     Pinned by `tests/test_audit_pdf.py::test_two_dois_a_wrapped_next_number_and_a_hyphen_at_an_entry_s_end_misread_a_list`,
     `tests/test_audit_pdf.py::test_a_number_that_skips_tells_no_entry_apart`,
     `tests/test_audit_pdf.py::test_an_entry_number_is_not_read_as_a_pmid`,
-    `tests/test_audit_pdf.py::test_a_bare_number_above_the_next_is_a_skip_only_where_the_count_goes_on_from_it`
+    `tests/test_audit_pdf.py::test_a_bare_number_above_the_next_is_a_skip_only_where_the_count_goes_on_from_it`,
+    `tests/test_audit_pdf.py::test_no_citation_is_beyond_a_list_numbered_alone`
     and `tests/test_audit_pdf.py::test_what_a_list_numbered_alone_misreads`.
   - A list by author and year, with no number, is told into entries only where the entries
     that gives are in alphabetical order by their first words: one sorted by year or as cited,

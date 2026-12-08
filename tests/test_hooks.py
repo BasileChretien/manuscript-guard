@@ -25,8 +25,9 @@ from pathlib import Path
 import pytest
 
 import manuscript_guard
-from manuscript_guard import hooks
-from manuscript_guard.hooks import HANDLERS, SUBMISSION_MARKERS, dispatch, main
+from manuscript_guard import hooks, hooks_base, hooks_words
+from manuscript_guard.hooks import HANDLERS, dispatch, main
+from manuscript_guard.hooks_base import SUBMISSION_MARKERS
 
 
 @pytest.fixture(autouse=True)
@@ -308,20 +309,20 @@ def test_the_event_is_read_as_utf8_whatever_encoding_standard_input_has(
 ) -> None:
     payload = {"cwd": "C:\\Users\\Zoé\\thèse", "tool_input": {"file_path": "méthodes 日本語.md"}}
     monkeypatch.setattr(sys, "stdin", standard_input(as_sent(payload), encoding))
-    assert hooks._read_event() == payload
+    assert hooks_base._read_event() == payload
 
 
 def test_a_standard_input_with_no_bytes_under_it_is_read_as_text(monkeypatch) -> None:
     """What a test, or a program that calls `dispatch` itself, puts in its place."""
     payload = {"tool_input": {"file_path": "méthodes.md"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload, ensure_ascii=False)))
-    assert hooks._read_event() == payload
+    assert hooks_base._read_event() == payload
 
 
 def test_no_standard_input_at_all_is_an_empty_event(monkeypatch) -> None:
     """Started with none, as `pythonw` starts a program, there is no event and no error."""
     monkeypatch.setattr(sys, "stdin", None)
-    assert hooks._read_event() == {}
+    assert hooks_base._read_event() == {}
 
 
 # ---------------------------------------------------------------- the write guard
@@ -1077,7 +1078,7 @@ def test_a_refusal_says_to_run_the_command_on_its_own(project: Path, capsys) -> 
     command named ends in the word `submission`, and an action verb before it on the same line
     makes the whole line submission-shaped: a refusal that only named the command sent an
     agent that wrote `git push && <the command>` round the same loop."""
-    from manuscript_guard.hooks import FULL_CHECK
+    from manuscript_guard.hooks_base import FULL_CHECK
 
     _without_a_review(project)
     refusal = _refused(project, capsys)
@@ -2854,17 +2855,17 @@ def test_the_process_ends_without_waiting_for_the_gates_it_gave_up_on(
         "import sys, threading, time\n"
         "from pathlib import Path\n"
         "import manuscript_guard.cli\n"
-        "from manuscript_guard import hooks\n"
+        "from manuscript_guard import hooks, hooks_base\n"
         "began = threading.Event()\n"
         "def gates(*a, **k):\n"
         f"    Path({str(begun)!r}).touch()\n"
         "    began.set()\n"
         "    time.sleep(600)\n"
-        "def emit(payload, emitted=hooks._emit):\n"
+        "def emit(payload, emitted=hooks_base._emit):\n"
         "    began.wait(30)\n"
         "    return emitted(payload)\n"
         "manuscript_guard.running.gate_run = gates\n"
-        "hooks._emit = emit\n"
+        "hooks_base._emit = emit\n"
         "hooks.CHECK_LIMIT = 0.5\n"
         "sys.exit(hooks.main(['stop']))\n"
     )
@@ -2904,7 +2905,7 @@ def test_the_hooks_find_the_project_where_check_finds_it(
         expected = find_root(folder)
     except ContractError:
         expected = None
-    assert hooks._project_root({"cwd": str(folder)}) == expected
+    assert hooks_base._project_root({"cwd": str(folder)}) == expected
 
 
 # ---------------------------------------------------------------- a project that cannot be read
@@ -2960,7 +2961,7 @@ def test_a_submission_from_a_project_that_cannot_be_read_is_refused(
     assert decision(result) == "deny"
     assert f"cannot check {project.name}" in reason(result)
     assert said in reason(result), "the project's own sentence, file named"
-    assert f"`{hooks.FULL_CHECK}`" in reason(result)
+    assert f"`{hooks_base.FULL_CHECK}`" in reason(result)
 
 
 def test_the_refusal_names_a_command_the_guard_lets_through(project: Path, capsys) -> None:
@@ -3540,7 +3541,7 @@ def test_the_check_a_refusal_names_passes_whatever_the_folders_are_called(
 
     # A known limit, held here. Entering the folder on the same line puts its name before
     # the word, and that line is submission-shaped and names the project.
-    check = hooks.FULL_CHECK
+    check = hooks_base.FULL_CHECK
     assert decision(sent(f"cd paper-copy && {check}", home, capsys)) == "deny"
     assert sent(check, project, capsys) is None
 
@@ -3557,7 +3558,7 @@ def test_a_path_that_reads_as_a_submission_by_itself_is_refused_again(
     result = sent(f'manuscript-guard submit "{project.as_posix()}"', elsewhere, capsys)
     (command,) = _named_commands(reason(result))
     assert decision(sent(command, elsewhere, capsys)) == "deny"
-    assert sent(f'{hooks.FULL_CHECK} "paper"', home, capsys) is None
+    assert sent(f'{hooks_base.FULL_CHECK} "paper"', home, capsys) is None
 
 
 def test_the_check_named_quotes_the_folder_in_double_quotes(
@@ -3573,7 +3574,7 @@ def test_the_check_named_quotes_the_folder_in_double_quotes(
     result = sent('manuscript-guard submit "big$money"', above, capsys)
     assert decision(result) == "deny"
     (command,) = _named_commands(reason(result))
-    assert command == f'{hooks.FULL_CHECK} "big$money"'
+    assert command == f'{hooks_base.FULL_CHECK} "big$money"'
     # The command as a shell hands it on: in double quotes `$money`, which is not set, is
     # expanded to nothing. Run from the folder the refusal was given in, it finds no project.
     monkeypatch.chdir(above)
@@ -3644,13 +3645,13 @@ def test_a_message_is_blanked_to_its_own_length_and_keeps_its_line_ends() -> Non
     outside the message is then read as it was."""
     for commit in MESSAGES:
         for command in (commit, f"git mv a b && {commit} && echo done"):
-            blanked = hooks._without_messages(command)
+            blanked = hooks_words._without_messages(command)
             assert [len(line) for line in blanked.split("\n")] == [
                 len(line) for line in command.split("\n")
             ], command
             changed = [at for at, was in enumerate(command) if blanked[at] != was]
             assert changed and all(blanked[at] == " " for at in changed), command
-        assert SUBMISSION_MARKERS.search(hooks._without_messages(commit)) is None, commit
+        assert SUBMISSION_MARKERS.search(hooks_words._without_messages(commit)) is None, commit
 
 
 @pytest.mark.parametrize("commit", MESSAGES)
@@ -3740,19 +3741,19 @@ def test_a_command_with_many_values_is_read_in_linear_time(assert_linear) -> Non
     def script(lines: int) -> str:
         return "git status\n" + "tool --dry-run -am 'x1' a-b-c\n" * lines
 
-    assert_linear(script, hooks._without_messages, 200, "the messages of a command, by value")
+    assert_linear(script, hooks_words._without_messages, 200, "the messages of a command, by value")
 
 
 def test_a_word_too_long_to_be_a_path_is_not_walked(above: Path) -> None:
     """Each step down a path is a look on disk at a longer one, and `..` always exists: 5000
     of them in one word took 34 s, in a hook that fires before a shell command runs."""
-    assert hooks._spelt("../" * 3000, above) is None
-    assert hooks._spelt("paper/../" * 3000 + "paper", above) is None
-    assert hooks._spelt("x" * 5000, above) is None
+    assert hooks_words._spelt("../" * 3000, above) is None
+    assert hooks_words._spelt("paper/../" * 3000 + "paper", above) is None
+    assert hooks_words._spelt("x" * 5000, above) is None
     # Under that length it is the number of folders that stops the walk.
-    assert hooks._spelt("../" * 200, above) is None
-    assert hooks._spelt("paper/../" * 50 + "paper", above) is None
-    walked = hooks._spelt("paper/../" * 49 + "paper", above)
+    assert hooks_words._spelt("../" * 200, above) is None
+    assert hooks_words._spelt("paper/../" * 50 + "paper", above) is None
+    walked = hooks_words._spelt("paper/../" * 49 + "paper", above)
     assert walked is not None and walked.resolve() == (above / "paper").resolve()
 
 
@@ -3762,8 +3763,8 @@ def test_a_switch_is_not_read_as_a_drive(above: Path) -> None:
     drive it sent the hook to look at `S:`, which may be a share that takes its time."""
     here = above.resolve()
     for switch in ("/s", "/z", "/Y"):
-        assert hooks._spelt(switch, here).drive.lower() == here.drive.lower(), switch
-    assert hooks._spelt(f"/{here.drive[0].lower()}/", here) == Path(here.anchor)
+        assert hooks_words._spelt(switch, here).drive.lower() == here.drive.lower(), switch
+    assert hooks_words._spelt(f"/{here.drive[0].lower()}/", here) == Path(here.anchor)
 
 
 def test_git_told_where_to_push_from_is_not_a_command_the_markers_know() -> None:
@@ -3798,7 +3799,7 @@ def test_the_refusal_names_a_check_that_finds_the_project_from_there(
     result = sent("cd paper && manuscript-guard submit", above, capsys)
     assert "failing in paper, which this command names" in reason(result)
     (command,) = _named_commands(reason(result))
-    assert command == f'{hooks.FULL_CHECK} "paper"'
+    assert command == f'{hooks_base.FULL_CHECK} "paper"'
     assert f"`{command}` on its own" in reason(result)
 
     assert sent(command, above, capsys) is None
@@ -3816,7 +3817,7 @@ def test_a_project_elsewhere_is_named_by_its_whole_path_in_the_refusal(
     project = (above / "paper").resolve()
     result = sent(f"manuscript-guard submit {project.as_posix()}", elsewhere, capsys)
     (command,) = _named_commands(reason(result))
-    assert command == f'{hooks.FULL_CHECK} "{project.as_posix()}"'
+    assert command == f'{hooks_base.FULL_CHECK} "{project.as_posix()}"'
 
     assert sent(command, elsewhere, capsys) is None
     monkeypatch.chdir(elsewhere)
@@ -3871,7 +3872,7 @@ def test_a_named_project_that_cannot_be_read_is_refused_in_its_own_words(
     assert decision(result) == "deny"
     assert "cannot check paper, which this command names" in reason(result)
     assert "hand.json: cannot parse" in reason(result)
-    assert f'`{hooks.FULL_CHECK} "paper"` on its own' in reason(result)
+    assert f'`{hooks_base.FULL_CHECK} "paper"` on its own' in reason(result)
 
 
 @pytest.mark.parametrize(
@@ -4193,7 +4194,8 @@ def test_inside_a_project_a_path_into_that_project_names_no_second_one(
     _without_a_review(project)
     (project.parent / "sent").mkdir()
     (project / "build").mkdir()
-    assert hooks._named_projects("cp ../paper/build/x.docx /tmp", project) == [project.resolve()]
+    named = hooks_words._named_projects("cp ../paper/build/x.docx /tmp", project)
+    assert named == [project.resolve()]
 
     command = (
         f"zip ../sent/all.zip build/manuscript.docx ../paper/build/supplementary.docx "
@@ -4217,7 +4219,7 @@ def test_a_search_for_named_projects_that_fails_costs_the_first_project_nothing(
         raise RuntimeError("anything at all")
 
     _without_a_review(project)
-    monkeypatch.setattr(hooks, "_named_projects", broken)
+    monkeypatch.setattr(hooks_words, "_named_projects", broken)
     result = sent("cd ../second && manuscript-guard submit", project, capsys)
     assert decision(result) == "deny"
     assert "submission check(s) failing in paper:" in reason(result)
@@ -4249,8 +4251,8 @@ def test_a_search_for_named_projects_is_made_only_for_a_submission(
     through before any folder is looked at."""
 
     looked: list[str] = []
-    monkeypatch.setattr(hooks, "_named_projects", lambda *_: looked.append("named") or [])
-    monkeypatch.setattr(hooks, "_project_root", lambda *_: looked.append("at the folder"))
+    monkeypatch.setattr(hooks_words, "_named_projects", lambda *_: looked.append("named") or [])
+    monkeypatch.setattr(hooks_base, "_project_root", lambda *_: looked.append("at the folder"))
     assert sent("cd paper && ls build", above, capsys) is None
     assert looked == []
     # A word with a slash may name the vault's folder, outside the project: the project at the
@@ -4637,7 +4639,7 @@ def codex_edit(cwd: Path, patch: str, event: str = "PreToolUse") -> dict:
     ],
 )
 def test_the_files_a_patch_writes_are_read_as_codex_reads_them(patch: str, expected: list) -> None:
-    from manuscript_guard.hooks import patch_paths
+    from manuscript_guard.hooks_base import patch_paths
 
     assert patch_paths(patch) == expected
 

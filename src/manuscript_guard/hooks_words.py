@@ -1,0 +1,197 @@
+"""A shell command as the hooks read it: its words, and the projects it names.
+
+No shell is run and none is asked. `_words` splits a command as a POSIX shell or
+PowerShell would have, `_without_messages` takes a commit's message out of it, and
+`_named_projects` finds the project above each word that is a path. `hooks.py` has the
+handlers that read commands with these.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+# The words of a shell command, for the one thing asked of each below: whether it is a path.
+# A string in quotes is one word, whatever it holds. Outside quotes a word ends at white space
+# and at what a shell or PowerShell puts between two commands, around a value or between the
+# items of a list. Nothing is run and nothing expanded: this is not how a shell reads a
+# command, only enough to find the paths written out in one.
+#
+# One kind of word is read as a shell reads it: a word with an escaped space, `\ `, in which
+# every backslash stands before a space or one of the characters a shell escapes, which
+# are a few of ASCII (`_SHELL_ESCAPES`). Git Bash writes `paper (1).docx` as
+# `paper\ \(1\).docx`, and there every backslash makes the character after it part of the
+# name, a bracket or an `&` included, so the word does not end at them. A backslash before
+# anything else is where Windows ends a folder's name, `.\paper\build`, and a word that
+# holds one is read as it always was, by the last pattern: it ends at a bracket, escaped or
+# not. That is a letter or a digit, of any script, and a mark no shell escapes: taken the
+# other way round, as every character but a letter of English, then as every character
+# but a letter, `.\études\ ` and `.\【投稿】論文\ ` were a shell's word and the folder was not
+# found. What is left is a folder that begins with one of the escaped characters, `#1`,
+# `~old`, `(old)`: the word does not say which shell wrote it (Known gaps). The first look
+# ahead finds the escaped space without trying the word's every split.
+_SHELL_ESCAPES = r""" !"#$&'()*,:;<=>?@\[\\\]^`{|}~"""
+_ESCAPED = rf"""\\[{_SHELL_ESCAPES}]|[^\s\\;&|()<>=,{{}}`"']"""
+_SHELL_WORD = (
+    r"""(?=(?:\\[^ \n]|[^\s\\;&|()<>=,{}`"'])*\\ )"""
+    rf"""((?:{_ESCAPED})+)(?![^\s;&|()<>=,{{}}`"'])"""
+)
+_WORDS = re.compile(
+    r""""([^"]*)"|'([^']*)'|""" + _SHELL_WORD + r"""|((?:\\ |[^\s;&|()<>=,{}`"'])+)"""
+)
+_ESCAPE = re.compile(r"\\(.)")
+
+# What a `git` command is told to record: the value of `-m` or `--message`, in quotes, or
+# as the heredoc an agent writes a long one through. It is text and no command, so the
+# markers do not read it: `git commit -m "copy-edit the abstract before submission"` named
+# a verb and then the word. Only a value in quotes, and only git's: `python -m` names a
+# module to run, and what another command takes after `-m` is not known. A quote escaped
+# inside the value ends it here, and the rest is read.
+_MESSAGE = re.compile(
+    r"""(?<![\w-])(?:-[A-Za-z]*m|--message)\s*=?\s*(?P<said>"""
+    r""""\$\(cat\s*<<-?\s*['"]?(?P<end>\w+)['"]?\n.*?\n[ \t]*(?P=end)[ \t]*\n?[ \t]*\)\""""
+    r"""|"[^"]*"|'[^']*')""",
+    re.DOTALL,
+)
+_BETWEEN_COMMANDS = re.compile(r"[;&|\n]")
+# Git as the command, not as a word: the first word of its command, after any `NAME=value`.
+# The letters stand in `--exclude=.git`, in `~/git/tools/send.py` and in a string that is
+# searched for, and the value of those commands' `-m` is a path or a text to act on.
+_GIT_COMMAND = re.compile(r"\s*(?:[A-Za-z_]\w*=\S*\s+)*git(?:\.exe)?\s", re.IGNORECASE)
+_NOT_A_LINE_END = re.compile(r"[^\n]")
+
+# `/c/Users/x`, which is how Git Bash writes `C:/Users/x`, and Claude Code runs its commands
+# in Git Bash on Windows. Not `/s` with nothing after it, which is a switch: read as a drive
+# it sent the hook to look at `S:`, and a drive may be a share that takes its time.
+_GIT_BASH_DRIVE = re.compile(r"/([A-Za-z])(/.*)")
+
+# No path anyone keeps a paper under is longer, and no folder deeper. A word past either is
+# not walked: each step is a look on disk at a longer path, and `..` exists at every step,
+# so 5000 of them in one word took 34 s.
+_LONGEST_PATH = 4096
+_DEEPEST_PATH = 100
+
+
+def _words(command: str) -> list[str]:
+    """Each thing in a command that may be a path, once, in the order written.
+
+    A word is read as it stands, and where it was written in a way that hides a path, as
+    that path too:
+
+    - in quotes, `=` is not a separator, so `"--files-from=paper/list.txt"` is also read
+      from after its last `=`;
+    - curl writes a file to upload after an `@`, `file=@paper/build/manuscript.docx`, so a
+      word is also read from after its last `@`.
+
+    Outside quotes a backslash and a space are a space in a name, `my\\ paper`, as a shell
+    reads them, and that is the only reading. To PowerShell a backslash ends a folder's
+    name, so `.\\paper\\ D:\\sent` is two paths, and it is not found. Reading the pieces as
+    well found it, and twice took a piece of a file's name for the project beside it:
+    `paper` in `cp paper\\ draft.docx`, then in `cp Edited\\ paper\\ \\(JD\\).docx`.
+
+    A word with an escaped space, in which every backslash stands before a space or a
+    character a shell escapes, is a shell's throughout (`_SHELL_WORD`): each backslash in
+    it is taken off and the character after it kept, so `paper\\ \\(1\\).docx` is the one
+    name `paper (1).docx`. It ended at the bracket, and Windows drops the space then left
+    at the end of `paper `, which named the folder `paper` beside the file.
+    """
+    words: list[str] = []
+    for double, single, shell, bare in _WORDS.findall(command):
+        quoted = double or single
+        if quoted:
+            words += [quoted, quoted.rpartition("=")[2]]
+        else:
+            words.append(_ESCAPE.sub(r"\1", shell) if shell else bare.replace("\\ ", " "))
+    read = (reading for word in words for reading in (word, word.rpartition("@")[2]))
+    return list(dict.fromkeys(reading for reading in read if reading))
+
+
+def _without_messages(command: str) -> str:
+    """The command with what each `git` command in it is told to record blanked out.
+
+    Blanked, not taken out: the markers count the characters between a verb and the word on
+    one line, so a message leaves its own length in spaces and its line ends behind, and
+    what stands on either side of it is as far apart as it was. Taken out, a rename before
+    a commit and the check a refusal names after it came together and read as a submission.
+
+    A message is git's where `git` is the command it belongs to: the first word after the
+    start of the line or the last `;`, `&` or `|` before the option. A message blanked
+    earlier on the line is not searched for those, so a second `-m` after a message with an
+    `&` in it is still git's. The command is read once, from left to right.
+    """
+    if "git" not in command:
+        return command
+    pieces: list[str] = []
+    at = start = searched = 0
+    for found in _MESSAGE.finditer(command):
+        for between in _BETWEEN_COMMANDS.finditer(command, searched, found.start()):
+            start = between.end()
+        if _GIT_COMMAND.match(command, start):
+            pieces += [command[at : found.start("said")], _NOT_A_LINE_END.sub(" ", found["said"])]
+            at = searched = found.end()
+        else:
+            searched = found.start("said")  # not a message: what it holds is read as before
+    return "".join(pieces) + command[at:]
+
+
+def _spelt(word: str, cwd: Path) -> Path | None:
+    """Where a word points if it is a path, as far along it as there is anything on disk.
+
+    None for an option, for a word too long or too deep to be a path, and for a folder on
+    another machine: asking Windows whether `//host/share` exists waits for the host, and a
+    hook that fires on a shell command cannot wait.
+    """
+    if word.startswith("-") or len(word) > _LONGEST_PATH:
+        return None
+    if word.startswith("~"):
+        word = os.path.expanduser(word)
+    elif os.name == "nt" and (drive := _GIT_BASH_DRIVE.fullmatch(word)):
+        word = f"{drive[1]}:{drive[2]}"
+    path = Path(word)
+    if path.drive.startswith(("\\\\", "//")) or len(path.parts) > _DEEPEST_PATH:
+        return None
+    # Downwards from the folder the command was sent from, or from the root the word names,
+    # and no further than what exists: a word that is no path costs one look.
+    here, parts = cwd, path.parts
+    if path.anchor:
+        path = cwd / path  # on Windows a root with no drive is the root of this drive
+        here, parts = Path(path.anchor), path.parts[1:]
+    for part in parts:
+        if not (here / part).exists():
+            break
+        here = here / part
+    return here
+
+
+def _named_projects(command: str, cwd: Path) -> list[Path]:
+    """The projects a command names: each one that a word of the command is a path into.
+
+    Where no project is at the folder the command was sent from, this is all the guard has:
+    an agent started at the root of a repository stands there, with the paper in a folder
+    below. `cd paper && manuscript-guard submit`, `manuscript-guard submit paper` and
+    `scp paper/build/manuscript.docx host:` each name it; a file that is not written yet
+    names the project its folder is in. From inside a project it finds a second one, and
+    the project the command was sent from among them where a path leads back into it.
+
+    A project the command does not name is not looked for. The same folder is where every
+    other command of the repository is sent from, and a paper somewhere below that fails
+    must not stop a copy of an unrelated `.docx`. So a path held in a variable, a glob for
+    the folder itself, or a command inside a quoted string names nothing (Known gaps).
+
+    The folder itself and the ones above it are left out: `hooks_base._project_root` looked there.
+    """
+    from manuscript_guard.contracts import ContractError, find_root
+
+    cwd = cwd.resolve()
+    looked_in = {cwd, *cwd.parents}
+    roots: list[Path] = []
+    for word in _words(command):
+        try:
+            found = _spelt(word, cwd)
+            if found is None or found.resolve() in looked_in:
+                continue
+            roots.append(find_root(found if found.is_dir() else found.parent))
+        except (ContractError, OSError, ValueError):
+            continue  # a word that is no path, or a path with no project above it
+    return list(dict.fromkeys(roots))

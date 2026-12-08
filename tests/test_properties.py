@@ -27794,9 +27794,9 @@ def _a_quoted_word_is_read_whole(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_quoted_path_is_split_at_its_spaces(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks
+    from manuscript_guard import hooks_words
 
-    patch.setattr(hooks, "_words", lambda command: list(dict.fromkeys(command.split())))
+    patch.setattr(hooks_words, "_words", lambda command: list(dict.fromkeys(command.split())))
 
 
 def _a_level_under_the_minimum_is_kept(patch: pytest.MonkeyPatch) -> None:

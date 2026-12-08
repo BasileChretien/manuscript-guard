@@ -1751,7 +1751,7 @@ def test_every_prefix_of_submission_that_is_read_is_one_the_guard_sees() -> None
     It is about the one option. `--stage submission` asks for the same standard and is a
     marker after `build` only: after `check` it is what a refusal tells its reader to run
     (`tests/test_hooks.py`)."""
-    from manuscript_guard.hooks import SUBMISSION_MARKERS
+    from manuscript_guard.hooks_base import SUBMISSION_MARKERS
 
     word = "--submission"
     taking = [name for name, parser in _commands().items() if word in parser._option_string_actions]

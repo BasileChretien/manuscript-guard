@@ -169,7 +169,7 @@ with that sentence, and the session start says it where the status line would ha
 gates raise the same error where there is no `paper.yaml` above the folder at all, and there
 a hook has nothing to say: a guard that refused on it would refuse every command that names
 a `.docx` anywhere on the machine. So both look for the project first
-(`hooks._project_root`), stay silent where there is none, and pass on only an error raised
+(`hooks_base._project_root`), stay silent where there is none, and pass on only an error raised
 once one was found. The guard looks further than the folder it is sent from: with no
 project there, it holds a command to each project the command names by a path (above).
 Anything else the gates raise is still a fault of the tool, and still ends in silence.
@@ -178,7 +178,7 @@ Anything else the gates raise is still a fault of the tool, and still ends in si
 input as UTF-8, and a name outside ASCII goes as its own bytes, with no `\u` escape. Python on
 Windows opens standard input in the ANSI code page, so a handler that read it as text was
 handed `manuscript/méthodes.md` as `mÃ©thodes.md`, a file that does not exist.
-`hooks._event_text` reads the bytes and decodes them itself. Bytes that are not UTF-8 are read
+`hooks_base._event_text` reads the bytes and decodes them itself. Bytes that are not UTF-8 are read
 in the encoding standard input was opened with, as they were before, and a byte that encoding
 cannot read is replaced, so that the event is kept: an event read as nothing guards nothing,
 and a letter lost from a file's own name leaves the folder and the extension by which the

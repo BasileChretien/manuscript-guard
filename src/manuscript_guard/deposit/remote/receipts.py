@@ -6,7 +6,7 @@ host, the deposit's id there, its DOI, the date of each action, and the digests 
 sent and of the bundle they were staged from. It is what `--stage` and `--publish` read back,
 and what G4 holds `package.doi` to. `deposit/history.yaml` is each action, one entry
 appended at a time and never rewritten. Both are the tool's to write, and the hooks refuse an
-edit of either by an agent (`hooks.FORBIDDEN`).
+edit of either by an agent (`hooks_base.FORBIDDEN`).
 
 A receipt holds: `target`, `bundle` and `host`; the deposit's `id` at the host; its `doi`
 (none at OSF); `bucket`, the link Zenodo sends a draft's files to, and `page`, the link a

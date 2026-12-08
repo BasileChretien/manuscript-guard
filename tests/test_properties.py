@@ -12121,6 +12121,29 @@ def _a_list_by_author_ends_at_its_highest_first_word(patch: pytest.MonkeyPatch) 
     patch.setattr(unnumbered, "_ended", ended)
 
 
+def _one_entry_in_order_after_it_files_an_entry_out_of_its_place(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import unnumbered
+
+    def ended(lines, opens):
+        words = [(at, unnumbered.first_word(line)[:unnumbered.SORTED])
+                 for at, (line, here) in enumerate(zip(lines, opens, strict=True)) if here]
+        last, highest = 0, ""
+        for index, (at, word) in enumerate(words):
+            if not word or word < highest:
+                continue
+            after = words[index + 1][1] if index + 1 < len(words) else ""
+            if after and highest <= after < word:
+                continue
+            last, highest = at, word
+        if sum(1 for here in opens[last + 1:] if here) > unnumbered.TAIL:
+            return list(opens)
+        return [here and at <= last for at, here in enumerate(opens)]
+
+    patch.setattr(unnumbered, "_ended", ended)
+
+
 def _what_follows_a_list_by_author_opens_entries(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import unnumbered
 
@@ -37612,6 +37635,10 @@ BROKEN = {
     ),
     "a list by author ends at its highest first word": (
         _a_list_by_author_ends_at_its_highest_first_word,
+        test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
+    ),
+    "one entry in order after it files an entry of a list by author out of its place": (
+        _one_entry_in_order_after_it_files_an_entry_out_of_its_place,
         test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order,
     ),
     "what a PDF sets after a list by author opens entries of it": (

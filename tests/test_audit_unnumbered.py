@@ -125,6 +125,73 @@ def test_what_a_pdf_sets_after_the_list_goes_on_its_last_entry() -> None:
     assert census.entries[-1].text.startswith("Ford, F., 2013.")
 
 
+def _one_line(names: list[str]) -> list[str]:
+    return [f"{name} A (2010) Study number {at} of things. J Things 1:{at}-9."
+            for at, name in enumerate(names, 1)]
+
+
+def test_a_name_that_opens_on_a_letter_with_a_stroke_ends_no_list() -> None:
+    """Round 1 of #980: Unicode gives no letter and accent for the first letter of "Łukasz",
+    so it sorted after "z", the list was ended at it as its last entry in order, and the
+    five entries after it went on it, a list of five where ten are printed. It is filed
+    under L, as "Østergaard" under O and "Æbelø" under A; and one entry out of order among
+    ten is still a list not told apart."""
+    stroke, slashed, joined = chr(0x141), chr(0xD8), chr(0xC6)
+    names = ["Abel", "Baker", "Cole", "Dunn", "Evans", "Ford", "Green", "Hall", "Jones",
+             f"{stroke}ukasz"]
+    census = _census(_one_line(sorted(names, key=lambda name: name.replace(stroke, "L"))))
+    assert (census.style, len(census.entries)) == (UNNUMBERED, 10)
+    assert [entry.text.split()[0] for entry in census.entries][-2:] == ["Jones", f"{stroke}ukasz"]
+    filed = _one_line([f"{joined}bel{chr(0xF8)}", "Baker", "Cole", "Dunn", "Evans", "Ford",
+                       "Nash", f"{slashed}stergaard", "Park", "Reed"])
+    assert (_census(filed).style, len(_census(filed).entries)) == (UNNUMBERED, 10)
+    assert [unnumbered.first_word(f"{name} A") for name in (
+        f"{stroke}ukasz", f"{slashed}stergaard", f"{joined}bel", f"{chr(0x110)}ukić")] == [
+            "lukasz", "ostergaard", "aebel", "dukic"]
+    wrong = _one_line(["Abel", "Baker", "Cole", "Dunn", f"{stroke}ukasz", "Evans", "Ford",
+                       "Green", "Hall", "Jones"])
+    assert _census(wrong).style == UNTOLD
+    assert _census(_one_line(["Abel", "Baker", "Cole", "Dunn", "Ewing", "Evans", "Ford",
+                              "Green", "Hall", "Jones"])).style == UNTOLD
+
+
+def test_an_entry_filed_out_of_its_place_ends_no_list() -> None:
+    """Round 1 of #980: "van Dijk" filed under D sorts after every entry that follows it,
+    so the list was ended at it and the entries after it, sixteen at most, went on it. An
+    entry whose first word sorts after the next one's, where the next is in order after
+    those before, ends no list: in a list long enough to be in order with one such entry,
+    each entry after it is told apart. What the PDF sets after the list still goes on the
+    list's last entry."""
+    names = ["Abel", "Adams", "Baker", "Brown", "Clark", "Cole", "Davis", "Dunn", "Ellis",
+             "Evans", "Ford", "Fox", "Green", "Hall", "Hill", "Jones", "King", "Lee", "van Dijk",
+             "Nash", "Park", "Reed", "Zhou"]
+    lines = _one_line(names)
+    census = _census(lines)
+    assert (census.style, census.split, len(census.entries)) == (UNNUMBERED, SHAPE, 23)
+    after = ["Conflict of Interest: The authors declare none.",
+             "Copyright 2020 Abel and Baker. This is an", "open-access article."]
+    census = _census([*lines, *after])
+    assert len(census.entries) == 23 and census.entries[-1].text.startswith("Zhou")
+    assert census.entries[-1].text.endswith("open-access article.")
+    assert unnumbered._ended(lines, [True] * 23) == [True] * 23
+
+
+def test_a_journal_s_line_that_opens_as_a_name_does_cuts_an_entry_of_a_long_list() -> None:
+    """Known gaps, "A PDF manuscript" (round 1 of #980, finding 2): read by how each line
+    opens, a line that opens on a journal's short name, "Am J Epidemiol", after a title that
+    ends with a stop opens as an author's name does. In a list of twenty-one entries or
+    more, one such line out of order is let through, and its entry is counted as two."""
+    names = ["Abel", "Adams", "Baker", "Brown", "Clark", "Cole", "Davis", "Dunn", "Ellis",
+             "Evans", "Ford", "Fox", "Green", "Hall", "Hill", "Jones", "King", "Lee", "Nash",
+             "Park", "Reed"]
+    lines = _one_line(names)
+    lines[17:18] = ["Lee A (2010) Study number 18 of things.", "Am J Epidemiol 2010;1:18-9."]
+    census = _census(lines)
+    assert (census.style, len(census.entries)) == (UNNUMBERED, 22)
+    assert census.entries[18].text == "Am J Epidemiol 2010;1:18-9."
+    assert _census(lines[8:]).style == UNTOLD
+
+
 def test_a_list_of_which_one_is_numbered_and_one_is_not_stays_not_told_apart() -> None:
     """Two lists under two headings, one numbered: as before, none is told apart."""
     text = "\n".join(["References", "1. Abel A. One.", "2. Baker B. Two.", "Further reading",

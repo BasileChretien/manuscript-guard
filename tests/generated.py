@@ -15236,13 +15236,21 @@ def printed_reference_lists(
     return "\n".join(lines) + "\n", spans, expected
 
 
-#: The first authors a generated list by author is sorted by, in order: a particle, and a
-#: capital with an accent, which sorts as its letter does, among them.
+#: The first authors a generated list by author is sorted by, in order: a particle, a
+#: capital with an accent, which sorts as its letter does, and one with a stroke, which
+#: Unicode gives no letter and accent for and a list files under L, among them.
 AUTHORS_IN_ORDER = (
     "Abel", "Baker", "Cole", "de Vries", "Evans", "Ford", "Green", "Hall", "Jones", "Klein",
+    "\N{LATIN CAPITAL LETTER L WITH STROKE}ukasz",
     "Nash", "\N{LATIN CAPITAL LETTER O WITH DIAERESIS}zt\N{LATIN SMALL LETTER U WITH DIAERESIS}rk",
     "Park", "Reed",
 )  # fmt: skip
+#: The authors every generated list by author holds: the last, the one whose accent the
+#: text gives apart, and the two whose first letter is no plain one.
+AUTHORS_IN_EVERY_LIST = ("Klein", "Reed", AUTHORS_IN_ORDER[10], AUTHORS_IN_ORDER[12])
+#: An author filed out of its place, by the name after the particle: after "Park", though
+#: its first word sorts after "Reed".
+FILED_BY_THE_NAME = "van Raalte"
 #: The entries how each line opens tells apart, each by its name: `{name}` its first
 #: author, `{n}` digits. A line of authors after a comma, the tail of a DOI and a line that
 #: opens on a year go on their entry, and the entry after each opens.
@@ -15265,7 +15273,8 @@ ENTRIES_BY_PLACE = {
 AFTER_A_LIST = ["Conflict of Interest: The authors declare none.",
                 "Copyright 2020 The Authors. This is an", "open-access article."]
 #: How a generated list by author is set, each by its name; every example holds one of each.
-LISTS_BY_AUTHOR = ("hangs", "set in", "at one edge", "not placed", "in no order")
+LISTS_BY_AUTHOR = ("hangs", "set in", "at one edge", "not placed", "in no order",
+                   "one filed out of its place")
 
 
 def bbox_markup(pages: list[list[tuple[float, float, str]]]) -> str:
@@ -15298,15 +15307,25 @@ def lists_by_author(draw: st.DrawFn) -> list[tuple]:
     Klein's, whose accent the text gives on a line of its own and the markup before its
     letter; they go on on a second page with another left edge, from an entry's first line
     drawn, and `AFTER_A_LIST` stands after each, which goes on its last entry. The one in
-    no order holds its entries last first, and is not told apart (None)."""
+    no order holds its entries last first, and is not told apart (None). Every list holds
+    `AUTHORS_IN_EVERY_LIST`. The one with an entry filed out of its place holds two entries
+    of one line of every author, and `FILED_BY_THE_NAME`'s before the last author's: long
+    enough to be in order with it, and each entry is told apart."""
     cases = []
     accent = "\N{DIAERESIS}"
     for how in draw(st.permutations(LISTS_BY_AUTHOR)):
+        if how == "one filed out of its place":
+            twice = [name for name in AUTHORS_IN_ORDER for _ in range(2)]
+            twice.insert(len(twice) - 2, FILED_BY_THE_NAME)
+            lines = [ENTRIES_BY_SHAPE["one line"][0].format(name=name, n="")
+                     .replace("(2019)", f"({draw(st.integers(1990, 2024))})") for name in twice]
+            cases.append((how, lines, None, [1] * len(lines), list(lines)))
+            continue
         placed = how in ("hangs", "set in")
         kinds = [*ENTRIES_BY_SHAPE, *(ENTRIES_BY_PLACE if placed else ())]
-        others = [name for name in AUTHORS_IN_ORDER if name not in ("Klein", "Reed")]
+        others = [name for name in AUTHORS_IN_ORDER if name not in AUTHORS_IN_EVERY_LIST]
         count = draw(st.integers(max(6, len(kinds)), 8))
-        names = set(draw(st.permutations(others))[:count]) | {"Klein", "Reed"}
+        names = set(draw(st.permutations(others))[:count]) | set(AUTHORS_IN_EVERY_LIST)
         names = [name for name in AUTHORS_IN_ORDER if name in names]
         free = [name for name in names if name != "Klein" or not placed]
         given = dict(zip(draw(st.permutations(free)), kinds, strict=False))

@@ -12661,8 +12661,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
     entry after one that ends with no stop, and one whose author is a body's name, go on the
     entry before. What stands after the list's last entry in order goes on that entry, a
     second list in order under the same heading among it, where it would open sixteen entries
-    at most.
+    at most. An entry filed out of its place, "van Dijk" under D, ends no list, but it is out
+    of order: a list of fewer than twenty-one entries that holds one stays not told apart.
+    In a longer one, read by how each line opens, a line that opens on a journal's short name
+    or a publisher's place ("Am J Epidemiol 2019;", "Cambridge, MA:") after a title that ends
+    with a stop is let through as the one entry out of order, and its entry is counted as two,
+    the part with no identifier listed to look up by its title.
     Pinned by `tests/test_audit_unnumbered.py::test_what_a_list_with_no_number_misreads`,
+    `tests/test_audit_unnumbered.py::test_a_name_that_opens_on_a_letter_with_a_stroke_ends_no_list`,
+    `tests/test_audit_unnumbered.py::test_an_entry_filed_out_of_its_place_ends_no_list`,
+    `tests/test_audit_unnumbered.py::test_a_journal_s_line_that_opens_as_a_name_does_cuts_an_entry_of_a_long_list`,
     `tests/test_audit_unnumbered.py::test_a_list_in_no_alphabetical_order_stays_not_told_apart`
     and `tests/test_audit_unnumbered.py::test_what_a_pdf_sets_after_the_list_goes_on_its_last_entry`.
   - A heading between a PDF's Abstract and its Introduction that is no part of the abstract,

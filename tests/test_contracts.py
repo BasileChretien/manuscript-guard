@@ -1179,3 +1179,149 @@ def test_keywords_in_the_wrong_shape_do_not_stop_a_build_and_none_is_dropped_fro
     else:
         assert "keywords:" not in header
         assert "**Keywords.**" not in page
+
+
+# ------------------------------------------------------------------ a text parsed once
+
+def _parses(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each text the YAML parser is handed from here on, in order."""
+    from manuscript_guard.contracts import _schema
+
+    handed: list[str] = []
+    real = _schema.yaml.safe_load
+
+    def counted(text: str):
+        handed.append(text)
+        return real(text)
+
+    monkeypatch.setattr(_schema.yaml, "safe_load", counted)
+    _schema.forget_parsed()
+    return handed
+
+
+def test_a_file_read_again_unchanged_is_parsed_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One `check` read the journal's profile thirty-one times and parsed it each time, a
+    quarter of its run. The text is still read from the disk at every call, and parsed only
+    where it is not the text that was parsed before."""
+    handed = _parses(monkeypatch)
+    profile = tmp_path / "journal.yaml"
+    profile.write_text("name: A journal\nlimits:\n  words: 3000\n", encoding="utf-8")
+    first = read_structured(profile)
+    for _ in range(30):
+        assert read_structured(profile) == first == {"name": "A journal", "limits": {"words": 3000}}
+    assert len(handed) == 1
+
+
+def test_the_same_text_under_another_name_is_parsed_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handed = _parses(monkeypatch)
+    for name in ("one.yaml", "two.yml"):
+        (tmp_path / name).write_text("a: [1, 2]\n", encoding="utf-8")
+        assert read_structured(tmp_path / name) == {"a": [1, 2]}
+    assert len(handed) == 1
+
+
+def test_a_file_rewritten_is_read_as_it_now_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rewritten to the same size within the same tick of the clock, a file is still read as
+    it now is: what is kept is kept under the text, not under the file's name, size or time."""
+    import os
+
+    handed = _parses(monkeypatch)
+    record = tmp_path / "record.yaml"
+    record.write_text("verdict: pass\n", encoding="utf-8")
+    stamp = record.stat()
+    assert read_structured(record) == {"verdict": "pass"}
+    record.write_text("verdict: fail\n", encoding="utf-8")
+    os.utime(record, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert record.stat().st_size == stamp.st_size
+    assert read_structured(record) == {"verdict": "fail"}
+    record.write_text("verdict: pass\n", encoding="utf-8")
+    assert read_structured(record) == {"verdict": "pass"}
+    assert len(handed) == 2
+
+
+def test_what_a_caller_does_to_a_document_is_not_in_the_next_one_read(tmp_path: Path) -> None:
+    """A caller that fills in or takes out of what it was given changes its own copy: the
+    next reader is given the file's own content, down to a list inside a list."""
+    for name, text in (
+        ("settings.yaml", "authors:\n  - name: A\n    roles: [writing]\nlimits: {words: 1}\n"),
+        ("settings.json",
+         '{"authors": [{"name": "A", "roles": ["writing"]}], "limits": {"words": 1}}'),
+    ):  # fmt: skip
+        path = tmp_path / name
+        path.write_text(text, encoding="utf-8")
+        first = read_structured(path)
+        first["authors"][0]["roles"].append("analysis")
+        first["authors"].append({"name": "B"})
+        first["limits"]["words"] = 2
+        del first["limits"]
+        assert read_structured(path) == {
+            "authors": [{"name": "A", "roles": ["writing"]}],
+            "limits": {"words": 1},
+        }, name
+
+
+def test_a_set_in_a_document_is_the_readers_own(tmp_path: Path) -> None:
+    """YAML's `!!set` is the one thing a safe document holds that is neither a mapping, a
+    list nor a value that cannot be changed."""
+    path = tmp_path / "tags.yaml"
+    path.write_text("tags: !!set {a, b}\n", encoding="utf-8")
+    first = read_structured(path)
+    first["tags"].add("c")
+    assert read_structured(path) == {"tags": {"a", "b"}}
+
+
+def test_a_file_that_does_not_parse_is_refused_by_name_every_time(tmp_path: Path) -> None:
+    """Nothing is kept of a text that does not parse: each file that holds it is refused in a
+    sentence that names that file, at every reading."""
+    for name in ("one.yaml", "two.yaml"):
+        path = tmp_path / name
+        path.write_text("a: [1, 2\n", encoding="utf-8")
+        for _ in range(2):
+            with pytest.raises(ContractError) as refusal:
+                read_structured(path)
+            assert str(path) in str(refusal.value) and "cannot parse" in str(refusal.value)
+
+
+def test_a_text_is_parsed_as_what_its_file_says_it_is(tmp_path: Path) -> None:
+    """The same text in a `.json` and in a `.yaml` is two documents: one that YAML reads and
+    JSON does not is refused in the first after it was read in the second, and a date is a
+    string in both."""
+    loose, strict = tmp_path / "a.yaml", tmp_path / "a.json"
+    for path in (loose, strict):
+        path.write_text("{a: 1}", encoding="utf-8")
+    assert read_structured(loose) == {"a": 1}
+    with pytest.raises(ContractError):
+        read_structured(strict)
+    for path in (loose, strict):
+        path.write_text('{"on": "2026-08-03", "n": 1}', encoding="utf-8")
+    assert read_structured(strict) == read_structured(loose) == {"on": "2026-08-03", "n": 1}
+
+
+def test_no_more_than_a_run_reads_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What is kept has a bound, in documents and in the size of one: a process that reads
+    for hours, as the browser's page does, holds no more than that, and a text over the
+    size is parsed at each reading as before."""
+    from manuscript_guard.contracts import _schema
+
+    handed = _parses(monkeypatch)
+    monkeypatch.setattr(_schema, "KEPT", 3)
+    monkeypatch.setattr(_schema, "LARGEST", 40)
+    paths = []
+    for number in range(5):
+        paths.append(tmp_path / f"{number}.yaml")
+        paths[-1].write_text(f"n: {number}\n", encoding="utf-8")
+        assert read_structured(paths[-1]) == {"n": number}
+    assert len(handed) == 5
+    assert read_structured(paths[4]) == {"n": 4} and len(handed) == 5
+    assert read_structured(paths[0]) == {"n": 0} and len(handed) == 6
+    large = tmp_path / "large.yaml"
+    large.write_text("words: [" + ", ".join(["word"] * 20) + "]\n", encoding="utf-8")
+    for _ in range(2):
+        assert read_structured(large) == {"words": ["word"] * 20}
+    assert len(handed) == 8

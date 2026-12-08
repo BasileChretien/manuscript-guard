@@ -15270,7 +15270,7 @@ ENTRIES_BY_PLACE = {
     "no stop": ["{name} A (2017) A book of", "things. Thing Press, Paris"],
 }
 #: What a journal sets after its list under no heading, each a paragraph at the list's edge.
-AFTER_A_LIST = ["Conflict of Interest: The authors declare none.",
+AFTER_A_LIST = ["Publisher's Note: The publisher is neutral.",
                 "Copyright 2020 The Authors. This is an", "open-access article."]
 #: How a generated list by author is set, each by its name; every example holds one of each.
 LISTS_BY_AUTHOR = ("hangs", "set in", "at one edge", "not placed", "in no order",

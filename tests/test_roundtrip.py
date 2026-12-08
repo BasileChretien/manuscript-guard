@@ -8314,7 +8314,7 @@ def test_text_that_came_back_out_of_order_is_reported_once(
     """A swap of list items was reported twice: as headings that came back somewhere else,
     and as text that came back in a different order, each naming its own share of the items.
     Once the untagged texts came back reordered, each out of place is named with them."""
-    from manuscript_guard.cli import _report_plan
+    from manuscript_guard.cli_review import _report_plan
     from manuscript_guard.merge import Plan
 
     plan = Plan(
@@ -8341,7 +8341,7 @@ def test_a_heading_out_of_place_beside_a_long_reorder_is_still_named(
     added after them, and that list prints its first twelve: beside a reversed list of
     thirteen items, the heading dragged past a table was named nowhere. The report named it
     before the two were put together."""
-    from manuscript_guard.cli import _report_plan
+    from manuscript_guard.cli_review import _report_plan
     from manuscript_guard.merge import Plan
 
     items = tuple(f"Item {n:02d} of the list." for n in range(13, 0, -1))
@@ -8359,7 +8359,7 @@ def test_a_text_kept_in_order_is_not_cut_by_the_folded_ones(
 ) -> None:
     """Twelve lines were shared between the texts out of place and the rest, so with twelve
     or more out of place a heading the ordering kept was cut, where it had been named."""
-    from manuscript_guard.cli import _report_plan
+    from manuscript_guard.cli_review import _report_plan
     from manuscript_guard.merge import Plan
 
     items = tuple(f"Term {chr(ord('M') - n)} is listed." for n in range(13))
@@ -16168,7 +16168,7 @@ def test_a_heading_holding_a_symbol_out_of_place_is_listed_once(
     with them. One holding a smiley typed in Wingdings was named twice: out of place as
     "Funding", and in the new order as "Funding [Wingdings character F04A]", which the report
     took for another paragraph."""
-    from manuscript_guard.cli import _report_plan
+    from manuscript_guard.cli_review import _report_plan
     from manuscript_guard.merge import plan_import
 
     words = {"a": "Alpha opens it.", "b": "Bravo is here.", "c": "Charlie closes it."}

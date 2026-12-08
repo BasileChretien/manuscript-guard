@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from manuscript_guard import cli
+from manuscript_guard import cli, cli_literature
 from manuscript_guard.cli import main
 from manuscript_guard.hidden import BACKGROUND, HIDDEN, TINY, TO_A_MODEL, ZERO_WIDTH
 from manuscript_guard.hidden import screen as screening
@@ -351,7 +351,7 @@ def test_a_stored_page_is_screened_as_sync_sources_stores_it(project: Path, monk
     monkeypatch.setattr(copies, "sync", lambda *args, **kwargs: outcomes)
     loaded, _ = load_project(project)
     args = Namespace(dry_run=False, no_fetch=True)
-    assert cli._synced(loaded, args, None, None) == 0
+    assert cli_literature._synced(loaded, args, None, None) == 0
     out = capsys.readouterr().out
     assert "smith2020.html holds what its reader does not see" in out
     assert "jones2021.html" not in out.split("cited work")[-1]

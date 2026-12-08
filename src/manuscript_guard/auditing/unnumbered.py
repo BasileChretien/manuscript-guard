@@ -151,16 +151,18 @@ def _ended(lines: Sequence[str], opens: Sequence[bool]) -> list[bool]:
     most: with more, `opens` as it is, a list in no order.
 
     An entry filed out of its place is not one the entries before are held to: one whose
-    first word sorts after the next entry's, where that one is in order after those before,
-    "van Dijk" between "Dunn" and "Evans". The list does not end at it (round 1 of #980)."""
+    first word sorts after those of the two entries after it, where those two are in order
+    after the entries before, "van Dijk" between "Dunn" and "Evans, Ford". The list does
+    not end at it (round 1 of #980). With one such entry after it only, it is the list's
+    last, and what follows a statement: "Reed" before "Publisher's Note" (round 2)."""
     words = [(at, first_word(line)[:SORTED])
              for at, (line, here) in enumerate(zip(lines, opens, strict=True)) if here]
     last, highest = 0, ""
     for index, (at, word) in enumerate(words):
         if not word or word < highest:
             continue
-        after = words[index + 1][1] if index + 1 < len(words) else ""
-        if after and highest <= after < word:
+        after = [found for _at, found in words[index + 1:index + 3]]
+        if len(after) == 2 and highest <= after[0] <= after[1] < word:
             continue
         last, highest = at, word
     if sum(1 for here in opens[last + 1:] if here) > TAIL:

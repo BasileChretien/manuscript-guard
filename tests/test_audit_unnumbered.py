@@ -176,6 +176,27 @@ def test_an_entry_filed_out_of_its_place_ends_no_list() -> None:
     assert unnumbered._ended(lines, [True] * 23) == [True] * 23
 
 
+@pytest.mark.parametrize("names, statement", [
+    (["Abel", "Baker", "Cole", "Park", "Reed"], "Publisher's Note: Springer Nature remains"),
+    (["Abel", "Baker", "Cole", "Smith", "Wang"], "Supplementary Material is available"),
+])  # fmt: skip
+def test_the_last_entry_before_a_statement_is_not_one_filed_out_of_its_place(
+    names: list[str], statement: str,
+) -> None:
+    """Round 2 of #980: a statement whose first word sorts between the last two entries',
+    "Publisher's Note" after "Park" and "Reed", made the last entry read as one filed out
+    of its place, and the statement opened an entry of a list that hangs. One opening in
+    order after an entry says nothing: the list ends at its last entry, and the statement
+    goes on it."""
+    lines = [part for line in _one_line(names) for part in line.split(" of ")]
+    lines += [statement, "neutral with regard to claims."]
+    opens = [True, False] * 6
+    assert unnumbered._ended(lines, opens) == [True, False] * 5 + [False] * 2
+    census = _census(lines, _set(opens))
+    assert (census.style, census.split, len(census.entries)) == (UNNUMBERED, INDENT, 5)
+    assert census.entries[-1].text.endswith("neutral with regard to claims.")
+
+
 def test_a_journal_s_line_that_opens_as_a_name_does_cuts_an_entry_of_a_long_list() -> None:
     """Known gaps, "A PDF manuscript" (round 1 of #980, finding 2): read by how each line
     opens, a line that opens on a journal's short name, "Am J Epidemiol", after a title that

@@ -441,7 +441,7 @@ def test_an_anchor_numbered_by_older_rules_is_found_by_its_text(project: Path) -
 def test_two_spellings_of_one_reviewer_do_not_split_into_two(tmp_path: Path) -> None:
     """"Reviewer 2" and "REVIEWER 2" were two buckets and one id, which put two people's
     points under a single heading in the letter that goes to the journal."""
-    from manuscript_guard.cli import _seeded
+    from manuscript_guard.cli_review import _seeded
     from manuscript_guard.roundtrip import Comment
 
     def fake(_source):

@@ -140,9 +140,9 @@ its `ok`). `check` then exits 0, otherwise 1.
 `build` runs the same `gate_run` first and stops if it fails
 (`tests/test_cli.py::test_build_refuses_while_a_gate_fails`).
 
-Then `src/manuscript_guard/build/assemble.py::assemble` takes the same table as step 3 and
-replaces each binding by its text
-(`src/manuscript_guard/text/placeholders.py::substitute`): `{{results.ror.point}}` becomes
+Then `src/manuscript_guard/build/assemble.py::assemble` takes the same table as step 3. It finds
+the bindings with the same `src/manuscript_guard/text/placeholders.py::parse` as the check, and
+replaces each by its value's text in a loop of its own: `{{results.ror.point}}` becomes
 `3.84`. Pandoc turns the result into `build/manuscript.docx`.
 
 | It holds | The test |

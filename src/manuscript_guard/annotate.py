@@ -364,7 +364,7 @@ def _number_pieces(text, masked, classifier, counter, unmarkable) -> list[_Piece
             # bound to any source" tells an author what they already know from the colour;
             # what they need is the sentence that says what to type, which is the same one
             # the gate prints.
-            from manuscript_guard.gates.numbers import _hint_for
+            from manuscript_guard.gates.numbers_said import _hint_for
 
             mark = Mark(anchor, DEFECT, shown, "not bound to any source", _hint_for(atom))
         else:

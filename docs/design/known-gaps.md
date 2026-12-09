@@ -14,7 +14,9 @@ groups, and what an entry goes on to say after its points, is no item's, and a l
 there is not checked; written as a point, it would be. `tests/test_docs.py` fails on an open
 item with neither tag, on a line of this section it cannot give to an item or a paragraph,
 and on a tag that names a test pytest does not collect. A limit that is a defect to fix is
-pinned until the fix lands, and the fix changes its test.
+pinned until the fix lands, and the fix changes its test. Such an item says `To fix.` before
+its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
+a fix".
 
 - **`pip install manuscript-guard` takes the newest release, not the named one**
   (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
@@ -564,7 +566,7 @@ pinned until the fix lands, and the fix changes its test.
   its file's path under `manuscript/` and is matched by it; a cited sentence or a value records
   the file's name alone, so a file of the main text and one of the supplement with one name
   match each other's answers in `impact`.
-  Pinned by `tests/test_checking.py::test_impact_finds_a_supplements_cited_sentence_under_the_main_text_file_of_its_name`.
+  To fix. Pinned by `tests/test_checking.py::test_impact_finds_a_supplements_cited_sentence_under_the_main_text_file_of_its_name`.
 - **A project's own `methods` group is read, and no longer built.** A project whose
   `checks/items.json` declared a group `methods` before the toolkit had one has it refused by
   `checker build`, where earlier releases built the page: on purpose, since the page would send the
@@ -663,7 +665,7 @@ pinned until the fix lands, and the fix changes its test.
   row as the CSV reader maps it to the header, so a `decisions.csv` whose header names a column
   twice keeps the last cell of the two, and an edit to the other leaves the head as it was.
   `checker import` never writes such a header; one made by hand is not refused.
-  Pinned by `tests/test_checking.py::test_a_header_naming_a_column_twice_hides_the_first_cell_from_the_chain`.
+  To fix. Pinned by `tests/test_checking.py::test_a_header_naming_a_column_twice_hides_the_first_cell_from_the_chain`.
 - **`coauthor-flag-open` is held to the person, not to the item.** A flag stays open until the
   person who gave it answers again about the item as it is now, ok or not sure, or the item
   changes: a co-author's ok on someone else's flag does not close it, and an edit to the sentence closes it whether or
@@ -716,7 +718,7 @@ pinned until the fix lands, and the fix changes its test.
   `Block Text` and so loses the quotation's indent. The style is added to the author's own
   `reference.docx` from pandoc's user data directory when there is one, and skipped when that
   file already defines `FigureCaption`; table captions are untouched.
-  Pinned by `tests/test_build.py::test_the_caption_style_reads_one_convention_and_nothing_else`,
+  To fix. Pinned by `tests/test_build.py::test_the_caption_style_reads_one_convention_and_nothing_else`,
   `tests/test_build.py::test_pandoc_s_own_caption_and_a_quoted_one_are_styled_as_the_known_gap_says`,
   `tests/test_build.py::test_a_caption_opening_fig_or_efigure_is_styled_as_one`,
   `tests/test_build.py::test_the_caption_after_a_figure_is_styled_smaller`,
@@ -1080,7 +1082,7 @@ pinned until the fix lands, and the fix changes its test.
   most often holds, is read through the SVG or PDF the manuscript places beside it, when
   there is one. A journal that wants self-citations anonymised has its reference list
   unread.
-  Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`
+  To fix. Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`
   and `tests/test_corruption.py::test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
@@ -1124,7 +1126,7 @@ pinned until the fix lands, and the fix changes its test.
     and `tests/test_hidden.py::test_pandoc_s_equations_raise_nothing`.
   - A zero-width character inside a word of the source is said by no gate of `check`, and
     the build fails on it, one in a reference's record in Zotero among them.
-    Pinned by `tests/test_corruption.py::test_a_zero_width_character_in_a_word_of_the_source_passes_check_and_fails_the_build`.
+    To fix. Pinned by `tests/test_corruption.py::test_a_zero_width_character_in_a_word_of_the_source_passes_check_and_fails_the_build`.
   - A page of HTML, and the HTML in a Markdown file, is read by its elements' own styles
     and the old `color`, `bgcolor` and `hidden` attributes (`hidden.html`): a stylesheet's
     rules, an element's class and what a script would change are not read. Text a page's
@@ -1295,7 +1297,7 @@ pinned until the fix lands, and the fix changes its test.
   but the text itself is dropped without a word. Only the abstract is refused
   (`front-matter-abstract`), and only the title is compared with `paper.yaml`
   (`two-titles`).
-  Pinned by `tests/test_corruption.py::test_the_other_rendered_keys_of_a_front_matter_are_checked_and_printed_by_nothing`,
+  To fix. Pinned by `tests/test_corruption.py::test_the_other_rendered_keys_of_a_front_matter_are_checked_and_printed_by_nothing`,
   `tests/test_corruption.py::test_an_abstract_in_the_front_matter_is_refused`
   and `tests/test_corruption.py::test_a_title_changed_in_paper_yaml_alone_is_a_warning_of_check`.
 - **The two titles are compared as typed, not as pandoc prints them.** The title in a
@@ -1747,7 +1749,7 @@ Added by the adversarial review, verified and **not** fixed:
   - "No effect" is read for each ratio's interval of its sentence, so in "X had no effect
     on A (HR 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, 95% CI 0.6 to 2.8)", B's
     interval is read as one said to show no effect.
-    Pinned by `tests/test_corruption.py::test_no_effect_is_read_for_each_interval_of_its_sentence`.
+    To fix. Pinned by `tests/test_corruption.py::test_no_effect_is_read_for_each_interval_of_its_sentence`.
   - "No effect" is not read for a difference: what is far from 0 depends on its scale, and
     neither the analysis plan nor the data dictionary declares a minimal important
     difference. A field for one would let it be read.
@@ -2572,7 +2574,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   looked up outside the record's lock, and a panel that is a YAML list raises. `review
   --design` passes over `--digest` and `--files`, and says nothing for a project with no
   design round. The plan sent and its `plan_sha256` come from two reads.
-  Pinned by `tests/test_corruption.py::test_a_router_serving_several_families_is_one_provider`,
+  To fix. Pinned by `tests/test_corruption.py::test_a_router_serving_several_families_is_one_provider`,
   `tests/test_corruption.py::test_a_remit_that_speaks_of_charts_is_taken_to_ask_for_the_figures`,
   `tests/test_review.py::test_a_superseded_round_s_own_other_warnings_are_not_lowered`,
   `tests/test_submission.py::test_a_record_that_cannot_be_read_is_listed_and_the_pack_is_assembled`,
@@ -2658,7 +2660,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   no entry matches, the hint says to "cite it with its key from references.bib, ..., adding
   the work there first if it is not yet in it", whose "it" is the citation, then the work,
   then the file. The hint is G2's alone: `bind` and the annotated copy still give the
-  generic one. Pinned by
+  generic one. To fix. Pinned by
   `tests/test_corruption.py::test_the_year_of_a_citation_typed_as_text_fails_and_its_hint_names_the_key`,
   `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_the_author_year_forms_and_no_more`,
   `tests/test_corruption.py::test_a_latex_tie_before_a_typed_year_is_not_read_as_a_space`,
@@ -2671,7 +2673,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   counts as a line break for one count and not the other. `stripplot` is not marked seeded,
   `geom_jitter(position = "jitter")` passes quietly, and R's `rt`, `rchisq`, `rlnorm`,
   `rnbinom`, `rweibull` and `sample.int` are not among the draws.
-  Pinned by `tests/test_corruption.py::test_figure_estimates_reads_as_the_known_gaps_say`
+  To fix. Pinned by `tests/test_corruption.py::test_figure_estimates_reads_as_the_known_gaps_say`
   and `tests/test_corruption.py::test_an_rmd_figure_script_is_read_as_r_throughout`.
 - **Figure files.** With no `widths_mm` in the profile and no `print_width_mm` beside the
   figure, resolution, height and shrinking are not checked;
@@ -2695,7 +2697,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   selection" are not found. A guideline counts by its name's start, so PRISMA-P or an
   abstracts checklist counts for PRISMA, and a trial protocol that declares SPIRIT 2025 is
   told to declare CONSORT.
-  Pinned by `tests/test_corruption.py::test_a_design_s_section_is_found_by_some_headings_and_not_others`
+  To fix. Pinned by `tests/test_corruption.py::test_a_design_s_section_is_found_by_some_headings_and_not_others`
   and `tests/test_corruption.py::test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone`.
 - **Planned results.** A nested subsection also titled "Planned results" is read twice, a
   dotted code span (`data.table`, `table1.csv`) is taken for a key, and a key copied with
@@ -2723,7 +2725,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   unreadable profile names no journal and diffs a missing page as empty. `references: "x"`
   raises in `style`, which the schema already fails. A style named `x.yaml` would share a
   path with another's record.
-  Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
+  To fix. Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
   `tests/test_compliance.py::test_a_quote_in_a_script_without_spaces_or_across_markup_is_not_on_the_page`,
   `tests/test_compliance.py::test_a_page_not_utf8_or_a_folder_is_called_not_stored`,
   `tests/test_compliance.py::test_an_empty_list_of_headings_needs_a_quote_and_a_negative_limit_is_not_held`,
@@ -2796,7 +2798,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   spelt in two cases is two inputs, and a path in another case than the disk's names no
   file in a clone on Linux. A `.txt` input is digested as its bytes, so a copy checked out
   with CRLF line ends reads as changed.
-  Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
+  To fix. Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
   `tests/test_r_emitter.py::test_both_emitters_digest_an_empty_lockfile_alike`,
   `tests/test_r_emitter.py::test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans`,
   `tests/test_r_emitter.py::test_r_reads_a_relative_input_where_it_runs_and_digests_it_at_write`,
@@ -2823,7 +2825,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `authors.yaml` costs it the project's terms and conventions, as it did before #544.
   Closed by saying the project could not be loaded, or by reading the terms and
   conventions from `paper.yaml` alone.
-  Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_blamed_on_paper_yaml`.
+  To fix. Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_blamed_on_paper_yaml`.
 - **Inputs kept by Git LFS or git-annex.** Results written from an analysis run on an
   unfetched pointer read as `input-changed`; a pointer's size written as "²" raises; a
   large input is hashed twice.
@@ -2936,7 +2938,7 @@ Open, recorded as each change landed:
   and a value is not read with a full stop before it, so a quote holding `…14 per 100 000`
   does not state 14 and is reported `value-not-in-quote`. With a space after the ellipsis
   it does.
-  Pinned by `tests/test_literature.py::test_an_ellipsis_set_against_a_value_hides_it`.
+  To fix. Pinned by `tests/test_literature.py::test_an_ellipsis_set_against_a_value_hides_it`.
 - **Retrieval is not automated.** The skill drives Chrome by hand; there is no DOI-to-PDF
   pipeline, deliberately, because publisher access varies and bulk fetching is not
   something this tool should make easy. Accepted.
@@ -3053,20 +3055,20 @@ Open, recorded as each change landed:
   words and `{{ref.table.a}}` none, as a value bound counts none where it typed counted one.
   A paper binding its pointers near the limit is counted a few words short (round 1 of
   #378).
-  Pinned by `tests/test_compliance.py::test_a_bound_pointer_or_value_counts_no_word_where_typed_it_counts`.
+  To fix. Pinned by `tests/test_compliance.py::test_a_bound_pointer_or_value_counts_no_word_where_typed_it_counts`.
 - **A range between two nums covers what the build numbers between them.** "Tables
   {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, cites Tables 1
   to 5 once two tables are placed between them, and nothing says the range grew. Each end is
   right; what the dash takes in is not held to anything. A range written with two refs reads
   as two pointers and is held like them.
-  Pinned by `tests/test_corruption.py::test_a_range_between_two_nums_takes_in_what_is_placed_between_them`.
+  To fix. Pinned by `tests/test_corruption.py::test_a_range_between_two_nums_takes_in_what_is_placed_between_them`.
 - **A ref in a reply to the reviewers is not held.** A reply's value binding that names
   nothing is `unresolved-binding`; a ref there that the count cannot number (its figures
   sent as files) passes, and `response-to-reviewers.md` prints it as written. Where an
   abstract is left out of the pack for such a ref, the reason given names the formatting the
   build does, not a pointer with no number; `check` refuses that ref in the manuscript
   (round 2 of #378).
-  Pinned by `tests/test_corruption.py::test_a_binding_in_a_reply_that_names_nothing_fails`
+  To fix. Pinned by `tests/test_corruption.py::test_a_binding_in_a_reply_that_names_nothing_fails`
   and `tests/test_corruption.py::test_a_ref_the_count_cannot_number_passes_in_a_reply_and_prints_as_written`.
 - **A caption typed "Table 2 Counts" reads as a sentence.** With nothing but a space after
   its number, as Springer sets a caption, a paragraph above a table cannot be told from "Table
@@ -3574,7 +3576,7 @@ Open, recorded as each change landed:
   `--files`, `--submission`, `--one-each` and `--yes` are passed over. The command
   `review --record` prints for sealing puts the reader's name in double quotes, which a
   name holding `"`, `$`, a backtick or, in bash, a backslash would break.
-  Pinned by `tests/test_review.py::test_sealing_refuses_a_record_and_the_models_and_seals_nothing`,
+  To fix. Pinned by `tests/test_review.py::test_sealing_refuses_a_record_and_the_models_and_seals_nothing`,
   `tests/test_review.py::test_sealing_with_the_digest_prints_the_digest_and_seals_nothing`,
   `tests/test_review.py::test_sealing_passes_over_the_flags_it_does_not_take`
   and `tests/test_review.py::test_the_seal_command_printed_puts_the_reader_s_name_in_double_quotes`.
@@ -4401,7 +4403,7 @@ Open, recorded as each change landed:
   exits 2 until the entry is put right, and G1 reports the edit after that. And the note
   after an edit says nothing in such a project, where it named the unbound number. Both
   were known when #134 merged, and neither is closed.
-  Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`,
+  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`,
   `tests/test_hooks.py::test_a_folder_named_like_a_source_fails_g11_and_review`
   and `tests/test_hooks.py::test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks`.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails
@@ -5680,7 +5682,7 @@ Open, recorded as each change landed:
   discussion" is not, so a "Sensitivity analyses" under it keeps the Methods rules. The
   old scan did the same. Reading every title that starts with "Results" as Results would
   also report the thresholds under a Methods subsection called "Summary statistics".
-  Pinned by `tests/test_corruption.py::test_a_section_is_results_only_by_its_title`.
+  To fix. Pinned by `tests/test_corruption.py::test_a_section_is_results_only_by_its_title`.
 - **A heading directly under a `{{figure.x}}` line is printed as text.** The line is prose to
   the gates and to the build: the build writes an image there, and a heading on the next line
   does not interrupt the paragraph. A blank line avoids it, as the example leaves one
@@ -6025,7 +6027,7 @@ Open, recorded as each change landed:
   ends its sentence; where that half is "sure", it fails (window C of the real-paper
   corpus). Closing these needs the line before read as pandoc parses it, not by its last
   character.
-  Pinned by `tests/test_writing.py::test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before`
+  To fix. Pinned by `tests/test_writing.py::test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before`
   and `tests/test_writing.py::test_an_assistant_s_opener_after_a_command_alone_on_its_line_in_latex_fails`.
 - **A frozen plan holds the plan of the first run, whenever that was.** A plan written after
   results already existed is frozen as it stood on the next run, and cannot be told from one
@@ -6038,7 +6040,7 @@ Open, recorded as each change landed:
   decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
   `plan-not-frozen` hint, that the emitter keeps it on the next write of a result, is not true
   of it.
-  Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
+  To fix. Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
   and `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
 - **A count named as the data's is taken at its word.** What a key under `feasibility.` or
   `quality.` holds is not read: an estimate or a comparison of groups emitted there freezes no
@@ -6371,7 +6373,7 @@ Open, recorded as each change landed:
   fails `typed-model-kind` beside a fitted probit regression today. The list is somebody's
   judgement, kept in the data file where it can be corrected. A possessive is another word,
   so "Firth's logistic regression" is read where "Firth logistic regression" is not.
-  Pinned by `tests/test_models.py::test_a_word_missing_from_the_list_or_a_possessive_leaves_the_fitted_kind_read`.
+  To fix. Pinned by `tests/test_models.py::test_a_word_missing_from_the_list_or_a_possessive_leaves_the_fitted_kind_read`.
 - **A model's name in a heading is not read.** `typed-model-kind` and `model-kind-unfitted`
   read the running text of the Methods. A heading names the analysis it heads, and a
   binding there would print the kind without its capital ("logistic regression"), so the
@@ -6568,7 +6570,7 @@ Open, recorded as each change landed:
   Allowing one space is no quick cure either: Xpdf then gives 20 item lines where poppler
   gives 21. Measured on the checklist's second page with Xpdf 4.00 and poppler 24.04, in
   the review of #138.
-  Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_says_no_pdftotext`.
+  To fix. Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_says_no_pdftotext`.
 - **The TRIPOD adherence assessment form is not transcribed.** It is an appraisal instrument
   rather than a reporting checklist. One appraisal instrument now is — SANRA, below — because a
   narrative review has no reporting guideline at all, and G5 answers its items as it answers a
@@ -6992,12 +6994,12 @@ Open, recorded as each change landed:
     A composed cell had this before #557; a composed caption, which #557 made possible,
     has it too. Closed by filling the template the way `rebuilt` splits it, in both
     emitters.
-    Pinned by `tests/test_emit.py::test_a_doubled_brace_in_a_template_never_rebuilds_its_own_cell`
+    To fix. Pinned by `tests/test_emit.py::test_a_doubled_brace_in_a_template_never_rebuilds_its_own_cell`
     and `tests/test_r_emitter.py::test_r_refuses_a_binding_left_in_table_text`.
   - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a
     cell nothing published is a number with no origin", which is false for a binding
     (finding 2).
-    Pinned by `tests/test_corruption.py::test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number`.
+    To fix. Pinned by `tests/test_corruption.py::test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number`.
   - *A bare float caption or header.* The table's `digits=` reaches the body's cells only:
     the caption and the headers go through `_cell` with no digits (`emit.py`, and R passes
     `NULL`), so `Emitter.table(..., caption=3.84, digits=2)` is refused with "Pass `digits=`
@@ -7009,7 +7011,7 @@ Open, recorded as each change landed:
     inside `em.cell` with `(x, digits)`, so an agent who copies it is not caught. Closed by
     the message naming `em.cell(...)` for a caption or a header, or by the sentence saying
     that the table's `digits=` covers the body only.
-    Pinned by `tests/test_emit.py::test_a_bare_float_caption_or_header_is_told_to_pass_digits_it_cannot_take`.
+    To fix. Pinned by `tests/test_emit.py::test_a_bare_float_caption_or_header_is_told_to_pass_digits_it_cannot_take`.
 - **A determined fragment editor is not caught by G2, and never could be.** The table check
   catches an *inconsistent* fragment: a cell that its own `composed` entry does not rebuild,
   a number no value published, a claim of composition attached to the wrong cell. Someone
@@ -9342,7 +9344,7 @@ Open, recorded as each change landed:
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key
     of `glossaries` or `acronym` with an underscore, `\gls{ckd_flag}` or `\ac{hr_adj}`, is
     reported though the document prints the entry's text and not the key.
-    Pinned by `tests/test_code_names.py::test_an_unknown_latex_command_s_argument_is_prose`.
+    To fix. Pinned by `tests/test_code_names.py::test_an_unknown_latex_command_s_argument_is_prose`.
   - Machine text a paper quotes is set aside in two exact shapes only, a placeholder in
     angle brackets and a configuration's `name = value` line under its `[section]` line
     (Basile, 2026-11-22, "Exact shapes only"). A prompt in a `tcolorbox` is read as prose
@@ -9661,7 +9663,7 @@ Open, recorded as each change landed:
     fetched either way. Accepted.
   - The methods review says "no stored copy of @key" of a work whose only copy is its
     abstract, and its `similar-passage-not-in-source` became a warning there, unsaid here.
-    Pinned by `tests/test_methods_review.py::test_an_abstract_alone_is_no_stored_copy`.
+    To fix. Pinned by `tests/test_methods_review.py::test_an_abstract_alone_is_no_stored_copy`.
   - A passage mistyped from an abstract that is the work's only copy, the author's own saved
     one included, failed on main and now warns; a near match could keep it failing.
     Accepted.
@@ -9715,7 +9717,7 @@ Open, recorded as each change landed:
   and the
   custodian signs it off. A dataset's own file deposited by `package.share` is the author's
   declaration, and nothing reads it for small cells.
-  Pinned by `tests/test_package.py::test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows`
+  To fix. Pinned by `tests/test_package.py::test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows`
   and `tests/test_package.py::test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column`.
 - **What a file is, the package takes from its folder and its name.** A file of `analysis/`
   that is data, committed beside the scripts, goes in as a script would; only a declared
@@ -10033,7 +10035,7 @@ Open, recorded as each change landed:
     so is the text of a pipe table's cells: `## Causes of liver injury` over a sentence
     citing a case report gives the note, a capitalised effect or causation word opening the
     heading or the cell being read as the first word of that sentence.
-    Pinned by `tests/test_corruption.py::test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it`.
+    To fix. Pinned by `tests/test_corruption.py::test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it`.
   - A hedge silences the note, whatever it hedges: "X caused Y, which may explain Z" holds
     "may" and is passed over. Only the hedges of `data/claim_strength.yaml` count: "has been
     reported to cause" holds none and is noted.
@@ -10240,14 +10242,14 @@ Open, recorded as each change landed:
     stays `uncertain` whatever a third says. A person's decision with why settles it, and
     so does `--replaces N`, which sets a reading aside (round 1 of #549, finding 1; the hint
     and step 5 said so before #549). A hint and a step 5 that name those two would close it.
-    Pinned by `tests/test_currency.py::test_the_hint_sends_a_third_reader_though_a_third_reading_cannot_settle_it`.
+    To fix. Pinned by `tests/test_currency.py::test_the_hint_sends_a_third_reader_though_a_third_reading_cannot_settle_it`.
   - Without `--readings`, `--explain` counts a missing work that only a reading names ("1
     work a reading names") and does not say how to see it: `--explain ID --readings`, or
     `check` (round 1 of #549, finding 2). The cited work it names is the first usable
     reading's own identification where `references.bib` gives the work no DOI or PMID
     (`cited_id`), so there the next reader is shown an earlier reader's choice, though
     `_absent`'s docstring calls the cited work no reader's (finding 3).
-    Pinned by `tests/test_currency.py::test_explain_counts_a_work_only_a_reading_names_and_names_an_earlier_readers_cited_work`.
+    To fix. Pinned by `tests/test_currency.py::test_explain_counts_a_work_only_a_reading_names_and_names_an_earlier_readers_cited_work`.
   - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its
     YAML is not among those `_check_replaces` looks at, so the refusal says reading N "is
     replaced already", which is false, since N cannot be read (round 1 of #547, finding 1).
@@ -10258,7 +10260,7 @@ Open, recorded as each change landed:
     first free one, so with readings 1 and 3 and reading 2 deleted by hand, a new reading is
     filed as 2 and `--replaces 3` is refused as replacing no earlier reading (finding 4;
     contrived).
-    Pinned by `tests/test_currency.py::test_replaces_names_a_reading_that_cannot_be_read_replaced_already`
+    To fix. Pinned by `tests/test_currency.py::test_replaces_names_a_reading_that_cannot_be_read_replaced_already`
     and `tests/test_currency.py::test_replaces_takes_an_edited_reading_silently_and_g7_still_fails_it`.
   - A reading that carries `replaces` fails the schema of an installation older than #547,
     whose `additionalProperties: false` knows no such field, and is reported there as
@@ -10449,7 +10451,7 @@ Open, recorded as each change landed:
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit
     written and accepted and another dropped is resolved by the first, and its resolution
     does not say the second was never offered.
-    Pinned by `tests/test_suggestions.py::test_an_edit_dropped_when_the_document_was_made_goes_unmentioned`.
+    To fix. Pinned by `tests/test_suggestions.py::test_an_edit_dropped_when_the_document_was_made_goes_unmentioned`.
   - *The refusal of undecided suggestions rests on the document's list of them.* A tool that
     dropped the `manuscript-guard-suggestions-*` properties and kept the source stamp would
     have every panel change read as accepted. The `mg-s-` bookmarks would still be there to
@@ -10515,7 +10517,7 @@ Open, recorded as each change landed:
   else.** A thesis chapter or a report of this study (`kind: report` or `other`) is compared
   as an earlier paper is, and each paragraph it shares outside a cited Methods description
   warns from internal-review, though its reuse is disclosed and accepted as a preprint's is.
-  Pinned by `tests/test_recycling.py::test_a_thesis_or_a_report_of_this_study_is_compared_as_an_earlier_paper`.
+  To fix. Pinned by `tests/test_recycling.py::test_a_thesis_or_a_report_of_this_study_is_compared_as_an_earlier_paper`.
 - **A statement is known by its heading's whole title, from a list.** A funding statement
   under a title the list does not hold ("Grant support", "Funding and support of the
   registry") is reported as the part the heading stands in reports it, a warning from
@@ -10551,7 +10553,7 @@ Open, recorded as each change landed:
 - **In single curly marks, a closing mark before a letter is an apostrophe.** An apostrophe at
   a word's end inside such a quotation ("the patients' notes", typed curly) closes it early,
   and the rest of it is read as recycled text.
-  Pinned by `tests/test_recycling.py::test_an_apostrophe_at_a_word_s_end_closes_a_quotation_in_single_curly_marks`.
+  To fix. Pinned by `tests/test_recycling.py::test_an_apostrophe_at_a_word_s_end_closes_a_quotation_in_single_curly_marks`.
 - **The earlier outputs are those the author lists.** No ORCID iD is looked up; an earlier
   paper left off `literature/related.yaml` is not compared, and the journal's check still
   finds it. An output of the same data by other authors is not compared either: overlap with
@@ -10642,7 +10644,7 @@ Open, recorded as each change landed:
   Pinned by `tests/test_corruption.py::test_a_second_dataset_of_the_chosen_source_is_warned_of_until_chosen`.
 - **"After today" is the machine's today.** An extraction dated today in one timezone may be
   tomorrow on the machine that runs the analysis, and is refused there.
-  Pinned by `tests/test_datasets.py::test_after_today_is_the_machine_s_today`.
+  To fix. Pinned by `tests/test_datasets.py::test_after_today_is_the_machine_s_today`.
 
 - **What filing a co-author's comments does not do.** Each is non-blocking under the bar,
   and none is reached by a document Word 16 saves from a build: Accepted.
@@ -11151,7 +11153,7 @@ Open, recorded as each change landed:
   Closed by an export that names the group's library, if `item.export` takes one, or
   another way to read the preferences; by the fallback taking its key from the user's
   library; and by naming Better BibTeX in the hint.
-  Pinned by `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_held_to_extra_under_better_bibtex_8`
+  To fix. Pinned by `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_held_to_extra_under_better_bibtex_8`
   and `tests/test_zotero.py::test_g7_fails_every_key_of_a_group_library_under_better_bibtex_8`.
 - **In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.** In
   `\texttt` a typewriter font prints both as typed, but the reader reads ``` `` ``` there as an
@@ -11272,14 +11274,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   regression against main. Accepted.
   - The printed view folds an accent beside a letter command from the unfolded mask, so
     `\L{}\'od\'z` loses its Ł there; the words view reads "Łódź".
-    Pinned by `tests/test_latex_words.py::test_a_letter_command_beside_an_accent_is_lost_in_the_printed_view_only`.
+    To fix. Pinned by `tests/test_latex_words.py::test_a_letter_command_beside_an_accent_is_lost_in_the_printed_view_only`.
   - The second backslash of `\\` is read as the start of an accent: `a\\`Text'` prints
     "T̀ext".
     Pinned by `tests/test_latex_words.py::test_the_second_backslash_of_a_line_break_is_read_as_an_accent`.
   - Inside `tabbing`, `\=`, `\'` and `\`` are tab commands, read as accents.
     Pinned by `tests/test_latex_words.py::test_a_tab_command_inside_tabbing_is_read_as_an_accent`.
   - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
-    Pinned by `tests/test_latex_words.py::test_a_heading_s_title_is_not_folded_in_the_printed_view`.
+    To fix. Pinned by `tests/test_latex_words.py::test_a_heading_s_title_is_not_folded_in_the_printed_view`.
   - An accent at a line's end does not take the next line's letter, as TeX does (as on main).
     Pinned by `tests/test_latex_words.py::test_an_accent_at_a_line_s_end_does_not_take_the_next_line_s_letter`.
   - A `\par` inside `\verb` or a group ends the paragraph for the pairing of quotation marks.
@@ -11294,14 +11296,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_recycling.py::test_a_season_in_parentheses_is_read_wrong_both_ways`.
   - `build` sets aside `supplementary.docx`'s staleness when the supplement's folder holds any
     file, though it builds one only from Markdown there.
-    Pinned by `tests/test_cli.py::test_the_supplement_s_staleness_is_set_aside_for_any_file_in_its_folder`.
+    To fix. Pinned by `tests/test_cli.py::test_the_supplement_s_staleness_is_set_aside_for_any_file_in_its_folder`.
   - A `docx-unreadable` from the live-field check says the journal's review is blind.
-    Pinned by `tests/test_cli.py::test_a_docx_unreadable_from_the_live_field_check_says_the_review_is_blind`.
+    To fix. Pinned by `tests/test_cli.py::test_a_docx_unreadable_from_the_live_field_check_says_the_review_is_blind`.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s
     for each stale document the build writes over, from internal review on, where
     `document-stale` fails: one when `manuscript.docx` is stale, two when
     `supplementary.docx` is stale with it. While drafting the two counts agree.
-    Pinned by `tests/test_cli.py::test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_document`.
+    To fix. Pinned by `tests/test_cli.py::test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_document`.
 
 - **The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.**
   Accepted.
@@ -11333,7 +11335,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_journal_boxes.py::test_an_item_of_a_list_the_box_does_not_read_nested_in_an_item_is_the_box_s`.
   - `file: separate` is recorded and not acted on: the build still prints the box in the
     manuscript, and the submission pack writes no file of it.
-    Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_file_of_its_own_is_built_into_the_manuscript_all_the_same`.
+    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_file_of_its_own_is_built_into_the_manuscript_all_the_same`.
   - The graphical abstract's rules are read by `communicate check` (below).
     Pinned by `tests/test_communicate.py::test_the_graphical_abstract_is_drawn_and_its_report_is_what_check_says`.
 
@@ -11873,7 +11875,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **Tier 10 lists only the commands there are.** Depositing the package and communicating
   the paper are not among its steps, though `deposit` and `communicate` are commands now,
   and the co-author checker's fields in `next --json` are those `checker status` reports
-  now. Pinned by `tests/test_guide.py::test_tier_10_offers_no_deposit_and_no_communication`.
+  now. To fix. Pinned by `tests/test_guide.py::test_tier_10_offers_no_deposit_and_no_communication`.
 - **`next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.** A word
   holding a space or one of `& | < > ^ ( )` is put in double quotes, but `cmd.exe` still
   expands `%NAME%` inside them, so a path holding two `%` can be shown as another path. A
@@ -11893,7 +11895,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   beside the groups sends such codes to `check` (round 1 of #557, finding 1). So `next`
   offers `bind` for it, which changes the manuscript and not the fragment. Closed by moving
   the code to the group routed to `check`.
-  Pinned by `tests/test_guide.py::test_a_binding_in_a_table_is_sent_to_bind_not_check`.
+  To fix. Pinned by `tests/test_guide.py::test_a_binding_in_a_table_is_sent_to_bind_not_check`.
 - **One person-only warning makes its skill's group the author's.** Warnings go one action
   to a skill, so a person-only code among them (an attestation that is thin, say) makes
   every warning of that skill `who: author`, those an agent may put right among them.
@@ -11987,7 +11989,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   of publishing paywalled copies in a project that set `sources_in_git: true` (finding 1).
   Closed by asking `git check-ignore`, as `literature/away.py`'s `ignored_by_git` does, by
   `project.path` for the folders, and by a reason for each missing line.
-  Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_and_not_git_s_rules`,
+  To fix. Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_and_not_git_s_rules`,
   `tests/test_scaffold.py::test_init_s_reason_for_a_gitignore_names_both_lines_whichever_is_missing`,
   `tests/test_scaffold.py::test_init_in_a_repository_says_which_git_lines_its_files_lack`
   and `tests/test_scaffold.py::test_init_asks_for_svgs_byte_for_byte_where_the_file_has_no_rule_for_them`.
@@ -12001,7 +12003,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   at submission the status line names it at every session start, after the last round as
   before the first. It is `next`'s rule, which offers the optional steps without asking what
   is already done, and not the status line's.
-  Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_after_any_round`.
+  To fix. Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_after_any_round`.
 
 - **That a script writes the output it is declared to is declared, until `verify` runs
   it.** `harvest` runs nothing; `harvest-declared` says so at every stage, and only a run of
@@ -12131,7 +12133,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     BMJ Open "Strengths and limitations of this study" box, or one headed "Limitations of
     the study", has none in its brief, and a press release, a plain-language summary or a
     pitch then fails `comm-limitation-dropped` until the author writes the statement in.
-    Pinned by `tests/test_communicate.py::test_limitations_under_no_limitations_heading_leave_the_brief_without_any`.
+    To fix. Pinned by `tests/test_communicate.py::test_limitations_under_no_limitations_heading_leave_the_brief_without_any`.
   - A heading's line is no statement. A sentence that runs on under it with no blank line,
     "## Results\nOf {{n}} reports ...", keeps what follows the line (the fix-only round of
     #470).
@@ -12215,7 +12217,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     (`https://spdx.org/licenses/<id>.html`), since an identifier written out, `CC-BY-4.0`,
     is read as a number typed; a `LicenseRef-` of the project's own has no page there. The
     page is made from the id as written, so `mit` for `MIT` may lead nowhere.
-    Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_made_from_its_id_as_written`.
+    To fix. Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_made_from_its_id_as_written`.
   - A `language` YAML reads as a boolean, `no` for Norwegian, is no tag, so the text is held
     in full; write `"no"` or `nb`. A tag is taken at its word: `language: fr` on an English
     post lets it off the claim ladder and G6.
@@ -12805,7 +12807,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     command lets one through), is recorded as a fault. It is one: such a sentence should reach
     the author without the words "an error in manuscript-guard itself", and the record is how
     it is found.
-    Pinned by `tests/test_crash_records.py::test_an_authors_error_main_does_not_catch_is_said_and_recorded_as_a_fault`
+    To fix. Pinned by `tests/test_crash_records.py::test_an_authors_error_main_does_not_catch_is_said_and_recorded_as_a_fault`
     and `tests/test_crash_records.py::test_an_error_raised_on_purpose_is_said_and_never_recorded`.
   - The hook's question before an agent's `report-issue --open` reads each invocation's
     words, as the other shell guards do: an `--open` that reaches the tool from another

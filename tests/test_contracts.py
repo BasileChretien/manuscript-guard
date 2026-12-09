@@ -1325,3 +1325,60 @@ def test_no_more_than_a_run_reads_is_kept(tmp_path: Path, monkeypatch: pytest.Mo
     for _ in range(2):
         assert read_structured(large) == {"words": ["word"] * 20}
     assert len(handed) == 8
+
+
+def test_the_document_asked_for_longest_ago_is_the_one_that_goes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not the one read first: a file read again since is kept over one read once, later."""
+    from manuscript_guard.contracts import _schema
+
+    handed = _parses(monkeypatch)
+    monkeypatch.setattr(_schema, "KEPT", 3)
+    paths = []
+    for number in range(4):
+        paths.append(tmp_path / f"{number}.yaml")
+        paths[-1].write_text(f"n: {number}\n", encoding="utf-8")
+    for path in paths[:3]:
+        read_structured(path)
+    assert read_structured(paths[0]) == {"n": 0} and len(handed) == 3
+    assert read_structured(paths[3]) == {"n": 3} and len(handed) == 4
+    assert read_structured(paths[0]) == {"n": 0} and len(handed) == 4
+    assert read_structured(paths[1]) == {"n": 1} and len(handed) == 5
+
+
+def test_a_date_yaml_reads_is_a_string_at_each_reading(tmp_path: Path) -> None:
+    """Unquoted, so that YAML makes a date of it: the copy kept is the string too."""
+    dated = tmp_path / "dated.yaml"
+    dated.write_text("day: 2026-08-03\n", encoding="utf-8")
+    assert read_structured(dated) == read_structured(dated) == {"day": "2026-08-03"}
+
+
+def _depth(document: object) -> int:
+    deep = 0
+    while isinstance(document, list) and document:
+        document, deep = document[0], deep + 1
+    return deep
+
+
+@pytest.mark.parametrize("deep", [400, 900, 950, 980])
+def test_a_json_file_nested_as_deep_as_json_reads_is_read_each_time(
+    tmp_path: Path, deep: int
+) -> None:
+    """A generator's file of lists in lists, which `json` reads: the copy each reader is
+    given is made a level at a time, and where that goes deeper than Python allows the
+    file is parsed at each reading, as it was before anything was kept."""
+    import json
+
+    from manuscript_guard.contracts import _schema
+
+    text = "[" * deep + "[1]" + "]" * deep
+    try:
+        json.loads(text)
+    except RecursionError:
+        pytest.skip(f"json does not read {deep} lists in one another on this Python")
+    nested = tmp_path / "nested.json"
+    nested.write_text(text, encoding="utf-8")
+    _schema.forget_parsed()
+    for _ in range(3):
+        assert _depth(read_structured(nested)) == deep + 1

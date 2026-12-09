@@ -6,9 +6,10 @@ these subcommands itself, so they stand in the order they stood in. Each takes i
 function from `cli`, by name, as `build_parser` did.
 
 Nothing here imports `cli` when it is loaded, since `cli` imports this module. What these
-commands use of `cli`, the run of the gates and the other functions that stayed there, or a
-name `cli` binds when it is first used, is looked up there when it is called (`_cli`): a
-caller that puts another in its place in `cli`, as the tests do, is given the one it put.
+commands use of `cli`, the functions that stayed there or a name `cli` binds when it is
+first used, is looked up there when it is called (`_cli`): a caller that puts another in its
+place in `cli`, as the tests do, is given the one it put. The run of the gates is not
+`cli`'s: `build` and `submit` call `running.run_all`, and a test replaces it in `running`.
 """
 
 from __future__ import annotations

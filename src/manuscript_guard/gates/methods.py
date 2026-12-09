@@ -824,7 +824,7 @@ def _pairs(project: Project, results: Results, lock: dict | None) -> Report:
 def code_now(root: Path, step: Step) -> dict | None:
     """What a code step's definition reads as in the file now, as `code_step()` read it: None
     where the file or the definition is not there."""
-    from manuscript_guard.emit import definition_code
+    from manuscript_guard.emit_code import definition_code
 
     try:
         source = (root / step.script).read_text(encoding="utf-8")

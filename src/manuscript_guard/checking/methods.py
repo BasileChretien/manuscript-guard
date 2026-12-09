@@ -325,7 +325,7 @@ def code_blocks(step: Step, ran: Ran) -> list[dict]:
     lines = source.splitlines()
     span = step.lines
     if step.named:
-        from manuscript_guard.emit import definition_code
+        from manuscript_guard.emit_code import definition_code
 
         now = definition_code(source, step.function or "")
         span = tuple(now["lines"]) if now else None
@@ -357,7 +357,7 @@ def _block(caption: str, lines: list[str], span: tuple[int, int] | None,
 
 def functions_in(source: str) -> dict[str, tuple[int, int]]:
     """Where each function the script defines at its top level stands, decorators included:
-    the functions `emit.step_code` follows a step into."""
+    the functions `emit_code.step_code` follows a step into."""
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):

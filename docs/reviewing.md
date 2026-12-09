@@ -29,7 +29,7 @@ Three things follow, and each is a place in the code:
 
 ## What to read, in order
 
-About 8,800 lines, in fourteen files, carry the three points above. Read them in this order; each file's opening
+About 8,200 lines, in fourteen files, carry the three points above. Read them in this order; each file's opening
 comment says what it is for.
 
 | Step | File | Lines | What it decides |
@@ -37,7 +37,7 @@ comment says what it is for.
 | 1 | `src/manuscript_guard/findings.py` | 300 | What a finding is, and that a run is clean only when no finding is a failure (`src/manuscript_guard/findings.py::Report`) |
 | 2 | `src/manuscript_guard/running.py` | 500 | Which checks run, in one list, for every command (`src/manuscript_guard/running.py::gate_run`). A check that crashes becomes a failure (`src/manuscript_guard/running.py::guarded`) |
 | 3 | `src/manuscript_guard/policy.py` | 500 | Which findings fail at which stage of the work (`src/manuscript_guard/policy.py::apply_stage`). A code the table does not list fails at every stage |
-| 4 | `src/manuscript_guard/emit.py`, `src/manuscript_guard/digests.py` | 2,700, 340 | How an analysis writes a value, with the script and the inputs that made it (`src/manuscript_guard/emit.py::Emitter`), and the digest beside the file (`src/manuscript_guard/digests.py::write_digest`) |
+| 4 | `src/manuscript_guard/emit.py`, `src/manuscript_guard/digests.py` | 2,100, 340 | How an analysis writes a value, with the script and the inputs that made it (`src/manuscript_guard/emit.py::Emitter`), and the digest beside the file (`src/manuscript_guard/digests.py::write_digest`) |
 | 5 | `src/manuscript_guard/contracts/__init__.py`, `src/manuscript_guard/contracts/results.py`, `src/manuscript_guard/contracts/literature.py` | 70, 540, 120 | How the results files are read (`src/manuscript_guard/contracts/results.py::load_results`) and the values recorded from the literature (`src/manuscript_guard/contracts/literature.py::load_literature`), and how the two become the one table a binding is looked up in (`src/manuscript_guard/contracts/__init__.py::load_namespace`). The table has one more entry where the manuscript places it: the statement the build writes from the project's records |
 | 6 | `src/manuscript_guard/gates/freshness.py` | 500 | G1: the results file is as the analysis wrote it, and the script and its inputs have not changed since (`src/manuscript_guard/gates/freshness.py::check_freshness`) |
 | 7 | `src/manuscript_guard/text/placeholders.py` | 200 | How a binding is found in the text (`src/manuscript_guard/text/placeholders.py::parse`). The check and the build both find bindings with it |

@@ -2658,7 +2658,7 @@ def _rerun(root: Path) -> None:
     minute the run takes: each step's lines and digest, as the emitter takes them, and the
     script's digest."""
     from manuscript_guard.digests import source_digest
-    from manuscript_guard.emit import step_code
+    from manuscript_guard.emit_code import step_code
 
     for path in (root / "results").glob("*.json"):
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -2933,7 +2933,7 @@ def test_a_code_step_shows_its_function_with_the_file_and_the_commit(tmp_path: P
     and the commit named, and says when the function is no longer what the run read."""
     from manuscript_guard.checking.methods import CODE_STALE, Ran, _step_fact, code_blocks
     from manuscript_guard.contracts.results import Step
-    from manuscript_guard.emit import definition_code
+    from manuscript_guard.emit_code import definition_code
 
     source = ("import x\n\n\ndef helper(v):\n    return v + 1\n\n\n"
               "def fit(v):\n    return helper(v)\n")  # fmt: skip

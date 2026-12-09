@@ -248,7 +248,7 @@ def test_git_that_fails_in_a_repository_refuses_and_does_not_pass_as_no_reposito
     """Round 1 of #564: any failure of git was read as "no repository", so code edited since
     `at` was recorded unchecked and passed. A broken configuration is git failing in a
     repository, and the step must be refused with what git said."""
-    from manuscript_guard.emit import code_at, definition_code
+    from manuscript_guard.emit_code import code_at, definition_code
 
     root = study(tmp_path / "project")
     edit(root, "return sum(r * x", "return max(r * x")
@@ -296,7 +296,7 @@ def test_git_in_another_language_still_reads_as_no_repository(
     """The fix round of #564: "no repository" was read from git's English message, and git
     speaking French made the copy `verify` runs, which has no .git, refuse the step it records
     unchecked in English. git is run in the C locale."""
-    from manuscript_guard.emit import code_at, definition_code
+    from manuscript_guard.emit_code import code_at, definition_code
 
     root = tmp_path / "project"
     root.mkdir()
@@ -320,13 +320,13 @@ def test_git_in_another_language_still_reads_as_no_repository(
 def test_git_absent_from_path_is_recorded_unchecked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from manuscript_guard import emit
+    from manuscript_guard import emit_code
 
     root = study(tmp_path, repository=False)
-    monkeypatch.setattr(emit.shutil, "which", lambda name: None)
+    monkeypatch.setattr(emit_code.shutil, "which", lambda name: None)
     file = root / "code" / "analysis.py"
-    now = emit.definition_code(file.read_text(encoding="utf-8"), "fit_stacked")
-    commit, why = emit.code_at(file, "code/analysis.py", "fit_stacked", "results-v1", now)
+    now = emit_code.definition_code(file.read_text(encoding="utf-8"), "fit_stacked")
+    commit, why = emit_code.code_at(file, "code/analysis.py", "fit_stacked", "results-v1", now)
     assert commit is None and why.startswith("git is not installed here")
 
 
@@ -355,7 +355,7 @@ def test_a_git_above_the_ceiling_refuses_the_step(
     repository holds the file, but a `.git` above it keeps the step from being recorded
     unchecked, and it is refused, failing closed. With no `.git` above, the same step is
     recorded unchecked."""
-    from manuscript_guard.emit import code_at, definition_code
+    from manuscript_guard.emit_code import code_at, definition_code
 
     if any((place / ".git").exists() for place in (tmp_path, *tmp_path.parents)):
         pytest.skip("a .git lies above the temporary folder")

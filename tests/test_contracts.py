@@ -1361,6 +1361,17 @@ def _depth(document: object) -> int:
     return deep
 
 
+def _read_or_skip(nested: Path, deep: int) -> None:
+    """Skip where this Python's `json` does not read the file from where `read_structured`
+    calls it, which is some calls further down than the test: a reading made here, with
+    `json.loads`, said yes on Python 3.10 at 950 lists where the reader's own could not."""
+    try:
+        assert _depth(read_structured(nested)) == deep + 1
+    except ContractError as refused:
+        assert "cannot parse" in str(refused)
+        pytest.skip(f"json does not read {deep} lists in one another on this Python")
+
+
 @pytest.mark.parametrize("deep", [400, 900, 950, 980])
 def test_a_json_file_nested_as_deep_as_json_reads_is_read_each_time(
     tmp_path: Path, deep: int
@@ -1368,18 +1379,13 @@ def test_a_json_file_nested_as_deep_as_json_reads_is_read_each_time(
     """A generator's file of lists in lists, which `json` reads: the copy each reader is
     given is made a level at a time, and where that goes deeper than Python allows the
     file is parsed at each reading, as it was before anything was kept."""
-    import json
-
     from manuscript_guard.contracts import _schema
 
     text = "[" * deep + "[1]" + "]" * deep
-    try:
-        json.loads(text)
-    except RecursionError:
-        pytest.skip(f"json does not read {deep} lists in one another on this Python")
     nested = tmp_path / "nested.json"
     nested.write_text(text, encoding="utf-8")
     _schema.forget_parsed()
+    _read_or_skip(nested, deep)
     for _ in range(3):
         assert _depth(read_structured(nested)) == deep + 1
 
@@ -1397,18 +1403,13 @@ def test_a_document_kept_from_a_shallow_call_is_read_from_a_deeper_one(
     further down, where it cannot: the reader is given the document parsed again, or told
     that this Python's `json` does not read it from there, and never a bare
     `RecursionError` from the copy."""
-    import json
-
     from manuscript_guard.contracts import _schema
 
     text = "[" * deep + "[1]" + "]" * deep
-    try:
-        json.loads(text)
-    except RecursionError:
-        pytest.skip(f"json does not read {deep} lists in one another on this Python")
     nested = tmp_path / "nested.json"
     nested.write_text(text, encoding="utf-8")
     _schema.forget_parsed()
+    _read_or_skip(nested, deep)
     assert _depth(read_structured(nested)) == deep + 1
     if (True, text) not in _schema._PARSED:
         pytest.skip("the copy is too deep to make at this level: nothing was kept")

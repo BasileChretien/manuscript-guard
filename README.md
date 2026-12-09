@@ -540,6 +540,8 @@ everywhere.
 | [Starting a paper in conversation](docs/setup.md) | `setup`: the decisions a project needs at its start, put to the authors and written as they answered, blanks only |
 | [What to do next](docs/next.md) | `next`: the order it decides in, and its JSON for an agent |
 | [Principles](docs/principles.md) | what the check guarantees, and why it is built this way |
+| [Reviewing the code](docs/reviewing.md) | for a person who checks the tool by reading it: the files that carry the guarantee, in reading order, and why the rest cannot pass a manuscript |
+| [One number, followed through the code](docs/one-number.md) | one value of the example from the analysis to the document: who handles it at each step, and the test that fails if the step is broken |
 | [Features](docs/features.md) | everything it is meant to do, on one picture of a paper's stages, each feature with what does it and the tests that prove it |
 | [What is checked](docs/gates.md) | each gate and what it holds, and what `check` says when it ends |
 | [Commands](docs/commands.md) | every command, in the groups of `manuscript-guard --help`, with what it does |

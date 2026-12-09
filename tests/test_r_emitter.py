@@ -2349,7 +2349,7 @@ def test_r_and_python_read_the_same_model_from_the_same_data(tmp_path: Path) -> 
     assert document["models"]["subset"]["unit"] == {"column": "pid", "units": 40}
     # Item 36: the rows each fit used, by their labels: R numbers rows from 1 and pandas from
     # 0, and the eighth row, with no x, is in neither.
-    from manuscript_guard.emit import rows_digest
+    from manuscript_guard.emit_models import rows_digest
 
     assert from_r["rows_sha256"] == rows_digest(str(i) for i in range(1, 301) if i != 8)
     assert "offset" not in from_r
@@ -2666,7 +2666,7 @@ def test_r_and_python_read_the_same_grouped_table(tmp_path: Path) -> None:
     smf = pytest.importorskip("statsmodels.formula.api")
     import warnings
 
-    from manuscript_guard.emit import read_statsmodels
+    from manuscript_guard.emit_models import read_statsmodels
 
     table = pd.DataFrame({
         "s": [10, 20, 30, 25, 0, 0], "f": [90, 80, 70, 75, 100, 100],

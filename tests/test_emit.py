@@ -1735,7 +1735,7 @@ def test_a_card_records_the_rows_its_fit_used(scratch: Path) -> None:
     two cards said nothing of which rows each used."""
     pd = pytest.importorskip("pandas")
     smf = pytest.importorskip("statsmodels.formula.api")
-    from manuscript_guard.emit import rows_digest
+    from manuscript_guard.emit_models import rows_digest
 
     data = pd.DataFrame({"y": [1.0, 2.0, 3.0, 4.0, 5.0, 7.0], "x": [1.0, 2.0, 3.0, 4.0, 6.0, 5.0],
                          "z": [0.0, 1.0, float("nan"), 1.0, 0.0, 1.0]},

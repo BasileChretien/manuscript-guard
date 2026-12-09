@@ -665,7 +665,7 @@ def _binomial(formula: str, data, **weights) -> dict:
     smf = pytest.importorskip("statsmodels.formula.api")
     import warnings
 
-    from manuscript_guard.emit import read_statsmodels
+    from manuscript_guard.emit_models import read_statsmodels
 
     with warnings.catch_warnings():
         # A level with no events does not converge quietly, and that is what is fitted here.
@@ -746,7 +746,7 @@ def test_a_category_of_float_codes_has_its_reference_and_its_events_read(tmp_pat
 def test_the_reference_is_the_level_no_column_stands_for(
     levels: list, coding: str, reference: str | None
 ) -> None:
-    from manuscript_guard.emit import _level
+    from manuscript_guard.emit_models import _level
 
     data = _coded(levels)
     card = _binomial(f"y ~ C(g, {coding})" if coding else "y ~ C(g)", data)
@@ -826,7 +826,7 @@ def test_events_by_level_are_counted_for_one_variable_and_not_an_interaction_s_c
     ],
 )
 def test_a_comparison_is_known_at_the_top_of_an_expression(code: str, compares: bool) -> None:
-    from manuscript_guard.emit import _is_comparison
+    from manuscript_guard.emit_models import _is_comparison
 
     assert _is_comparison(code) is compares
 

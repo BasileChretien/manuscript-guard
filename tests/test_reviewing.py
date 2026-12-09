@@ -11,6 +11,7 @@ held: no gate imports the hooks.
 from __future__ import annotations
 
 import ast
+import functools
 import re
 from pathlib import Path
 
@@ -31,17 +32,24 @@ def references(text: str) -> list[tuple[str, str | None]]:
 def defines(source: str, name: str) -> bool:
     """Whether a Python file defines `name`: a function, a method, a class, or a name bound
     at its top level."""
+    return name in _defined(source)
+
+
+@functools.cache
+def _defined(source: str) -> frozenset[str]:
+    """Every name `defines` finds in a file, read once: a page names the 48,000 lines of
+    `tests/test_corruption.py` seven times, and parsing them for each took a minute."""
     tree = ast.parse(source)
-    for node in ast.walk(tree):
-        named = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-        if named and node.name == name:
-            return True
-    return any(
-        isinstance(target, ast.Name) and target.id == name
+    kinds = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    named = {node.name for node in ast.walk(tree) if isinstance(node, kinds)}
+    bound = {
+        target.id
         for node in tree.body
         if isinstance(node, (ast.Assign, ast.AnnAssign))
         for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
-    )
+        if isinstance(target, ast.Name)
+    }
+    return frozenset(named | bound)
 
 
 def missing(text: str, root: Path) -> list[str]:

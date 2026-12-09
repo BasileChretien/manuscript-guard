@@ -119,8 +119,8 @@ jobs:
       # -rs names each test that still skips, and why. The suite runs on parallel workers,
       # and the tests that read a clock after them in one process: a worker beside a timed
       # test takes some of the time it measures (`timing` in tests/conftest.py).
-      - run: pytest -q -rs -n auto -m "not timing" --part ${{ matrix.part }}/4
-      - run: pytest -q -rs -m timing --part ${{ matrix.part }}/4
+      - run: pytest -q -rs -n auto -m "not timing" --part ${{ matrix.part }}/4 --durations=50 --durations-min=2
+      - run: pytest -q -rs -m timing --part ${{ matrix.part }}/4 --durations=50 --durations-min=2
 
   latex:
     # The PDF of a LaTeX manuscript (step 9 of DESIGN.md's LaTeX plan): the tests that compile
@@ -304,8 +304,8 @@ jobs:
       # -rs names each test that still skips, and why. The suite runs on parallel workers,
       # and the tests that read a clock after them in one process: a worker beside a timed
       # test takes some of the time it measures (`timing` in tests/conftest.py).
-      - run: pytest -q -rs -n auto -m "not timing"
-      - run: pytest -q -rs -m timing
+      - run: pytest -q -rs -n auto -m "not timing" --durations=50 --durations-min=2
+      - run: pytest -q -rs -m timing --durations=50 --durations-min=2
 
   old-against-new:
     # The same generated inputs read by the source this change is to be merged into and by

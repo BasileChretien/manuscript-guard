@@ -274,7 +274,7 @@ def _numbers(
     that no rule accepts, and one that types a declared parameter, a software version or a
     dictionary's release (`gates/numbers.py`). Bindings are taken out by the mask before the
     numbers are looked for."""
-    from manuscript_guard.gates.numbers import chosen_rules, typed_choice, typed_releases
+    from manuscript_guard.gates.numbers_typed import chosen_rules, typed_choice, typed_releases
 
     choices = [value for value in namespace.values() if value.role]
     dictionaries = [value for value in choices if value.role == "dictionary"]

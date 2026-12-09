@@ -31,7 +31,7 @@ from manuscript_guard.emit import Emitter
 from manuscript_guard.gates.data_dates import data_dates, dates_in_english, is_typed_date
 from manuscript_guard.gates.datasets import check_datasets
 from manuscript_guard.gates.freshness import check_freshness
-from manuscript_guard.gates.numbers import in_sentences
+from manuscript_guard.gates.numbers_intervals import in_sentences
 from manuscript_guard.text.placeholders import parse
 
 DATA = "id,received\n1,2023-01-05\n2,2023-12-30\n"

@@ -31,7 +31,8 @@ from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import STATEMENT, Value
-from manuscript_guard.gates.numbers import _hint_for, _is_latex, source_files
+from manuscript_guard.gates.numbers import _is_latex, source_files
+from manuscript_guard.gates.numbers_said import _hint_for
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms

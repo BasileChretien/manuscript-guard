@@ -244,7 +244,7 @@ from manuscript_guard.gates import analyses_named as analyses_gate
 from manuscript_guard.gates import bound_comparisons as bound_comparisons_gate
 from manuscript_guard.gates import bound_units as bound_units_gate
 from manuscript_guard.gates import caption_marks as caption_marks_gate
-from manuscript_guard.gates import data_statement, organisations
+from manuscript_guard.gates import data_statement, numbers_intervals, numbers_typed, organisations
 from manuscript_guard.gates import interpretation as interpretation_gate
 from manuscript_guard.gates import journal_quotes as journal_quotes_gate
 from manuscript_guard.gates import language as language_gate
@@ -6509,7 +6509,7 @@ def _looked_up_as_counted(text: str) -> None:
     ends = [match.start() for match in numbers_gate._SENTENCE_END.finditer(text)]
     for start in range(len(text) + 1):
         counted = sum(1 for _ in numbers_gate._SENTENCE_END.finditer(text, 0, start))
-        assert numbers_gate._sentence(text, ends, start) == counted, (text, start)
+        assert numbers_intervals._sentence(text, ends, start) == counted, (text, start)
 
 
 @holds(200, commented())
@@ -6616,7 +6616,7 @@ def test_a_statistic_is_alone_only_in_a_sentence_without_what_it_belongs_to(text
     interval quoted whole once is not reported."""
     from readings import whole_namespace
 
-    from manuscript_guard.gates.numbers import in_sentences, quoted_whole
+    from manuscript_guard.gates.numbers_intervals import in_sentences, quoted_whole
     from manuscript_guard.text.placeholders import parse
 
     placeholders, _malformed = parse(text)
@@ -6684,7 +6684,7 @@ def test_a_label_is_said_where_it_differs_from_what_was_emitted_and_nowhere_else
     from readings import labels_namespace
 
     from manuscript_guard.gates.labels import labelled
-    from manuscript_guard.gates.numbers import in_sentences
+    from manuscript_guard.gates.numbers_intervals import in_sentences
     from manuscript_guard.text.placeholders import parse
 
     placeholders, _malformed = parse(text)
@@ -6761,7 +6761,7 @@ def test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_d
     from readings import data_dates_namespace
 
     from manuscript_guard.gates.data_dates import data_dates
-    from manuscript_guard.gates.numbers import in_sentences
+    from manuscript_guard.gates.numbers_intervals import in_sentences
 
     placeholders, _malformed = parse_bindings(text)
     said = data_dates([(Path("main.md"), text, in_sentences(placeholders, text))],
@@ -8467,14 +8467,14 @@ def test_a_typed_parameter_is_found_where_it_stands_and_nowhere_it_does_not(
     text, expected = planted
     headings, notes = heading_index(text), footnote_index(text)
     scan = CLASSIFIER.scan(text)
-    chosen = numbers_gate.chosen_rules(CLASSIFIER)
+    chosen = numbers_typed.chosen_rules(CLASSIFIER)
     found = set()
     for atom in find_atoms(text, mask(text)):
         verdict = CLASSIFIER.classify_under(atom, chains_at(headings, notes, atom.start), scan)
-        typed = numbers_gate.typed_choice(atom.text, verdict, list(_DECLARED), chosen)
+        typed = numbers_typed.typed_choice(atom.text, verdict, list(_DECLARED), chosen)
         if typed is not None:
             found.add((atom.line, atom.col, typed.key))
-        elif numbers_gate.typed_threshold(atom.text, verdict, chosen):
+        elif numbers_typed.typed_threshold(atom.text, verdict, chosen):
             found.add((atom.line, atom.col, _NO_PARAMETER))
     assert found == expected, text
 
@@ -13232,18 +13232,18 @@ def test_a_dictionary_release_is_found_typed_where_its_name_stands_before_it(
     text, declared, expected = planted
     found = [
         (start, value.key.removeprefix("dictionary."))
-        for start, _end, value in numbers_gate.typed_releases(text, declared)
+        for start, _end, value in numbers_typed.typed_releases(text, declared)
     ]
     assert found == expected, text
 
 
 def _a_release_is_typed_wherever_it_stands(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(numbers_gate, "_named_in", lambda words, name: True)
+    patch.setattr(numbers_typed, "_named_in", lambda words, name: True)
 
 
 def _a_dictionary_is_named_inside_a_longer_word(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(
-        numbers_gate, "_named_in",
+        numbers_typed, "_named_in",
         lambda words, name: name in re.sub(r"[^a-z0-9]+", "_", words.lower()),
     )  # fmt: skip
 
@@ -13258,12 +13258,12 @@ def _releases_read_as(patch: pytest.MonkeyPatch, before: str) -> None:
             pattern = re.compile(before + re.escape(value.display) + r"(?!\w|\.\d)")
             for match in pattern.finditer(text):
                 line = text.rfind("\n", 0, match.start()) + 1
-                words = text[max(line, match.start() - numbers_gate.NAMED_WITHIN) : match.start()]
-                if numbers_gate._named_in(words, name):
+                words = text[max(line, match.start() - numbers_typed.NAMED_WITHIN) : match.start()]
+                if numbers_typed._named_in(words, name):
                     found.append((match.start(), match.end(), value))
         return sorted(found, key=lambda place: place[0])
 
-    patch.setattr(numbers_gate, "typed_releases", read)
+    patch.setattr(numbers_typed, "typed_releases", read)
 
 
 def _a_release_with_a_v_before_it_is_not_read(patch: pytest.MonkeyPatch) -> None:
@@ -13276,7 +13276,7 @@ def _a_v_ending_a_word_is_taken_for_one_before_a_release(patch: pytest.MonkeyPat
 
 
 def _a_dictionary_is_named_anywhere_before_on_its_line(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(numbers_gate, "NAMED_WITHIN", 10**6)
+    patch.setattr(numbers_typed, "NAMED_WITHIN", 10**6)
 
 
 # --------------------------------------------------------------------------- Methods claims
@@ -13579,7 +13579,7 @@ def test_a_binding_in_a_reply_is_never_read_as_a_number(drawn: tuple[str, str]) 
     from collections import Counter
 
     from manuscript_guard.classify import Classifier
-    from manuscript_guard.gates.numbers import reply_numbers
+    from manuscript_guard.gates.numbers_replies import reply_numbers
 
     text, planted = drawn
     classifier = Classifier.load([], [])
@@ -24104,17 +24104,16 @@ def _a_value_is_some_characters_of_a_number(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_comment_is_read_for_its_stops(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard.gates import numbers as numbers_gate
 
-    patch.setattr(numbers_gate, "blank_comments", lambda text: text)
+    patch.setattr(numbers_intervals, "blank_comments", lambda text: text)
 
 
 def _a_stop_against_a_binding_ends_no_sentence(patch: pytest.MonkeyPatch) -> None:
     from bisect import bisect_left
 
-    from manuscript_guard.gates import numbers as numbers_gate
 
-    patch.setattr(numbers_gate, "_sentence", lambda text, ends, start: bisect_left(ends, start))
+    patch.setattr(numbers_intervals, "_sentence",
+                  lambda text, ends, start: bisect_left(ends, start))
 
 
 def _names_with(**changes: Any):
@@ -24185,11 +24184,11 @@ def _any_convention_is_a_threshold(patch: pytest.MonkeyPatch) -> None:
     def every(classifier: Classifier) -> frozenset[str]:
         return frozenset(rule.id for rule in classifier.conventions)
 
-    patch.setattr(numbers_gate, "chosen_rules", every)
+    patch.setattr(numbers_typed, "chosen_rules", every)
 
 
 def _the_figure_is_read_with_what_is_before_it(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(numbers_gate, "stated_number", number_in)
+    patch.setattr(numbers_typed, "stated_number", number_in)
 
 
 def _a_figure_without_its_nought_is_not_read(patch: pytest.MonkeyPatch) -> None:
@@ -24197,7 +24196,7 @@ def _a_figure_without_its_nought_is_not_read(patch: pytest.MonkeyPatch) -> None:
         at = re.search(r"\d|\.\d", text)
         return None if at is None else number_in(text[at.start() :])
 
-    patch.setattr(numbers_gate, "stated_number", stated)
+    patch.setattr(numbers_typed, "stated_number", stated)
 
 
 def _the_digits_of_a_name_are_its_figure(patch: pytest.MonkeyPatch) -> None:
@@ -24205,7 +24204,7 @@ def _the_digits_of_a_name_are_its_figure(patch: pytest.MonkeyPatch) -> None:
         at = re.search(r"\d|\.\d", text)
         return None if at is None else text[at.start() :]
 
-    patch.setattr(numbers_gate, "own_figure", own)
+    patch.setattr(numbers_typed, "own_figure", own)
 
 
 def _an_atom_that_opens_with_a_name_states_nothing(patch: pytest.MonkeyPatch) -> None:
@@ -24215,7 +24214,7 @@ def _an_atom_that_opens_with_a_name_states_nothing(patch: pytest.MonkeyPatch) ->
             return None
         return text[at.start() :]
 
-    patch.setattr(numbers_gate, "own_figure", own)
+    patch.setattr(numbers_typed, "own_figure", own)
 
 
 def _only_a_latin_letter_makes_a_name(patch: pytest.MonkeyPatch) -> None:
@@ -24225,20 +24224,20 @@ def _only_a_latin_letter_makes_a_name(patch: pytest.MonkeyPatch) -> None:
                 return text[figure.start() :]
         return None
 
-    patch.setattr(numbers_gate, "own_figure", own)
+    patch.setattr(numbers_typed, "own_figure", own)
 
 
 def _a_name_is_a_threshold_like_the_figure_beside_it(patch: pytest.MonkeyPatch) -> None:
     def threshold(text: str, verdict: Any, chosen: frozenset[str]) -> bool:
         return verdict.kind == CONVENTION and verdict.rule in chosen
 
-    patch.setattr(numbers_gate, "typed_threshold", threshold)
+    patch.setattr(numbers_typed, "typed_threshold", threshold)
 
 
 def _a_reply_is_read_unmasked(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard.gates import numbers
+    from manuscript_guard.gates import numbers_replies
 
-    patch.setattr(numbers, "mask", lambda text: text)
+    patch.setattr(numbers_replies, "mask", lambda text: text)
 
 
 def _a_quote_keeps_its_line_breaks(patch: pytest.MonkeyPatch) -> None:
@@ -24594,9 +24593,8 @@ def _only_the_forms_first_written_are_read(patch: pytest.MonkeyPatch) -> None:
 
 
 def _every_stop_is_in_one_sentence(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard.gates import numbers
 
-    patch.setattr(numbers, "sentence_stops", lambda _read: [])
+    patch.setattr(numbers_intervals, "sentence_stops", lambda _read: [])
 
 
 def _a_stop_after_s_e_ends_a_quote_s_sentence(patch: pytest.MonkeyPatch) -> None:
@@ -24604,20 +24602,20 @@ def _a_stop_after_s_e_ends_a_quote_s_sentence(patch: pytest.MonkeyPatch) -> None
     value after "s.e." was cut from its estimate."""
     from manuscript_guard.gates import numbers
 
-    patch.setattr(numbers, "sentence_stops", lambda read: [
+    patch.setattr(numbers_intervals, "sentence_stops", lambda read: [
         match.start() for match in numbers._SENTENCE_END.finditer(read)])  # fmt: skip
 
 
 def _a_share_is_held_to_nothing(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import numbers
 
-    original = numbers.quoted_whole
+    original = numbers_intervals.quoted_whole
 
     def lax(files, namespace):
         said = original(files, namespace)
         return numbers.Report(tuple(f for f in said.findings if "share" not in f.message))
 
-    patch.setattr(numbers, "quoted_whole", lax)
+    patch.setattr(numbers_intervals, "quoted_whole", lax)
 
 
 def _an_accession_number_is_no_identifier(patch: pytest.MonkeyPatch) -> None:
@@ -30721,7 +30719,7 @@ _KEYED_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 def _keyed_at(text: str, at: tuple[int, ...]) -> list:
     """What the key of a finding on each number planted at `at` in `text` is made of, as G2
-    keys an unbound number (`gates.numbers._keyed`)."""
+    keys an unbound number (`gates.numbers_said._keyed`)."""
     from manuscript_guard import keys
 
     return [keys.Keyed("G2", "unclassified-number",

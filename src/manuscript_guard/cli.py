@@ -143,9 +143,11 @@ if TYPE_CHECKING:
         check_restricted_inputs,  # noqa: F401  (a `cli_...` module takes it from here)
     )
     from manuscript_guard.gates.numbers import (
+        why_no_manuscript,  # noqa: F401  (a `cli_...` module takes it from here)
+    )
+    from manuscript_guard.gates.numbers_typed import (
         chosen_rules,  # noqa: F401  (a `cli_...` module takes it from here)
         typed_choice,  # noqa: F401  (a `cli_...` module takes it from here)
-        why_no_manuscript,  # noqa: F401  (a `cli_...` module takes it from here)
     )
     from manuscript_guard.gates.vault import (
         check_vault_results,  # noqa: F401  (a `cli_...` module takes it from here)
@@ -169,7 +171,8 @@ else:
                 "sync_bib",
             ),
             "manuscript_guard.gates.custodian": ("check_restricted_inputs",),
-            "manuscript_guard.gates.numbers": ("chosen_rules", "typed_choice", "why_no_manuscript"),
+            "manuscript_guard.gates.numbers": ("why_no_manuscript",),
+            "manuscript_guard.gates.numbers_typed": ("chosen_rules", "typed_choice"),
             "manuscript_guard.gates.vault": ("check_vault_results",),
         },
     )

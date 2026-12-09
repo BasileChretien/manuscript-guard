@@ -320,9 +320,10 @@ pytestmark = pytest.mark.usefixtures("stopped_if_stuck")
 #: input and takes half a second of it, so it is given few: what it is made of is read by
 #: the other readings many times over. `import` builds a document for each and takes three
 #: seconds; its sessions have a file of their own, `tests/test_generated_sessions.py`, and
-#: here it is only asked twice for the same one.
+#: here it is only asked twice for the same one. An input of "abstracts read apart" holds
+#: about a hundred papers, one list of each kind, so that fifteen pairs read some 4,500.
 PAIRS = dict.fromkeys(READINGS, 75) | {"check": 6, "import": 1, "finding keys": 6,
-                                      "pdf paragraphs": 6}
+                                      "pdf paragraphs": 6, "abstracts read apart": 15}
 
 #: The quotation marks the LaTeX reader writes for ``` `` ``` and `''`.
 LEFT_QUOTE, RIGHT_QUOTE = "\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}"

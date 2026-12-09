@@ -1364,11 +1364,14 @@ def _depth(document: object) -> int:
 def _read_or_skip(nested: Path, deep: int) -> None:
     """Skip where this Python's `json` does not read the file from where `read_structured`
     calls it, which is some calls further down than the test: a reading made here, with
-    `json.loads`, said yes on Python 3.10 at 950 lists where the reader's own could not."""
+    `json.loads`, said yes on Python 3.10 at 950 lists where the reader's own could not.
+    Only `json`'s own refusal skips, which says it was decoding: the copy that is kept
+    running out of calls says no such thing, and is the failure these tests are for."""
     try:
         assert _depth(read_structured(nested)) == deep + 1
     except ContractError as refused:
-        assert "cannot parse" in str(refused)
+        if "while decoding" not in str(refused):
+            raise
         pytest.skip(f"json does not read {deep} lists in one another on this Python")
 
 

@@ -22,7 +22,7 @@ from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import HOW_TO_EMIT, Results
 from manuscript_guard.datasets import slug
-from manuscript_guard.emit import (
+from manuscript_guard.digests import (
     DIGEST_SUFFIX,
     input_digest_matches,
     lockfile_digest_matches,

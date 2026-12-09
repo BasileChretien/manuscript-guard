@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from manuscript_guard.emit import input_digest, input_digest_matches, sha256_of
+from manuscript_guard.digests import input_digest, input_digest_matches, sha256_of
 from manuscript_guard.harvest.config import (
     HARVEST_FILE,
     Entry,

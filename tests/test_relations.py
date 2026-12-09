@@ -424,7 +424,7 @@ def test_an_overlapping_step_with_no_reasons_accounts_for_nothing(scratch: Path)
 def test_a_flow_on_disk_is_held_to_the_steps_it_names(scratch: Path) -> None:
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     em = _emitter(scratch)
     em.flow("prisma", **PRISMA, overlapping=[1])
@@ -481,7 +481,7 @@ def test_a_flow_edited_on_disk_is_caught(scratch: Path) -> None:
     """The emitter refuses a broken flow; a fragment edited and re-signed is G8's."""
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     em = _emitter(scratch)
     em.flow("consort", **CONSORT)

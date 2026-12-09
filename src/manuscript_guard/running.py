@@ -27,7 +27,7 @@ from manuscript_guard.contracts import (
     load_project,
     read_text,
 )
-from manuscript_guard.emit import digests_once, keep_digests
+from manuscript_guard.digests import digests_once, keep_digests
 from manuscript_guard.findings import Report, merge_all
 from manuscript_guard.policy import SUBMISSION, apply_stage, resolve_stage
 from manuscript_guard.text.reader import LATEX, manuscript_files, manuscript_format

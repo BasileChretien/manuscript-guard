@@ -18,7 +18,7 @@ import pytest
 
 from manuscript_guard import __version__, hooks, r_package
 from manuscript_guard.contracts import load_namespace, load_project
-from manuscript_guard.emit import write_digest
+from manuscript_guard.digests import write_digest
 from manuscript_guard.gates import check_freshness
 
 REPO = Path(__file__).resolve().parent.parent

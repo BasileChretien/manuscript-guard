@@ -2657,7 +2657,8 @@ def _rerun(root: Path) -> None:
     """What running the analysis again records of its steps and its script, without the
     minute the run takes: each step's lines and digest, as the emitter takes them, and the
     script's digest."""
-    from manuscript_guard.emit import source_digest, step_code
+    from manuscript_guard.digests import source_digest
+    from manuscript_guard.emit import step_code
 
     for path in (root / "results").glob("*.json"):
         document = json.loads(path.read_text(encoding="utf-8"))

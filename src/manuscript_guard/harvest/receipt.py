@@ -32,7 +32,7 @@ from pathlib import Path
 
 from manuscript_guard import __version__
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
-from manuscript_guard.emit import input_digest, lockfile_digest, sha256_of, source_digest
+from manuscript_guard.digests import input_digest, lockfile_digest, sha256_of, source_digest
 from manuscript_guard.findings import FAIL
 from manuscript_guard.harvest.config import Entry, HarvestError, load_entries
 from manuscript_guard.harvest.read import read_output

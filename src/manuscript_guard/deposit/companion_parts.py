@@ -51,7 +51,7 @@ def _figures(page: Page) -> list[tuple[str, bool, object]]:
 def _matches(path: Path) -> bool:
     """Whether the figure's `*.render.json` records this file as drawn by the script beside
     it, both as they are now."""
-    from manuscript_guard.emit import sha256_of, source_digest_matches
+    from manuscript_guard.digests import sha256_of, source_digest_matches
     from manuscript_guard.render import read
 
     document = read(path)

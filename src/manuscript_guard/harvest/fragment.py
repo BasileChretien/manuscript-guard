@@ -20,14 +20,8 @@ import json
 from pathlib import Path
 
 from manuscript_guard.contracts.values import DisplayError
-from manuscript_guard.emit import (
-    Emitter,
-    freeze_plan,
-    input_digest,
-    record_first_reads,
-    sha256_of,
-    write_digest,
-)
+from manuscript_guard.digests import input_digest, sha256_of, write_digest
+from manuscript_guard.emit import Emitter, freeze_plan, record_first_reads
 from manuscript_guard.harvest.config import Entry, HarvestError
 from manuscript_guard.harvest.read import read_output
 

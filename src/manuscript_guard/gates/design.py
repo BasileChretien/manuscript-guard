@@ -35,13 +35,8 @@ from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.dictionary import load_dictionary
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.emit import (
-    FEASIBILITY,
-    FROZEN_PLAN,
-    QUALITY,
-    counts_only,
-    source_digest_matches,
-)
+from manuscript_guard.digests import source_digest_matches
+from manuscript_guard.emit import FEASIBILITY, FROZEN_PLAN, QUALITY, counts_only
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.methods import analysis_digests
 from manuscript_guard.text.attributes import heading_identifier

@@ -53,7 +53,7 @@ decided once, in the analysis, and not by whoever types the sentence.
 
 `src/manuscript_guard/emit.py::write` writes the file. Beside the values it records the
 script's path and SHA-256, the SHA-256 of each input the script declared, the commit, and
-the time. Then `src/manuscript_guard/emit.py::write_digest` writes
+the time. Then `src/manuscript_guard/digests.py::write_digest` writes
 `01_disproportionality.json.sha256`, the digest of the file just written.
 
 **What could go wrong here.** Someone opens the JSON and changes 3.84 to 4.84. The digest no

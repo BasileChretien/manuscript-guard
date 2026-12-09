@@ -193,7 +193,8 @@ def _reads_added(project, box: Outbox, path: Path) -> int | None:
     text the project's plan or record already holds. None otherwise: a script in the vault
     could carry the data out in anything else (round 2 of PR 2b). Refused where the project's
     record does not read, which nothing can then be merged into."""
-    from manuscript_guard.emit import FIRST_READS_SCHEMA, PLAN, _first_reads_shaped, source_digest
+    from manuscript_guard.digests import source_digest
+    from manuscript_guard.emit import FIRST_READS_SCHEMA, PLAN, _first_reads_shaped
 
     root = Path(project.root)
     ours: object = {"schema": FIRST_READS_SCHEMA, "plans": {}, "reads": []}
@@ -243,7 +244,8 @@ def _plan_only(project, path: Path, manifest: dict) -> bool:
     """Whether the plan the run's first results froze holds the project's plan, its digest,
     a time, a script the run ran and nothing else, and the project has no frozen plan yet:
     then it is released as the results are. Anything else is a file no check reads."""
-    from manuscript_guard.emit import PLAN, source_digest
+    from manuscript_guard.digests import source_digest
+    from manuscript_guard.emit import PLAN
 
     root = Path(project.root)
     try:
@@ -359,7 +361,7 @@ def small_signable(project, box: Outbox, small: list):
     follow it, so it holds no count and nothing a count could be found from by trying each:
     what is said names each results file that holds one, and what is signed is the digest of
     every results file's bytes, with the run and the minimum (round 1 of #490)."""
-    from manuscript_guard.emit import sha256_of
+    from manuscript_guard.digests import sha256_of
     from manuscript_guard.gates.custodian import minimum_cell_count
     from manuscript_guard.sign_offs import Signable, digest_of
 
@@ -493,7 +495,7 @@ def write_release(project, box: Outbox, named: list[str], who: tuple[str, str | 
                   signed: list[str]) -> Path:  # fmt: skip
     """Put the results, the harvested outputs and the files named into the project, and
     record the release. Returns the record's path."""
-    from manuscript_guard.emit import sha256_of, write_digest
+    from manuscript_guard.digests import sha256_of, write_digest
     from manuscript_guard.vault.records import release_file
 
     root = Path(project.root)

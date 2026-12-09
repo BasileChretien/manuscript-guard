@@ -19,7 +19,8 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.contracts.values import DisplayError
-from manuscript_guard.emit import Emitter, input_digest, read_digest, sha256_of
+from manuscript_guard.digests import input_digest, read_digest, sha256_of
+from manuscript_guard.emit import Emitter
 
 
 @pytest.fixture
@@ -523,7 +524,7 @@ def test_a_latex_project_reports_nothing_of_a_latex_binding_in_an_emitted_table(
     assert naming() == []
     fragment.write_text(fragment.read_text(encoding="utf-8").replace(
         "\\\\mg{results.x}", "{{results.x}}"), encoding="utf-8")  # fmt: skip
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     write_digest(fragment)
     assert [code for code, _message in naming()] == ["binding-in-table"]

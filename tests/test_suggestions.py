@@ -559,7 +559,7 @@ def test_an_accepted_suggestion_that_cannot_be_written_refuses_its_paragraph(
     `import` could not read each reach it. With none of them, both come back
     (`test_an_accepted_edit_and_the_author_s_own_edit_in_its_paragraph_both_come_back`)."""
     from manuscript_guard import roundtrip
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
     from manuscript_guard.gates.review import reading_digest
 
     main = project / "manuscript" / "main.md"

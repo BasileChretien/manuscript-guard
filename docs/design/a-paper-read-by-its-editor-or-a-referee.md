@@ -166,7 +166,7 @@ line of `SHA256SUMS`, its digest against the file and the manifest's, the manife
 among them; the files neither lists; `checks: SKIPPED`; the withheld list, as notes; each
 `results/*.json` (the folder the packaged `paper.yaml` names) against its `.sha256`, and its
 `generated_by_sha256` against the script at `generated_by` in the package, by
-`emit.source_digest_matches`, line endings left out as G1 leaves them; a harvested results
+`digests.source_digest_matches`, line endings left out as G1 leaves them; a harvested results
 file's receipt, where the package holds it, by its digest and by the output digest of the run
 its key names; and `VERIFICATION.json`, its `check` quoted as the authors' and its
 `results_sha256` against `assurance.results_digest` of the packaged results. Its digests of the

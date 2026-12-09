@@ -13,6 +13,16 @@ while it held nothing:
 So a name a test replaces is defined in the module it is replaced in, and no other module of
 the package imports it by name: each reads it as `module.name`. This holds the modules of
 the hooks only (`hooks*.py`); the rest of the package is not read here.
+
+What is read. In the tests: `setattr` and `patch.object` on the module, under its own name,
+under `manuscript_guard.` or under another name a file gives it (`import ... as`); `setattr`
+and `patch` on a dotted string; and an assignment. In the package: an import by name,
+written from `manuscript_guard` or from the dots of any depth, `import *`, and a name bound
+at a module's top level to a hook module's (`emit = hooks_base._emit`).
+
+What is not: a module or a name reached through `getattr` or `importlib`, a name bound
+inside a function, and a replacement whose module or name is not written out where it is
+made (a variable, a loop over names).
 """
 
 from __future__ import annotations
@@ -28,23 +38,43 @@ TESTS = Path(__file__).parent
 
 HOOK_MODULES = tuple(sorted(one.stem for one in SRC.glob("hooks*.py")))
 _MODULE = "|".join(sorted(HOOK_MODULES, key=len, reverse=True))
-# The three ways a test replaces a name: `setattr(module, "name", ...)`, with the module as
-# an object or in a dotted string, and an assignment, which a script a test writes out for
-# another process uses.
-_REPLACES = (
-    re.compile(rf"""setattr\(\s*({_MODULE})\s*,\s*["'](\w+)["']"""),
-    re.compile(rf"""setattr\(\s*["']manuscript_guard\.({_MODULE})\.(\w+)["']"""),
-    re.compile(rf"(?<![\w.])({_MODULE})\.(\w+) = "),
+# Another name a test file gives a hook module.
+_ALIAS = re.compile(
+    rf"(?:import\s+manuscript_guard\.({_MODULE})|from\s+manuscript_guard\s+import\s+({_MODULE}))"
+    rf"\s+as\s+(\w+)"
 )
+# A dotted string that names a hook module's name, as `setattr` and `patch` take one.
+_DOTTED = re.compile(
+    rf"""(?:setattr|patch)\(\s*["']manuscript_guard\.({_MODULE})\.(\w+)["']"""
+)
+
+
+def _replaces(names: str) -> tuple[re.Pattern[str], ...]:
+    """The ways a test replaces a name of a module it has under one of `names`:
+    `setattr(module, "name", ...)` and `patch.object(module, "name", ...)`, and an
+    assignment, which a script a test writes out for another process uses."""
+    return (
+        re.compile(
+            rf"""(?:setattr|patch\.object)\(\s*(?:manuscript_guard\.)?({names})\s*,"""
+            rf"""\s*["'](\w+)["']"""
+        ),
+        re.compile(rf"(?<![\w.])(?:manuscript_guard\.)?({names})\.(\w+) = "),
+    )
 
 
 def replaced(texts: dict[str, str]) -> dict[tuple[str, str], str]:
     """Each (module, name) a test replaces, with the first file that does."""
     found: dict[tuple[str, str], str] = {}
     for file, text in texts.items():
-        for pattern in _REPLACES:
+        called = {module: module for module in HOOK_MODULES}
+        for match in _ALIAS.finditer(text):
+            called[match.group(3)] = match.group(1) or match.group(2)
+        names = "|".join(sorted(map(re.escape, called), key=len, reverse=True))
+        for pattern in _replaces(names):
             for match in pattern.finditer(text):
-                found.setdefault((match.group(1), match.group(2)), file)
+                found.setdefault((called[match.group(1)], match.group(2)), file)
+        for match in _DOTTED.finditer(text):
+            found.setdefault((match.group(1), match.group(2)), file)
     return found
 
 
@@ -64,21 +94,53 @@ def defined(source: str) -> set[str]:
     return names
 
 
+def _imported_from(node: ast.ImportFrom, file: str) -> str | None:
+    """The hook module an import takes names from, or None: `from
+    manuscript_guard.hooks_base import x`, and the same written with dots, one for a module
+    beside it and one more for each folder the file is under."""
+    if not node.module:
+        return None
+    if node.level:
+        named = node.level == file.count("/") + 1
+        module = node.module
+    else:
+        named = node.module.startswith("manuscript_guard.")
+        module = node.module.removeprefix("manuscript_guard.")
+    return module if named and module in HOOK_MODULES else None
+
+
+def _bound_at_the_top(tree: ast.Module) -> list[tuple[str, str]]:
+    """Each (hook module, name) a module binds to a name of its own where it is loaded:
+    `emit = hooks_base._emit` keeps the original as an import by name does."""
+    found = []
+    for node in tree.body:
+        value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
+        if not isinstance(value, ast.Attribute):
+            continue
+        of = value.value
+        module = of.id if isinstance(of, ast.Name) else of.attr if isinstance(
+            of, ast.Attribute) else None  # fmt: skip
+        if module in HOOK_MODULES:
+            found.append((module, value.attr))
+    return found
+
+
 def taken_by_name(sources: dict[str, str]) -> dict[tuple[str, str], list[str]]:
-    """Each (hook module, name) another file of the package imports by name, with the files."""
+    """Each (hook module, name) another file of the package keeps a copy of, with the files:
+    it imports it by name, or binds it where it is loaded. `*` stands for every name."""
     found: dict[tuple[str, str], list[str]] = {}
     for file, source in sources.items():
-        for node in ast.walk(ast.parse(source)):
-            if not isinstance(node, ast.ImportFrom) or not node.module:
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
                 continue
-            # `from manuscript_guard.hooks_base import x`, and `from .hooks_base import x`
-            # in a module beside it.
-            module = node.module.removeprefix("manuscript_guard.")
-            beside = node.level == 1 and "/" not in file
-            named = not node.level and node.module == f"manuscript_guard.{module}"
-            if (named or beside) and module in HOOK_MODULES:
+            module = _imported_from(node, file)
+            if module:
                 for alias in node.names:
                     found.setdefault((module, alias.name), []).append(file)
+        for module, name in _bound_at_the_top(tree):
+            if file != f"{module}.py":
+                found.setdefault((module, name), []).append(file)
     return found
 
 
@@ -89,7 +151,7 @@ def misses(tests: dict[str, str], sources: dict[str, str]) -> list[str]:
     for (module, name), file in sorted(replaced(tests).items()):
         if name not in defined(sources[f"{module}.py"]):
             found.append(f"{file} replaces {module}.{name}, which {module}.py does not define")
-        for reader in taken.get((module, name), []):
+        for reader in (*taken.get((module, name), []), *taken.get((module, "*"), [])):
             found.append(f"{file} replaces {module}.{name}, which {reader} imports by name")
     return found
 
@@ -138,6 +200,13 @@ def test_a_replacement_of_a_name_another_module_imports_is_reported() -> None:
         "monkeypatch.setattr('manuscript_guard.hooks_base._deny', refuse)\n",
         'monkeypatch.setattr("manuscript_guard.hooks_base._deny", refuse)\n',
         '"hooks_base._deny = refuse\\n"\n',
+        # The module under its full name, and under another a file gives it.
+        'monkeypatch.setattr(manuscript_guard.hooks_base, "_deny", refuse)\n',
+        'import manuscript_guard.hooks_base as hb\nmonkeypatch.setattr(hb, "_deny", refuse)\n',
+        'from manuscript_guard import hooks_base as hb\nhb._deny = refuse\n',
+        # `unittest.mock`, on the module and on a dotted string.
+        'with mock.patch.object(hooks_base, "_deny", refuse):\n',
+        'with patch("manuscript_guard.hooks_base._deny", refuse):\n',
     ):
         found = misses({"test_planted.py": line}, _sources())
         # One sentence for each module that imports it: the handlers' and the edit hook's.
@@ -155,9 +224,31 @@ def test_a_name_no_module_defines_is_reported() -> None:
 
 
 def test_an_import_by_name_written_from_the_package_itself_is_read() -> None:
-    """`from .hooks_base import _emit`, in a module beside it, is the same import."""
-    sources = {**_sources(), "planted.py": "from .hooks_base import _emit\n"}
+    """`from .hooks_base import _emit`, in a module beside it, is the same import; so is
+    `from ..hooks_base import _emit` in a folder of the package, an `import *`, and a name
+    bound to it where a module is loaded."""
     planted = {"test_planted.py": 'monkeypatch.setattr(hooks_base, "_emit", emit)\n'}
-    assert misses(planted, sources) == [
-        "test_planted.py replaces hooks_base._emit, which planted.py imports by name"
-    ]
+    for file, source in (
+        ("planted.py", "from .hooks_base import _emit\n"),
+        ("panel/planted.py", "from ..hooks_base import _emit\n"),
+        ("deposit/remote/planted.py", "from ...hooks_base import _emit\n"),
+        ("planted.py", "from manuscript_guard.hooks_base import *\n"),
+        ("planted.py", "from . import hooks_base\nemit = hooks_base._emit\n"),
+        ("planted.py", "import manuscript_guard\nemit = manuscript_guard.hooks_base._emit\n"),
+    ):
+        assert misses(planted, {**_sources(), file: source}) == [
+            f"test_planted.py replaces hooks_base._emit, which {file} imports by name"
+        ], source
+
+
+def test_an_import_that_takes_no_name_of_a_hook_module_is_passed_over() -> None:
+    """A module imported whole reads each name when it is called, and dots that stop in a
+    folder of the package name a module of that folder, not one of the hooks."""
+    planted = {"test_planted.py": 'monkeypatch.setattr(hooks_base, "_emit", emit)\n'}
+    for file, source in (
+        ("planted.py", "from . import hooks_base\n"),
+        ("planted.py", "from manuscript_guard import hooks_base as shared\n"),
+        ("panel/planted.py", "from .hooks_base import _emit\n"),
+        ("planted.py", "def late():\n    return hooks_base._emit\n"),
+    ):
+        assert misses(planted, {**_sources(), file: source}) == [], source

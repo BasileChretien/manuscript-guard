@@ -2,8 +2,11 @@
 
 No shell is run and none is asked. `_words` splits a command as a POSIX shell or
 PowerShell would have, `_without_messages` takes a commit's message out of it, and
-`_named_projects` finds the project above each word that is a path. `hooks.py` has the
-handlers that read commands with these.
+`_named_projects` finds the project above each word that is a path. `_command_words` and
+`_tool_words` find where a command runs the tool itself, in each of the ways it is run
+(`_TOOL_WORD`, `_NAMES_TOOL`), and give the words after it: the guards of `set`, `checker
+import`, `deposit`, `report-issue` and `communicate` in `hooks.py`, and the vault's in
+`hooks_vault.py`, read a command with them.
 """
 
 from __future__ import annotations

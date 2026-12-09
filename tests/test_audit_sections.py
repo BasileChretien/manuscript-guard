@@ -1036,6 +1036,26 @@ def test_an_interval_of_entries_numbers_counts_them_cited(tmp_path: Path) -> Non
                                                            ("entry-never-cited", 9)]  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    "cited",
+    ["As shown before (4).", "As shown before.^4^", "As shown before.<sup>4</sup>"],
+)
+def test_an_interval_of_entries_numbers_holds_no_paper_cited_another_way(
+    tmp_path: Path, cited: str
+) -> None:
+    """Round 1 of #1007: in a paper that cites in parentheses or raised numbers, a median
+    of 2 [1-3] is the only bracket of whole numbers. It counted entries 1 to 3 as cited
+    and then held the list to it, reporting each other entry as cited nowhere, where
+    nothing was said before. A bracket read as an interval holds the list to nothing: it
+    only counts where the text has bracketed citations, or cites nothing at all."""
+    more = "4. Green M. A review. J Ex. 2018;27:3-4.\n5. White N. A letter. JAMA 2017;1:2.\n"
+    paper = tmp_path / "paper.md"
+    paper.write_text(f"# Results\n\n{cited} The median stay was 2 [1-3] days.\n\n{_LIST}{more}",
+                     encoding="utf-8")  # fmt: skip
+    [census] = audit([paper], None).references
+    assert census.problems == []
+
+
 def test_a_docx_whose_last_heading_is_the_reference_list_is_counted(tmp_path: Path) -> None:
     """Round 1 of #463: an empty list under a final heading, with `[1]` in the text, raised
     ValueError on `max()` of no entries."""

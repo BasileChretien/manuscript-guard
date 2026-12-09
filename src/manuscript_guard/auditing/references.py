@@ -832,7 +832,9 @@ def _held_to_numbers(
 
     `enclosed` are the brackets read as intervals after their values (`enclosed_in`): one
     whose numbers are all entries of the list cites them too, as far as an entry never cited
-    goes, and is held to nothing else."""
+    goes, and is held to nothing else. It counts where the text has bracketed citations, or
+    cites nothing at all: in a paper that cites in parentheses or raised numbers, an interval
+    holds the list to nothing (round 1 of #1007)."""
     numbers = {entry.number for entry in entries}
     highest = max((number for number in numbers if number is not None), default=0)
     problems = []
@@ -855,7 +857,7 @@ def _held_to_numbers(
     also = [given for given in enclosed if given and numbers.issuperset(given)]
     for given in also:
         cited.update(given)
-    if markers or also:
+    if markers or (also and uncited):
         seen: set[int] = set()
         for entry in entries:
             if entry.number not in cited and entry.number not in seen:

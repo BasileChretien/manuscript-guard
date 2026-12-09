@@ -11438,7 +11438,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     as cited, and one of them that nothing cites is not reported. An interval naming a
     number the list does not hold cites nothing, and the bracket is no citation to
     anything else: it is not counted among the markers, and its sentence is in no table.
-    Pinned by `tests/test_audit_sections.py::test_an_interval_of_entries_numbers_counts_them_cited`.
+    In a paper that cites in parentheses or raised numbers and has no other bracket of
+    whole numbers, such a bracket counts nothing and holds the list to nothing (round 1 of
+    #1007), so `found 2 [1,3]` there cites no entry.
+    Pinned by `tests/test_audit_sections.py::test_an_interval_of_entries_numbers_counts_them_cited`
+    and `tests/test_audit_sections.py::test_an_interval_of_entries_numbers_holds_no_paper_cited_another_way`.
 
 - **A table's totals are read in English, as partitions, a line at a time** (Task 3, PR 2,
   `stats/margins.py`). Accepted.

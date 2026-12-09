@@ -5,6 +5,78 @@ the group it stands in and in the page's order. To read one, search that page fo
 first words of its title. Written by `python tools/known_gaps_index.py`, never by
 hand: run it after adding an entry, closing one or changing a title.
 
+## Waiting for a fix
+
+Defects, each pinned as it behaves today and marked `To fix.` in the page: the
+fix changes the test that pins it and moves the item to the closed page.
+
+- `impact` finds the answers of the other groups by a file's name.
+- A header that repeats a column hides its first cell from the chain.
+- The figure-caption style reads one convention and nothing else.
+- A blind document is read for the names `authors.yaml` gives, as they are written there.
+- Hidden text is read where a command reads a file, or where `screen` is run on one.
+  - A zero-width character inside a word of the source is said by no gate of `check`, and the build fails on it, …
+- The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
+- The words beside an interval are read from lists, over the whole sentence
+  - "No effect" is read for each ratio's interval of its sentence, so in "X had no effect on A (HR 1.1, 95% CI …
+- Review panels and their records.
+- The year of a citation typed as text is read in the author-year forms only.
+- Figure estimates.
+- Study designs and their plan sections.
+- A journal's quoted rules.
+- The emitters.
+- The Python emitter blames `paper.yaml` for any project it cannot load.
+- An ellipsis set against a value hides it.
+- A ref counts no word.
+- A range between two nums covers what the build numbers between them.
+- A ref in a reply to the reviewers is not held.
+- `review --seal` goes on its own, and is not told so of every flag.
+- The submission guard said nothing about a project it could not read.
+- A section is Results only by its title.
+- An assistant's opener is read where a paragraph opens, and a line's last character decides whether one does.
+- A frozen plan holds the plan of the first run, whenever that was.
+- A word that changes the model is known from a list.
+- ARRIVE's items are found only as poppler's `pdftotext` sets them.
+- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
+  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
+  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
+  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only: the caption and the …
+- G14 reads a name from the code by its shape, and a key or a variable by its spelling.
+  - In LaTeX, the argument of a command the reader does not know is read as prose, so a key of `glossaries` or …
+- What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
+  - The methods review says "no stored copy of @key" of a work whose only copy is its abstract, and its …
+- The custodian's minimum is read in the fragments, not in the figures.
+- An effect claimed on a weak source is read from words and PubMed's types (`effect-claim-weak-source`).
+  - A heading with no blank line after it is read as part of the sentence it runs into, and so is the text of a …
+- Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
+  - The `currency-uncertain` hint, and the literature-currency skill's step 5, say a third reading settles an …
+  - Without `--readings`, `--explain` counts a missing work that only a reading names ("1 work a reading names") …
+  - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its YAML is not among …
+- What round 1 of #367's review recorded and left.
+  - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
+- An earlier form of the study is a preprint, an abstract or a protocol, and nothing else.
+- In single curly marks, a closing mark before a letter is an apostrophe.
+- "After today" is the machine's today.
+- From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
+- Left by round 2 of #452 (2026-10-28), to fix later.
+  - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
+  - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
+  - `build` sets aside `supplementary.docx`'s staleness when the supplement's folder holds any file, though it …
+  - A `docx-unreadable` from the live-field check says the journal's review is blind.
+  - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
+- The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
+  - `file: separate` is recorded and not acted on: the build still prints the box in the manuscript, and the …
+- Tier 10 lists only the commands there are.
+- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
+- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
+- At `submission` the line says "Next: Have the review panel read the paper" every time.
+- What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
+  - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
+- What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
+  - The data announcement names each licence by its page on the SPDX list …
+- A record of the tool's own failure holds what the scrub caught out of it, and no more.
+  - An error raised on purpose by a command, as a sentence about the author's files, of a class `main` does not …
+
 ## From the start
 
 - `pip install manuscript-guard` takes the newest release, not the named one

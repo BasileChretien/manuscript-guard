@@ -142,7 +142,7 @@ def test_a_workflow_that_would_leave_tests_out_fails(broken: str) -> None:
     text = CI.read_text(encoding="utf-8")
     asks = "--part ${{ matrix.part }}/4"
     assert text.count(asks) == 2 and text.count("part: [1, 2, 3, 4]") == 1
-    whole = '- run: pytest -q -rs -n auto -m "not timing"\n'
+    whole = '- run: pytest -q -rs -n auto -m "not timing" --durations=50 --durations-min=2\n'
     assert text.count(whole) == 1, "the other platforms' step, which runs the whole suite"
     text = {
         "a part left out of the list": text.replace("part: [1, 2, 3, 4]", "part: [1, 2, 4]"),

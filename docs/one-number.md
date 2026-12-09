@@ -62,10 +62,13 @@ hand with no digest: step 5 fails with `no-digest`.
 
 ## 3. The values are loaded into one table
 
-`src/manuscript_guard/contracts/__init__.py::load_namespace` reads every file under
-`results/` and every value recorded from the literature, and gives one table. Our number is
-in it under `results.ror.point`. A value from a published paper would be under `lit.` and
-its name.
+`src/manuscript_guard/contracts/__init__.py::load_namespace` gives one table of every value. The
+files under `results/` are read by `src/manuscript_guard/contracts/results.py::load_results`,
+and the values recorded from the literature by
+`src/manuscript_guard/contracts/literature.py::load_literature`. Our number is in the table
+under `results.ror.point`. A value from a published paper would be under `lit.` and its
+name. One more entry is there where the manuscript places it: the statement the build
+writes from the project's records.
 
 This table is the only place a binding is looked up, for the check and for the build alike.
 That is why the two cannot disagree about what a binding means.
@@ -107,7 +110,9 @@ calls each gate from one list. Two gates concern our number.
 The second row is the centre of the tool. `src/manuscript_guard/text/placeholders.py::parse`
 finds the bindings; every other number in the text goes to
 `src/manuscript_guard/classify.py::Classifier`. If the author had typed `3.84` in place of
-the binding, the classifier would find no rule for it and G2 would fail. The number would be
+the binding, the classifier would find no rule for it and G2 would report
+`unclassified-number`. That fails from the `drafting` stage on; before it, at `design` and
+`analysis`, it is shown and counted (step 6). The number would be
 correct that day. It fails anyway, because a typed result goes stale the next time the
 analysis runs, and nothing would notice. The gate does not compare 3.84 with the results to
 let it through: a number that passes because it happens to match is what this design

@@ -22,12 +22,14 @@ list, or a failure. [Principles](principles.md) gives the reasoning.
 Three things follow, and each is a place in the code:
 
 1. A results file is written by the analysis and by nothing else.
-2. `check` reads the source and fails on a number that is none of the four.
+2. `check` reads the source and fails on a number that is none of the four. It fails from
+   the `drafting` stage on; at `design` and `analysis` the finding is shown and counted,
+   since there is no prose yet to hold to it.
 3. `build` puts into the document the values `check` read, and refuses when `check` fails.
 
 ## What to read, in order
 
-About 8,000 lines carry the three points above. Read them in this order; each file's opening
+About 9,400 lines, in thirteen files, carry the three points above. Read them in this order; each file's opening
 comment says what it is for.
 
 | Step | File | Lines | What it decides |
@@ -36,7 +38,7 @@ comment says what it is for.
 | 2 | `src/manuscript_guard/running.py` | 500 | Which checks run, in one list, for every command (`src/manuscript_guard/running.py::gate_run`). A check that crashes becomes a failure (`src/manuscript_guard/running.py::guarded`) |
 | 3 | `src/manuscript_guard/policy.py` | 500 | Which findings fail at which stage of the work (`src/manuscript_guard/policy.py::apply_stage`). A code the table does not list fails at every stage |
 | 4 | `src/manuscript_guard/emit.py` | 3,000 | How an analysis writes a value, with the script and the inputs that made it (`src/manuscript_guard/emit.py::Emitter`), and the digest beside the file (`src/manuscript_guard/emit.py::write_digest`) |
-| 5 | `src/manuscript_guard/contracts/__init__.py` | 70 | How the results and the literature values become the one table a binding is looked up in (`src/manuscript_guard/contracts/__init__.py::load_namespace`) |
+| 5 | `src/manuscript_guard/contracts/__init__.py`, `src/manuscript_guard/contracts/results.py`, `src/manuscript_guard/contracts/literature.py` | 70, 540, 120 | How the results files are read (`src/manuscript_guard/contracts/results.py::load_results`) and the values recorded from the literature (`src/manuscript_guard/contracts/literature.py::load_literature`), and how the two become the one table a binding is looked up in (`src/manuscript_guard/contracts/__init__.py::load_namespace`). The table has one more entry where the manuscript places it: the statement the build writes from the project's records |
 | 6 | `src/manuscript_guard/gates/freshness.py` | 500 | G1: the results file is as the analysis wrote it, and the script and its inputs have not changed since (`src/manuscript_guard/gates/freshness.py::check_freshness`) |
 | 7 | `src/manuscript_guard/text/placeholders.py` | 200 | How a binding is found in the text (`src/manuscript_guard/text/placeholders.py::parse`). The check and the build both find bindings with it |
 | 8 | `src/manuscript_guard/classify.py` | 800 | Which typed numbers are a convention or a structural reference (`src/manuscript_guard/classify.py::Classifier`). The lists are data: `src/manuscript_guard/data/conventions.yaml` and `src/manuscript_guard/data/structural.yaml` |
@@ -48,7 +50,7 @@ comment says what it is for.
 `Emitter.write` and the digest functions; the rest publishes tables, models and data checks
 through the same two.
 
-The tests to read beside them are in `tests/test_corruption.py`. Its first test replaces
+The tests to read beside them are in `tests/test_corruption.py`. Its headline test replaces
 every binding of the example, one at a time, by the number it stands for, and each of those
 manuscripts must fail
 (`tests/test_corruption.py::test_every_binding_when_inlined_is_caught`).
@@ -60,7 +62,7 @@ whether the manuscript is clean.
 
 | Part | Size | What it is | Why it cannot pass a manuscript |
 |---|---|---|---|
-| `src/manuscript_guard/gates/` | 98 files, 43,000 lines | The other gates, G3 to G16: figures, the journal's rules, reporting checklists, writing, citations, methods, review, the plan, language, models, data quality | Each can only add findings. All are called from the one list in `running.py`, under `guarded` |
+| `src/manuscript_guard/gates/` | 98 files, 43,000 lines | The other gates, G3 to G16: figures, the journal's rules, reporting checklists, writing, citations, methods, review, the plan, language, models, data quality | Each can only add findings. All but one are called from the one list in `running.py`, under `guarded`. The one is `src/manuscript_guard/gates/formats.py::check_format`, which `gate_run` calls after the list and outside `guarded`: it reports a manuscript folder written in two formats |
 | `src/manuscript_guard/text/` | 37 files, 15,500 lines | Reading Markdown, LaTeX, Word and PDF text: what is prose, what is a table, where a sentence ends | A reader that hides text from a gate would be a hole. Its rules are held over generated inputs (`tests/test_properties.py`) |
 | `src/manuscript_guard/auditing/`, `audit.py` | 48 files, 22,000 lines | `audit`: a report on a paper written without the tool | It reports what a match is worth. It is a separate command, and `check` does not call it |
 | `src/manuscript_guard/hooks.py` and the four `hooks_*.py` | 5 files, 3,400 lines | What runs when an agent tool is about to edit a file or run a command | A hook refuses, asks the person, or adds a note (`src/manuscript_guard/hooks_base.py::_deny`). It reports nothing to `check`, and no gate imports it (`tests/test_reviewing.py::test_no_gate_imports_the_hooks`) |

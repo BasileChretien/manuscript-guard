@@ -37,7 +37,8 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.emit import FIRST_READS, _first_reads_shaped, input_digest
+from manuscript_guard.digests import input_digest
+from manuscript_guard.emit import FIRST_READS, _first_reads_shaped
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.declarations import HeldOut, read_declarations
 

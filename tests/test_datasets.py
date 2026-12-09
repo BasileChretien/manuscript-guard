@@ -26,7 +26,8 @@ from manuscript_guard.dates import (
     read_written,
     written,
 )
-from manuscript_guard.emit import Emitter, input_digest, sha256_of, write_digest
+from manuscript_guard.digests import input_digest, sha256_of, write_digest
+from manuscript_guard.emit import Emitter
 from manuscript_guard.gates.data_dates import data_dates, dates_in_english, is_typed_date
 from manuscript_guard.gates.datasets import check_datasets
 from manuscript_guard.gates.freshness import check_freshness

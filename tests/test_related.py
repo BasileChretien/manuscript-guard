@@ -1444,7 +1444,7 @@ def test_a_printed_value_is_compared_as_printed_and_paired_by_the_author(
     assert _same_printed("2.3 (1.90 to 2.8)", interval) is False
     quote = "Of 4,012 reports, 12.5% were serious and 77 were fatal."
     source = _source(project, f"Results. {quote} More text.")
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     _set(project, "case.pct_serious", 0.125, "0.125")
     write_digest(project / FRAGMENT)

@@ -84,7 +84,7 @@ def test_init_writes_the_registry_and_the_local_file_and_ignores_the_local_one(
     assert validate(found, "vault", paper / "design" / "vault.yaml").ok
     assert [entry["label"] for entry in found["files"]] == ["cohort.csv", "extract/visits.csv"]
     cohort = found["files"][0]
-    from manuscript_guard.emit import input_digest, sha256_of
+    from manuscript_guard.digests import input_digest, sha256_of
 
     assert cohort["sha256"] == input_digest(data / "cohort.csv")
     assert cohort["raw_sha256"] == sha256_of(data / "cohort.csv")
@@ -153,7 +153,7 @@ def test_a_line_ending_changed_by_git_is_no_change(paper: Path, data: Path, caps
     # The raw digest moved, the content's did not: it is a change of the file, said as one,
     # and its content digest is the one the emitter will compare.
     entry = registry(paper)["files"][0]
-    from manuscript_guard.emit import input_digest
+    from manuscript_guard.digests import input_digest
 
     assert entry["sha256"] == input_digest(data / "cohort.csv")
 

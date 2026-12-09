@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.contracts import load_project
-from manuscript_guard.emit import write_digest
+from manuscript_guard.digests import write_digest
 from manuscript_guard.gates import check_freshness
 from manuscript_guard.verify import VerifyError, to_report, verify
 
@@ -145,7 +145,7 @@ def test_a_result_relabelled_as_software_on_disk_is_still_a_difference(project: 
 
 def test_edited_input_data_with_a_rewritten_hash_is_caught(project: Path) -> None:
     """The same attack one level up: the declared input hash lives in the file it protects."""
-    from manuscript_guard.emit import sha256_of
+    from manuscript_guard.digests import sha256_of
 
     data = project / "data" / "reports.csv"
     data.write_text(

@@ -28,8 +28,8 @@ from manuscript_guard import anchoring
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.contracts._schema import read_structured, validate
+from manuscript_guard.digests import write_digest
 from manuscript_guard.docxtext import paragraphs_of
-from manuscript_guard.emit import write_digest
 from manuscript_guard.findings import INFO
 from manuscript_guard.gates import check_review
 from manuscript_guard.gates.review import reading_digest

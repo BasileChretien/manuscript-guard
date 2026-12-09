@@ -28,7 +28,7 @@ import pytest
 import yaml
 
 from manuscript_guard.contracts import load_namespace, load_project
-from manuscript_guard.emit import write_digest
+from manuscript_guard.digests import write_digest
 from manuscript_guard.findings import merge_all
 from manuscript_guard.gates import (
     check_consistency,
@@ -2828,7 +2828,7 @@ def test_a_count_ending_a_table_cell_is_not_list_numbering(project: Path, cell: 
     as list numbering where a trailing space had been needed before."""
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -5281,7 +5281,7 @@ def test_an_abstract_identifier_other_than_the_methods_is_not_found(tmp_path: Pa
 def _signed_package(root: Path) -> Path:
     """A package of one script and its result, its MANIFEST.yaml and SHA256SUMS written as
     `package` writes them, over whatever the folder holds now."""
-    from manuscript_guard.emit import source_digest
+    from manuscript_guard.digests import source_digest
 
     def sha(path: Path) -> str:
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -5598,7 +5598,7 @@ def _vault_said(root: Path, stage: str = "internal-review") -> list[tuple[str, s
 
 def _released(project: Path, fragment: Path) -> None:
     """A release's record for the fragment as it stands, as `vault release` writes one."""
-    from manuscript_guard.emit import sha256_of
+    from manuscript_guard.digests import sha256_of
 
     record = {"schema": "manuscript-guard/vault-release/1", "run": "20261104-120000",
               "released_by": "Ada", "role": "author", "released_at": "2026-11-04T12:00:00+00:00",
@@ -9698,7 +9698,7 @@ def test_a_number_typed_into_a_fragment_table_is_caught(project: Path) -> None:
     """
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -9720,7 +9720,7 @@ def test_a_transposed_interval_typed_into_a_fragment_is_caught(project: Path) ->
     """The multi-claim rule too: every number emitted, in the wrong order."""
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -9772,7 +9772,7 @@ def test_claiming_a_cell_was_composed_does_not_launder_it(project: Path) -> None
     """
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -9798,7 +9798,7 @@ def test_a_composed_claim_must_rebuild_the_cell_it_is_attached_to(project: Path)
     """
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -9821,7 +9821,7 @@ def test_a_composed_part_does_not_whitelist_another_table(project: Path) -> None
     """
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -9856,7 +9856,7 @@ def test_a_binding_left_in_a_fragment_table_is_caught(project: Path, where: str)
     """
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -9887,7 +9887,7 @@ def test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number(
     2026-11-09 triage planned a fix (F07), which will change this test."""
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -9918,7 +9918,7 @@ def test_a_composed_caption_must_rebuild_the_caption_it_is_attached_to(project: 
     """
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -13068,7 +13068,7 @@ def test_a_lockfile_in_a_subfolder_or_one_unlike_what_is_installed_is_not_seen(
 def test_a_fragment_written_before_the_environment_was_recorded_says_nothing(
     project: Path,
 ) -> None:
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     (project / "renv.lock").write_text("{}\n", encoding="utf-8")
     for fragment in (project / "results").glob("*.json"):

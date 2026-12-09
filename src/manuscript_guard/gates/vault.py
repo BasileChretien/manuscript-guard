@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.emit import sha256_of
+from manuscript_guard.digests import sha256_of
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
 from manuscript_guard.vault import REGISTRY, in_vault
 

@@ -572,7 +572,7 @@ def test_the_page_prints_a_shared_software_version_from_the_fragment_it_holds(
     `software.python` by a package that withholds the first. The evidence map prints the
     version, read from the second, and the first fragment's own results stay withheld."""
     from manuscript_guard.deposit.companion import companion_html
-    from manuscript_guard.emit import source_digest, write_digest
+    from manuscript_guard.digests import source_digest, write_digest
 
     ready(project)
     first = "results/01_disproportionality.json"

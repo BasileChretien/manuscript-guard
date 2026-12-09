@@ -16,7 +16,8 @@ import pytest
 
 from manuscript_guard import digest_cache
 from manuscript_guard.cli import main
-from manuscript_guard.emit import Emitter, digests_once, input_digest, keep_digests
+from manuscript_guard.digests import digests_once, input_digest, keep_digests
+from manuscript_guard.emit import Emitter
 from manuscript_guard.running import gate_run
 
 LARGE = digest_cache.SMALLEST
@@ -137,10 +138,10 @@ def test_an_input_dated_ahead_of_this_clock_is_not_kept(project: Path) -> None:
 def test_an_input_that_changes_while_it_is_read_is_not_kept(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from manuscript_guard import emit
+    from manuscript_guard import digests
 
     target = declared(project)
-    real = emit._spellings
+    real = digests._spellings
 
     def meanwhile(path: Path, suffixes):
         found = list(real(path, suffixes))
@@ -148,7 +149,7 @@ def test_an_input_that_changes_while_it_is_read_is_not_kept(
             os.utime(target, ns=(LONG_AGO + 5 * 10**9, LONG_AGO + 5 * 10**9))
         return iter(found)
 
-    monkeypatch.setattr(emit, "_spellings", meanwhile)
+    monkeypatch.setattr(digests, "_spellings", meanwhile)
     gate_run(project, cached=True)
     assert not cache_of(project).exists()
 
@@ -334,7 +335,7 @@ def test_one_file_under_two_suffixes_has_the_digests_of_each(
 def test_a_script_declared_as_an_input_is_read_as_a_script(tmp_path: Path) -> None:
     """Round 1 of #882: the two readings were one in the run, so a script's digest, which says
     what the code is, could be the one the cache kept of it as an input."""
-    from manuscript_guard.emit import source_digest
+    from manuscript_guard.digests import source_digest
 
     script = tmp_path / "big.py"
     script.write_bytes(b"# " + b"x" * LARGE + b"\n")
@@ -443,16 +444,16 @@ def test_a_stop_while_the_cache_is_put_in_place_leaves_nothing_beside_it(
 def test_a_file_read_as_both_is_read_once_where_the_cache_is_not_asked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from manuscript_guard import emit
+    from manuscript_guard import digests
 
     path = tmp_path / "helpers.py"
     path.write_text("x = 1\n", encoding="utf-8")
     read: list[Path] = []
-    real = emit._spellings
-    monkeypatch.setattr(emit, "_spellings",
+    real = digests._spellings
+    monkeypatch.setattr(digests, "_spellings",
                         lambda one, suffixes: (read.append(one), real(one, suffixes))[1])
     with digests_once():
-        input_digest(path), emit.source_digest(path)
+        input_digest(path), digests.source_digest(path)
     assert len(read) == 1
 
 
@@ -468,7 +469,7 @@ def test_the_cache_is_where_paths_puts_the_build_folder(project: Path) -> None:
 
 def test_a_script_and_a_lockfile_are_never_answered_from_the_cache(tmp_path: Path) -> None:
     """Their digests say what the code is, and they are small: only a declared input is kept."""
-    from manuscript_guard.emit import lockfile_digest, source_digest
+    from manuscript_guard.digests import lockfile_digest, source_digest
 
     script = tmp_path / "big.py"
     lock = tmp_path / "uv.lock"
@@ -484,7 +485,7 @@ def test_a_script_and_a_lockfile_are_never_answered_from_the_cache(tmp_path: Pat
 def test_the_digests_kept_are_those_a_reading_gives(tmp_path: Path) -> None:
     """Every spelling of a text file, and the bytes of any other, in the order the emitter
     takes them, so that an answer from the cache is the answer of a reading."""
-    from manuscript_guard.emit import _TEXT_SUFFIXES, _spellings
+    from manuscript_guard.digests import _TEXT_SUFFIXES, _spellings
 
     files = [tmp_path / "a.csv", tmp_path / "a.parquet"]
     for path in files:

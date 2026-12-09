@@ -262,8 +262,8 @@ def script_files(root: Path, named: tuple[str, ...] = ()) -> dict[str, Path]:
 
 def analysis_sources(root: Path, named: tuple[str, ...] = ()) -> dict[str, str]:
     """Every script of the project (`script_files`), by its path from the root, with its
-    digest as G1 takes a script's (`emit.source_digest`)."""
-    from manuscript_guard.emit import source_digest
+    digest as G1 takes a script's (`digests.source_digest`)."""
+    from manuscript_guard.digests import source_digest
 
     return {relative: source_digest(path)
             for relative, path in script_files(root, named).items()}  # fmt: skip

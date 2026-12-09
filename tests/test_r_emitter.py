@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.contracts import load_results, validate
-from manuscript_guard.emit import read_digest, sha256_of
+from manuscript_guard.digests import read_digest, sha256_of
 
 REPO = Path(__file__).resolve().parent.parent
 EMIT_R = REPO / "r" / "manuscriptguard" / "R" / "emit.R"
@@ -115,7 +115,7 @@ def _built_r_project(tmp_path: Path, at_root: dict[str, str] | None = None) -> P
 def test_both_emitters_record_the_lockfiles_alike(tmp_path: Path) -> None:
     """Item 18: the packages the analysis ran with, as the lockfiles pin them, in the same
     order and with the same digests whichever language wrote the fragment."""
-    from manuscript_guard.emit import lockfile_digest
+    from manuscript_guard.digests import lockfile_digest
     from manuscript_guard.paths import lockfiles
 
     files = {
@@ -169,7 +169,7 @@ def test_both_emitters_digest_an_empty_lockfile_alike(tmp_path: Path, name: str)
     with the digest Python gives it, the SHA-256 of no bytes."""
     import hashlib
 
-    from manuscript_guard.emit import lockfile_digest
+    from manuscript_guard.digests import lockfile_digest
 
     root = _built_r_project(tmp_path, {name: ""})
     fragment = next((root / "results").glob("*.json"))
@@ -671,7 +671,7 @@ def test_both_emitters_digest_a_script_the_same_way(tmp_path: Path) -> None:
     language the analysis happened to be in. Both normalise line endings, because git rewrites
     them on checkout and CRLF instead of LF cannot change what a script computed.
     """
-    from manuscript_guard.emit import source_digest
+    from manuscript_guard.digests import source_digest
 
     variants = {
         "lf.py": b"x = 1\ny = 2\n",
@@ -1735,7 +1735,7 @@ def _dataset_project(
     tmp_path: Path, english: str | None = "en-US"
 ) -> tuple[Path, dict[str, str]]:
     from manuscript_guard.datasets import dataset_digest
-    from manuscript_guard.emit import input_digest
+    from manuscript_guard.digests import input_digest
 
     root = _parameter_project(tmp_path)
     paper = root / "paper.yaml"
@@ -2044,7 +2044,8 @@ def test_r_reads_a_relative_input_where_it_runs_and_digests_it_at_write(
     added and digests it at `write()`; `~` is R's home. Python reads every relative input
     from the project root, and `~` from the user's folder. The 2026-11-09 triage planned a
     fix (F07), which will change this test."""
-    from manuscript_guard.emit import Emitter, input_digest
+    from manuscript_guard.digests import input_digest
+    from manuscript_guard.emit import Emitter
 
     root = _parameter_project(tmp_path)
     r_home, py_home = tmp_path / "r_home", tmp_path / "py_home"

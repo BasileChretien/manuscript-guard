@@ -307,7 +307,7 @@ def test_a_claim_published_as_a_value_is_not_painted_green(project: Path) -> Non
     """
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))

@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 from manuscript_guard.contracts import load_namespace, load_project
-from manuscript_guard.emit import write_digest
+from manuscript_guard.digests import write_digest
 from manuscript_guard.findings import FAIL, WARN
 from manuscript_guard.gates.custodian import check_recoverable, recoverable
 from manuscript_guard.stats.margins import count_in, is_total, over_n, said, sums_off

@@ -2,7 +2,7 @@
 
 Two files are written. `design/vault.yaml` is committed: each file by its label (its name
 inside the folder, never the absolute path), its digests as the emitter takes an input's
-(`emit.input_digest`, `emit.sha256_of`), its size, and who registered it and when. No row
+(`digests.input_digest`, `digests.sha256_of`), its size, and who registered it and when. No row
 count: a count is a result, and a result leaves the vault only through a person's release.
 `.manuscript-guard/vault.local.yaml` is this machine's, and git-ignored: the folder's absolute
 path, which the hooks need. The path is no secret: where the operating system keeps the
@@ -138,7 +138,7 @@ def _files(folder: Path, patterns: list[str]) -> list[str]:
 
 
 def _digests(folder: Path, label: str) -> dict:
-    from manuscript_guard.emit import input_digest, sha256_of
+    from manuscript_guard.digests import input_digest, sha256_of
 
     path = folder.joinpath(*label.split("/"))
     try:

@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from manuscript_guard.emit import sha256_of, source_digest, source_digest_matches
+from manuscript_guard.digests import sha256_of, source_digest, source_digest_matches
 
 SUFFIX = ".render.json"
 SCHEMA = "manuscript-guard/render/1"

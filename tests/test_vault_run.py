@@ -21,7 +21,8 @@ import yaml
 
 from manuscript_guard.cli import main
 from manuscript_guard.contracts._schema import validate
-from manuscript_guard.emit import Emitter, sha256_of
+from manuscript_guard.digests import sha256_of
+from manuscript_guard.emit import Emitter
 from manuscript_guard.running import run_all
 from manuscript_guard.vault import RUN_VARIABLE, VARIABLE, checked_label, person
 from manuscript_guard.vault.summary import r_failure
@@ -465,7 +466,8 @@ def test_a_record_of_reads_the_emitters_wrote_is_brought_back_whichever_text_or_
     and a driver that sources the validator runs it under its own name, while the results say
     which script wrote them."""
     from manuscript_guard.contracts import load_project
-    from manuscript_guard.emit import FIRST_READS, FIRST_READS_SCHEMA, source_digest
+    from manuscript_guard.digests import source_digest
+    from manuscript_guard.emit import FIRST_READS, FIRST_READS_SCHEMA
     from manuscript_guard.vault.release import open_outbox
 
     _held_out_in_the_vault(paper)
@@ -753,7 +755,7 @@ def test_a_run_made_with_the_vault_s_variable_set_by_hand_is_caught_only_as_unre
 def test_a_released_fragment_edited_afterwards_is_unreleased(
     paper: Path, vault: Path, terminal
 ) -> None:
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     run = _ran(paper, vault, terminal)
     answers, _asked = terminal

@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.cli import build_parser, main
-from manuscript_guard.emit import write_digest
+from manuscript_guard.digests import write_digest
 
 PANDOC = shutil.which("pandoc") is not None
 needs_pandoc = pytest.mark.skipif(not PANDOC, reason="pandoc is not installed")

@@ -1382,3 +1382,38 @@ def test_a_json_file_nested_as_deep_as_json_reads_is_read_each_time(
     _schema.forget_parsed()
     for _ in range(3):
         assert _depth(read_structured(nested)) == deep + 1
+
+
+def _read_from(path: Path, frames: int) -> object:
+    """`read_structured`, called from `frames` calls further down than the caller."""
+    return read_structured(path) if not frames else _read_from(path, frames - 1)
+
+
+@pytest.mark.parametrize("deep", [850, 900, 950])
+def test_a_document_kept_from_a_shallow_call_is_read_from_a_deeper_one(
+    tmp_path: Path, deep: int
+) -> None:
+    """Kept at the test's own level, where the copy could be made, then asked for from
+    further down, where it cannot: the reader is given the document parsed again, or told
+    that this Python's `json` does not read it from there, and never a bare
+    `RecursionError` from the copy."""
+    import json
+
+    from manuscript_guard.contracts import _schema
+
+    text = "[" * deep + "[1]" + "]" * deep
+    try:
+        json.loads(text)
+    except RecursionError:
+        pytest.skip(f"json does not read {deep} lists in one another on this Python")
+    nested = tmp_path / "nested.json"
+    nested.write_text(text, encoding="utf-8")
+    _schema.forget_parsed()
+    assert _depth(read_structured(nested)) == deep + 1
+    if (True, text) not in _schema._PARSED:
+        pytest.skip("the copy is too deep to make at this level: nothing was kept")
+    for frames in (50, 150, 300):
+        try:
+            assert _depth(_read_from(nested, frames)) == deep + 1
+        except ContractError as refused:
+            assert "cannot parse" in str(refused)

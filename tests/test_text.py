@@ -657,7 +657,7 @@ def test_only_a_line_feed_ends_a_line_for_a_binding(code: int) -> None:
 
 
 def hint_for(text: str, atom_text: str) -> str:
-    from manuscript_guard.gates.numbers import _hint_for
+    from manuscript_guard.gates.numbers_said import _hint_for
     from manuscript_guard.text.masking import mask
     from manuscript_guard.text.tokens import find_atoms
 

@@ -858,7 +858,7 @@ def test_the_sentence_of_a_bound_is_looked_up_not_counted(assert_linear) -> None
     that alone, and 20,000 took 186 s. The bindings are made off the clock, and not by
     `parse`, so that only the order of the intervals is timed."""
     from manuscript_guard.contracts.values import RESULTS, Value
-    from manuscript_guard.gates.numbers import _interval_order
+    from manuscript_guard.gates.numbers_intervals import _interval_order
     from manuscript_guard.text.placeholders import Placeholder
 
     def bounds(count: int) -> tuple[list, dict, str]:

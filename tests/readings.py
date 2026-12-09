@@ -1027,7 +1027,10 @@ def _typed_releases() -> Reading:
     """Each place G2 finds a declared dictionary's release typed where it should be bound:
     where it stands and whose release it is."""
     from manuscript_guard.contracts.values import Value
-    from manuscript_guard.gates.numbers import typed_releases
+    try:
+        from manuscript_guard.gates.numbers_typed import typed_releases
+    except ModuleNotFoundError:  # a source from before G2's parts left numbers.py
+        from manuscript_guard.gates.numbers import typed_releases
 
     declared = [
         Value(key=f"dictionary.{name}", value=release, display=release, origin="results",
@@ -1053,7 +1056,10 @@ INTERVALS = (
 @reading("quoted whole")
 def _quoted_whole() -> Reading:
     # The gate's function first: where the source has none, the reading is newer than it.
-    from manuscript_guard.gates.numbers import in_sentences, quoted_whole
+    try:
+        from manuscript_guard.gates.numbers_intervals import in_sentences, quoted_whole
+    except ModuleNotFoundError:  # a source from before G2's parts left numbers.py
+        from manuscript_guard.gates.numbers import in_sentences, quoted_whole
     from manuscript_guard.text.placeholders import parse
 
     namespace = whole_namespace()
@@ -1425,7 +1431,10 @@ def whole_namespace() -> dict[str, Any]:
 def _labels() -> Reading:
     # The gate's function first: where the source has none, the reading is newer than it.
     from manuscript_guard.gates.labels import labelled
-    from manuscript_guard.gates.numbers import in_sentences
+    try:
+        from manuscript_guard.gates.numbers_intervals import in_sentences
+    except ModuleNotFoundError:  # a source from before G2's parts left numbers.py
+        from manuscript_guard.gates.numbers import in_sentences
     from manuscript_guard.text.placeholders import parse
 
     namespace = labels_namespace()
@@ -1468,7 +1477,10 @@ def labels_namespace() -> dict[str, Any]:
 def _data_dates() -> Reading:
     # The gate's function first: where the source has none, the reading is newer than it.
     from manuscript_guard.gates.data_dates import data_dates
-    from manuscript_guard.gates.numbers import in_sentences
+    try:
+        from manuscript_guard.gates.numbers_intervals import in_sentences
+    except ModuleNotFoundError:  # a source from before G2's parts left numbers.py
+        from manuscript_guard.gates.numbers import in_sentences
     from manuscript_guard.text.placeholders import parse
 
     namespace = data_dates_namespace()
@@ -1693,7 +1705,10 @@ def _plan_variables() -> Reading:
 @reading("interval order")
 def _interval_order() -> Reading:
     from manuscript_guard.contracts.values import RESULTS, Value
-    from manuscript_guard.gates.numbers import _interval_order as order
+    try:
+        from manuscript_guard.gates.numbers_intervals import _interval_order as order
+    except ModuleNotFoundError:  # a source from before G2's parts left numbers.py
+        from manuscript_guard.gates.numbers import _interval_order as order
     from manuscript_guard.text.placeholders import parse
 
     namespace = {"results.ror.point": Value("ror.point", 1.0, "1.0", RESULTS)}
@@ -3542,7 +3557,10 @@ def _title() -> Reading:
 @reading("reply numbers")
 def _reply_numbers() -> Reading:
     from manuscript_guard.classify import Classifier
-    from manuscript_guard.gates.numbers import reply_numbers
+    try:
+        from manuscript_guard.gates.numbers_replies import reply_numbers
+    except ModuleNotFoundError:  # a source from before G2's parts left numbers.py
+        from manuscript_guard.gates.numbers import reply_numbers
 
     classifier = Classifier.load([], [])
     where = "round 1, reviewer-1 point 1.1, `response`"

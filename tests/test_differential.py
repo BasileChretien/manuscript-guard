@@ -433,19 +433,19 @@ CHANGED = {
         "plan variables",
     ),
     "a stop against a binding that ends no sentence": (
-        "gates/numbers.py",
+        "gates/numbers_intervals.py",
         "    return before + 1 if start and text[start - 1] in _STOPS else before\n",
         "    return before\n",
         "interval order",
     ),
     "the intervals of a sentence walked as a set": (
-        "gates/numbers.py",
+        "gates/numbers_intervals.py",
         'dict.fromkeys((value.bounds, value.level or "") for _p, value in group)\n',
         '{(value.bounds, value.level or "") for _p, value in group}\n',
         "interval order",
     ),
     "the sentences of a text read with its comments in it": (
-        "gates/numbers.py",
+        "gates/numbers_intervals.py",
         '    read = blank_comments(text) if "<!--" in text else text\n',
         "    read = text\n",
         "interval order",

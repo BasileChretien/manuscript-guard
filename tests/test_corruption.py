@@ -2044,7 +2044,7 @@ def test_the_hint_for_a_typed_year_reads_the_author_year_forms_and_no_more(
     another letter; a name in TeX the hint
     does not read is named for every citation of its year that matches no other entry; and
     an author written as a `@string` macro is not found."""
-    from manuscript_guard.gates.numbers import _GENERIC_HINT, _hint_for
+    from manuscript_guard.gates.numbers_said import _GENERIC_HINT, _hint_for
     from manuscript_guard.gates.typed_citations import works_by
     from manuscript_guard.text.masking import mask
     from manuscript_guard.text.tokens import find_atoms
@@ -10250,7 +10250,7 @@ def test_a_note_on_a_change_is_read_as_the_reply_is(project: Path) -> None:
     assert _said(_g13(project), "response-artefact") == [("response-artefact", "fail")]
     changed[0]["note"] = "as the reviewer asked, from line 120"
     _round_with(project, [_point(response="We now say so.", changed=changed)])
-    from manuscript_guard.gates.numbers import replies
+    from manuscript_guard.gates.numbers_replies import replies
 
     document = {"reviewers": [{"id": "r", "points": [{"id": "1", "changed": changed}]}]}
     assert replies(document, 1) == [("round 1, r point 1, `changed[0].note`",
@@ -17533,7 +17533,7 @@ def _reversed_in(text: str) -> list[tuple[int, str]]:
     level. `{low}` and `{high}` are the bounds of a 95% interval, `{low90}` and `{high90}`
     those of a 90% one around the same estimate. In the order the gate reports them."""
     from manuscript_guard.contracts.values import RESULTS, Value
-    from manuscript_guard.gates.numbers import _interval_order
+    from manuscript_guard.gates.numbers_intervals import _interval_order
     from manuscript_guard.text.placeholders import parse
 
     namespace, written = {}, {}
@@ -45379,7 +45379,7 @@ def test_a_threshold_typed_against_the_name_of_its_statistic_is_still_read(
 def test_a_figure_typed_against_a_letter_is_part_of_a_name(
     atom: str, figure: str | None, states: float | None
 ) -> None:
-    from manuscript_guard.gates.numbers import own_figure, stated_number
+    from manuscript_guard.gates.numbers_typed import own_figure, stated_number
 
     assert own_figure(atom) == figure
     assert stated_number(atom) == states

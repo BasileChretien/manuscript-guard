@@ -11,40 +11,55 @@ part of the gate rather than a footnote in its output.
 
 from __future__ import annotations
 
-import json
 import re
-from bisect import bisect_left, bisect_right
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from dataclasses import field as _field
 from pathlib import Path
 
 from manuscript_guard import statement
 from manuscript_guard.classify import (
-    CONVENTION,
-    STRUCTURAL,
     UNCLASSIFIED,
     Classifier,
     Scan,
-    Verdict,
-    declarable,
 )
-from manuscript_guard.contracts._schema import ContractError, read_structured, read_text
+from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.literature import Literature
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.contracts.values import Value, number_in
+from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.gates import numbers_intervals, numbers_typed
 from manuscript_guard.gates.data_dates import data_dates, dates_in_english
-from manuscript_guard.gates.labels import labelled, sentence_stops
-from manuscript_guard.gates.typed_citations import Works, typed_citation, works_by
-from manuscript_guard.gates.typed_citations import hint as typed_hint
+from manuscript_guard.gates.labels import labelled
+from manuscript_guard.gates.numbers_intervals import (
+    _STOPS,
+    _declared_intervals,
+    _interval_order,
+    in_sentences,
+)
+from manuscript_guard.gates.numbers_replies import _replies
+from manuscript_guard.gates.numbers_said import (
+    GATE,
+    _hint_for,
+    _how_to_declare,
+    _keyed,
+    _nearest_hint,
+    _statement_hint,
+)
+from manuscript_guard.gates.numbers_typed import (
+    _typed_finding,
+    _undeclared_threshold,
+    _unread_parameters,
+    _within,
+    typed_choice,
+)
+from manuscript_guard.gates.typed_citations import works_by
 from manuscript_guard.keys import MAIN, NONE, digest, in_supplement, placed, statistic
 from manuscript_guard.roundtrip import splits_a_paragraph
 from manuscript_guard.text.latex import views as latex_views
 from manuscript_guard.text.masking import (
     NUL,
-    blank_comments,
     fenced_blocks,
     front_matter_abstract,
     front_matter_end,
@@ -56,7 +71,6 @@ from manuscript_guard.text.reference_lists import reference_lists
 from manuscript_guard.text.sections import chain_at, chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms
 
-GATE = "G2"
 SOURCE_GLOB = "*.md"
 
 # Unbound numbers reported per file before the rest are counted rather than listed.
@@ -179,7 +193,7 @@ def check_numbers(
     by_project: dict[str, int] = {}
     choices = [value for value in namespace.values() if value.role]
     dictionaries = [value for value in choices if value.role == "dictionary"]
-    chosen = chosen_rules(classifier)
+    chosen = numbers_typed.chosen_rules(classifier)
     declares = any(value.role == "parameter" for value in choices)
     works = works_by(project.path("literature") / "references.bib")
 
@@ -251,7 +265,7 @@ def check_numbers(
         # One scan of this file per rule, reused by every atom in it. Matching each rule
         # against a window around each atom re-read the same characters once per number.
         scan = read.scan(classifier)
-        releases = typed_releases(view, dictionaries)
+        releases = numbers_typed.typed_releases(view, dictionaries)
         said: set[int] = set()
         for atom in find_atoms(text, read.masked):
             totals["atoms"] += 1
@@ -279,7 +293,7 @@ def check_numbers(
                 if typed is not None:
                     report = report.with_findings(
                         _typed_finding(typed, atom, path, text))
-                elif declares and typed_threshold(atom.text, verdict, chosen):
+                elif declares and numbers_typed.typed_threshold(atom.text, verdict, chosen):
                     report = report.with_findings(
                         _undeclared_threshold(atom, path, text))
                 continue
@@ -328,7 +342,7 @@ def check_numbers(
 
         report = report.merge(read.code(classifier))
 
-    report = report.merge(quoted_whole(sentenced, namespace))
+    report = report.merge(numbers_intervals.quoted_whole(sentenced, namespace))
     report = report.merge(labelled(sentenced, namespace))
     report = report.merge(data_dates(sentenced, namespace))
     report = report.merge(dates_in_english(namespace, project.english_variant))
@@ -665,140 +679,7 @@ def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
     return report
 
 
-def _replies(project: Project, classifier: Classifier, namespace: dict[str, Value]) -> Report:
-    """Numbers the authors typed into their replies to the reviewers.
-
-    The point-by-point response prints each point's `response` and `rebutted` word for word,
-    and it goes to the journal with the paper. "The adjusted OR is now 2.31 (95% CI 1.40 to
-    3.80)" typed there went out unchecked, the core rule with a hole in a document we send.
-    So the authors' own words in each round are read as prose is, and bound the same way:
-    `{{results.<key>}}` and `{{lit.<key>}}` are filled in when the letter is written. The
-    reviewer's `comment` is the reviewer's, and is not read.
-    """
-    from manuscript_guard.gates.revision import rounds
-
-    report = Report()
-    for number, path in rounds(project):
-        try:
-            document = read_structured(path)
-        except ContractError:
-            continue  # G13 reports a round it cannot read, in a sentence of its own
-        for where, text in replies(document, number):
-            report = report.merge(reply_numbers(text, path, where, classifier, namespace))
-    return report
-
-
-def replies(document: object, number: int) -> list[tuple[str, str]]:
-    """Each piece of a round the authors wrote, with where it stands, read as written."""
-    found = []
-    reviewers = document.get("reviewers") if isinstance(document, dict) else None
-    for reviewer in reviewers if isinstance(reviewers, list) else []:
-        points = reviewer.get("points") if isinstance(reviewer, dict) else None
-        for point in points if isinstance(points, list) else []:
-            if not isinstance(point, dict):
-                continue
-            where = f"round {number}, {reviewer.get('id')} point {point.get('id')}"
-            for field in ("response", "rebutted"):
-                text = point.get(field)
-                if isinstance(text, str) and text.strip():
-                    found.append((f"{where}, `{field}`", text))
-            # A changed entry's note is printed in the letter too (round 1 of #266).
-            changed = point.get("changed")
-            for at, entry in enumerate(changed if isinstance(changed, list) else []):
-                note = entry.get("note") if isinstance(entry, dict) else None
-                if isinstance(note, str) and note.strip():
-                    found.append((f"{where}, `changed[{at}].note`", note))
-    return found
-
-
-#: The section a reply is read in: no Methods, so a threshold typed there is a result, as in
-#: the Results, and not the alpha the Methods chose (round 1 of #266).
-REPLY_SECTION = ("Response to reviewers",)
-#: A place in the letter, the paper or the review a reply names by number: "line 120",
-#: "lines 120-125", "lines 120 and 125", "Reviewer 2", "comment 1.3", "page 4". Not a result,
-#: and no binding could give it. A comma alone does not run on from a place: "As Reviewer 1
-#: asked, 312 controls were added" types a count (round 2 of #266). Nor does a blank line.
-_REPLY_PLACE = re.compile(
-    r"(?i)\b(?:lines?|ll?\.|pages?|pp?\.|paragraphs?|para\.|reviewers?|referees?|comments?"
-    r"|points?|queries|query|questions?|remarks?|issues?)[^\S\n]*(?:\n[^\S\n]*)?#?[^\S\n]*"
-    r"(?:\d+(?:\.\d+)*[^\S\n]*(?:[-\u2013\u2014]|,?[^\S\n]*(?:and|&)|to|through)[^\S\n]*)*\Z"
-)
-
-
-def reply_numbers(
-    text: str, path: Path, where: str, classifier: Classifier, namespace: dict[str, Value]
-) -> Report:
-    """One reply's numbers and bindings, as a paragraph of its own section is read.
-
-    A number that names a place in the letter, the paper or the review is not a result: the
-    manuscript's line numbers, a reviewer's, a comment's, a page's. A typed result is
-    `reply-unbound-number`, which fails at submission, as the rest of the letter's checks
-    do: an author mid-revision writes the reply before the analysis is run again.
-    """
-    report = Report()
-    placeholders, malformed = parse(text)
-    for raw, offset, _line in malformed:
-        report = report.with_findings(
-            Finding(
-                gate=GATE,
-                code="malformed-placeholder",
-                message=f"{where}: {raw} is not a valid binding and will be printed literally",
-                path=path,
-                hint="the form is {{results.key}} or {{lit.key}}",
-                subject=raw, at=offset, sentence=placed(text, offset),
-            )
-        )
-    for placeholder in placeholders:
-        if placeholder.is_value and placeholder.ref not in namespace:
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="unresolved-binding",
-                    message=f"{where}: {placeholder.raw} refers to a key that does not exist",
-                    path=path,
-                    hint=_nearest_hint(placeholder.ref, namespace),
-                    subject=placeholder.ref, at=placeholder.start,
-                    sentence=placed(text, placeholder.start),
-                )
-            )
-    for atom in find_atoms(text, mask(text)):
-        if classifier.classify(atom, REPLY_SECTION).kind != UNCLASSIFIED:
-            continue
-        if _REPLY_PLACE.search(text, 0, atom.start):
-            continue
-        report = report.with_findings(
-            Finding(
-                gate=GATE,
-                code="reply-unbound-number",
-                message=f"{where}: {atom.text!r} is not bound to any source",
-                path=path,
-                context=atom.line_text.strip()[:160],
-                hint=_hint_for(atom) + " The letter fills a binding in as the paper does.",
-                subject=statistic(atom.text), at=atom.start, sentence=placed(text, atom.start),
-            )
-        )
-    return report
-
-
-#: A sentence, for judging whether two bindings are quoted as one interval. Line breaks do
-#: not end one: every manuscript here is hard-wrapped.
-_STOPS = ".!?"
 _SENTENCE_END = re.compile(rf"[{_STOPS}](?:\s|$)")
-
-
-def _sentence(text: str, ends: list[int], start: int) -> int:
-    """Which sentence of `text` the binding at `start` is in: how many end before it.
-
-    `ends` is where the sentences of the whole text end, found once for the file. The count
-    was a search from the top of the file for every bound, stopped at the binding: quadratic
-    in the bounds of a file, 186 s for 20,000 of them. Stopped there, the search took the
-    binding for the end of the text, so a stop typed against a binding ended a sentence
-    with no white space after it. It still does, for that binding alone, which is what the
-    last line adds: the bounds are grouped as they were, and DESIGN.md has the limit under
-    Known gaps.
-    """
-    before = bisect_left(ends, start - 1)
-    return before + 1 if start and text[start - 1] in _STOPS else before
 
 
 def unreadable_header(path: Path, reason: str, line: int, gate: str) -> Finding:
@@ -833,382 +714,6 @@ def abstract_in_header(path: Path, line: int, words: str, gate: str) -> Finding:
         hint="move it out of the front matter and under a `# Abstract` heading, where "
         "the build prints it and the journal's abstract limit counts it",
     )
-
-
-def _interval_order(placeholders, namespace: dict[str, Value], path: Path, text: str) -> Report:
-    """The bounds of one interval must be quoted low first.
-
-    `{{results.ror.ci_high}} to {{results.ror.ci_low}}` resolves cleanly: both keys exist,
-    neither is a literal, every gate passes — and the paper prints "3.84 (95% CI 7.02 to
-    2.10)". Three keys named point, ci_low and ci_high are three unrelated numbers as far as
-    any check is concerned, which is why `interval()` records which end each bound is.
-
-    The table path has refused a typed composite cell since round two, on the grounds that
-    "a point estimate and its bounds can be transposed and still pass". Prose is where that
-    sentence actually gets written.
-
-    Judged per sentence, because two intervals quoted in successive sentences say nothing
-    about each other, and a paper may legitimately give the upper bound alone. And per level
-    within a sentence, because "3.84 (95% CI 2.10 to 7.02; 90% CI 2.51 to 5.87)" is one
-    sentence carrying two intervals, and the 90% lower bound follows the 95% upper one
-    perfectly correctly.
-    """
-    report = Report()
-    quoted = [
-        (placeholder, namespace[placeholder.ref])
-        for placeholder in placeholders
-        if placeholder.is_value and placeholder.ref in namespace
-    ]
-    bounds = [(placeholder, value) for placeholder, value in quoted if value.bounds]
-    if not bounds:
-        return report
-    # The sentences are read where `parse` read the bindings: with each HTML comment
-    # blanked. Pandoc drops a comment. Read as typed, a stop inside one ended a sentence
-    # between two bounds, and a reversal there passed and was printed; and a stop with a
-    # comment typed against it ended none, so the bounds of two sentences were compared.
-    read = blank_comments(text) if "<!--" in text else text
-    ends = sentence_stops(read)
-    by_sentence: dict[int, list] = {}
-    for placeholder, value in bounds:
-        sentence = _sentence(read, ends, placeholder.start)
-        by_sentence.setdefault(sentence, []).append((placeholder, value))
-
-    for group in by_sentence.values():
-        seen: dict[str, int] = {}
-        for placeholder, value in group:
-            if value.bound is None:
-                continue
-            # First mention wins. The guard used to read `value.bound in seen` while the keys
-            # were `"{bounds}:{bound}"`, so it never matched and every later mention
-            # overwrote the position. That cut both ways: a correctly ordered interval whose
-            # lower bound is restated later in the same sentence — "2.10 to 7.02, and the
-            # lower bound of 2.10 excludes unity" — was reported as reversed, and a genuinely
-            # reversed one restated the other way round went unreported.
-            seen.setdefault(f"{value.bounds}@{value.level or ''}:{value.bound}", placeholder.start)
-        # In the order each interval is first quoted. They were walked as a set, whose order
-        # the hash seed of the process decides: two intervals reversed on one line changed
-        # places in the report from one run of `check` to the next.
-        intervals = dict.fromkeys((value.bounds, value.level or "") for _p, value in group)
-        for estimate, level in intervals:
-            low = seen.get(f"{estimate}@{level}:low")
-            high = seen.get(f"{estimate}@{level}:high")
-            if low is None or high is None or low < high:
-                continue
-            named = f"the {level} interval" if level else "the interval"
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="interval-reversed",
-                    message=f"{named} around {estimate} is quoted upper bound first, "
-                    f"so it will print backwards",
-                    path=path,
-                    line=text.count("\n", 0, high) + 1,
-                    hint="write the lower bound first; both bindings resolve either way, "
-                    "which is why nothing else catches this",
-                    subject=f"{estimate}@{level}", at=high,
-                    sentence=placed(text, high, in_supplement(path)),
-                )
-            )
-    return report
-
-
-def in_sentences(placeholders, text: str) -> list:
-    """Each value binding of a file, with the sentence it stands in, as `_interval_order`
-    reads sentences: each HTML comment blanked, a line break no end of one, and the stop of
-    "s.d.", "s.e." or "s.e.m." none where the sentence goes on, as `labels` reads them
-    (round 2 of #327: a P value after "s.e." was cut from its estimate)."""
-    read = blank_comments(text) if "<!--" in text else text
-    ends = sentence_stops(read)
-    return [
-        (placeholder, _sentence(read, ends, placeholder.start))
-        for placeholder in placeholders
-        if placeholder.is_value
-    ]
-
-
-def _intervals(namespace: dict[str, Value]) -> dict[tuple[str, str], dict[str, str]]:
-    """Each interval the results declare, whole: (estimate, level) to the binding of each end."""
-    found: dict[tuple[str, str], dict[str, str]] = {}
-    for value in namespace.values():
-        if value.bounds and value.bound in ("low", "high"):
-            estimate = f"{value.namespace}.{value.bounds}"
-            ends = found.setdefault((estimate, value.level or ""), {})
-            ends[value.bound] = f"{value.namespace}.{value.key}"
-    return {interval: ends for interval, ends in found.items() if len(ends) == 2}
-
-
-def quoted_whole(files: list[tuple[Path, str, list]], namespace: dict[str, Value]) -> Report:
-    """A statistic quoted with what it belongs to, and an interval quoted whole somewhere.
-
-    Which bindings sit together in a sentence, and nothing else: the text is not read for
-    what it says. A p value that names its estimate (`of`) is quoted in a sentence that
-    binds the estimate; a share that names its counts (`of`, `over`) in one that binds
-    either count, "n/N (%)" and not a percentage alone. And an estimate emitted with an
-    interval is quoted with both its bounds in one sentence at least once. Warnings: a
-    sentence may rightly give a p value again a line after its estimate.
-    """
-    report = Report()
-    intervals = _intervals(namespace)
-    whole: set[tuple[str, str]] = set()
-    first: dict[tuple[str, str], tuple[Path, int]] = {}
-    for path, text, located in files:
-        by_sentence: dict[int, set[str]] = {}
-        for placeholder, sentence in located:
-            by_sentence.setdefault(sentence, set()).add(placeholder.ref)
-        for placeholder, sentence in located:
-            value = namespace.get(placeholder.ref)
-            # The binding's own line: counting from the top for each was quadratic (round 1
-            # of #267).
-            line = placeholder.line
-            for interval, ends in intervals.items():
-                if placeholder.ref in (interval[0], *ends.values()):
-                    first.setdefault(interval, (path, line))
-            # A spread names what it is of too, and is no p value: its label is read by
-            # `labels`, and an SD in a sentence of its own is not quoted alone (#327).
-            if value is None or not value.of or value.spread:
-                continue
-            belongs = [f"{value.namespace}.{name}" for name in (value.of, value.over) if name]
-            # A name nothing emits is said whatever the sentence holds: a share whose `of` is
-            # misspelt, quoted beside its `over`, passed (round 1 of #343). One the sentence
-            # binds is an unresolved binding already, and said once (round 2).
-            missing = [name for name in belongs
-                       if name not in namespace and name not in by_sentence[sentence]]  # fmt: skip
-            if not missing and set(belongs) & by_sentence[sentence]:
-                continue
-            report = report.with_findings(replace(
-                _alone(value, belongs, missing, path, line), at=placeholder.start,
-                sentence=placed(text, placeholder.start, in_supplement(path))))  # fmt: skip
-        for interval, ends in intervals.items():
-            if any(set(ends.values()) <= refs for refs in by_sentence.values()):
-                whole.add(interval)
-    for (estimate, level), (path, line) in sorted(first.items()):
-        if (estimate, level) in whole:
-            continue
-        named = f"its {level} interval" if level else "its interval"
-        report = report.with_findings(
-            Finding(
-                gate=GATE,
-                code="interval-not-quoted-whole",
-                severity=WARN,
-                message=f"{estimate} is quoted, and no sentence quotes both bounds of {named}",
-                path=path,
-                line=line,
-                hint="quote the estimate with both bounds in one sentence at least once: "
-                "{{results.<key>.point}} (95% CI {{results.<key>.ci_low}} to "
-                "{{results.<key>.ci_high}})",
-                # One for the paper: no sentence quotes it whole.
-                subject=f"{estimate}@{level}", sentence=NONE,
-            )
-        )
-    return report
-
-
-def _alone(
-    value: Value, belongs: list[str], missing: list[str], path: Path, line: int
-) -> Finding:
-    """A statistic quoted in a sentence that binds nothing it belongs to; or, where what it
-    names is nothing the analysis emits, that (round 1 of #267: it was said to be quoted
-    alone on every quote, whatever the sentence held)."""
-    if missing:
-        said = (f"{value.namespace}.{value.key} names {', '.join(missing)} as what it belongs "
-                f"to, which nothing emits")  # fmt: skip
-        hint = "name in `of` and `over` keys the analysis emits, or emit them"
-    elif value.over:
-        said = f"the share {value.namespace}.{value.key} is quoted with neither of its counts"
-        hint = "quote the counts beside it, n/N (%), each bound"
-    else:
-        said = f"{value.namespace}.{value.key} is quoted without {belongs[0]}, which it tests"
-        hint = "quote the estimate in the same sentence, bound"
-    return Finding(
-        gate=GATE,
-        code="quoted-alone",
-        severity=WARN,
-        message=said,
-        path=path,
-        line=line,
-        context=", ".join(belongs),
-        hint=hint,
-        # The value quoted alone; its caller gives the sentence it is quoted in.
-        subject=f"{value.namespace}.{value.key}",
-    )
-
-
-# A figure in an atom, to its last digit: `P<0.05` is one atom, and `.05` has no nought.
-_FIGURE = re.compile(r"\d[\d.,]*|\.\d+")
-
-
-def own_figure(text: str) -> str | None:
-    """An atom from the first figure it states, or None where it states none of its own.
-
-    A figure typed against a letter is part of a name, in any alphabet: the 2 of `I2` and
-    `X2`, the 025 of `IC025` and `Ω025`. The convention that accepts "I2 > 50%" covers the
-    name with the threshold, and read from its first digit the name stated 2: a parameter
-    equal to 2 made it a typed copy to bind. A figure after anything else is the atom's
-    own, wherever it stands in it: `P<0.05`, `n=3`, the 50 of `I2>50%`.
-    """
-    for figure in _FIGURE.finditer(text):
-        if not text[: figure.start()][-1:].isalpha():
-            return text[figure.start() :]
-    return None
-
-
-def stated_number(text: str) -> float | None:
-    """The number an atom states, read past what is typed before its figure: `P<0.05` and
-    `p<.05` state 0.05, and `I2` states none. A sign is not read; a threshold has none."""
-    figure = own_figure(text)
-    if figure is None:
-        return None
-    return number_in("0" + figure if figure.startswith(".") else figure)
-
-
-def chosen_rules(classifier: Classifier) -> frozenset[str]:
-    """The conventions that hold only in the Methods: the thresholds an author chooses in
-    advance, which are the ones an analysis can declare as parameters."""
-    return frozenset(rule.id for rule in classifier.conventions if rule.methods_only)
-
-
-def typed_threshold(text: str, verdict: Verdict, chosen: frozenset[str]) -> bool:
-    """Whether an atom is a threshold typed in the Methods: a Methods-only convention
-    accepts it, and it states a figure of its own. The name of the statistic a threshold
-    is held against is accepted with it and is no threshold."""
-    return (
-        verdict.kind == CONVENTION and verdict.rule in chosen and own_figure(text) is not None
-    )
-
-
-def typed_choice(
-    text: str, verdict: Verdict, choices: list[Value], chosen: frozenset[str]
-) -> Value | None:
-    """The declared parameter or software version a typed number states, if it states one.
-
-    A threshold typed in the Methods passes as a convention, and a version as the name of a
-    thing. Once the analysis declares the value it ran with, a typed copy is the one that
-    stays behind when the code changes, so it has to be bound. Only the Methods-only
-    conventions are read for a parameter: "2" in "a 2 x 2 table" is the name of a structure
-    whatever a parameter equals. A parameter is compared by the number it states, a version
-    by its text.
-    """
-    if typed_threshold(text, verdict, chosen):
-        stated = stated_number(text)
-        if stated is None:
-            return None
-        for value in choices:
-            if value.role == "parameter" and number_in(value.display) == stated:
-                return value
-    elif verdict.kind == STRUCTURAL and verdict.rule == "software-version":
-        for value in choices:
-            if value.role == "software" and value.display == text:
-                return value
-    return None
-
-
-#: How far before a typed release, on its line, the dictionary's name is looked for.
-NAMED_WITHIN = 60
-
-
-def typed_releases(text: str, dictionaries: list[Value]) -> list[tuple[int, int, Value]]:
-    """Each place a declared dictionary's release is typed, with the dictionary named in
-    the words before it on its line: "coded with MedDRA version 26.1". The release alone is
-    not enough: "2019" is the release of ICD-10 and the year of many other things. The name
-    is the one the key carries, so "ICD-10" is found as `icd_10`."""
-    found = []
-    for value in dictionaries:
-        name = value.key.removeprefix("dictionary.")
-        # With a "v" before it or not: "MedDRA v26.1" (round 1 of #287).
-        pattern = re.compile(
-            r"(?<![\w.])(?:[vV](?=\d))?" + re.escape(value.display) + r"(?!\w|\.\d)"
-        )
-        for match in pattern.finditer(text):
-            line = text.rfind("\n", 0, match.start()) + 1
-            if _named_in(text[max(line, match.start() - NAMED_WITHIN) : match.start()], name):
-                found.append((match.start(), match.end(), value))
-    return sorted(found, key=lambda place: place[0])
-
-
-def _named_in(words: str, name: str) -> bool:
-    """Whether `words` name the dictionary whose key ends in `name`, as words of their own:
-    "ICD-10" names `icd_10`, and "matched" does not name `atc`."""
-    return f"_{name}_" in "_" + re.sub(r"[^a-z0-9]+", "_", words.lower()) + "_"
-
-
-def _within(releases: list[tuple[int, int, Value]], atom) -> tuple[int, Value] | None:
-    """The typed release an atom is part of, if it is part of one."""
-    index = bisect_right([start for start, _end, _value in releases], atom.start) - 1
-    if index >= 0 and atom.end <= releases[index][1]:
-        return releases[index][0], releases[index][2]
-    return None
-
-
-def _typed_finding(value: Value, atom, path: Path, text: str) -> Finding:
-    typed = atom.text
-    if value.role == "software":
-        code = "typed-software-version"
-        what = f"the version of {value.key.removeprefix('software.')} this analysis ran with"
-    elif value.role == "dictionary":
-        code = "typed-dictionary-release"
-        what = f"the release of {value.key.removeprefix('dictionary.')} the analysis coded with"
-        typed = value.display
-    else:
-        code = "typed-parameter"
-        what = f"the analysis parameter {value.key}"
-    return Finding(
-        gate=GATE,
-        code=code,
-        message=f"{typed!r} is {what}, typed rather than bound",
-        path=path,
-        line=atom.line,
-        col=atom.col,
-        context=atom.line_text.strip()[:160],
-        hint=f"write {value.reference}: the analysis declares the value it ran with, and a "
-        "typed copy is what stays behind when the code changes",
-        **_keyed(atom, text, path),
-    )
-
-
-def _undeclared_threshold(atom, path: Path, text: str) -> Finding:
-    """A threshold typed in the Methods of an analysis that declares its parameters, and
-    equal to none of them. Either the code chose it and does not say so, or the code chose
-    another value and this is the copy left behind: the typed-parameter rule finds a copy
-    only while it still agrees."""
-    return Finding(
-        gate=GATE,
-        code="threshold-undeclared",
-        severity=WARN,
-        message=f"{atom.text!r} is a threshold typed in the Methods, and no parameter the "
-        f"analysis declares has this value",
-        path=path,
-        line=atom.line,
-        col=atom.col,
-        context=atom.line_text.strip()[:160],
-        hint="if the code applies it, declare it with parameter() and bind it; if the code "
-        "applies another value, the Methods and the code disagree",
-        **_keyed(atom, text, path),
-    )
-
-
-def _unread_parameters(namespace: dict[str, Value]) -> Report:
-    """A parameter the script declares and never reads describes a method it did not run.
-
-    Binding it in the Methods would print the right number for a step that is not there:
-    the example's signal criterion, at least 3 cases, was stated and never applied. What the
-    emitter records is only whether the value handed back is read again, so this finds the
-    parameter declared and forgotten, and not one read and then ignored.
-    """
-    report = Report()
-    for value in namespace.values():
-        if value.role == "parameter" and value.read is False:
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="parameter-unread",
-                    message=f"{value.key} is declared, and the analysis never reads the value "
-                    f"parameter() handed back",
-                    path=value.source,
-                    hint="use the returned value in the step it stands for, or remove the "
-                    "parameter: the Methods would state a choice the code never applied",
-                )
-            )
-    return report
 
 
 def _splits(value: Value) -> str | None:
@@ -1263,222 +768,6 @@ def _prose_as_value(namespace: dict[str, Value], referenced: set[str]) -> Report
             )
         )
     return report
-
-
-def _declared_intervals(namespace: dict[str, Value]) -> Report:
-    """A bound must bracket the estimate it says it bounds.
-
-    `interval()` already refuses `low <= point <= high` when it fails — but only there, and
-    the results fragment is a contract with three other writers: `value(bounds=…)` called
-    directly, the R emitter, and a hand-edited JSON file. Any of them could publish
-
-        ror.point 12.00, ror.ci_low 2.10, ror.ci_high 7.02
-
-    and `check` was silent, because the bracketing lived in one Python helper rather than in
-    the file every gate reads. A point estimate outside its own confidence interval is the
-    single most visible arithmetic error a reader can catch in a disproportionality paper.
-
-    Checked here rather than at load time so it reads as a finding an author can see beside
-    the others, and so one broken interval does not stop the rest of the run.
-
-    Grouped by `(estimate, level)`, so an estimate carrying a 90% interval beside its 95% one
-    has two intervals checked rather than one interval with four ends. Both must bracket the
-    estimate; neither is compared with the other, because a 90% interval nested inside a 95%
-    one is correct.
-    """
-    report = Report()
-    intervals: dict[tuple[str, str], dict[str, Value]] = {}
-    for value in namespace.values():
-        if not value.bounds or not value.bound:
-            continue
-        target = f"{value.namespace}.{value.bounds}"
-        if target not in namespace:
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="bound-dangling",
-                    message=f"{value.key!r} declares itself a bound of {value.bounds!r}, "
-                    f"which no source publishes",
-                    path=value.source,
-                    hint="emit the estimate and its interval together with interval(), which "
-                    "writes all three keys and cannot get this wrong",
-                    # Of the results, not of a sentence: keyed by the value (`keys`).
-                    subject=f"{value.namespace}.{value.key}", sentence=NONE,
-                )
-            )
-            continue
-        ends = intervals.setdefault((target, value.level or ""), {})
-        if value.bound in ends:
-            named = f" {value.level}" if value.level else ""
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="bound-duplicated",
-                    message=f"{ends[value.bound].key!r} and {value.key!r} both declare "
-                    f"themselves the{named} {value.bound} bound of {value.bounds!r}",
-                    path=value.source,
-                    hint="one of the two is the other end; an interval has one of each. A "
-                    "second interval on the same estimate needs its own `level=`",
-                    subject=f"{value.namespace}.{value.key}", sentence=NONE,
-                )
-            )
-            continue
-        ends[value.bound] = value
-
-    for (target, level), ends in sorted(intervals.items()):
-        about = f"the {level} interval around" if level else "the interval around"
-        point = namespace[target]
-        low, high = ends.get("low"), ends.get("high")
-        declared = [v for v in (point, low, high) if v is not None]
-        # A bound of something that is not a number cannot be compared, and saying nothing
-        # would make that indistinguishable from having compared it — the failure this whole
-        # section exists to remove one level down.
-        unusable = [
-            v.key
-            for v in declared
-            if isinstance(v.value, bool) or not isinstance(v.value, (int, float))
-        ]
-        if unusable:
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="bound-uncheckable",
-                    message=f"{about} {point.key!r} cannot be checked: "
-                    f"{', '.join(sorted(unusable))} is not a number",
-                    path=point.source,
-                    hint="emit the estimate and its bounds as numbers with `digits=`; a value "
-                    "already rendered as a string cannot be compared with anything",
-                    subject=f"{target}@{level}", sentence=NONE,
-                )
-            )
-            continue
-        if low is not None and high is not None and float(low.value) > float(high.value):
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="interval-inverted",
-                    message=f"{about} {point.key!r} runs {low.display} to "
-                    f"{high.display}: its lower bound is above its upper bound",
-                    path=low.source or point.source,
-                    hint="the two are swapped at the point they are computed; naming them "
-                    "low and high in the analysis does not make them so",
-                    subject=f"{target}@{level}", sentence=NONE,
-                )
-            )
-            continue
-        for end, value in (("low", low), ("high", high)):
-            if value is None:
-                continue
-            outside = (
-                float(value.value) > float(point.value)
-                if end == "low"
-                else float(value.value) < float(point.value)
-            )
-            if not outside:
-                continue
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="estimate-outside-interval",
-                    message=f"{point.key} is {point.display}, outside "
-                    f"{'its ' + level if level else 'its own'} interval: the "
-                    f"{end} bound is {value.display}",
-                    path=point.source,
-                    hint="a reader checks this one by eye in the first sentence of the "
-                    "Results; interval() refuses it, so this was written some other way",
-                    subject=f"{target}@{level}/{end}", sentence=NONE,
-                )
-            )
-    return report.with_counts(intervals_checked=len(intervals))
-
-
-_GENERIC_HINT = (
-    "bind it with {{results.<key>}} or {{lit.<key>}}; if it is a writing convention, add it "
-    "to `conventions:` in paper.yaml with a justification"
-)
-
-_DATE = re.compile(
-    r"(?i)\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
-    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
-    r"|\b\d{4}-\d{2}-\d{2}\b"
-)
-
-_DURATION = re.compile(
-    r"(?i)\b\d+(?:\.\d+)?\s*(?:days?|weeks?|months?|years?|hours?)\b"
-    r"|\b(?:follow[\s-]?up|washout|wash[\s-]?out|risk\s+window|lag|induction|latency|"
-    r"look[\s-]?back|baseline\s+period|enrolment|enrollment|censor\w*|grace\s+period)\b"
-)
-
-
-#: A name that YAML reads as it is written, between the brackets of `terms: [...]`.
-_PLAIN_NAME = re.compile(r"[\w+./-]+")
-
-
-def _keyed(atom, text: str, path: Path) -> dict:
-    """What the key of a finding on a number is made of (`keys`): the number as typed, and
-    the sentence of `text` it stands in."""
-    return {"subject": statistic(atom.text), "at": atom.start,
-            "sentence": placed(text, atom.start, in_supplement(path))}
-
-
-def _how_to_declare(atom) -> str:
-    """What to say first of an unbound atom where it reads as a name written with a
-    subscript or a superscript (`classify.declarable`): how to declare it. Empty where it
-    reads as anything else.
-
-    A name is matched against the terms with its signs taken out, so that is how it is
-    declared, and `CO~2~` reported without a word of it left the author to find out that
-    `terms: ['CO~2']` worked.
-    """
-    name = declarable(atom)
-    if name is None:
-        return ""
-    shown = name if _PLAIN_NAME.fullmatch(name) else json.dumps(name, ensure_ascii=False)
-    return (
-        "if this is a name and not a number, declare it in paper.yaml without its subscript "
-        f"and superscript signs, `terms: [{shown}]`; otherwise "
-    )
-
-
-def _hint_for(atom, works: Works | None = None, *, latex: bool = False) -> str:
-    """A hint that names the thing the author is looking at.
-
-    "Bind it with {{results.<key>}}" is true of every unbound number and useful for almost
-    none of them: an author who has just written a study period does not think of a date as
-    a result, so the generic hint reads as the tool not understanding the sentence. Dates
-    and design parameters are the two that come up in every observational paper, and both
-    have a specific answer. So has a name written with a subscript: how it is declared.
-
-    With `works`, `references.bib`'s keys by first author and year, so has the year of a
-    citation typed as text, "(Fictional, 2018)", as a co-author types one in Word: the key
-    of each work it may be (`gates.typed_citations`), and the hint it had before. The year
-    still fails.
-    """
-    if works is not None:
-        typed = typed_citation(atom.source, atom.start, atom.end)
-        if typed is not None:
-            return typed_hint(typed, works, latex=latex, otherwise=_hint_for(atom))
-    declare = _how_to_declare(atom)
-    if declare:
-        return declare + _GENERIC_HINT
-    window = atom.window
-    if _DATE.search(window):
-        return (
-            "a date is one placeholder, not one per number in it. The date the data were "
-            "extracted and the period they cover are declared with the data, "
-            'em.dataset("<name>", "<file>", extracted="2024-03-01", covers=("2010", '
-            '"2023-12-31"), fingerprint=...), and bound as {{results.dataset.<name>.extracted}}; '
-            "a date the study chose is a parameter, "
-            'em.parameter("period.start", "2015-01-01", display="1 January 2015")'
-        )
-    if _DURATION.search(window):
-        return (
-            "a follow-up window, washout or censoring horizon is a design parameter the "
-            "analysis also uses: emit it from the script that applies it, so the prose and "
-            "the code cannot drift. If it is a reported duration rather than a chosen one, "
-            "it is a result like any other"
-        )
-    return _GENERIC_HINT
 
 
 def _emitted_tables(results: Results, classifier: Classifier) -> Report:
@@ -1593,18 +882,3 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
     )
 
 
-def _statement_hint(project: Project, key: str) -> str:
-    """Why the statement a binding names prints nothing."""
-    if key != statement.KEY:
-        return f"the one statement a binding prints is {{{{{statement.REF}}}}}"
-    return statement.ai_use_statement(project).why
-
-
-def _nearest_hint(ref: str, namespace: dict[str, Value]) -> str:
-    """Suggest the closest existing key, which is almost always a typo fix."""
-    import difflib
-
-    close = difflib.get_close_matches(ref, namespace.keys(), n=3, cutoff=0.6)
-    if close:
-        return "did you mean " + ", ".join("{{" + c + "}}" for c in close) + "?"
-    return "check the key exists in results/ or literature/"

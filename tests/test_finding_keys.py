@@ -565,7 +565,7 @@ def test_a_replys_bindings_and_numbers_are_keyed_in_its_sentence() -> None:
     """The response letter's unresolved binding and unbound number name what they are about
     and the sentence they stand in (round 1 of #706: they fell back)."""
     from manuscript_guard.classify import Classifier
-    from manuscript_guard.gates.numbers import reply_numbers
+    from manuscript_guard.gates.numbers_replies import reply_numbers
 
     text = "We now give {{results.gone}} in Table 2. The rate was 4.7 in all.\n"
     found = reply_numbers(text, Path("reply.md"), "R1.1", Classifier.load(), {}).findings

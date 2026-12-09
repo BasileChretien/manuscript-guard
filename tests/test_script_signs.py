@@ -671,7 +671,7 @@ DECLARED_AS = {
 
 @pytest.mark.parametrize("sentence", list(DECLARED_AS))
 def test_how_a_name_with_the_signs_is_told_to_be_declared(sentence: str) -> None:
-    from manuscript_guard.gates.numbers import _how_to_declare
+    from manuscript_guard.gates.numbers_said import _how_to_declare
 
     [atom] = find_atoms(sentence, mask(sentence))
     said = _how_to_declare(atom)
@@ -686,7 +686,7 @@ def test_how_a_name_with_the_signs_is_told_to_be_declared(sentence: str) -> None
 def test_the_hint_of_a_duration_is_still_the_one_about_a_design_parameter() -> None:
     """`week~12` beside "follow-up" was told how to declare a term, where it had been told
     that a follow-up window is a design parameter."""
-    from manuscript_guard.gates.numbers import _hint_for
+    from manuscript_guard.gates.numbers_said import _hint_for
 
     sentence = "A follow-up of week~12 was planned."
     [atom] = find_atoms(sentence, mask(sentence))

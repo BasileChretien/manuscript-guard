@@ -29,7 +29,7 @@ Three things follow, and each is a place in the code:
 
 ## What to read, in order
 
-About 9,500 lines, in fourteen files, carry the three points above. Read them in this order; each file's opening
+About 8,800 lines, in fourteen files, carry the three points above. Read them in this order; each file's opening
 comment says what it is for.
 
 | Step | File | Lines | What it decides |
@@ -42,7 +42,7 @@ comment says what it is for.
 | 6 | `src/manuscript_guard/gates/freshness.py` | 500 | G1: the results file is as the analysis wrote it, and the script and its inputs have not changed since (`src/manuscript_guard/gates/freshness.py::check_freshness`) |
 | 7 | `src/manuscript_guard/text/placeholders.py` | 200 | How a binding is found in the text (`src/manuscript_guard/text/placeholders.py::parse`). The check and the build both find bindings with it |
 | 8 | `src/manuscript_guard/classify.py` | 800 | Which typed numbers are a convention or a structural reference (`src/manuscript_guard/classify.py::Classifier`). The lists are data: `src/manuscript_guard/data/conventions.yaml` and `src/manuscript_guard/data/structural.yaml` |
-| 9 | `src/manuscript_guard/gates/numbers.py` | 1,600 | G2: every number is classified, every binding names a value, every quoted value is used (`src/manuscript_guard/gates/numbers.py::check_numbers`) |
+| 9 | `src/manuscript_guard/gates/numbers.py` | 900 | G2: every number is classified, every binding names a value, every quoted value is used (`src/manuscript_guard/gates/numbers.py::check_numbers`). What it checks of an interval, of a number typed as the analysis's choice and of the replies to reviewers is in `numbers_intervals.py`, `numbers_typed.py` and `numbers_replies.py` beside it, 700 lines that this count leaves out |
 | 10 | `src/manuscript_guard/build/assemble.py` | 400 | The build's replacement of each binding by its value's text, in a loop of its own over what `parse` found (`src/manuscript_guard/build/assemble.py::assemble`) |
 | 11 | `src/manuscript_guard/verify.py` | 900 | The one command that runs the analysis again and compares value by value. It is not part of `check`, which never runs a project's code |
 

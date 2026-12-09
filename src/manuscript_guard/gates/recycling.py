@@ -38,8 +38,8 @@ What a passage is, by where it stands:
 * `recycled-quotation` (note): a passage in quotation marks.
 * `recycled-statement` (note): a passage under a heading whose whole title names a statement
   a journal asks for, outside the Results.
-* `recycled-earlier-version` (note): one for each preprint, abstract or protocol of this
-  same study (`kind: preprint`, `abstract` or `protocol`, `shares: [study, ...]`) the
+* `recycled-earlier-version` (note): one for each preprint, abstract, protocol or thesis of
+  this same study (`kind: preprint`, `abstract`, `protocol` or `thesis`, `shares: [study, ...]`) the
   manuscript repeats, however much it repeats. Reuse of one's own preprint is commonly
   accepted where it is disclosed, and a results paper is expected to repeat its protocol's
   methods.
@@ -125,11 +125,15 @@ def _marked(seen: str) -> list[tuple[int, int]]:
             if depth == 0:
                 spans.append((opened, found.end()))
     return spans
-#: A quotation in single curly marks; a closing mark before a letter is an apostrophe.
+#: A quotation in single curly marks. It runs to the last closing mark of its paragraph that
+#: no letter follows and no opening mark precedes: a closing mark inside it is an apostrophe,
+#: before a letter ("the patient's notes") or at a word's end ("the patients' notes"), as
+#: British papers that quote in single marks write both (Basile, 2026-12-10).
 _SINGLE_QUOTED = re.compile(
     "\N{LEFT SINGLE QUOTATION MARK}"
-    r"(?:[^\N{RIGHT SINGLE QUOTATION MARK}\n]|\N{RIGHT SINGLE QUOTATION MARK}(?=[^\W_])"
-    r"|\n(?![ \t]*\n))+?\N{RIGHT SINGLE QUOTATION MARK}(?![^\W_])"
+    r"(?:[^\N{LEFT SINGLE QUOTATION MARK}\N{RIGHT SINGLE QUOTATION MARK}\n]"
+    r"|\N{RIGHT SINGLE QUOTATION MARK}|\n(?![ \t]*\n))*"
+    r"\N{RIGHT SINGLE QUOTATION MARK}(?![^\W_])"
 )
 _PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 #: A citation by author and year in parentheses, as the earlier paper prints one where the
@@ -560,7 +564,9 @@ def _recycled(read: _Manuscript, source: Sequence[Word], key: str) -> list[Recyc
 #: The kinds of earlier output that are this paper's study in an earlier form, where it
 #: shares the study: the norms count reuse of one's own preprint as accepted when disclosed,
 #: and a results paper repeats its protocol's methods (Basile, 2026-10-21, round 1).
-EARLIER_VERSIONS = ("preprint", "abstract", "protocol")
+#: A thesis of the study is one too: a paper drawn from its author's thesis repeats it, and
+#: says so (Basile, 2026-12-10). A report or another kind of output is compared as a paper.
+EARLIER_VERSIONS = ("preprint", "abstract", "protocol", "thesis")
 
 
 def own_outputs(project: Project) -> tuple[Path | None, list[Output]]:
@@ -801,8 +807,8 @@ def _repeats_a_version(
         f"({_where(copy, texts[copy], first.source_at)})",
         path=listed,
         line=output.line,
-        hint="a paper may repeat its own study's preprint, abstract or protocol where it says "
-        "so (TRRP 2021): cite it, name it in the covering letter, and read the journal's "
+        hint="a paper may repeat its own study's preprint, abstract, protocol or thesis where it "
+        "says so (TRRP 2021): cite it, name it in the covering letter, and read the journal's "
         "policy on preprints",
     )
 

@@ -33,7 +33,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A section is Results only by its title.
-- An assistant's opener is read where a paragraph opens, and a line's last character decides whether one does.
 - A frozen plan holds the plan of the first run, whenever that was.
 - A word that changes the model is known from a list.
 - ARRIVE's items are found only as poppler's `pdftotext` sets them.
@@ -54,8 +53,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its YAML is not among …
 - What round 1 of #367's review recorded and left.
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
-- An earlier form of the study is a preprint, an abstract or a protocol, and nothing else.
-- In single curly marks, a closing mark before a letter is an apostrophe.
 - "After today" is the machine's today.
 - From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
 - Left by round 2 of #452 (2026-10-28), to fix later.
@@ -693,11 +690,11 @@ fix changes the test that pins it and moves the item to the closed page.
 - A citation by author and year is known in parentheses only.
 - A Methods passage counts as cited only where its own paragraph cites the earlier paper.
 - Digits at a word's end are dropped on both sides,
-- An earlier form of the study is a preprint, an abstract or a protocol, and nothing else.
+- An earlier form of the study is a preprint, an abstract, a protocol or a thesis, and nothing else.
 - A statement is known by its heading's whole title, from a list.
 - The Methods are the sections whose title holds "methods", in the supplement as in the main text.
 - A title over the Discussion and its conclusions alone is not taken for a title over the paper.
-- In single curly marks, a closing mark before a letter is an apostrophe.
+- A quotation in single curly marks runs to its paragraph's last closing mark.
 - The earlier outputs are those the author lists.
 - A journal template's instruction is found only in the words of the templates read on 2026-10-21.
 - The extraction date is the author's word, pinned to a file.

@@ -32,8 +32,8 @@ Nothing is looked up. An author's ORCID iD could list their works, but this make
 call, and the list is the record. A copy is read here and sent nowhere, to a model provider
 least of all.
 
-A preprint, an abstract or a protocol of this same study (`kind: preprint`, `abstract` or
-`protocol`, with `study` among what it shares) is an earlier form of this paper, and the
+A preprint, an abstract, a protocol or a thesis of this same study (`kind: preprint`,
+`abstract`, `protocol` or `thesis`, with `study` among what it shares) is an earlier form of this paper, and the
 manuscript repeats much of it. The TRRP counts reuse of one's own preprint or poster as
 commonly accepted where it is disclosed, the journal's preprint policy decides, and a results
 paper is expected to repeat its own protocol's methods. So it is compared like any other, and

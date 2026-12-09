@@ -56,7 +56,9 @@ past a construct it refuses, it was quadratic in the stretch's lines, 36 s for a
 match whose words carry on a sentence from the line before (`paragraph_start`,
 `writing._continues_a_sentence`): the words are in lower case, and the line before is prose
 that ends in a word, a number, a comma, a semicolon, a colon or a dash, with any closing
-marks, or in a word broken by a hyphen, as a PDF's text keeps one ("expo-/sure"). Each
+marks, in a closing brace, a dollar sign, an escaped percent sign or "et al.", as a wrapped
+LaTeX paragraph's lines do, or in a word broken by a hyphen, as a PDF's text keeps one
+("expo-/sure"). Each
 opener is a word of its own, and its word end refuses a hyphen, the ASCII one, U+2010,
 U+2011 or the soft hyphen U+00AD, followed on its line or at the next line's start by a
 letter, a digit or an underscore, and a line that ends in one of them after a word runs on.

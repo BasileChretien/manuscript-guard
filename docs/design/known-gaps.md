@@ -12793,7 +12793,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     left `cli.py` for `cli_setup.py`, `cli_review.py`, `cli_data.py`, `cli_literature.py`,
     `cli_checking.py` and `cli_build.py` (#972, #976, #979, #981, #984 and the split that
     followed), the run of the gates that left it for `running.py`, and the parts of `hooks.py`
-    that left it for `hooks_base.py`, `hooks_words.py` and `hooks_write.py`, are such a move: a
+    that left it for `hooks_base.py`, `hooks_words.py`, `hooks_write.py` and `hooks_vault.py`,
+    are such a move: a
     fault whose
     innermost frame inside the toolkit is in a function that moved, recorded before the
     move and again after, is two records. One raised deeper, in a module a command calls,

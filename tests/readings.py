@@ -1204,7 +1204,10 @@ def vault_spelling(kind: str, base: Path) -> str:
 
 @reading("vault named")
 def _vault_named() -> Reading:
-    from manuscript_guard.hooks import _names_the_vault
+    try:
+        from manuscript_guard.hooks_vault import _names_the_vault
+    except ModuleNotFoundError:  # a source from before the vault's guard left hooks.py
+        from manuscript_guard.hooks import _names_the_vault
 
     def read(given: dict[str, str]) -> str | None:
         """What a shell command names of the vault: its variable, its folder, or nothing,

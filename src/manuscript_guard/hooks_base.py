@@ -8,6 +8,7 @@ about. `hooks.py` has the rules these serve, and the handlers.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -449,3 +450,17 @@ def _cannot_check(error: Exception) -> str:
     exits 2. A YAML error runs over several lines, so each is set in.
     """
     return "\n".join(f"  {line}" for line in str(error).splitlines())
+
+
+#: The gates, and the decisions, a hook stopped waiting for. `main` ends the process without
+#: them.
+_LEFT_RUNNING: list = []
+
+
+def _recorded(exc: Exception, name: str) -> None:
+    """Keep a record of a hook's failure on this machine, and say nothing: the agent's tool
+    call goes ahead as before, and the next session's start says that a hook failed."""
+    with contextlib.suppress(Exception):
+        from manuscript_guard.diagnostics import crashes
+
+        crashes.record(exc, kind=crashes.HOOK, name=name)

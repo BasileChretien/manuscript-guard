@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 import manuscript_guard
-from manuscript_guard import hooks, hooks_base, hooks_words
+from manuscript_guard import hooks, hooks_base, hooks_vault, hooks_words
 from manuscript_guard.hooks import HANDLERS, dispatch, main
 from manuscript_guard.hooks_base import SUBMISSION_MARKERS
 
@@ -2440,10 +2440,10 @@ def slow_decision(project: Path, monkeypatch):
     monkeypatch.setattr(guide, "decide", wait)
     monkeypatch.setattr(guide.rules, "decide", wait)
     monkeypatch.setattr(hooks, "CHECK_LIMIT", 2.0)
-    monkeypatch.setattr(hooks, "_LEFT_RUNNING", [])
+    monkeypatch.setattr(hooks_base, "_LEFT_RUNNING", [])
     yield
     finish.set()
-    for worker in hooks._LEFT_RUNNING:
+    for worker in hooks_base._LEFT_RUNNING:
         worker.join(60)
 
 
@@ -2456,7 +2456,7 @@ def test_a_decision_that_does_not_finish_in_time_costs_the_next_part_only(
     text = context(run("session-start", {"cwd": str(project)}, capsys))
     assert "stage 'drafting'" in text and "0 failing" in text, text
     assert "did not finish" not in text and "Next:" not in text
-    assert hooks._LEFT_RUNNING, "the decision is left running, and the process ends without it"
+    assert hooks_base._LEFT_RUNNING, "the decision is left running, and the process ends without it"
 
 
 def test_session_start_names_what_becomes_due_next(tmp_path: Path, capsys) -> None:
@@ -2814,10 +2814,10 @@ def slow_gates(monkeypatch):
 
     monkeypatch.setattr(hooks, "_status_of", wait)
     monkeypatch.setattr(hooks, "CHECK_LIMIT", 0.05)
-    monkeypatch.setattr(hooks, "_LEFT_RUNNING", [])
+    monkeypatch.setattr(hooks_base, "_LEFT_RUNNING", [])
     yield
     finish.set()
-    for worker in hooks._LEFT_RUNNING:
+    for worker in hooks_base._LEFT_RUNNING:
         worker.join(60)
 
 
@@ -2833,7 +2833,7 @@ def test_a_check_that_does_not_finish_in_time_is_said_not_to_have(
     result = run("stop", stopped(project), capsys)
     assert result is not None and set(result) == {"systemMessage"}
     assert f"the check of {project.name} did not finish" in result["systemMessage"]
-    assert len(hooks._LEFT_RUNNING) == 2, "left running, and not waited for"
+    assert len(hooks_base._LEFT_RUNNING) == 2, "left running, and not waited for"
 
 
 def test_the_process_ends_without_waiting_for_the_gates_it_gave_up_on(
@@ -5096,11 +5096,11 @@ def test_session_start_waits_for_the_vault_no_longer_than_its_limit(
         return probe.READABLE, None
 
     monkeypatch.setattr(probe, "state", stuck)
-    monkeypatch.setattr(hooks, "VAULT_LIMIT", 0.05)
-    monkeypatch.setattr(hooks, "_LEFT_RUNNING", [])
+    monkeypatch.setattr(hooks_vault, "VAULT_LIMIT", 0.05)
+    monkeypatch.setattr(hooks_base, "_LEFT_RUNNING", [])
     try:
         said = context(run("session-start", {"cwd": str(project)}, capsys))
-        assert len(hooks._LEFT_RUNNING) == 1, "left for main to end the process without"
+        assert len(hooks_base._LEFT_RUNNING) == 1, "left for main to end the process without"
     finally:
         released.set()
     assert "was not found in 0.05 s" in said and "run `manuscript-guard vault check`" in said
@@ -5252,7 +5252,7 @@ def test_a_long_quoted_program_follows_only_its_paths_through_links(
                       for n in range(500))  # fmt: skip
         program = joined.join(statements)
         command = f'python -c "{program}; print(open(\'out/a.txt\').read())"'
-        assert not hooks._vault_named(command, tmp_path, [str(tmp_path.parent / "vault")])
+        assert not hooks_vault._vault_named(command, tmp_path, [str(tmp_path.parent / "vault")])
         assert 0 < len(looked) < 10, (joined, len(looked))
 
 
@@ -5521,8 +5521,8 @@ def test_a_vault_that_does_not_answer_in_time_is_taken_as_readable(
     _register(in_claude_code, kept_apart)
     released = threading.Event()
     monkeypatch.setattr(probe, "state", lambda _root: (released.wait(30), None))
-    monkeypatch.setattr(hooks, "VAULT_GUARD_LIMIT", 0.05)
-    monkeypatch.setattr(hooks, "_LEFT_RUNNING", [])
+    monkeypatch.setattr(hooks_vault, "VAULT_GUARD_LIMIT", 0.05)
+    monkeypatch.setattr(hooks_base, "_LEFT_RUNNING", [])
     try:
         result = run("guard-submission", _shell(in_claude_code, f'ls "{kept_apart}"'), capsys)
     finally:
@@ -5593,9 +5593,9 @@ def test_a_look_on_disk_that_does_not_end_in_time_is_taken_as_naming_the_vault(
         released.wait(5)
         return None
 
-    monkeypatch.setattr(hooks, "_names_the_vault", stuck)
-    monkeypatch.setattr(hooks, "VAULT_GUARD_LIMIT", 0.05)
-    monkeypatch.setattr(hooks, "_LEFT_RUNNING", [])
+    monkeypatch.setattr(hooks_vault, "_names_the_vault", stuck)
+    monkeypatch.setattr(hooks_vault, "VAULT_GUARD_LIMIT", 0.05)
+    monkeypatch.setattr(hooks_base, "_LEFT_RUNNING", [])
     try:
         result = run("guard-submission", _shell(in_claude_code, "cat results/x.json"), capsys)
     finally:
@@ -5607,9 +5607,9 @@ def test_a_slow_disk_costs_a_project_with_no_vault_nothing(
     in_claude_code: Path, monkeypatch, capsys
 ) -> None:
     released = threading.Event()
-    monkeypatch.setattr(hooks, "_names_the_vault",
+    monkeypatch.setattr(hooks_vault, "_names_the_vault",
                         lambda *_, **__: released.wait(5) and None)  # fmt: skip
-    monkeypatch.setattr(hooks, "VAULT_GUARD_LIMIT", 0.05)
+    monkeypatch.setattr(hooks_vault, "VAULT_GUARD_LIMIT", 0.05)
     try:
         assert run("guard-submission", _shell(in_claude_code, "cat results/x.json"),
                    capsys) is None  # fmt: skip
@@ -5619,8 +5619,8 @@ def test_a_slow_disk_costs_a_project_with_no_vault_nothing(
 
 def test_a_semicolon_joins_no_drive() -> None:
     """Round 2 of #488: only a colon after one letter is a drive's."""
-    assert "C:/tools" not in hooks._pieces("C;/tools")
-    assert hooks._pieces("/opt;C:/tools")[-1] == ("C:/tools" if os.name == "nt" else "/tools")
+    assert "C:/tools" not in hooks_vault._pieces("C;/tools")
+    assert hooks_vault._pieces("/opt;C:/tools")[-1] == ("C:/tools" if os.name == "nt" else "/tools")
 
 
 def test_a_vault_local_file_that_cannot_be_read_refuses_a_command_naming_a_path(
@@ -5651,8 +5651,8 @@ def test_a_lexical_match_is_refused_without_waiting_for_a_link(
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(os.path, "realpath", slow)
-    monkeypatch.setattr(hooks, "VAULT_GUARD_LIMIT", 0.5)
-    monkeypatch.setattr(hooks, "_LEFT_RUNNING", [])
+    monkeypatch.setattr(hooks_vault, "VAULT_GUARD_LIMIT", 0.5)
+    monkeypatch.setattr(hooks_base, "_LEFT_RUNNING", [])
     try:
         named = run("guard-submission", _shell(in_claude_code, f'cat "{kept_apart}/cohort.csv"'),
                     capsys)  # fmt: skip
@@ -5672,7 +5672,7 @@ def test_vault_takes_no_abbreviated_option(capsys) -> None:
     with pytest.raises(SystemExit) as exit_:
         cli(["vault", "--pa", "x", "check"])
     assert exit_.value.code == 2
-    assert hooks._vault_subcommand(["--pa", "x", "run"]) == "x"
+    assert hooks_vault._vault_subcommand(["--pa", "x", "run"]) == "x"
 
 
 def test_the_vault_is_compared_in_one_case_on_macos_too(monkeypatch) -> None:
@@ -5680,7 +5680,7 @@ def test_the_vault_is_compared_in_one_case_on_macos_too(monkeypatch) -> None:
     one is the safe direction."""
     monkeypatch.setattr(hooks.sys, "platform", "darwin")
     upper, lower = "/Volumes/Secure/Extract", "/volumes/secure/extract"
-    assert hooks._comparable(upper) == hooks._comparable(lower)
+    assert hooks_vault._comparable(upper) == hooks_vault._comparable(lower)
 
 
 def test_a_project_with_no_vault_registered_here_is_untouched(

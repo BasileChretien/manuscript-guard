@@ -89,7 +89,7 @@ class Ran:
 
 def ran_of(project, results) -> Ran:
     """The steps of `results`, each script held to the digest its fragment recorded."""
-    from manuscript_guard.emit import source_digest_matches
+    from manuscript_guard.digests import source_digest_matches
 
     fragments = {fragment.path: fragment for fragment in results.fragments}
     changed: set[str] = set()

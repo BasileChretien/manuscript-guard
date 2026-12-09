@@ -263,7 +263,7 @@ def _results(read: PackageRead, manifest: dict | None) -> None:
 
 
 def _result(read: PackageRead, path: Path, withheld: set[str]) -> None:
-    from manuscript_guard.emit import DIGEST_SUFFIX, source_digest_matches
+    from manuscript_guard.digests import DIGEST_SUFFIX, source_digest_matches
 
     name = path.relative_to(read.root).as_posix()
     sidecar = path.with_name(path.name + DIGEST_SUFFIX)
@@ -305,7 +305,7 @@ def _result(read: PackageRead, path: Path, withheld: set[str]) -> None:
 def _receipt(read: PackageRead, name: str, harvested: dict) -> None:
     """The site's receipt a harvested results file names, its output's digest against the
     one the results file was read from."""
-    from manuscript_guard.emit import input_digest_matches
+    from manuscript_guard.digests import input_digest_matches
     from manuscript_guard.harvest import HarvestError, read_receipt, run_of
 
     recorded = harvested["receipt"]

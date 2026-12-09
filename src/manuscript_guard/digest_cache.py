@@ -2,7 +2,7 @@
 
 G1 takes the digest of every input an analysis declares, and a study of a pharmacovigilance
 database declares several gigabytes of it: `check` then reads them all, on every run, beside
-the analyses that are reading them too. Within one run each is read once (`emit.digests_once`).
+the analyses that are reading them too. Within one run each is read once (`digests.digests_once`).
 Between runs, this keeps each one's digests in `build/.cache/digests.json` under its path, with
 its size and the time it was last written, and a file whose three are as they were is not read
 again (Basile's choice, 2026-11-26, #809).
@@ -38,7 +38,7 @@ from pathlib import Path
 
 from manuscript_guard import __version__
 
-#: Raised with a change to what `emit._spellings` takes: the version below is the release's,
+#: Raised with a change to what `digests._spellings` takes: the version below is the release's,
 #: which a copy installed from git keeps across commits (round 1 of #882).
 SCHEMA = "manuscript-guard/digests/1"
 #: Under the project's build folder, beside what the build keeps there.

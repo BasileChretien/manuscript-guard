@@ -25,7 +25,7 @@ import yaml
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, read_text, validate
 from manuscript_guard.contracts.project import PAPER_FILE, Project
-from manuscript_guard.emit import input_digest, input_digest_matches
+from manuscript_guard.digests import input_digest, input_digest_matches
 from manuscript_guard.findings import Finding, Report
 
 GATE = "G8"

@@ -25,7 +25,7 @@ from manuscript_guard.auditing.draft import FIRST
 from manuscript_guard.auditing.package import WORDING
 from manuscript_guard.auditing.unpack import Refused, members
 from manuscript_guard.cli import main
-from manuscript_guard.emit import source_digest, write_digest
+from manuscript_guard.digests import source_digest, write_digest
 
 PAPER = (
     "# Introduction\n\nThe colour of the urine was recorded in every patient.\n\n"

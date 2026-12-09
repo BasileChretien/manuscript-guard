@@ -96,7 +96,7 @@ class Origin:
 
 
 def origins(page: Page) -> dict[str, Origin]:
-    from manuscript_guard.emit import read_digest
+    from manuscript_guard.digests import read_digest
 
     found = {}
     for fragment in page.results.fragments:

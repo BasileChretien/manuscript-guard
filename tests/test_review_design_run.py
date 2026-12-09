@@ -126,7 +126,7 @@ def test_a_table_the_plan_binds_is_sent_as_written(planned: Path, capsys) -> Non
     table binding for any table the analysis had emitted. No table is a feasibility one."""
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((planned / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))

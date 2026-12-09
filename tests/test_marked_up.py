@@ -902,7 +902,7 @@ def _extract_again(project: Path, simulate: Path) -> None:
     analysis asks of data that are not the ones its dataset was pinned to."""
     import sys
 
-    from manuscript_guard.emit import input_digest
+    from manuscript_guard.digests import input_digest
 
     subprocess.run([sys.executable, str(simulate)], cwd=project, check=True)
     fresh = input_digest(project / "data" / "reports.csv")[:16]

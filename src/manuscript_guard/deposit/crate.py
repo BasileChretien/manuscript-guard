@@ -35,8 +35,8 @@ from urllib.parse import quote
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.emit import input_digest_matches, read_digest, sha256_of
-from manuscript_guard.emit import source_digest_matches as script_matches
+from manuscript_guard.digests import input_digest_matches, read_digest, sha256_of
+from manuscript_guard.digests import source_digest_matches as script_matches
 
 from .metadata import Person, description, keywords, people, title
 from .plan import Entry, Input, settings

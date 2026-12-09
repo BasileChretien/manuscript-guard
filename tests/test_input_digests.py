@@ -24,14 +24,14 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.contracts import load_namespace, load_project
-from manuscript_guard.emit import (
-    Emitter,
+from manuscript_guard.digests import (
     input_digest,
     input_digest_matches,
     sha256_of,
     source_digest,
     write_digest,
 )
+from manuscript_guard.emit import Emitter
 from manuscript_guard.gates import check_freshness
 
 
@@ -426,7 +426,7 @@ def _recorded_as(project: Path, stem: str, name: str, digest: str) -> None:
     a fragment written before the input changed, or by an older emitter, records."""
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = project / "results" / f"{stem}.json"
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -498,7 +498,7 @@ def test_the_digests_a_run_takes_end_with_the_run(project: Path) -> None:
 ], ids=["lf", "crlf", "cr", "mixed", "utf16", "empty"])
 def test_a_run_answers_as_a_single_call_does(tmp_path: Path, data: bytes) -> None:
     """Inside a run and outside one, the same file matches the same digests and no other."""
-    from manuscript_guard.emit import digests_once
+    from manuscript_guard.digests import digests_once
 
     path = tmp_path / "input.csv"
     path.write_bytes(data)

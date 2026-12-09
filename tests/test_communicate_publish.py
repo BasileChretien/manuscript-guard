@@ -25,7 +25,7 @@ from manuscript_guard.communicate.adapters import bluesky, mastodon, net, orcid
 from manuscript_guard.contracts import load_project
 from manuscript_guard.deposit.remote import http
 from manuscript_guard.deposit.remote.http import NoAnswer, Request, Response
-from manuscript_guard.emit import write_digest
+from manuscript_guard.digests import write_digest
 
 PASSWORD = "app-pass-SECRET-7f3k"
 HANDLE = "ada.example.invalid"

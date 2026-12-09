@@ -23,7 +23,7 @@ import yaml
 
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_namespace, load_project
-from manuscript_guard.emit import write_digest
+from manuscript_guard.digests import write_digest
 
 MIT = "MIT License\n\nCopyright (c) 2026 The authors\n\nPermission is hereby granted.\n"
 

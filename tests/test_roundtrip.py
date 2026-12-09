@@ -2284,7 +2284,7 @@ def _reprinted(project: Path, reports: int) -> None:
     """The analysis re-run since the build, counting `reports` reports."""
     import json
 
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = project / "results" / "01_disproportionality.json"
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -10155,7 +10155,7 @@ def test_a_value_that_prints_display_maths_stops_check_and_build(
     import json
 
     from manuscript_guard.cli import main
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     fragment = next((project / "results").glob("*.json"))
     document = json.loads(fragment.read_text(encoding="utf-8"))
@@ -10836,7 +10836,7 @@ def test_a_heading_joined_beside_a_changed_heading_is_refused_not_reported_delet
     import json
 
     from manuscript_guard.cli import main
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     source = project / "manuscript" / "main.md"
     heading_text = "Competing interests"
@@ -10900,7 +10900,7 @@ def test_a_paragraph_cut_beside_a_changed_heading_is_not_written_twice(
     import json
 
     from manuscript_guard.cli import main
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     document = built(project)
     source = project / "manuscript" / "main.md"
@@ -11007,7 +11007,7 @@ def test_a_paragraph_cut_onto_an_unchanged_heading_is_still_reported_deleted_or_
     if changed == "result-changed":
         import json
 
-        from manuscript_guard.emit import write_digest
+        from manuscript_guard.digests import write_digest
 
         fragment = project / "results" / "01_disproportionality.json"
         data = json.loads(fragment.read_text(encoding="utf-8"))

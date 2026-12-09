@@ -739,7 +739,7 @@ def test_models_md_does_not_hold_the_methods_against_the_held_models_alone(
     model reads variables only that fragment declares. Held to the held models alone, G15
     would say the Methods' logistic regression was fitted by none and that the held model's
     variables were never declared."""
-    from manuscript_guard.emit import write_digest
+    from manuscript_guard.digests import write_digest
 
     ready(project)
     withhold_the_models_results(project)

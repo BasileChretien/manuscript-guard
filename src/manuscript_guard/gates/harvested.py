@@ -18,7 +18,7 @@ A harvested fragment is held as an emitted one is, its inputs, its script and it
 from __future__ import annotations
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.emit import input_digest_matches, source_digest_matches
+from manuscript_guard.digests import input_digest_matches, source_digest_matches
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 
 GATE = "G1"

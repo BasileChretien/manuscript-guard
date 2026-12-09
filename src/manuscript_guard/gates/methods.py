@@ -53,7 +53,7 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Step
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.emit import sha256_of
+from manuscript_guard.digests import sha256_of
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, source_files
 from manuscript_guard.paths import SOURCE_SUFFIXES

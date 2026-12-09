@@ -41,7 +41,7 @@ leads out of the folder; and a local file git tracks, or would track because a r
 
 `design/vault.yaml` (`manuscript-guard/vault/1`, committed) holds per file its label (the
 path inside the folder, with forward slashes, never the absolute path), `sha256` and
-`raw_sha256` as `emit.input_digest` and `emit.sha256_of` compute them, `bytes`, and
+`raw_sha256` as `digests.input_digest` and `digests.sha256_of` compute them, `bytes`, and
 `registered_by` and `registered_on`. No row count: a count is a result. Registered again, a
 file whose three values are unchanged keeps who registered it and when.
 `.manuscript-guard/vault.local.yaml` (`manuscript-guard/vault-local/1`) holds the folder's

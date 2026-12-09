@@ -137,6 +137,8 @@ _PARSED: OrderedDict[tuple[bool, str], Any] = OrderedDict()
 KEPT = 512
 #: In characters: a text longer than this is parsed at each reading, as before. What is kept
 #: is the text and its document, and a results file of a large study is both many megabytes.
+#: The limit is on each text and not on all of them: at the most, `KEPT` texts of this length
+#: are held, with their documents.
 LARGEST = 1 << 20
 #: The hooks' server and the panel read from more than one thread.
 _PARSED_LOCK = threading.Lock()
@@ -166,19 +168,31 @@ def _kept(as_json: bool, text: str) -> Any:
         document = _PARSED.get((as_json, text), _NOT_KEPT)
         if document is not _NOT_KEPT:
             _PARSED.move_to_end((as_json, text))
-    return document if document is _NOT_KEPT else _own(document)
+    if document is _NOT_KEPT:
+        return _NOT_KEPT
+    try:
+        return _own(document)
+    except RecursionError:
+        # Kept from a shallower call than this one: parsed again, as a text never kept is.
+        return _NOT_KEPT
 
 
 def _keep(as_json: bool, text: str, document: Any) -> Any:
     """Keep the document this text was parsed to, and give the caller its own copy."""
     if len(text) > LARGEST:
         return document
+    try:
+        own = _own(document)
+    except RecursionError:
+        # Lists in one another about as deep as Python calls, which `json` reads and the
+        # copy, made a level at a time, does not: not kept, and the caller's as it is.
+        return document
     with _PARSED_LOCK:
         _PARSED[(as_json, text)] = document
         _PARSED.move_to_end((as_json, text))
         while len(_PARSED) > KEPT:
             _PARSED.popitem(last=False)
-    return _own(document)
+    return own
 
 
 def forget_parsed() -> None:

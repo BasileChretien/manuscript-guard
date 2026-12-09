@@ -3,7 +3,9 @@
 The paths no editor may write and the words that name a submission; the reading of the
 event an agent tool sends and the writing of the answer it reads (`_deny`, `_ask`,
 `_context`); the files a call would edit, a patch's included; and the project a call is
-about. `hooks.py` has the rules these serve, and the handlers.
+about. `hooks_write.py` has the hook on an edit, which alone reads the paths no editor
+may write, the files a call would edit and `_context`; `hooks_vault.py` has the vault's
+shell guard; `hooks.py` has the other rules these serve, and the other handlers.
 """
 
 from __future__ import annotations

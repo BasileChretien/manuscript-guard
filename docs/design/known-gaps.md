@@ -8463,7 +8463,7 @@ Open, recorded as each change landed:
     Pinned by `tests/test_reworded.py::test_a_number_is_read_as_it_is_typed`.
   - Git is given 30 seconds to answer. Through the wrapper Git for Windows puts on the
     path, a git that never ends is waited on past that, until its output closes: the
-    limit stops the wrapper and not the git it started. `emit.py` asks git the same way.
+    limit stops the wrapper and not the git it started. `emit_code.py` asks git the same way.
     Accepted.
   - The text before is what git holds for the commit. A file under a
     `working-tree-encoding` or a filter is compared as git stores it. Accepted.

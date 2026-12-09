@@ -723,14 +723,7 @@ def _posts(command: str) -> tuple[str | None, str | None]:
     return None, _NAMES_POST
 
 
-# ---------------------------------------------------------------- the vault
-#
-# The vault is the folder where the data are held, outside the project, which the operating
-# system keeps from the agent (`vault/`, docs/vault.md). Two cases here, both a guard against
-# an agent's ordinary commands and not against a deliberate evasion: `vault run` and `vault
-# release` are the person's, at a terminal; and a command that names the folder, or the
-# variable a run is given it in, is refused while this session can read the folder, and put
-# to the person otherwise.
+# The vault's shell guard is in `hooks_vault.py`; `guard_submission`, above, asks it.
 
 def _moves_stage_back(command: str, payload: dict) -> str | None:
     """Why a `set` in this command is put to the author (`set_guard`): it moves the stage

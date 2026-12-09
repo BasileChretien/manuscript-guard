@@ -11429,10 +11429,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     them, is read nowhere as cells: its numbers are read where they stand, as text, and no
     n (%) or mean in it is held to its denominator (round 1 of #463).
     Pinned by `tests/test_audit_sections.py::test_rows_a_tabular_inputs_are_read_as_text_and_held_to_no_denominator`.
-  - A citation that encloses the number before it, `found 2 [1,3]`, is read as an
-    interval after its value and no citation, so the entries it cites can be reported as
-    cited nowhere (round 1 of #463).
-    Pinned by `tests/test_audit_sections.py::test_a_citation_enclosing_the_number_before_it_is_read_as_an_interval`.
+  - A bracket of whole numbers after a number between them, `found 2 [1,3]`, is read as an
+    interval after its value, and where each of its numbers is an entry of a numbered list
+    those entries count as cited (the author, 2026-12-09; see "Closed since"). So a real
+    interval whose bounds are entries' numbers, a median of 2 [1-3], counts entries 1 to 3
+    as cited, and one of them that nothing cites is not reported. An interval naming a
+    number the list does not hold cites nothing, and the bracket is no citation to
+    anything else: it is not counted among the markers, and its sentence is in no table.
+    Pinned by `tests/test_audit_sections.py::test_an_interval_of_entries_numbers_counts_them_cited`.
 
 - **A table's totals are read in English, as partitions, a line at a time** (Task 3, PR 2,
   `stats/margins.py`). Accepted.
@@ -11458,13 +11462,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     counts, and a count held back beside them that a total would give away is missed, as is
     a total they do not add up to (the fix-only round of #469).
     Pinned by `tests/test_margins.py::test_an_n_percent_with_no_n_printed_hides_what_a_total_would_give_away`.
-  - A header row repeated further down the table is not read: the columns keep the first
-    header's names, totals and n, so the categories of a second panel are held to the first
-    panel's n, but where the repeated row prints an n, categories over n are held to that
-    one, the message naming the first header's column, and a count held back under it is
-    still worked out from the first n. A first row of counts with no label is read as a
-    header, and its counts are in no line.
-    Pinned by `tests/test_margins.py::test_a_header_row_repeated_down_the_table_is_not_read_for_its_names`.
+  - A header row repeated further down the table heads a panel of its own only where it
+    gives the first header's column names, each in its column, under the first header's
+    label or none (the author, 2026-12-09; see "Closed since"). A second panel headed by
+    other names, or by the same names in another order, keeps the first header's names,
+    totals and n, so its categories are held to the first panel's n. A first row of counts
+    with no label is read as a header, and its counts are in no line.
+    Pinned by `tests/test_margins.py::test_a_header_repeated_under_other_names_is_not_read`.
   - A row of whole-number measures, a median of 24 months printed bare, under a Total
     column is read as counts unless its label names the statistic.
     Pinned by `tests/test_margins.py::test_a_bare_measure_under_a_total_column_is_read_as_counts_unless_named`.
@@ -11543,10 +11547,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - The names are read as words in a title, not as its subject: "Patient flow cytometry",
     "Blood flow of the forearm" and "Study population characteristics" name a list a flow.
     Pinned by `tests/test_flows.py::test_a_name_for_a_flow_is_read_as_words_of_a_title_not_as_its_subject`.
-  - Sources and a removal under one stage, a review's databases, registers and duplicates
-    removed under "Identified", are read as that stage's exclusions, overlapping, and fail
-    under a PRISMA heading (round 2 of #472, finding 4).
-    Pinned by `tests/test_flows.py::test_a_review_s_sources_and_duplicates_under_identified_fail_as_exclusions`.
+  - A stage's sources, a review's databases and registers under "Identified", are told
+    from its exclusions by their sum alone: the first two items or more that add up to the
+    stage exactly, with items left after them (the author, 2026-12-09; see "Closed since").
+    No word is read. Sources that do not add up to their stage, a register counted twice,
+    are read as exclusions, overlapping, and fail under a PRISMA heading as before; and two
+    exclusions that happen to add up to their stage before a third are read as its sources,
+    so that only the third is held to the step.
+    Pinned by `tests/test_flows.py::test_sources_are_read_by_their_sum_alone`.
   - No property draws a Word list's levels; the Word reader is held by examples only (round
     2 of #472, finding 6). Accepted.
 

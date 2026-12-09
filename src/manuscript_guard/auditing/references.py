@@ -14,7 +14,8 @@ printed as typed. A .docx whose list Word numbers itself prints no number in its
 there an entry's number is its place in Word's count: only where every entry is numbered by
 one Word numbering that counts in Arabic numerals from 1, a count no paragraph with words
 above the list is in (`text.word_numbering`). A bracket after a value that encloses it,
-`64 [55-72]`, is an interval and no citation (`audit._intervals`). In LaTeX each `\\cite`
+`64 [55-72]`, is an interval and no citation (`audit._intervals`), but one whose numbers
+are all entries of the list counts them as cited (`enclosed_in`). In LaTeX each `\\cite`
 key is held to the `\\bibitem` keys, and a `\\nocite{*}` cites them all; an entry is
 reported in the file that holds it.
 
@@ -322,9 +323,26 @@ def marker_spans(
 ) -> list[tuple[int, int, str, list[int]]]:
     """`markers_in`, each marker with where it starts and ends in `hidden` instead of its
     line: what the cited-sentences table finds a marker's sentence by."""
+    return _brackets(hidden, intervals, enclosed=False)
+
+
+def enclosed_in(hidden: str, intervals: list[tuple[int, int]]) -> list[list[int]]:
+    """The numbers of each bracket `marker_spans` leaves out as an interval after its value,
+    `found 2 [1,3]`. Such a bracket may be a citation all the same, and nothing in it says
+    which: where each of its numbers is an entry of a numbered list, those entries count as
+    cited (`_held_to_numbers`; Basile, 2026-12-09). It stays an interval to everything else,
+    and is no marker."""
+    return [numbers for *_span, numbers in _brackets(hidden, intervals, enclosed=True)]
+
+
+def _brackets(
+    hidden: str, intervals: list[tuple[int, int]], *, enclosed: bool
+) -> list[tuple[int, int, str, list[int]]]:
+    """Each bracket of numbers outside every interval's span, or, with `enclosed`, each one
+    inside a span, with where it stands, how it is written and the numbers it gives."""
     found = []
     for marker in _MARKER.finditer(hidden):
-        if any(start <= marker.start() < end for start, end in intervals):
+        if any(start <= marker.start() < end for start, end in intervals) != enclosed:
             continue
         numbers: list[int] = []
         for part in _PART.finditer(marker.group(1)):
@@ -389,7 +407,8 @@ def census_of_text(
         return census
     census.uncited = not census.cites and not _listed(census.named, entries)
     census.problems = _held_to_numbers(path, entries, markers, _sentences(hidden, intervals),
-                                       uncited=census.uncited)  # fmt: skip
+                                       uncited=census.uncited,
+                                       enclosed=enclosed_in(hidden, intervals))  # fmt: skip
     return census
 
 
@@ -627,8 +646,8 @@ def census_of_printed(
     if told and not census.split:
         census.style = NUMBERED
         census.problems = _held_to_numbers(path, told, markers_in(hidden, intervals),
-                                           _sentences(hidden, intervals),
-                                           short=alone)  # fmt: skip
+                                           _sentences(hidden, intervals), short=alone,
+                                           enclosed=enclosed_in(hidden, intervals))  # fmt: skip
     return census
 
 
@@ -797,6 +816,7 @@ def _numbered_by_word(
 def _held_to_numbers(
     path: Path, entries: list[Entry], markers: list[tuple[int, str, list[int]]],
     sentences: list[str] | tuple = (), *, uncited: bool = False, short: bool = False,
+    enclosed: list[list[int]] | tuple = (),
 ) -> list[Problem]:
     """What is wrong between a numbered list's `entries` and the text's bracketed citations,
     `markers`: each citation of a number the list does not hold, and, where there is a
@@ -808,7 +828,11 @@ def _held_to_numbers(
     With `short`, the list may be read short of its last entries, as a PDF's list numbered
     alone is where one opens "12 de Vries A": a citation of a number after its last is then
     reported as nothing (Basile, 2026-12-08, round 1 of #977). Several lists of one paper
-    are held together, so one of them numbered alone is enough (round 2)."""
+    are held together, so one of them numbered alone is enough (round 2).
+
+    `enclosed` are the brackets read as intervals after their values (`enclosed_in`): one
+    whose numbers are all entries of the list cites them too, as far as an entry never cited
+    goes, and is held to nothing else."""
     numbers = {entry.number for entry in entries}
     highest = max((number for number in numbers if number is not None), default=0)
     problems = []
@@ -828,7 +852,10 @@ def _held_to_numbers(
                 f"the reference list does not hold: it has {held}", line, path, written,
                 sentence,
             ))  # fmt: skip
-    if markers:
+    also = [given for given in enclosed if given and numbers.issuperset(given)]
+    for given in also:
+        cited.update(given)
+    if markers or also:
         seen: set[int] = set()
         for entry in entries:
             if entry.number not in cited and entry.number not in seen:

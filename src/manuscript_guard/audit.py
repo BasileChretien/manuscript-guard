@@ -1667,7 +1667,8 @@ def _intervals(text: str) -> list[tuple[int, int]]:
     Both are written `[55-72]`, and the marker rule took every one for a citation, so the
     bounds of a median [IQR] or a range were never audited. An interval encloses the value
     written before it, `64 [55-72]`; a citation range does not, `12% [4-6]`. A citation that
-    happens to enclose a number before it, `found 2 [1,3]`, is read as an interval and listed.
+    happens to enclose a number before it, `found 2 [1,3]`, is read as an interval and listed;
+    the reference census counts its entries as cited all the same (`references.enclosed_in`).
     """
     return [
         (match.end("grouped") if match["grouped"] else match.end("value"), match.end())

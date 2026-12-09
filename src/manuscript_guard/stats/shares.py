@@ -158,6 +158,8 @@ class _Row:
     #: Whether the run opens under a label of its own: the categories of one characteristic.
     categories: bool
     context: str
+    #: The table's row that heads this one's panel: the first, or the header repeated above.
+    head: int = 0
 
 
 def table_shares(table: Table) -> list[Share]:
@@ -236,7 +238,8 @@ def _rows(table: Table) -> list[_Row]:
     over: dict[int, int] = {}
     said: dict[int, bool] = {}
     group, run, categories = "", 0, False
-    for row in table:
+    first, head = _named(table[0]) if table else {}, 0
+    for index, row in enumerate(table):
         placed = list(_columns(row))
         label = row[0].text if row else ""
         shaped = tuple(
@@ -251,6 +254,11 @@ def _rows(table: Table) -> list[_Row]:
                 group, categories = label, True
             elif any(text.strip() for text in others):
                 group = ""
+                if index and repeats(row, first):
+                    # A second panel: the n of the first is not this one's.
+                    head = index
+                    for column in first:
+                        over.pop(column, None)
                 for column, cell in placed[1:]:
                     _header(cell, column, over, said)
             continue
@@ -258,8 +266,36 @@ def _rows(table: Table) -> list[_Row]:
         if len(context) > _CONTEXT:
             context = context[: _CONTEXT - 1] + "\N{HORIZONTAL ELLIPSIS}"
         rows.append(_Row(shaped, label, group, dict(over), dict(said), run, categories,
-                         context))  # fmt: skip
+                         context, head))  # fmt: skip
     return rows
+
+
+_AROUND = "()[],;: " + chr(9) + chr(10)
+
+
+def _named(row: tuple[TableCell, ...]) -> dict[int, str]:
+    """The name each column has in a header row, its n and its marks left out: "Cases
+    (n = 100)" and "Cases" name one column. A header that names no column past the first
+    names none."""
+    names = {}
+    for column, cell in _columns(row):
+        name = " ".join(_N.sub(" ", _clean(cell.text)[0]).split()).strip(_AROUND)
+        if name:
+            names[column] = name.casefold()
+    return names if any(names) else {}
+
+
+def repeats(row: tuple[TableCell, ...], first: dict[int, str]) -> bool:
+    """Whether a row further down is the table's header again, the head of a second panel:
+    the names of the first header's columns, each in its column, with an n or without, under
+    the first header's label or none (Basile, 2026-12-09). Its n is the one it prints, and
+    where it prints none the panel has none: the categories under it were held to the first
+    panel's n before."""
+    if not first or not row:
+        return False
+    named = _named(row)
+    return named == first or (not row[0].text.strip() and bool(named)
+                              and named == {c: name for c, name in first.items() if c})
 
 
 def _columns(row: tuple[TableCell, ...]) -> Iterator[tuple[int, TableCell]]:

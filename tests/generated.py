@@ -12716,7 +12716,7 @@ ARMS = (("Cases", "Controls"), ("Exposed", "Unexposed"), ("Drug", "Placebo"))
 #: The kinds of table each paper of `margin_tables` holds one of.
 MARGIN_KINDS = (
     "row totals", "column totals", "held", "held across", "held above", "over n", "by n",
-    "partial", "not totals", "years", "shares short", "percent column",
+    "partial", "not totals", "years", "shares short", "percent column", "second panel",
 )  # fmt: skip
 #: A share behind a bound, beside a count that is read all the same (round 1 of #469).
 BOUND_SHARES = ("(<{}.0)", "(<{}%)", "[<{}]")
@@ -12749,8 +12749,10 @@ def margin_tables(draw: st.DrawFn) -> tuple[str, dict[str, list]]:
     shares to 100, beside categories adding up to fewer and categories adding up to more by
     no more than half a count each and half for the n, once as only the n's half count
     allows; a count held back that only the column's n gives away; lines with a dash or an
-    empty cell in them, which are read nowhere; and rows whose label starts as a total's
-    does and that are none."""
+    empty cell in them, which are read nowhere; rows whose label starts as a total's
+    does and that are none; and a table of four panels, its header repeated over each of the
+    last three, without an n, with the panel's own and with one its categories exceed
+    (Basile, 2026-12-09)."""
     places = draw(st.integers(0, 2))
     grouped = draw(st.booleans())
     first, second = draw(st.sampled_from(ARMS))
@@ -12908,6 +12910,25 @@ def margin_tables(draw: st.DrawFn) -> tuple[str, dict[str, list]]:
                               for x, total in zip(cells, sums, strict=True)))
                   for name, *cells in zip(CATEGORIES, *columns, strict=False)]  # fmt: skip
             expected["rounding"].append(at[0])
+        elif kind == "second panel":
+            # A header repeated down the table heads a panel of its own: its categories are
+            # held to the n it prints, and to none where it prints none. Each panel here
+            # adds up to far more than the first header's n.
+            n = draw(st.integers(40, 400))
+            label = draw(st.sampled_from(("", "Characteristic")))
+            table(label, f"{first} (n = {count(n)})", f"{second} (n = {count(n)})")
+            for panel in ("first", "bare", "own", "over"):
+                size = n if panel == "first" else 2 * n + draw(st.integers(40, 400))
+                printed = {"first": None, "bare": "", "own": f" (n = {count(size)})",
+                           "over": f" (n = {count(size - draw(st.integers(20, 39)))})"}[panel]
+                if printed is not None:
+                    row(label, first + printed, second + printed)
+                group(2)
+                columns = [_split(draw, size, 3) for _each in range(2)]
+                at = [row(name, *(f"{count(x)} ({_printed(x, size, places)})" for x in cells))
+                      for name, *cells in zip(CATEGORIES, *columns, strict=False)]  # fmt: skip
+                if panel == "over":
+                    expected["over"] += [at[0], at[0]]
         elif kind == "by n":
             n = draw(st.integers(40, 2000))
             table("Characteristic", f"{first} (n = {count(n)})", second)
@@ -13003,12 +13024,15 @@ BACKSLASH = chr(92)
 #: a single exclusion over its step, which no overlap allows; an item with no count and one
 #: with two; an item under an arm; arms under a stage mid-flow that add up to it, a breakdown,
 #: before a stage fewer with no exclusion listed; a funnel of stages that list no exclusion
-#: (round 1 of #472); subgroups under their groups, which read as a broken flow
+#: (round 1 of #472); a review's sources under its first stage, which add up to it, before
+#: the duplicates it removes (Basile, 2026-12-09); subgroups under their groups, which read
+#: as a broken flow
 #: and stand under no name for a flow; and three lists that are no flow, of one level, of one
 #: stage, and prose.
 FLOW_KINDS = (
     "adds up", "step off", "arms off", "reasons off", "reasons overlapping", "overlapping",
-    "too many", "no count", "two counts", "per arm", "breakdown", "funnel", "subgroups",
+    "too many", "no count", "two counts", "per arm", "breakdown", "funnel", "sources",
+    "subgroups",
     "one level", "one stage",
     "prose",
 )  # fmt: skip
@@ -13035,6 +13059,8 @@ STAGE_WORDS = ("Assessed for eligibility", "Screened", "Randomised", "Allocated"
 EXCLUSION_WORDS = ("Excluded", "Declined", "Lost to follow-up", "Withdrew", "Ineligible")
 REASON_WORDS = ("Not meeting criteria", "Other reasons", "Refused", "Moved away")
 ARM_WORDS = ("Drug", "Placebo", "Usual care", "Surgery")
+#: What a review names under the records it identified.
+FLOW_SOURCE_WORDS = ("Databases", "Registers", "Other sources")
 
 
 def _flow_of(draw: st.DrawFn, kind: str) -> tuple[list, list[str], list[str]]:
@@ -13111,6 +13137,19 @@ def _shaped_flow(draw: st.DrawFn, kind: str) -> tuple[list, list[str], list[str]
     `breakdown`, and the item under one of its parts, `under breakdown`. The funnel's first
     count is in the thousands, parted by a space (round 2 of #472)."""
     first = draw(st.integers(400, 3000))
+    if kind == "sources":
+        # Two sources or three, none of them nought, so that only all of them add up to the
+        # stage; then what the stage removes, which is no more than the step.
+        given = [part + 1 for part in _split(draw, first - 3, draw(st.integers(2, 3)))]
+        first = sum(given)
+        removed = draw(st.integers(1, first - 2))
+        second = first - removed
+        last = second - draw(st.integers(0, second - 1))
+        under = [[FLOW_SOURCE_WORDS[at], [n], []] for at, n in enumerate(given)]
+        return ([["Identified", [first], [*under, ["Duplicates removed", [removed], []]]],
+                 [STAGE_WORDS[1], [second], [[EXCLUSION_WORDS[0], [second - last], []]]],
+                 ["Included", [last], []]],
+                [], ["sources"])  # fmt: skip
     if kind == "funnel":
         first = draw(st.integers(1000, 30000))
         second = first - draw(st.integers(1, 99))
@@ -13223,7 +13262,7 @@ def flow_lists(draw: st.DrawFn) -> tuple[str, str, list[dict[str, Any]]]:
                       [[draw(st.sampled_from(EXCLUSION_WORDS)), [n - draw(st.integers(1, 99))],
                         []]]]]  # fmt: skip
             found = None
-        elif kind in ("breakdown", "funnel"):
+        elif kind in ("breakdown", "funnel", "sources"):
             items, problems, notes = _shaped_flow(draw, kind)
             found = {"read": True, "problems": problems, "notes": notes}
         elif kind == "subgroups":
@@ -14782,9 +14821,11 @@ def latex_table_rows(draw: st.DrawFn) -> tuple[str, list[list[LatexCell]]]:
 
 #: The kinds of bracket each paper holds, one of each in an order drawn: a citation of one
 #: entry, of a list of them, of a range with a hyphen and of one with an en dash, a citation
-#: of an entry the list does not hold, an interval after the value it encloses, and a link
-#: whose text is a number the list does not hold.
-CITATION_KINDS = ("single", "list", "range", "dashed", "beyond", "interval", "link")
+#: of an entry the list does not hold, an interval after the value it encloses, a link
+#: whose text is a number the list does not hold, and a bracket of two entries after a
+#: number between them, an interval that cites them all the same (Basile, 2026-12-09).
+CITATION_KINDS = ("single", "list", "range", "dashed", "beyond", "interval", "link",
+                  "enclosing")  # fmt: skip
 #: Census = what G7's census reports of a paper: each problem's code and line.
 Census = tuple[str, int]
 
@@ -14794,8 +14835,9 @@ def numbered_citations(draw: st.DrawFn) -> tuple[str, list[Census]]:
     """A Markdown paper whose numbered reference list of `count` entries is cited by a
     bracket of each kind of `CITATION_KINDS`, each in a paragraph of its own, and by a
     paragraph for each entry no kind cites but the last, which nothing cites. With what the
-    census reports: the citation beyond the list, and the last entry, never cited."""
-    count = draw(st.integers(9, 13))
+    census reports: the citation beyond the list, and the last entry, never cited. Entries
+    9 and 11 are cited only by the bracket after the 10 between them."""
+    count = draw(st.integers(12, 15))
     sentence = st.lists(st.sampled_from(FILLER), min_size=2, max_size=5).map(" ".join)
     value = count + draw(st.integers(10, 40))
     brackets = {
@@ -14806,9 +14848,10 @@ def numbered_citations(draw: st.DrawFn) -> tuple[str, list[Census]]:
         "beyond": f"[{count + 1}]",
         "interval": f"of {value} [{value - draw(st.integers(1, 5))}-{value + 3}]",
         "link": f"[{count + 2}](https://example.org/a)",
+        "enclosing": f"found 10 [9{draw(st.sampled_from((',', ', ', '; ')))}11]",
     }
     paragraphs = [(kind, brackets[kind]) for kind in draw(st.permutations(CITATION_KINDS))]
-    paragraphs += [("single", f"[{entry}]") for entry in range(9, count)]
+    paragraphs += [("single", f"[{entry}]") for entry in (10, *range(12, count))]
     lines = ["# Results", ""]
     expected: list[Census] = []
     for kind, bracket in paragraphs:

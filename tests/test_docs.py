@@ -897,6 +897,41 @@ def test_the_titles_are_read_by_group_down_to_the_closed_line() -> None:
         tool.groups(text.replace(CLOSED_SINCE, "Closed:"))
 
 
+def test_the_items_waiting_for_a_fix_are_listed_first() -> None:
+    """A defect is pinned as it behaves until its fix lands, and says `To fix.` before its
+    tag: the page of titles lists those items first, an entry by its title and a point
+    under its entry's, so that what is to fix can be read apart from what stays. `To fix.`
+    anywhere else marks nothing, nor does a closed entry's."""
+    tool = gaps_index()
+    pin = "Pinned by `tests/a.py::test_a`."
+    text = (
+        "# Known gaps\n\nWhat the tags mean. To fix. Accepted.\n\n"
+        f"- **One.** A defect\n  of two lines. To fix. {pin}\n"
+        f"- **Two.** A limit. Accepted.\n  - A point that stays. {pin}\n"
+        f"  - A point\n    that waits. To fix.\n    {pin}\n"
+        f"- **Three.** Told to fix. It stays. {pin}\n\n"
+        f"{CLOSED_SINCE}\n\n- **Closed.** To fix. {pin}\n"
+    )
+    assert tool.to_fix(text) == [("One.", ""), ("Two.", "A point that waits.")]
+    page = tool.render(text)
+    assert "\n## Waiting for a fix\n" in page
+    assert "\n- One.\n- Two.\n  - A point that waits.\n" in page
+    assert page.index("## Waiting for a fix") < page.index(f"## {tool.FIRST_GROUP}")
+    unmarked = text.replace("To fix. Pinned", "Pinned").replace("To fix.\n    Pinned", "Pinned")
+    assert "## Waiting for a fix" not in tool.render(unmarked)
+
+
+def test_an_item_waiting_for_a_fix_is_pinned() -> None:
+    """`To fix.` stands before a `Pinned by` tag and before no `Accepted.`: an item to fix
+    that no test pins would be fixed, or not, with nothing to show which. The tool finds
+    each one the page marks."""
+    text = text_of(KNOWN_GAPS).split(CLOSED_SINCE)[0]
+    flat = " ".join(text.split())
+    marked = len(re.findall(r"\bTo fix\. Pinned by `", flat))
+    assert marked == len(gaps_index().to_fix(text_of(KNOWN_GAPS))) > 0
+    assert re.findall(r"\bTo fix\. Accepted\.", flat) == []
+
+
 # ------------------------------------------------------------------------------ citation
 
 

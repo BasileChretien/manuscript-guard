@@ -413,10 +413,10 @@ expected:
       and not to the one of the sentence before (step 8, G7)
   - reading: quote words
     why: >-
-      a run of Han, Hiragana or Katakana in a ledger quote is a word for every two letters
-      in a row, one of Thai, Lao, Khmer or Myanmar for every four, rounded down, and a Latin
-      word glued to such a run is a word of its own, where the whole run between spaces was
-      one word; the inputs now hold Japanese, Chinese and Thai pieces (G7, quote-too-short)
+      a quote's full-width forms are read as the ASCII a person types (Drug_Japan D24), so
+      the words beside a value in a quote set in East Asian type are given as typed: a
+      full-width comma before a Latin letter is a comma, where the base kept it as set. The
+      entry it replaces is spent
   - reading: hidden
     why: >-
       a link's definition prints nothing, and G14's view hides it whole (Basile, 2026-11-28,

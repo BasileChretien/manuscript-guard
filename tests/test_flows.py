@@ -718,22 +718,40 @@ def test_a_name_for_a_flow_is_read_as_words_of_a_title_not_as_its_subject(
     assert flow.named is named
 
 
-def test_a_review_s_sources_and_duplicates_under_identified_fail_as_exclusions() -> None:
-    """A known gap (DESIGN.md, Known gaps, "A flow is read from a list's shape only", its
-    point on sources and a removal under one stage): databases, registers and duplicates
-    removed under "Identified" are read as that stage's exclusions, overlapping, and fail
-    under a PRISMA heading. The 2026-11-09 triage planned a fix (F10), which will change this
-    test."""
+def test_a_review_s_sources_under_identified_are_no_exclusions() -> None:
+    """Databases, registers and duplicates removed under "Identified" were read as that
+    stage's three exclusions, overlapping, and failed under a PRISMA heading (round 2 of
+    #472, finding 4; F10 of the 2026-11-09 triage). The first items that add up to the stage
+    are its sources, by the arithmetic alone, and only the items after them its exclusions
+    (Basile, 2026-12-09)."""
     prisma = ("## PRISMA flow chart\n\n- Identified (n = 520)\n  - Databases (n = 500)\n"
               "  - Registers (n = 20)\n  - Duplicates removed (n = 120)\n- Screened (n = 400)\n"
               "  - Excluded (n = 300)\n- Included (n = 100)\n")  # fmt: skip
     [flow] = _flows(prisma)
-    assert flow.named
-    assert flow.problems == ("the reasons after stage 1 (500, 20, 120) cannot account for the "
-                             "120 excluded, even overlapping",)  # fmt: skip
-    assert flow.notes == ("the exclusions after stage 1 add up to 640, more than the 120 it "
-                          "removes: read as overlapping, a record excluded for more than one "
-                          "reason",)  # fmt: skip
+    assert flow.named and flow.problems == ()
+    assert flow.exclusions == ((120,), (300,))
+    assert flow.notes == ("the first 2 items under stage 1 (520) add up to it: read as its "
+                          "sources, and the items after them as its exclusions",)  # fmt: skip
+    # The duplicates are still held to the step: 110 removed leaves no 400.
+    [off] = _flows(prisma.replace("(n = 120)", "(n = 110)"))
+    assert [said.split(" (")[0] for said in off.problems] == ["stage 1"]
+
+
+def test_sources_are_read_by_their_sum_alone() -> None:
+    """A known gap (Known gaps, "A flow is read from a list's shape only", its point on a
+    stage's sources): no word is read, so sources that do not add up to their stage, a
+    register counted twice, are exclusions as before, and two exclusions that happen to add
+    up to their stage before a third are read as its sources."""
+    short = ("## PRISMA flow chart\n\n- Identified (n = 520)\n  - Databases (n = 500)\n"
+             "  - Registers (n = 25)\n  - Duplicates removed (n = 120)\n- Screened (n = 400)\n"
+             "- Included (n = 100)\n")  # fmt: skip
+    [flow] = _flows(short)
+    assert flow.exclusions[0] == (500, 25, 120) and flow.problems
+    chance = ("## Participant flow\n\n- Assessed (n = 100)\n  - Declined (n = 60)\n"
+              "  - Ineligible (n = 40)\n  - Withdrew (n = 5)\n- Randomised (n = 95)\n"
+              "- Analysed (n = 95)\n")  # fmt: skip
+    [read] = _flows(chance)
+    assert read.exclusions[0] == (5,) and read.problems == ()
 
 
 def test_each_file_is_placed_by_its_own_headings(tmp_path: Path) -> None:

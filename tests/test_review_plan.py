@@ -338,6 +338,52 @@ def test_one_each_deals_the_models_across_the_reviewers_in_turn(unreviewed: Path
     assert readers == ["openai/model-a", "mistral/model-b", "openai/model-a", "mistral/model-b"]
 
 
+def readers_of(root: Path, number: int, **readers: list[str]) -> None:
+    """Set the `readers` of the round's remits, by reviewer id."""
+    path = root / "review" / f"panel-{number}.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for reviewer in document["reviewers"]:
+        if reviewer["id"].replace("-", "_") in readers:
+            reviewer["readers"] = readers[reviewer["id"].replace("-", "_")]
+    path.write_bytes(yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode())
+
+
+@pytest.mark.parametrize("one_each", [False, True])
+def test_a_remit_is_read_only_by_the_models_its_readers_name(mixed: Path, one_each) -> None:
+    """Drug_Japan D44: a remit that lists `readers` is asked of those models of the list
+    alone, matched by the name a reading is filed under; one whose readers are people only
+    of none; one with no `readers` of every model. `--one-each` deals among the models a
+    remit allows. The pairings left out are kept for the statement."""
+    readers_of(mixed, 2, desk_editor=["Mistral/Model-B", "Dr. Tanaka"],
+               clinical_reader=["Dr. Tanaka"])  # fmt: skip
+    made = plan.make_plan(loaded(mixed), round_number=2, one_each=one_each)
+    assert [(call.reviewer, call.model.reader) for call in made.calls] == [
+        ("desk-editor", "mistral/model-b")]  # fmt: skip
+    assert made.excluded == (("desk-editor", "openai/model-a"),
+                             ("clinical-reader", "openai/model-a"),
+                             ("clinical-reader", "mistral/model-b"))  # fmt: skip
+    text = plan.describe(made, loaded(mixed))
+    assert "Left out by the panel" in text and "desk-editor: openai/model-a" in text
+    assert "clinical-reader: every model listed: no model is asked" in text
+
+
+def test_one_each_deals_the_first_model_a_remit_allows_from_its_turn_on(unreviewed: Path) -> None:
+    """Drug_Japan D44: a remit that allows one model is dealt it, and the deal goes on in
+    turn for the rest, as it did with no readers named."""
+    made = plan.make_plan(loaded(unreviewed), round_number=1, one_each=True)
+    path = unreviewed / "review" / "panel-1.yaml"
+    path.parent.mkdir()
+    reviewers = [dict(reviewer) for reviewer in made.reviewers]
+    reviewers[0]["readers"] = ["mistral/model-b"]
+    path.write_bytes(yaml.safe_dump({"schema": "manuscript-guard/panel/1", "round": 1,
+                                     "opened_on": "2026-12-10", "rationale": "For the test.",
+                                     "reviewers": reviewers}).encode())  # fmt: skip
+    made = plan.make_plan(loaded(unreviewed), round_number=1, one_each=True)
+    assert [call.model.reader for call in made.calls] == [
+        "mistral/model-b", "mistral/model-b", "openai/model-a", "mistral/model-b"]  # fmt: skip
+    assert made.excluded == (("design-methods", "openai/model-a"),)
+
+
 def test_a_reading_already_filed_is_not_asked_for_again(mixed: Path) -> None:
     """A record cannot be re-stamped, so a second run does what the first left undone."""
     (mixed / "review" / "round-2" / "desk-editor.openai-model-a.yaml").write_text(
@@ -354,6 +400,23 @@ def test_two_models_whose_names_make_one_file_name_are_refused(project: Path) ->
     configure(project, "openai/model.a", "openai/model-a")
     with pytest.raises(PlanError, match="file name"):
         plan.make_plan(loaded(project), round_number=2)
+
+
+def test_the_statement_gives_an_ollama_model_s_prompt_against_its_window(
+    project: Path, capsys, no_network
+) -> None:
+    """Drug_Japan D45: with no cap set, a model Ollama runs here shares its context window
+    between the prompt and the reply, and the statement says so with the prompt's estimated
+    tokens; a cloud model it passes on, and a model of another provider, are not said to."""
+    configure(project, "ollama/model-l", "ollama/model-c:cloud", "openai/model-a")
+    assert main(["review", str(project), "--run", "--dry-run", "--round", "2"]) == 0
+    out = capsys.readouterr().out
+    made = plan.make_plan(loaded(project), round_number=2)
+    size = max(len(call.body) for call in made.calls if call.model.name == "model-l")
+    assert (f"ollama/model-l: the prompt and the reply share the model's context window "
+            f"(Ollama's num_ctx), and the prompt takes about {size // 4:,} tokens") in " ".join(
+        out.split())  # fmt: skip
+    assert "ollama/model-c:cloud: the prompt" not in out and "openai/model-a: the" not in out
 
 
 def test_the_cap_from_paper_yaml_reaches_every_request(project: Path) -> None:

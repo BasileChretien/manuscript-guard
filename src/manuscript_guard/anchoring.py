@@ -22,6 +22,12 @@ paragraph. Of a quote with words left out, only the pieces of two words or more 
 What is found is kept in the record, `quotes: {anchored: [...], unanchored: [...]}`, and
 sealed with what the reader wrote. G11 reads that, and never the text: by the time `check`
 runs the files may have changed, and the results whose values the build prints with them.
+
+**The title is part of what every reading read** (`titles_read`). A model is sent
+paper.yaml's title and short title with the manuscript, and a person reads a paper under
+its title. A manuscript whose files carry no title has it only in paper.yaml, and a quote of
+it was counted unanchored, as though the paper had not been read (Drug_Japan D41). So both
+are looked in beside the files, each as a text of its own, named for where it stands.
 """
 
 from __future__ import annotations
@@ -36,6 +42,9 @@ from manuscript_guard.literature.sources import WORDS_BESIDE, _words_of, normali
 #: The fewest words a quote holds, unless it is a heading's title: the fewest G7 wants beside
 #: a value for the quote to show what the value is of.
 QUOTE_WORDS = WORDS_BESIDE
+#: The fields of paper.yaml every reading read with the manuscript, each by the name a quote
+#: found in it is placed under, in place of a file's (Drug_Japan D41).
+PAPER_TITLES = {"title": "paper.yaml: title", "short_title": "paper.yaml: short title"}
 
 #: Markdown's marks of emphasis and code, which are no part of a word: taken out.
 _MARKS = re.compile(r"[*_`]")
@@ -125,6 +134,18 @@ def read_of(texts: Iterable[str], *, latex: bool = False) -> Read:
     )
 
 
+def titles_read(paper: object) -> dict[str, str]:
+    """paper.yaml's title and short title, where it gives them, each by the name a quote
+    found in it is placed under (`PAPER_TITLES`): looked in beside the manuscript's files by
+    `review --run` and `review --seal` alike, always, since every reader read them
+    (Drug_Japan D41)."""
+    if not isinstance(paper, Mapping):
+        return {}
+    found = {name: paper.get(key) for key, name in PAPER_TITLES.items()}
+    return {name: value for name, value in found.items()
+            if isinstance(value, str) and value.strip()}  # fmt: skip
+
+
 def _headings(text: str, latex: bool) -> list[str]:
     if latex:
         from manuscript_guard.text.latex.mask import read
@@ -177,4 +198,15 @@ def sort_quotes(
     return {"anchored": anchored, "unanchored": unanchored}
 
 
-__all__ = ["QUOTE_WORDS", "Read", "plain", "quoted", "read_of", "sort_quotes", "stands", "words"]
+__all__ = [
+    "PAPER_TITLES",
+    "QUOTE_WORDS",
+    "Read",
+    "plain",
+    "quoted",
+    "read_of",
+    "sort_quotes",
+    "stands",
+    "titles_read",
+    "words",
+]

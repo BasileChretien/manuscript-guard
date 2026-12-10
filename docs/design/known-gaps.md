@@ -3493,10 +3493,13 @@ Open, recorded as each change landed:
   know"). So is any finding a reader backs with four words of the paper, however little
   they bear on it. And what is found is only as wide as the reading of
   `anchoring.py` (item 1 of 2026-11-06): Accepted.
-  - The title is sent from `paper.yaml` and printed from the front matter, and neither is
-    looked in, so a quote of the title is unanchored; so is one of an abstract kept in the
-    front matter, which the request leaves out with it.
-    Pinned by `tests/test_review_quotes.py::test_a_quote_of_the_title_or_of_an_abstract_in_the_front_matter_is_unanchored`.
+  - An abstract kept in the front matter is left out of the request and is not looked in,
+    so a quote of it is unanchored. The title is looked for where it is sent from,
+    `paper.yaml`'s `title` and `short_title` (Drug_Japan D41), as they stand when the
+    reading is filed or sealed: no digest of `paper.yaml` is kept, so a title changed
+    between a person's reading and its seal is looked for as it is now, and a title typed
+    in the front matter that `paper.yaml` does not give is not looked in.
+    Pinned by `tests/test_review_quotes.py::test_a_quote_of_the_title_is_anchored_and_one_of_an_abstract_in_the_front_matter_is_not`.
   - A citation is sent and searched as the source writes it, `[@key]`, so a person quoting
     a sentence from the built document across "(Smith 2020)" is unanchored unless the
     citation is left out with "...". LaTeX is searched as it is sent, its commands in: a
@@ -3699,9 +3702,8 @@ Open, recorded as each change landed:
 - **The provider presets are a snapshot.** Base URLs, key variables and the spelling of an
   output cap were read from each vendor's documentation on 2026-10-02. A vendor that moves
   its endpoint breaks the preset until a release follows; `review.providers` takes the new
-  URL under another name in the meantime. Google's endpoint documents neither a JSON mode
-  nor an output cap, so neither is sent there, and `review.max_output_tokens` has no effect
-  on it.
+  URL under another name in the meantime. Google's endpoint documents no output cap, so
+  none is sent there, and `review.max_output_tokens` has no effect on it.
   Pinned by `tests/test_review_providers.py::test_a_preset_carries_what_its_vendor_documents`.
 - **Plain http is taken for this machine only.** A model served over http from another
   machine on a laboratory network is refused, with or without a key, because the manuscript
@@ -3807,8 +3809,29 @@ Open, recorded as each change landed:
   model out of `review.models` after a run and its missing readings stay `reading-missing`
   until its name is taken out of the panel's `readers` as well. The command lists those
   readers and exits 1 for as long as the panel names them; it does not ask them, and it
-  does not take them out.
+  does not take them out. A remit whose `readers` name models is asked of those of
+  `review.models` alone, and the others are said to be left out (Drug_Japan D44), so the
+  two lists together decide who is asked: a model in one and not the other is not.
   Pinned by `tests/test_review_run.py::test_a_round_the_panel_still_waits_on_is_not_said_to_be_on_file`.
+- **The reply's schema is sent as guidance, not as a constraint the request depends on.**
+  It goes as `response_format: {type: json_schema}` with `strict: false` to the presets
+  whose API documents one (Drug_Japan D43), because strict modes refuse schemas of the
+  shape the reply schema has: a type that may be null, a pattern, optional keys. How far a
+  server holds a reply to it differs by server and by model, and OpenRouter passes it on
+  only to the models that take one. The schema goes without its `$schema` and `$id`,
+  which constrain nothing, and the rest as written; that each vendor accepts it was read
+  from its documentation, not tried against its endpoint. No vendor endpoint was tried, so
+  a provider that refuses another keyword of the schema fails every call until its preset
+  sets `json_schema: false`; a refused request files no reading. A reply is validated when
+  it comes back, against the schema with its annotations, whatever was sent.
+  Pinned by `tests/test_review_providers.py::test_a_preset_whose_api_takes_a_schema_is_sent_the_one_replies_are_held_to`.
+- **A local model's context window is estimated, not read.** The statement before a run
+  gives the prompt's size at four characters a token beside a model Ollama runs here, and
+  does not ask Ollama for the window (`num_ctx`), so it cannot say how much the prompt
+  leaves; a reply cut short there gives the prompt's tokens only where the reply's `usage`
+  holds them. A cloud model Ollama passes on, a server the author adds on this machine,
+  llama.cpp's or vLLM's, and any provider with no cap set are told to raise
+  `review.max_output_tokens`. Accepted.
 - **A reply holding U+0085 is refused, not filed.** YAML reads that character back as a
   line break, so the record would not say what the model said. A model that writes one is
   rare; the reply is kept under `refused/` to read.

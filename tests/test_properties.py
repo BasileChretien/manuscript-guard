@@ -13856,7 +13856,8 @@ def test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_el
     pandoc's dashes, links and scripts as Word prints them, and pieces in order where words
     are left out, and it holds four words or more, in pieces of two or more, or is a
     heading's whole title, its hashes, its number and a closing stop aside, a year being no
-    number (Basile, 2026-11-07; round 1 of #581). Words of a file not read, a word changed,
+    number (Basile, 2026-11-07; round 1 of #581), or stands in paper.yaml's title or short
+    title, which every reader read (Drug_Japan D41). Words of a file not read, a word changed,
     three words, one word between elisions, the inside of a word, pieces out of order, part
     of a heading, a heading without its year and a bold label do not. A finding that
     quotes nothing is unanchored for a model, who must quote, and in neither list for a
@@ -28485,6 +28486,18 @@ def _a_model_need_not_quote(patch: pytest.MonkeyPatch) -> None:
         findings, read, must_quote=False))  # fmt: skip
 
 
+def _paper_yaml_s_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "titles_read", lambda paper: {})
+
+
+def _paper_yaml_s_short_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "PAPER_TITLES", {"title": anchoring.PAPER_TITLES["title"]})
+
+
 def _a_blank_quote_quotes_something(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import anchoring
 
@@ -33723,6 +33736,14 @@ BROKEN = {
     ),
     "a model's finding that quotes nothing is in neither list": (
         _a_model_need_not_quote,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "a quote of paper.yaml's title is looked for in the files alone": (
+        _paper_yaml_s_title_is_not_read,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "paper.yaml's short title is not read with its title": (
+        _paper_yaml_s_short_title_is_not_read,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
     ),
     "a quote of white space quotes something": (

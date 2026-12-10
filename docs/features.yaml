@@ -248,7 +248,10 @@ features:
       read among them.
     status: works
     skills: [results-binding]
-    tests: [tests/test_emit.py, tests/test_r_emitter.py]
+    tests:
+      - tests/test_emit.py
+      - tests/test_r_emitter.py
+      - tests/test_corruption.py::test_a_ledger_entry_the_analysis_reads_is_in_use_and_one_nothing_reads_is_not
 
   - id: harvest
     stage: analyse
@@ -546,10 +549,7 @@ features:
     status: works
     gates: [G7]
     skills: [literature-verify]
-    tests:
-      - tests/test_literature.py
-      - tests/test_placement.py
-      - tests/test_corruption.py::test_a_ledger_entry_the_analysis_reads_is_in_use_and_one_nothing_reads_is_not
+    tests: [tests/test_literature.py, tests/test_placement.py]
 
   - id: passages
     stage: cite

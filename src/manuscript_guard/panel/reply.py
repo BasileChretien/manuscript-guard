@@ -52,10 +52,24 @@ def _schema() -> dict:
 
 
 def reply_schema() -> dict:
-    """The schema every reply is validated against, the same object a request sends where
-    the provider takes one (`client.build_body`, Drug_Japan D43), so that the two cannot
-    differ. Not to be changed by a caller."""
+    """The schema every reply is validated against, from which a request's is made where
+    the provider takes one (`sent_schema`, Drug_Japan D43), so that the two cannot differ.
+    Not to be changed by a caller."""
     return _schema()
+
+
+#: The annotations of the reply schema that a request leaves out. They say which draft the
+#: schema is written in and where it lives, constrain nothing, and Gemini's endpoints have
+#: refused unknown schema keys of this kind.
+NOT_SENT = ("$schema", "$id")
+
+
+@cache
+def sent_schema() -> dict:
+    """The schema a request sends where the provider takes one (`client.build_body`): the
+    reply schema less its `NOT_SENT` annotations, every constraint as it is. The reply is
+    validated against `reply_schema` itself. Not to be changed by a caller."""
+    return {key: value for key, value in reply_schema().items() if key not in NOT_SENT}
 
 
 def _no_repeats(pairs: list[tuple[str, object]]) -> dict:
@@ -165,4 +179,4 @@ def parse_reply(text: str, *, design: bool = False) -> dict:
     return checked
 
 
-__all__ = ["ReplyRefused", "parse_reply", "reply_schema"]
+__all__ = ["NOT_SENT", "ReplyRefused", "parse_reply", "reply_schema", "sent_schema"]

@@ -43,7 +43,7 @@ from manuscript_guard.panel.providers import (
     in_context_window,
     usable_key,
 )
-from manuscript_guard.panel.reply import SCHEMA, reply_schema
+from manuscript_guard.panel.reply import SCHEMA, sent_schema
 
 ANTHROPIC_VERSION = "2023-06-01"
 #: Anthropic's API requires a cap. This one leaves room for a long review and is within what
@@ -138,8 +138,9 @@ def build_body(
 
     Nothing is set that the author did not ask for: no temperature, which some models
     refuse, and no streaming. A provider whose API takes a JSON schema is sent the one the
-    reply is validated against, not strict, for its server to hold the reply to (Drug_Japan
-    D43); one that takes only JSON mode is asked for a JSON object. Either way the reply is
+    reply is validated against, less its `$schema` and `$id` annotations and not strict, for
+    its server to hold the reply to (Drug_Japan D43); one that takes only JSON mode is asked
+    for a JSON object. Either way the reply is
     validated when it comes back, and refused if it does not fit.
     """
     provider = model.provider
@@ -161,7 +162,7 @@ def build_body(
         if provider.json_schema:
             body["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": SCHEMA, "schema": reply_schema(), "strict": False},
+                "json_schema": {"name": SCHEMA, "schema": sent_schema(), "strict": False},
             }
         elif provider.json_mode:
             body["response_format"] = {"type": "json_object"}

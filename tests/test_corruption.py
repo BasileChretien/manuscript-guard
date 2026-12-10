@@ -39104,7 +39104,7 @@ def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_
     from test_review_run import answer, reply_text
 
     from manuscript_guard.cli import main
-    from manuscript_guard.panel.reply import reply_schema
+    from manuscript_guard.panel.reply import sent_schema
 
     transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "deepseek/model-d"])
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-deepseek-0123456789SECRETD")
@@ -39115,10 +39115,26 @@ def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_
     sent = {json.loads(request.body)["model"]: json.loads(request.body)["response_format"]
             for request in transport.requests}  # fmt: skip
     assert sent["qwen-l"] == {"type": "json_schema", "json_schema": {
-        "name": "review_reply", "schema": reply_schema(), "strict": False}}  # fmt: skip
+        "name": "review_reply", "schema": sent_schema(), "strict": False}}  # fmt: skip
     assert sent["model-d"] == {"type": "json_object"}
     assert "findings/0/ask: 'edits' is not one of" in capsys.readouterr().out
     assert not list((project / "review" / "round-2").glob("*ollama*.yaml"))
+
+
+def test_a_body_built_for_gemini_carries_no_schema_annotation() -> None:
+    """Drug_Japan D43: the reply schema went to every preset that takes one with its
+    `$schema` and `$id`, keys Gemini's endpoints have refused, and a refused request files
+    no reading. They are left out of what is sent; every constraint is sent as it is."""
+    from manuscript_guard.panel import client
+    from manuscript_guard.panel.providers import configured_models
+    from manuscript_guard.panel.reply import reply_schema
+
+    (gemini,) = configured_models({"review": {"models": ["gemini/model-g"]}})
+    body = json.loads(client.build_body(gemini, "s", "u"))
+    schema = body["response_format"]["json_schema"]["schema"]
+    assert "$schema" not in schema and "$id" not in schema
+    assert schema["properties"] == reply_schema()["properties"]
+    assert schema["required"] == reply_schema()["required"]
 
 
 def test_what_a_finding_asks_is_filed_said_and_sealed(project: Path, monkeypatch) -> None:

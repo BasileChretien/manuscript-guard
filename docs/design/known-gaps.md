@@ -3798,10 +3798,12 @@ Open, recorded as each change landed:
   whose API documents one (Drug_Japan D43), because strict modes refuse schemas of the
   shape the reply schema has: a type that may be null, a pattern, optional keys. How far a
   server holds a reply to it differs by server and by model, and OpenRouter passes it on
-  only to the models that take one. That each vendor accepts the schema as written, with
-  its `$schema` and `$id`, was read from its documentation, not tried against its endpoint;
-  a vendor that refuses it answers with an error, and the reading is not filed. A reply is
-  validated when it comes back whatever was sent.
+  only to the models that take one. The schema goes without its `$schema` and `$id`,
+  which constrain nothing, and the rest as written; that each vendor accepts it was read
+  from its documentation, not tried against its endpoint. No vendor endpoint was tried, so
+  a provider that refuses another keyword of the schema fails every call until its preset
+  sets `json_schema: false`; a refused request files no reading. A reply is validated when
+  it comes back, against the schema with its annotations, whatever was sent.
   Pinned by `tests/test_review_providers.py::test_a_preset_whose_api_takes_a_schema_is_sent_the_one_replies_are_held_to`.
 - **A local model's context window is estimated, not read.** The statement before a run
   gives the prompt's size at four characters a token beside a model Ollama runs here, and

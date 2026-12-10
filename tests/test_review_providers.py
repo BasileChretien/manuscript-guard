@@ -314,30 +314,32 @@ RESPONSE_FORMATS = {
 
 @pytest.mark.parametrize("name", sorted(RESPONSE_FORMATS))
 def test_a_preset_whose_api_takes_a_schema_is_sent_the_one_replies_are_held_to(name) -> None:
-    """The schema sent is the object `parse_reply` validates with, not a copy that could
-    drift from it, and it is not strict: the reply is validated either way."""
-    from manuscript_guard.panel.reply import reply_schema
+    """The schema sent is made from the one `parse_reply` validates with, less its two
+    annotations, and it is not strict: the reply is validated either way."""
+    from manuscript_guard.panel.reply import sent_schema
 
     sent = json.loads(client.build_body(model(f"{name}/m"), "s", "u"))
     given = sent.get("response_format")
     assert (given or {}).get("type") == RESPONSE_FORMATS[name]
     if RESPONSE_FORMATS[name] == "json_schema":
-        assert given["json_schema"] == {"name": "review_reply", "schema": reply_schema(),
+        assert given["json_schema"] == {"name": "review_reply", "schema": sent_schema(),
                                         "strict": False}  # fmt: skip
     assert set(providers.PRESETS) == set(RESPONSE_FORMATS)
 
 
-def test_the_schema_sent_is_the_one_a_reply_is_validated_against(monkeypatch) -> None:
-    """Changed in the one place, the schema changes in both: a request and the check of its
-    reply cannot hold a model to two shapes."""
-    from manuscript_guard.panel import reply
+def test_the_schema_sent_is_the_one_a_reply_is_validated_against_less_two_annotations() -> None:
+    """A request and the check of its reply hold a model to one shape: the schema sent is
+    the reply schema with its `$schema` and `$id` left out, and nothing else differs
+    (Drug_Japan D43)."""
+    from manuscript_guard.panel.reply import reply_schema
 
-    changed = {"type": "object", "required": ["only"]}
-    monkeypatch.setattr(reply, "_schema", lambda: changed)
+    held = reply_schema()
+    assert {"$schema", "$id"} <= set(held)
     sent = json.loads(client.build_body(model("ollama/m"), "s", "u"))
-    assert sent["response_format"]["json_schema"]["schema"] == changed
-    with pytest.raises(ReplyRefused, match="only"):
-        parse_reply('{"verdict": "pass"}')
+    schema = sent["response_format"]["json_schema"]["schema"]
+    assert schema == {key: value for key, value in held.items() if key not in ("$schema", "$id")}
+    assert "$schema" not in schema and "$id" not in schema
+    assert reply_schema() is held and {"$schema", "$id"} <= set(reply_schema())
 
 
 @pytest.mark.parametrize("said, sent", [(None, None), (False, None), (True, "json_schema")])

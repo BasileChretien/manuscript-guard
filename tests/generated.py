@@ -60,8 +60,11 @@ from readings import (
     PAGE_LOOKS,
     PICTURES,
     SAYS,
+    SHEET_LOOKS,
+    SHEET_NAMES,
     TAGS,
     TO_A_MODEL_SAID,
+    column_letters,
 )
 
 Test = TypeVar("Test", bound=Callable[..., Any])
@@ -10545,6 +10548,98 @@ def hidden_pages(draw: st.DrawFn) -> dict[str, Any]:
     return {"elements": elements, "planted": {
         "hidden": list(hidden), "comment": list(comment), "printed": [printed[0], pieces],
         "at": at}}  # fmt: skip
+
+
+#: What a cell of a generated workbook holds: its own word as text, its own number, or its
+#: own word in a run of white text after a run "x " (`readings.hidden_workbook`).
+CELL_KINDS = ("text", "number", "rich")
+#: The colours a run of words to a model in a cell is drawn in: each shows its text.
+_SHOWN_RUNS = ("000000", "808080", "404040")
+#: The columns of a generated sheet.
+_SHEET_COLUMNS = range(1, 13)
+
+
+@st.composite
+def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
+    """A workbook for `readings.hidden_workbook`. A sheet that shows holds a cell of every
+    look of `SHEET_LOOKS` and every kind of `CELL_KINDS`, in rows and columns that show, in
+    an order drawn; a hidden row, a row of no height, a hidden column and a column of no
+    width, each holding cells; beside it a hidden sheet and a very hidden one, of a few cells
+    each, the three in an order drawn. Each cell holds a word (`alpha3`) or a number
+    (`3.5`) of its own, its text shared or written in the cell. And four of
+    `TO_A_MODEL_SAID`: in a cell that shows, split across runs that show, a zero-width
+    character inside one of its words; in the hidden row; in a note on a cell; and in a
+    defined name. `planted` names the four rules and the word."""
+    counted = iter(range(1, 10_000))
+    looks = sorted(SHEET_LOOKS)
+
+    def cell(column: int, look: str, kind: str) -> list[Any]:
+        n = next(counted)
+        held = f"{n}.5" if kind == "number" else f"{TAGS[n % len(TAGS)]}{n}"
+        return [column, look, kind, held, draw(st.booleans())]
+
+    def drawn_cell(column: int) -> list[Any]:
+        return cell(column, draw(st.sampled_from(looks)), draw(st.sampled_from(CELL_KINDS)))
+
+    hidden_columns = draw(st.lists(st.sampled_from(_SHEET_COLUMNS[1:]), min_size=2, max_size=2,
+                                   unique=True))  # fmt: skip
+    shown_columns = [column for column in _SHEET_COLUMNS if column not in hidden_columns]
+    pairs = list(draw(st.permutations([(look, kind) for look in looks for kind in CELL_KINDS])))
+    rows: list[list[Any]] = []
+    while pairs:
+        columns = sorted(draw(st.lists(st.sampled_from(shown_columns), min_size=1, max_size=4,
+                                       unique=True)))  # fmt: skip
+        rows.append(["", [cell(column, *pair) for column, pair
+                            in zip(columns[: len(pairs)], pairs[: len(columns)], strict=True)]])
+        pairs = pairs[len(columns) :]
+    (rule, said), (row_rule, row_said), (note_rule, note), (name_rule, name) = draw(
+        st.permutations(TO_A_MODEL_SAID))[:4]  # fmt: skip
+    words = said.split(" ")
+    at = draw(st.sampled_from([n for n, one in enumerate(words) if len(one) > 1]))
+    inside = draw(st.integers(1, len(words[at]) - 1))
+    planted = words[at]
+    words[at] = planted[:inside] + draw(st.sampled_from(ZERO_WIDTHS)) + planted[inside:]
+    phrase = " ".join(words)
+    cuts = sorted(draw(st.lists(st.integers(1, len(phrase) - 1), max_size=3, unique=True)))
+    runs = [[phrase[start:end], draw(st.sampled_from(_SHOWN_RUNS))]
+            for start, end in zip([0, *cuts], [*cuts, len(phrase)], strict=True)]  # fmt: skip
+    rows.insert(draw(st.integers(0, len(rows))),
+                ["", [[draw(st.sampled_from(shown_columns)), "plain", "runs", runs, True]]])
+    for column in hidden_columns:
+        for row in draw(st.lists(st.sampled_from(range(len(rows))), min_size=1, max_size=2,
+                                 unique=True)):  # fmt: skip
+            if all(one[0] != column for one in rows[row][1]):
+                rows[row][1] = sorted([*rows[row][1], drawn_cell(column)], key=lambda one: one[0])
+    for how in ("hidden", "no height"):
+        columns = sorted(draw(st.lists(st.sampled_from(_SHEET_COLUMNS), min_size=1, max_size=3,
+                                       unique=True)))  # fmt: skip
+        rows.insert(draw(st.integers(0, len(rows))), [how, [drawn_cell(c) for c in columns]])
+    hidden_row = next(row for row in rows if row[0] == "hidden")
+    free = [c for c in _SHEET_COLUMNS if all(one[0] != c for one in hidden_row[1])]
+    hidden_row[1] = sorted([*hidden_row[1], [free[0], "plain", "text", row_said, True]],
+                           key=lambda one: one[0])  # fmt: skip
+    numbered, number = [], 0
+    for how, cells in rows:
+        number += draw(st.integers(1, 3))
+        numbered.append([number, how, cells])
+    names = draw(st.permutations(sorted(SHEET_NAMES)))
+    states = draw(st.permutations(["", "hidden", "veryHidden"]))
+    sheets = []
+    for sheet_name, state in zip(names[:3], states, strict=True):
+        if not state:
+            shown_row = next(row for row in numbered if not row[1] and row[2][0][2] != "runs")
+            noted = f"{column_letters(shown_row[2][0][0])}{shown_row[0]}"
+            sheets.append({"name": sheet_name, "state": state, "rows": numbered,
+                           "cols": [[c, h] for c, h in zip(hidden_columns, ("hidden", "no width"),
+                                                           strict=True)],
+                           "notes": [[noted, note]]})  # fmt: skip
+            continue
+        cells = draw(st.integers(1, 4))
+        sheets.append({"name": sheet_name, "state": state, "cols": [],
+                       "rows": [[n + 1, "", [drawn_cell(1)]] for n in range(cells)]})  # fmt: skip
+    return {"sheets": sheets, "names": [["planted", name]],
+            "planted": [rule, row_rule, note_rule, name_rule, planted]}  # fmt: skip
+
 
 
 # ------------------------------------------------------------------- saved journal pages
@@ -25461,6 +25556,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "blind names": texts(NAMED),
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
+    "hidden workbook": hidden_workbooks(),
     "saved journal page": saved_pages(),
     "quotation": st.tuples(
         quotations(),

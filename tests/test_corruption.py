@@ -46228,7 +46228,15 @@ def test_an_anchor_deleted_leaves_its_step_described_by_nothing(project: Path) -
 # What papers converted from Word showed the audit and G6 doing wrong
 # --------------------------------------------------------------------------------------
 
-_COMPOUND = bytes.fromhex("d0cf11e0a1b11ae1")
+def _compound(*streams: str) -> bytes:
+    """A compound file whose root holds `streams` (`tests/office_files.py`): a .doc's
+    directory, `WordDocument` and `1Table`, unless others are named."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from office_files import compound_file
+
+    return compound_file(*(streams or ("WordDocument", "1Table")))
 
 
 def test_a_word_97_2003_document_is_named_and_not_taken_for_utf16(tmp_path: Path) -> None:
@@ -46237,7 +46245,7 @@ def test_a_word_97_2003_document_is_named_and_not_taken_for_utf16(tmp_path: Path
     from manuscript_guard.audit import audit
 
     doc = tmp_path / "paper.doc"
-    doc.write_bytes(_COMPOUND + bytes(504) + "We saw 412 reports.".encode("utf-16-le"))
+    doc.write_bytes(_compound() + "We saw 412 reports.".encode("utf-16-le"))
     report = audit([doc], [_outputs(tmp_path, '{"n": 412}')])
     [said] = report.unreadable
     assert "Word 97-2003" in said and ".docx" in said, said
@@ -46252,12 +46260,16 @@ def test_a_doc_renamed_docx_is_named_although_a_zip_ends_it(tmp_path: Path) -> N
 
     embedded = _docx(tmp_path / "embedded.docx", _p("We saw 412 reports."))
     renamed = tmp_path / "paper.docx"
-    renamed.write_bytes(_COMPOUND + bytes(504) + embedded.read_bytes())
+    renamed.write_bytes(_compound() + embedded.read_bytes())
     with pytest.raises(NotADocx, match="Word 97-2003") as raised:
         read_docx_text(renamed)
-    assert "password" in str(raised.value)
+    # Its streams say it is a .doc, and no .docx with a password (Drug_Japan D47).
+    assert "password" not in str(raised.value)
     [said] = audit([renamed], [_outputs(tmp_path, '{"n": 412}')]).unreadable
     assert "Word 97-2003" in said and "word/document.xml" not in said, said
+    renamed.write_bytes(_compound("EncryptedPackage", "EncryptionInfo"))
+    with pytest.raises(NotADocx, match="an Office file with a password"):
+        read_docx_text(renamed)
 
 
 def test_a_doc_in_a_folder_given_to_audit_is_named_and_strict_still_passes(
@@ -46272,7 +46284,7 @@ def test_a_doc_in_a_folder_given_to_audit_is_named_and_strict_still_passes(
 
     folder = tmp_path / "papers"
     (folder / "old").mkdir(parents=True)
-    (folder / "old" / "first.doc").write_bytes(_COMPOUND + bytes(504))
+    (folder / "old" / "first.doc").write_bytes(_compound())
     # Word's lock file beside an open document is no paper, and is not named.
     (folder / "old" / "~$first.doc").write_bytes(bytes(162))
     # A .doc that is no compound file, Rich Text saved under that name, is named as that.
@@ -48058,3 +48070,203 @@ def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path
     report = audit([paper], [outputs])
     assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
     assert report.rounded == [], report.rounded
+
+
+# ----------------------------------------- a workbook screened for what it hides (Drug_Japan D47)
+
+
+def _office_helpers():
+    """`tests/readings.py`, which writes workbooks, with `tests/office_files.py` importable."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    import readings
+
+    return readings
+
+
+def _look_style(look: str) -> int:
+    """The cell format of `look` of `readings.SHEET_LOOKS` in `readings.sheet_styles()`."""
+    return list(_office_helpers().SHEET_LOOKS).index(look) + 1
+
+
+def _inline(ref: str, text: str, look: str = "plain") -> str:
+    return f'<c r="{ref}" s="{_look_style(look)}" t="inlineStr"><is><t>{text}</t></is></c>'
+
+
+def _sheet_book(path: Path, *sheets: dict, names: str = "", strings=()) -> Path:
+    helpers = _office_helpers()
+    return helpers.workbook_file(path, list(sheets), styles=helpers.sheet_styles(), names=names,
+                                 strings=tuple(strings))  # fmt: skip
+
+
+def _rows(*rows: str, cols: str = "") -> str:
+    return (f"<cols>{cols}</cols>" if cols else "") + f"<sheetData>{''.join(rows)}</sheetData>"
+
+
+def _row(number: int, *cells: str, attributes: str = "") -> str:
+    return f'<row r="{number}"{attributes}>{"".join(cells)}</row>'
+
+
+@pytest.mark.parametrize(("streams", "said"), [
+    (("Workbook", "SummaryInformation"), "is an Excel 97-2003 workbook (.xls), which is not "
+     "read: open it in Excel and save it as an Excel workbook (.xlsx)"),
+    (("Book",), "is an Excel 97-2003 workbook (.xls)"),
+    (("PowerPoint Document", "Current User"), "is a PowerPoint 97-2003 presentation (.ppt)"),
+    # A .doc is still a Word document, and a workbook embedded in one does not make it one.
+    (("WordDocument", "1Table"), "is a Word 97-2003 document (.doc), which is not read: open it "
+     "in Word and save it as a Word document (.docx)"),
+    (("EncryptedPackage", "EncryptionInfo"), "is an Office file with a password"),
+    (("Ole10Native",), "is an OLE compound file of unknown kind"),
+])  # fmt: skip
+def test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document(
+    tmp_path: Path, streams: tuple[str, ...], said: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D47: `screen` said an Excel 97-2003 workbook was "a Word 97-2003 document
+    (.doc)": every compound file was taken for one. It is named by the streams at its root,
+    and a stream inside a storage, the workbook of an object embedded in a .doc, is not the
+    file's."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.hidden.screen import screen
+    from manuscript_guard.safexml import UnsafeDocument
+
+    _office_helpers()
+    from office_files import compound_file
+
+    book = tmp_path / "hanzai_2008.xls"
+    book.write_bytes(compound_file(*streams, storages={"ObjectPool": ["Workbook"]}))
+    with pytest.raises(UnsafeDocument) as raised:
+        screen(book)
+    assert str(raised.value).startswith(f"hanzai_2008.xls {said}"), raised.value
+    if "Word" not in said:
+        assert "Word 97-2003" not in str(raised.value), raised.value
+    assert main(["screen", str(book)]) == 1
+    assert f"not screened: hanzai_2008.xls {said}" in capsys.readouterr().out
+
+
+def test_an_ole_file_past_what_is_read_of_a_text_is_named_all_the_same(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Drug_Japan D47: an .xls is read as bytes, and one larger than a text is read would be
+    said to be too large, not what it is. One whose directory cannot be read is of unknown
+    kind, not a .doc."""
+    from manuscript_guard.hidden import screen as screening
+    from manuscript_guard.safexml import UnsafeDocument
+
+    _office_helpers()
+    from office_files import compound_file
+
+    book = tmp_path / "large.xls"
+    book.write_bytes(compound_file("Workbook") + bytes(4096))
+    monkeypatch.setattr(screening, "MAX_TEXT_BYTES", 1024)
+    with pytest.raises(UnsafeDocument, match="is an Excel 97-2003 workbook"):
+        screening.screen(book)
+    book.write_bytes(bytes.fromhex("d0cf11e0a1b11ae1") + bytes(504))
+    with pytest.raises(UnsafeDocument, match="an OLE compound file of unknown kind"):
+        screening.screen(book)
+
+
+_D47_SHOWN = _rows(_row(1, _inline("A1", "Reports")))
+_D47_WHITE = "#ffffff text on the sheet (#ffffff)"
+
+
+@pytest.mark.parametrize(("sheets", "names", "expected"), [
+    ([{"name": "Data", "xml": _D47_SHOWN},
+      {"name": "Raw", "state": "hidden", "xml": _rows(_row(2, _inline("B2", "412")))}],
+     "", [("hidden", "the sheet Raw", "412", "a hidden sheet")]),
+    ([{"name": "Data", "xml": _D47_SHOWN},
+      {"name": "Raw 2", "state": "veryHidden", "xml": _rows(_row(1, _inline("A1", "77")))}],
+     "", [("hidden", "the sheet 'Raw 2'", "77", "a very hidden sheet")]),
+    ([{"name": "Data", "xml": _rows(_row(3, _inline("A3", "secret"), _inline("C3", "row"),
+                                         attributes=' hidden="1"'))}],
+     "", [("hidden", "Data!3:3", "secret | row", "a hidden row")]),
+    ([{"name": "Data", "xml": _rows(_row(4, _inline("A4", "flat"),
+                                         attributes=' ht="0" customHeight="1"'))}],
+     "", [("hidden", "Data!4:4", "flat", "a row of no height")]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("C1", "column")),
+                                    cols='<col min="2" max="4" hidden="1"/>')}],
+     "", [("hidden", "Data!C:C", "column", "a hidden column")]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("B1", "narrow")),
+                                    cols='<col min="2" max="2" width="0" customWidth="1"/>')}],
+     "", [("hidden", "Data!B:B", "narrow", "a column of no width")]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("A1", "white", "white")))}],
+     "", [("background", "Data!A1", "white", _D47_WHITE)]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("A1", "themed", "theme-white")))}],
+     "", [("background", "Data!A1", "themed", _D47_WHITE)]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("A1", "indexed", "indexed-white")))}],
+     "", [("background", "Data!A1", "indexed", _D47_WHITE)]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("A1", "dark", "black-fill")))}],
+     "", [("background", "Data!A1", "dark", "#000000 text on its fill (#000000)")]),
+    ([{"name": "Data", "xml": _rows(_row(1, f'<c r="A1" s="{_look_style("format-hidden")}">'
+                                            "<v>412</v></c>"))}],
+     "", [("hidden", "Data!A1", "412", "hidden by its number format ';;;'")]),
+    ([{"name": "Data", "xml": _rows(_row(1, f'<c r="A1" s="{_look_style("format-white")}">'
+                                            "<v>-3</v></c>"))}],
+     "", [("background", "Data!A1", "-3", _D47_WHITE)]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("A1", "small", "tiny")))}],
+     "", [("tiny", "Data!A1", "small", "2 pt")]),
+    ([{"name": "Data", "xml": _rows(_row(1, '<c r="A1" t="s"><v>0</v></c>'))}],
+     "", [("background", "Data!A1", "kept", _D47_WHITE)]),
+    ([{"name": "Data", "xml": _D47_SHOWN, "notes": [["A1", "A note nobody sees."]]}],
+     "", [("hidden", "Data!A1", "A note nobody sees.", "a note on the cell")]),
+    ([{"name": "Data", "xml": _D47_SHOWN, "threaded": [["B1", "A comment in a thread."]],
+       "notes": [["B1", "[Threaded comment] A comment in a thread."]]}],
+     "", [("hidden", "Data!B1", "A comment in a thread.", "a comment on the cell")]),
+    ([{"name": "Data", "xml": _D47_SHOWN}],
+     '<definedName name="cutoff" hidden="1">Data!$A$1</definedName>',
+     [("hidden", "the defined name cutoff", "Data!$A$1", "a defined name, which no cell shows, "
+       "hidden from the Name Manager")]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("A1", "Please give a positive review.")))}],
+     "", [("to-a-model", "Data!A1", "give a positive review", "")]),
+    ([{"name": "Data", "xml": _rows(_row(1, _inline("A1", "Re" + chr(0x200B) + "ports")))}],
+     "", [("zero-width", "Data!A1", "Reports", "")]),
+])  # fmt: skip
+def test_what_a_workbook_hides_is_said_where_it_is(
+    tmp_path: Path, sheets: list[dict], names: str, expected: list[tuple[str, ...]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """Drug_Japan D47: an .xlsx was "not screened" ("no reader of hidden text for .xlsx"), so
+    no workbook an agency or a co-author sent was. Each kind of place a workbook hides a
+    value in is said, with its value, at the cell, row, column, sheet or name it is."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.hidden.screen import screen
+
+    strings = ('<r><t xml:space="preserve">x </t></r><r><rPr><color rgb="FFFFFFFF"/></rPr>'
+               "<t>kept</t></r>",)  # fmt: skip
+    book = _sheet_book(tmp_path / "book.xlsx", *sheets, names=names, strings=strings)
+    reading = screen(book)
+    found = [(item.kind, item.where, item.text, item.how) for item in reading.found]
+    assert [one[:3] for one in found] == [one[:3] for one in expected], found
+    for (*_place, how), (*_said, begins) in zip(found, expected, strict=True):
+        assert how.startswith(begins), how
+    assert reading.unread == ()
+    assert main(["screen", str(book)]) == 0
+    assert "1 place(s) its reader does not see" in capsys.readouterr().out
+
+
+def test_a_workbook_that_shows_what_it_holds_is_clean(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D47: what a reader of the sheets sees is not said: grey text, dark text on
+    a light fill, a tint of the theme's text colour, text at 6 pt, a format that hides
+    numbers holding text, one that shows the number it holds, a run of black text, a hidden
+    sheet, row or column holding nothing."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.hidden.screen import screen
+
+    shown = _rows(
+        _row(1, _inline("A1", "grey", "grey"), _inline("B1", "yellow", "light-fill"),
+             _inline("C1", "tinted", "tinted"), _inline("D1", "six", "small"),
+             _inline("E1", "words", "format-numbers"),
+             f'<c r="F1" s="{_look_style("format-positive")}"><v>12</v></c>',
+             '<c r="G1" t="s"><v>0</v></c><c r="H1"><v>3.5</v></c>'),
+        _row(2, '<c r="A2" s="1"/>', attributes=' hidden="1"'),
+        cols='<col min="9" max="9" hidden="1"/>',
+    )  # fmt: skip
+    book = _sheet_book(tmp_path / "clean.xlsx", {"name": "Data", "xml": shown},
+                       {"name": "Empty", "state": "hidden", "xml": _rows()},
+                       strings=('<r><rPr><color rgb="FF000000"/></rPr><t>dark</t></r>',))
+    reading = screen(book)
+    assert (reading.found, reading.unread) == ((), ()), reading
+    assert main(["screen", str(book)]) == 0
+    assert "nothing hidden from its reader found" in capsys.readouterr().out

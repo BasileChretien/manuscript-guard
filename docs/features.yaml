@@ -841,7 +841,10 @@ features:
       reader and the words in it that tell a model what to do.
     status: works
     commands: [screen]
-    tests: [tests/test_screen.py, tests/test_hidden.py]
+    tests:
+      - tests/test_screen.py
+      - tests/test_hidden.py
+      - tests/test_corruption.py::test_what_a_workbook_hides_is_said_where_it_is
 
   # ----------------------------------------------------------------------------- submit
   - id: submission-pack

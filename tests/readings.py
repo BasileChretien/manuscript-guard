@@ -3476,6 +3476,225 @@ def _hidden_page() -> Reading:
     return found
 
 
+# ----------------------------------------------- what an Excel workbook hides from its reader
+
+_SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+_PACKAGE_RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
+#: How a cell of a generated workbook looks, by name: what its font holds, its fill's solid
+#: colour, and its number format's code, each "" for none. Each is held to how Excel draws
+#: it by `test_properties._unseen_as_excel_shows`.
+SHEET_LOOKS = {
+    "plain": ("", "", ""),
+    "white": ('<color rgb="FFFFFFFF"/>', "", ""),
+    "theme-white": ('<color theme="0"/>', "", ""),
+    "indexed-white": ('<color indexed="9"/>', "", ""),
+    "black-fill": ("", '<fgColor rgb="FF000000"/>', ""),
+    "dark-on-dark": ('<color rgb="FF000000"/>', '<fgColor rgb="FF000080"/>', ""),
+    "light-fill": ("", '<fgColor rgb="FFFFFF00"/>', ""),
+    "grey": ('<color rgb="FF808080"/>', "", ""),
+    "tinted": ('<color theme="1" tint="0.34998626667073579"/>', "", ""),
+    "tiny": ('<sz val="2"/>', "", ""),
+    "small": ('<sz val="6"/>', "", ""),
+    "format-hidden": ("", "", ";;;"),
+    "format-numbers": ("", "", ";;"),
+    "format-positive": ("", "", "0;;;"),
+    "format-white": ("", "", "[White]General;[White]General;[White]General;[White]@"),
+}
+#: The names a generated sheet is drawn from, each with how a reference writes it.
+SHEET_NAMES = {"Data": "Data", "Notes 2": "'Notes 2'", "表3": "表3", "It's": "'It''s'"}
+
+
+def sheet_styles() -> str:
+    """The styles part of a generated workbook: a cell format for each of `SHEET_LOOKS`,
+    in its order, after Excel's own first one."""
+    looks = list(SHEET_LOOKS.values())
+    fonts = "".join(f"<font>{font or ''}</font>" for font, _fill, _code in looks)
+    fills = "".join(
+        f'<fill><patternFill patternType="solid">{fill}</patternFill></fill>' if fill
+        else '<fill><patternFill patternType="none"/></fill>'
+        for _font, fill, _code in looks
+    )  # fmt: skip
+    codes = "".join(f'<numFmt numFmtId="{164 + n}" formatCode="{_xml_text(code)}"/>'
+                    for n, (_font, _fill, code) in enumerate(looks) if code)  # fmt: skip
+    formats = "".join(
+        f'<xf numFmtId="{164 + n if code else 0}" fontId="{n + 1}" fillId="{n + 2}"/>'
+        for n, (_font, _fill, code) in enumerate(looks)
+    )
+    return (f'<numFmts>{codes}</numFmts><fonts><font><sz val="11"/></font>{fonts}</fonts>'
+            '<fills><fill><patternFill patternType="none"/></fill><fill><patternFill '
+            f'patternType="gray125"/></fill>{fills}</fills><borders><border/></borders>'
+            '<cellStyleXfs><xf/></cellStyleXfs><cellXfs><xf numFmtId="0" fontId="0" '
+            f'fillId="0"/>{formats}</cellXfs>')  # fmt: skip
+
+
+#: The content type of each kind of part a generated workbook holds, by where it is.
+_SHEET_TYPES = (
+    ("xl/workbook.xml", "spreadsheetml.sheet.main"),
+    ("xl/worksheets/", "spreadsheetml.worksheet"), ("xl/styles.xml", "spreadsheetml.styles"),
+    ("xl/sharedStrings.xml", "spreadsheetml.sharedStrings"), ("xl/theme/", "theme"),
+    ("xl/comments", "spreadsheetml.comments"),
+)  # fmt: skip
+
+
+def _sheet_types(parts: list[str]) -> str:
+    """The content types of a generated workbook's parts: Excel opens none without them."""
+    office = "application/vnd.openxmlformats-officedocument."
+    overrides = "".join(
+        f'<Override PartName="/{part}" ContentType="{office}{kind}+xml"/>'
+        for part in parts
+        for prefix, kind in _SHEET_TYPES if part.startswith(prefix) and not part.endswith(".rels")
+    )  # fmt: skip
+    return ('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+            'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            f"{overrides}</Types>")  # fmt: skip
+
+
+def workbook_file(path: Path, sheets: list[dict[str, Any]], *, styles: str = "", names: str = "",
+                  strings: tuple[str, ...] = (), theme: str = "") -> Path:  # fmt: skip
+    """An Excel workbook of `sheets`, each with its `name`, its `state` ("" where it shows),
+    `xml`, what its worksheet holds (`<cols>`, `<sheetData>`), and `notes` and `threaded`,
+    [cell, text] each; `styles`, what its styles part holds; `names`, its `<definedName>`
+    elements; `strings`, what each shared string (`<si>`) holds; `theme`, what its theme's
+    colour scheme holds, or no theme, and Excel's own is drawn with. Excel 365 opens one
+    without a theme or notes (2026-12-10, over COM); a theme of a colour scheme alone it
+    refuses, so one is for the reader here only."""
+    listed, links = [], []
+    with zipfile.ZipFile(path, "w") as out:
+        out.writestr("_rels/.rels", f'<Relationships xmlns="{_PACKAGE_RELS}"><Relationship '
+                     f'Id="rId1" Type="{_RELS}/officeDocument" Target="xl/workbook.xml"/>'
+                     "</Relationships>")  # fmt: skip
+        for n, sheet in enumerate(sheets, start=1):
+            state = f' state="{sheet["state"]}"' if sheet.get("state") else ""
+            listed.append(f'<sheet name="{_xml_text(sheet["name"])}" sheetId="{n}"{state} '
+                          f'r:id="rId{n}"/>')  # fmt: skip
+            links.append(f'<Relationship Id="rId{n}" Type="{_RELS}/worksheet" '
+                         f'Target="worksheets/sheet{n}.xml"/>')  # fmt: skip
+            out.writestr(f"xl/worksheets/sheet{n}.xml",
+                         f'<worksheet xmlns="{_SML}">{sheet.get("xml", "")}</worksheet>')
+            own = []
+            if sheet.get("notes"):
+                notes = "".join(f'<comment ref="{ref}" authorId="0"><text><r><t>'
+                                f"{_xml_text(text)}</t></r></text></comment>"
+                                for ref, text in sheet["notes"])  # fmt: skip
+                out.writestr(f"xl/comments{n}.xml", f'<comments xmlns="{_SML}"><authors>'
+                             f"<author>A</author></authors><commentList>{notes}</commentList>"
+                             "</comments>")  # fmt: skip
+                own.append(f'<Relationship Id="rId1" Type="{_RELS}/comments" '
+                           f'Target="../comments{n}.xml"/>')  # fmt: skip
+            if sheet.get("threaded"):
+                threaded = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"
+                said = "".join(f'<threadedComment ref="{ref}" id="{{{n}}}"><text>'
+                               f"{_xml_text(text)}</text></threadedComment>"
+                               for ref, text in sheet["threaded"])  # fmt: skip
+                out.writestr(f"xl/threadedComments/threadedComment{n}.xml",
+                             f'<ThreadedComments xmlns="{threaded}">{said}</ThreadedComments>')
+                own.append('<Relationship Id="rId2" Type="http://schemas.microsoft.com/office/'
+                           '2017/10/relationships/threadedComment" Target="../threadedComments/'
+                           f'threadedComment{n}.xml"/>')  # fmt: skip
+            if own:
+                out.writestr(f"xl/worksheets/_rels/sheet{n}.xml.rels",
+                             f'<Relationships xmlns="{_PACKAGE_RELS}">{"".join(own)}'
+                             "</Relationships>")  # fmt: skip
+        count = len(sheets)
+        links.append(f'<Relationship Id="rId{count + 1}" Type="{_RELS}/styles" '
+                     'Target="styles.xml"/>')  # fmt: skip
+        links.append(f'<Relationship Id="rId{count + 2}" Type="{_RELS}/sharedStrings" '
+                     'Target="sharedStrings.xml"/>')  # fmt: skip
+        if theme:
+            links.append(f'<Relationship Id="rId{count + 3}" Type="{_RELS}/theme" '
+                         'Target="theme/theme1.xml"/>')  # fmt: skip
+        defined = f"<definedNames>{names}</definedNames>" if names else ""
+        out.writestr("xl/workbook.xml", f'<workbook xmlns="{_SML}" xmlns:r="{_RELS}"><sheets>'
+                     f'{"".join(listed)}</sheets>{defined}</workbook>')  # fmt: skip
+        out.writestr("xl/_rels/workbook.xml.rels", f'<Relationships xmlns="{_PACKAGE_RELS}">'
+                     f'{"".join(links)}</Relationships>')  # fmt: skip
+        out.writestr("xl/styles.xml", f'<styleSheet xmlns="{_SML}">{styles}</styleSheet>')
+        out.writestr("xl/sharedStrings.xml", f'<sst xmlns="{_SML}">'
+                     + "".join(f"<si>{one}</si>" for one in strings) + "</sst>")  # fmt: skip
+        if theme:
+            out.writestr("xl/theme/theme1.xml", (
+                '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                f'<a:themeElements><a:clrScheme name="Own">{theme}</a:clrScheme>'
+                "</a:themeElements></a:theme>"))  # fmt: skip
+        out.writestr("[Content_Types].xml", _sheet_types(out.namelist()))
+    return path
+
+
+def column_letters(column: int) -> str:
+    """A column's letters, as a cell's reference writes them: 1 is A, 27 is AA."""
+    letters = ""
+    while column > 0:
+        column, rest = divmod(column - 1, 26)
+        letters = chr(65 + rest) + letters
+    return letters
+
+
+def hidden_workbook(described: dict[str, Any], path: Path) -> Path:
+    """A workbook of `described`: its `sheets`, each a `name` of `SHEET_NAMES`, a `state`,
+    its hidden `cols`, [column, "hidden" or "no width"], and `rows`, each [row, "", "hidden"
+    or "no height", cells]; a cell is [column, look of `SHEET_LOOKS`, kind, what it holds,
+    shared]: "text" or "number", or "rich" with a run "x " and one of white text, or "runs",
+    [text, colour] each; and `notes`, [cell, text]. `names`, [name, text] each."""
+    strings: list[str] = []
+    looks = list(SHEET_LOOKS)
+    sheets = []
+    for sheet in described["sheets"]:
+        cols = "".join(
+            f'<col min="{column}" max="{column}" '
+            + ('hidden="1"/>' if how == "hidden" else 'width="0" customWidth="1"/>')
+            for column, how in sheet["cols"]
+        )  # fmt: skip
+        rows = []
+        for number, how, cells in sheet["rows"]:
+            hides = {"hidden": ' hidden="1"', "no height": ' ht="0" customHeight="1"'}.get(how, "")
+            written = []
+            for column, look, kind, held, shared in cells:
+                ref, style = f"{column_letters(column)}{number}", looks.index(look) + 1
+                if kind == "number":
+                    written.append(f'<c r="{ref}" s="{style}"><v>{held}</v></c>')
+                    continue
+                if kind == "text":
+                    inside = f'<t xml:space="preserve">{_xml_text(held)}</t>'
+                elif kind == "rich":
+                    inside = ('<r><t xml:space="preserve">x </t></r><r><rPr><sz val="11"/>'
+                              f'<color rgb="FFFFFFFF"/></rPr><t>{_xml_text(held)}</t></r>')
+                else:
+                    inside = "".join(f'<r><rPr><sz val="11"/><color rgb="FF{colour}"/></rPr>'
+                                     f'<t xml:space="preserve">{_xml_text(text)}</t></r>'
+                                     for text, colour in held)  # fmt: skip
+                if shared:
+                    strings.append(inside)
+                    written.append(f'<c r="{ref}" s="{style}" t="s"><v>{len(strings) - 1}</v></c>')
+                else:
+                    written.append(f'<c r="{ref}" s="{style}" t="inlineStr"><is>{inside}</is></c>')
+            rows.append(f'<row r="{number}"{hides}>{"".join(written)}</row>')
+        sheets.append({"name": sheet["name"], "state": sheet["state"],
+                       "xml": (f"<cols>{cols}</cols>" if cols else "")
+                       + f'<sheetData>{"".join(rows)}</sheetData>',
+                       "notes": sheet.get("notes", [])})  # fmt: skip
+    names = "".join(f'<definedName name="{name}">"{_xml_text(text)}"</definedName>'
+                    for name, text in described.get("names", []))  # fmt: skip
+    return workbook_file(path, sheets, styles=sheet_styles(), names=names,
+                         strings=tuple(strings))  # fmt: skip
+
+
+@reading("hidden workbook")
+def _hidden_workbook() -> Reading:
+    """What the reader of hidden content finds in a generated workbook (`hidden_workbook`):
+    each place, its kind, where it is, its words, whether they are printed and the rule of
+    words to a model they match."""
+    from manuscript_guard.hidden.workbook import read_workbook
+
+    def found(described: dict[str, Any]) -> list[list[Any]]:
+        with tempfile.TemporaryDirectory() as folder:
+            reading = read_workbook(hidden_workbook(described, Path(folder) / "hidden.xlsx"))
+        return [[item.kind, item.where, item.text, item.printed, item.model]
+                for item in reading.found]  # fmt: skip
+
+    return found
+
+
 @reading("saved journal page")
 def _saved_journal_page() -> Reading:
     """The lines `journal --store` keeps of a page a browser saved (`page_text`), from a

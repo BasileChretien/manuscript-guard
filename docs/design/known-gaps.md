@@ -1089,7 +1089,9 @@ a fix".
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
   import` screen each file first and then go on. A letter, a comment file or a page saved by
   hand is read only where `screen` is run on it, as the skills tell an agent to; and a
-  LaTeX manuscript's PDFs are not read at all. A Word document is read as Word draws text
+  LaTeX manuscript's PDFs are not read at all. An Excel workbook is read only by `screen`
+  and the commands above, none of which is given one as a rule: no stored source of G7 is a
+  workbook (Drug_Japan D47). A Word document is read as Word draws text
   (`hidden.read_hidden`), with these limits: Accepted.
   - A table style's properties, and the formats of its first row or banded columns, are
     not read: text a table style hides, colours or shrinks is not found.
@@ -1164,16 +1166,38 @@ a fix".
     PDF that gives no text, a scanned one among them, is said as not read. An e-mail is
     read as an `.eml`, as far as 16 MB and 500 parts: its subject, and no other header, and
     each part of text or HTML as far as 4 MB; its attachments are named and not read. A text
-    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, a
-    `.doc`, an RTF: `screen` says so and exits 1. Of one file, 500 places are said, words to
+    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, an
+    RTF, a binary workbook (`.xlsb`), an Office file of 97-2003: `screen` says so and exits 1.
+    An Office file of 97-2003 is named by the streams at the root of its compound file, a
+    `.doc`, an `.xls` or a `.ppt`, or an Office file with a password; one whose directory is
+    not read, or holds none of their streams, is said to be of unknown kind (Drug_Japan
+    D47). Of one file, 500 places are said, words to
     a model first, and the rest counted, and a command that screens a file prints 20 lines,
     the parts not read first. Every place is found before the cut, so it bounds what is
     said and not the memory: 4 MB of words with zero-width characters inside them, some
     700,000 places, took 335 MB to read.
     Pinned by `tests/test_screen.py::test_a_pdf_s_text_past_what_is_read_is_named`,
     `tests/test_screen.py::test_an_e_mail_of_more_parts_than_are_read_is_named`,
-    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`
+    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
+    `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
+    and comments on them and its defined names (`hidden.workbook`). A format a condition
+    applies (conditional formatting), a fill of a pattern or a gradient, a number format
+    with a condition in it (`[>100]`), the rows a sheet hides by default (`zeroHeight`), a
+    sheet's drawings, text boxes, charts, headers and footers and checks of what may be
+    typed, and the workbook's properties are not read; a phonetic reading kept with
+    Japanese text (`rPh`) is not taken as the cell's text. A font of automatic colour is
+    black, as Excel 365 reports it over COM on any fill (2026-12-10), and of the colours a
+    number format names, its eight names are read and `[ColorN]` is not. Every defined name
+    is said, Excel's own and one whose cells are gone (`#REF!`) among them: in the 36
+    workbooks of the Drug_Japan project (2026-12-10), each of the 1,016 places said was a
+    defined name, 917 of them `#REF!` and 96 Excel's own. A workbook in the Strict form,
+    which Excel opens, is named as not read.
+    Pinned by `tests/test_screen.py::test_what_a_workbook_hides_otherwise_is_not_found`,
+    `tests/test_screen.py::test_a_workbook_is_read_as_excel_draws_its_cells`,
+    `tests/test_screen.py::test_every_defined_name_is_said_with_what_it_refers_to`
+    and `tests/test_screen.py::test_a_strict_workbook_is_not_read_as_one_that_hides_nothing`.
   - Words to a model are those of `to_a_model` in `data/ai_writing.yaml`, in English. They
     are read a paragraph at a time, so words split across two paragraphs are not found, nor
     words spelt with letters of another script that look the same ("іgnore" with a

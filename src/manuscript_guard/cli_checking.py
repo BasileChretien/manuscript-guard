@@ -1673,7 +1673,8 @@ def add_check(sub: argparse._SubParsersAction) -> None:
     )
     screening.add_argument(
         "files", nargs="+", type=Path, metavar="FILE",
-        help="a .docx, an HTML page, a Markdown or text file, a PDF or an e-mail (.eml)",
+        help="a .docx, an .xlsx, an HTML page, a Markdown or text file, a PDF or an e-mail "
+        "(.eml)",
     )  # fmt: skip
     screening.add_argument("--json", action="store_true", help="say it as JSON")
     screening.set_defaults(func=_cli().cmd_screen)

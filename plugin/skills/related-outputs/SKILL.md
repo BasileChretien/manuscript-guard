@@ -33,7 +33,7 @@ them: it is a registration, held to the paper by its own check. Record each in
 schema: manuscript-guard/related/1
 outputs:
   - id: esc2025                # its name here, and the folder its copy is kept in
-    kind: abstract             # abstract | preprint | article | protocol | report | other
+    kind: abstract             # abstract | preprint | article | protocol | thesis | report | other
     citekey: chretien2025esc   # its key in references.bib, or `title:` where it has none
     shares: [data, authors]    # data (the same extraction), study (the same cohort), authors
 ```

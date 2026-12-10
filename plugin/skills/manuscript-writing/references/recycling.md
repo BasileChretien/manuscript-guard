@@ -23,7 +23,7 @@ policy decides.
 | `recycled-text` | a passage of twelve words or more repeats the earlier paper anywhere else, or in the Methods without citing it | in the Methods, cite the paper in that paragraph or rewrite; elsewhere, write the passage afresh from what this paper found |
 | `recycled-statement` | a funding, ethics, competing-interests or similar statement repeats the earlier paper's | keep it if it is still true of this paper; a journal expects it to be the same |
 | `recycled-quotation` | the earlier paper is quoted, in quotation marks | keep it if the quotation is the point, and cite the paper there |
-| `recycled-earlier-version` | the manuscript repeats a preprint, an abstract or a protocol of this same study | name it in the covering letter; check the journal's policy on preprints |
+| `recycled-earlier-version` | the manuscript repeats a preprint, an abstract, a protocol or a thesis of this same study | name it in the covering letter; check the journal's policy on preprints |
 | `earlier-output-not-compared` | an earlier output has no citation key, or no stored copy that can be read | store the authors' own copy under its key |
 
 Write afresh from a blank line, not by changing words in the old sentence: a synonym here and

@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: finding quotes
+    why: >-
+      a quote of paper.yaml's title or short title is looked for there, beside the files the
+      reading read, and anchored (Drug_Japan D41; Basile, 2026-12-10): the base has no
+      `anchoring.titles_read` and reads no title, and the generated inputs now carry the
+      paper's title and short title, of words no file holds, with a finding quoting each
   - reading: interval levels
     why: >-
       a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
@@ -614,9 +620,3 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
-  - reading: finding quotes
-    why: >-
-      a quote of paper.yaml's title or short title is looked for there, beside the files the
-      reading read, and anchored (Drug_Japan D41; Basile, 2026-12-10): the base has no
-      `anchoring.titles_read` and reads no title, and the generated inputs now carry the
-      paper's title and short title, of words no file holds, with a finding quoting each

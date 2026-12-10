@@ -3080,23 +3080,6 @@ def test_r_writes_an_infinity_as_python_writes_it(tmp_path: Path) -> None:
     fragment = root / "results" / "round.json"
     assert read_digest(fragment) == sha256_of(fragment)
 
-
-def test_r_refuses_an_interval_whose_key_is_already_emitted_before_writing_any(
-    tmp_path: Path,
-) -> None:
-    out, root = _r_with(
-        tmp_path,
-        'em$value("ror.ci_low", 1, digits = 2)\n'
-        'refused <- tryCatch({em$interval("ror", 1.5, 1, 2, digits = 2); FALSE}, '
-        "error = function(e) {message(conditionMessage(e)); TRUE})\n"
-        'if (!refused) stop("not refused")\nem$write()',
-    )
-    assert out.returncode == 0, out.stderr
-    assert "ror.ci_low emitted twice" in out.stderr
-    values = json.loads((root / "results" / "round.json").read_text(encoding="utf-8"))["values"]
-    assert set(values) == {"ror.ci_low"}
-
-
 # ----------------------------------------------------------- what a figure script rendered
 
 RENDER_R = REPO / "r" / "manuscriptguard" / "R" / "render.R"
@@ -3164,3 +3147,20 @@ def test_r_refuses_to_record_outputs_of_two_figures(tmp_path: Path) -> None:
         out = _recorded_by_r(tmp_path, root, arguments)
         assert out.returncode != 0 and said in out.stderr, out.stderr
         assert not list((root / "figures").glob("*.render.json"))
+
+
+
+def test_r_refuses_an_interval_whose_key_is_already_emitted_before_writing_any(
+    tmp_path: Path,
+) -> None:
+    out, root = _r_with(
+        tmp_path,
+        'em$value("ror.ci_low", 1, digits = 2)\n'
+        'refused <- tryCatch({em$interval("ror", 1.5, 1, 2, digits = 2); FALSE}, '
+        "error = function(e) {message(conditionMessage(e)); TRUE})\n"
+        'if (!refused) stop("not refused")\nem$write()',
+    )
+    assert out.returncode == 0, out.stderr
+    assert "ror.ci_low emitted twice" in out.stderr
+    values = json.loads((root / "results" / "round.json").read_text(encoding="utf-8"))["values"]
+    assert set(values) == {"ror.ci_low"}

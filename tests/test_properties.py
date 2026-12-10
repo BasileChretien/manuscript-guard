@@ -21532,6 +21532,7 @@ def test_a_value_is_stated_whole_or_not_at_all(drawn: tuple[str, str]) -> None:
 
 
 from generated import (  # noqa: E402
+    WIDE_POINTED,
     era_years,
     grouped,
     grouped_numbers,
@@ -21546,8 +21547,11 @@ def test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it(
 ) -> None:
     """A Japanese or a Chinese source sets its digits, stops and brackets full-width, and the
     author types them half-width. Read as other characters, every quotation of such a source
-    was refused, and every value in it (Drug_Japan D24). Each number of `WIDE_NUMBERS` is in
-    every source drawn; one with its first figure cut off is still not stated."""
+    was refused, and every value in it (Drug_Japan D24). A number set after a word's comma or
+    stop, "男性，12名", is stated; the digits after a point with no figure before it, ".37",
+    are not (round 1 of #1019). Each number of `WIDE_NUMBERS` and `WIDE_AFTER_A_WORD`, and
+    `WIDE_POINTED`, is in every source drawn; a number with its first figure cut off is still
+    not stated."""
     source, typed_whole, numbers = drawn
     assert contains(source, typed_whole), (source, typed_whole)
     for number in numbers:
@@ -21555,6 +21559,7 @@ def test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it(
         cut = number[1:]
         if number[:1].isdigit() and cut[:1].isdigit() and cut not in numbers:
             assert not states_value(source, cut), (source, cut)
+    assert not states_value(source, WIDE_POINTED[1]), (source, WIDE_POINTED)
 
 
 @holds(100, grouped_numbers())
@@ -21606,8 +21611,10 @@ def test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declar
     entities as the characters they are, an inline element joining the words around it, and
     nothing of its script or its stylesheet. A Shift_JIS page read as UTF-8 was replacement
     characters, `&amp;` stayed as it is written, and a word split by `<b>` was two
-    (Drug_Japan D24, D27). A page of each declaration of `PAGE_CHARSETS` is in every example,
-    and every way of `PAGE_MARKUP` on every page."""
+    (Drug_Japan D24, D27). A superscript or a subscript beside a digit stays apart from it:
+    `13.4<sup>2</sup>` read as 13.42 verified that misquote (round 1 of #1019). A page of
+    each declaration of `PAGE_CHARSETS` is in every example, and every way of `PAGE_MARKUP`
+    on every page."""
     read = READINGS["stored page"]()(pages)
     for page, text in zip(pages, read, strict=True):
         assert text == normalise(" ".join(page["words"])), (page["split"], text)
@@ -24419,6 +24426,18 @@ def _a_stored_page_is_read_as_utf_8(patch: pytest.MonkeyPatch) -> None:
 def _an_inline_element_parts_its_words(patch: pytest.MonkeyPatch) -> None:
     inline = {"a", "abbr", "b", "em", "i", "span", "strong", "sup"}
     patch.setattr(journal_quotes_gate, "_BLOCKS", journal_quotes_gate._BLOCKS | inline)
+
+
+def _a_raised_digit_joins_the_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_APART", frozenset())
+
+
+def _a_mark_after_a_word_keeps_a_number_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_NOT_BEFORE", r"(?<![0-9.,])")
+
+
+def _a_point_before_a_decimal_lets_it_in(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_NOT_BEFORE", r"(?<![0-9])(?<![0-9][.,])")
 
 
 def _a_stylesheet_is_read(patch: pytest.MonkeyPatch) -> None:
@@ -39601,6 +39620,18 @@ BROKEN = {
     "an inline element parts its words": (
         _an_inline_element_parts_its_words,
         test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "a superscript joins the digit beside it": (
+        _a_raised_digit_joins_the_number,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "a comma or a stop after a word keeps a number out": (
+        _a_mark_after_a_word_keeps_a_number_out,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a decimal with no figure before its point is a number": (
+        _a_point_before_a_decimal_lets_it_in,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
     ),
     "a stored page's stylesheet is read": (
         _a_stylesheet_is_read,

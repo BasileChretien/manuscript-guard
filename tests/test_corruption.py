@@ -23303,6 +23303,13 @@ _TRUE_AS_PRINTED = {
                               "1,041", None),
     "an era's year": (".txt", "改正法は令和８年５月１日から施行される。".encode(),
                       "改正法は令和８年５月１日から施行される。", "2026", "japanese"),
+    # Round 1 of #1019: a number after a word's full-width comma or stop.
+    "a number after a full-width comma": (
+        ".txt", "調査対象は男性，12名と女性８名であった。".encode(),
+        "調査対象は男性，12名と女性８名であった。", "12", None),
+    "a number after a full-width stop": (
+        ".txt", "報告は２件であった．65歳以上の患者であった。".encode(),
+        "報告は２件であった．65歳以上の患者であった。", "65", None),
 }  # fmt: skip
 
 
@@ -23348,6 +23355,22 @@ _FALSE_AS_PRINTED = {
     "an era's year with no calendar named": (
         (".txt", "改正法は令和８年５月１日から施行される。".encode(),
          "改正法は令和８年５月１日から施行される。", "2026", None), "value-not-in-quote"),
+    # Round 1 of #1019: a superscript beside a digit is no part of the number, and the digits
+    # after a point with no figure before it are no number of their own.
+    "a superscript after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<sup>2</sup> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an exponent after a number": (
+        (".html", b"<html><body><p>Each well of the plate held 10<sup>5</sup> cells in the "
+                  b"culture medium.</p></body></html>",
+         "Each well of the plate held 105 cells in the culture medium.", "105", None),
+        "quote-not-in-source"),
+    "a decimal with no figure before its point": (
+        (".txt", b"The odds ratio for hepatic events was .37 in these reports.",
+         "The odds ratio for hepatic events was .37 in these reports.", "37", None),
+        "value-not-in-quote"),
 }  # fmt: skip
 
 

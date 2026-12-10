@@ -130,6 +130,15 @@ def read_in_reading_order(path: Path) -> str:
 #: read, a `<title>`, a `<template>` and a `<noscript>` among it, as it always was: a quote
 #: found in a page stays found in it.
 _UNREAD = frozenset({"script", "style"})
+#: The inline elements that stay apart from a digit beside them: `13.4<sup>2</sup>` is 13.4
+#: and an exponent, never 13.42, and `10<sup>5</sup>` never 105 (round 1 of #1019); so is a
+#: subscript's digit from the letters beside it, `H<sub>2</sub>O` read as "H 2 O", as the base
+#: read every tag. Between letters they join, as any inline element does: `E<sub>max</sub>`.
+_APART = frozenset({"sup", "sub"})
+#: Where an element of `_APART` opens or closes, in the page's text until it is read: a NUL,
+#: which no page's text keeps.
+_EDGE = "\x00"
+_AT_A_DIGIT = re.compile(r"(?<=\d)\x00+|\x00+(?=\d)")
 
 
 def _page_shown(path: Path) -> str:
@@ -140,13 +149,14 @@ def _page_shown(path: Path) -> str:
     words, `<strong>` and `<a>` among them, where a block starts a line (`journal_quotes._Shown`).
     A government's page in Shift_JIS read as UTF-8 held no Japanese sentence, an entity was
     left as typed, and a tag set a space inside a Japanese sentence, so a true quote was refused
-    (Drug_Japan D24 and D27)."""
+    (Drug_Japan D24 and D27). A superscript or a subscript beside a digit is set apart from
+    it by a space (`_APART`)."""
     from manuscript_guard.gates.journal_quotes import _decoded, _Shown
 
-    shown = _Shown(_UNREAD)
-    shown.feed(_decoded(path.read_bytes()))
+    shown = _Shown(_UNREAD, edged=_APART, edge=_EDGE)
+    shown.feed(_decoded(path.read_bytes()).replace(_EDGE, ""))
     shown.close()
-    return "".join(shown.parts)
+    return _AT_A_DIGIT.sub(" ", "".join(shown.parts)).replace(_EDGE, "")
 
 
 def _read_pdf(path: Path, *, layout: bool = True) -> str:
@@ -236,6 +246,12 @@ _FURTHER_GROUP = r"{mark}[0-9]{{3}}(?![0-9])"
 #: An earlier group before a number grouped by `{mark}`: "999 999" does not start in
 #: "999 999 999", whose last two groups it is.
 _EARLIER_GROUP = r"(?<![0-9]{mark})"
+#: What may not come before a number for the quote to state it whole: a digit; a point or a
+#: comma after a digit, "13.42" and "1,012"; and a point after anything but a letter, the
+#: ".12" of "P = .12". A comma or a stop after a word is punctuation, the "，" of "男性，12名"
+#: and the "．" of "であった．65歳" once folded (round 1 of #1019): the base's edge, any point
+#: or comma, refused the quotes of the very sources full-width forms are folded for.
+_NOT_BEFORE = r"(?<![0-9])(?<![0-9][.,])(?<!(?<![^\W\d_])\.)"
 
 
 def _western_years(text: str, calendar: str | None) -> str:
@@ -269,8 +285,9 @@ def _printed_forms(value: str) -> list[str]:
 
 def _value_in(text: str, value: str) -> re.Match[str] | None:
     """Where `text` (normalised) states `value` (normalised) as a whole, in any case, as
-    `states_value` says: the first of its printed forms (`_printed_forms`) with no digit,
-    point or comma before it and no digit after it; nor, around a form grouped in threes, a
+    `states_value` says: the first of its printed forms (`_printed_forms`) with no digit before
+    it, nor a point or a comma after a digit, nor a point after anything but a letter
+    (`_NOT_BEFORE`), and no digit after it; nor, around a form grouped in threes, a
     further group or an earlier one by the same mark, so that "1,041" is not stated by
     "1,041,500" nor "999 999" by "999 999 999". A value with no digit is found as its
     characters."""
@@ -279,7 +296,7 @@ def _value_in(text: str, value: str) -> re.Match[str] | None:
     for form in _printed_forms(value):
         plain = _PLAIN_NUMBER.fullmatch(form)
         mark = plain.group("mark") if plain else None
-        before, after = r"(?<![0-9.,])", r"(?![0-9])"
+        before, after = _NOT_BEFORE, r"(?![0-9])"
         if mark:
             before += _EARLIER_GROUP.format(mark=re.escape(mark))
             after = r"(?![0-9]|" + _FURTHER_GROUP.format(mark=re.escape(mark)) + ")"

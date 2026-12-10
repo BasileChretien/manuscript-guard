@@ -2937,12 +2937,18 @@ Open, recorded as each change landed:
   --store`). A page saved in Shift_JIS or EUC-JP with no declaration in it, its set named
   only in the HTTP header a browser saw, is read as windows-1252, and no Japanese quotation
   of it is found. What a stylesheet hides is read, and so are the title and `<noscript>`;
-  a script and a stylesheet are not. Accepted.
+  a script and a stylesheet are not. A superscript or a subscript beside a digit is set
+  apart from it, `13.4<sup>2</sup>` read as "13.4 2" and `H<sub>2</sub>O` as "H 2 O", so a
+  quote typed "H2O" is not found in it; between two letters one joins them, as any inline
+  element does. Accepted.
 - **A source's full-width forms are read as ASCII, and nothing else of East Asian type is
   folded.** The full-width digits, letters, stops and brackets (U+FF01 to U+FF5E) are read
   as the characters a person types for them, so that "１４．２％" states 14.2%. Half-width
   katakana are not read as full-width, nor a circled number or a kanji numeral as a digit:
-  a quotation is typed as the source sets those. Accepted.
+  a quotation is typed as the source sets those. A comma or a stop after a word is
+  punctuation, and the number after it is stated, 12 by "男性，12名"; after a digit, or a
+  point after anything but a letter (".37"), it keeps the digits after it from being a
+  number of their own. Accepted.
 - **A number is stated however a comma or a space groups its thousands, and only so.** A
   display "1,041" is stated by a source's "1041" or "1 041" (any width of space), and
   "1,041" is not stated by "1,041,500" nor "999 999" by "999 999 999". A point does not

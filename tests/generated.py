@@ -7640,19 +7640,26 @@ WIDE = str.maketrans("0123456789.,%()", "０１２３４５６７８９．，％
 #: The numbers a source set in East Asian type states: whole, with a point, a share in
 #: brackets, grouped by a comma.
 WIDE_NUMBERS = ("14", "13.42", "(95%", "0.21,", "412", "1,041")
+#: Words of such a source with a number set right after a word's full-width comma or stop,
+#: each with that number: stated, as the base's edge refused them (round 1 of #1019).
+WIDE_AFTER_A_WORD = (("男性,12名", "12"), ("であった.65歳", "65"))
+#: A decimal with no figure before its point, and the digits after the point: never stated.
+WIDE_POINTED = ("(.37)", "37")
 
 
 @st.composite
 def wide_quotations(draw: st.DrawFn) -> tuple[str, str, list[str]]:
     """A source set in East Asian type, its digits and stops full-width, with each number of
-    `WIDE_NUMBERS` among its words in an order drawn; the whole of it as a person types it;
-    and the numbers it states, as typed. Every number in every example, so that no seed draws
-    a source with none."""
+    `WIDE_NUMBERS` among its words in an order drawn, and each word of `WIDE_AFTER_A_WORD` and
+    `WIDE_POINTED`; the whole of it as a person types it; and the numbers it states, as typed.
+    Every number in every example, so that no seed draws a source with none."""
     words = [w for w in draw(st.lists(st.sampled_from(SOURCE_WORDS), max_size=8))
              if not any(ch.isdigit() for ch in w)]  # fmt: skip
-    words = draw(st.permutations(words + list(WIDE_NUMBERS)))
+    glued = [word for word, _number in WIDE_AFTER_A_WORD]
+    words = draw(st.permutations(words + list(WIDE_NUMBERS) + glued + [WIDE_POINTED[0]]))
     source = " ".join(word.translate(WIDE) for word in words)
-    return source, typed(" ".join(words)), list(WIDE_NUMBERS)
+    stated = list(WIDE_NUMBERS) + [number for _word, number in WIDE_AFTER_A_WORD]
+    return source, typed(" ".join(words)), stated
 
 
 #: How a source groups a number's thousands: not at all, by a comma, and by a space of each
@@ -7723,7 +7730,7 @@ def era_years(draw: st.DrawFn) -> list[tuple[str, int]]:
 PAGE_WORDS = (
     "the", "reporting", "odds", "ratio", "e\N{LATIN SMALL LIGATURE FF}ect", "14", "R&D", "a<b",
     "\N{LEFT DOUBLE QUOTATION MARK}serious\N{RIGHT DOUBLE QUOTATION MARK}", "Δ9-THC",
-    "危険ドラッグ", "販売店は", "平成27年", "全滅しました", "大麻等の", "施用",
+    "危険ドラッグ", "販売店は", "平成27年", "全滅しました", "大麻等の", "施用", "cases",
 )  # fmt: skip
 #: How a page declares the character set it is written in, and that set: not at all (in
 #: UTF-8), in `<meta charset>`, in `<meta http-equiv>`, and in an XML declaration.
@@ -7735,9 +7742,14 @@ PAGE_CHARSETS = (
 )  # fmt: skip
 #: How a word of a page is written in its markup: as it is; with a character as a named, a
 #: numbered or a hexadecimal entity; inside an inline element, or split by one; and with a
-#: block's end, or a no-break space written as an entity, after it (Drug_Japan D24, D27).
+#: block's end, or a no-break space written as an entity, after it (Drug_Japan D24, D27);
+#: and with a superscript or a subscript of a digit after it, which a digit keeps apart
+#: (round 1 of #1019).
 PAGE_MARKUP = ("plain", "named entity", "numbered entity", "hex entity", "inline around",
-               "inline inside", "block after", "space entity after")  # fmt: skip
+               "inline inside", "block after", "space entity after",
+               "digit raised after")  # fmt: skip
+#: The inline elements a digit beside them keeps apart, as the reading has them.
+PAGE_APART = ("<sup>{}</sup>", "<sub>{}</sub>")
 
 
 def _escaped(text: str) -> str:
@@ -7745,30 +7757,38 @@ def _escaped(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _page_word_written(draw: st.DrawFn, word: str, markup: str) -> tuple[str, str]:
-    """`word` as a page's markup writes it in the way `markup` names, and what follows it."""
+def _page_word_written(draw: st.DrawFn, word: str, markup: str) -> tuple[str, str, str]:
+    """`word` as a page's markup writes it in the way `markup` names, what follows it, and
+    what a browser's reading of it gives: the word, or for a superscript or a subscript beside
+    a digit, its two sides apart."""
     import html.entities
 
     gap = draw(st.sampled_from((" ", "\n", "  ")))
     if markup == "named entity":
         at = next(n for n, ch in enumerate(word) if ord(ch) in html.entities.codepoint2name)
         name = html.entities.codepoint2name[ord(word[at])]
-        return _escaped(word[:at]) + f"&{name};" + _escaped(word[at + 1 :]), gap
+        return _escaped(word[:at]) + f"&{name};" + _escaped(word[at + 1 :]), gap, word
     if markup in ("numbered entity", "hex entity"):
         at = draw(st.integers(0, len(word) - 1))
         code = f"&#{ord(word[at])};" if markup == "numbered entity" else f"&#x{ord(word[at]):x};"
-        return _escaped(word[:at]) + code + _escaped(word[at + 1 :]), gap
+        return _escaped(word[:at]) + code + _escaped(word[at + 1 :]), gap, word
     if markup == "inline around":
-        return draw(st.sampled_from(SAVED_INLINE)).format(_escaped(word)), gap
+        return draw(st.sampled_from(SAVED_INLINE)).format(_escaped(word)), gap, word
     if markup == "inline inside":
         cut = draw(st.integers(1, len(word) - 1))
-        inline = draw(st.sampled_from(SAVED_INLINE)).format(_escaped(word[:cut]))
-        return inline + _escaped(word[cut:]), gap
+        element = draw(st.sampled_from(SAVED_INLINE))
+        apart = element in PAGE_APART and (word[cut - 1].isdigit() or word[cut].isdigit())
+        read = word[:cut] + " " + word[cut:] if apart else word
+        return element.format(_escaped(word[:cut])) + _escaped(word[cut:]), gap, read
     if markup == "block after":
-        return _escaped(word), "</p>\n<p>"
+        return _escaped(word), "</p>\n<p>", word
     if markup == "space entity after":
-        return _escaped(word), "&nbsp;"
-    return _escaped(word), gap
+        return _escaped(word), "&nbsp;", word
+    if markup == "digit raised after":
+        digit = str(draw(st.integers(0, 9)))
+        return _escaped(word) + draw(st.sampled_from(PAGE_APART)).format(digit), gap, (
+            word + " " + digit)
+    return _escaped(word), gap, word
 
 
 @st.composite
@@ -7777,7 +7797,8 @@ def stored_pages(draw: st.DrawFn) -> list[dict[str, Any]]:
     it declares, of the words of `PAGE_WORDS` it encodes in an order drawn, each written in a
     way of `PAGE_MARKUP`, every way on every page, the first word with a character of a named
     entity written as one; with a script and a stylesheet whose words are not the page's. Each
-    as its bytes in hexadecimal, its words, and the word split by an inline element."""
+    as its bytes in hexadecimal, its words as a browser's reading gives them, and the word
+    split by an inline element."""
     import html.entities
 
     pages = []
@@ -7792,10 +7813,11 @@ def stored_pages(draw: st.DrawFn) -> list[dict[str, Any]]:
                                                        if m != "named entity"]))]  # fmt: skip
         ways += draw(st.lists(st.sampled_from([m for m in PAGE_MARKUP if m != "named entity"]),
                               min_size=len(words) - len(ways), max_size=len(words) - len(ways)))
-        body, split = "", ""
+        body, split, read = "", "", []
         for word, way in zip(words, ways, strict=True):
-            written, after = _page_word_written(draw, word, way)
+            written, after, shown = _page_word_written(draw, word, way)
             body += written + after
+            read.append(shown)
             split = split or (word if way == "inline inside" else "")
         head = "<script>var unread = 'scriptword';</script><style>p { x: styleword; }</style>"
         if declared.startswith("<?xml"):
@@ -7803,7 +7825,7 @@ def stored_pages(draw: st.DrawFn) -> list[dict[str, Any]]:
         else:
             page = (f"<!DOCTYPE html><html><head>{declared}{head}</head><body><p>{body}</p>"
                     "</body></html>")  # fmt: skip
-        pages.append({"bytes": page.encode(charset).hex(), "words": words, "split": split})
+        pages.append({"bytes": page.encode(charset).hex(), "words": read, "split": split})
     return pages
 
 

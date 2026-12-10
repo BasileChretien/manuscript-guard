@@ -854,3 +854,96 @@ def test_check_fails_at_submission_on_a_residue_and_counts_it(project: Path) -> 
     }
     assert said == {"drafting": ["warn"], "submission": ["fail"]}
     assert submitted.counts["writing_residue"] == 1
+
+
+# ------------------------------------------------- a character that prints nothing, in a word
+
+
+def _zero_width(report) -> list[tuple[str, str, int | None, str]]:
+    return [(f.severity, Path(f.path).name, f.line, f.message)
+            for f in report.findings if f.code == "zero-width-in-word"]  # fmt: skip
+
+
+def test_a_zero_width_character_is_said_where_the_source_holds_it(project: Path) -> None:
+    """G6 says each word a zero-width character is inside, where it is typed: in the main
+    text and the supplement, once a word however many it holds, and in a comment, which the
+    build prints nowhere (Known gaps, "Hidden text is read where a command reads a file",
+    its point on `check`). A joiner between letters of a script that uses one, and one at a
+    word's edge, are left alone, as the build leaves them."""
+    zero, joiner = chr(0x200B), chr(0x200D)
+    supplement = project / "manuscript" / "supplementary" / "methods.md"
+    supplement.parent.mkdir(exist_ok=True)
+    for other in supplement.parent.glob("*.md"):
+        other.unlink()
+    supplement.write_text(f"# Supplementary methods\n\nThe co{zero}hort was fixed.\n",
+                          encoding="utf-8")  # fmt: skip
+    main = project / "manuscript" / "main.md"
+    main.write_text(
+        f"# Methods\n\nThe ra{zero}t{zero}io was higher.\n\n"
+        f"<!-- a no{zero}te -->\n\n"
+        f"A name in Persian, {chr(0x645)}{chr(0x6CC)}{chr(0x200C)}{chr(0x62E)}, and a "
+        f"space{zero} at a word's edge, and {chr(0x1F468)}{joiner}{chr(0x1F469)}.\n\n"
+        # The limit: an entity pandoc makes the character is not the character.
+        "It is not known whe&#8203;ther this holds.\n",
+        encoding="utf-8")  # fmt: skip
+    projekt, _ = load_project(project)
+    assert _zero_width(check_writing(projekt)) == [
+        ("warn", "main.md", 3, "U+200B inside the word 'ratio'"),
+        ("warn", "main.md", 5, "U+200B inside the word 'note'"),
+        ("warn", "methods.md", 3, "U+200B inside the word 'cohort'"),
+    ]
+    assert [said[0] for said in _zero_width(check_writing(projekt, submission=True))] == [
+        "fail", "fail", "fail"]  # fmt: skip
+
+
+def test_a_zero_width_character_in_a_latex_manuscript_is_said(project: Path) -> None:
+    import shutil
+
+    shutil.rmtree(project / "manuscript")
+    (project / "manuscript").mkdir()
+    (project / "manuscript" / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\n\\section{Methods}\n\n"
+        f"The ra{chr(0x200B)}tio was higher.\n\n\\end{{document}}\n", encoding="utf-8")  # fmt: skip
+    report = check_writing(load_project(project)[0])
+    assert _zero_width(report) == [("warn", "main.tex", 5, "U+200B inside the word 'ratio'")]
+
+
+def test_a_zero_width_character_in_a_typed_reference_list_is_said(project: Path) -> None:
+    """A reference typed in `thebibliography`, a title pasted from a web page, is read as a
+    cited entry of `references.bib` is, and named by its own line (round 1 of #1009)."""
+    import shutil
+
+    shutil.rmtree(project / "manuscript")
+    (project / "manuscript").mkdir()
+    (project / "manuscript" / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\n\\section{Methods}\n\n"
+        "The ratio was higher.\n\n\\begin{thebibliography}{9}\n"
+        "\\bibitem{a} Garcia J. A first title. 2020.\n"
+        f"\\bibitem{{b}} Li W. Hepa{chr(0x200B)}tic injury. 2021.\n"
+        "\\end{thebibliography}\n\\end{document}\n", encoding="utf-8")  # fmt: skip
+    report = check_writing(load_project(project)[0])
+    assert _zero_width(report) == [
+        ("warn", "main.tex", 9, "U+200B inside the word 'Hepatic', in the reference list typed "
+                                "in thebibliography"),
+    ]  # fmt: skip
+
+
+def test_the_hint_of_a_zero_width_character_promises_nothing_of_the_build(project: Path) -> None:
+    """From LaTeX, pdflatex stops on the character and xelatex and lualatex print the word
+    with it, and a figure's text is read by no build: the hint says what is so everywhere,
+    that the character prints nothing (round 1 of #1009)."""
+    main = project / "manuscript" / "main.md"
+    main.write_text(f"# Methods\n\nThe ra{chr(0x200B)}tio was higher.\n", encoding="utf-8")
+    projekt, _ = load_project(project)
+    hints = [f.hint for stage in (False, True)
+             for f in check_writing(projekt, submission=stage).findings
+             if f.code == "zero-width-in-word"]  # fmt: skip
+    assert hints == [
+        "it prints nothing and no reader sees it: type the word again; it fails at submission",
+        "it prints nothing and no reader sees it: type the word again",
+    ]
+
+
+def test_the_example_holds_no_zero_width_character(project: Path) -> None:
+    """The other side: the clean example says nothing."""
+    assert _zero_width(check_writing(load_project(project)[0])) == []

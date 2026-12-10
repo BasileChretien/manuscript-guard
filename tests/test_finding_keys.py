@@ -124,6 +124,7 @@ FAMILIES = {
                  "notation-percent", "notation-unit", "notation-space-missing"),
     "code names": ("code-name-in-prose",),
     "G6": ("ai-phrasing", "ai-cadence", "model-artefact", "revision-residue",
+           "zero-width-in-word",
            "vague-attribution"),
     "G2 and G8": ("unclassified-number", "hand-authored-table", "unresolved-binding",
                   "value-splits-paragraph", "malformed-placeholder", "typed-parameter",

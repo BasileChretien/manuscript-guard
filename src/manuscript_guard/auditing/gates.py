@@ -415,7 +415,7 @@ def run_gates(
         put_back = _putting_back(root / "manuscript", staged.back, staged.lines, staged.said,
                                  word=staged.converted)  # fmt: skip
         try:
-            writing = check_writing(project, submission=residue)
+            writing = check_writing(project, submission=residue, zero_width=False)
             if staged.cited:
                 project = audit_project(root, staged, english, known)
             language = check_language(project, running=staged.running, pdf=staged.from_pdf,

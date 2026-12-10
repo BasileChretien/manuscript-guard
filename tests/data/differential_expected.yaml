@@ -607,3 +607,10 @@ expected:
       F10 (Basile, 2026-12-09): the first two items or more under a stage that add up to it
       exactly, with items after them, are its sources and no exclusions, so a review's
       databases and registers under "Identified" no longer fail as overlapping exclusions
+  - reading: interval words
+    why: >-
+      "no effect" is said of an interval only up to a word that turns the sentence or a
+      semicolon (F18 of the Known-gaps triage; Basile, 2026-12-10): the generated sentence
+      "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
+      new in this pull request, has its second interval reported by the base and not by the
+      working tree; the same sentence joined by "and" is reported by both

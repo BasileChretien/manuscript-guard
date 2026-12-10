@@ -455,7 +455,7 @@ _OTHER_MODEL_WORDS = {
     "proportional-odds", "mixed", "mixed-effects", "random-effects", "multilevel",
     "hierarchical", "penalised", "penalized", "regularised", "regularized", "lasso", "ridge",
     "elastic-net", "Firth", "Bayesian", "zero-inflated", "hurdle", "truncated", "generalised",
-    "generalized",
+    "generalized", "bivariate", "trivariate",
 }  # fmt: skip
 
 
@@ -532,20 +532,30 @@ def test_another_model_named_in_the_methods_is_neither_typed_nor_unfitted(tmp_pa
 @pytest.mark.parametrize(
     ("link", "sentence", "found"),
     [
-        ("Probit", "A bivariate probit model was fitted.", ["typed-model-kind"]),
+        # Listed since F18, and a possessive read as its word (Basile, 2026-12-10).
+        ("Probit", "A bivariate probit model was fitted.", []),
+        ("Probit", "A trivariate probit model was fitted.", []),
         ("Probit", "A multinomial probit model was fitted.", []),
-        ("Logit", "Firth's logistic regression was fitted.", ["typed-model-kind"]),
+        ("Logit", "Firth's logistic regression was fitted.", []),
+        ("Logit", "Firth\N{RIGHT SINGLE QUOTATION MARK}s logistic regression was fitted.", []),
         ("Logit", "Firth logistic regression was fitted.", []),
+        # The limit: a word the list does not hold, and one left out of it on purpose.
+        ("Probit", "A recursive probit model was fitted.", ["typed-model-kind"]),
+        ("Probit", "A multivariate probit model was fitted.", ["typed-model-kind"]),
+        ("Logit", "The authors' logistic regression was fitted.", ["typed-model-kind"]),
+        # The cost of listing "bivariate": written for the crude model of one exposure, it
+        # is read as another model's name, and a wrong kind after it is not found.
+        ("Probit", "A bivariate logistic regression was fitted.", []),
     ],
 )
-def test_a_word_missing_from_the_list_or_a_possessive_leaves_the_fitted_kind_read(
+def test_a_word_missing_from_the_list_leaves_the_fitted_kind_read(
     tmp_path: Path, link: str, sentence: str, found: list[str]
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A word that changes the model is known from a
-    list."): "bivariate" is not listed, so "bivariate probit model" fails beside a fitted
-    probit regression where a listed word would not; and "Firth's" is another word than
-    "Firth", so the possessive's name is read as the fitted kind. The 2026-11-09 triage
-    planned a fix (F18), which will change this test."""
+    list."): a word that is not listed, "recursive", leaves "recursive probit model" read
+    as the fitted kind, a false failure beside a fitted probit regression; so does
+    "multivariate", left out because it is most often written for multivariable. A listed
+    word is read in its possessive too, "Firth's logistic regression"."""
     card = changed(engine={**CARD["engine"], "link": link})
     report, _ = judged(project_with(tmp_path, card, text=METHODS + f"\n{sentence}\n"))
     assert [f.code for f in report.findings] == found, report.render(tmp_path)

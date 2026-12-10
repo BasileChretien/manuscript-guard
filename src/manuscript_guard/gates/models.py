@@ -542,11 +542,12 @@ def _other_model(hidden: str, start: int) -> bool:
     """Whether the name at `start` stands directly after a word that makes it the name of
     another model: "conditional" before "logistic regression". The words are those of
     `data/models.yaml`, as whole words in any case, with a space, a hyphen or a line break
-    inside one either way, and spaces or one line break between the word and the name."""
+    inside one either way, and spaces or one line break between the word and the name. A
+    possessive is its word: "Firth's logistic regression" (Basile, 2026-12-10)."""
     words = sorted(other_model_words(), key=len, reverse=True)
     spelled = [r"[\s-]+".join(map(re.escape, re.split(r"[\s-]+", word))) for word in words]
     before = re.compile(
-        r"(?<![\w-])(?:" + "|".join(spelled) + ")" + _BETWEEN + r"\Z", re.IGNORECASE
+        r"(?<![\w-])(?:" + "|".join(spelled) + ")(?:['’]s)?" + _BETWEEN + r"\Z", re.IGNORECASE
     )
     return before.search(hidden, max(0, start - _REACH), start) is not None
 

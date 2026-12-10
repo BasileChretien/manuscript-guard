@@ -23995,6 +23995,11 @@ def test_a_latex_heading_runs_into_the_sentence_under_it(project: Path) -> None:
          "respectively).", ["no-effect-from-interval", "no-effect-from-interval"]),
         ("X had no effect on A (HR 1.6, 95% CI 0.9 to 2.8; n = 340) or B (HR 1.5, 95% CI 0.6 "
          "to 3.1).", ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("Treatment had no effect on mortality (RR 1.60 [95% CI 0.90 to 2.80]; 5 trials) or on "
+         "stroke (RR 1.50 [95% CI 0.60 to 3.10]; 4 trials).",
+         ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("X had no effect on A (HR 1.6 [95% CI 0.9 to 2.8]; n = 340) or B (HR 1.5 [95% CI 0.6 to "
+         "3.1]).", ["no-effect-from-interval", "no-effect-from-interval"]),
         ("X had no effect on A [HR 1.1, 95% CI 0.9 to 1.3; n = 340]; B was HR 1.4 (95% CI 0.6 "
          "to 2.8).", []),
         # The limit: a "while" of time and a "however" set off by commas turn the sentence

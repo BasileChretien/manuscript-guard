@@ -9222,6 +9222,15 @@ def _a_semicolon_in_brackets_turns_the_sentence(patch: pytest.MonkeyPatch) -> No
     patch.setattr(interval_words, "_bracketed", lambda blank, at: False)
 
 
+def _brackets_are_read_with_the_interval_s_own_written_over(patch: pytest.MonkeyPatch) -> None:
+    # As the rule was before round 2 of #1011: a bracket in an interval's span is not seen.
+    from manuscript_guard.stats import interval_words
+
+    real = interval_words._bracketed
+    patch.setattr(interval_words, "_bracketed", lambda blank, at: real(
+        blank[:at].replace("[", "\x00"), at))  # fmt: skip
+
+
 def _a_negation_turns_nothing_round(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.stats import interval_words
 
@@ -37614,6 +37623,10 @@ BROKEN = {
     ),
     "a semicolon inside brackets turns the sentence": (
         _a_semicolon_in_brackets_turns_the_sentence,
+        test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
+    ),
+    "brackets are read with the interval's own written over": (
+        _brackets_are_read_with_the_interval_s_own_written_over,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
     ),
     "a negation turns no claim beside an interval round": (

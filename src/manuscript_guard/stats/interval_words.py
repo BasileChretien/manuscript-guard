@@ -312,9 +312,16 @@ def _sentence(
             found.append(Worded(SIGNIFICANCE, tuple(mine), _texts(said.tested)))
     if says_no_effect(said):
         saying = said.none + said.turned
+        # The sentence with the brackets an interval's span was written over put back, so
+        # that "(RR 1.60 [95% CI 0.90 to 2.80]; 5 trials)" is read as it nests (round 2 of
+        # #1011).
+        nested = blank[:first] + "".join(
+            was if was in "()[]" else now for was, now in zip(
+                read[first:end], blank[first:end], strict=True)
+        ) + blank[end:]  # fmt: skip
         for interval in mine:
             far = far_bounds(interval) if judged(interval, alpha) else ()
-            if far and any(_reaches(blank, one, interval) for one in saying):
+            if far and any(_reaches(nested, one, interval) for one in saying):
                 found.append(Worded(NO_EFFECT, (interval,), _texts(said.none + said.turned),
                                     far))  # fmt: skip
     return found

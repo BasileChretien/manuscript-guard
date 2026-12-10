@@ -12389,7 +12389,7 @@ WORDED_KINDS = (
     "unread", "describing", "not the test", "negated", "at the reach", "past the reach",
     "far negation", "called not significant", "another test", "no test", "heading",
     "difference claim", "difference none", "no interval", "past a turn", "past no turn",
-    "past a semicolon in brackets",
+    "past a semicolon in brackets", "past brackets in brackets",
 )  # fmt: skip
 #: What brackets hold before a semicolon and the ratio they report.
 WORDED_BRACKETED = ("5 trials, 1200 participants", "n = 340", "3 cohorts")
@@ -12525,13 +12525,21 @@ def interval_wordings(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
             if not turned:
                 found = [["no-effect-from-interval", [len(text) + 2], [word], far]]
             text += draw(st.sampled_from(WORDED_RATIOS)).format(e=e, l=l_, u=u)
-        elif kind == "past a semicolon in brackets":
+        elif kind in ("past a semicolon in brackets", "past brackets in brackets"):
             template, word = draw(st.sampled_from(WORDED_NONE))
             said = subject(template)
             e, l_, u, far = ratio("far")
-            text = f"{said} ({draw(st.sampled_from(WORDED_BRACKETED))}; "
-            found = [["no-effect-from-interval", [len(text)], [word], far]]
-            text += f"HR {e}, 95% CI {l_} to {u})"
+            held = draw(st.sampled_from(WORDED_BRACKETED))
+            if kind == "past a semicolon in brackets":
+                text = f"{said} ({held}; "
+                found = [["no-effect-from-interval", [len(text)], [word], far]]
+                text += f"HR {e}, 95% CI {l_} to {u})"
+            else:
+                # The interval in brackets of its own, before the semicolon, and another
+                # after it that the words reach only where the brackets are read as nested.
+                text = f"{said} (HR 1.01 [95% CI 0.95 to 1.07]; {held}) or later "
+                found = [["no-effect-from-interval", [len(text) + 1], [word], far]]
+                text += f"(HR {e} [95% CI {l_} to {u}])"
         elif kind in ("difference claim", "difference none"):
             template, word = draw(st.sampled_from(WORDED_DIFFERENCE))
             if kind == "difference none":

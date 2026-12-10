@@ -9690,6 +9690,7 @@ def _problem_kind(said: str) -> str:
 def _note_kind(said: str) -> str:
     for start, kind in (("the exclusions after stage", "overlapping"),
                         ("the items under stage", "breakdown"), ("stage ", "fall"),
+                        ("the first ", "sources"),
                         ("the items under a part of stage", "under breakdown"),
                         ("the reasons under", "reasons overlapping"),
                         ("the items under an arm", "per arm"), ("a nested list", "partial")):
@@ -9794,6 +9795,18 @@ def _items_that_add_up_to_their_stage_are_its_exclusions(patch: pytest.MonkeyPat
     from manuscript_guard.stats import flows
 
     patch.setattr(flows, "breakdowns", lambda items, n: set())
+
+
+def _a_header_repeated_down_a_table_heads_no_panel(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import shares
+
+    patch.setattr(shares, "repeats", lambda row, first: False)
+
+
+def _a_review_s_sources_are_its_first_stage_s_exclusions(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import flows
+
+    patch.setattr(flows, "sources", lambda items, n: {})
 
 
 def _a_step_that_lists_no_exclusion_removes_nothing(patch: pytest.MonkeyPatch) -> None:
@@ -11956,13 +11969,21 @@ def test_a_numbered_citation_is_held_to_the_reference_list_and_an_interval_is_no
     with a hyphen or an en dash, cites each entry it names, a range every one between its
     ends; a citation of an entry the list does not hold is reported where it stands, and an
     entry nothing cites where it is listed. An interval after the value it encloses and a
-    link's text are no citations (`auditing/references.py`)."""
+    link's text are no citations (`auditing/references.py`); a bracket of entries after a
+    number between them is read as an interval, and its entries are cited all the same
+    (Basile, 2026-12-09)."""
     from manuscript_guard.audit import census_of_markdown
 
     text, expected = drawn
     census = census_of_markdown(Path("paper.md"), text)
     assert census.style == "numbered", text
     assert [(p.code, p.line) for p in census.problems] == expected, text
+
+
+def _a_bracket_of_entries_after_a_number_cites_none(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "enclosed_in", lambda hidden, intervals: [])
 
 
 def _an_interval_after_its_value_is_a_citation(patch: pytest.MonkeyPatch) -> None:
@@ -38227,6 +38248,18 @@ BROKEN = {
     ),
     "items that add up to their stage are its exclusions": (
         _items_that_add_up_to_their_stage_are_its_exclusions,
+        test_a_flow_printed_as_a_list_is_held_to_its_arithmetic,
+    ),
+    "a bracket of entries after a number cites none of them": (
+        _a_bracket_of_entries_after_a_number_cites_none,
+        test_a_numbered_citation_is_held_to_the_reference_list_and_an_interval_is_none,
+    ),
+    "a header repeated down a table heads no panel": (
+        _a_header_repeated_down_a_table_heads_no_panel,
+        test_a_tables_totals_are_held_to_their_counts_and_a_count_held_back_to_them,
+    ),
+    "a review's sources are its first stage's exclusions": (
+        _a_review_s_sources_are_its_first_stage_s_exclusions,
         test_a_flow_printed_as_a_list_is_held_to_its_arithmetic,
     ),
     "a step that lists no exclusion removes nothing": (

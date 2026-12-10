@@ -3,6 +3,20 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
+  planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
+  reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so
+  entries 1 and 3 of a Vancouver list were reported as cited nowhere; a bracket whose
+  numbers are all entries of the list now cites them as far as an entry never cited goes
+  (`auditing.references.enclosed_in`). Under "A table's totals are read in English, as
+  partitions, a line at a time": a header repeated down a table was not read, so a second
+  panel's categories were held to the first panel's n, a failure `--strict` counted; a row
+  that gives the first header's column names now heads a panel, held to the n it prints or
+  to none (`stats.shares.repeats`). Under "A flow is read from a list's shape only": a
+  review's databases, registers and duplicates removed under "Identified" were read as
+  three overlapping exclusions and failed under a PRISMA heading; the first items that add
+  up to their stage are now its sources (`stats.flows.sources`). What each rule still
+  misses is an open point under the same three titles.
 - **A key on a line another gate quoted was printed (2026-12-03).** It stood under
   "Another gate may quote the line a key stands on": G3's `figure-source-text-number`
   quotes a figure script's line that types a number into drawn text, and with a token

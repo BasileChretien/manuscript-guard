@@ -22,7 +22,10 @@ flow `Emitter.flow` records, and it is held to the same arithmetic, `emit.flow_p
 each stage less its exclusions is the next, and the arms add up to the last stage. Two items
 or more under a stage that is not the last and that add up to it exactly are a breakdown of
 it, arms randomised mid-flow or a review's sources, noted and no exclusions; a step that
-lists no exclusion is held only to not growing, and what it removes is noted.
+lists no exclusion is held only to not growing, and what it removes is noted. Where only the
+first two items or more under such a stage add up to it exactly, they are its sources, a
+review's databases and registers, and the items after them its exclusions, the duplicates
+removed (Basile, 2026-12-09): by the arithmetic alone, no word is read.
 
 Where the exclusions of a step, or the reasons under an exclusion, add up to more than it
 removes, they are read as overlapping, one record excluded for several reasons, which the
@@ -386,8 +389,15 @@ def read_flow(items: tuple[Item, ...]) -> FlowRead | None:
                      "breakdown of it, not as its exclusions")  # fmt: skip
         if any(child.children for child in items[at].children):
             notes.append(f"the items under a part of stage {at + 1}'s breakdown are not read")
-    exclusions = [[] if at in broken_down else [n(child) for child in stage.children]
-                  for at, stage in enumerate(items[:-1])]  # fmt: skip
+    sourced = sources(items, n)
+    for at in sorted(sourced):
+        notes.append(f"the first {sourced[at]} items under stage {at + 1} ({stages[at]}) add up "
+                     "to it: read as its sources, and the items after them as its exclusions")
+        if any(child.children for child in items[at].children[: sourced[at]]):
+            notes.append(f"the items under a source of stage {at + 1} are not read")
+    excluded = [() if at in broken_down else stage.children[sourced.get(at, 0) :]
+                for at, stage in enumerate(items[:-1])]  # fmt: skip
+    exclusions = [[n(child) for child in step] for step in excluded]
     held = [list(step) for step in exclusions]
     overlapping = []
     steps = zip(stages, stages[1:], exclusions, strict=False)
@@ -407,8 +417,8 @@ def read_flow(items: tuple[Item, ...]) -> FlowRead | None:
     problem = flow_problem(stages, held, arms, overlapping or False)
     if problem is not None:
         problems.append(problem)
-    for at, stage in enumerate(items[:-1]):
-        for exclusion in () if at in broken_down else stage.children:
+    for step in excluded:
+        for exclusion in step:
             problems += _subtotal(exclusion, n, notes)
     if any(arm.children for arm in items[-1].children):
         notes.append("the items under an arm are not read: a step for each arm is not read")
@@ -424,6 +434,24 @@ def breakdowns(items: tuple[Item, ...], n) -> set[int]:
     2)."""
     return {at for at, stage in enumerate(items[:-1])
             if len(stage.children) >= 2 and sum(n(c) for c in stage.children) == n(stage)}
+
+
+def sources(items: tuple[Item, ...], n) -> dict[int, int]:
+    """For each stage, but the last, whose first two items or more add up to it exactly with
+    items left after them: how many they are. Those are the stage's sources, a review's
+    databases and registers under "Identified", and the items after them its exclusions, the
+    duplicates removed, where all of them read as exclusions overlapped and failed (Basile,
+    2026-12-09). The fewest such items are taken; a stage all of whose items add up to it is
+    a breakdown (`breakdowns`), and one first item is an exclusion as it is there."""
+    found = {}
+    for at, stage in enumerate(items[:-1]):
+        total = 0
+        for many, child in enumerate(stage.children[:-1], 1):
+            total += n(child)
+            if many >= 2 and total == n(stage):
+                found[at] = many
+                break
+    return found
 
 
 def unlisted(here: int, there: int) -> list[int]:

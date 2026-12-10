@@ -349,14 +349,6 @@ expected:
       or "Of course", and a word broken by a hyphen at a line's end, "mea-/sures",
       "expo-/sure", and "expo/sure" broken by U+2010, U+2011 or a soft hyphen, whose second
       half the base reads as an opener where it opens a line; the entry it replaces is spent
-  - reading: table margins
-    why: >-
-      categories over their column's n by no more than (k + 1) / 2 for k categories,
-      rounded down, are said as a gap rounding weighted counts and the n may make (Basile,
-      2026-11-11, a survey's age groups at 12,766 under "N = 12,765"; round 1 of #625 added
-      the n's half count); the inputs now hold such a column beside one over by one more,
-      which is said as before, and three categories two over, which only the n's half count
-      allows
   - reading: import
     why: >-
       under "would merge into" and "NOT merged into" the import prints each changed
@@ -547,12 +539,6 @@ expected:
       where the base said it as many lines too early as the comment is high (the bug found
       building #691); the entry it replaces, for the shares a sentence writes (#664), is
       spent
-  - reading: reference census
-    why: >-
-      the inputs now hold an HTML comment of several lines before the first heading, between
-      two sections and inside one; a citation beyond the reference list after one is said at
-      its own line, where the base said it as many lines too early as the comment is high
-      (the bug found building #691)
   - reading: notation
     why: >-
       the same view (the entry for `hidden`, "Hide them"): G14's notation reads nothing of a
@@ -605,6 +591,22 @@ expected:
       guard reads its name as the tool's: `python -m manuscript_guard submit --help`, which
       the generated command lines "run by Python" now draw beside `manuscript_guard.cli`,
       is a submission to hold, where the base, in which that name runs nothing, lets it by
+  - reading: reference census
+    why: >-
+      F10 of the Known-gaps triage (Basile, 2026-12-09): a bracket of whole numbers after a
+      number between them, "found 10 [9, 11]", is still an interval, and where each of its
+      numbers is an entry of the numbered list those entries are no longer reported as
+      cited nowhere
+  - reading: table margins
+    why: >-
+      F10 (Basile, 2026-12-09): a row further down a table that gives the first header's
+      column names heads a panel of its own, so its categories are held to the n it prints,
+      or to none, and no longer to the first header's
+  - reading: flows
+    why: >-
+      F10 (Basile, 2026-12-09): the first two items or more under a stage that add up to it
+      exactly, with items after them, are its sources and no exclusions, so a review's
+      databases and registers under "Identified" no longer fail as overlapping exclusions
   - reading: interval words
     why: >-
       "no effect" is said of an interval only up to a word that turns the sentence or a

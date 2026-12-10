@@ -9,6 +9,12 @@ By default every configured model reads every reviewer's remit, because the poin
 models is that one's blind spot is another's finding. `one_each` is the cheaper mode: one
 model per reviewer, dealt across the list in turn.
 
+A remit that lists `readers` is read only by the models of the list those readers name, by
+the name a reading is filed under (`reading_slug`): that is how the author keeps one model
+off one remit (Drug_Japan D44). A remit whose readers name no model, people only, is sent to
+none, and one with no `readers` to every model. `one_each` deals only among the models a
+remit allows, and the statement says which pairings the panel left out.
+
 A design round is planned the same way (`design=True`), from `review/design/`: its panel,
 or a starter one in its first round, is sent the plan and the feasibility results
 (`prompt.gather_design`) instead of the manuscript, and its readings are filed beside the
@@ -53,7 +59,9 @@ from manuscript_guard.panel.providers import (
     ConfigError,
     Model,
     configured_models,
+    in_context_window,
     key_is_set,
+    passed_on,
     read_key,
 )
 
@@ -61,10 +69,6 @@ DRY_RUN_DIR = ("review", "dry-run")
 AS_TEXT = "as-text.txt"
 RULE = "=" * 12
 CHARS_PER_TOKEN = 4
-#: How a model a server on this machine passes on is named. Ollama serves its cloud models
-#: through the same local API as the ones it runs, and sends their requests to its own
-#: servers; it names them with a `-cloud` suffix or a `cloud` tag.
-PASSED_ON = ("-cloud", ":cloud")
 
 #: Used when a round has no panel file, so that a first run needs nothing but the list of
 #: models. Written for any empirical paper: no field, design or journal is assumed, and each
@@ -222,6 +226,9 @@ class Plan:
     material: Material
     #: A design round: the plan is read, and the readings are filed under `review/design/`.
     design: bool = False
+    #: The pairings of a remit and a listed model that the panel's `readers` leave out, as
+    #: (reviewer id, reader): never asked (Drug_Japan D44).
+    excluded: tuple[tuple[str, str], ...] = ()
 
     @property
     def name(self) -> str:
@@ -331,10 +338,37 @@ def next_round(project: Project, *, design: bool = False) -> int:
     return last + 1
 
 
+def allowed(reviewer: dict, models: Sequence[Model]) -> list[Model]:
+    """The models of `models` a remit may be read by: every one where it lists no `readers`,
+    else those its readers name, matched by the name a reading is filed under, so that the
+    panel's `OpenAI/Model-A` is `openai/model-a` (Drug_Japan D44). None where its readers
+    are people only."""
+    readers = reviewer.get("readers")
+    if not readers:
+        return list(models)
+    named = {reading_slug(str(reader)) for reader in readers}
+    return [model for model in models if reading_slug(model.reader) in named]
+
+
 def _pairs(reviewers: tuple[dict, ...], models: tuple[Model, ...], one_each: bool):
-    if one_each:
-        return [(reviewer, models[i % len(models)]) for i, reviewer in enumerate(reviewers)]
-    return [(reviewer, model) for reviewer in reviewers for model in models]
+    """Each remit with the models that read it: every model it allows, or with `one_each`
+    one of them, the first the deal comes to from the remit's turn on, so that a panel that
+    restricts none deals as before."""
+    if not one_each:
+        return [(reviewer, model) for reviewer in reviewers for model in allowed(reviewer, models)]
+    paired = []
+    for turn, reviewer in enumerate(reviewers):
+        may = allowed(reviewer, models)
+        dealt = [models[(turn + step) % len(models)] for step in range(len(models))]
+        paired += [(reviewer, next(model for model in dealt if model in may))] if may else []
+    return paired
+
+
+def left_out(reviewers: Sequence[dict], models: Sequence[Model]) -> list[tuple[str, str]]:
+    """The pairings of a remit and a model of `review.models` that the panel's `readers`
+    leave out, as (reviewer id, reader), in the panel's order (Drug_Japan D44)."""
+    return [(reviewer["id"], model.reader) for reviewer in reviewers for model in models
+            if model not in allowed(reviewer, models)]  # fmt: skip
 
 
 def make_plan(
@@ -418,20 +452,11 @@ def make_plan(
         max_output_tokens=cap,
         material=material,
         design=design,
+        excluded=tuple(left_out(reviewers, models)),
     )
 
 
 # ------------------------------------------------------------------------- saying what it is
-
-
-def passed_on(model: Model) -> bool:
-    """Whether a model served on this machine is known to be sent on from there.
-
-    The address cannot say: an Ollama cloud model is reached at `localhost:11434` like a
-    model Ollama runs, and the statement said "this machine; nothing leaves it" of a
-    manuscript about to go to Ollama's servers. The name can, for Ollama's cloud models.
-    """
-    return model.provider.local and model.name.lower().endswith(PASSED_ON)
 
 
 def passed_on_calls(plan: Plan, provider) -> list[Call]:
@@ -483,7 +508,25 @@ def _headline(plan: Plan) -> str:
     which = plan.name[0].upper() + plan.name[1:]
     if plan.one_each:
         return f"{which}: {reviewers}, one model each = {calls}"
-    return f"{which}: {reviewers} x {_plural(len(plan.models), 'model')} = {calls}"
+    less = (f", less {_plural(len(plan.excluded), 'pairing')} the panel leaves out"
+            if plan.excluded else "")  # fmt: skip
+    return f"{which}: {reviewers} x {_plural(len(plan.models), 'model')}{less} = {calls}"
+
+
+def _left_out_lines(plan: Plan) -> list[str]:
+    """What the panel's `readers` keep from the run: each remit with the listed models it
+    is not sent to, and each sent to no model (Drug_Japan D44)."""
+    if not plan.excluded:
+        return []
+    kept: dict[str, list[str]] = {}
+    for reviewer, reader in plan.excluded:
+        kept.setdefault(reviewer, []).append(reader)
+    lines = ["", "Left out by the panel, whose `readers` do not name them:"]
+    for reviewer, readers in kept.items():
+        what = ("every model listed: no model is asked"
+                if len(readers) == len(plan.models) else ", ".join(readers))  # fmt: skip
+        lines.append(f"  {reviewer}: {what}")
+    return lines
 
 
 def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = None) -> str:
@@ -495,10 +538,11 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
             "again)"
         )
     if not plan.one_each and len(plan.models) > 1:
+        dealt = len(_pairs(plan.reviewers, plan.models, True))
         lines.append(
-            f"  (--one-each would make {len(plan.reviewers)}: one model per reviewer, dealt "
-            "in turn)"
+            f"  (--one-each would make {dealt}: one model per reviewer, dealt in turn)"
         )
+    lines += _left_out_lines(plan)
 
     lines.append("")
     panel = plan.panel.relative_to(project.root).as_posix()
@@ -572,7 +616,27 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
                 else "."
             )
         )
+        lines += _windows(plan)
     return "\n".join(lines)
+
+
+def _windows(plan: Plan) -> list[str]:
+    """For each model Ollama runs here, with no cap set: that the prompt and the reply share
+    its context window (`num_ctx`), and the prompt's estimated tokens, the largest of its
+    calls at `CHARS_PER_TOKEN` characters a token. Nothing is asked of Ollama to say it
+    (Drug_Japan D45: a prompt of about 25,800 tokens of a 49,152-token window, and the
+    model's reasoning took the rest)."""
+    lines = []
+    for model in dict.fromkeys(call.model for call in plan.calls):
+        if not in_context_window(model):
+            continue
+        size = max(len(call.body) for call in plan.calls if call.model == model)
+        lines.append(
+            f"{model.reader}: the prompt and the reply share the model's context window "
+            f"(Ollama's num_ctx), and the prompt takes about {size // CHARS_PER_TOKEN:,} "
+            "tokens of it; the reply, and any reasoning before it, has the rest."
+        )
+    return lines
 
 
 def _usable(provider, environ: Mapping[str, str] | None) -> bool:
@@ -634,8 +698,10 @@ __all__ = [
     "Plan",
     "PlanError",
     "as_text",
+    "allowed",
     "describe",
     "dry_run_dir",
+    "left_out",
     "make_plan",
     "next_round",
     "starter_panel",

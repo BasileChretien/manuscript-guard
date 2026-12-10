@@ -38932,6 +38932,195 @@ def test_a_finding_whose_quote_is_not_in_what_its_reader_read_is_noted(
     assert not any("[unanchored]" in f.message for f in report.findings)
 
 
+def test_a_quote_of_the_title_in_paper_yaml_alone_is_found_at_the_seal(project: Path) -> None:
+    """Drug_Japan D41: the title is part of what every reader read, and a manuscript whose
+    files carry none has it only in paper.yaml. A quote of it, or of the short title, was
+    counted unanchored, as though the paper had not been read. It is looked for there now,
+    and placed at "paper.yaml: title"; words neither the title nor the files hold are still
+    unanchored."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.gates import check_review
+
+    main_md = project / "manuscript" / "main.md"
+    text = main_md.read_text(encoding="utf-8")
+    main_md.write_bytes(text[text.index("# Abstract"):].encode("utf-8"))  # no front matter
+    paper = yaml.safe_load((project / "paper.yaml").read_text(encoding="utf-8"))
+    title_words = " ".join(paper["title"].split()[:6])
+    assert title_words.lower() not in main_md.read_text(encoding="utf-8").lower()
+    assert main(["review", str(project), "--record", "title-reader", "--round", "9",
+                 "--remit", "Whether the title promises what the abstract shows.",
+                 "--verdict", "minor-revision"]) == 0  # fmt: skip
+    path = next((project / "review" / "round-9").glob("title-reader*.yaml"))
+    findings = [
+        {"id": "t1", "severity": "minor", "finding": "Too broad.", "quote": title_words},
+        {"id": "t2", "severity": "minor", "finding": "Say so.", "quote": paper["short_title"]},
+        {"id": "t3", "severity": "major", "finding": "Invented.",
+         "quote": "growing misuse of over-the-counter medicines"},
+    ]  # fmt: skip
+    listed = yaml.safe_dump(findings, sort_keys=False, allow_unicode=True, width=10**6)
+    path.write_bytes(path.read_text(encoding="utf-8").replace(
+        "findings: []\n", "findings:\n" + listed).encode("utf-8"))  # fmt: skip
+    assert main(["review", str(project), "--seal", "title-reader", "--round", "9"]) == 0
+    quotes = yaml.safe_load(path.read_text(encoding="utf-8"))["quotes"]
+    assert (quotes["anchored"], quotes["unanchored"]) == (["t1", "t2"], ["t3"])
+    assert [place["section"] for place in quotes["places"]["t1"]] == ["paper.yaml: title"]
+    # The short title's words stand in the Abstract too, and it is placed at each.
+    assert "paper.yaml: short title" in [place["section"] for place in quotes["places"]["t2"]]
+    report = check_review(load_project(project)[0])
+    noted = [f for f in report.findings if f.code == "finding-unanchored" and f.path == path]
+    assert len(noted) == 1 and "1 of 3 findings" in noted[0].message
+
+
+def _ollama_panel(root: Path, monkeypatch, models: list[str], readers: dict | None = None,
+                  extra: str = ""):  # fmt: skip
+    """The example's round 2 read by `models`, its remits' `readers` set where given, through
+    a transport that answers for the providers and is returned."""
+    from test_review_run import Providers
+
+    from manuscript_guard.panel import client
+
+    transport = Providers()
+    monkeypatch.setattr(client, "default_transport", transport)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-0123456789SECRETA")
+    paper = root / "paper.yaml"
+    paper.write_text(paper.read_text(encoding="utf-8")
+                     + f"\nreview:\n  models: [{', '.join(models)}]\n{extra}",
+                     encoding="utf-8", newline="\n")  # fmt: skip
+    panel = root / "review" / "panel-2.yaml"
+    document = yaml.safe_load(panel.read_text(encoding="utf-8"))
+    for reviewer in document["reviewers"]:
+        if readers and reviewer["id"] in readers:
+            reviewer["readers"] = readers[reviewer["id"]]
+    panel.write_bytes(yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode())
+    return transport
+
+
+def test_a_model_the_panel_leaves_out_of_a_remit_is_not_asked_it(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D44: a remit whose `readers` name one of two models was still sent to both,
+    and the run wrote the other back into its readers. It is asked of the one now, and the
+    statement says which pairing the panel left out. A remit with no `readers` is still
+    asked of every model, and one whose readers are people only of none."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "ollama/gemma-l"],
+                              {"desk-editor": ["ollama/qwen-l"]})  # fmt: skip
+    transport.default = lambda request: answer(reply_text())
+    assert main(["review", str(project), "--run", "--round", "2", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "2 reviewers x 2 models, less 1 pairing the panel leaves out = 3 calls" in out
+    assert "desk-editor: ollama/gemma-l" in out
+    written = sorted(path.name for path in (project / "build" / "review" / "round-2" /
+                                            "dry-run").glob("*.json"))  # fmt: skip
+    assert "desk-editor.ollama-gemma-l.json" not in written and len(written) == 3
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 0
+    asked = [json.loads(request.body)["model"] for request in transport.requests]
+    assert sorted(asked) == ["gemma-l", "qwen-l", "qwen-l"]
+    panel = yaml.safe_load((project / "review" / "panel-2.yaml").read_text(encoding="utf-8"))
+    readers = {reviewer["id"]: reviewer["readers"] for reviewer in panel["reviewers"]}
+    assert readers == {"desk-editor": ["ollama/qwen-l"],
+                       "clinical-reader": ["ollama/qwen-l", "ollama/gemma-l"]}  # fmt: skip
+
+
+def test_a_remit_read_by_people_only_is_asked_of_no_model(project: Path, monkeypatch) -> None:
+    """Drug_Japan D44, the other side: readers that name no model of review.models, people
+    only, keep every model off the remit, and `--one-each` deals only among the models a
+    remit allows."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "openai/model-a"],
+                              {"desk-editor": ["Dr. Tanaka"],
+                               "clinical-reader": ["OpenAI/Model-A"]})  # fmt: skip
+    transport.default = lambda request: answer(reply_text())
+    assert main(["review", str(project), "--run", "--round", "2", "--yes", "--one-each"]) == 1
+    assert [request.url for request in transport.requests] == [
+        "https://api.openai.com/v1/chat/completions"]  # fmt: skip
+    filed = sorted(path.name for path in (project / "review" / "round-2").glob("*.*.yaml"))
+    assert filed == ["clinical-reader.openai-model-a.yaml"]
+
+
+#: A reply as Ollama gives one cut short at its context window, its reasoning beside it.
+def _cut_at_the_window(text: str, prompt: int | None = 25_800):
+    from manuscript_guard.panel.client import HttpResponse
+
+    usage = {"completion_tokens": 23_352, **({} if prompt is None else {"prompt_tokens": prompt})}
+    body = {"choices": [{"message": {"role": "assistant", "content": text,
+                                     "reasoning": "Let me think. " * 500},
+                         "finish_reason": "length"}], "usage": usage}  # fmt: skip
+    return HttpResponse(200, {}, json.dumps(body).encode())
+
+
+def test_a_local_reply_cut_at_the_context_window_names_the_window_and_is_kept_with_its_usage(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D45: a reply Ollama stopped for `length` with no review.max_output_tokens
+    set was told to raise review.max_output_tokens, which was not set: the model's context
+    window, num_ctx, had filled, less the prompt. It says so now, with the prompt's tokens,
+    and the refused reply is kept with its usage and the length of its reasoning; the
+    statement before the run says the prompt and the reply share the window. With a cap
+    set, the message is as it was."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"])
+    transport.default = lambda request: _cut_at_the_window('{"verdict": "pass", "summ')
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    out = " ".join(capsys.readouterr().out.split())
+    assert "the prompt and the reply share the model's context window (Ollama's num_ctx)" in out
+    assert "end of its context window (length)" in out and "25,800 tokens" in out
+    assert "num_ctx in the model's Modelfile" in out
+    assert "Raise review.max_output_tokens" not in out
+    kept = (project / "review" / "round-2" / "refused" / "desk-editor.ollama-qwen-l.txt")
+    text = kept.read_text(encoding="utf-8")
+    assert "The provider counted: completion_tokens 23,352, prompt_tokens 25,800." in text
+    assert "7,000 characters" in text
+
+
+def test_a_reply_cut_short_under_a_cap_still_names_the_cap(project: Path, monkeypatch, capsys):
+    """Drug_Japan D45, the other side: where review.max_output_tokens is set, a reply that
+    reached it is told to raise it, an Ollama model's as any other's."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"],
+                              extra="  max_output_tokens: 4000\n")  # fmt: skip
+    transport.default = lambda request: _cut_at_the_window('{"verdict": "pass"', prompt=None)
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    out = " ".join(capsys.readouterr().out.split())
+    assert "stopped at its output limit (length)" in out
+    assert "Raise review.max_output_tokens" in out and "num_ctx" not in out
+
+
+def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_refused(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D43: a local model wrote `"ask": "edits"`, and the request had asked only
+    for "a JSON object". The schema the reply is validated against is sent now, to Ollama
+    and the other presets whose API takes one, and DeepSeek is still asked for a JSON
+    object. A reply that does not fit is refused all the same, never repaired."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel.reply import reply_schema
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "deepseek/model-d"])
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-deepseek-0123456789SECRETD")
+    edits = [{"severity": "major", "ask": "edits", "finding": "Say how.",
+              "quote": "Drug-induced hepatic injury is a common reason"}]  # fmt: skip
+    transport.default = lambda request: answer(reply_text("major-revision", edits))
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    sent = {json.loads(request.body)["model"]: json.loads(request.body)["response_format"]
+            for request in transport.requests}  # fmt: skip
+    assert sent["qwen-l"] == {"type": "json_schema", "json_schema": {
+        "name": "review_reply", "schema": reply_schema(), "strict": False}}  # fmt: skip
+    assert sent["model-d"] == {"type": "json_object"}
+    assert "findings/0/ask: 'edits' is not one of" in capsys.readouterr().out
+    assert not list((project / "review" / "round-2").glob("*ollama*.yaml"))
+
+
 def test_what_a_finding_asks_is_filed_said_and_sealed(project: Path, monkeypatch) -> None:
     """A finding may say it asks for a computation, which is a new result to emit and a new
     reconciliation of the Methods with the code. It is filed with the finding, named in the

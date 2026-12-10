@@ -202,7 +202,9 @@ G11/custodian/send-to/<provider>`, after reading the dry run's requests. Never r
 them, and never take the restriction out of `paper.yaml` to get a run through.
 
 By default every model reads every reviewer's remit; `--one-each` deals one model to each
-reviewer in turn, for fewer calls. The statement before the run gives the number of calls.
+reviewer in turn, for fewer calls. A reviewer whose `readers` name models is read by those
+alone, and one whose readers are people only by no model. The statement before the run gives
+the number of calls and the pairings the panel leaves out.
 Each reply is checked against a fixed shape and refused if it does not fit. A reply cut
 short, a refusal, or text that is not the review is never repaired or filed: it is kept
 under `review/round-<n>/refused/` to read, and counts for nothing. The panel file names

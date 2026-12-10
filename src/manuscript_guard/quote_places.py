@@ -39,7 +39,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from manuscript_guard.anchoring import _titles, _written, plain, quoted
+from manuscript_guard.anchoring import PAPER_TITLES, _titles, _written, plain, quoted
 from manuscript_guard.gates.quotations import _ELIDED, _SIC, words_in
 from manuscript_guard.literature.sources import normalise
 
@@ -82,7 +82,9 @@ _SUPPLEMENT = "supplementary/"
 @dataclass(frozen=True)
 class Place:
     """A sentence a quote stands in, or a heading whose title it is: the file of the
-    manuscript, as the reading names it, the section over it, and its words."""
+    manuscript, as the reading names it, the section over it, and its words. paper.yaml's
+    title and short title are each a file and a section of their own, "paper.yaml: title"
+    (`anchoring.PAPER_TITLES`)."""
 
     file: str
     section: str | None
@@ -205,6 +207,12 @@ def _read(name: str, text: str, latex: bool) -> _Text:
     from manuscript_guard.claims import sentence_pieces
 
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if name in PAPER_TITLES.values():
+        # paper.yaml's title, read beside the files (Drug_Japan D41): one sentence, no
+        # file's, and its own section, so that `review` says "paper.yaml: title" of it.
+        title = _Sentence(name, normalise(text)[:SENTENCE_CHARS], normalise(plain(text)).lower(),
+                          normalise(_written(text)).lower())  # fmt: skip
+        return _Text(name, (title,), ())
     heads = _heads(text, latex)
     top = _top(heads)
     cuts = [at for start, _level, _title, end in heads for at in (start, end)]

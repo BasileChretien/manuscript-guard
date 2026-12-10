@@ -302,7 +302,8 @@ def gate_run(
             # heading with nothing under it.
             ("G4", lambda: check_statements(project, chosen)),
             ("G8r", lambda: check_reporting(project, namespace, results, chosen)),
-            ("G6", lambda: check_writing(project, results, submission=at_submission)),
+            ("G6", lambda: check_writing(project, results, submission=at_submission,
+                                         printed=_printed(namespace))),
             ("G9", lambda: check_methods(project, namespace, results)),
             # Its own, since it reads the manuscript: an analysis the Results name and the
             # Methods never do.
@@ -484,3 +485,10 @@ def guarded(name: str, gate, unreadable: Collection[Path] = ()) -> Report | None
                 ),
             )
         )
+
+
+def _printed(namespace) -> dict[str, str]:
+    """Each value's printed form by its name, for a count of words."""
+    from manuscript_guard.gates.journal import printed_values
+
+    return printed_values(namespace)

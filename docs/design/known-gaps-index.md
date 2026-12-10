@@ -355,6 +355,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A provider is asked one call at a time and there is no pacing beyond that.
 - A panel that gains a reviewer or a reader is written again from its data.
 - A run asks the models listed now, not the readers the panel named before.
+- The reply's schema is sent as guidance, not as a constraint the request depends on.
+- A local model's context window is estimated, not read.
 - A reply holding U+0085 is refused, not filed.
 - Submission is the only severity that depends on how the tool was invoked.
 - The hooks depend on `manuscript-guard-hook` being on PATH.

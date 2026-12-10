@@ -23,7 +23,7 @@
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "enum": ["abstract", "preprint", "article", "protocol", "report", "other"] },
+        "kind": { "enum": ["abstract", "preprint", "article", "protocol", "thesis", "report", "other"] },
         "citekey": {
           "$ref": "#/$defs/text",
           "description": "Its key in references.bib. Cited in the manuscript, the overlap is disclosed."

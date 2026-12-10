@@ -6020,15 +6020,19 @@ Open, recorded as each change landed:
 - **An assistant's opener is read where a paragraph opens, and a line's last character
   decides whether one does.** `assistant-voice` passes over lower-case words on a line that
   carries on running prose from the line before, a line ending in a word, a number, a
-  comma, a semicolon, a colon, a dash or a word broken by a hyphen (see "The AI-writing
-  lint measures rate, not presence", which gives the rule and these limits). Wrapped prose
-  whose line ends in anything else still reads as opening the next: `}` (`Table~\ref{t1}`,
-  or a `\footnote{...}` or `\cite{...}` alone on its line inside a LaTeX paragraph), `\%`,
-  `$`, or an abbreviation's stop ("Smith et al."), so "of course" at the start of the next
-  line fails (round 2 of #538, finding 3; round 4, finding 2). A sentence that opens with
+  comma, a semicolon, a colon, a dash, a word broken by a hyphen, a closing brace
+  (`Table~\ref{t1}`, a `\footnote{...}` or a `\cite{...}` alone on its line, a binding), `\%`,
+  `$` or "et al." (see "The AI-writing lint measures rate, not presence", which gives the
+  rule and these limits). Wrapped prose whose line ends in anything else still reads as
+  opening the next: another abbreviation's stop ("in the U.S.") or a bare percent sign, so
+  "of course" at the start of the next line fails (round 2 of #538, finding 3; round 4,
+  finding 2). A sentence that opens with
   "Certainly" or "Of course" after a wrap at a full stop fails where the same sentence on
   one line passes (round 4, finding 4). And a reply typed in lower case under a line that
-  ends in a letter, `\noindent` or a bold label, is missed, where the rule before #538
+  ends in a letter, `\noindent`, a bold label or any closing brace, a command's
+  (`\subsection{Design}`) or for instance that of `\end{table}` or of a line of
+  attributes, or in "et al." where it ends a sentence ("first shown by Smith et al."), is
+  missed, where the rule before #538
   caught it (round 4, finding 3); and so is one under a line ending in a hyphen joined to a
   word, "The analysis was complete-/sure, here is the revised Methods section.", which the
   rule reads as a word broken at the line's end, as a PDF's text keeps one (round 1 of
@@ -6039,8 +6043,7 @@ Open, recorded as each change landed:
   ends its sentence; where that half is "sure", it fails (window C of the real-paper
   corpus). Closing these needs the line before read as pandoc parses it, not by its last
   character.
-  To fix. Pinned by `tests/test_writing.py::test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before`
-  and `tests/test_writing.py::test_an_assistant_s_opener_after_a_command_alone_on_its_line_in_latex_fails`.
+  Pinned by `tests/test_writing.py::test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before`.
 - **A frozen plan holds the plan of the first run, whenever that was.** A plan written after
   results already existed is frozen as it stood on the next run, and cannot be told from one
   written first; nor can a plan changed between writing the analysis and running it. Any
@@ -10525,11 +10528,13 @@ Open, recorded as each change landed:
   a word in a PDF is no difference. "CYP3A4" and "CYP3A5", or "phase2" and "phase3", are then
   one word to this check, and a passage that differs only there is reported whole.
   Pinned by `tests/test_recycling.py::test_digits_at_a_word_s_end_are_dropped_on_both_sides`.
-- **An earlier form of the study is a preprint, an abstract or a protocol, and nothing
-  else.** A thesis chapter or a report of this study (`kind: report` or `other`) is compared
-  as an earlier paper is, and each paragraph it shares outside a cited Methods description
-  warns from internal-review, though its reuse is disclosed and accepted as a preprint's is.
-  To fix. Pinned by `tests/test_recycling.py::test_a_thesis_or_a_report_of_this_study_is_compared_as_an_earlier_paper`.
+- **An earlier form of the study is a preprint, an abstract, a protocol or a thesis, and
+  nothing else.** A report of this study (`kind: report` or `other`) is compared as an
+  earlier paper is, and each paragraph it shares outside a cited Methods description warns
+  from internal-review: a report can be a publication of its own. A thesis listed under
+  `report` or `other`, as it had to be before `kind: thesis`, warns so until its kind is
+  changed.
+  Pinned by `tests/test_recycling.py::test_a_report_of_this_study_is_compared_as_an_earlier_paper`.
 - **A statement is known by its heading's whole title, from a list.** A funding statement
   under a title the list does not hold ("Grant support", "Funding and support of the
   registry") is reported as the part the heading stands in reports it, a warning from
@@ -10562,10 +10567,15 @@ Open, recorded as each change landed:
   passages by that heading: the Introduction's advice, or a statement's note under "# Data
   sharing", where the Discussion's warning is due (round 5 of the review; rare).
   Pinned by `tests/test_recycling.py::test_a_title_over_the_discussion_and_its_conclusions_alone_names_the_part`.
-- **In single curly marks, a closing mark before a letter is an apostrophe.** An apostrophe at
-  a word's end inside such a quotation ("the patients' notes", typed curly) closes it early,
-  and the rest of it is read as recycled text.
-  To fix. Pinned by `tests/test_recycling.py::test_an_apostrophe_at_a_word_s_end_closes_a_quotation_in_single_curly_marks`.
+- **A quotation in single curly marks runs to its paragraph's last closing mark.** It ends
+  at the last closing mark that no letter follows, before the next opening mark or the
+  paragraph's end, so that an apostrophe at a word's end inside it ("the patients' notes",
+  typed curly) closes nothing. After a term in single marks, a possessive typed curly later
+  in the paragraph is therefore read as the quotation's end, and the words between count
+  as quoted: a passage of an earlier paper among them, for instance one after "the
+  ‘healthy worker’ effect" that ends "in the participants’ records", is then a quotation
+  to the rule, and its warning (`recycled-text`) a note (`recycled-quotation`).
+  Pinned by `tests/test_recycling.py::test_a_possessive_after_a_quotation_in_single_curly_marks_carries_it_on`.
 - **The earlier outputs are those the author lists.** No ORCID iD is looked up; an earlier
   paper left off `literature/related.yaml` is not compared, and the journal's check still
   finds it. An output of the same data by other authors is not compared either: overlap with
@@ -11443,10 +11453,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     them, is read nowhere as cells: its numbers are read where they stand, as text, and no
     n (%) or mean in it is held to its denominator (round 1 of #463).
     Pinned by `tests/test_audit_sections.py::test_rows_a_tabular_inputs_are_read_as_text_and_held_to_no_denominator`.
-  - A citation that encloses the number before it, `found 2 [1,3]`, is read as an
-    interval after its value and no citation, so the entries it cites can be reported as
-    cited nowhere (round 1 of #463).
-    Pinned by `tests/test_audit_sections.py::test_a_citation_enclosing_the_number_before_it_is_read_as_an_interval`.
+  - A bracket of whole numbers after a number between them, `found 2 [1,3]`, is read as an
+    interval after its value, and where each of its numbers is an entry of a numbered list
+    those entries count as cited (the author, 2026-12-09; see "Closed since"). So a real
+    interval whose bounds are entries' numbers, a median of 2 [1-3], counts entries 1 to 3
+    as cited, and one of them that nothing cites is not reported. An interval naming a
+    number the list does not hold cites nothing, and the bracket is no citation to
+    anything else: it is not counted among the markers, and its sentence is in no table.
+    In a paper that cites in parentheses or raised numbers and has no other bracket of
+    whole numbers, such a bracket counts nothing and holds the list to nothing (round 1 of
+    #1007), so `found 2 [1,3]` there cites no entry.
+    Pinned by `tests/test_audit_sections.py::test_an_interval_of_entries_numbers_counts_them_cited`
+    and `tests/test_audit_sections.py::test_an_interval_of_entries_numbers_holds_no_paper_cited_another_way`.
 
 - **A table's totals are read in English, as partitions, a line at a time** (Task 3, PR 2,
   `stats/margins.py`). Accepted.
@@ -11472,13 +11490,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     counts, and a count held back beside them that a total would give away is missed, as is
     a total they do not add up to (the fix-only round of #469).
     Pinned by `tests/test_margins.py::test_an_n_percent_with_no_n_printed_hides_what_a_total_would_give_away`.
-  - A header row repeated further down the table is not read: the columns keep the first
-    header's names, totals and n, so the categories of a second panel are held to the first
-    panel's n, but where the repeated row prints an n, categories over n are held to that
-    one, the message naming the first header's column, and a count held back under it is
-    still worked out from the first n. A first row of counts with no label is read as a
-    header, and its counts are in no line.
-    Pinned by `tests/test_margins.py::test_a_header_row_repeated_down_the_table_is_not_read_for_its_names`.
+  - A header row repeated further down the table heads a panel of its own only where it
+    gives the first header's column names, each in its column, under the first header's
+    label or none (the author, 2026-12-09; see "Closed since"). A second panel headed by
+    other names, or by the same names in another order, keeps the first header's names,
+    totals and n, so its categories are held to the first panel's n. A first row of counts
+    with no label is read as a header, and its counts are in no line.
+    Pinned by `tests/test_margins.py::test_a_header_repeated_under_other_names_is_not_read`.
   - A row of whole-number measures, a median of 24 months printed bare, under a Total
     column is read as counts unless its label names the statistic.
     Pinned by `tests/test_margins.py::test_a_bare_measure_under_a_total_column_is_read_as_counts_unless_named`.
@@ -11557,10 +11575,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - The names are read as words in a title, not as its subject: "Patient flow cytometry",
     "Blood flow of the forearm" and "Study population characteristics" name a list a flow.
     Pinned by `tests/test_flows.py::test_a_name_for_a_flow_is_read_as_words_of_a_title_not_as_its_subject`.
-  - Sources and a removal under one stage, a review's databases, registers and duplicates
-    removed under "Identified", are read as that stage's exclusions, overlapping, and fail
-    under a PRISMA heading (round 2 of #472, finding 4).
-    Pinned by `tests/test_flows.py::test_a_review_s_sources_and_duplicates_under_identified_fail_as_exclusions`.
+  - A stage's sources, a review's databases and registers under "Identified", are told
+    from its exclusions by their sum alone: the first two items or more that add up to the
+    stage exactly, with items left after them (the author, 2026-12-09; see "Closed since").
+    No word is read. Sources that do not add up to their stage, a register counted twice,
+    are read as exclusions, overlapping, and fail under a PRISMA heading as before; and two
+    exclusions that happen to add up to their stage before a third are read as its sources,
+    so that only the third is held to the step.
+    Pinned by `tests/test_flows.py::test_sources_are_read_by_their_sum_alone`.
   - No property draws a Word list's levels; the Word reader is held by examples only (round
     2 of #472, finding 6). Accepted.
 

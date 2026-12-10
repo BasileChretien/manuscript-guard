@@ -331,6 +331,13 @@ def _heading(index: int, rows: list[_Row], label: str, texts: list[str]) -> bool
     return not index or (not rows and (not label.strip() or _a_header(texts)))
 
 
+def _panel(head: _Head, columns: Iterable[int]) -> None:
+    """A header repeated down the table opens a panel: what the first said of its columns'
+    n goes, and the row is read for the names and the n it prints (`shares.repeats`)."""
+    for column in columns:
+        head.over.pop(column, None)
+
+
 def _rows(table: Table) -> list[_Row]:
     below = _totals_below(table)
     # A characteristic's categories whose shares add up to 100 are shares of their counts'
@@ -343,6 +350,7 @@ def _rows(table: Table) -> list[_Row]:
     head = _Head({}, set(), set(), {})
     rows: list[_Row] = []
     run, group, categories = 0, "", False
+    first = shares._named(table[0]) if table else {}
     for index, row in enumerate(table):
         placed = list(shares._columns(row))
         if not placed:
@@ -353,6 +361,9 @@ def _rows(table: Table) -> list[_Row]:
         counts: dict[int, Count] = {}
         texts = [cell.text for _column, cell in others]
         heading = _heading(index, rows, label.text, texts)
+        if not heading and index and shares.repeats(row, first):
+            heading = True
+            _panel(head, first)
         if not heading and not _no_counts(label.text, group):
             for column, cell in others:
                 if cell.span > 1 or column in head.barred:
@@ -549,13 +560,13 @@ def over_n(table: Table) -> list[OverN]:
     whose counts add up to more than the column's n."""
     rows = shares._rows(table)
     summed = shares._summed(rows)
-    head = table[0] if table else ()
     found = []
     for (run, column), (total, members, _whole) in sorted(summed.items()):
         first = next(row for row in rows if row.run == run)
         n = first.over.get(column)
         if n is None or not _exceeds(total, n):
             continue
+        head = table[first.head]
         name = next((cell.text for c, cell in shares._columns(head) if c == column), "")
         where = repr(" ".join(name.split())) if name.strip() else f"{column + 1}"
         message = (f"the categories of {' '.join(first.group.split())!r} in column {where} add "

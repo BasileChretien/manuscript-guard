@@ -333,14 +333,11 @@ def test_a_total_header_spanning_several_columns_totals_none_of_them() -> None:
         "the 'Total' column, row 'Men', prints 111, and the 2 cells before it add up to 110"]
 
 
-def test_a_header_row_repeated_down_the_table_is_not_read_for_its_names() -> None:
-    """A known gap (DESIGN.md, Known gaps, "A table's totals are read in English, as
-    partitions, a line at a time", its point on a repeated header): the second panel's
-    columns keep the first header's names and n, so its regions are held to n = 100; where
-    the repeated row prints an n, categories over n are held to that one, and a count held
-    back is still worked out from the first. A first row of counts with no label is the
-    header, and its counts are in no line. The 2026-11-09 triage planned a fix (F10), which
-    will change this test."""
+def test_a_header_row_repeated_down_the_table_heads_a_panel_of_its_own() -> None:
+    """A header repeated further down was not read, so a second panel's categories were held
+    to the first panel's n (F10 of the 2026-11-09 triage). A row that gives the first
+    header's column names, under its label or none, opens a panel: its n is the one it
+    prints, and where it prints none the panel has none (Basile, 2026-12-09)."""
     first = """
 | | Cases (n = 100) | Controls (n = 100) |
 |---|---|---|
@@ -350,14 +347,41 @@ def test_a_header_row_repeated_down_the_table_is_not_read_for_its_names() -> Non
 """
     second = ("| Region | | |\n| North | 180 (60.0) | 150 (50.0) |\n"
               "| South | 120 (40.0) | 150 (50.0) |\n")  # fmt: skip
-    for repeated, n in (("| | Cases | Controls |\n", 100),
-                        ("| | Cases (n = 200) | Controls (n = 200) |\n", 200)):
-        found = over_n(table(first + repeated + second))
-        assert [(one.line, one.message) for one in found] == [
-            (8, f"the categories of 'Region' in column '{column} (n = 100)' add up to 300, more "
-                f"than its n = {n}, and their shares to 100") for column in ("Cases", "Controls")]
-        held = second.replace("| 180 (60.0) |", "| 97 |").replace("| 120 (40.0) |", "| <5 |")
-        assert given_away(first + repeated + held) == [(9, 3, False)]
+    held = second.replace("| 180 (60.0) |", "| 297 |").replace("| 120 (40.0) |", "| <5 |")
+    # No n printed: the panel is held to none, and no count is worked out from one.
+    assert over_n(table(first + "| | Cases | Controls |\n" + second)) == []
+    assert given_away(first + "| | Cases | Controls |\n" + held) == []
+    # Its own n: the categories add up to it, and a count held back is worked out from it.
+    own = "| | Cases (n = 300) | Controls (n = 300) |\n"
+    assert over_n(table(first + own + second)) == []
+    assert given_away(first + own + held) == [(9, 3, False)]
+    # An n the categories exceed: said of the panel's own column.
+    found = over_n(table(first + "| | Cases (n = 200) | Controls (n = 200) |\n" + second))
+    assert [(one.line, one.message) for one in found] == [
+        (8, f"the categories of 'Region' in column '{column} (n = 200)' add up to 300, more "
+            "than its n = 200, and their shares to 100") for column in ("Cases", "Controls")]
+    # Under the first header's own label too.
+    labelled = first.replace("| | Cases (n = 100)", "| Characteristic | Cases (n = 100)")
+    assert over_n(table(labelled + "| Characteristic | Cases | Controls |\n" + second)) == []
+
+
+def test_a_header_repeated_under_other_names_is_not_read() -> None:
+    """A known gap (Known gaps, "A table's totals are read in English, as partitions, a line
+    at a time", its point on a repeated header): only the first header's own column names
+    open a panel, so a second panel headed by other names, or by the same in another order,
+    keeps the first header's n. A first row of counts with no label is the header, and its
+    counts are in no line."""
+    first = """
+| | Cases (n = 100) | Controls (n = 100) |
+|---|---|---|
+| Sex | | |
+| Men | 60 (60.0) | 50 (50.0) |
+| Women | 40 (40.0) | 50 (50.0) |
+"""
+    second = ("| Region | | |\n| North | 180 (60.0) | 150 (50.0) |\n"
+              "| South | 120 (40.0) | 150 (50.0) |\n")  # fmt: skip
+    for other in ("| | Patients | Referents |\n", "| | Controls | Cases |\n"):
+        assert [one.line for one in over_n(table(first + other + second))] == [8, 8]
     counted = ("\n| | 40 | 60 |\n|---|---|---|\n| Men | 30 | 50 |\n| Women | 10 | 9 |\n"
                "| Total | 40 | 60 |\n")  # fmt: skip
     assert off(counted) == ["the 'Total' row, column '60', prints 60, and the 2 rows above it "

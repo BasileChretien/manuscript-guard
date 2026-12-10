@@ -629,30 +629,50 @@ POSSESSIVE = (
 
 
 @pytest.mark.parametrize(
-    ("opens", "closes", "said_of_it"),
+    ("opens", "closes"),
     [
-        ("\N{LEFT SINGLE QUOTATION MARK}", "\N{RIGHT SINGLE QUOTATION MARK}",
-         ("recycled-text", WARN)),
-        # the other side: in double marks the apostrophe closes nothing
-        ("\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}",
-         ("recycled-quotation", INFO)),
+        ("\N{LEFT SINGLE QUOTATION MARK}", "\N{RIGHT SINGLE QUOTATION MARK}"),
+        ("\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}"),
     ],
-)  # fmt: skip
-def test_an_apostrophe_at_a_word_s_end_closes_a_quotation_in_single_curly_marks(
-    project: Path, opens: str, closes: str, said_of_it: tuple[str, str]
+)
+def test_an_apostrophe_at_a_word_s_end_closes_no_quotation(
+    project: Path, opens: str, closes: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "In single curly marks, a closing mark before a
-    letter is an apostrophe"): "the patients' notes" typed curly inside such a quotation
-    closes it early, and the rest of it is read as recycled text. The 2026-11-09 triage
-    planned a fix (F11), which will change this test."""
+    """"the patients' notes", typed curly inside a quotation in single curly marks, closed it
+    early, and the rest of it was read as recycled text: a quotation in single marks runs to
+    the last closing mark that no letter follows (Basile, 2026-12-10). In double marks the
+    apostrophe never closed anything."""
     stored(project, f"Discussion\n\n{POSSESSIVE}\n")
     line = written(project, f"We wrote then that {opens}{POSSESSIVE[:-1]}{closes} [@{KEY}].",
                    before="Data availability")  # fmt: skip
-    assert said(project, "internal-review") == [(*said_of_it, line)]
+    assert said(project, "internal-review") == [("recycled-quotation", INFO, line)]
     (passage,) = recycling_gate.recycled_in(
         f"# Discussion\n\nWe wrote that {opens}{POSSESSIVE[:-1]}{closes}.\n", POSSESSIVE, KEY
     )
-    assert (passage.shared, passage.quoted) == (29, 6 if said_of_it[1] == WARN else 29)
+    assert (passage.shared, passage.quoted) == (29, 29)
+
+
+def test_a_possessive_after_a_quotation_in_single_curly_marks_carries_it_on(
+    project: Path,
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A quotation in single curly marks runs to its
+    paragraph's last closing mark"): after a term in single marks, a possessive typed curly
+    later in the paragraph is read as the quotation's end, so the words between count as
+    quoted: here 6 of the 29 a passage repeats from an earlier paper."""
+    stored(project, f"Discussion\n\n{POSSESSIVE}\n")
+    term = "\N{LEFT SINGLE QUOTATION MARK}signal\N{RIGHT SINGLE QUOTATION MARK}"
+    line = written(project, f"We call it a {term}. {POSSESSIVE}", before="Data availability")
+    assert said(project, "internal-review") == [("recycled-text", WARN, line)]
+    (passage,) = recycling_gate.recycled_in(
+        f"# Discussion\n\nWe call it a {term}. {POSSESSIVE}\n", POSSESSIVE, KEY
+    )
+    assert (passage.shared, passage.quoted) == (29, 6)
+    # the other side: with no possessive after it, the term's marks hold the term alone
+    plain = POSSESSIVE.replace("patients\N{RIGHT SINGLE QUOTATION MARK}", "patient")
+    (passage,) = recycling_gate.recycled_in(
+        f"# Discussion\n\nWe call it a {term}. {plain}\n", plain, KEY
+    )
+    assert (passage.shared, passage.quoted) == (29, 0)
 
 
 def test_twelve_words_are_reported_and_eleven_are_not(project: Path) -> None:
@@ -950,12 +970,13 @@ def test_an_output_of_other_authors_is_not_compared(project: Path) -> None:
     assert report.findings == () and report.counts == {}
 
 
-@pytest.mark.parametrize("kind", ["preprint", "abstract", "protocol"])
+@pytest.mark.parametrize("kind", ["preprint", "abstract", "protocol", "thesis"])
 def test_an_earlier_version_of_this_study_is_one_note_however_much_is_repeated(
     project: Path, kind: str
 ) -> None:
     """Basile, 2026-10-21: reuse of one's own preprint or abstract is accepted where it is
-    disclosed (TRRP), so it is one note for the output, never a warning per passage."""
+    disclosed (TRRP), so it is one note for the output, never a warning per passage. A thesis
+    of the study is such a form too (Basile, 2026-12-10): a paper drawn from one repeats it."""
     stored(project)
     path = listed(project, kind=kind, shares=["data", "study", "authors"])
     first = written(project, DESCRIPTION, before="Results")
@@ -972,14 +993,14 @@ def test_an_earlier_version_of_this_study_is_one_note_however_much_is_repeated(
 
 
 @pytest.mark.parametrize("kind", ["report", "other"])
-def test_a_thesis_or_a_report_of_this_study_is_compared_as_an_earlier_paper(
+def test_a_report_of_this_study_is_compared_as_an_earlier_paper(
     project: Path, kind: str
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "An earlier form of the study is a preprint, an
-    abstract or a protocol, and nothing else"): a thesis chapter or a report of this study,
-    `kind: report` or `other`, is compared as an earlier paper is, so each paragraph it
-    shares outside a cited Methods description warns from internal-review, where a preprint
-    is one note. The 2026-11-09 triage planned a fix (F11), which will change this test."""
+    abstract, a protocol or a thesis, and nothing else"): a report of this study, `kind: report`
+    or `other`, is compared as an earlier paper is, so each paragraph it shares outside a
+    cited Methods description warns from internal-review, where a preprint or a thesis is
+    one note. A report can be a publication of its own, whose reuse should warn."""
     stored(project)
     listed(project, kind=kind, shares=["data", "study", "authors"])
     methods = written(project, DESCRIPTION, before="Results")

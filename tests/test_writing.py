@@ -185,16 +185,25 @@ def _voiced(project: Path, text: str) -> list[str]:
 @pytest.mark.parametrize(
     ("text", "said"),
     [
-        # A wrapped line ending in `}`, `\%`, `$` or an abbreviation's stop.
-        ("As shown in Table~\\ref{t1}\nof course the ratio was higher.", ["'of course'"]),
-        ("The ratio rose\n\\footnote{See the appendix.}\nof course in the later period.",
-         ["'of course'"]),
-        ("The ratio rose\n\\cite{smith2020}\nof course in the later period.", ["'of course'"]),
-        ("The share was 5\\%\nof course in the later period.", ["'of course'"]),
-        ("The value was $x$\nof course in the later period.", ["'of course'"]),
-        ("As reported by Smith et al.\nof course in the later period.", ["'of course'"]),
-        # The other side: a line ending in a word carries the sentence on.
+        # A wrapped line ending in `}`, `\%`, `$` or "et al." carries its sentence on
+        # (Basile, 2026-12-10), as one ending in a word does.
+        ("As shown in Table~\\ref{t1}\nof course the ratio was higher.", []),
+        ("The ratio rose\n\\footnote{See the appendix.}\nof course in the later period.", []),
+        ("The ratio rose\n\\cite{smith2020}\nof course in the later period.", []),
+        ("The share was 5\\%\nof course in the later period.", []),
+        ("The value was $x$\nof course in the later period.", []),
+        ("The count was {{results.cohort.n}}\nof course in the later period.", []),
+        ("As reported by Smith et al.\nof course in the later period.", []),
+        ("As reported by Smith et al.)\nof course in the later period.", []),
         ("As shown in the table\nof course the ratio was higher.", []),
+        # The other side: another abbreviation's stop, a bare percent sign and a full stop
+        # end the line's sentence, and a capital opens one whatever stands before it.
+        ("As reported in the U.S.\nof course in the later period.", ["'of course'"]),
+        ("The share was 5%\nof course in the later period.", ["'of course'"]),
+        ("The ratio was higher.\nof course in the later period.", ["'of course'"]),
+        ("As shown in Table~\\ref{t1}\nOf course, the ratio was higher.", ["'Of course'"]),
+        # So a reply in lower case under a heading of LaTeX, which ends in `}`, is missed.
+        ("\\subsection{Design}\nsure, here is the revised section.", []),
         # A sentence after a wrap at a full stop, and the same sentence on one line.
         ("The ratio was higher.\nOf course, the sample was small.", ["'Of course'"]),
         ("The ratio was higher.\nCertainly the sample was small.", ["'Certainly'"]),
@@ -229,35 +238,35 @@ def test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before(
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "An assistant's opener is read where a paragraph
     opens, and a line's last character decides whether one does."): a wrapped line ending in
-    `}`, `\\%`, `$` or "et al." is read as ending its paragraph, so "of course" at the next
-    line's start fails; "Of course" or "Certainly" after a wrap at a full stop fails where
-    the same sentence on one line passes; and a reply in lower case under a line ending in
-    a letter, a hyphen joined to a word, `\\noindent` or a bold label is missed; and "sure",
-    the second half of a word broken at a line's end, under a line that ends its sentence,
-    as a PDF's interleaved columns can put it, fails; and an opener with a hyphen at its
-    line's end, "Sure-/here is the revised abstract.", is missed. The 2026-11-09 triage
-    planned a fix (F11), which will change this test."""
+    an abbreviation's stop other than "et al." is read as ending its paragraph, so "of
+    course" at the next line's start fails; "Of course" or "Certainly" after a wrap at a
+    full stop fails where the same sentence on one line passes; and a reply in lower case
+    under a line ending in a letter, a hyphen joined to a word, `\\noindent`, a bold label
+    or a command's closing brace is missed; and "sure", the second half of a word broken at
+    a line's end, under a line that ends its sentence, as a PDF's interleaved columns can
+    put it, fails; and an opener with a hyphen at its line's end, "Sure-/here is the
+    revised abstract.", is missed."""
     assert _voiced(project, text) == said
 
 
 @pytest.mark.parametrize(
     ("body", "said"),
     [
-        ("The ratio rose\n\\footnote{See the appendix.}\nof course in the later period.",
-         ["'of course'"]),
-        ("The ratio rose\n\\cite{smith2020}\nof course in the later period.", ["'of course'"]),
-        # The other side: a line ending in a word carries the sentence on.
+        ("The ratio rose\n\\footnote{See the appendix.}\nof course in the later period.", []),
+        ("The ratio rose\n\\cite{smith2020}\nof course in the later period.", []),
+        ("The share was 5\\%\nof course in the later period.", []),
         ("The ratio rose\nof course in the later period.", []),
+        # The other side: under a sentence's end, and with a capital.
+        ("The ratio rose.\nof course in the later period.", ["'of course'"]),
+        ("The ratio rose\n\\cite{smith2020}\nOf course, in the later period.", ["'Of course'"]),
     ],
 )  # fmt: skip
-def test_an_assistant_s_opener_after_a_command_alone_on_its_line_in_latex_fails(
+def test_a_command_alone_on_its_line_in_latex_carries_its_sentence_on(
     project: Path, body: str, said: list[str]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "An assistant's opener is read where a paragraph
-    opens, and a line's last character decides whether one does."): in a LaTeX paragraph,
-    a `\\footnote{...}` or a `\\cite{...}` alone on its line ends in `}`, so "of course" at
-    the next line's start fails. The 2026-11-09 triage planned a fix (F11), which will
-    change this test."""
+    """In a LaTeX paragraph, a `\\footnote{...}` or a `\\cite{...}` alone on its line ends
+    in `}`, and "of course" at the next line's start failed as an assistant's opener. A
+    line ending in `}`, `\\%` or `$` carries its sentence on (Basile, 2026-12-10)."""
     import shutil
 
     shutil.rmtree(project / "manuscript")

@@ -1002,21 +1002,58 @@ def test_a_paragraph_word_numbers_in_a_table_s_cell_is_given_no_count(
         assert [p.code for p in census.problems] == ["citation-beyond-list", "entry-never-cited"]
 
 
-@pytest.mark.parametrize(("cited", "never"), [("We found 2 [1,3], as did another [2].", [7, 9]),
-                                              ("We found 2 studies [1,3], as did another [2].",
-                                               [])])  # fmt: skip
-def test_a_citation_enclosing_the_number_before_it_is_read_as_an_interval(
-    tmp_path: Path, cited: str, never: list[int]
+@pytest.mark.parametrize("cited", ["We found 2 [1,3], as did another [2].",
+                                   "We found 2 [1,3].",
+                                   "We found 2 studies [1,3], as did another [2]."])  # fmt: skip
+def test_a_citation_enclosing_the_number_before_it_cites_its_entries(
+    tmp_path: Path, cited: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "What `audit` reads of a LaTeX paper", its point
-    on a citation that encloses the number before it): `found 2 [1,3]` is read as an interval
-    after its value and no citation, so entries 1 and 3 are reported as cited nowhere; with a
-    word between, `2 studies [1,3]`, it is a citation. The 2026-11-09 triage planned a fix
-    (F10), which will change this test."""
+    """`found 2 [1,3]` is read as an interval after its value, and entries 1 and 3 were
+    reported as cited nowhere (round 1 of #463; F10 of the 2026-11-09 triage). A bracket
+    whose numbers are all entries of the list cites them all the same (Basile,
+    2026-12-09)."""
     paper = tmp_path / "paper.md"
     paper.write_text(f"# Results\n\n{cited}\n\n{_LIST}", encoding="utf-8")
     [census] = audit([paper], None).references
+    never = [8] if "[2]" not in cited else []
     assert [(p.code, p.line) for p in census.problems] == [("entry-never-cited", n) for n in never]
+
+
+def test_an_interval_of_entries_numbers_counts_them_cited(tmp_path: Path) -> None:
+    """A known gap (Known gaps, "What `audit` reads of a LaTeX paper", its point on a
+    citation that encloses the number before it): a real interval whose bounds are entries
+    of the list, a median of 2 [1-3], counts those entries as cited, so one of them that
+    nothing cites is not reported; an interval that names a number the list does not hold
+    cites nothing."""
+    paper = tmp_path / "paper.md"
+    paper.write_text(f"# Results\n\nThe median was 2 [1-3] days.\n\n{_LIST}", encoding="utf-8")
+    [census] = audit([paper], None).references
+    assert census.problems == []
+    paper.write_text(f"# Results\n\nThe median was 2 [1-4] days [2].\n\n{_LIST}",
+                     encoding="utf-8")  # fmt: skip
+    [census] = audit([paper], None).references
+    assert [(p.code, p.line) for p in census.problems] == [("entry-never-cited", 7),
+                                                           ("entry-never-cited", 9)]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "cited",
+    ["As shown before (4).", "As shown before.^4^", "As shown before.<sup>4</sup>"],
+)
+def test_an_interval_of_entries_numbers_holds_no_paper_cited_another_way(
+    tmp_path: Path, cited: str
+) -> None:
+    """Round 1 of #1007: in a paper that cites in parentheses or raised numbers, a median
+    of 2 [1-3] is the only bracket of whole numbers. It counted entries 1 to 3 as cited
+    and then held the list to it, reporting each other entry as cited nowhere, where
+    nothing was said before. A bracket read as an interval holds the list to nothing: it
+    only counts where the text has bracketed citations, or cites nothing at all."""
+    more = "4. Green M. A review. J Ex. 2018;27:3-4.\n5. White N. A letter. JAMA 2017;1:2.\n"
+    paper = tmp_path / "paper.md"
+    paper.write_text(f"# Results\n\n{cited} The median stay was 2 [1-3] days.\n\n{_LIST}{more}",
+                     encoding="utf-8")  # fmt: skip
+    [census] = audit([paper], None).references
+    assert census.problems == []
 
 
 def test_a_docx_whose_last_heading_is_the_reference_list_is_counted(tmp_path: Path) -> None:

@@ -253,7 +253,9 @@ def check_journal(project: Project, *, records: bool = True,
     if records:
         report = report.merge(_check_variant(document, project))
         report = report.merge(check_style(project, document, path))
-        report = report.merge(check_figure_files(project, document, path))
+        report = report.merge(check_figure_files(
+            project, document, path,
+            None if namespace is None else printed_values(namespace)))  # fmt: skip
         report = report.merge(check_latex_profile(project, document, path))
 
     return report.with_counts(

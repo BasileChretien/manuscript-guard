@@ -37,7 +37,7 @@ fail there; those a paper about peer review also writes warn at every stage.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -117,11 +117,13 @@ def load_rules() -> Rules:
 
 def check_writing(
     project: Project, results: Results | None = None, *, submission: bool = False,
-    zero_width: bool = True,
+    zero_width: bool = True, printed: Mapping[str, str] | None = None,
 ) -> Report:
     """`submission` makes a failure of each residue that answers one reviewer or points at
     this manuscript, which warns before it. `zero_width` is off for a paper given to
-    `audit`, which has no stages and counts such words of a Word file itself."""
+    `audit`, which has no stages and counts such words of a Word file itself. `printed` is
+    each value's printed form by its name: the words a rate is held to count a bound value
+    for the words it prints, as G4's count does, and for one where it is not given."""
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     rules = load_rules()
@@ -135,7 +137,7 @@ def check_writing(
         typed = [(path, text) for path, text, _prose in read]
     else:
         corpus = [(path, read_text(path)) for path in source_files(folder)]
-        report, totals = judge_texts(corpus, rules, submission=submission)
+        report, totals = judge_texts(corpus, rules, submission=submission, printed=printed)
         typed = corpus
     printed = _elsewhere(project, results)
     elsewhere = printed + typed_lists
@@ -195,14 +197,15 @@ def _prose(corpus: list[tuple[Path, str]]) -> list[tuple[Path, str, str]]:
 
 
 def judge_texts(
-    corpus: list[tuple[Path, str]], rules: Rules | None = None, *, submission: bool = False
+    corpus: list[tuple[Path, str]], rules: Rules | None = None, *, submission: bool = False,
+    printed: Mapping[str, str] | None = None,
 ) -> tuple[Report, dict[str, int]]:
     """What G6 says of manuscript texts on their own, and its totals: the artefacts, phrases,
     residue, vague attributions and rates of `check_writing`, without the figures, captions
     and cited fields it also reads. `tools/g6_baseline.py` judges papers written by people
     with it."""
     read = _prose(corpus)
-    words = sum(count_words(text) for _path, text, _prose in read)
+    words = sum(count_words(text, printed) for _path, text, _prose in read)
     return _judged(read, words, rules or load_rules(), submission=submission)
 
 

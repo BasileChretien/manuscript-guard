@@ -6017,8 +6017,10 @@ Open, recorded as each change landed:
   finding 2). A sentence that opens with
   "Certainly" or "Of course" after a wrap at a full stop fails where the same sentence on
   one line passes (round 4, finding 4). And a reply typed in lower case under a line that
-  ends in a letter, `\noindent`, a bold label or a command's closing brace
-  (`\subsection{Design}`), is missed, where the rule before #538
+  ends in a letter, `\noindent`, a bold label or any closing brace, a command's
+  (`\subsection{Design}`) or for instance that of `\end{table}` or of a line of
+  attributes, or in "et al." where it ends a sentence ("first shown by Smith et al."), is
+  missed, where the rule before #538
   caught it (round 4, finding 3); and so is one under a line ending in a hyphen joined to a
   word, "The analysis was complete-/sure, here is the revised Methods section.", which the
   rule reads as a word broken at the line's end, as a PDF's text keeps one (round 1 of
@@ -10558,7 +10560,9 @@ Open, recorded as each change landed:
   paragraph's end, so that an apostrophe at a word's end inside it ("the patients' notes",
   typed curly) closes nothing. After a term in single marks, a possessive typed curly later
   in the paragraph is therefore read as the quotation's end, and the words between count
-  as quoted.
+  as quoted: a passage of an earlier paper among them, for instance one after "the
+  ‘healthy worker’ effect" that ends "in the participants’ records", is then a quotation
+  to the rule, and its warning (`recycled-text`) a note (`recycled-quotation`).
   Pinned by `tests/test_recycling.py::test_a_possessive_after_a_quotation_in_single_curly_marks_carries_it_on`.
 - **The earlier outputs are those the author lists.** No ORCID iD is looked up; an earlier
   paper left off `literature/related.yaml` is not compared, and the journal's check still

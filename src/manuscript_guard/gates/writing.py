@@ -421,10 +421,11 @@ def artefacts_in(
 #: a comma, a semicolon, a colon or a dash, and any closing marks after it ("reported",
 #: "Table 2,", "[@key]", "small –"); a closing brace, a dollar sign or `\%`, where a command,
 #: a formula or a percentage of a LaTeX paragraph ends its line, and "et al.", whose stop
-#: ends no sentence (Basile, 2026-12-10). And a word broken by a hyphen at the line's end, as a
-#: PDF's text keeps it, whose second half opens the next line: "expo-/sure" (window C of
-#: the real-paper corpus). The hyphen is the ASCII one, U+2010, U+2011 or the soft hyphen
-#: U+00AD, the class `assistant-voice` refuses as an opener's end (round 2 of #779).
+#: most often ends no sentence (Basile, 2026-12-10). And a word broken by a hyphen at the
+#: line's end, as a PDF's text keeps it, whose second half opens the next line: "expo-/sure"
+#: (window C of the real-paper corpus). The hyphen is the ASCII one, U+2010, U+2011 or the
+#: soft hyphen U+00AD, the class `assistant-voice` refuses as an opener's end (round 2 of
+#: #779).
 _RUNS_ON = re.compile(
     r"(?:[\w,;:–—}$]|\\%|\bet al\.|(?<!-)--|(?<=\w)[-\u2010\u2011\u00ad])[)\]*_'\"’”]*[ \t\r]*$"
 )

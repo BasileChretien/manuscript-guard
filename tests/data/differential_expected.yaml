@@ -614,3 +614,11 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: pdf figure digest
+    why: >-
+      the digest a figure review is held to leaves out a PDF's dates, `/CreationDate` and
+      `/ModDate`, its generated `/ID` and the dates of uncompressed XMP metadata, outside its
+      content streams and in a Flate object stream (Drug_Japan D18; Basile, 2026-12-10,
+      "Accept old digest too"): a PDF that holds any of them has another digest than the
+      base's, which digests its bytes; one that holds none has the base's digest. The
+      reading is new, and its inputs too

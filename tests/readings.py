@@ -3614,6 +3614,36 @@ def _pdf_figure() -> Reading:
     return marks
 
 
+@reading("pdf figure digest")
+def _pdf_figure_digest() -> Reading:
+    """The digest a figure review is held to of a PDF figure (`gates.figures.content_digest`),
+    which leaves out the dates and the `/ID` a renderer stamps on every run (Drug_Japan D18)."""
+    from manuscript_guard.gates.figures import content_digest
+
+    def digest(document: str) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            figure = Path(folder) / "figure.pdf"
+            figure.write_bytes(document.encode("latin-1"))
+            return content_digest(figure)
+
+    return digest
+
+
+@reading("figure review answer")
+def _figure_review_answer() -> Reading:
+    """Whether an answer in the author's reply to a figure review is found in the manuscript
+    as built, its bindings filled in (`gates.figure_review.answered`, Drug_Japan D22)."""
+    from manuscript_guard.anchoring import read_of
+    from manuscript_guard.gates.figure_review import answered
+    from manuscript_guard.text.placeholders import substitute
+
+    def read(given: dict[str, Any]) -> list[bool]:
+        manuscript = read_of([substitute(given["text"], given["shown"])])
+        return [answered(quote, manuscript, given["shown"]) for quote in given["quotes"]]
+
+    return read
+
+
 # --------------------------------------------------------------------------- placeholders
 
 

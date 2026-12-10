@@ -819,6 +819,241 @@ def test_a_minus_sign_in_a_figure_is_the_hyphen_of_its_sidecar(
     assert _unbound_in_the_figure(project) == ["\N{MINUS SIGN}0.7"]
 
 
+@pytest.mark.parametrize(
+    ("drawn", "declared"),
+    [("20\N{EN DASH}29", "20-29"), ("20-29", "20\N{EN DASH}29"),
+     ("20\N{MINUS SIGN}29", "20-29"), ("20\N{HYPHEN}29", "20\N{FIGURE DASH}29"),
+     ("20\N{NON-BREAKING HYPHEN}29", "20\N{MINUS SIGN}29")],
+)  # fmt: skip
+def test_a_range_drawn_with_a_dash_is_the_one_its_sidecar_declares(
+    project: Path, drawn: str, declared: str
+) -> None:
+    """Drug_Japan D37: R's pdf device draws a legend's "20-29" with U+2212, and the label
+    declared "20-29" as the script typed it was reported `figure-number-unbound`; an en dash
+    drawn and a hyphen declared, or the reverse, were two numbers too. The dashes are one
+    either side. A range whose number differs is still reported, with an en dash too, and so
+    is one after an em dash, which is no range."""
+    svg = project / "figures" / "forest.svg"
+    text = svg.read_text(encoding="utf-8")
+    text = (text.replace(">0.5</text>", f">{drawn}</text>", 1)
+            .replace(">2</text>", ">30\N{EN DASH}38</text>", 1)
+            .replace(">5</text>", ">40\N{EM DASH}49</text>", 1))  # fmt: skip
+    svg.write_text(text, encoding="utf-8")
+    sidecar = project / "figures" / "forest.guard.yaml"
+    guard = sidecar.read_text(encoding="utf-8")
+    sidecar.write_text(guard.replace('value: "0.5"', f'value: "{declared}"', 1)
+                       .replace('value: "2"', 'value: "30-39"', 1)
+                       .replace('value: "5"', 'value: "40-49"', 1), encoding="utf-8")  # fmt: skip
+    assert _unbound_in_the_figure(project) == ["30\N{EN DASH}38", "40\N{EM DASH}49"]
+
+
+def test_the_hint_on_a_number_drawn_with_a_dash_names_the_spelling_to_declare(
+    project: Path,
+) -> None:
+    """Drug_Japan D37: the hint said "declare it", and the author declared the label as the
+    script typed it while the text layer held U+2212. It names the value to declare as G3
+    compares it, and the character the figure's text has."""
+    svg = project / "figures" / "forest.svg"
+    text = svg.read_text(encoding="utf-8")
+    svg.write_text(text.replace(">0.5</text>", ">20\N{MINUS SIGN}29</text>", 1), encoding="utf-8")
+    projekt, _ = load_project(project)
+    [hint] = [f.hint for f in check_figures(projekt, load_namespace(projekt)[1]).findings
+              if f.code == "figure-number-unbound"]  # fmt: skip
+    assert 'value: "20-29"' in hint
+    assert "U+2212 MINUS SIGN" in hint
+
+
+@pytest.mark.parametrize(
+    ("script", "named", "not_named"),
+    [("rates.R", ['mg_record("figures/rates.R", "figures/rates.svg", "figures/rates.png")',
+                  "svglite::svglite()", "pdf()"], ["manuscript_guard.render", "matplotlib"]),
+     ("rates.py", ["manuscript_guard.render.record(__file__, *outputs)", "svg.fonttype"],
+      ["mg_record", "svglite"])],
+)  # fmt: skip
+def test_the_hints_on_a_figure_name_the_calls_of_its_script_s_language(
+    project: Path, script: str, named: list[str], not_named: list[str]
+) -> None:
+    """Drug_Japan D8: a PNG beside a vector figure drawn from R was reported
+    `figure-render-unproven` with a hint naming Python's `render.record`, and an SVG of base
+    R's `svg()`, its text drawn as outlines, `figure-no-text-layer` with matplotlib's
+    setting. Both are still reported; each hint names the calls of the script's language."""
+    figures = project / "figures"
+    (figures / script).write_text('svg("figures/rates.svg"); plot(1); dev.off()\n',
+                                  encoding="utf-8")  # fmt: skip
+    (figures / "rates.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg">'
+                                       '<path d="M0 0 L5 5"/></svg>', encoding="utf-8")  # fmt: skip
+    (figures / "rates.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    projekt, _ = load_project(project)
+    hints = {f.code: f.hint for f in check_figures(projekt, load_namespace(projekt)[1]).findings
+             if f.path is not None and Path(f.path).stem == "rates"}  # fmt: skip
+    said = hints["figure-render-unproven"] + " " + hints["figure-no-text-layer"]
+    assert [words for words in named if words not in said] == []
+    assert [words for words in not_named if words in said] == []
+
+
+# ------------------------------------------------------- a figure review and the PDF it read
+
+
+def _pdf_rendered(drawn: str, when: str, identifier: str) -> bytes:
+    """A PDF figure of one page drawing `drawn`, as R's pdf device writes one: its dates in
+    the information dictionary, and an `/ID` in the trailer."""
+    content = f"BT /F1 12 Tf 10 10 Td ({drawn}) Tj ET".encode()
+    return (
+        b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n"
+        + b"4 0 obj\n<< /Length %d >>\nstream\n" % len(content) + content
+        + b"\nendstream\nendobj\n5 0 obj\n<< /CreationDate (D:%s) /ModDate (D:%s) "
+        b"/Producer (R 4.6.1) >>\nendobj\ntrailer\n<< /Size 6 /Root 1 0 R /Info 5 0 R "
+        b"/ID [<%s> <%s>] >>\n%%%%EOF\n" % (when.encode(), when.encode(), identifier.encode(),
+                                         identifier.encode())
+    )  # fmt: skip
+
+
+def _pdf_reviewed(root: Path, recorded: str) -> Path:
+    """`figures/rates.pdf`'s review, the example's own with `recorded` for its digest."""
+    review = yaml.safe_load((root / "figures" / "forest.review.yaml").read_text(encoding="utf-8"))
+    review.update(figure="rates.pdf", content_sha256=recorded)
+    path = root / "figures" / "rates.review.yaml"
+    path.write_text(yaml.safe_dump(review, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _rates_review_codes(root: Path) -> set[str]:
+    from manuscript_guard.gates.figure_review import check_figure_reviews
+    from manuscript_guard.gates.figures import content_digest
+
+    report = check_figure_reviews(load_project(root)[0], content_digest)
+    return {f.code for f in report.findings if f.path and Path(f.path).name.startswith("rates.")}
+
+
+def test_a_pdf_figure_rendered_again_unchanged_keeps_its_review(project: Path) -> None:
+    """Drug_Japan D18: R's pdf device stamps `/CreationDate` and `/ModDate` on every render,
+    and the review digested the bytes, so every signed review read "has changed since it was
+    reviewed" after a re-render that changed nothing drawn. The dates and the `/ID` are left
+    out of the digest."""
+    from manuscript_guard.gates.figures import content_digest
+
+    figure = project / "figures" / "rates.pdf"
+    figure.write_bytes(_pdf_rendered("3.84", "20260917101500", "0a1b2c3d"))
+    _pdf_reviewed(project, content_digest(figure))
+    figure.write_bytes(_pdf_rendered("3.84", "20260918174233+09'00'", "9f8e7d6c"))
+    assert "figure-review-stale" not in _rates_review_codes(project)
+
+
+def test_a_review_of_a_pdf_s_bytes_holds_until_it_is_rendered_again(project: Path) -> None:
+    """A review recorded before D18's fix holds the digest of the PDF's bytes: it still holds
+    for those bytes. Once the figure is rendered again, with other dates, only the new digest
+    is the figure's, and the old review is stale."""
+    figure = project / "figures" / "rates.pdf"
+    figure.write_bytes(_pdf_rendered("3.84", "20260917101500", "0a1b2c3d"))
+    _pdf_reviewed(project, hashlib.sha256(figure.read_bytes()).hexdigest())
+    assert "figure-review-stale" not in _rates_review_codes(project)
+    figure.write_bytes(_pdf_rendered("3.84", "20260918101500", "0a1b2c3d"))
+    assert "figure-review-stale" in _rates_review_codes(project)
+
+
+@pytest.mark.parametrize("digest", ["now", "bytes"])
+def test_a_pdf_figure_drawn_otherwise_goes_stale(project: Path, digest: str) -> None:
+    """What D18 leaves out is only the dates and the `/ID`: a PDF that draws another number,
+    with the same dates, is another figure, whichever digest its review recorded."""
+    from manuscript_guard.gates.figures import content_digest
+
+    figure = project / "figures" / "rates.pdf"
+    figure.write_bytes(_pdf_rendered("3.84", "20260917101500", "0a1b2c3d"))
+    recorded = (content_digest(figure) if digest == "now"
+                else hashlib.sha256(figure.read_bytes()).hexdigest())  # fmt: skip
+    _pdf_reviewed(project, recorded)
+    figure.write_bytes(_pdf_rendered("3.85", "20260917101500", "0a1b2c3d"))
+    assert "figure-review-stale" in _rates_review_codes(project)
+
+
+# ------------------------------------------------- the author's reply to a figure review
+
+#: The first two findings of the example's review of its forest plot, as it words them.
+_LABEL = 'The "no association" label is centred on the null line'
+_EDGE = "The annotation reaches the right edge of the canvas"
+
+
+def _review_findings_of_forest(root: Path, reply: dict | None) -> list[tuple[str, str, str]]:
+    """What G10 says of the forest plot's review with `reply` beside it: each finding's code,
+    severity and message."""
+    from manuscript_guard.gates.figure_review import check_figure_reviews
+    from manuscript_guard.gates.figures import content_digest
+
+    if reply is not None:
+        (root / "figures" / "forest.reply.yaml").write_text(
+            yaml.safe_dump({"schema": "manuscript-guard/figure-review-reply/1", **reply},
+                           sort_keys=False), encoding="utf-8")  # fmt: skip
+    report = check_figure_reviews(load_project(root)[0], content_digest)
+    return [(f.code, f.severity, f.message) for f in report.findings]
+
+
+def _message_of(root: Path, opening: str) -> str:
+    review = yaml.safe_load((root / "figures" / "forest.review.yaml").read_text(encoding="utf-8"))
+    return next(f["message"] for f in review["findings"] if f["message"].startswith(opening))
+
+
+def test_a_figure_review_finding_the_manuscript_answers_is_a_note(project: Path) -> None:
+    """Drug_Japan D22: a figure review's finding is a requirement on the text, and nothing
+    could say it was met: it warned at every check. The author's reply beside the signed
+    review quotes where the manuscript meets it, here with a binding filled in, and that
+    finding is a note. The other finding still warns, and so does one whose answer quotes
+    words the manuscript does not read."""
+    sentence = "The estimate is shown in Figure 1, and the counts it was computed from"
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL), "quote": sentence},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "info")]
+    assert [(c, s) for c, s, m in said if _EDGE in m] == [("figure-review-finding", "warn")]
+    printed = "with a reporting odds ratio of 3.84 (95% CI"
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL), "quote": printed},
+        {"finding": _message_of(project, _EDGE),
+         "quote": "the annotation now sits inside the axes"},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "info")]
+    [(code, severity, message)] = [(c, s, m) for c, s, m in said if _EDGE in m]
+    assert (code, severity) == ("figure-review-finding", "warn")
+    assert "which the manuscript does not read" in message
+
+
+def test_a_figure_review_answer_too_short_or_to_a_finding_not_held_is_said(
+    project: Path,
+) -> None:
+    """A quote of a word or two is found in any paper, and answers nothing: the finding still
+    warns. An answer to a finding the review does not hold, as after a fresh review, is said
+    (`figure-review-reply-unmatched`), and answers nothing either."""
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL), "quote": "Figure 1"},
+        {"finding": "The legend names a series the plot no longer has.",
+         "quote": "The estimate is shown in Figure 1"},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "warn")]
+    assert [(c, s) for c, s, _m in said if c == "figure-review-reply-unmatched"] == [
+        ("figure-review-reply-unmatched", "warn")]
+
+
+def test_a_failing_figure_review_finding_is_not_answered_by_a_reply(project: Path) -> None:
+    """A failure is the reviewer's verdict on the figure: a reply does not make it a note,
+    however well the manuscript meets it. A fresh review does."""
+    path = project / "figures" / "forest.review.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("- severity: warn", "- severity: fail",
+                                                             1), encoding="utf-8")  # fmt: skip
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL),
+         "quote": "The estimate is shown in Figure 1, and the counts it was computed from"},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "fail")]
+
+
+def test_a_reply_to_a_figure_review_that_breaks_its_schema_is_refused(project: Path) -> None:
+    """A reply the schema refuses answers nothing; the review's findings warn as recorded."""
+    said = _review_findings_of_forest(project, {"answers": [{"finding": _LABEL}]})
+    assert ("schema-violation", "fail") in {(c, s) for c, s, _m in said}
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "warn")]
+
+
 def test_a_number_typed_beside_a_colour_an_index_or_a_status_is_caught(project: Path) -> None:
     """G3 lets through the digits of a colour's name, a number that is a whole subscript and
     the zero an exit status is compared with (the bisphosphonates paper, 2026-11-26). A result

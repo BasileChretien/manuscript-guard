@@ -122,6 +122,7 @@ from generated import (
     embargo_times,
     escaped_backticks,
     figure_captions,
+    figure_reply_quotes,
     figures_left_on,
     floored_means,
     flow_lists,
@@ -186,6 +187,7 @@ from generated import (
     paper_files,
     passage_files,
     pdf_figures,
+    pdf_renders,
     plan_pairs,
     planned_plans,
     post_links,
@@ -22521,8 +22523,10 @@ def test_a_figure_s_minus_sign_and_a_hyphen_are_one_sign_either_side(
 ) -> None:
     """G3 allows a number of a figure's text that a display of the results or an entry of
     its sidecar types. A minus sign there and a hyphen here were two numbers (Known gaps):
-    matplotlib draws U+2212. A number allowed only with the other sign, or not at all, is
-    still reported, as written."""
+    matplotlib draws U+2212. So were an en dash and a hyphen in a range, "20–29" (Drug_Japan
+    D37). A number allowed only with the other sign, a range whose second number differs, one
+    after an em dash, which is no sign, and one allowed by nothing are still reported, as
+    written."""
     from manuscript_guard.classify import Classifier
     from manuscript_guard.gates.figures import _allowed, _allowed_ticks, _unbound
     from manuscript_guard.text.tokens import find_atoms
@@ -22544,6 +22548,20 @@ def _a_number_s_sign_is_not_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import figures
 
     patch.setattr(figures, "_signed", lambda number: number.lstrip("-\N{MINUS SIGN}"))
+
+
+def _only_the_minus_sign_is_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    """`_signed` as #452 left it: the en dash and the other dashes are no hyphen."""
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_signed", lambda number: number.replace("\N{MINUS SIGN}", "-"))
+
+
+def _the_em_dash_is_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    folded = figures._signed
+    patch.setattr(figures, "_signed", lambda number: folded(number.replace("\N{EM DASH}", "-")))
 
 
 @holds(25, figure_captions())
@@ -22596,6 +22614,129 @@ def _only_figure_opens_a_caption(patch: pytest.MonkeyPatch) -> None:
     path = Path(tempfile.mkdtemp(prefix="mg-broken-lua-")) / "figure_caption.lua"
     path.write_text(broken, encoding="utf-8")
     patch.setattr(document, "FIGURE_CAPTION_LUA", path)
+
+
+@holds(100, figure_reply_quotes())
+def test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it(
+    drawn: tuple[str, dict[str, str], list[tuple[str, bool]]],
+) -> None:
+    """An answer in the author's reply to a figure review quotes where the manuscript meets
+    the finding (Drug_Japan D22), and is looked for in the manuscript as built: a sentence or
+    a caption copied as it is printed, however the manuscript wraps it, with curly quotation
+    marks for straight ones, without its emphasis, and with a binding as written or as the
+    build prints it. A sentence with a word changed, three words of one and words the
+    manuscript does not have answer nothing."""
+    from manuscript_guard.anchoring import read_of
+    from manuscript_guard.gates import figure_review
+    from manuscript_guard.text.placeholders import substitute
+
+    text, shown, quotes = drawn
+    manuscript = read_of([substitute(text, shown)])
+    wrong = [(quote, found) for quote, found in quotes
+             if figure_review.answered(quote, manuscript, shown) != found]  # fmt: skip
+    assert wrong == [], text
+
+
+def _a_reply_s_quote_is_read_with_its_bindings_as_written(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.anchoring import QUOTE_WORDS, stands, words
+    from manuscript_guard.gates import figure_review
+
+    patch.setattr(figure_review, "answered", lambda quote, manuscript, shown: (
+        words(quote) >= QUOTE_WORDS and stands(quote, manuscript)))
+
+
+def _a_reply_s_quote_is_found_as_it_is_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_review
+    from manuscript_guard.text.placeholders import substitute
+
+    patch.setattr(figure_review, "answered", lambda quote, manuscript, shown: any(
+        substitute(quote, shown).lower() in text for text in manuscript.written))
+
+
+def _a_reply_s_quote_of_any_length_answers(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.anchoring import plain
+    from manuscript_guard.gates import figure_review
+    from manuscript_guard.gates.quotations import words_in
+    from manuscript_guard.text.placeholders import substitute
+
+    patch.setattr(figure_review, "answered", lambda quote, manuscript, shown: any(
+        words_in(text, plain(substitute(quote, shown))) for text in manuscript.texts))
+
+
+def _a_reply_s_quote_of_four_words_answers(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.anchoring import QUOTE_WORDS, words
+    from manuscript_guard.gates import figure_review
+
+    patch.setattr(figure_review, "answered",
+                  lambda quote, manuscript, shown: words(quote) >= QUOTE_WORDS)
+
+
+@holds(100, pdf_renders())
+def test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another(
+    renders: dict[str, Any],
+) -> None:
+    """A figure review is held to a digest of the PDF that leaves out what a renderer stamps
+    on every run (Drug_Japan D18): a figure rendered again, its dates, its `/ID` and its XMP
+    dates new, has the digest it had, and one that draws another label, or a date or an XMP
+    element typed as text in its page, has another, its stamps as they were."""
+    from manuscript_guard.gates import figures
+
+    first = figures._pdf_content(renders["first"])
+    assert figures._pdf_content(renders["again"]) == first
+    for kind, other in renders["otherwise"].items():
+        assert figures._pdf_content(other) != first, kind
+
+
+def _a_pdf_stamp_pattern(patch: pytest.MonkeyPatch, pattern: bytes) -> None:
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_PDF_STAMPS", re.compile(pattern, re.DOTALL))
+
+
+def _a_pdf_s_identifier_is_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    _a_pdf_stamp_pattern(patch, rb"(/(?:CreationDate|ModDate))\s*" + figures._PDF_STRING
+                         + rb"|(?!x)x(x)")  # fmt: skip
+
+
+def _a_pdf_s_hexadecimal_dates_are_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    literal = rb"\((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\))*\)"
+    either = figures._PDF_STRING
+    _a_pdf_stamp_pattern(patch, rb"(/(?:CreationDate|ModDate))\s*" + literal
+                         + rb"|(/ID)\s*\[\s*" + either + rb"\s*" + either + rb"\s*\]")  # fmt: skip
+
+
+def _a_pdf_s_object_streams_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_objects_unstamped", lambda body, dictionary, unstamped: body)
+
+
+def _a_pdf_s_xmp_dates_are_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_XMP_DATES", re.compile(rb"(?!x)x"))
+
+
+def _a_pdf_s_xmp_attribute_dates_are_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    element = rb"(<(xmp:(?:CreateDate|ModifyDate|MetadataDate))\b[^>]*>)[^<]*(</\2\s*>)"
+    patch.setattr(figures, "_XMP_DATES", re.compile(element))
+
+
+def _a_pdf_s_stamps_are_left_out_of_its_content_streams_too(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    def everywhere(data: bytes) -> bytes:
+        data = figures._PDF_STAMPS.sub(lambda m: m.group(1) or m.group(2), data)
+        return figures._XMP_DATES.sub(lambda m: m.group(1) + m.group(3) if m.group(1)
+                                      else m.group(4), data)  # fmt: skip
+
+    patch.setattr(figures, "_pdf_content", everywhere)
 
 
 @holds(100, pdf_figures())
@@ -34297,6 +34438,54 @@ BROKEN = {
     "the abstract's heading is not looked for inside a Div": (
         _a_div_is_not_looked_inside,
         test_the_abstract_is_found_under_its_heading_wherever_a_div_holds_it,
+    ),
+    "a reply's quote is read with its bindings as written": (
+        _a_reply_s_quote_is_read_with_its_bindings_as_written,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a reply's quote is found as it is typed": (
+        _a_reply_s_quote_is_found_as_it_is_typed,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a reply's quote of any length answers": (
+        _a_reply_s_quote_of_any_length_answers,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a reply's quote of four words answers": (
+        _a_reply_s_quote_of_four_words_answers,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a pdf's /ID is kept in its digest": (
+        _a_pdf_s_identifier_is_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's dates in hexadecimal are kept in its digest": (
+        _a_pdf_s_hexadecimal_dates_are_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's object streams are not read for its digest": (
+        _a_pdf_s_object_streams_are_not_read,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's xmp dates are kept in its digest": (
+        _a_pdf_s_xmp_dates_are_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's xmp attribute dates are kept in its digest": (
+        _a_pdf_s_xmp_attribute_dates_are_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's stamps are left out of its content streams too": (
+        _a_pdf_s_stamps_are_left_out_of_its_content_streams_too,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a figure's en dash is not its sidecar's hyphen": (
+        _only_the_minus_sign_is_a_hyphen,
+        test_a_figure_s_minus_sign_and_a_hyphen_are_one_sign_either_side,
+    ),
+    "a figure's em dash is its sidecar's hyphen": (
+        _the_em_dash_is_a_hyphen,
+        test_a_figure_s_minus_sign_and_a_hyphen_are_one_sign_either_side,
     ),
     "a figure's minus sign is not its sidecar's hyphen": (
         _a_minus_sign_is_not_a_hyphen,

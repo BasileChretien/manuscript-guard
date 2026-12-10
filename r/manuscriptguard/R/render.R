@@ -1,0 +1,93 @@
+#' Record what a figure script rendered
+#'
+#' Mirrors `manuscript_guard.render.record` in the Python package, and writes the same file
+#' byte for byte where the inputs are the same: `<stem>.render.json` beside the first output,
+#' holding the script's name and digest and each output's digest. G3 reads it to know that a
+#' raster beside a vector of the same name came out of the same run, and skips the raster
+#' only then; without it, the PNG beside a PDF or an SVG drawn from R is reported
+#' `figure-render-unproven`. The R package had no such call, and the finding's hint named a
+#' Python one (Drug_Japan D8).
+#'
+#' The script is named by its path, as `mg_emitter()` takes it: R has no `__file__`.
+#'
+#' @param script Path to the figure script that drew the outputs, e.g.
+#'   `"figures/forest.R"`.
+#' @param ... Paths of everything the script rendered of one figure: one stem, several
+#'   formats, e.g. `"figures/forest.pdf", "figures/forest.png"`.
+#' @return The manifest's path, invisibly.
+#' @examples
+#' \dontrun{
+#' pdf("figures/forest.pdf"); print(plot); dev.off()
+#' png("figures/forest.png", width = 2000, height = 1200, res = 300); print(plot); dev.off()
+#' mg_record("figures/forest.R", "figures/forest.pdf", "figures/forest.png")
+#' }
+#' @export
+mg_record <- function(script, ...) {
+  outputs <- as.character(unlist(list(...)))
+  if (length(outputs) == 0) {
+    stop("mg_record() needs at least one rendered file", call. = FALSE)
+  }
+  missing <- outputs[!file.exists(outputs)]
+  if (length(missing) > 0) {
+    stop("not written yet: ", paste(basename(missing), collapse = ", "), call. = FALSE)
+  }
+  paths <- normalizePath(outputs, winslash = "/", mustWork = TRUE)
+  called <- enc2utf8(basename(paths))
+  stems <- unique(vapply(called, mg_stem, "", USE.NAMES = FALSE))
+  if (length(stems) != 1) {
+    stop("one manifest describes one figure, but these have different stems: ",
+         paste(sort(stems, method = "radix"), collapse = ", "), call. = FALSE)
+  }
+
+  script_path <- normalizePath(script, winslash = "/", mustWork = TRUE)
+  # Sorted by name as Python sorts text, code point by code point: radix sorts by the bytes of
+  # UTF-8, in the same order, whatever the locale.
+  order <- order(called, method = "radix")
+  digests <- vapply(paths[order], function(p) digest::digest(file = p, algo = "sha256"), "")
+  entries <- paste0("    ", mg_json_text(called[order]), ": ", mg_json_text(digests))
+  json <- paste0(
+    "{\n",
+    '  "schema": "manuscript-guard/render/1",\n',
+    '  "rendered_by": ', mg_json_text(enc2utf8(basename(script_path))), ",\n",
+    '  "rendered_by_sha256": ', mg_json_text(mg_source_digest(script_path)), ",\n",
+    '  "outputs": {\n',
+    paste(entries, collapse = ",\n"), "\n",
+    "  }\n",
+    "}"
+  )
+  path <- file.path(dirname(paths[1]), paste0(stems, ".render.json"))
+  mg_write_lf(json, path)
+  invisible(path)
+}
+
+#' A file name without its last suffix, as Python's `Path.stem` gives it
+#'
+#' A name whose only point opens it, `.hidden`, or closes it, `forest.`, has no suffix.
+#' @noRd
+mg_stem <- function(name) {
+  points <- gregexpr(".", name, fixed = TRUE)[[1]]
+  last <- points[length(points)]
+  if (last > 1 && last < nchar(name)) substr(name, 1, last - 1) else name
+}
+
+#' Text as Python's `json.dumps(..., ensure_ascii=False)` writes it
+#'
+#' A quotation mark and a backslash escaped, the five control characters JSON names by a
+#' letter so named, every other below a space as `\u00xx` in lower case, and the rest as it
+#' is, in UTF-8. Written here rather than by jsonlite, whose escapes differ, so that the
+#' manifest is the Python one's byte for byte.
+#' @noRd
+mg_json_text <- function(text) {
+  vapply(enc2utf8(text), function(one) {
+    chars <- strsplit(one, "", useBytes = FALSE)[[1]]
+    named <- c("\"" = "\\\"", "\\" = "\\\\", "\b" = "\\b", "\f" = "\\f", "\n" = "\\n",
+               "\r" = "\\r", "\t" = "\\t")
+    out <- vapply(chars, function(char) {
+      if (char %in% names(named)) return(named[[char]])
+      code <- utf8ToInt(char)
+      if (length(code) == 1 && code < 32) return(sprintf("\\u%04x", code))
+      char
+    }, "", USE.NAMES = FALSE)
+    enc2utf8(paste0("\"", paste(out, collapse = ""), "\""))
+  }, "", USE.NAMES = FALSE)
+}

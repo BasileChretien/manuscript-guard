@@ -22,7 +22,15 @@ from pathlib import Path
 from types import ModuleType
 
 from manuscript_guard import running
-from manuscript_guard.build.document import LIVE, OFFLINE, BuildError, MisreadError, ZoteroNotReady
+from manuscript_guard.build.document import (
+    ANNOTATED,
+    LIVE,
+    OFFLINE,
+    BuildError,
+    DocumentHeldOpen,
+    MisreadError,
+    ZoteroNotReady,
+)
 from manuscript_guard.classify import Classifier
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
@@ -346,7 +354,7 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
         marked,
         mode=OFFLINE if args.offline else LIVE,
         csl=_cli()._journal_style(project, args),
-        output=build_dir / "manuscript.annotated.docx",
+        output=build_dir / ANNOTATED,
         reference_doc=reference,
         stamp=False,
         prologue=legend() + "\n\n",
@@ -538,10 +546,16 @@ def _without_stale_document(report, project, args: argparse.Namespace):
     from dataclasses import replace
 
     if getattr(args, "annotated", False):
-        rewritten = {"manuscript.annotated.docx"}
+        rewritten = {ANNOTATED}
     else:
         named = args.output is not None
         rewritten = set() if named else {"manuscript.docx", "manuscript.UNCHECKED.docx"}
+        if not named:
+            # And each box set apart, which the build writes again or takes away.
+            from manuscript_guard.build.apart import separate_rules, written_before
+
+            rewritten |= written_before(project.path("build"))
+            rewritten |= {f"{rule.id}.docx" for rule in separate_rules(project)}
         supplement = project.path("manuscript") / "supplementary"
         if supplement.is_dir() and any(path.is_file() for path in supplement.rglob("*")):
             rewritten.add("supplementary.docx")
@@ -667,6 +681,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 1
     if supplement is not None:
         print(f"built {supplement} (supplementary material, its own document)")
+    for box in result.boxes:
+        print(f"built {box} (a box the journal takes as a file of its own, left out of "
+              "the manuscript)")  # fmt: skip
     if mode == OFFLINE:
         _cli()._said_offline_citations(project, result, supplement)
     # Built, and said, but not to be sent: the journal's review is blind and the document
@@ -726,9 +743,10 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 def _said_build_error(exc: BuildError, offline: bool) -> None:
     """A build that could not run, said. A live build Zotero could not have made says its
-    own reason (`ZoteroNotReady`); any other names `--offline` in case Zotero was the cause."""
+    own reason (`ZoteroNotReady`), and so does a document held open in Word
+    (`DocumentHeldOpen`); any other names `--offline` in case Zotero was the cause."""
     print(f"manuscript-guard: {exc}", file=sys.stderr)
-    if not offline and not isinstance(exc, ZoteroNotReady):
+    if not offline and not isinstance(exc, (ZoteroNotReady, DocumentHeldOpen)):
         print(
             "  If Zotero is not running, `--offline` formats citations from "
             "references.bib instead.",

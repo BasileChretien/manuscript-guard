@@ -4,10 +4,12 @@ Step 1 of the skill lists these. Each section says when the remit is worth a rea
 that reader is given and asked, and by which route it is read. Each goes into the panel file
 like any other remit, with an id, the remit and a `why`.
 
-A remit read by route A only goes in a round that no model reads. `review --run` cannot
-leave a reviewer out: it gives every reviewer in the round's panel file to every model, with
-the whole manuscript, and without `--round` it runs the first round someone has not reported
-in. So record that round's readings before any run, or give every run `--round`. The three
+A remit read by route A only names its readers in the panel file, people or the agent and
+no model, before any run: `review --run` sends a remit to the models its `readers` name, to
+none where they name no model of `review.models`, and to every model, with the whole
+manuscript, where it lists no `readers`. Without `--round` a run takes the first round
+someone has not reported in, so a remit with no `readers` yet goes in a round that no model
+reads, or its readings are recorded before any run. The three
 such remits below, the abstract alone, the displays alone and citation support, can share a
 round. It is a round like any other: it counts toward
 `review.rounds_required`, once complete it supersedes the stale rounds before it, and a later

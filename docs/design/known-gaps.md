@@ -704,6 +704,22 @@ a fix".
   `tests/test_r_emitter.py::test_a_lockfile_that_links_elsewhere_is_recorded_by_r_where_it_points`,
   `tests/test_corruption.py::test_a_fragment_written_before_the_environment_was_recorded_says_nothing`
   and `tests/test_verify.py::test_a_difference_says_whether_the_analysis_declares_a_seed`.
+- **Two files in `build/` are passed over by their names.** G1 asks every `build/*.docx` for
+  the stamp of the source it was built from, except the annotated copy, which the build
+  leaves unstamped on purpose, and Word's owner file, `~$` and the rest of a document's
+  name (Drug_Japan D21, D31). A document of the author's under either name, written with
+  `build -o build/manuscript.annotated.docx` for one, is not checked. Before pandoc runs,
+  the build opens a document already there for writing, without truncating it, and one
+  that Windows refuses is named as probably open in Word; a POSIX system does not lock a
+  file another program has open, and there pandoc writes over it. Where pandoc itself
+  cannot write the document, it is known by the words of pandoc's error, "permission
+  denied", "resource busy" or "locked" with the document's name, and said in the same
+  sentence; any other cause, a missing folder after `-o` for one, is said in pandoc's words.
+  The refusal of the annotated copy or of the supplement asks only that it be closed, since
+  `-o` names neither. Pinned by
+  `tests/test_corruption.py::test_the_annotated_copy_is_not_asked_for_a_stamp`,
+  `tests/test_corruption.py::test_word_s_owner_file_is_no_built_document` and
+  `tests/test_corruption.py::test_pandoc_s_refusal_to_write_is_said_without_its_backtrace`.
 - **The figure-caption style reads one convention and nothing else.** The paragraph after a
   figure is set in `Figure Caption` (10 pt against 12 pt) when its text opens "Figure 1.",
   "Figure 4:", "Figure S1.", "Fig. 1." or "eFigure 1."; the stop or colon has to come right
@@ -2735,8 +2751,11 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   comment, and a NUL in the first kilobyte (called "not UTF-8") are not read as they are.
   `transcribe` does not catch a source that cannot be read for its permissions or is a
   folder. Accepted.
-- **A journal's quoted rules.** "twenty-four" states 4, "3 500" states 3, "123 456" states
-  456, and a quote in Chinese or Japanese run on from the words beside it, or before a
+- **A journal's quoted rules.** "twenty-four" states 4 and "123 456" states 456: a group of
+  three digits before another is read as two numbers, as a table of limits saved as text
+  sets them ("900 150"). A group of one or two digits, a space and a group of three are
+  one number, so a count before a number of three digits, "3 500-word summaries", does not
+  state 3. A quote in Chinese or Japanese run on from the words beside it, or before a
   footnote digit glued to it, is refused. An HTML entity, a soft hyphen or a word broken
   across lines in the stored page is not folded. A page that is not UTF-8, or a folder, is
   called not stored. An empty `abstract_headings` needs its quote where an empty
@@ -2745,7 +2764,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   unreadable profile names no journal and diffs a missing page as empty. `references: "x"`
   raises in `style`, which the schema already fails. A style named `x.yaml` would share a
   path with another's record.
-  To fix. Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
+  Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
   `tests/test_compliance.py::test_a_quote_in_a_script_without_spaces_or_across_markup_is_not_on_the_page`,
   `tests/test_compliance.py::test_a_page_not_utf8_or_a_folder_is_called_not_stored`,
   `tests/test_compliance.py::test_an_empty_list_of_headings_needs_a_quote_and_a_negative_limit_is_not_held`,
@@ -3071,11 +3090,13 @@ Open, recorded as each change landed:
   prints another number once the tables move. The list is printed before `--apply`, and
   `--only FILE:LINE` takes the ones meant (round 1 of #378).
   Pinned by `tests/test_corruption.py::test_bind_pointers_offers_another_paper_s_table_and_a_count_after_a_list`.
-- **A ref counts no word.** The word count masks every binding, so "Table 2" typed counts two
-  words and `{{ref.table.a}}` none, as a value bound counts none where it typed counted one.
-  A paper binding its pointers near the limit is counted a few words short (round 1 of
-  #378).
-  To fix. Pinned by `tests/test_compliance.py::test_a_bound_pointer_or_value_counts_no_word_where_typed_it_counts`.
+- **A ref counts two words.** A bound pointer is counted as the two words "Table 2",
+  whatever form the journal's profile gives it: "Supplementary Table 1" counts two words
+  where it prints three. A value counts the words of its printed form where the count is
+  given the results, as G4's and the title page's are, a Markdown figure legend's and the
+  words G6 holds a rate to, and one word where it is not, for instance in a LaTeX figure's
+  caption.
+  Pinned by `tests/test_compliance.py::test_a_pointer_counts_two_words_whatever_its_form_prints`.
 - **A range between two nums covers what the build numbers between them.** "Tables
   {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, cites Tables 1
   to 5 once two tables are placed between them, and nothing says the range grew. Each end is
@@ -3476,10 +3497,13 @@ Open, recorded as each change landed:
   know"). So is any finding a reader backs with four words of the paper, however little
   they bear on it. And what is found is only as wide as the reading of
   `anchoring.py` (item 1 of 2026-11-06): Accepted.
-  - The title is sent from `paper.yaml` and printed from the front matter, and neither is
-    looked in, so a quote of the title is unanchored; so is one of an abstract kept in the
-    front matter, which the request leaves out with it.
-    Pinned by `tests/test_review_quotes.py::test_a_quote_of_the_title_or_of_an_abstract_in_the_front_matter_is_unanchored`.
+  - An abstract kept in the front matter is left out of the request and is not looked in,
+    so a quote of it is unanchored. The title is looked for where it is sent from,
+    `paper.yaml`'s `title` and `short_title` (Drug_Japan D41), as they stand when the
+    reading is filed or sealed: no digest of `paper.yaml` is kept, so a title changed
+    between a person's reading and its seal is looked for as it is now, and a title typed
+    in the front matter that `paper.yaml` does not give is not looked in.
+    Pinned by `tests/test_review_quotes.py::test_a_quote_of_the_title_is_anchored_and_one_of_an_abstract_in_the_front_matter_is_not`.
   - A citation is sent and searched as the source writes it, `[@key]`, so a person quoting
     a sentence from the built document across "(Smith 2020)" is unanchored unless the
     citation is left out with "...". LaTeX is searched as it is sent, its commands in: a
@@ -3682,9 +3706,8 @@ Open, recorded as each change landed:
 - **The provider presets are a snapshot.** Base URLs, key variables and the spelling of an
   output cap were read from each vendor's documentation on 2026-10-02. A vendor that moves
   its endpoint breaks the preset until a release follows; `review.providers` takes the new
-  URL under another name in the meantime. Google's endpoint documents neither a JSON mode
-  nor an output cap, so neither is sent there, and `review.max_output_tokens` has no effect
-  on it.
+  URL under another name in the meantime. Google's endpoint documents no output cap, so
+  none is sent there, and `review.max_output_tokens` has no effect on it.
   Pinned by `tests/test_review_providers.py::test_a_preset_carries_what_its_vendor_documents`.
 - **Plain http is taken for this machine only.** A model served over http from another
   machine on a laboratory network is refused, with or without a key, because the manuscript
@@ -3790,8 +3813,29 @@ Open, recorded as each change landed:
   model out of `review.models` after a run and its missing readings stay `reading-missing`
   until its name is taken out of the panel's `readers` as well. The command lists those
   readers and exits 1 for as long as the panel names them; it does not ask them, and it
-  does not take them out.
+  does not take them out. A remit whose `readers` name models is asked of those of
+  `review.models` alone, and the others are said to be left out (Drug_Japan D44), so the
+  two lists together decide who is asked: a model in one and not the other is not.
   Pinned by `tests/test_review_run.py::test_a_round_the_panel_still_waits_on_is_not_said_to_be_on_file`.
+- **The reply's schema is sent as guidance, not as a constraint the request depends on.**
+  It goes as `response_format: {type: json_schema}` with `strict: false` to the presets
+  whose API documents one (Drug_Japan D43), because strict modes refuse schemas of the
+  shape the reply schema has: a type that may be null, a pattern, optional keys. How far a
+  server holds a reply to it differs by server and by model, and OpenRouter passes it on
+  only to the models that take one. The schema goes without its `$schema` and `$id`,
+  which constrain nothing, and the rest as written; that each vendor accepts it was read
+  from its documentation, not tried against its endpoint. No vendor endpoint was tried, so
+  a provider that refuses another keyword of the schema fails every call until its preset
+  sets `json_schema: false`; a refused request files no reading. A reply is validated when
+  it comes back, against the schema with its annotations, whatever was sent.
+  Pinned by `tests/test_review_providers.py::test_a_preset_whose_api_takes_a_schema_is_sent_the_one_replies_are_held_to`.
+- **A local model's context window is estimated, not read.** The statement before a run
+  gives the prompt's size at four characters a token beside a model Ollama runs here, and
+  does not ask Ollama for the window (`num_ctx`), so it cannot say how much the prompt
+  leaves; a reply cut short there gives the prompt's tokens only where the reply's `usage`
+  holds them. A cloud model Ollama passes on, a server the author adds on this machine,
+  llama.cpp's or vLLM's, and any provider with no cap set are told to raise
+  `review.max_output_tokens`. Accepted.
 - **A reply holding U+0085 is refused, not filed.** YAML reads that character back as a
   line break, so the record would not say what the model said. A model that writes one is
   rare; the reply is kept under `refused/` to read.
@@ -6597,12 +6641,12 @@ Open, recorded as each change landed:
   which Git for Windows puts on PATH, sets one space between an item's number and its
   text where poppler sets several. The line that starts an item (`ITEM_LINE` in
   `reporting/columns.py`) asks for two or more, so none is found, and the transcription
-  stops at `no items found on pages (2,)` without a word about which `pdftotext` it
-  wants. The recipe's `column_split` clears both layouts, and moving it would not help.
+  stops at `no items found on pages (2,)`, with a sentence that names poppler's
+  `pdftotext` as the one the page is read by. The recipe's `column_split` clears both layouts, and moving it would not help.
   Allowing one space is no quick cure either: Xpdf then gives 20 item lines where poppler
   gives 21. Measured on the checklist's second page with Xpdf 4.00 and poppler 24.04, in
   the review of #138.
-  To fix. Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_says_no_pdftotext`.
+  Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_the_message_names_poppler`.
 - **The TRIPOD adherence assessment form is not transcribed.** It is an appraisal instrument
   rather than a reporting checklist. One appraisal instrument now is — SANRA, below — because a
   narrative review has no reporting guideline at all, and G5 answers its items as it answers a
@@ -11372,9 +11416,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     environment: an `\item` of another list environment (`compactitem`, `inparaenum`) nested
     in an item is counted as an item of the box.
     Pinned by `tests/test_journal_boxes.py::test_an_item_of_a_list_the_box_does_not_read_nested_in_an_item_is_the_box_s`.
-  - `file: separate` is recorded and not acted on: the build still prints the box in the
-    manuscript, and the submission pack writes no file of it.
-    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_file_of_its_own_is_built_into_the_manuscript_all_the_same`.
+  - `file: separate` is acted on where the manuscript is Markdown and built as a Word
+    document: the box is left out of `manuscript.docx` and written as `build/<id>.docx`,
+    which the submission pack takes. A LaTeX manuscript keeps its box, and `check` notes it
+    (`box-not-set-apart`); the LaTeX routes are a later pull request.
+    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_latex_manuscript_stays_in_it_and_check_notes_it`.
+  - A box set apart holds text only: one that places a table, a figure or a picture, or
+    cites a work, stops the build, since the display would be numbered apart from the
+    manuscript's and the box's file prints no reference list.
+    Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused`.
+  - A box set apart is in no document a co-author is sent: it is edited in the source, a
+    comment of a review anchored in it has no paragraph to stand on, and a round of
+    `respond` keeps no copy of its file.
+    Accepted.
   - The graphical abstract's rules are read by `communicate check` (below).
     Pinned by `tests/test_communicate.py::test_the_graphical_abstract_is_drawn_and_its_report_is_what_check_says`.
 
@@ -11841,6 +11895,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   receipts that parse and name their own target and bundle; one damaged by hand, which the
   write guard refuses to an agent, is passed over, and `deposit` itself refuses to act on it.
   Pinned by `tests/test_corruption.py::test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit`.
+
+- **G4 chooses "a" or "an" by the first letter of a name.** A required statement's id or a
+  required section's name takes "an" where it opens on a vowel letter, a quotation mark
+  looked through, and "a" otherwise and where it opens "uni", "use", "usu", "uti", "eu" or
+  "one" (Drug_Japan D3). A name said otherwise than it is spelt takes the article of its
+  letter: "the journal requires a rrid statement". Pinned by
+  `tests/test_corruption.py::test_a_required_statement_or_section_takes_the_article_its_name_does`.
 
 - **"Preprint-related" is read as every release.** Decision 2(a) asks every author's current
   approval before a release related to a preprint is published. The tool asks it of every

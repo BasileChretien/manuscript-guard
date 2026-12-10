@@ -467,7 +467,8 @@ def seal_review(
 
     Where a finding quotes the manuscript, its quote is looked for first, now that the
     findings are complete, in the files whose digests the reading carries, and what was
-    found is written before the seal as `quotes` (D1.3). Where one of those files has
+    found is written before the seal as `quotes` (D1.3); and in paper.yaml's title and short
+    title, which every reader read (Drug_Japan D41). Where one of those files has
     changed since, what was read is not here to read again: no check is made, and `said`
     says so. A finding that quotes nothing is in neither list, as a person may not quote.
     """
@@ -500,7 +501,7 @@ def _quotes_read(project, document: dict) -> tuple[dict | None, str]:
     """What was found of a hand-filed reading's quotes in the files it carries the digests
     of, and the line that says it; None and why where no check could be made, and None and
     nothing where no finding quotes anything."""
-    from manuscript_guard.anchoring import quoted, read_of, sort_quotes
+    from manuscript_guard.anchoring import quoted, read_of, sort_quotes, titles_read
     from manuscript_guard.gates.review import file_digests, manuscript_digest
     from manuscript_guard.quote_places import place_quotes
 
@@ -526,11 +527,15 @@ def _quotes_read(project, document: dict) -> tuple[dict | None, str]:
     # A model must quote, a person may not (D1.2): a reading `review --run` filed, whose seal
     # was taken out, is a model's still (round 1 of #581).
     model = "provenance" in document
-    texts = [*written.values(), *printed.values()]
+    # And paper.yaml's title and short title, which every reader read with the paper, each
+    # a text of its own (Drug_Japan D41: the title in no file, a quote of it unanchored).
+    titles = titles_read(project.paper)
+    texts = [*written.values(), *printed.values(), *titles.values()]
     quotes = sort_quotes(findings, read_of(texts, latex=latex), must_quote=model)
     # The sentence each anchored quote stands in, as printed, or as written where a person
     # copied it so (`quote_places.py`).
-    quotes["places"] = place_quotes(findings, quotes["anchored"], printed, written, latex=latex)
+    quotes["places"] = place_quotes(findings, quotes["anchored"], {**printed, **titles}, written,
+                                    latex=latex)  # fmt: skip
     missed = quotes["unanchored"]
     said = (
         f"quotes: {len(quotes['anchored'])} found in what the reading read, {len(missed)} not"

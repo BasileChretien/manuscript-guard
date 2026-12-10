@@ -6842,6 +6842,24 @@ def test_explain_lists_the_sentences_the_interpretation_note_counts(
     assert said[at + 1:] == [f"{_line_of(project, _PROBABLY):>5}  {_PROBABLY}"]
 
 
+def test_explain_says_why_it_lists_no_sentence_of_a_paper_whose_headings_argue_nowhere(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D46: `explain` listed no sentence of a paper whose headings name no Results
+    or Discussion and said nothing, so its silence read as a paper with nothing to list. It
+    says why; a paper with a Discussion, nothing to list in it, says nothing more."""
+    from manuscript_guard.cli import main
+
+    said = "no heading of the paper names its Results or its Discussion"
+    assert main(["explain", str(main_md(project))]) == 0
+    assert said not in capsys.readouterr().out
+    _swap(project, "# Results\n", "# Evidence from the reports\n")
+    _swap(project, "# Discussion\n", "# Commentary\n")
+    assert main(["explain", str(main_md(project))]) == 0
+    out = capsys.readouterr().out
+    assert said in out and "interpretation-unread" in out, out
+
+
 #: A narrative review of made-up reports, which reports under headings of its own and has no
 #: section called Results, as a review or a case report has none.
 _REVIEW = """# Abstract

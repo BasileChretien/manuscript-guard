@@ -1068,11 +1068,13 @@ def _explained_argued(project, file: Path) -> int:
     """After the numbers, the file's sentences that G8's note counts: in the Results or the
     Discussion, holding a word of the claim ladder, and resting on neither a result nor a
     citation (`interpretation-sentences`), each at its line, for an interpretation reader of
-    the review panel. Nothing where it has none."""
-    from manuscript_guard.gates.interpretation import listed
+    the review panel. Nothing where it has none, but where no heading of the paper names its
+    Results or its Discussion, which is why (`interpretation-unread`, Drug_Japan D46)."""
+    from manuscript_guard.gates.interpretation import listed, read_paper
 
     try:
-        found = listed(project, file)
+        paper = read_paper(project)
+        found = listed(project, file, paper)
     except Unreadable:
         # Another file of the manuscript cannot be read, so its headings are not known;
         # `check` names it. This file's numbers are explained.
@@ -1083,6 +1085,10 @@ def _explained_argued(project, file: Path) -> int:
               "interpretation-sentences):")  # fmt: skip
         for one in found:
             print(f"{one.line:>5}  {one.sentence}")
+    elif paper.headed and not paper.argues:
+        print("\nno heading of the paper names its Results or its Discussion, so no sentence "
+              "of it was read for the paper's interpretation and none is listed here (G8's "
+              "interpretation-unread)")  # fmt: skip
     return 0
 
 

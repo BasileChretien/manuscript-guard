@@ -396,10 +396,12 @@ def _unread(first: Path) -> Finding:
     )
 
 
-def listed(project: Project, file: Path) -> list[Argued]:
-    """The sentences `check`'s note counts in one file of the manuscript, in order."""
+def listed(project: Project, file: Path, paper: Paper | None = None) -> list[Argued]:
+    """The sentences `check`'s note counts in one file of the manuscript, in order, from
+    `paper` where it was read already."""
     wanted = file.resolve()
-    return [one for one in argued(project) if not one.rests and one.path.resolve() == wanted]
+    found = (paper or read_paper(project)).found
+    return [one for one in found if not one.rests and one.path.resolve() == wanted]
 
 
 def _shown(project: Project, path: Path) -> str:

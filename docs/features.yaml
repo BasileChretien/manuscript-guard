@@ -718,6 +718,7 @@ features:
       - tests/test_intervals.py
       - tests/test_corruption.py::test_a_sentence_that_claims_on_neither_a_result_nor_a_citation_is_counted
       - tests/test_corruption.py::test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read
+      - tests/test_corruption.py::test_explain_says_why_it_lists_no_sentence_of_a_paper_whose_headings_argue_nowhere
 
   - id: every-reader
     stage: check

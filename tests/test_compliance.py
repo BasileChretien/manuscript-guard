@@ -12,8 +12,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from manuscript_guard.contracts import load_project
+from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.gates import check_journal, check_reporting, scaffold_completion
+from manuscript_guard.gates.journal import printed_values
 from manuscript_guard.text.sections import count_words, headings, measure, split_sections
 
 JOURNAL = Path("profiles") / "journals" / "demo-journal.yaml"
@@ -220,7 +221,9 @@ def test_front_matter_does_not_push_a_paper_over_its_limit(project: Path) -> Non
     from manuscript_guard.build.assemble import strip_front_matter
 
     text = (project / "manuscript" / "main.md").read_text(encoding="utf-8")
-    printed = measure(strip_front_matter(text)[0]).main_text_words
+    # Each value counted as the words it prints, as G4 counts it (F12).
+    values = printed_values(load_namespace(load_project(project)[0])[0])
+    printed = measure(strip_front_matter(text)[0], printed=values).main_text_words
     edit_yaml(project / JOURNAL, lambda d: d["limits"].update(main_text_words=printed))
     report = journal_report(project)
     assert report.counts["main_text_words"] == printed
@@ -274,7 +277,8 @@ def test_exceeding_a_word_limit_is_caught(project: Path) -> None:
 
 def test_approaching_a_limit_warns(project: Path) -> None:
     text = (project / "manuscript" / "main.md").read_text(encoding="utf-8")
-    actual = measure(text).main_text_words
+    values = printed_values(load_namespace(load_project(project)[0])[0])
+    actual = measure(text, printed=values).main_text_words
 
     def near(document: dict) -> None:
         document["limits"].update(main_text_words=actual + 1)

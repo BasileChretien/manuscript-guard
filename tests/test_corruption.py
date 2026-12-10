@@ -48059,19 +48059,6 @@ def test_a_number_between_two_stored_values_is_still_not_found(tmp_path: Path) -
     assert _strictly(paper, outputs) == 1
 
 
-def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path: Path) -> None:
-    """The relation runs one way: the paper rounds the stored value, it does not invent places
-    the outputs never had. "1.204" for a stored 1.2 is a discrepancy, and is reported."""
-    from manuscript_guard.audit import audit
-
-    outputs = _outputs(tmp_path, '{"or": 1.2}')
-    paper = tmp_path / "paper.md"
-    paper.write_text("The odds ratio was 1.204.\n", encoding="utf-8")
-    report = audit([paper], [outputs])
-    assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
-    assert report.rounded == [], report.rounded
-
-
 # ----------------------------------------- a workbook screened for what it hides (Drug_Japan D47)
 
 
@@ -48307,3 +48294,16 @@ def test_a_workbook_that_shows_what_it_holds_is_clean(
     assert (reading.found, reading.unread) == ((), ()), reading
     assert main(["screen", str(book)]) == 0
     assert "nothing hidden from its reader found" in capsys.readouterr().out
+
+
+def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path: Path) -> None:
+    """The relation runs one way: the paper rounds the stored value, it does not invent places
+    the outputs never had. "1.204" for a stored 1.2 is a discrepancy, and is reported."""
+    from manuscript_guard.audit import audit
+
+    outputs = _outputs(tmp_path, '{"or": 1.2}')
+    paper = tmp_path / "paper.md"
+    paper.write_text("The odds ratio was 1.204.\n", encoding="utf-8")
+    report = audit([paper], [outputs])
+    assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
+    assert report.rounded == [], report.rounded

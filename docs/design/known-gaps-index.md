@@ -285,6 +285,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A source's full-width forms are read as ASCII, and nothing else of East Asian type is folded.
 - A number is stated however a comma or a space groups its thousands, and only so.
 - An era's year is read only in digits before 年, for an entry that names its calendar.
+- A quote is found with the hyphens between its letters dropped.
+- A PDF's reading order is asked for a ledger quote and a related output's quote only.
 - A PDF is read as its reader gives it, less a short table of foldings.
 - What a failed quote is said to nearly be is read by words, not by meaning.
 - An ellipsis set against a value hides it.

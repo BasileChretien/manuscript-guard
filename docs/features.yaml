@@ -542,7 +542,8 @@ features:
       quote has to be in the stored copy of that paper, read as its publisher wrote it: a
       web page in the character set it declares, full-width digits as digits, thousands
       grouped either way, and a Japanese era's year as its Western year where the entry
-      names that calendar.
+      names that calendar. A PDF is read as laid out and in reading order, and a word broken
+      at a line's end with a hyphen is one word.
     status: works
     gates: [G7]
     skills: [literature-verify]
@@ -550,6 +551,8 @@ features:
       - tests/test_literature.py
       - tests/test_placement.py
       - tests/test_corruption.py::test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified
+      - tests/test_corruption.py::test_a_quote_across_the_lines_of_a_column_is_found_in_the_page_s_reading_order
+      - tests/test_corruption.py::test_a_word_broken_by_a_hyphen_is_one_word_and_two_words_stay_two
 
   - id: passages
     stage: cite

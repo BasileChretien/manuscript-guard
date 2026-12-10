@@ -712,9 +712,11 @@ a fix".
   the build opens a document already there for writing, without truncating it, and one
   that Windows refuses is named as probably open in Word; a POSIX system does not lock a
   file another program has open, and there pandoc writes over it. Where pandoc itself
-  cannot write the document, it is known by the words of pandoc's error, "withBinaryFile",
-  "permission denied" or "resource busy" with the document's name, and said in the same
-  sentence. Pinned by
+  cannot write the document, it is known by the words of pandoc's error, "permission
+  denied", "resource busy" or "locked" with the document's name, and said in the same
+  sentence; any other cause, a missing folder after `-o` for one, is said in pandoc's words.
+  The refusal of the annotated copy or of the supplement asks only that it be closed, since
+  `-o` names neither. Pinned by
   `tests/test_corruption.py::test_the_annotated_copy_is_not_asked_for_a_stamp`,
   `tests/test_corruption.py::test_word_s_owner_file_is_no_built_document` and
   `tests/test_corruption.py::test_pandoc_s_refusal_to_write_is_said_without_its_backtrace`.

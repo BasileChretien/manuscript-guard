@@ -1075,14 +1075,18 @@ a fix".
   Pinned by `tests/test_input_digests.py::test_utf16_without_a_bom_is_normalised_as_8_bit_text`.
 - **A blind document is read for the names `authors.yaml` gives, as they are written
   there.** A name written another way is not found: a nickname, a given name of several
-  words reduced to its first, a family name alone, a name in a language's other script, or a
-  user name in Word's author fields. An institution named by its abbreviation or its city is
+  words reduced to its first, a name in a language's other script, or a user name in
+  Word's author fields. A family name alone, as `authors.yaml` writes it and a word of its
+  own, is a warning (`blind-document-family-name`) and no failure, since it may be a word
+  or another person: "Brown" and "a Cox model" warn falsely for an author so named, and
+  `audit --authors` does not look for one. An institution named by its abbreviation or its city is
   not found, nor is the funder or the ethics committee that would identify the authors as
   surely. A figure is read where it has a text layer; a raster figure, which the document
   most often holds, is read through the SVG or PDF the manuscript places beside it, when
   there is one. A journal that wants self-citations anonymised has its reference list
   unread.
-  To fix. Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`
+  Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`,
+  `tests/test_corruption.py::test_a_family_name_alone_in_a_blind_document_is_a_warning`
   and `tests/test_corruption.py::test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it

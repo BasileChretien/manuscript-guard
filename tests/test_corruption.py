@@ -30872,13 +30872,98 @@ def _named(root: Path, document: Path) -> list[tuple[str, str]]:
     from manuscript_guard.build.blinding import check_blinded
 
     project, _ = load_project(root)
-    found = check_blinded(project, document).findings
-    assert all(f.code == "blind-document-names-author" and f.severity == "fail" for f in found)
+    report = check_blinded(project, document)
+    found = report.failures
+    assert all(f.code == "blind-document-names-author" for f in found)
+    assert all(f.code == "blind-document-family-name" for f in report.warnings)
+    assert len(found) + len(report.warnings) == len(report.findings)
     return sorted(
         (re.match(r"(['\"])(.*?)\1 is in ", f.message)[2],
          re.search(r" is in (.*) of ", f.message)[1])
         for f in found
     )
+
+
+def _alone(root: Path, document: Path) -> list[tuple[str, str]]:
+    """Each family name the blind check warns stands alone in `document`, and where."""
+    from manuscript_guard.build.blinding import check_blinded
+
+    project, _ = load_project(root)
+    return sorted(
+        (re.match(r"(['\"])(.*?)\1, an author's family name, stands alone in ", f.message)[2],
+         re.search(r" stands alone in (.*) of ", f.message)[1])
+        for f in check_blinded(project, document).warnings
+    )
+
+
+def test_a_family_name_alone_in_a_blind_document_is_a_warning(
+    project: Path, tmp_path: Path
+) -> None:
+    """An author's family name standing alone in a document reviewed blind is a warning,
+    once for each place, and no failure: "Example and Sample wrote the protocol" (F12 of the
+    Known-gaps triage; Basile, 2026-12-10). Not inside the name in full, which fails as it
+    did; not in another case, inside a longer word or joined by a hyphen; not in the
+    reference list, an address, or a review that is not blind."""
+    from manuscript_guard.build.blinding import check_blinded
+
+    _blind(project)
+
+    def paragraph(text: str) -> str:
+        return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+    alone = _word(tmp_path / "a.docx", paragraph("Example and Sample wrote the protocol, and "
+                                                 "Example drew the figure."))  # fmt: skip
+    assert _alone(project, alone) == [("Example", "the text"), ("Sample", "the text")]
+    assert _named(project, alone) == []
+    report = check_blinded(load_project(project)[0], alone)
+    assert report.ok and "third person" in report.warnings[0].hint
+    # The other side of each.
+    none = (
+        paragraph("As Ada Example and B. Sample showed, and Example, A. after them.")
+        + paragraph("An example, the Examples, an Example-based rule and a non-Sample one.")
+        + "<w:p><w:pPr><w:pStyle w:val='Bibliography'/></w:pPr><w:r><w:t>Example A, Sample B. "
+        "A study. 2019.</w:t></w:r></w:p>"
+        + "<w:p><w:r><w:fldChar w:fldCharType='begin'/></w:r><w:r><w:instrText> HYPERLINK "
+        "\"https://files.invalid/Example/Sample\" </w:instrText></w:r><w:r><w:fldChar "
+        "w:fldCharType='end'/></w:r></w:p>"
+    )
+    full = _word(tmp_path / "b.docx", none)
+    assert _alone(project, full) == []
+    assert _named(project, full) == [("Ada Example", "the text"), ("Blaise Sample", "the text")]
+    # In Word's author field, where a user name is often the family name.
+    core = (f"<cp:coreProperties {_CORE_NS}><dc:creator>Example</dc:creator>"
+            "</cp:coreProperties>")  # fmt: skip
+    assert _alone(project, _word(tmp_path / "c.docx", docProps__core_xml=core)) == [
+        ("Example", "the document's author (dc:creator)")]
+    _blind(project, "single")
+    assert _alone(project, alone) == []
+
+
+def test_a_family_name_alone_in_a_blind_latex_folder_is_a_warning(
+    project: Path, tmp_path: Path
+) -> None:
+    """The LaTeX submission folder is read for a family name alone as the Word document
+    is, the name as LaTeX types it too, and not its `thebibliography`."""
+    from manuscript_guard.build.blinding import check_blinded_latex
+
+    _blind(project)
+    authors = project / "authors.yaml"
+    authors.write_text(authors.read_text(encoding="utf-8").replace(
+        "family: Sample", "family: S\N{LATIN SMALL LETTER A WITH ACUTE}mple"),
+        encoding="utf-8")  # fmt: skip
+    main = tmp_path / "main.tex"
+    main.write_text(
+        "\\documentclass{article}\n\\begin{document}\n"
+        "Example and S\\'{a}mple wrote the protocol.\n"
+        "\\begin{thebibliography}{9}\n\\bibitem{a} Example A. A study. 2019.\n"
+        "\\end{thebibliography}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    report = check_blinded_latex(load_project(project)[0], [main])
+    assert report.ok
+    assert sorted(f.message.split(",")[0] for f in report.warnings) == [
+        "'Example'", "'S\N{LATIN SMALL LETTER A WITH ACUTE}mple'"]
+    assert {f.code for f in report.findings} == {"blind-document-family-name"}
 
 
 _CORE_NS = (
@@ -31075,10 +31160,11 @@ def test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A blind document is read for the names
     `authors.yaml` gives, as they are written there"): a nickname, a given name of several
-    words cut to its first, a family name alone, a name in another script, a user name in
-    Word's author fields, an institution's abbreviation or city, a funder and an ethics
-    committee are not found; a raster figure is not read, and the SVG the manuscript places
-    beside it is. The 2026-11-09 triage planned a fix (F12), which will change this test."""
+    words cut to its first, a name in another script, a user name in Word's author fields,
+    an institution's abbreviation or city, a funder and an ethics committee are not found; a
+    raster figure is not read, and the SVG the manuscript places beside it is. A family name
+    alone is a warning, here in each paragraph that holds one, and is all that is said of
+    "Addy Example" or of the funder."""
     _blind(project)
     authors = project / "authors.yaml"
     authors.write_text(authors.read_text(encoding="utf-8").replace(
@@ -31115,6 +31201,7 @@ def test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind
     with zipfile.ZipFile(document, "a") as archive:
         archive.writestr("word/media/image1.png", raster)
     assert _named(project, document) == []
+    assert _alone(project, document) == [("Example", "the text"), ("Sample", "the text")]
     # The other side of each: the name as `authors.yaml` writes it is found in the text and
     # in Word's author field, and a figure is read through the SVG placed beside it.
     (project / "figures" / "forest.svg").write_text(
@@ -31136,7 +31223,8 @@ def test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list(
 ) -> None:
     """A self-citation prints the authors' names in the reference list, which the journals
     ask for in the third person rather than taken out, and a localised Word may give the
-    list's style another identifier. A family name alone, a name with a letter more, a city
+    list's style another identifier. A family name alone is a warning and no failure; a
+    name with a letter more, a city
     and a country name nobody, nor does an article before the family name or a letter after
     it (round 1 of #273: "A Cross-sectional study" named Anna Cross); and a review that is
     not blind is not read."""

@@ -25390,6 +25390,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "authors cited": lines(),
     "same family name": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "blind names": texts(NAMED),
+    "blind family names": texts((*NAMED, "Example", "Example-based", "van der Berg", "O'Brien")),
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
     "saved journal page": saved_pages(),

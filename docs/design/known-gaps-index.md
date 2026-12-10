@@ -13,7 +13,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - `impact` finds the answers of the other groups by a file's name.
 - A header that repeats a column hides its first cell from the chain.
 - The figure-caption style reads one convention and nothing else.
-- A blind document is read for the names `authors.yaml` gives, as they are written there.
 - The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
 - The words beside an interval are read from lists, over the whole sentence
   - "No effect" is read for each ratio's interval of its sentence, so in "X had no effect on A (HR 1.1, 95% CI …

@@ -24,8 +24,10 @@ for the authors' own work to be cited in the third person, not taken out, and a
 self-citation then prints their names there. A name is looked for as a person writes it:
 the given and the family name, with any space between, and an initial with its stop before
 the family name ("A. Example") or behind a comma after it ("Example, A."), never a bare
-initial. A family name alone is not, since many are words ("Young", "Long"), nor is an
-institution's city or country.
+initial. A family name alone, as `authors.yaml` writes it and a word of its own, is a
+warning and no failure, since many are words ("Young", "Long") or another person's name
+(F12 of the Known-gaps triage; Basile, 2026-12-10). An institution's city or country is not
+looked for.
 """
 
 from __future__ import annotations
@@ -37,11 +39,13 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.safexml import UnsafeDocument, open_archive, read_member, read_part
 
 GATE = "BUILD"
 CODE = "blind-document-names-author"
+#: A family name of `authors.yaml` standing alone: a warning, since it may be a word.
+FAMILY_CODE = "blind-document-family-name"
 #: The kinds of review in which the reviewers are not to know the authors.
 BLIND = ("double", "triple")
 
@@ -143,6 +147,32 @@ def sought(authors: dict | None, *, latex: bool = False) -> list[Sought]:
     return found
 
 
+def family_names(authors: dict | None, *, latex: bool = False) -> list[Sought]:
+    """Each author's family name as `authors.yaml` writes it, a word of its own: not inside
+    a longer word nor joined to one by a hyphen, and in its own case, so that "example data"
+    and "Example-based" name nobody. One that holds no capital letter is not looked for."""
+    found: dict[str, Sought] = {}
+    authors = authors if isinstance(authors, dict) else {}
+    for person in authors.get("authors") or []:
+        family = str(person.get("family") or "").strip() if isinstance(person, dict) else ""
+        if family and family not in found and any(c.isupper() for c in family):
+            pattern = re.compile(rf"(?<![\w-]){_spaced(family, latex=latex)}(?![\w-])")
+            found[family] = Sought(family, pattern)
+    return list(found.values())
+
+
+def families_in(text: str, families: list[Sought], wanted: list[Sought]) -> list[tuple[str, int]]:
+    """Each family name of `families` that stands alone in `text`, with where it starts:
+    not one inside something of `wanted`, a name in full or an address, which is found as
+    that."""
+    held = [found.span() for one in wanted for found in one.pattern.finditer(text)]
+    return sorted(
+        ((one.what, found.start()) for one in families for found in one.pattern.finditer(text)
+         if not any(start < found.end() and found.start() < end for start, end in held)),
+        key=lambda item: (item[1], item[0]),
+    )  # fmt: skip
+
+
 def _name(given: str, family: str, *, latex: bool = False) -> re.Pattern[str]:
     """A name as it is written: "Ada Example", "A. Example", "Example, A.". An initial counts
     with its stop before the family name and after a comma behind it, and not bare: "A Cross-
@@ -228,6 +258,8 @@ def check_blinded(project: Project, document: Path) -> Report:
         return Report()
     try:
         places = _places(document) + _figures(project)
+        # An address holds many words that are no name: a family name alone is not read there.
+        printed = [place for place in places if place[0] not in _UNPRINTED]
     except UnsafeDocument as exc:
         return Report(
             (
@@ -239,7 +271,8 @@ def check_blinded(project: Project, document: Path) -> Report:
                 ),
             )
         )
-    return _named(places, wanted, kind, document)
+    return _named(places, wanted, kind, document).merge(
+        _alone(printed, family_names(project.authors), wanted, kind, document))
 
 
 def check_blinded_latex(project: Project, files: list[Path]) -> Report:
@@ -254,7 +287,9 @@ def check_blinded_latex(project: Project, files: list[Path]) -> Report:
     if kind not in BLIND or not wanted:
         return Report()
     document = files[0] if files else project.path("build")
-    return _named(latex_places(files), wanted, kind, document)
+    places = latex_places(files)
+    return _named(places, wanted, kind, document).merge(
+        _alone(places, family_names(project.authors, latex=True), wanted, kind, document))
 
 
 def latex_places(
@@ -331,6 +366,36 @@ def _named(places: list[tuple[str, str]], wanted, kind: str, document: Path) -> 
                     f"review is {kind}-blind",
                     path=document,
                     hint=_HINTS.get(where.split(" (")[0], _HINTS["the text"]),
+                )
+            )
+    return report
+
+
+#: The places that hold an address and print nothing.
+_UNPRINTED = ("the address of a link", "a field's code")
+
+
+def _alone(places: list[tuple[str, str]], families: list[Sought], wanted: list[Sought],
+           kind: str, document: Path) -> Report:  # fmt: skip
+    """A warning for each family name standing alone in each place."""
+    report = Report()
+    said: set[tuple[str, str]] = set()
+    for where, text in places:
+        for family, _start in families_in(text, families, wanted):
+            if (family, where) in said:
+                continue
+            said.add((family, where))
+            report = report.with_findings(
+                Finding(
+                    gate=GATE,
+                    code=FAMILY_CODE,
+                    severity=WARN,
+                    message=f"{family!r}, an author's family name, stands alone in {where} of "
+                    f"{document.name}, and the journal's review is {kind}-blind",
+                    path=document,
+                    hint="where it names the author, take it out or write the authors' own "
+                    "work in the third person; a word, or another person of that name, needs "
+                    "nothing",
                 )
             )
     return report

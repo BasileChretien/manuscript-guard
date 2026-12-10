@@ -105,6 +105,63 @@ class MisreadError(BuildError):
     made: see `reading.misreading`."""
 
 
+class DocumentHeldOpen(BuildError):
+    """The document cannot be written where it is to go: another program, Word most often,
+    has it open."""
+
+
+#: What pandoc's error says where another program holds the file it writes: "withBinaryFile:
+#: permission denied" on Windows, "resource busy (file is locked)" where GHC locks it. The
+#: name of the call is no part of it: GHC prints "withBinaryFile" for every open that fails,
+#: "does not exist" for `-o` into a missing folder and "inappropriate type" for a folder,
+#: whose causes pandoc's own words say (round 1 of #1017).
+_NOT_WRITTEN = re.compile(r"permission denied|resource busy|locked", re.IGNORECASE)
+
+
+def held_open(output: Path) -> str:
+    """What the author is told where `output` cannot be written: to close it, or to build to
+    another name, but for the annotated copy and the supplement, which the build writes under
+    their one names whatever `-o` says: `-o` names the paper's document only."""
+    from manuscript_guard.gates.numbers import SUPPLEMENTARY
+
+    fixed = (ANNOTATED, f"{SUPPLEMENTARY}.docx")
+    elsewhere = "" if output.name in fixed else ", or build to another name with `-o`"
+    return (f"{output} cannot be written: it is probably open in Word or another program. "
+            f"Close it and build again{elsewhere}.")  # fmt: skip
+
+
+def refuse_held_open(output: Path) -> None:
+    """Raise `DocumentHeldOpen` where `output` is there and cannot be opened for writing, before
+    pandoc runs. Word opens a document it shows so that no other program may write it, and
+    pandoc then failed with a Haskell backtrace that named neither the file nor the cause
+    (Drug_Japan D31). Opened without truncating, so the document is left as it was. On a
+    POSIX system an open file is not locked and this passes; what pandoc says is then read
+    by `_pandoc_failed`."""
+    if not output.is_file():
+        return
+    try:
+        with output.open("r+b"):
+            pass
+    except PermissionError as exc:
+        raise DocumentHeldOpen(held_open(output)) from exc
+
+
+def _pandoc_failed(stderr: str, output: Path) -> BuildError:
+    """The error for a pandoc run that failed. Where it could not write `output`, the file
+    and the likely cause, without pandoc's backtrace; under `MANUSCRIPT_GUARD_DEBUG`, with
+    what pandoc said after it."""
+    from manuscript_guard.diagnostics import crashes
+
+    said = stderr.strip()
+    first = said.splitlines()[0] if said else ""
+    if output.name in first and _NOT_WRITTEN.search(first):
+        message = held_open(output)
+        if crashes.debugging():
+            message += f"\npandoc said:\n{said}"
+        return DocumentHeldOpen(message)
+    return BuildError(f"pandoc failed:\n{said}")
+
+
 @dataclass(frozen=True)
 class BuildResult:
     output: Path
@@ -113,6 +170,8 @@ class BuildResult:
     #: The keys the document cites, outside comments and code: what a live build asks
     #: Zotero for, and what `build --offline` says a live build would need.
     citations: tuple[str, ...] = ()
+    #: The boxes the journal takes as files of their own, each written beside the document.
+    boxes: tuple[Path, ...] = ()
 
 
 #: Where a live build's citations come from, said in what it tells the author to do.
@@ -350,7 +409,7 @@ def as_read(
     and its text as it is on disk, and each part's text as built, in the same order."""
     read = [
         ("the build's prologue", prologue),
-        *((a.path.name, read_text(a.path)) for a in ordered),
+        *((a.path.name, read_text(a.path) if a.read is None else a.read) for a in ordered),
         ("the build's epilogue", epilogue),
     ]
     return read, [prologue, *(a.text for a in ordered), epilogue]
@@ -841,11 +900,24 @@ def build_document(
     build_dir = project.path("build")
     build_dir.mkdir(parents=True, exist_ok=True)
     output = output or build_dir / (f"{SUPPLEMENTARY}.docx" if supplementary else "manuscript.docx")
+    # Asked first: a misreading below takes the old document away, which a document held
+    # open refuses too.
+    refuse_held_open(output)
     # Named after its output, so the annotated build does not overwrite the intermediate
     # the ordinary one just wrote - two builds, two sources, and either can be read after.
     source = build_dir / f"{output.stem}.md"
 
     ordered = document_files(project, assembled, supplementary=supplementary)
+    # A box the journal takes as a file of its own is left out of the paper, in every build
+    # of it: `import` compares a returned document with one built the same way.
+    apart: list = []
+    if not supplementary:
+        from manuscript_guard.build.apart import SetApartError, set_apart
+
+        try:
+            ordered, apart = set_apart(project, ordered)
+        except SetApartError as exc:
+            raise BuildError(str(exc)) from exc
     body = document_text(ordered, prologue, epilogue)
     # Printed by citeproc only. Better BibTeX's filter does not read `nocite`, so a live
     # build warns instead, below; the plain build `import` compares a live document with
@@ -978,8 +1050,19 @@ def build_document(
                 command += [f"--resource-path=.{os.pathsep}{folder}"]
 
         finished = subprocess.run(command, capture_output=True, text=True, cwd=root)
+        boxes: list[Path] = []
+        # Not for `import`'s reference nor the annotated copy: one file of each box, beside
+        # the document that may be sent.
+        if finished.returncode == 0 and apart and stamp and not sent:
+            from manuscript_guard.build.apart import write_boxes
+
+            try:
+                boxes = write_boxes(project, apart, output, reference, pandoc(),
+                                    document_language(project))  # fmt: skip
+            except SetApartError as exc:
+                raise BuildError(str(exc)) from exc
     if finished.returncode != 0:
-        raise BuildError(f"pandoc failed:\n{finished.stderr.strip()}")
+        raise _pandoc_failed(finished.stderr, output)
     if finished.stderr.strip():
         report = report.with_findings(
             Finding(
@@ -998,6 +1081,12 @@ def build_document(
     # document a co-author opens is current, and there must be exactly one such document.
     if stamp:
         _stamp_source(project, output)
+        for box in boxes:
+            _stamp_source(project, box)
+        if not supplementary and not sent:
+            from manuscript_guard.build.apart import sweep
+
+            sweep(output, boxes, SOURCE_STAMP)
         # And inside the file, where it can survive being emailed. The sidecar answers
         # "is my build current"; this answers "which text were these edits made against",
         # which is the question the moment a co-author sends the document back.
@@ -1054,7 +1143,11 @@ def build_document(
             report = report.merge(check_blinded(project, output))
             # Nor text its reader does not see, which a model reading it reads.
             report = report.merge(check_hidden_text(output))
-    return BuildResult(output=output, mode=mode, report=report, citations=keys)
+            for box in boxes:
+                report = report.merge(check_blinded(project, box))
+                report = report.merge(check_hidden_text(box))
+    return BuildResult(output=output, mode=mode, report=report, citations=keys,
+                       boxes=tuple(boxes))  # fmt: skip
 
 
 def _cited(mode: str, csl: Path | None, cites: bool) -> str:
@@ -1105,6 +1198,9 @@ def _record_not_written(output: Path, reason: Exception) -> Report:
 
 
 SOURCE_STAMP = ".source.sha256"
+#: The name of the annotated copy in `build/`, the one document built without a stamp: G1's
+#: freshness check leaves it out by this name (Drug_Japan D21).
+ANNOTATED = "manuscript.annotated.docx"
 
 
 def _stamp_source(project, output: Path) -> None:

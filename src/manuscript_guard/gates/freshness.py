@@ -327,8 +327,15 @@ def _check_built_document(project: Project) -> Report:
 
     Only checked when a document exists and carries the stamp `build` writes beside it, so
     a project that has never built, or built with an older version, is not nagged.
+
+    Two files in `build/` are not built documents and are left out. The annotated copy,
+    which the build leaves unstamped on purpose so that one document carries the stamp, was
+    reported unstamped after every annotated build, and rebuilding could not clear it
+    (Drug_Japan D21). Word's owner file, `~$` and the rest of the name, which Word writes
+    beside a document it has open, was reported as a document of its own (Drug_Japan D31).
     """
-    from manuscript_guard.build.document import SOURCE_STAMP
+    from manuscript_guard.audit import is_lock_file
+    from manuscript_guard.build.document import ANNOTATED, SOURCE_STAMP
     from manuscript_guard.gates.review import document_digest
 
     report = Report()
@@ -337,6 +344,8 @@ def _check_built_document(project: Project) -> Report:
         return report
 
     for document in sorted(build_dir.glob("*.docx")):
+        if document.name == ANNOTATED or is_lock_file(document):
+            continue
         stamp = document.with_name(document.name + SOURCE_STAMP)
         if not stamp.exists():
             report = report.with_findings(

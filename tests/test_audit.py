@@ -3662,6 +3662,22 @@ def test_an_audit_says_its_own_settings_where_a_gate_says_paper_yaml(
     assert not [name for name in KINDS.values() if "paper.yaml" in name]
 
 
+def test_a_zero_width_character_is_not_g6_s_to_say_in_an_audit(tmp_path: Path) -> None:
+    """`check` says a zero-width character inside a word of a manuscript's source, with a
+    hint about its stages. A paper given to `audit` has none: the audit of a Word file
+    counts such words on the document's own line, and G6 adds no finding to it (round 1 of
+    #1009)."""
+    from manuscript_guard.auditing.gates import run_gates
+
+    paper = tmp_path / "paper.md"
+    paper.write_text(f"# Methods\n\nThe ra{chr(0x200B)}tio was higher in the cohort.\n",
+                     encoding="utf-8")  # fmt: skip
+    for residue in (False, True):
+        run = run_gates(paper, residue=residue)
+        assert not run.note, run.note
+        assert "zero-width-in-word" not in [f.code for f in run.writing]
+
+
 def test_known_words_are_neither_undefined_nor_misspelt(tmp_path: Path) -> None:
     """`--known` lists the words the paper's readers know: an institution's acronym, a
     field's spelling and a name written as code writes it, which the code-name hint tells

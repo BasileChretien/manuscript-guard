@@ -116,10 +116,12 @@ def load_rules() -> Rules:
 
 
 def check_writing(
-    project: Project, results: Results | None = None, *, submission: bool = False
+    project: Project, results: Results | None = None, *, submission: bool = False,
+    zero_width: bool = True,
 ) -> Report:
     """`submission` makes a failure of each residue that answers one reviewer or points at
-    this manuscript, which warns before it."""
+    this manuscript, which warns before it. `zero_width` is off for a paper given to
+    `audit`, which has no stages and counts such words of a Word file itself."""
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     rules = load_rules()
@@ -139,7 +141,8 @@ def check_writing(
     elsewhere = printed + typed_lists
     for where in elsewhere:
         report = report.merge(_artefacts_elsewhere(rules, where, totals))
-    report = report.merge(_zero_width(typed, printed, submission))
+    if zero_width:
+        report = report.merge(_zero_width(typed, printed + typed_lists, submission))
 
     return report.with_counts(
         prose_words=totals["words"],
@@ -156,12 +159,15 @@ def _zero_width(
 ) -> Report:
     """Each word of the manuscript's files, and of a text that reaches the document from
     outside them (`_elsewhere`: a cited reference's printed fields, a table's caption, a
-    figure's text), with a zero-width character inside it, as `hidden.words` reads one. The
-    build refuses the document such a word is printed in, at every stage, and said so only
-    once the document was written (F11 of the Known-gaps triage; Basile, 2026-12-10): here
-    it is a warning while the paper is written, and a failure at submission."""
-    hint = ("it prints nothing, and the build refuses a document that holds it: type the word "
-            "again" + ("" if submission else "; it fails at submission"))  # fmt: skip
+    figure's text, a reference list typed in `thebibliography`), with a zero-width
+    character inside it, as `hidden.words` reads one. The Word build refuses the document
+    such a word is printed in, at every stage, and said so only once the document was
+    written (F11 of the Known-gaps triage; Basile, 2026-12-10): here it is a warning while
+    the paper is written, and a failure at submission. The hint promises nothing of the
+    build: from LaTeX, pdflatex stops on the character and xelatex and lualatex print the
+    word with it, and no build reads a figure's text (round 1 of #1009)."""
+    hint = ("it prints nothing and no reader sees it: type the word again"
+            + ("" if submission else "; it fails at submission"))  # fmt: skip
     severity = FAIL if submission else WARN
     findings = []
     for path, text in typed:

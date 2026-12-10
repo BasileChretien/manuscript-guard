@@ -1125,11 +1125,20 @@ a fix".
     Pinned by `tests/test_hidden.py::test_an_equation_s_and_a_chart_s_text_is_read_an_element_at_a_time_as_unseen`
     and `tests/test_hidden.py::test_pandoc_s_equations_raise_nothing`.
   - A zero-width character inside a word is said by `check` (G6, `zero-width-in-word`) where
-    the manuscript's files, a cited entry of `literature/references.bib`, a table's caption
-    or a figure's text hold it. One in a reference's record that only Zotero holds, which a
-    live build prints, is still said by the build alone; and one in a comment or a listing
-    of the source, which the build prints nowhere, is said by `check` all the same.
-    Pinned by `tests/test_writing.py::test_a_zero_width_character_is_said_where_the_source_holds_it`.
+    the manuscript's files, a cited entry of `literature/references.bib`, a reference list
+    typed in `thebibliography`, a table's caption or a figure's text hold the character
+    itself. One in a reference's record that only Zotero holds, which a live build prints,
+    is still said by the build alone, and so is one written as an entity, for instance
+    `whe&#8203;ther` in Markdown, which pandoc makes the character. One in a part of the
+    source the build prints nowhere, for instance a comment or a listing, is said by
+    `check` all the same. It fails at submission whatever the build does with it: from
+    LaTeX, pdflatex stops on the character and xelatex and lualatex print the word with it,
+    and no build reads a figure's text. A paper given to `audit` or `compare` gets no such
+    finding from G6: the audit of a Word file counts these words itself.
+    Pinned by `tests/test_writing.py::test_a_zero_width_character_is_said_where_the_source_holds_it`,
+    `tests/test_writing.py::test_a_zero_width_character_in_a_typed_reference_list_is_said`,
+    `tests/test_writing.py::test_the_hint_of_a_zero_width_character_promises_nothing_of_the_build`
+    and `tests/test_audit.py::test_a_zero_width_character_is_not_g6_s_to_say_in_an_audit`.
   - A page of HTML, and the HTML in a Markdown file, is read by its elements' own styles
     and the old `color`, `bgcolor` and `hidden` attributes (`hidden.html`): a stylesheet's
     rules, an element's class and what a script would change are not read. Text a page's

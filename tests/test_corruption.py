@@ -48140,6 +48140,17 @@ def test_a_document_held_open_is_named_before_pandoc_runs(project: Path, monkeyp
     assert held.is_file(), "the document held open is left as it was"
 
 
+def test_an_annotated_copy_held_open_is_not_sent_to_another_name() -> None:
+    """`build --annotated` writes the annotated copy under its one name whatever `-o` says,
+    so the refusal of one held open asks only that it be closed."""
+    from manuscript_guard.build.document import ANNOTATED, held_open
+
+    said = held_open(Path("build") / ANNOTATED)
+    assert said.endswith("Close it and build again."), said
+    assert "-o" not in said
+    assert "`-o`" in held_open(Path("build") / "manuscript.docx")
+
+
 #: What pandoc 3.9 printed on Windows for an output another program held open.
 _HELD_BY_WORD = (
     "pandoc.EXE: {out}: withBinaryFile: permission denied (Permission denied)\n"

@@ -117,9 +117,12 @@ _NOT_WRITTEN = re.compile(r"withBinaryFile|openBinaryFile|permission denied|reso
 
 
 def held_open(output: Path) -> str:
-    """What the author is told where `output` cannot be written."""
+    """What the author is told where `output` cannot be written: to close it, or to build to
+    another name, but for the annotated copy, which `build --annotated` writes under its one
+    name whatever `-o` says."""
+    elsewhere = "" if output.name == ANNOTATED else ", or build to another name with `-o`"
     return (f"{output} cannot be written: it is probably open in Word or another program. "
-            "Close it and build again, or build to another name with `-o`.")  # fmt: skip
+            f"Close it and build again{elsewhere}.")  # fmt: skip
 
 
 def refuse_held_open(output: Path) -> None:

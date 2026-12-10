@@ -995,13 +995,16 @@ def _states(quote: str, value: int | float) -> bool:
     apart = normalise(_APART.sub(" | ", quote)).lower()
     for form in _forms(value):
         digits = _DIGITS.format(re.escape(form))
-        for found, there in zip(re.finditer(digits, text), re.finditer(digits, apart),
-                                strict=True):  # fmt: skip
+        # A group of one or two digits holds no space, so it stands in both texts alike;
+        # a form with a space in it ("3 500") stands in the first alone where a bar parts
+        # it, and is read there as it was.
+        leads = len(form) <= 2 and form.isdigit()
+        there = re.finditer(digits, apart) if leads else None
+        for found in re.finditer(digits, text):
             three = len(form) == 3 and form.isdigit()
             if three and _GROUP_BEFORE.search(text[: found.start()]):
                 continue
-            leads = len(form) <= 2 and form.isdigit()
-            if leads and _GROUP_AFTER.match(apart, there.end()):
+            if there is not None and _GROUP_AFTER.match(apart, next(there).end()):
                 continue
             return True
     if not 0 <= value < len(_WORDS):

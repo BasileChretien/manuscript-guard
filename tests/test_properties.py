@@ -23294,6 +23294,8 @@ def _limits_quoted(draw: st.DrawFn) -> list[tuple[str, int, bool]]:
         (among(f"{small} {group // 10}"), small, True),
         # Nor before white space that is no single space, as a table's cells have between.
         (among(f"{small}{draw(st.sampled_from(_CELL_GAPS))}{group}"), small, True),
+        # And the number the two would make is read whole there, as it was before.
+        (among(f"{small}{draw(st.sampled_from(_CELL_GAPS))}{group}"), small * 1000 + group, True),
     ]
     return draw(st.permutations(cases))
 

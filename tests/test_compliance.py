@@ -891,6 +891,9 @@ def test_a_quote_in_a_script_without_spaces_or_across_markup_is_not_on_the_page(
         ("Review\t4000\t250\t6\t150", 150, False),
         ("Figures: 6\n150 references", 6, True),
         ("Figures 6  150 references", 6, True),
+        # A number whose thousands a line break sets off is still read whole, as before.
+        ("no more than 3\n500 words", 3500, True),
+        ("no more than 3\n500 words", 3, True),
         ("no more than 3\N{NARROW NO-BREAK SPACE}500 words", 3, False),
         # The limit: a group of three digits before another is read as two numbers, as a
         # table of limits saved as text sets them ("900 150"), so "123 456" states 456; and

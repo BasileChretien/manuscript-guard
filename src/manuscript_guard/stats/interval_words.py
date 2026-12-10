@@ -35,7 +35,7 @@ paper's significance level, since a 99% interval that includes 1 says nothing of
 The first two are said of a sentence, not of one interval: every interval in it must
 include its null, and every interval it names must be one the reader reads, because the
 words may be about another estimate. The third is said of each interval in a sentence that
-says there is no effect.
+says there is no effect, up to a word that turns the sentence or a semicolon (`_TURNS`).
 """
 
 from __future__ import annotations
@@ -311,12 +311,28 @@ def _sentence(
         if calls_significant(said):
             found.append(Worded(SIGNIFICANCE, tuple(mine), _texts(said.tested)))
     if says_no_effect(said):
+        saying = said.none + said.turned
         for interval in mine:
             far = far_bounds(interval) if judged(interval, alpha) else ()
-            if far:
+            if far and any(_reaches(blank, one, interval) for one in saying):
                 found.append(Worded(NO_EFFECT, (interval,), _texts(said.none + said.turned),
                                     far))  # fmt: skip
     return found
+
+
+#: What turns a sentence to another thing: a word of contrast, or a semicolon. "No effect"
+#: said on one side of it is not said of an interval on the other: "X had no effect on A (HR
+#: 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, 95% CI 0.6 to 2.8)" (F18 of the
+#: Known-gaps triage; Basile, 2026-12-10).
+_TURNS = re.compile(r"\b(?:but|whereas|while|however|although)\b|;", re.IGNORECASE)
+
+
+def _reaches(blank: str, one: Said, interval: ReportedInterval) -> bool:
+    """Whether the words `one`, which say there is no effect, are said of `interval`: nothing
+    between the two turns the sentence (`_TURNS`)."""
+    between = (one.end, interval.start) if one.end <= interval.start else (interval.end,
+                                                                           one.start)  # fmt: skip
+    return _TURNS.search(blank, *between) is None
 
 
 def _from(blank: str, at: int, one: Said) -> Said:

@@ -605,3 +605,10 @@ expected:
       guard reads its name as the tool's: `python -m manuscript_guard submit --help`, which
       the generated command lines "run by Python" now draw beside `manuscript_guard.cli`,
       is a submission to hold, where the base, in which that name runs nothing, lets it by
+  - reading: interval words
+    why: >-
+      "no effect" is said of an interval only up to a word that turns the sentence or a
+      semicolon (F18 of the Known-gaps triage; Basile, 2026-12-10): the generated sentence
+      "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
+      new in this pull request, has its second interval reported by the base and not by the
+      working tree; the same sentence joined by "and" is reported by both

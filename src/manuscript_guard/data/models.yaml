@@ -46,6 +46,11 @@ other_models:
     why: Random effects for clustered data, which lm and glm do not fit.
   - words: [penalised, penalized, regularised, regularized, lasso, ridge, elastic-net, Firth]
     why: A penalised likelihood, whose estimates are not those of the plain fit.
+  - words: [bivariate, trivariate]
+    why: >-
+      Two or three outcomes modelled together, with their correlation: a bivariate probit is
+      no probit regression of one outcome. "Multivariate" is not here: it is most often
+      written for multivariable.
   - words: [Bayesian]
     why: A posterior under a prior, not a maximum-likelihood fit.
   - words: [zero-inflated, hurdle, truncated]

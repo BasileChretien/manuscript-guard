@@ -101,7 +101,8 @@ beside a P it calls one-sided or adjusted, not an estimate outside its own inter
 at 99% where the paper tests at 0.05. The first two are said of a sentence only where every
 interval in it includes its null and every interval it names is one the reader reads, since
 its words may be about another estimate; the third is said of each ratio's interval in a
-sentence that says there is no effect.
+sentence that says there is no effect, up to a word that turns the sentence ("but",
+"whereas", "while", "however", "although") or a semicolon.
 
 An n (%) in a table of a paper given to `audit` is held to its denominator
 (`stats/shares.py`): the count's own, "640/1200 (53.3)", or the "n = 1200" of its column's

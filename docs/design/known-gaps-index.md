@@ -17,8 +17,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
   - A zero-width character inside a word of the source is said by no gate of `check`, and the build fails on it, …
 - The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
-- The words beside an interval are read from lists, over the whole sentence
-  - "No effect" is read for each ratio's interval of its sentence, so in "X had no effect on A (HR 1.1, 95% CI …
 - Review panels and their records.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
@@ -32,10 +30,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
-- A section is Results only by its title.
 - An assistant's opener is read where a paragraph opens, and a line's last character decides whether one does.
 - A frozen plan holds the plan of the first run, whenever that was.
-- A word that changes the model is known from a list.
 - ARRIVE's items are found only as poppler's `pdftotext` sets them.
 - A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
   - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …

@@ -2746,14 +2746,23 @@ def test_a_heading_directly_under_a_figure_line_is_printed_as_text(
 @pytest.mark.parametrize(
     ("title", "results"),
     [("## **Results**", True), ("- Results\n---", True), ("# Results\n---", True),
-     ("# Results", True), ("# Results and discussion", False)],
+     ("# Results", True),
+     # Joined to another part that reports or frames (F18; Basile, 2026-12-10).
+     ("# Results and discussion", True), ("# 3. Results & Discussion", True),
+     ("## **Findings and interpretation**", True), ("# Discussion and conclusions", True),
+     # The limit: a title that only opens with the word, or joins it with a comma.
+     ("# Results of the main analysis", False),
+     ("# Results, discussion and conclusions", False),
+     # The other side: joined to the Methods, it reports nothing here.
+     ("# Results and methods", False)],
 )  # fmt: skip
 def test_a_section_is_results_only_by_its_title(project: Path, title: str, results: bool) -> None:
     """A known gap (DESIGN.md, Known gaps, "A section is Results only by its title."): a
     Results heading in bold, as a list item over a rule or hashed over a rule ends the
-    Methods, and a P under a "Sensitivity analyses" below it is reported; under "Results
-    and discussion" that subsection keeps the Methods rules, and the P passes as a
-    threshold. The 2026-11-09 triage planned a fix (F18), which will change this test."""
+    Methods, and a P under a "Sensitivity analyses" below it is reported; so does one
+    joined by "and" or "&" to another such part, "Results and discussion". Under a title
+    that only opens with the word, or lists three parts with a comma, that subsection keeps
+    the Methods rules, and the P passes as a threshold."""
     path = main_md(project)
     path.write_text(path.read_text(encoding="utf-8") + f"\n\n# Methods\n\nAlpha was set in "
                     f"advance.\n\n{title}\n\nText.\n\n### Sensitivity analyses\n\nThe excess "
@@ -23962,21 +23971,56 @@ def test_a_latex_heading_runs_into_the_sentence_under_it(project: Path) -> None:
     assert [(f.path.name, "'Increased'" in f.message) for f in found] == [("main.tex", True)]
 
 
-def test_no_effect_is_read_for_each_interval_of_its_sentence(project: Path) -> None:
+@pytest.mark.parametrize(
+    ("sentence", "found"),
+    [
+        # B's interval stands past a word of contrast, and is not said to show no effect
+        # (F18; Basile, 2026-12-10). The claim is said of the sentence, as before.
+        ("X had no effect on A (HR 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, 95% CI "
+         "0.6 to 2.8).", ["claim-beyond-interval"]),
+        ("X had no effect on A (HR 1.1, 95% CI 0.9 to 1.3), whereas B was HR 1.4 (95% CI "
+         "0.6 to 2.8).", []),
+        ("X had no effect on A (HR 1.1, 95% CI 0.9 to 1.3); B was HR 1.4 (95% CI 0.6 to 2.8).",
+         []),
+        # The other side: nothing turns the sentence, and each wide interval is said.
+        ("X had no effect on A (HR 1.4, 95% CI 0.6 to 2.8) or on B (HR 1.5, 95% CI 0.5 to "
+         "3.1).", ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("X had no effect on B (HR 1.4, 95% CI 0.6 to 2.8).", ["no-effect-from-interval"]),
+        ("For B (HR 1.4, 95% CI 0.6 to 2.8), X had no effect.", ["no-effect-from-interval"]),
+        # A semicolon inside brackets parts what they report, and turns nothing (round 1 of
+        # #1011).
+        ("Treatment had no effect on mortality (5 trials, 1200 participants; RR 1.60, 95% CI "
+         "0.90 to 2.80).", ["no-effect-from-interval"]),
+        ("X had no effect on A or B (HR 1.6, 95% CI 0.9 to 2.8; HR 1.5, 95% CI 0.6 to 3.1, "
+         "respectively).", ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("X had no effect on A (HR 1.6, 95% CI 0.9 to 2.8; n = 340) or B (HR 1.5, 95% CI 0.6 "
+         "to 3.1).", ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("Treatment had no effect on mortality (RR 1.60 [95% CI 0.90 to 2.80]; 5 trials) or on "
+         "stroke (RR 1.50 [95% CI 0.60 to 3.10]; 4 trials).",
+         ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("X had no effect on A (HR 1.6 [95% CI 0.9 to 2.8]; n = 340) or B (HR 1.5 [95% CI 0.6 to "
+         "3.1]).", ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("X had no effect on A [HR 1.1, 95% CI 0.9 to 1.3; n = 340]; B was HR 1.4 (95% CI 0.6 "
+         "to 2.8).", []),
+        # The limit: a "while" of time and a "however" set off by commas turn the sentence
+        # as one of contrast does.
+        ("X had no effect on A while on treatment (HR 1.4, 95% CI 0.6 to 2.8).", []),
+        ("For A (HR 1.6, 95% CI 0.9 to 2.8), however, X had no effect.", []),
+        # The limit: "no effect" said again past the turn by a word that is none of its
+        # own, "nor", is not read there.
+        ("X had no effect on A (HR 1.1, 95% CI 0.9 to 1.3), but nor on B (HR 1.4, 95% CI 0.6 "
+         "to 2.8).", []),
+    ],
+)  # fmt: skip
+def test_no_effect_is_read_up_to_a_word_that_turns_its_sentence(
+    project: Path, sentence: str, found: list[str]
+) -> None:
     """A known gap (DESIGN.md, Known gaps, ""No effect" is read for each ratio's interval of
-    its sentence"): B's interval, which another clause says increased, is read as one said
-    to show no effect. The 2026-11-09 triage planned a fix (F18), which will change this
-    test."""
-    sentence = ("X had no effect on A (HR 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, "
-                "95% CI 0.6 to 2.8).")  # fmt: skip
-    assert _recomputed_codes(project, sentence) == [
-        "claim-beyond-interval", "no-effect-from-interval",
-    ]  # fmt: skip
-    claim, none = _recomputed(project).findings
-    assert claim.message.startswith("HR 1.1 (95% CI 0.9 to 1.3) includes 1 and HR 1.4 (95% CI "
-                                    "0.6 to 2.8) includes 1, and the sentence")  # fmt: skip
-    assert none.message.startswith("HR 1.4 (95% CI 0.6 to 2.8) includes 1 and the sentence "
-                                   "says 'no effect'")  # fmt: skip
+    its sentence"): it is read of each interval up to a word of contrast or a semicolon, so
+    an interval another clause says increased is not one said to show no effect; and where
+    the other clause says "no effect" in words that are not the rule's, its interval is no
+    longer read."""
+    assert _recomputed_codes(project, sentence) == found
 
 
 @pytest.mark.parametrize(

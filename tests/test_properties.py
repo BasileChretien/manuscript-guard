@@ -199,6 +199,7 @@ from generated import (
     quotations,
     quoted_references,
     reference_titled,
+    reporting_titled,
     response_letters,
     results_named_papers,
     revisions,
@@ -9198,6 +9199,40 @@ def _no_effect_of_the_test_is_no_effect(patch: pytest.MonkeyPatch) -> None:
                   and not said.hedged and not said.unsure)  # fmt: skip
 
 
+def _no_effect_is_said_of_every_interval_of_its_sentence(patch: pytest.MonkeyPatch) -> None:
+    # As "no effect" was read until F18: of each interval of the sentence, one past a word
+    # of contrast among them.
+    from manuscript_guard.stats import interval_words
+
+    patch.setattr(interval_words, "_reaches", lambda blank, one, interval: True)
+
+
+def _no_effect_is_said_of_the_interval_after_it_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.stats import interval_words
+
+    def nearest(blank: str, one: Any, interval: Any) -> bool:
+        # An interval is written over in `blank`, a run of NUL: none stands between.
+        return one.end <= interval.start and "\x00" not in blank[one.end : interval.start]
+
+    patch.setattr(interval_words, "_reaches", nearest)
+
+
+def _a_semicolon_in_brackets_turns_the_sentence(patch: pytest.MonkeyPatch) -> None:
+    # As the rule was before round 1 of #1011.
+    from manuscript_guard.stats import interval_words
+
+    patch.setattr(interval_words, "_bracketed", lambda blank, at: False)
+
+
+def _brackets_are_read_with_the_interval_s_own_written_over(patch: pytest.MonkeyPatch) -> None:
+    # As the rule was before round 2 of #1011: a bracket in an interval's span is not seen.
+    from manuscript_guard.stats import interval_words
+
+    real = interval_words._bracketed
+    patch.setattr(interval_words, "_bracketed", lambda blank, at: real(
+        blank[:at].replace("[", "\x00"), at))  # fmt: skip
+
+
 def _a_negation_turns_nothing_round(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.stats import interval_words
 
@@ -9873,8 +9908,8 @@ def test_the_abstract_is_held_to_what_the_paper_reports(
     found as a rounding, and one only in the Discussion is not found. An identifier, "v12"
     or "rs7012345", is found where the Methods print it, and not where they give its
     number alone (pharm-epi of the real-paper corpus). A number under a subsection of the
-    Results and discussion whose title holds "method", "Performance of the proposed method",
-    is found, and the Results over it are still the Results (round 1 of #624). One under a
+    Results whose title holds "method", "Performance of the proposed method", is found, and
+    the Results over it are still the Results (round 1 of #624). One under a
     section of another name, "Participants", "Study design", an appendix, is found, and one
     only in the Introduction or the Conclusions is not (Basile, 2026-11-11). A percentage
     beside both its counts, "164 out of 250 (66%)", "66% (n = 164/250)", is given by them
@@ -13142,6 +13177,11 @@ _NAMED = (
     ("`gamma regression`", None, False),
     ("quasilogistic regression", None, False),
     ("conditional logistic regression", None, False),
+    # A listed word in its possessive, and "bivariate", listed since F18.
+    ("Firth's logistic regression", None, False),
+    ("Firth\N{RIGHT SINGLE QUOTATION MARK}s\nlogistic models", None, False),
+    ("bivariate probit model", None, False),
+    ("the cohort's |logistic regression", "logistic regression", True),
     ("Mixed effects\nlogistic models", None, False),
     ("zero-inflated negative binomial model", None, False),
     ("multivariable |logistic regression", "logistic regression", True),
@@ -19616,6 +19656,47 @@ def test_the_methods_are_known_by_their_title_with_what_they_hold_after_it(
         assert [is_methods(chain) for chain in chains] == [methods] * len(chains), title
 
 
+@holds(100, reporting_titled())
+def test_a_part_that_reports_is_known_alone_or_joined_to_another(
+    titled: list[tuple[str, str, bool]],
+) -> None:
+    """"Results and discussion" reports what was found as "Results" does, and a "Sensitivity
+    analyses" under it is no part of the Methods: a P there is a finding, not the threshold
+    chosen in advance (F18 of the Known-gaps triage). So is each name of such a part joined
+    to another by "and" or "&", numbered or not and in any case; a title that only opens
+    with one, joins it to the Methods or lists three with a comma leaves the subsection the
+    Methods' it is named as."""
+    from manuscript_guard.classify import is_methods
+
+    text = "".join(f"# {title}\n\n## {under}\n\nText {n}.\n\n"
+                   for n, (title, under, _is) in enumerate(titled))  # fmt: skip
+    headings, notes = heading_index(text), footnote_index(text)
+    for n, (title, _under, methods) in enumerate(titled):
+        chains = chains_at(headings, notes, text.index(f"Text {n}."))
+        assert [is_methods(chain) for chain in chains] == [methods] * len(chains), title
+
+
+def _a_part_that_reports_is_known_by_one_name_alone(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F18: "Results and discussion" ruled no Methods out.
+    from manuscript_guard import classify
+
+    alone = re.compile(
+        r"^\s*(?:\d+(?:\.\d+)*[.)]?\s*|[IVXLC]+[.)]\s*)?" + classify._NOT_METHODS + r"\s*$",
+        re.IGNORECASE,
+    )
+    patch.setattr(classify, "NOT_METHODS_SECTIONS", alone)
+
+
+def _a_part_that_reports_is_known_by_the_word_it_opens_with(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import classify
+
+    opens = re.compile(
+        r"^\s*(?:\d+(?:\.\d+)*[.)]?\s*|[IVXLC]+[.)]\s*)?" + classify._NOT_METHODS + r"\b",
+        re.IGNORECASE,
+    )
+    patch.setattr(classify, "NOT_METHODS_SECTIONS", opens)
+
+
 def _methods_only_alone_or_joined_by_and(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import classify
 
@@ -24319,6 +24400,23 @@ def _a_model_named_in_a_comment_is_named(patch: pytest.MonkeyPatch) -> None:
 def _no_word_before_a_name_makes_it_another_model(patch: pytest.MonkeyPatch) -> None:
     """The rule as #233 merged it: "conditional logistic regression" was the fitted kind."""
     patch.setattr(models_gate, "_other_model", lambda hidden, start: False)
+
+
+def _a_possessive_is_another_word_before_a_models_name(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F18: "Firth's" was not "Firth".
+    def other(hidden: str, start: int) -> bool:
+        words = sorted(models_gate.other_model_words(), key=len, reverse=True)
+        spelled = [r"[\s-]+".join(map(re.escape, re.split(r"[\s-]+", w))) for w in words]
+        before = re.compile(r"(?<![\w-])(?:" + "|".join(spelled) + ")" + models_gate._BETWEEN
+                            + r"\Z", re.IGNORECASE)  # fmt: skip
+        return before.search(hidden, max(0, start - models_gate._REACH), start) is not None
+
+    patch.setattr(models_gate, "_other_model", other)
+
+
+def _bivariate_leaves_a_model_the_one_it_names(patch: pytest.MonkeyPatch) -> None:
+    listed = tuple(w for w in models_gate.other_model_words() if not w.endswith("variate"))
+    patch.setattr(models_gate, "other_model_words", lambda: listed)
 
 
 def _any_word_before_a_name_makes_it_another_model(patch: pytest.MonkeyPatch) -> None:
@@ -37623,6 +37721,22 @@ BROKEN = {
         _no_effect_of_the_test_is_no_effect,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
     ),
+    "no effect is said of an interval past a word of contrast": (
+        _no_effect_is_said_of_every_interval_of_its_sentence,
+        test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
+    ),
+    "no effect is said of the first interval after it alone": (
+        _no_effect_is_said_of_the_interval_after_it_alone,
+        test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
+    ),
+    "a semicolon inside brackets turns the sentence": (
+        _a_semicolon_in_brackets_turns_the_sentence,
+        test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
+    ),
+    "brackets are read with the interval's own written over": (
+        _brackets_are_read_with_the_interval_s_own_written_over,
+        test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
+    ),
     "a negation turns no claim beside an interval round": (
         _a_negation_turns_nothing_round,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
@@ -39441,6 +39555,22 @@ BROKEN = {
     "no word before a model's name makes it another model": (
         _no_word_before_a_name_makes_it_another_model,
         test_a_model_named_in_the_methods_is_found_where_it_stands_and_nowhere_it_does_not,
+    ),
+    "a possessive before a model's name is another word than its own": (
+        _a_possessive_is_another_word_before_a_models_name,
+        test_a_model_named_in_the_methods_is_found_where_it_stands_and_nowhere_it_does_not,
+    ),
+    "bivariate leaves a model the one it names": (
+        _bivariate_leaves_a_model_the_one_it_names,
+        test_a_model_named_in_the_methods_is_found_where_it_stands_and_nowhere_it_does_not,
+    ),
+    "a part that reports is known by one name alone": (
+        _a_part_that_reports_is_known_by_one_name_alone,
+        test_a_part_that_reports_is_known_alone_or_joined_to_another,
+    ),
+    "a part that reports is known by the word it opens with": (
+        _a_part_that_reports_is_known_by_the_word_it_opens_with,
+        test_a_part_that_reports_is_known_alone_or_joined_to_another,
     ),
     "any word before a model's name makes it another model": (
         _any_word_before_a_name_makes_it_another_model,

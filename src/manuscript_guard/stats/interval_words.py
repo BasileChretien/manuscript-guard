@@ -323,7 +323,8 @@ def _sentence(
 #: What turns a sentence to another thing: a word of contrast, or a semicolon. "No effect"
 #: said on one side of it is not said of an interval on the other: "X had no effect on A (HR
 #: 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, 95% CI 0.6 to 2.8)" (F18 of the
-#: Known-gaps triage; Basile, 2026-12-10).
+#: Known-gaps triage; Basile, 2026-12-10). A semicolon inside brackets parts what the
+#: brackets report, and turns nothing (`_bracketed`).
 _TURNS = re.compile(r"\b(?:but|whereas|while|however|although)\b|;", re.IGNORECASE)
 
 
@@ -332,7 +333,27 @@ def _reaches(blank: str, one: Said, interval: ReportedInterval) -> bool:
     between the two turns the sentence (`_TURNS`)."""
     between = (one.end, interval.start) if one.end <= interval.start else (interval.end,
                                                                            one.start)  # fmt: skip
-    return _TURNS.search(blank, *between) is None
+    return not any(found.group() != ";" or not _bracketed(blank, found.start())
+                   for found in _TURNS.finditer(blank, *between))  # fmt: skip
+
+
+#: How far back a bracket still open is looked for: longer than what brackets hold.
+_BRACKET_REACH = 400
+
+
+def _bracketed(blank: str, at: int) -> bool:
+    """Whether the place `at` stands inside brackets: an opening one before it that nothing
+    closes. "(5 trials, 1200 participants; RR 1.60, 95% CI 0.90 to 2.80)" reports one thing,
+    and its semicolon turns the sentence to no other (round 1 of #1011)."""
+    closed = 0
+    for character in reversed(blank[max(0, at - _BRACKET_REACH) : at]):
+        if character in ")]":
+            closed += 1
+        elif character in "([":
+            if not closed:
+                return True
+            closed -= 1
+    return False
 
 
 def _from(blank: str, at: int, one: Said) -> Said:

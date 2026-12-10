@@ -23987,6 +23987,20 @@ def test_a_latex_heading_runs_into_the_sentence_under_it(project: Path) -> None:
          "3.1).", ["no-effect-from-interval", "no-effect-from-interval"]),
         ("X had no effect on B (HR 1.4, 95% CI 0.6 to 2.8).", ["no-effect-from-interval"]),
         ("For B (HR 1.4, 95% CI 0.6 to 2.8), X had no effect.", ["no-effect-from-interval"]),
+        # A semicolon inside brackets parts what they report, and turns nothing (round 1 of
+        # #1011).
+        ("Treatment had no effect on mortality (5 trials, 1200 participants; RR 1.60, 95% CI "
+         "0.90 to 2.80).", ["no-effect-from-interval"]),
+        ("X had no effect on A or B (HR 1.6, 95% CI 0.9 to 2.8; HR 1.5, 95% CI 0.6 to 3.1, "
+         "respectively).", ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("X had no effect on A (HR 1.6, 95% CI 0.9 to 2.8; n = 340) or B (HR 1.5, 95% CI 0.6 "
+         "to 3.1).", ["no-effect-from-interval", "no-effect-from-interval"]),
+        ("X had no effect on A [HR 1.1, 95% CI 0.9 to 1.3; n = 340]; B was HR 1.4 (95% CI 0.6 "
+         "to 2.8).", []),
+        # The limit: a "while" of time and a "however" set off by commas turn the sentence
+        # as one of contrast does.
+        ("X had no effect on A while on treatment (HR 1.4, 95% CI 0.6 to 2.8).", []),
+        ("For A (HR 1.6, 95% CI 0.9 to 2.8), however, X had no effect.", []),
         # The limit: "no effect" said again past the turn by a word that is none of its
         # own, "nor", is not read there.
         ("X had no effect on A (HR 1.1, 95% CI 0.9 to 1.3), but nor on B (HR 1.4, 95% CI 0.6 "

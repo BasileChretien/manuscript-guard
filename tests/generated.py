@@ -12389,7 +12389,10 @@ WORDED_KINDS = (
     "unread", "describing", "not the test", "negated", "at the reach", "past the reach",
     "far negation", "called not significant", "another test", "no test", "heading",
     "difference claim", "difference none", "no interval", "past a turn", "past no turn",
+    "past a semicolon in brackets",
 )  # fmt: skip
+#: What brackets hold before a semicolon and the ratio they report.
+WORDED_BRACKETED = ("5 trials, 1200 participants", "n = 340", "3 cohorts")
 #: What turns a sentence to another thing, as it stands before the words after it, and
 #: what joins two things said alike.
 WORDED_TURNS = (" but", ", whereas", ", while", "; however,", ", although", ";")
@@ -12522,6 +12525,13 @@ def interval_wordings(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
             if not turned:
                 found = [["no-effect-from-interval", [len(text) + 2], [word], far]]
             text += draw(st.sampled_from(WORDED_RATIOS)).format(e=e, l=l_, u=u)
+        elif kind == "past a semicolon in brackets":
+            template, word = draw(st.sampled_from(WORDED_NONE))
+            said = subject(template)
+            e, l_, u, far = ratio("far")
+            text = f"{said} ({draw(st.sampled_from(WORDED_BRACKETED))}; "
+            found = [["no-effect-from-interval", [len(text)], [word], far]]
+            text += f"HR {e}, 95% CI {l_} to {u})"
         elif kind in ("difference claim", "difference none"):
             template, word = draw(st.sampled_from(WORDED_DIFFERENCE))
             if kind == "difference none":

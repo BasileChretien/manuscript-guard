@@ -543,6 +543,9 @@ def test_another_model_named_in_the_methods_is_neither_typed_nor_unfitted(tmp_pa
         ("Probit", "A recursive probit model was fitted.", ["typed-model-kind"]),
         ("Probit", "A multivariate probit model was fitted.", ["typed-model-kind"]),
         ("Logit", "The authors' logistic regression was fitted.", ["typed-model-kind"]),
+        # The cost of listing "bivariate": written for the crude model of one exposure, it
+        # is read as another model's name, and a wrong kind after it is not found.
+        ("Probit", "A bivariate logistic regression was fitted.", []),
     ],
 )
 def test_a_word_missing_from_the_list_leaves_the_fitted_kind_read(

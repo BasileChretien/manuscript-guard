@@ -9209,9 +9209,17 @@ def _no_effect_is_said_of_the_interval_after_it_alone(patch: pytest.MonkeyPatch)
     from manuscript_guard.stats import interval_words
 
     def nearest(blank: str, one: Any, interval: Any) -> bool:
-        return "95%" not in blank[one.end : interval.start] and one.end <= interval.start
+        # An interval is written over in `blank`, a run of NUL: none stands between.
+        return one.end <= interval.start and "\x00" not in blank[one.end : interval.start]
 
     patch.setattr(interval_words, "_reaches", nearest)
+
+
+def _a_semicolon_in_brackets_turns_the_sentence(patch: pytest.MonkeyPatch) -> None:
+    # As the rule was before round 1 of #1011.
+    from manuscript_guard.stats import interval_words
+
+    patch.setattr(interval_words, "_bracketed", lambda blank, at: False)
 
 
 def _a_negation_turns_nothing_round(patch: pytest.MonkeyPatch) -> None:
@@ -37602,6 +37610,10 @@ BROKEN = {
     ),
     "no effect is said of the first interval after it alone": (
         _no_effect_is_said_of_the_interval_after_it_alone,
+        test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
+    ),
+    "a semicolon inside brackets turns the sentence": (
+        _a_semicolon_in_brackets_turns_the_sentence,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
     ),
     "a negation turns no claim beside an interval round": (

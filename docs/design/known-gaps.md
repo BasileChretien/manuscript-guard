@@ -1747,12 +1747,13 @@ Added by the adversarial review, verified and **not** fixed:
     ratio was 1.2 (95% CI 0.9 to 1.6)." is read as a claim.
     Pinned by `tests/test_corruption.py::test_a_latex_heading_runs_into_the_sentence_under_it`.
   - "No effect" is read for each ratio's interval of its sentence up to a word that turns
-    it, "but", "whereas", "while", "however", "although", or a semicolon: in "X had no
+    it, "but", "whereas", "while", "however", "although", or a semicolon outside brackets: in "X had no
     effect on A (HR 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, 95% CI 0.6 to 2.8)",
     B's interval is not one said to show no effect. So where the clause past the turn says
     it again in words that are none of the rule's, for instance "but nor on B (HR 1.4, 95%
     CI 0.6 to 2.8)", B's wide interval is no longer reported; and a "while" of time
-    ("while on treatment") turns the sentence as one of contrast does.
+    ("while on treatment") and a "however" set off by commas ("For A (HR 1.6, 95% CI 0.9
+    to 2.8), however, X had no effect") turn the sentence as one of contrast does.
     Pinned by `tests/test_corruption.py::test_no_effect_is_read_up_to_a_word_that_turns_its_sentence`.
   - "No effect" is not read for a difference: what is far from 0 depends on its scale, and
     neither the analysis plan nor the data dictionary declares a minimal important
@@ -6384,8 +6385,11 @@ Open, recorded as each change landed:
   kind, a false failure until it is added: for instance "recursive probit model" fails
   `typed-model-kind` beside a fitted probit regression. "Multivariate" is left out on
   purpose, being most often written for multivariable, so "multivariate probit model"
-  fails the same way. The list is somebody's judgement, kept in the data file where it
-  can be corrected.
+  fails the same way. "Bivariate" is listed, and applied papers also write it for the
+  crude model of one exposure: "a bivariate logistic regression was fitted" beside a
+  fitted logistic regression is then read as another model's name, and where the fitted
+  model is of another kind the name gets no finding. The list is somebody's judgement,
+  kept in the data file where it can be corrected.
   Pinned by `tests/test_models.py::test_a_word_missing_from_the_list_leaves_the_fitted_kind_read`.
 - **A model's name in a heading is not read.** `typed-model-kind` and `model-kind-unfitted`
   read the running text of the Methods. A heading names the analysis it heads, and a

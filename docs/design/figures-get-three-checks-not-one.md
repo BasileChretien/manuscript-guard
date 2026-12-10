@@ -36,6 +36,22 @@ function's body, `local({ })`, `tryCatch({ })`) but not as a call's argument, fr
 run's `$status`; a run being processx's `run()`, with its package or without, sys's
 `exec_internal()`, or callr's `rcmd()`, `rcmd_safe()` or `rscript()`; and any of those
 written in place. A `$status` of anything else, a data frame's column, is read as before.
+
+Three more came from the Drug_Japan paper's figures (D12, D42; 2026-12-10). A string in the
+pattern of a regular expression's call names what is matched, at any depth (`grep(paste0("^",
+key, "[0-9]+$"), x)`): base R's `grep()` family and `strsplit()`, stringr's `str_*()` calls
+that take a pattern and Python's `re` functions, each argument found by its name or by its
+place in the call's documented signature, as R and Python find it. The replacement of
+`sub("x", "5 cases", s)` and the string it is matched against are read as before. A string
+that is, whole, an R line type's dash pattern (2, 4, 6 or 8 hexadecimal digits, `"22"`,
+`"4212"`) passed under `linetype =` or among the `values` of a `scale_linetype_*()` call sets
+how a line is drawn. In a data constructor, a column named for a parameter that is never data
+(`hjust`, `vjust`, `angle`, `nudge_x`, `nudge_y`, `lineheight`) is layout, as it is when passed
+to a geom; `size` and `colour` stay data, being often mapped, and so does the `2` of `(a + b) /
+2`. For these the lexer quotes R's backticked names, `` `[` `` and `` `my var` ``, as one name
+(D9: read a character at a time, the `[` opened a call that never closed), and `numbers_in`
+records which argument of each enclosing call a literal sits in.
+
 A rendered SVG's `<style>` and `<script>` draw nothing either, so their text is not read as
 the figure's (svglite writes `stroke-miterlimit: 10.00` in every one); the blind check still
 reads them, for a name.

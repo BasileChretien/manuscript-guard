@@ -2113,8 +2113,22 @@ Added by the adversarial review, verified and **not** fixed:
   as a difference, not as the environment: the dictionary is data.
   Pinned by `tests/test_corruption.py::test_a_typed_dictionary_release_fails_and_only_beside_its_name`
   and `tests/test_emit.py::test_a_release_file_that_does_not_open_with_a_version_is_refused`.
-- **G3's script check passes three readings by their form alone.** Pinned by
+- **G3's script check passes six readings by their form alone.** Pinned by
   `tests/test_figures.py::test_a_string_that_is_no_colour_name_is_still_read`.
+  - A regular expression's pattern is known by the name of the call it is passed to, among
+    those `data/plot_params.yaml` lists, and by the place or the whole name it is passed
+    under (Drug_Japan D12). A pattern given to another call (`regmatches()`, stringi's, a
+    compiled pattern's `.sub()`, `re` imported under another name) or under a partial name
+    (`pat =`, which R matches) is read as text the figure draws; and every string inside
+    the pattern passes, a label pasted into it too. Accepted.
+  - A line type's dash pattern is known in R only, passed under `linetype =` or among the
+    `values` of a `scale_linetype_*()` call (Drug_Japan D42): base graphics' `lty = "22"` and
+    `scale_discrete_manual("linetype", values = ...)` are read as text. Accepted.
+  - A column of layout (`hjust`, `vjust`, `angle`, `nudge_x`, `nudge_y`, `lineheight`) is
+    known in a data constructor the vocabulary names by its whole name (Drug_Japan D42), so
+    `pd.DataFrame(...)` is none, only a bare `DataFrame(...)`: its numbers are reported as
+    bound to nothing, whatever their column. A column named by a string in R
+    (`data.frame("hjust" = 0)`) is not read as named. Accepted.
   - A colour is known by its whole name and the script's language only: R's spelling with a
     space (`"grey 50"`, which R reads) and a grey level matplotlib takes as a string
     (`color="0.5"`) are read as drawn numbers, while a label that is, whole, one of R's names

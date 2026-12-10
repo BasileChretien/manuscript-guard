@@ -890,6 +890,66 @@ def test_an_escaped_comparison_in_a_figure_script_is_read_as_the_threshold(
     assert found == ["'7'"]
 
 
+_D9 = """parts <- strsplit(names(results), ".", fixed = TRUE)
+df <- data.frame(
+  a = vapply(parts, `[`, "", 1),
+  value = vapply(results, function(r) r$value, 0)
+)
+p <- ggplot(df, aes(a, value)) + geom_line(linewidth = 0.7) +
+  scale_y_continuous(limits = c(0, 60), breaks = seq(0, 60, by = 10))
+pdf("figures/d9.pdf", width = 7, height = 4.2)
+"""
+_D42 = """a <- results$a$value
+marks <- data.frame(x = (a + b) / 2, hjust = -0.05, vjust = 1.3)
+p <- ggplot(df, aes(x, y, linetype = g)) + geom_line() +
+  scale_linetype_manual(values = c("solid", "22", "52", "4212"))
+"""
+
+
+@pytest.mark.parametrize(
+    ("suffix", "script", "said"),
+    [
+        # Drug_Japan D9: the `[` a backtick quotes opens no call, so the numbers after the
+        # data frame are layout; the two typed into it are still data.
+        (".R", _D9, [("hardcoded-data", "1"), ("hardcoded-data", "0")]),
+        # Drug_Japan D12: a regular expression's pattern, inside paste0() in it.
+        (".R", 'keys <- grep(paste0("^", prefix, "\\\\.[0-9]+$"), names(results))\n', []),
+        # Drug_Japan D42: dash patterns and a layout column pass; the divisor is still data.
+        (".R", _D42, [("hardcoded-data", "2")]),
+        # What is still reported: a number in a replacement, in R and in Python, and the
+        # replacement after a pattern passed by name.
+        (".R", 'x <- sub("[0-9]", "5 cases", s)\n', [("text-number", "5")]),
+        (".R", 'x <- gsub(pattern = "x", "6 cases", s)\n', [("text-number", "6")]),
+        (".py", 'x = re.sub(r"[0-9]", "7 cases", s)\n', [("text-number", "7")]),
+        # A column of data beside one of layout, and the digits of a dash pattern as a title,
+        # under linetype with an odd count, or among a scale of colours' values.
+        (".R", "m <- data.frame(x = at, size = c(3, 5), hjust = 0.5)\n",
+         [("hardcoded-data", "3"), ("hardcoded-data", "5")]),
+        (".R", 'p <- p + labs(title = "22") + geom_line(linetype = "222")\n'
+               'p <- p + scale_colour_manual(values = c("44"))\n',
+         [("text-number", "22"), ("text-number", "222"), ("text-number", "44")]),
+    ],
+    ids=["D9", "D12", "D42", "a replacement", "after a named pattern", "Python's replacement",
+         "a data column", "not a dash pattern"],  # fmt: skip
+)
+def test_a_figure_script_s_machinery_passes_and_its_text_and_data_are_still_reported(
+    tmp_path: Path, suffix: str, script: str, said: list[tuple[str, str]]
+) -> None:
+    """A name R's backticks quote, a regular expression's pattern, a line type's dash pattern
+    and a data frame's column of layout are neither drawn nor data (Drug_Japan D9, D12,
+    D42); a number in a replacement, in a column of data, or in a string of digits that is no
+    dash pattern where it stands, is reported as before."""
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.gates.figure_source import check_figure_source
+
+    path = tmp_path / f"figure{suffix}"
+    path.write_bytes(script.encode("utf-8"))
+    found = [(f.code.removeprefix("figure-source-"), f.message.split("'")[1])
+             for f in check_figure_source(path, Classifier.load()).findings
+             if f.code.startswith("figure-source-")]  # fmt: skip
+    assert found == said
+
+
 def _estimates_said(project: Path) -> list[str]:
     return [
         f.message.split("(")[0]

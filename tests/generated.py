@@ -24724,13 +24724,16 @@ _LABEL_GREYS = ("grey", "gray", "Grey")
 #: each line its own.
 _SCRIPT_NAMES = ("edges", "fits", "counts", "rows", "cells", "levels", "breaks_at", "pieces",
                  "shown", "kept", "drawn", "made", "held", "found", "taken", "given", "seen",
-                 "read", "left", "used", "named", "built")  # fmt: skip
+                 "read", "left", "used", "named", "built", "picked", "chosen", "placed",
+                 "marked", "joined", "split_up")  # fmt: skip
 
 
 def _script_line(draw: st.DrawFn, kind: str, r: bool, names: list[str]) -> tuple[str, list[str]]:
     """One line of a generated figure script of the `kind` drawn, and the numbers G3 reports
     in it, in order. `names` hands out a name no other line of the script has."""
     name = names.pop()
+    if kind in _CALL_KINDS:
+        return _call_line(draw, kind, r, name)
     n = str(draw(st.integers(1, 9)))
     if kind == "colour":
         if r:
@@ -24833,13 +24836,122 @@ def _script_line(draw: st.DrawFn, kind: str, r: bool, names: list[str]) -> tuple
     return form.format(x=name, n=n), said
 
 
+#: R's names a backtick quotes, each holding a bracket that a lexer reading a character at a
+#: time took for one it opened (Drug_Japan D9).
+_BACKTICKED = ("[", "[[", "(", "{", "[<-", "[.data.frame")
+#: Where a generated script passes a regular expression's pattern, in R and in Python, each a
+#: pattern of digits the prose rules report (Drug_Japan D12): first positional, under
+#: `pattern =`, second after a named first argument, at strsplit's and stringr's second
+#: place, and inside paste0() in the pattern.
+_R_PATTERNS = ('grep("^[0-9]+$", {x}_all, value = TRUE)', 'grepl(pattern = "_[1-{n}]$", {x}_all)',
+               'sub("[0-9]+", "", {x}_all)', 'gsub(x = {x}_all, "[{n}-9]", "")',
+               'regexpr("[0-9]", {x}_all)', 'strsplit({x}_all, "[0-9]")',
+               'strsplit(split = "[1-{n}]", {x}_all)', 'stringr::str_detect({x}_all, "^v[0-9]")',
+               'str_replace({x}_all, pattern = "[0-9]+", "")',
+               'grep(paste0("^", {x}_prefix, "\\\\.[0-9]+$"), names({x}_all), value = TRUE)')
+_PY_PATTERNS = ('re.compile(r"[0-9]+")', 're.sub(r"_[1-{n}]", "", {x}_all)',
+                're.findall(pattern=r"[0-9]", string={x}_all)', 're.split(r"[0-9]", {x}_all)',
+                're.search("v[0-9]$", {x}_all)')  # fmt: skip
+#: A regular expression's call whose other argument holds a number the figure draws: a
+#: replacement, positional or after a named pattern, and the string matched.
+_R_REPLACEMENTS = ('sub("^x", "{n} cases", {x}_all)', 'gsub(pattern = "x", "{n} cases", {x}_all)',
+                   'str_replace({x}_all, "x", "{n} cases")', 'grepl("x", "{n} cases")',
+                   'strsplit("{n} cases", "x")')  # fmt: skip
+_PY_REPLACEMENTS = ('re.sub(r"x", "{n} cases", {x}_all)',
+                    're.sub(pattern="x", repl="{n} cases", string={x}_all)',
+                    're.search("x", "{n} cases")')  # fmt: skip
+#: A regular expression's argument after one passed by name, found by its place among the
+#: formals not named, and what G3 reports of it: a pattern after a named string, a
+#: replacement after a named pattern.
+_R_AFTER_NAMED = (('str_detect(string = {x}_all, "[0-9]")', False),
+                  ('str_replace(string = {x}_all, "[0-9]+", "")', False),
+                  ('gsub(pattern = "x", "{n} cases", {x}_all)', True),
+                  ('sub(pattern = "^x", "{n} cases", {x}_all)', True))  # fmt: skip
+_PY_AFTER_NAMED = (('re.split(string={x}_all, pattern=r"[0-9]")', False),
+                   ('re.sub(pattern="x", repl="{n} cases", string={x}_all)', True))  # fmt: skip
+#: A column of layout in a data constructor, and what only looks like one: a column of data,
+#: `size` among them, and the divisor of a midpoint beside a column of layout (Drug_Japan D42).
+_R_LAYOUT = ("data.frame(x = {x}_at, hjust = -0.{n}, vjust = 1.{m})",
+             "tibble(label = {x}_text, angle = {n}0)", "data.frame(nudge_x = c(0.{n}, -0.{m}))",
+             "data.frame(x = {x}_at, lineheight = 0.{n}, nudge_y = list(0.{m}))")  # fmt: skip
+_PY_LAYOUT = ("DataFrame(dict(x={x}_at, hjust=[-0.{n}]))",
+              'DataFrame({{"x": {x}_at, "vjust": [1.{n}], "angle": [{m}0]}})')  # fmt: skip
+_R_DATA = (("data.frame(x = {x}_at, size = c({n}, {m}))", 2),
+           ("data.frame(x = ({x}_a + {x}_b) / {n}, hjust = -0.{m})", 1),
+           ("tibble(angle_of = {n}, vjust = 1.{m})", 1))  # fmt: skip
+_PY_DATA = (("DataFrame(dict(x={x}_at, size=[{n}, {m}]))", 2),
+            ('DataFrame({{"size": [{n}], "hjust": [0.{m}]}})', 1))  # fmt: skip
+#: The kinds `_call_line` writes: each rule of Drug_Japan D9, D12 and D42, and beside each
+#: what G3 still reports.
+_CALL_KINDS = ("a backtick name in data", "data beside a backtick name",
+               "a regular expression's pattern", "a replacement holding a number",
+               "an argument after one passed by name",
+               "a dash pattern", "a label like a dash pattern", "a layout column",
+               "a data column")  # fmt: skip
+
+
+def _call_line(draw: st.DrawFn, kind: str, r: bool, name: str) -> tuple[str, list[str]]:
+    """One line of a generated figure script of a kind of `_CALL_KINDS`, named by `name`, and
+    the numbers G3 reports in it, in order."""
+    n, m = (str(draw(st.integers(1, 9))) for _ in range(2))
+    arrow = " <- " if r else " = "
+    if kind in ("a backtick name in data", "data beside a backtick name"):
+        # The backticked name sits in a data constructor, which is what made every later
+        # number data where its bracket stayed open; the geom's size after it is layout.
+        op = draw(st.sampled_from(_BACKTICKED))
+        if kind == "a backtick name in data":
+            made = (f'{name} <- data.frame(a = vapply({name}_all, `{op}`, ""))\n'
+                    f"p <- p + geom_point(size = {n})" if r else
+                    f'{name} = DataFrame(dict(a=[s.split("{op}") for s in {name}_all]))\n'
+                    f"ax.plot(x, y, linewidth={n})")  # fmt: skip
+            return made, []
+        made = (f'{name} <- data.frame(a = vapply({name}_all, `{op}`, "", {n}))' if r else
+                f'{name} = DataFrame(dict(a=list("{op}"), b=[{n}]))')  # fmt: skip
+        return made, [n]
+    if kind == "a regular expression's pattern":
+        form = draw(st.sampled_from(_R_PATTERNS if r else _PY_PATTERNS))
+        return name + arrow + form.format(x=name, n=n), []
+    if kind == "a replacement holding a number":
+        form = draw(st.sampled_from(_R_REPLACEMENTS if r else _PY_REPLACEMENTS))
+        return name + arrow + form.format(x=name, n=n), [n]
+    if kind == "an argument after one passed by name":
+        form, drawn = draw(st.sampled_from(_R_AFTER_NAMED if r else _PY_AFTER_NAMED))
+        return name + arrow + form.format(x=name, n=n), [n] if drawn else []
+    dash = "".join(str(draw(st.integers(1, 9))) for _ in range(2 * draw(st.integers(1, 4))))
+    if kind == "a dash pattern":
+        if not r:
+            return f"ax.plot(x, y, linestyle=(0, ({n}, {m})))", []
+        form = draw(st.sampled_from(['p <- p + geom_line(linetype = "{d}")',
+                                     'p <- p + scale_linetype_manual(values = c("solid", "{d}"))',
+                                     'p <- p + scale_linetype_manual(values = c(a = "{d}"))',
+                                     'p <- p + geom_line(aes(x, y), linetype = c("{d}"))']))
+        return form.format(d=dash), []
+    if kind == "a label like a dash pattern":
+        # A dash pattern's digits as a title, under linetype with an odd number of digits or
+        # with words, and among the values of a scale of colours.
+        drawn, form = draw(st.sampled_from([
+            (dash, 'p <- p + labs(title = "{d}")'),
+            (dash + n, 'p <- p + geom_line(linetype = "{d}")'),
+            (dash, 'p <- p + scale_linetype_manual(values = c("{d} cases"))'),
+            (dash, 'p <- p + scale_colour_manual(values = c("{d}"))')]))  # fmt: skip
+        if not r:
+            return f'ax.set_title("{drawn}")', [drawn]
+        return form.format(d=drawn), [drawn]
+    if kind == "a layout column":
+        form = draw(st.sampled_from(_R_LAYOUT if r else _PY_LAYOUT))
+        return name + arrow + form.format(x=name, n=n, m=m), []
+    form, reported = draw(st.sampled_from(_R_DATA if r else _PY_DATA))
+    return name + arrow + form.format(x=name, n=n, m=m), [n, m][:reported]
+
+
 #: The kinds of line a generated figure script holds: three that name a colour, an index or
 #: an exit status by a number, and beside each what only looks like it; and a status and a
 #: lookalike written as round 1 of #817 found them, each a kind of its own, so that every
-#: example holds one.
+#: example holds one; and the kinds of `_CALL_KINDS`.
 FIGURE_SCRIPT_KINDS = ("colour", "not a colour", "subscript", "not a subscript", "status",
                        "not a status", "status in a body",
-                       "a column or a keyword's list", "a field or type's subscript")  # fmt: skip
+                       "a column or a keyword's list", "a field or type's subscript",
+                       *_CALL_KINDS)  # fmt: skip
 
 
 @st.composite

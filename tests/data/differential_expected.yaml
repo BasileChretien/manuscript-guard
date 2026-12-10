@@ -573,13 +573,14 @@ expected:
       words under a heading stands in "the title in paper.yaml"
   - reading: figure script numbers
     why: >-
-      a new reading of G3's script check, on inputs that hold the three kinds it now passes
-      (the bisphosphonates paper, 2026-11-26): a string that is, whole, one of R's colour names
-      with digits in an R script ("grey50", "steelblue4") or matplotlib's "C0" in a Python
-      one, a number that is a whole subscript (`edges[1]`, `fits[[2]]`, `edges[-1]`), and a
-      zero compared with an exit status (`if (status != 0) stop()`), each of which the base
-      reports as a number the figure draws or one bound to nothing; what only looks like each
-      is reported on both
+      Drug_Japan D9, D12 and D42 (Basile, 2026-12-10), on generated scripts that now hold a
+      line of each: after a name R's backticks quote inside a data frame (`` `[` ``), a geom's
+      size is layout, where the base reads it as data typed into data.frame(); the digits of
+      a regular expression's pattern (`grep("^[0-9]+$", x)`, `re.sub(r"_[1-5]", "", s)`), of
+      an R line type's dash pattern under `linetype =` or a `scale_linetype_*()`'s values,
+      and a data frame's column of layout (`hjust = -0.05`) pass, where the base reports
+      each; a replacement or a string matched that holds a number, a dash pattern's digits as
+      a title or with an odd count, and a data frame's column of data are reported on both
   - reading: figure svg text
     why: >-
       a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the

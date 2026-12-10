@@ -902,3 +902,5 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- A file name is one only with an extension of the list.
+- An entry of the ledger is read from its text.

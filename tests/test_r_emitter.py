@@ -112,6 +112,33 @@ def _built_r_project(tmp_path: Path, at_root: dict[str, str] | None = None) -> P
     return root
 
 
+SUFFIXES_R = """
+if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
+  cat("MISSING_DEPS\\n"); quit(status = 3)
+}
+source("%(emit)s")
+cat(jsonlite::toJSON(list(source = MG_SOURCE_SUFFIXES, data = MG_DATA_SUFFIXES)))
+"""
+
+
+def test_both_emitters_digest_the_same_suffixes_without_their_line_endings(
+    tmp_path: Path,
+) -> None:
+    """The suffixes of a script and of data whose line endings are left out of the digest
+    are one list in each language, and R's comments say they must stay identical to
+    Python's: nothing held them so, and R once had txt and sql where Python had not, so the
+    two emitters digested one file two ways (Drug_Japan D13, fixed by #113)."""
+    from manuscript_guard import digests
+
+    script = tmp_path / "suffixes.R"
+    script.write_text(SUFFIXES_R % {"emit": EMIT_R.as_posix()}, encoding="utf-8")
+    out = _run_r(script, tmp_path)
+    assert out.returncode == 0, out.stderr
+    from_r = json.loads(out.stdout)
+    assert sorted(from_r["source"]) == sorted(s.removeprefix(".") for s in digests._SOURCE_SUFFIXES)
+    assert sorted(from_r["data"]) == sorted(s.removeprefix(".") for s in digests._DATA_SUFFIXES)
+
+
 def test_both_emitters_record_the_lockfiles_alike(tmp_path: Path) -> None:
     """Item 18: the packages the analysis ran with, as the lockfiles pin them, in the same
     order and with the same digests whichever language wrote the fragment."""
@@ -3095,3 +3122,103 @@ def test_r_refuses_an_interval_whose_key_is_already_emitted_before_writing_any(
     assert "ror.ci_low emitted twice" in out.stderr
     values = json.loads((root / "results" / "round.json").read_text(encoding="utf-8"))["values"]
     assert set(values) == {"ror.ci_low"}
+
+
+# --------------------------------------------- a date of an event, and the ledger by entry
+
+
+def test_r_and_python_declare_a_date_of_an_event_alike(tmp_path: Path) -> None:
+    """`dates = "event"` writes the same JSON in both languages, and R refuses any other
+    word, as Python does (Drug_Japan D38)."""
+    from manuscript_guard.emit import Emitter
+
+    out, root = _r_with(tmp_path, 'em$value("law.widened", "2023-04-01", display = '
+                                  '"1 April 2023", dates = "event")\nem$write()')  # fmt: skip
+    assert out.returncode == 0, out.stderr
+    from_r = json.loads((root / "results" / "round.json").read_text(encoding="utf-8"))["values"]
+    em = Emitter(root / "analysis" / "round.R", root=root)
+    em.value("law.widened", "2023-04-01", display="1 April 2023", dates="event")
+    assert from_r == em.document()["values"]
+    refused, _root = _r_with(tmp_path / "again", 'em$value("law.widened", "2023-04-01", '
+                             'display = "1 April 2023", dates = "data")')  # fmt: skip
+    assert refused.returncode != 0 and "dates is 'event'" in refused.stderr, refused.stderr
+
+
+#: A ledger written each way the reading of an entry's text must follow: line ends of
+#: Windows, a comment before an entry and spaces after a line, a quoted passage holding
+#: `key:` and a line that opens with `#`, an item whose mapping starts on the next line with
+#: its key quoted and last, a key in double quotes, a word that is no ASCII, and a key
+#: written twice.
+TRICKY_LEDGER = (
+    "schema: manuscript-guard/ledger/1\r\n# entries follow\r\nentries:\r\n  # the first\r\n"
+    "  - key: a.one   \r\n    value: 14.0\r\n    citekey: k\r\n    depth: full-text\r\n"
+    "    source_file: s.txt\r\n    locator: p. 1\r\n    quote: |\r\n"
+    "      key: b.two is no key here\r\n      # nor a comment\r\n\r\n  # the next\r\n"
+    "  -\r\n    value: 3\r\n    citekey: k\r\n    depth: full-text\r\n"
+    "    source_file: s.txt\r\n    locator: p. 2\r\n    quote: three\r\n"
+    "    key: 'b.two'  # quoted\r\n"
+    '  - key: "c.three"\r\n    value: 4\r\n    citekey: k\r\n    depth: full-text\r\n'
+    '    source_file: s.txt\r\n    locator: "Über, p. 3"\r\n    quote: four\r\n'
+    "  - key: a.one\r\n    value: 9\r\n"
+)
+
+
+def _ledger_project(tmp_path: Path) -> Path:
+    root = _parameter_project(tmp_path)
+    (root / "literature").mkdir()
+    (root / "literature" / "ledger.yaml").write_bytes(TRICKY_LEDGER.encode("utf-8"))
+    return root
+
+
+def test_r_and_python_read_a_ledger_entry_and_record_it_alike(tmp_path: Path) -> None:
+    """`literature(key)` hands back the entry's value and records the ledger among the
+    inputs with the digest of each entry read, the same digest in both languages, however
+    the ledger is written (Drug_Japan D29, D36)."""
+    from manuscript_guard.emit import Emitter
+    from manuscript_guard.ledger_entries import entry_digests_of
+
+    root = _ledger_project(tmp_path)
+    call = ('one <- em$literature("a.one")\ntwo <- em$literature("b.two")\n'
+            'three <- em$literature("c.three")\n'
+            'em$value("check.sum", one + two + three, digits = 1, quoted = FALSE)\nem$write()')
+    script = root / "analysis" / "round.R"
+    script.write_text(NO_NUMBER_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                                     "call": call}, encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode == 0, out.stderr
+    document = json.loads((root / "results" / "round.json").read_text(encoding="utf-8"))
+    [from_r] = document["provenance"]["inputs"]
+    em = Emitter(script, root=root)
+    total = em.literature("a.one") + em.literature("b.two") + em.literature("c.three")
+    em.value("check.sum", total, digits=1, quoted=False)
+    python = em.document()
+    [from_python] = python["provenance"]["inputs"]
+    assert from_r == from_python
+    assert from_r["path"] == "literature/ledger.yaml"
+    assert from_r["entries"] == entry_digests_of(root / "literature" / "ledger.yaml")
+    assert list(from_r["entries"]) == ["a.one", "b.two", "c.three"]
+    assert document["values"]["check.sum"] == python["values"]["check.sum"]
+    assert validate(document, "results", root / "results" / "round.json").ok
+
+
+@pytest.mark.parametrize(
+    ("call", "said"),
+    [
+        ('em$add_input("literature/ledger.yaml")\nem$literature("a.one")',
+         "read entry by entry with literature()"),
+        ('em$literature("a.one")\nem$add_input("literature/ledger.yaml")',
+         "read entry by entry with literature()"),
+        ('em$literature("no.such")', "has no entry of that key"),
+    ],
+)
+def test_the_r_emitter_refuses_the_ledger_read_both_ways_as_python_does(
+    tmp_path: Path, call: str, said: str
+) -> None:
+    """The ledger declared whole and read by entry, either way round, and a key it has no
+    entry of, are refused by R as by Python (`tests/test_corruption.py`)."""
+    root = _ledger_project(tmp_path)
+    script = root / "analysis" / "round.R"
+    script.write_text(NO_NUMBER_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                                     "call": call}, encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode != 0 and said in out.stderr, out.stderr

@@ -7513,9 +7513,18 @@ SUNK_NAMES = ("HbA~1c~", "ppFEV~1~", "PaO~2~FiO~2~", "ETCO~2~", "PCO~2~", "VCO~2
 #: The terms a project declares where `named_numbers` is read.
 DECLARED_TERMS = ("CO2",)
 SUNK_AFTER_A_CAPITAL = ("HR~2~", "OR~2~")
+#: File names, whose digits are a name's (structural, `file-name`): one with an extension of
+#: each kind of the list, a path, capitals, and one of digits alone before its extension
+#: (Drug_Japan D16). And what is a number still: an extension the list does not hold, and a
+#: word after a point typed with no space.
+FILE_NAMES = (
+    "data_2019.csv", "hanzai_2008_000031358995.xls", "J_NMHS_2006.pdf", "wave3.sav",
+    "data/raw/reports_2019.csv", "DATA_2019.CSV", "2019.parquet", "results_v2.json",
+)  # fmt: skip
+FILE_LOOKALIKES = ("data_2019.csvx", "12.Data")
 NOT_NAMES = (
     "12", "3.4", "12@3.5", "40@lab", *TERM_LOOKALIKES, *RAISED_AFTER_A_CAPITAL,
-    *SUNK_AFTER_A_CAPITAL, "1:500",
+    *SUNK_AFTER_A_CAPITAL, "1:500", *FILE_LOOKALIKES,
 )  # fmt: skip
 #: RRIDs, whose digits are an identifier's (structural): one of each form, with a space, a
 #: line break or nothing after the colon, an underscore escaped as Markdown escapes it, dotted,
@@ -7540,11 +7549,11 @@ _BETWEEN_NAMES = ("reports", "were", "included", "the", "of", "and", "found", "a
 
 @st.composite
 def named_numbers(draw: st.DrawFn) -> tuple[str, dict[str, str]]:
-    """Every address, interleukin, RRID and number above in a sentence, in an order drawn,
-    with words and a separator drawn between them; and what each is, by its atom:
-    "address", "identifier", "name" or "number"."""
+    """Every address, interleukin, RRID, file name and number above in a sentence, in an
+    order drawn, with words and a separator drawn between them; and what each is, by its
+    atom: "address", "identifier", "name" or "number"."""
     planted = [(text, "address") for text in NUMBERED_ADDRESSES]
-    planted += [(text, "identifier") for text in NAMED_RESOURCES]
+    planted += [(text, "identifier") for text in (*NAMED_RESOURCES, *FILE_NAMES)]
     planted += [(text, "name") for text in (*INTERLEUKINS, *NAMES_IN_WORDS, *SUNK_NAMES)]
     planted += [(text, "number") for text in NOT_NAMES]
     gaps = st.sampled_from((" ", ", ", "; ", " and ", " (", ") ", ". "))
@@ -10655,6 +10664,8 @@ DATED = (
     "downloaded", "covering", "up to", "until", "retrieved", "snapshot", "<!-- extracted -->",
     "{{results.dictionary.icd_10}}", "{{method.extraction}}", "[@extracted2020]", "queries",
     "obtaining", "locked", "through",
+    # Drug_Japan D38: a date the analysis declares one of an event, and the word of its case.
+    "{{results.law.widened}}", "covered",
 )  # fmt: skip
 
 
@@ -21217,12 +21228,13 @@ def _quotation_asked(drawn: tuple[tuple[str, str], str, str]) -> dict[str, str]:
     return {"source": source, "quote": quote, "value": value}
 
 
-#: An address and an interleukin, where G2 reads every number: what it reads as no number.
+#: An address, an interleukin and a file name, where G2 reads every number: what it reads
+#: as no number, and what it reads as one beside them.
 NAMED_BLOCKS = tuple(
     f" {name} "
     for name in (
         *NUMBERED_ADDRESSES, *INTERLEUKINS, *NAMES_IN_WORDS, *TERM_LOOKALIKES,
-        *RAISED_AFTER_A_CAPITAL,
+        *RAISED_AFTER_A_CAPITAL, *FILE_NAMES, *FILE_LOOKALIKES,
     )
 )  # fmt: skip
 #: What a paper converted from Word has that `check` reads: bold in its tables and in its
@@ -25031,6 +25043,74 @@ def code_loads_trees(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, Any]]:
     return given, {key: sorted(value, key=json.dumps) for key, value in out.items()}
 
 
+# ---------------------------------------------------------------- the ledger, entry by entry
+
+#: The ways an entry of the ledger is written that the reading of its own text must follow
+#: (`ledger_entries.py`): its key first, its key last, its mapping opening on the line after
+#: its `-`, its key in single and in double quotation marks, a passage of its own that holds
+#: `key:` and a line opening with `#`, comment and blank lines before it, and a comment after
+#: its key. Each a function of the entry's key and the indentation of its fields.
+LEDGER_WAYS: dict[str, Callable[[str, str], list[str]]] = {
+    "key first": lambda key, at: [f"- key: {key}", f"{at}value: 1.5", f"{at}quote: one"],
+    "key last": lambda key, at: ["- value: 2", f"{at}quote: two", f"{at}key: {key}"],
+    "item alone": lambda key, at: ["-", f"{at}key: {key}", f"{at}value: 3"],
+    "single quotes": lambda key, at: [f"- key: '{key}'", f"{at}value: 4"],
+    "double quotes": lambda key, at: [f'- key: "{key}"', f"{at}value: 5"],
+    "passage holding a key": lambda key, at: [
+        "- value: 6", f"{at}quote: |", f"{at}  key: other.entry is in the passage",
+        f"{at}  # and so is this line", f"{at}key: {key}"],
+    "comments before": lambda key, at: ["", "# the next entry", "", f"- key: {key}",
+                                        f"{at}value: 7"],
+    "comment after its key": lambda key, at: [f"- key: {key}  # read by the analysis",
+                                              f"{at}value: 8"],
+}  # fmt: skip
+
+
+@st.composite
+def ledger_files(draw: st.DrawFn) -> dict[str, Any]:
+    """A ledger with an entry written each way of `LEDGER_WAYS`, in an order drawn, under a
+    head drawn, its list indented by nothing or two spaces, with the line ends of Windows or
+    not and spaces drawn at the ends of its lines; and each entry's key and lines, so that a
+    test can write it again with one entry changed or one more. Every example holds every
+    way, so that a reading broken for one meets it under any seed."""
+    ways = draw(st.permutations(sorted(LEDGER_WAYS)))
+    list_at = draw(st.sampled_from(("", "  ")))
+    entries = []
+    for number, way in enumerate(ways):
+        key = f"entry.k{number}"
+        lines = LEDGER_WAYS[way](key, "  ")
+        entries.append({"key": key, "way": way, "lines": [
+            (list_at + line if line and not line.startswith("#") else line) for line in lines]})
+    return {
+        "head": draw(st.sampled_from(("schema: manuscript-guard/ledger/1",
+                                      "# the ledger\nschema: manuscript-guard/ledger/1"))),
+        "entries": entries,
+        "eol": draw(st.sampled_from(("\n", "\r\n"))),
+        "padding": draw(st.sampled_from(("", " ", "\t "))),
+        "after": draw(st.sampled_from(("", "other: x", "# the end"))),
+        "list_at": list_at,
+    }  # fmt: skip
+
+
+def ledger_text(drawn: dict[str, Any], *, changed: int | None = None,
+                extra: bool = False, padding: str | None = None) -> str:
+    """The ledger `ledger_files` drew, with the entry at `changed` given another value, and
+    with one entry more at the end, with `padding` at the ends of its lines in place of the
+    one drawn."""
+    pad = drawn["padding"] if padding is None else padding
+    lines = drawn["head"].split("\n") + ["entries:"]
+    for at, entry in enumerate(drawn["entries"]):
+        written = list(entry["lines"])
+        if at == changed:
+            written.append(f"{drawn['list_at']}  note: changed")
+        lines += written
+    if extra:
+        lines += ["", f"{drawn['list_at']}- key: entry.added", f"{drawn['list_at']}  value: 9"]
+    if drawn["after"]:
+        lines.append(drawn["after"])
+    return drawn["eol"].join(line + pad if line else line for line in lines) + drawn["eol"]
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
@@ -25168,6 +25248,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "quoted whole": texts(WHOLE),
     "labels": texts(LABELLED),
     "data dates": texts(DATED),
+    "ledger entries": st.one_of(
+        ledger_files().map(lambda drawn: ledger_text(drawn)),
+        texts(),
+    ),
     "deviations": texts(),
     "planned results": planned_plans().map(lambda drawn: drawn[0]),
     "plan declarations": declared_plans().map(lambda drawn: drawn["plan"]),

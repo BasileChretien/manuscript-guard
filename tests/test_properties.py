@@ -6719,27 +6719,44 @@ _DATED_RIGHT = (
     "Codes were obtained from ICD-10 {{results.dictionary.icd_10}}.",
     "Approval came on {{results.old.extracted}} ({{method.extraction}}).",
     "Approval came on {{results.old.label}} [@extracted2020].",
+    # Drug_Japan D38: the date a law was widened on, declared one of an event, beside a word
+    # that dates the data, said of the law.
+    "A revision applied from {{results.law.widened}} widened the designation, which then "
+    "covered six ingredients.",
+    "Data were extracted on {{results.law.widened}}.",
 )
-#: Sentences that date the data with a date typed into the analysis, and the binding G2
-#: names in each.
+#: Sentences that date the data with a date typed into the analysis, the binding G2 names
+#: in each, and the word it names as the one that dated the data (Drug_Japan D38).
 _DATED_WRONG = (
-    ("Data were extracted on {{results.old.extracted}}.", "{{results.old.extracted}}"),
-    ("We downloaded the files on {{results.old.label}}.", "{{results.old.label}}"),
-    ("Reports up to {{results.old.extracted}} were kept.", "{{results.old.extracted}}"),
+    ("Data were extracted on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "extracted"),
+    ("We downloaded the files on {{results.old.label}}.", "{{results.old.label}}",
+     "downloaded"),
+    ("Reports up to {{results.old.extracted}} were kept.", "{{results.old.extracted}}",
+     "up to"),
     ("The snapshot of {{results.old.label}} held {{results.n}} reports.",
-     "{{results.old.label}}"),
-    ("Data were\nretrieved on {{results.old.extracted}}.", "{{results.old.extracted}}"),
+     "{{results.old.label}}", "snapshot"),
+    ("Data were\nretrieved on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "retrieved"),
     # Round 1 of #392: one sentence for each word, so that a rule which drops one fails.
-    ("Reports covering {{results.old.label}} were kept.", "{{results.old.label}}"),
-    ("The database was locked on {{results.old.extracted}}.", "{{results.old.extracted}}"),
-    ("Reports until {{results.old.label}} were read.", "{{results.old.label}}"),
-    ("The reports span {{results.old.extracted}} onwards.", "{{results.old.extracted}}"),
-    ("Reports through {{results.old.label}} were read.", "{{results.old.label}}"),
-    ("A cut-off of {{results.old.extracted}} applied.", "{{results.old.extracted}}"),
-    ("A frozen copy of {{results.old.label}} was read.", "{{results.old.label}}"),
-    ("Records were accessed on {{results.old.extracted}}.", "{{results.old.extracted}}"),
-    ("Records were obtained on {{results.old.label}}.", "{{results.old.label}}"),
-    ("Queries run on {{results.old.extracted}} found them.", "{{results.old.extracted}}"),
+    ("Reports covering {{results.old.label}} were kept.", "{{results.old.label}}", "covering"),
+    ("The database was locked on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "locked"),
+    ("Reports until {{results.old.label}} were read.", "{{results.old.label}}", "until"),
+    ("The reports span {{results.old.extracted}} onwards.", "{{results.old.extracted}}",
+     "span"),
+    ("Reports through {{results.old.label}} were read.", "{{results.old.label}}", "through"),
+    ("A cut-off of {{results.old.extracted}} applied.", "{{results.old.extracted}}",
+     "cut-off"),
+    ("A frozen copy of {{results.old.label}} was read.", "{{results.old.label}}", "frozen"),
+    ("Records were accessed on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "accessed"),
+    ("Records were obtained on {{results.old.label}}.", "{{results.old.label}}", "obtained"),
+    ("Queries run on {{results.old.extracted}} found them.", "{{results.old.extracted}}",
+     "Queries"),
+    # Drug_Japan D38: the word of its case, which named nothing in the warning.
+    ("The law was widened on {{results.old.label}}, which then covered six ingredients.",
+     "{{results.old.label}}", "covered"),
 )  # fmt: skip
 
 
@@ -6747,7 +6764,7 @@ _DATED_WRONG = (
 def _dated_apart(draw: st.DrawFn) -> str:
     """A text with each planted sentence, in an order drawn and apart in ways drawn, before
     drawn words: so that nothing drawn after them can put them in a comment it left open."""
-    planted = draw(st.permutations([*_DATED_RIGHT, *(said for said, _ in _DATED_WRONG)]))
+    planted = draw(st.permutations([*_DATED_RIGHT, *(said for said, _, _ in _DATED_WRONG)]))
     gaps = [draw(st.sampled_from((" ", "\n", "\n\n"))) for _ in planted[1:]]
     after = zip(gaps, planted[1:], strict=True)
     return planted[0] + "".join(gap + sentence for gap, sentence in after) + "\n\n" + draw(texts())
@@ -6759,7 +6776,9 @@ def test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_d
 ) -> None:
     """Whatever the sentences around them, a date the analysis typed rather than declared
     with `dataset()` is warned of where its sentence says the data were extracted or what
-    they cover, once for each such sentence, and nowhere else."""
+    they cover, once for each such sentence, and nowhere else; and the warning names the
+    word that said so (Drug_Japan D38). A date declared one of an event is warned of
+    nowhere."""
     from readings import data_dates_namespace
 
     from manuscript_guard.gates.data_dates import data_dates
@@ -6768,8 +6787,37 @@ def test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_d
     placeholders, _malformed = parse_bindings(text)
     said = data_dates([(Path("main.md"), text, in_sentences(placeholders, text))],
                       data_dates_namespace())  # fmt: skip
-    found = sorted(f.message.split(" is ")[0] for f in said.findings)
-    assert found == sorted(named for _sentence, named in _DATED_WRONG), (found, text)
+    found = sorted((f.message.split(" is ")[0], f.message.rsplit(" says ", 1)[-1])
+                   for f in said.findings)  # fmt: skip
+    assert found == sorted((named, repr(word)) for _sentence, named, word in _DATED_WRONG), (
+        found, text)
+
+
+# --------------------------------------------------------------- the ledger, entry by entry
+
+from generated import ledger_files, ledger_text  # noqa: E402
+
+
+@holds(100, ledger_files())
+def test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s(drawn: dict[str, Any]) -> None:
+    """Whatever way each entry is written, the reading of the ledger finds every entry by its
+    own key, in order, and its digest moves when that entry changes and for nothing else: not
+    another entry changed, not one added, not the line ends or the spaces at the ends of the
+    lines (Drug_Japan D29). A `key:` in a passage is not the entry's."""
+    from manuscript_guard.ledger_entries import entry_digests
+
+    keys = [entry["key"] for entry in drawn["entries"]]
+    digests = entry_digests(ledger_text(drawn))
+    assert list(digests) == keys, (digests, ledger_text(drawn))
+    added = entry_digests(ledger_text(drawn, extra=True))
+    assert {k: v for k, v in added.items() if k != "entry.added"} == digests
+    assert list(added) == [*keys, "entry.added"]
+    assert entry_digests(ledger_text(drawn, padding="")) == digests
+    lf = {**drawn, "eol": "\n"}
+    assert entry_digests(ledger_text(lf)) == digests
+    for at, key in enumerate(keys):
+        changed = entry_digests(ledger_text(drawn, changed=at))
+        assert [k for k in keys if changed[k] != digests[k]] == [key], (key, drawn)
 
 
 # ------------------------------------------------------------------- a data statement
@@ -19994,6 +20042,19 @@ def _an_email_address_is_a_number(patch: pytest.MonkeyPatch) -> None:
         rule for rule in rules if rule.id != "email-address"))  # fmt: skip
 
 
+def _a_file_name_is_a_number(patch: pytest.MonkeyPatch) -> None:
+    _shipped_with(patch, structural=lambda rules: tuple(
+        rule for rule in rules if rule.id != "file-name"))  # fmt: skip
+
+
+def _any_word_after_a_point_makes_a_file_name(patch: pytest.MonkeyPatch) -> None:
+    _shipped_with(patch, structural=lambda rules: tuple(
+        dataclasses.replace(rule, pattern=re.compile(r"(?<![\w./\\-])[\w./\\-]*\.[A-Za-z]+"))
+        if rule.id == "file-name" else rule
+        for rule in rules
+    ))  # fmt: skip
+
+
 def _an_rrid_is_a_number(patch: pytest.MonkeyPatch) -> None:
     _shipped_with(patch, structural=lambda rules: tuple(
         rule for rule in rules if rule.id != "rrid"))  # fmt: skip
@@ -24754,6 +24815,50 @@ def _a_dataset_s_date_is_taken_for_a_typed_one(patch: pytest.MonkeyPatch) -> Non
     from manuscript_guard.gates import data_dates
 
     patch.setattr(data_dates, "_DECLARED", frozenset({"parameter"}))
+
+
+def _an_entry_is_the_whole_ledger(patch: pytest.MonkeyPatch) -> None:
+    import hashlib
+
+    from manuscript_guard import ledger_entries
+
+    real = ledger_entries.entry_digests
+
+    def whole(text: str) -> dict[str, str]:
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return dict.fromkeys(real(text), digest)
+
+    patch.setattr(ledger_entries, "entry_digests", whole)
+
+
+def _a_key_anywhere_in_an_entry_is_its_key(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import ledger_entries
+
+    def anywhere(block: list[str]) -> str | None:
+        found = [ledger_entries._KEY.search(line) for line in block]
+        return next((one.group("key") for one in found if one), None)
+
+    patch.setattr(ledger_entries, "_key_of", anywhere)
+
+
+def _the_lines_before_the_next_entry_are_this_one_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import ledger_entries
+
+    patch.setattr(ledger_entries, "_own", lambda block: block)
+
+
+def _an_event_s_date_is_taken_for_the_data_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import data_dates
+
+    patch.setattr(data_dates, "EVENT", "no such declaration")
+
+
+def _the_warning_names_the_first_word_of_the_list(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import data_dates
+
+    real = data_dates._typed
+    patch.setattr(data_dates, "_typed", lambda placeholder, value, path, word: real(
+        placeholder, value, path, "extracted"))  # fmt: skip
 
 
 def _a_parameter_s_date_is_taken_for_a_typed_one(patch: pytest.MonkeyPatch) -> None:
@@ -39677,6 +39782,26 @@ BROKEN = {
         _a_dataset_s_date_is_taken_for_a_typed_one,
         test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_data,
     ),
+    "an entry of the ledger is the whole ledger": (
+        _an_entry_is_the_whole_ledger,
+        test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s,
+    ),
+    "a key anywhere in an entry is its key": (
+        _a_key_anywhere_in_an_entry_is_its_key,
+        test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s,
+    ),
+    "the lines before the next entry are this one's": (
+        _the_lines_before_the_next_entry_are_this_one_s,
+        test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s,
+    ),
+    "an event's date is taken for the data's": (
+        _an_event_s_date_is_taken_for_the_data_s,
+        test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_data,
+    ),
+    "the warning names a word the sentence may not hold": (
+        _the_warning_names_the_first_word_of_the_list,
+        test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_data,
+    ),
     "a parameter's date is taken for a typed one": (
         _a_parameter_s_date_is_taken_for_a_typed_one,
         test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_data,
@@ -40136,6 +40261,14 @@ BROKEN = {
     "the methods are only alone or joined by and": (
         _methods_only_alone_or_joined_by_and,
         test_the_methods_are_known_by_their_title_with_what_they_hold_after_it,
+    ),
+    "a file name is a number": (
+        _a_file_name_is_a_number,
+        test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
+    ),
+    "any word after a point makes a file name": (
+        _any_word_after_a_point_makes_a_file_name,
+        test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
     ),
     "an e-mail address is a number": (
         _an_email_address_is_a_number,

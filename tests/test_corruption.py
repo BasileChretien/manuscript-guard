@@ -45136,7 +45136,7 @@ def test_a_year_of_the_data_emitted_as_a_string_is_told_to_emit_a_number(
     [warned] = [f for f in gate_report(project).findings if f.code == "data-date-not-declared"]
     assert warned.message == (
         "{{results.data.first_year}} is a date of the data emitted as a string, '2010', and "
-        "nothing ties it to the data it dates"
+        "nothing ties it to the data it dates: its sentence says 'cover'"
     )
     assert "typed" not in warned.message
     for route in ("em.value(key, int(", "em$value(key, min(d$year))", "em.dataset(",
@@ -45167,11 +45167,227 @@ def test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does(
     [warned] = [f for f in gate_report(project).findings if f.code == "data-date-not-declared"]
     assert warned.message == (
         "{{results.data.first_date}} is a date of the data emitted as a string, "
-        "'1 March 2024', and nothing ties it to the data it dates"
+        "'1 March 2024', and nothing ties it to the data it dates: its sentence says 'cover'"
     )
     assert "A year computed from the data is emitted as a number" in warned.hint
     for route in ("em.dataset(", "em.parameter()"):
         assert route in warned.hint, (route, warned.hint)
+
+
+def _with_a_date(project: Path, spec: dict, sentence: str) -> None:
+    """The example's fragment with `data.date` as `spec` writes it, and `sentence` after the
+    manuscript's last paragraph."""
+    fragment = next((project / "results").glob("*.json"))
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    document["values"]["data.date"] = spec
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + f"\n{sentence}\n", encoding="utf-8")
+
+
+#: The sentence of Drug_Japan D38: a date a law was widened on, and "covered" said of the law.
+_WIDENED = ("A revision applied from {{results.data.date}} widened the designation, which then "
+            "covered six ingredients.")  # fmt: skip
+
+
+def test_a_date_of_an_event_declared_so_is_not_taken_for_the_data_s(project: Path) -> None:
+    """Drug_Japan D38: the day a law took effect, emitted as a string with its display, was
+    warned of as a date of the data because "covered", said of the law, stood in its
+    sentence, and the only way out was to reword a correct sentence. Declared a date of an
+    event in the world, `dates="event"`, it is not warned of, whatever its sentence says."""
+    _with_a_date(project, {"value": "2023-04-01", "display": "1 April 2023", "dates": "event"},
+                 _WIDENED)  # fmt: skip
+    report = gate_report(project)
+    assert report.ok, report.render(project)
+    assert "data-date-not-declared" not in {f.code for f in report.findings}
+
+
+def test_a_date_not_declared_an_event_s_is_warned_of_with_the_word_that_dated_the_data(
+    project: Path,
+) -> None:
+    """The same date, not declared an event's, is warned of still, and the warning names the
+    word that read it as the data's date, and how to declare it an event's (Drug_Japan
+    D38)."""
+    _with_a_date(project, {"value": "2023-04-01", "display": "1 April 2023"}, _WIDENED)
+    [warned] = [f for f in gate_report(project).findings if f.code == "data-date-not-declared"]
+    assert warned.message.endswith("its sentence says 'covered'"), warned.message
+    assert 'dates="event"' in warned.hint and 'dates = "event"' in warned.hint
+
+
+def test_the_emitters_refuse_a_date_declared_of_anything_but_an_event(tmp_path: Path) -> None:
+    """`dates` says what a date is of, and "event" is the one thing it may say: another word
+    would be a declaration nothing reads (Drug_Japan D38)."""
+    from manuscript_guard.emit import Emitter
+
+    (tmp_path / "paper.yaml").write_text("schema: manuscript-guard/paper/1\ntitle: T\n",
+                                         encoding="utf-8")  # fmt: skip
+    (tmp_path / "s.py").write_text("# the analysis\n", encoding="utf-8")
+    em = Emitter(tmp_path / "s.py", root=tmp_path)
+    with pytest.raises(ValueError, match="dates is 'event'"):
+        em.value("law.date", "2023-04-01", display="1 April 2023", dates="data")
+    em.value("law.date", "2023-04-01", display="1 April 2023", dates="event")
+    assert em.document()["values"]["law.date"]["dates"] == "event"
+
+
+# ------------------------------------------------- the ledger read by the analysis, entry by entry
+
+#: An entry of the ledger that no sentence quotes, as Drug_Japan's analysis read three of
+#: Wada's values to check its own estimates against.
+_LOWER_BOUND = """
+  - key: background.class_ror_low
+    value: 2.1
+    display: "2.1"
+    citekey: fictionalClassSignal2019
+    depth: abstract-only
+    source_file: sources/fictionalClassSignal2019.txt
+    locator: "Abstract, Results"
+    quote: "A signal was detected for the class as a whole (ROR 2.6, 95% CI 2.1-3.2)."
+    verified_on: 2026-08-03
+"""
+_UPPER_BOUND = _LOWER_BOUND.replace("_low", "_high").replace("2.1\n", "3.2\n").replace(
+    '"2.1"', '"3.2"')
+
+
+def _ledger(project: Path) -> Path:
+    return project / "literature" / "ledger.yaml"
+
+
+def _reads_the_ledger(project: Path, *, whole: bool = False) -> Path:
+    """A second analysis script, which reads the lower bound from the ledger with
+    `literature()` (or the file whole, as before) and writes a check of its own."""
+    from manuscript_guard.emit import Emitter
+
+    ledger = _ledger(project)
+    ledger.write_text(ledger.read_text(encoding="utf-8") + _LOWER_BOUND, encoding="utf-8")
+    script = project / "analysis" / "02_check.py"
+    script.write_text("# checks the class ROR against the bound printed\n", encoding="utf-8")
+    em = Emitter(script, root=project,
+                 inputs=["literature/ledger.yaml"] if whole else [])  # fmt: skip
+    if whole:
+        low = yaml.safe_load(ledger.read_text(encoding="utf-8"))["entries"][-1]["value"]
+    else:
+        low = em.literature("background.class_ror_low")
+    em.value("check.bound_below", int(low < 2.6), quoted=False)
+    return em.write()
+
+
+def test_a_ledger_entry_the_analysis_does_not_read_makes_nothing_stale(project: Path) -> None:
+    """Drug_Japan D29: the analysis declared the whole ledger as its input, so each entry
+    added for the literature made every result that read three entries stale. Read entry by
+    entry with `literature()`, the results hold to those entries alone."""
+    fragment = _reads_the_ledger(project)
+    ledger = _ledger(project)
+    ledger.write_text(ledger.read_text(encoding="utf-8") + _UPPER_BOUND, encoding="utf-8")
+    report = gate_report(project)
+    stale = [f for f in report.findings if f.code == "input-changed" and f.path == fragment]
+    assert stale == [], report.render(project)
+
+
+def test_a_ledger_entry_the_analysis_read_changed_makes_its_results_stale(project: Path) -> None:
+    """The entry the analysis read, changed, makes its results stale, and G1 names it; and
+    so does the entry taken out of the ledger."""
+    fragment = _reads_the_ledger(project)
+    ledger = _ledger(project)
+    text = ledger.read_text(encoding="utf-8")
+    ledger.write_text(text.replace('value: 2.1\n    display: "2.1"', 'value: 2.2\n    '
+                                   'display: "2.2"'), encoding="utf-8")  # fmt: skip
+    [stale] = [f for f in gate_report(project).failures
+               if f.code == "input-changed" and f.path == fragment]  # fmt: skip
+    assert stale.message == ("ledger entry background.class_ror_low changed in "
+                             "literature/ledger.yaml since these results were written")
+    ledger.write_text(text.replace(_LOWER_BOUND, ""), encoding="utf-8")
+    [gone] = [f for f in gate_report(project).failures
+              if f.code == "input-changed" and f.path == fragment]  # fmt: skip
+    assert "background.class_ror_low is gone from literature/ledger.yaml" in gone.message
+
+
+def test_a_ledger_declared_whole_is_stale_when_any_entry_is_added(project: Path) -> None:
+    """A fragment that records the ledger whole, as one written before `literature()`, is
+    held to the whole file as it was: an entry added makes it stale."""
+    fragment = _reads_the_ledger(project, whole=True)
+    ledger = _ledger(project)
+    ledger.write_text(ledger.read_text(encoding="utf-8") + _UPPER_BOUND, encoding="utf-8")
+    assert any(f.code == "input-changed" and f.path == fragment
+               for f in gate_report(project).failures)  # fmt: skip
+
+
+def test_a_ledger_entry_the_analysis_reads_is_in_use_and_one_nothing_reads_is_not(
+    project: Path,
+) -> None:
+    """Drug_Japan D36: an entry the analysis reads to check its own output, quoted by no
+    sentence, was warned of as never quoted, with the hint to remove it, which would have
+    stopped the analysis. Read with `literature()`, it is in use, and G2 names the script
+    that reads it; an entry nothing quotes and nothing reads is warned of still."""
+    _reads_the_ledger(project)
+    ledger = _ledger(project)
+    ledger.write_text(ledger.read_text(encoding="utf-8") + _UPPER_BOUND, encoding="utf-8")
+    report = gate_report(project)
+    unused = [f.message for f in report.findings if f.code == "unused-literature"]
+    assert unused == ["literature key 'background.class_ror_high' is never quoted"]
+    [read] = [f for f in report.findings if f.code == "literature-read-by-analysis"]
+    assert read.message == ("literature key 'background.class_ror_low' is quoted nowhere, and "
+                            "analysis/02_check.py reads it")
+    assert report.counts["literature_read_by_analysis"] == 1
+
+
+def test_the_emitter_refuses_the_ledger_read_whole_and_by_entry(project: Path) -> None:
+    """Declared whole and read entry by entry, the ledger would be held both ways, and every
+    entry would make the results stale again: the emitter refuses it either way round, and
+    refuses a key the ledger has no entry of."""
+    from manuscript_guard.emit import Emitter
+
+    script = project / "analysis" / "02_check.py"
+    script.write_text("# checks\n", encoding="utf-8")
+    whole = Emitter(script, root=project, inputs=["literature/ledger.yaml"])
+    with pytest.raises(ValueError, match="read entry by entry with literature"):
+        whole.literature("background.class_ror")
+    by_entry = Emitter(script, root=project)
+    assert by_entry.literature("background.class_ror") == 2.6
+    with pytest.raises(ValueError, match="read entry by entry with literature"):
+        by_entry.add_input(project / "literature" / "ledger.yaml")
+    with pytest.raises(ValueError, match="has no entry of that key"):
+        by_entry.literature("background.no_such")
+
+
+def test_a_file_name_in_a_table_cell_is_no_number_the_analysis_must_emit(project: Path) -> None:
+    """Drug_Japan D16: a table of the sources read, with each file's name beside its address,
+    was refused by the emitter, every name a number "this analysis never emitted". A name
+    ending in an extension of a file of data or a document is an identifier, as the address
+    beside it is; a number typed in the next column is refused still."""
+    from manuscript_guard.contracts.values import DisplayError
+    from manuscript_guard.emit import Emitter
+
+    script = project / "analysis" / "02_sources.py"
+    script.write_text("# the sources read\n", encoding="utf-8")
+    em = Emitter(script, root=project)
+    em.table("sources", ["Source", "File", "Address"], [
+        ["White paper", "hanzai_2008_000031358995.xls", "https://example.org/x/2008.xls"],
+        ["Survey", "J_NMHS_2006.pdf", "https://example.org/J_NMHS_2006.pdf"],
+        ["Extract", "data/raw/reports_2019.csv", "https://example.org/r"],
+    ])  # fmt: skip
+    em.document()
+    typed = Emitter(script, root=project)
+    typed.table("sources", ["Source", "File"], [["White paper 2008", "hanzai_2008.xls"]])
+    with pytest.raises(DisplayError, match="'2008' in 'White paper 2008'"):
+        typed.document()
+
+
+def test_a_file_name_in_the_text_is_no_number_and_a_count_beside_it_is(project: Path) -> None:
+    """Drug_Japan D16: "data_2019.csv" in a sentence was read as the number 2019. A name
+    with an extension of the list is an identifier; one of another extension, one with an
+    extension after the list's, and a count beside them, are numbers still (DESIGN.md, Known
+    gaps)."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe reports were read from "
+                    "data_2019.csv and HANZAI_2008.XLS.\n", encoding="utf-8")  # fmt: skip
+    report = gate_report(project)
+    assert report.ok, report.render(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe 412 reports of data_2019.csvx, "
+                    "data_2019.csv.gz and 01_model.py were read.\n", encoding="utf-8")  # fmt: skip
+    typed = {f.message.split(" is ")[0] for f in gate_report(project).failures
+             if f.code == "unclassified-number"}  # fmt: skip
+    assert typed == {"'412'", "'data_2019.csvx'", "'data_2019.csv.gz'", "'01_model.py'"}
 
 
 def test_a_year_emitted_as_a_number_prints_with_no_separator() -> None:

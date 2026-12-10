@@ -162,6 +162,7 @@ ROUTES: dict[str, Route] = {
     **_all("literature-verify", None, "literature-source-missing", "quote-",
            "value-not-in-quote", "quotation-", "statements-without-passage",
            "judgement-not-human", "attestation-", "source-unreadable", "unused-literature",
+           "literature-read-by-analysis",
            "value-from-abstract", "no-reference-source", "zotero-unreadable",
            "pinning-unchecked", "no-live-citations", "citations-not-live", "citation-"),
     **_all("literature-verify", ("passages",), "passage-"),

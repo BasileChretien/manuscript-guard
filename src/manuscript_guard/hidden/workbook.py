@@ -10,7 +10,8 @@ holds:
   values, said once with its values; a row or a column hidden, or of no height or width,
   that holds values, said once with its values; a cell whose number format shows nothing of
   its value (`;;;`); a note or a comment on a cell, which shows only where the pointer rests
-  on it; and each defined name, with what it refers to, which no cell shows;
+  on it; and a defined name that holds a constant, words to a model or a zero-width
+  character, with what it holds, which no cell shows;
 - **background**: a cell's text too close in colour to its fill, or to the white of the sheet
   where it has none, a contrast ratio under 1.5 as in a Word document: its font's colour, a
   run's in rich text, or the colour its number format names (`[White]`). A font of automatic
@@ -18,6 +19,11 @@ holds:
 - **tiny**: a cell's text under 3 pt;
 - **zero-width**, **to-a-model**: as in every text (`hidden.words`), in each cell, note and
   name; words to a model in a place said hidden are said with it.
+
+A workbook's other defined names, which refer to cells or hold a formula, are counted in
+one note, with how many refer to cells deleted (`#REF!`) and how many are Excel's own
+(`_xlnm.`): in 36 workbooks of a project, every one of 1,016 places said was a defined name
+(Drug_Japan D47; Basile, 2026-12-10, "Only telling ones").
 
 A cell is said where it stands, `Sheet!A1`, a row as `Sheet!5:5` and a column as `Sheet!C:C`,
 a sheet's name in quotes where it holds more than letters, digits, `_` and `.`. What is said
@@ -104,6 +110,15 @@ _CONDITION = re.compile(r"\[\s*[<>=]")
 #: The most columns of a sheet, and how a hidden sheet's, row's or column's values are joined.
 _COLUMNS = 16_384
 _JOINED = " | "
+#: What a defined name holds that is a constant: a number, a text in quotes, a truth value
+#: or an array, which Excel's Name Manager shows and no cell does.
+_CONSTANT = re.compile(
+    r'=?\s*(?:[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?%?|"(?:[^"]|"")*"'
+    r"|TRUE|FALSE|\{[^{}]*\})\s*",
+    re.IGNORECASE,
+)
+_GONE = "#REF!"
+_OWN = "_xlnm."
 _ON = frozenset({"1", "true", "on"})
 
 
@@ -540,11 +555,44 @@ def _sheets(workbook: ET.Element, links: dict[str, tuple[str, str]],
     return found
 
 
-def _names(workbook: ET.Element, sheets: list[_Sheet], part: str) -> list[Hidden]:
-    """Each defined name, with what it refers to."""
+def telling(name: str, text: str) -> bool:
+    """Whether a defined name is said: it holds a constant, words to a model or a
+    zero-width character. Any other refers to cells or holds a formula, and is counted. One
+    past what is read of a text is said, as a cell past it is named, and is not read."""
+    if len(text) > PARAGRAPH_AT_MOST:
+        return True
+    return bool(_CONSTANT.fullmatch(text) or to_a_model_in(text) or zero_width_in(text)
+                or zero_width_in(name))  # fmt: skip
+
+
+def counted(names: list[tuple[str, str]]) -> str:
+    """The note of the defined names not said, `names` [name, what it holds] each: how many,
+    how many refer to cells deleted, and how many are Excel's own."""
+    if not names:
+        return ""
+    many = len(names) > 1
+    gone = sum(_GONE in text.upper() for _name, text in names)
+    own = sum(name.startswith(_OWN) and _GONE not in text.upper() for name, text in names)
+    parts = [f"{gone} of them {_GONE}" if many else _GONE] if gone else []
+    parts += [f"{own} Excel's own ({_OWN})" if many else f"Excel's own ({_OWN})"] if own else []
+    said = (f"{len(names)} defined name{'s' if many else ''} not said, which refer"
+            f"{'' if many else 's'} to cells or hold{'' if many else 's'} a formula")  # fmt: skip
+    return said + (": " + ", ".join(parts) if parts else "")
+
+
+def _names(workbook: ET.Element, sheets: list[_Sheet], part: str,
+           notes: list[str]) -> list[Hidden]:  # fmt: skip
+    """Each defined name that `telling` says, with what it holds; the rest counted in a
+    note added to `notes`."""
     found: list[Hidden] = []
+    others: list[tuple[str, str]] = []
     for defined in workbook.iterfind(f"{S}definedNames/{S}definedName"):
         name = defined.get("name") or ""
+        if not (defined.text or "").strip():
+            continue
+        if not telling(name, defined.text or ""):
+            others.append((name, defined.text or ""))
+            continue
         local = (defined.get("localSheetId") or "").strip()
         scope = (f" of the sheet {_named(sheets[int(local)].name)}"
                  if _NUMBER.fullmatch(local) and int(local) < len(sheets) else "")  # fmt: skip
@@ -553,6 +601,8 @@ def _names(workbook: ET.Element, sheets: list[_Sheet], part: str) -> list[Hidden
             how += ", hidden from the Name Manager"
         found += _unprinted(defined.text or "", f"the defined name {printable(name)}{scope}",
                             how, part)  # fmt: skip
+    if others:
+        notes.append(counted(others))
     return found
 
 
@@ -589,6 +639,7 @@ def read_workbook(path: Path) -> Reading:
 
 def _read(path: Path, archive, held: dict[str, str], main: str, workbook: ET.Element) -> Reading:
     unread: list[str] = []
+    notes: list[str] = []
     links = {rid: (kind, link) for rid, kind, link in relationships(archive, held, main)}
     named = {kind: held.get(canonical(link)) for kind, link in reversed(links.values())}
     theme = Theme.read(_optional(archive, named.get("theme"), unread), None)
@@ -613,5 +664,6 @@ def _read(path: Path, archive, held: dict[str, str], main: str, workbook: ET.Ele
         root = read_part(archive, sheet.part)
         found += _sheet_items(root, sheet, sheet.part, look, strings, unread)
         found += _notes(archive, held, sheet.part, _named(sheet.name), look, unread)
-    found += _names(workbook, sheets, main)
-    return Reading(path, tuple(found), tuple(printable(why) for why in unread))
+    found += _names(workbook, sheets, main, notes)
+    return Reading(path, tuple(found), tuple(printable(why) for why in unread),
+                   notes=tuple(printable(note) for note in notes))  # fmt: skip

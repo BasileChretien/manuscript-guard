@@ -15194,7 +15194,9 @@ def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
     where it is, and no other, a hidden sheet, row or column said once for its cells. Words
     to a model split across runs that show, with a zero-width character inside one of
     them, are found printed, the word with it found once; in a hidden row, a note and a
-    defined name, they are said with the place that hides them."""
+    defined name, they are said with the place that hides them. A defined name holding a
+    constant is said with it; those that refer to cells, deleted or not, and Excel's own are
+    counted in one note, and none of them is said (Drug_Japan D47, "Only telling ones")."""
     found = READINGS["hidden workbook"]()(described)
     expected = set()
     for sheet in described["sheets"]:
@@ -15222,6 +15224,16 @@ def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
     assert models == sorted([(TO_A_MODEL, rule, True), (HIDDEN, row_rule, False),
                              (HIDDEN, note_rule, False), (HIDDEN, name_rule, False)]), described
     assert [text for kind, _where, text, *_rest in found if kind == ZERO_WIDTH] == [word]
+    constant, local = next((text, local) for name, text, local in described["names"]
+                           if name == "constant")  # fmt: skip
+    scope = f" of the sheet {SHEET_NAMES[described['sheets'][0]['name']]}" if local else ""
+    names = sorted((where, text) for _kind, where, text, *_rest in found
+                   if where.startswith("the defined name") and "planted" not in where)
+    assert names == [(f"the defined name constant{scope}", constant)], described
+    count, gone, own = described["counted"]
+    note = (f"{count} defined names not said, which refer to cells or hold a formula: "
+            f"{gone} of them #REF!, {own} Excel's own (_xlnm.)")  # fmt: skip
+    assert [text for kind, _where, text, *_rest in found if kind == "note"] == [note], described
 
 
 def _a_sheet_s_state_is_not_read(patch: pytest.MonkeyPatch) -> None:
@@ -15273,6 +15285,18 @@ def _a_cell_s_note_is_not_read(patch: pytest.MonkeyPatch) -> None:
 
 def _a_defined_name_is_not_read(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(hidden_workbook, "_names", lambda *given: [])
+
+
+def _a_defined_name_that_refers_to_cells_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "telling", lambda name, text: True)
+
+
+def _a_defined_name_holding_a_constant_is_counted(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_CONSTANT", re.compile(r"(?!)"))
+
+
+def _a_defined_name_of_cells_deleted_is_counted_as_any(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_GONE", "#NAME?")
 
 
 # ------------------------------------------------------- a response letter quoting a revision
@@ -33982,6 +34006,18 @@ BROKEN = {
     ),
     "a defined name is not read": (
         _a_defined_name_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name that refers to cells is said": (
+        _a_defined_name_that_refers_to_cells_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name holding a constant is counted": (
+        _a_defined_name_holding_a_constant_is_counted,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name of cells deleted is counted as any other": (
+        _a_defined_name_of_cells_deleted_is_counted_as_any,
         test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
     ),
     "a facet of a post is placed in characters, not bytes": (

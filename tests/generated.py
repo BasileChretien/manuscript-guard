@@ -10559,6 +10559,15 @@ _SHOWN_RUNS = ("000000", "808080", "404040")
 _SHEET_COLUMNS = range(1, 13)
 
 
+#: What a workbook's defined names hold (`hidden_workbooks`): a constant, which is said; and,
+#: counted, cells deleted, Excel's own names and references to cells or formulas.
+_NAMES_CONSTANT = ("0.05", "TRUE", "{1,2;3,4}", '"Total"', "=12%")
+_NAMES_GONE = ("#REF!", "Data!#REF!", "SUM(#REF!)")
+_NAMES_OWN = (("Print_Area", "Data!$A$1:$C$9"), ("_FilterDatabase", "Data!$A$1:$B$4"),
+              ("Print_Titles", "Data!$1:$2"))  # fmt: skip
+_NAMES_REFERRING = ("Data!$A$1", "'Notes 2'!$B$2:$C$3", 'IF(Data!$A$1>0,"yes","no")')
+
+
 @st.composite
 def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
     """A workbook for `readings.hidden_workbook`. A sheet that shows holds a cell of every
@@ -10569,7 +10578,10 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
     (`3.5`) of its own, its text shared or written in the cell. And four of
     `TO_A_MODEL_SAID`: in a cell that shows, split across runs that show, a zero-width
     character inside one of its words; in the hidden row; in a note on a cell; and in a
-    defined name. `planted` names the four rules and the word."""
+    defined name. `planted` names the four rules and the word. Beside that name, one holding
+    a constant, and of those counted rather than said, at least one of each kind: one that
+    refers to cells deleted (`#REF!`), one of Excel's own (`_xlnm.`) and one that refers to
+    cells, in an order drawn; `counted` says how many of each."""
     counted = iter(range(1, 10_000))
     looks = sorted(SHEET_LOOKS)
 
@@ -10637,8 +10649,17 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
         cells = draw(st.integers(1, 4))
         sheets.append({"name": sheet_name, "state": state, "cols": [],
                        "rows": [[n + 1, "", [drawn_cell(1)]] for n in range(cells)]})  # fmt: skip
-    return {"sheets": sheets, "names": [["planted", name]],
-            "planted": [rule, row_rule, note_rule, name_rule, planted]}  # fmt: skip
+    gone = draw(st.lists(st.sampled_from(_NAMES_GONE), min_size=1, max_size=3))
+    own = draw(st.lists(st.sampled_from(_NAMES_OWN), min_size=1, max_size=3, unique=True))
+    referring = draw(st.lists(st.sampled_from(_NAMES_REFERRING), min_size=1, max_size=2))
+    defined = [["planted", f'"{name}"', False],
+               ["constant", draw(st.sampled_from(_NAMES_CONSTANT)), draw(st.booleans())],
+               *([f"gone{n}", text, False] for n, text in enumerate(gone)),
+               *([f"_xlnm.{one}", text, True] for one, text in own),
+               *([f"cells{n}", text, False] for n, text in enumerate(referring))]  # fmt: skip
+    return {"sheets": sheets, "names": draw(st.permutations(defined)),
+            "planted": [rule, row_rule, note_rule, name_rule, planted],
+            "counted": [len(gone) + len(own) + len(referring), len(gone), len(own)]}  # fmt: skip
 
 
 

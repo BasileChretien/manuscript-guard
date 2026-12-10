@@ -118,7 +118,8 @@ def said(reading: Reading) -> list[str]:
     (the review of 1d5327d)."""
     more = [f"and {reading.more} more places, not said"] if reading.more else []
     unread = [f"not read: {printable(why)}" for why in reading.unread]
-    return unread + [described(item) for item in reading.found] + more
+    notes = [f"note: {printable(note)}" for note in reading.notes]
+    return unread + notes + [described(item) for item in reading.found] + more
 
 
 def screen(path: Path) -> Reading:

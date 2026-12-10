@@ -1189,14 +1189,19 @@ a fix".
     typed, and the workbook's properties are not read; a phonetic reading kept with
     Japanese text (`rPh`) is not taken as the cell's text. A font of automatic colour is
     black, as Excel 365 reports it over COM on any fill (2026-12-10), and of the colours a
-    number format names, its eight names are read and `[ColorN]` is not. Every defined name
-    is said, Excel's own and one whose cells are gone (`#REF!`) among them: in the 36
-    workbooks of the Drug_Japan project (2026-12-10), each of the 1,016 places said was a
-    defined name, 917 of them `#REF!` and 96 Excel's own. A workbook in the Strict form,
-    which Excel opens, is named as not read.
+    number format names, its eight names are read and `[ColorN]` is not. A defined name is
+    said only where it holds a constant (a number, a text in quotes, a truth value, an
+    array), words to a model or a zero-width character (Basile, 2026-12-10, "Only telling
+    ones"); the rest, which refer to cells or hold a formula, are counted in one note, with
+    how many hold `#REF!` and how many are Excel's own (`_xlnm.`). A formula that hides a
+    text in quotes (`IF(A1>0,"...")`) is counted unless its words are words to a model. In
+    the 36 workbooks of the Drug_Japan project, the 1,016 places said, every one a defined
+    name (917 of them `#REF!`, 96 Excel's own), became none and 29 notes. A workbook in the
+    Strict form, which Excel opens, is named as not read.
     Pinned by `tests/test_screen.py::test_what_a_workbook_hides_otherwise_is_not_found`,
     `tests/test_screen.py::test_a_workbook_is_read_as_excel_draws_its_cells`,
-    `tests/test_screen.py::test_every_defined_name_is_said_with_what_it_refers_to`
+    `tests/test_screen.py::test_a_defined_name_is_said_only_where_it_holds_a_constant_or_words`,
+    `tests/test_corruption.py::test_a_defined_name_that_refers_to_cells_is_counted_not_said`
     and `tests/test_screen.py::test_a_strict_workbook_is_not_read_as_one_that_hides_nothing`.
   - Words to a model are those of `to_a_model` in `data/ai_writing.yaml`, in English. They
     are read a paragraph at a time, so words split across two paragraphs are not found, nor

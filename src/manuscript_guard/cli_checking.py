@@ -185,6 +185,7 @@ def cmd_screen(args: argparse.Namespace) -> int:
         code = max(code, 1 if reading.unread else 0)
         told.append({"path": printable(str(path)), "found": [vars(item) for item in reading.found],
                      "unread": list(reading.unread), "more": reading.more,
+                     "notes": list(reading.notes),
                      "said": said(reading)})  # fmt: skip
     if args.json:
         print(json.dumps(told, indent=2, ensure_ascii=True))

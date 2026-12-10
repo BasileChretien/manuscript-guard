@@ -3635,7 +3635,8 @@ def hidden_workbook(described: dict[str, Any], path: Path) -> Path:
     its hidden `cols`, [column, "hidden" or "no width"], and `rows`, each [row, "", "hidden"
     or "no height", cells]; a cell is [column, look of `SHEET_LOOKS`, kind, what it holds,
     shared]: "text" or "number", or "rich" with a run "x " and one of white text, or "runs",
-    [text, colour] each; and `notes`, [cell, text]. `names`, [name, text] each."""
+    [text, colour] each; and `notes`, [cell, text]. `names`, [name, what it holds as the
+    file writes it, whether it is the first sheet's] each."""
     strings: list[str] = []
     looks = list(SHEET_LOOKS)
     sheets = []
@@ -3673,8 +3674,10 @@ def hidden_workbook(described: dict[str, Any], path: Path) -> Path:
                        "xml": (f"<cols>{cols}</cols>" if cols else "")
                        + f'<sheetData>{"".join(rows)}</sheetData>',
                        "notes": sheet.get("notes", [])})  # fmt: skip
-    names = "".join(f'<definedName name="{name}">"{_xml_text(text)}"</definedName>'
-                    for name, text in described.get("names", []))  # fmt: skip
+    first = ' localSheetId="0"'
+    names = "".join(f'<definedName name="{name}"{first if local else ""}>'
+                    f"{_xml_text(text)}</definedName>"
+                    for name, text, local in described.get("names", []))  # fmt: skip
     return workbook_file(path, sheets, styles=sheet_styles(), names=names,
                          strings=tuple(strings))  # fmt: skip
 
@@ -3683,14 +3686,15 @@ def hidden_workbook(described: dict[str, Any], path: Path) -> Path:
 def _hidden_workbook() -> Reading:
     """What the reader of hidden content finds in a generated workbook (`hidden_workbook`):
     each place, its kind, where it is, its words, whether they are printed and the rule of
-    words to a model they match."""
+    words to a model they match; then each note, as ["note", "", its words, False, ""]."""
     from manuscript_guard.hidden.workbook import read_workbook
 
     def found(described: dict[str, Any]) -> list[list[Any]]:
         with tempfile.TemporaryDirectory() as folder:
             reading = read_workbook(hidden_workbook(described, Path(folder) / "hidden.xlsx"))
-        return [[item.kind, item.where, item.text, item.printed, item.model]
-                for item in reading.found]  # fmt: skip
+        return [*([item.kind, item.where, item.text, item.printed, item.model]
+                  for item in reading.found),
+                *(["note", "", note, False, ""] for note in reading.notes)]  # fmt: skip
 
     return found
 

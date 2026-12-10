@@ -23,11 +23,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - Study designs and their plan sections.
-- A journal's quoted rules.
 - The emitters.
 - The Python emitter blames `paper.yaml` for any project it cannot load.
 - An ellipsis set against a value hides it.
-- A ref counts no word.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
@@ -35,7 +33,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - A section is Results only by its title.
 - A frozen plan holds the plan of the first run, whenever that was.
 - A word that changes the model is known from a list.
-- ARRIVE's items are found only as poppler's `pdftotext` sets them.
 - A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
   - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
   - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
@@ -300,7 +297,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A typed pointer is held to the number of a placement, not to its key, and only where every placement is a binding.
 - A ref numbers only what is placed by binding, and only one kind of one document at a time.
 - `bind --pointers` offers what G2 reads as a pointer, and some of that is not one.
-- A ref counts no word.
+- A ref counts two words.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - A caption typed "Table 2 Counts" reads as a sentence.

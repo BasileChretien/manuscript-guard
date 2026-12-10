@@ -919,6 +919,11 @@ _DIGITS = r"(?<![0-9.,]){}(?![.,]?[0-9])"
 #: are thousands, and do not state 500. "3500 250" and "900 150", a limits table saved as
 #: text, state 250 and 150: no journal's limit runs to 100,000.
 _GROUP_BEFORE = re.compile(r"(?:\A|[^0-9.,])[0-9]{1,2} \Z")
+#: A space and a group of three digits, after a group of one or two: the group before is
+#: the number's thousands, and is no number of its own. "3 500 words" does not state 3 (F12
+#: of the Known-gaps triage; Basile, 2026-12-10). The space is one, as `normalise` leaves a
+#: thin or a no-break one.
+_GROUP_AFTER = re.compile(r" [0-9]{3}(?![0-9])")
 #: A number's word, not inside a longer word: "fourteen" and "fourfold" do not state 4.
 _WORD = r"\b{}\b"
 
@@ -981,8 +986,12 @@ def _states(quote: str, value: int | float) -> bool:
     for form in _forms(value):
         for found in re.finditer(_DIGITS.format(re.escape(form)), text):
             three = len(form) == 3 and form.isdigit()
-            if not (three and _GROUP_BEFORE.search(text[: found.start()])):
-                return True
+            if three and _GROUP_BEFORE.search(text[: found.start()]):
+                continue
+            leads = len(form) <= 2 and form.isdigit()
+            if leads and _GROUP_AFTER.match(text, found.end()):
+                continue
+            return True
     if not 0 <= value < len(_WORDS):
         return False
     return re.search(_WORD.format(_WORDS[value]), text) is not None

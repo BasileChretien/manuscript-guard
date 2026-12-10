@@ -101,6 +101,7 @@ from generated import (
     bindings,
     bold_planted,
     bold_pointers,
+    bound_word_counts,
     built_briefs,
     causal_papers,
     claim_edits,
@@ -23177,6 +23178,32 @@ def test_a_technical_sense_adds_nothing_to_the_vocabulary_rate(text: str) -> Non
 _NUMBER_WORDS = journal_quotes_gate._WORDS
 
 
+@holds(150, bound_word_counts())
+def test_a_binding_counts_the_words_it_prints(drawn: tuple[str, dict[str, str], int]) -> None:
+    """The word count takes a bound pointer for the two words it prints, its number alone
+    for one, and a value for the words of its printed form, one where the count is not
+    given it; an anchor, a block and a binding typed in code count none (F12 of the
+    Known-gaps triage). Measured as a section, the same words are the main text's."""
+    text, printed, expected = drawn
+    assert sections_module.count_words(text, printed) == expected, text
+    measured = sections_module.measure(f"# Results\n\n{text}", printed=printed)
+    assert measured.main_text_words == expected + 1, text
+
+
+def _a_binding_counts_no_word(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F12: the count masked every binding.
+    patch.setattr(sections_module, "_bindings_as_printed", lambda text, printed: text)
+
+
+def _a_value_counts_one_word_whatever_it_prints(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module._bindings_as_printed
+    patch.setattr(sections_module, "_bindings_as_printed", lambda text, printed: real(text, None))
+
+
+def _a_binding_in_code_counts_its_words(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_INLINE_CODE", re.compile(r"(?!)"))
+
+
 @st.composite
 def _limits_quoted(draw: st.DrawFn) -> list[tuple[str, int, bool]]:
     """A limit, and its number written into a quote each way a page writes it, and each way
@@ -23210,6 +23237,12 @@ def _limits_quoted(draw: st.DrawFn) -> list[tuple[str, int, bool]]:
         (among(f"{small}{small} {group}"), group, False),
         (among(f"{value + 1000} {group}"), group, True),
         (among(f"{group + 1} {group}"), group, True),
+        # The first group of such a number is its thousands, and no number of its own; one
+        # before a group that is not of three digits is (F12 of the Known-gaps triage).
+        (among(f"{small} {group}"), small, False),
+        (among(f"{small}{small} {group}"), small * 11, False),
+        (among(f"{small} {group}0"), small, True),
+        (among(f"{small} {group // 10}"), small, True),
     ]
     return draw(st.permutations(cases))
 
@@ -26721,6 +26754,15 @@ def _a_limit_s_word_is_read_inside_a_longer_word(patch: pytest.MonkeyPatch) -> N
 
 def _a_limit_is_read_after_a_space_between_thousands(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(journal_quotes_gate, "_GROUP_BEFORE", re.compile(r"(?!)"))
+
+
+def _a_number_before_its_thousands_is_a_number_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F12: "3 500 words" stated 3.
+    patch.setattr(journal_quotes_gate, "_GROUP_AFTER", re.compile(r"(?!)"))
+
+
+def _a_number_before_any_three_digits_is_their_thousands(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_GROUP_AFTER", re.compile(r" [0-9]{3}"))
 
 
 def _a_group_of_three_before_a_space_is_a_thousand(patch: pytest.MonkeyPatch) -> None:
@@ -38977,6 +39019,26 @@ BROKEN = {
     "a limit is read after a space between thousands": (
         _a_limit_is_read_after_a_space_between_thousands,
         test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
+    ),
+    "a number before its thousands is a number of its own": (
+        _a_number_before_its_thousands_is_a_number_of_its_own,
+        test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
+    ),
+    "a number before any three digits is their thousands": (
+        _a_number_before_any_three_digits_is_their_thousands,
+        test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
+    ),
+    "a binding counts no word": (
+        _a_binding_counts_no_word,
+        test_a_binding_counts_the_words_it_prints,
+    ),
+    "a value counts one word whatever it prints": (
+        _a_value_counts_one_word_whatever_it_prints,
+        test_a_binding_counts_the_words_it_prints,
+    ),
+    "a binding typed in code counts its words": (
+        _a_binding_in_code_counts_its_words,
+        test_a_binding_counts_the_words_it_prints,
     ),
     "a group of three digits before a space is a thousand": (
         _a_group_of_three_before_a_space_is_a_thousand,

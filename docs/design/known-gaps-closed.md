@@ -3,6 +3,19 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Five of the build's pointers, staleness and messages (2026-12-11).** The 2026-11-09
+  triage planned them as F08. "A range between two nums covers what the build numbers
+  between them": a range written with two nums took in a table placed between its ends
+  without a word; the author chose a note, so `check` names what each such range covers
+  (`num-range-covers`), and what the note costs is an open entry of its own. "The other
+  rendered keys in a manuscript's front matter are read by G2 and printed by nothing": a
+  subtitle, a summary, keywords and the two short titles were dropped from the document in
+  silence, and each is now a warning of `check` and of `build` (`front-matter-unprinted`).
+  Under "Left by round 2 of #452": `build` set aside a stale `supplementary.docx` for any
+  file in the supplement's folder, and now only where it has Markdown to build one from; a
+  `docx-unreadable` from the live-field check was told the journal's review is blind, and
+  is now told the document could not be opened; and with `--skip-checks` the count of
+  failing checks was one short of `check`'s for each stale document, and is now `check`'s.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

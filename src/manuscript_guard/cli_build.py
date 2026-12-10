@@ -556,8 +556,13 @@ def _without_stale_document(report, project, args: argparse.Namespace):
 
             rewritten |= written_before(project.path("build"))
             rewritten |= {f"{rule.id}.docx" for rule in separate_rules(project)}
-        supplement = project.path("manuscript") / "supplementary"
-        if supplement.is_dir() and any(path.is_file() for path in supplement.rglob("*")):
+        # Where the build writes one: from the supplement's Markdown, and from nothing else
+        # in its folder. Any file there set the staleness aside, and a `notes.txt` beside no
+        # Markdown left the old supplement stale behind a build that passed.
+        from manuscript_guard.gates.numbers import is_supplementary
+
+        folder = project.path("manuscript")
+        if any(is_supplementary(folder, path) for path in _cli().source_files(folder)):
             rewritten.add("supplementary.docx")
     build = project.path("build").resolve()
 
@@ -609,6 +614,10 @@ def cmd_build(args: argparse.Namespace) -> int:
         return done
     # A stale .docx is this build's to clear: counted, it refused the build that would
     # rewrite it, and `--skip-checks` wrote an UNCHECKED copy beside it, a second finding.
+    # What `check` counts, kept for what is said of an unchecked build: each stale document
+    # set aside here is a failing check until a build has written over it, and the count
+    # printed was one short of `check`'s for each.
+    failing = len(report.failures)
     report = _without_stale_document(report, project, args)
     if marked_up:
         refused = _refused_inputs([args.since, args.since_supplement])
@@ -663,7 +672,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         # With `--output` the name is the author's, and saying it is UNCHECKED was untrue.
         called = "this is named UNCHECKED" if args.output is None else "it is unchecked"
         print(
-            f"{len(report.failures)} check(s) were failing, so {called}. "
+            f"{failing} check(s) were failing, so {called}. "
             f"Fix them and rebuild before sending it anywhere."
         )
     elif args.output is None:
@@ -692,7 +701,11 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     # A document the blind check could not read is no more to be sent than one it read a
     # name in, and the build exited 0 for its own (`docx-unreadable`).
-    named = any(f.code in (CODE, "docx-unreadable") for f in result.report.failures)
+    # The blind check's own, though: the live-field check says `docx-unreadable` too, of a
+    # document it could not open, and that one was told its journal reviews blind.
+    unread = [f for f in result.report.failures if f.code == "docx-unreadable"]
+    named = any(f.code == CODE or _of_blind_check(f) for f in result.report.failures)
+    broken = any(not _of_blind_check(f) for f in unread)
     if supplement is not None:
         named = named or not check_blinded(project, supplement).ok
     # Nor one that holds text its reader does not see; the supplement's findings were
@@ -734,11 +747,22 @@ def cmd_build(args: argparse.Namespace) -> int:
     if named:
         print("The document names an author, or could not be read for their names, and the "
               "journal's review is blind: do not send it.")  # fmt: skip
+    if broken:
+        print("The document could not be opened to look at what was built: do not send it.")
     # The pages of a checked draft that may be sent: an unchecked one's may ask about a number
     # the next check fails on.
-    if report.ok and not (named or hidden) and _cli()._round_begun(project, stage):
+    sendable = not (named or hidden or broken)
+    if report.ok and sendable and _cli()._round_begun(project, stage):
         _cli()._round_pages(project)
-    return 1 if named or hidden else 0
+    return 0 if sendable else 1
+
+
+def _of_blind_check(finding) -> bool:
+    """Whether a `docx-unreadable` is the blind check's, which says what it was reading
+    for; the live-field check's says it could not inspect the built document."""
+    from manuscript_guard.build.blinding import UNREAD_FOR
+
+    return finding.code == "docx-unreadable" and UNREAD_FOR in finding.message
 
 
 def _said_build_error(exc: BuildError, offline: bool) -> None:

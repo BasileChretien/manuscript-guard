@@ -13590,12 +13590,17 @@ def _emit_copy(root: Path, key: str, copy: str) -> None:
     write_digest(fragment)
 
 
+def _range_notes(root: Path) -> list[tuple[str, str]]:
+    return [(f.severity, f.message) for f in gate_report(root).findings
+            if f.code == "num-range-covers"]  # fmt: skip
+
+
 def test_a_range_between_two_nums_takes_in_what_is_placed_between_them(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A range between two nums covers what the build
-    numbers between them"): "Tables 1-2", written with two nums, prints "Tables 1-3" once a
-    table is placed between its ends, and nothing is said. Written with two refs, the range
-    is two pointers, and the table between them is cited by neither. The 2026-11-09 triage
-    planned a fix (F08), which will change this test."""
+    """F08 of the Known-gaps triage: "Tables 1-2", written with two nums, prints "Tables
+    1-3" once a table is placed between its ends. Nothing records what the dash was meant to
+    take in, so the range is noted with what it covers, and never more than noted: a range
+    with nothing between its ends is not, nor two nums joined by "and". Written with two
+    refs, the range is two pointers, and the table between them is cited by neither."""
     _emit_copy(project, "baseline", "extra")
     _rewrite(
         project,
@@ -13604,9 +13609,21 @@ def test_a_range_between_two_nums_takes_in_what_is_placed_between_them(project: 
     )
     assert _ref_findings(project) == []
     assert "shown in Tables 1-2." in _assembled_main(project)
+    assert _range_notes(project) == []
     _rewrite(project, ("{{table.baseline}}", "{{table.baseline}}\n\n{{table.extra}}"))
     assert "shown in Tables 1-3." in _assembled_main(project)
     assert _ref_findings(project) == []
+    assert _range_notes(project) == [
+        ("info", "the range {{num.table.baseline}} to {{num.table.two_by_two}} prints 1 to "
+                 "3, and so takes in Table 2 (extra)")]  # fmt: skip
+    # The same two joined by "to" are a range; by "and", two tables, and no note.
+    _rewrite(project, ("}}-{{num.table.two_by_two}}", "}} to {{num.table.two_by_two}}"))
+    assert len(_range_notes(project)) == 1
+    _rewrite(project, ("}} to {{num.table.two_by_two}}", "}} through {{num.table.two_by_two}}"))
+    assert len(_range_notes(project)) == 1
+    _rewrite(project, ("}} through {{num.table.two_by_two}}", "}} and {{num.table.two_by_two}}"))
+    assert _range_notes(project) == []
+    _rewrite(project, ("}} and {{num.table.two_by_two}}", "}}-{{num.table.two_by_two}}"))
     # The other side: two refs are two pointers, and Table 2 is cited by neither.
     _rewrite(
         project,
@@ -13617,6 +13634,7 @@ def test_a_range_between_two_nums_takes_in_what_is_placed_between_them(project: 
     said = dict(_ref_findings(project))
     assert sorted(said) == ["cited-out-of-order", "display-not-cited"], said
     assert said["display-not-cited"].startswith("Table 2 ")
+    assert _range_notes(project) == []
 
 
 @pytest.mark.parametrize(
@@ -28776,14 +28794,14 @@ _OTHER_RENDERED = {
 
 
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
-def test_the_other_rendered_keys_of_a_front_matter_are_checked_and_printed_by_nothing(
+def test_the_other_rendered_keys_of_a_front_matter_are_warned_of_and_printed_by_nothing(
     project: Path, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The other rendered keys in a manuscript's front
-    matter are read by G2 and printed by nothing"): a number in each is said by G2, and
-    nothing else is: the abstract alone is refused and the title alone compared. The build
-    strips the block, and none of the text is in the document. The 2026-11-09 triage
-    planned a fix (F08), which will change this test."""
+    """F08 of the Known-gaps triage: a subtitle, a summary, keywords and the two short
+    titles of a file's front matter are read by G2 and printed by nothing, the build
+    stripping the block. Each is now a warning at its line, of `check` and of `build`
+    (`front-matter-unprinted`); a key holding nothing pandoc would print is none. The
+    abstract is still refused and the title compared, by their own rules."""
     from manuscript_guard.cli import main
     from manuscript_guard.text.docx import read_docx
 
@@ -28797,14 +28815,26 @@ def test_the_other_rendered_keys_of_a_front_matter_are_checked_and_printed_by_no
         (f["code"], f["line"])
         for f in findings
         if f["path"] and Path(f["path"]).name == "main.md" and f["line"] in range(2, 7)
+        and f["code"] != "front-matter-unprinted"
     )
     assert in_header == [("unclassified-number", line) for line in range(2, 7)], in_header
     said = {f["code"] for f in findings}
     assert not said & {"front-matter-abstract", "two-titles"}, said
+    warned = sorted((f["line"], f["severity"], f["message"].split("`")[1])
+                    for f in findings if f["code"] == "front-matter-unprinted")  # fmt: skip
+    assert warned == [(line, "warn", key) for line, key in enumerate(_OTHER_RENDERED, 2)]
     assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
+    told = capsys.readouterr().out.count("in its front matter, which the build does not print")
+    assert told == len(_OTHER_RENDERED)
     printed = read_docx(project / "build" / "manuscript.UNCHECKED.docx")
     for value in _OTHER_RENDERED.values():
         assert value.split()[0] not in printed, value
+    # The other side: a key that holds nothing is not warned of, nor a file with no header.
+    from manuscript_guard.text.masking import front_matter_unprinted
+
+    empty = "---" + chr(10) + "subtitle:" + chr(10) + "keywords: []" + chr(10) + "---" + chr(10)
+    assert front_matter_unprinted(empty + "Text." + chr(10)) == []
+    assert front_matter_unprinted("# Title" + chr(10) + chr(10) + "subtitle: none here.") == []
 
 
 #: A header whose root has two merge keys. Under the first, `a` merges `m2` and then `y`,

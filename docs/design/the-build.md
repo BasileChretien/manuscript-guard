@@ -146,7 +146,9 @@ that one and a disagreement warned about (`two-titles`): by `check` at every sta
 the two are compared with their spaces and line breaks folded. An `abstract:` there is
 refused,
 by G2 and by the build alike (`front-matter-abstract`), as a block pandoc cannot read is
-(`front-matter-unreadable`). G2 reads it, because pandoc prints one, and until 2026-09-26
+(`front-matter-unreadable`), and a subtitle, a summary, keywords or a short title there,
+which pandoc could print and the build prints from nowhere, is a warning of both
+(`front-matter-unprinted`). G2 reads the abstract, because pandoc prints one, and until 2026-09-26
 the build dropped it without a word: the abstract was checked, then left out of the
 document, and the word count, which follows the build, let a journal's abstract limit pass
 on 0 words. It is refused rather than printed because everything else here already finds

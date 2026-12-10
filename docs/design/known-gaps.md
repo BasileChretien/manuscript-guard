@@ -734,7 +734,7 @@ a fix".
   `Block Text` and so loses the quotation's indent. The style is added to the author's own
   `reference.docx` from pandoc's user data directory when there is one, and skipped when that
   file already defines `FigureCaption`; table captions are untouched.
-  To fix. Pinned by `tests/test_build.py::test_the_caption_style_reads_one_convention_and_nothing_else`,
+  Pinned by `tests/test_build.py::test_the_caption_style_reads_one_convention_and_nothing_else`,
   `tests/test_build.py::test_pandoc_s_own_caption_and_a_quoted_one_are_styled_as_the_known_gap_says`,
   `tests/test_build.py::test_a_caption_opening_fig_or_efigure_is_styled_as_one`,
   `tests/test_build.py::test_the_caption_after_a_figure_is_styled_smaller`,
@@ -1318,16 +1318,6 @@ a fix".
   a fresh vector — which is how the wrong figure actually reaches a journal. There is no
   `verify` equivalent for figures, because re-rendering is not reproducible across
   plotting-library versions. Accepted.
-- **The other rendered keys in a manuscript's front matter are read by G2 and printed by
-  nothing.** `subtitle`, `summary`, `keywords`, `short_title` and `running_title` are read
-  because pandoc can print them, and the build strips the block and takes its header from
-  `paper.yaml`. A number in one is checked and never printed, which is the safe direction,
-  but the text itself is dropped without a word. Only the abstract is refused
-  (`front-matter-abstract`), and only the title is compared with `paper.yaml`
-  (`two-titles`).
-  To fix. Pinned by `tests/test_corruption.py::test_the_other_rendered_keys_of_a_front_matter_are_checked_and_printed_by_nothing`,
-  `tests/test_corruption.py::test_an_abstract_in_the_front_matter_is_refused`
-  and `tests/test_corruption.py::test_a_title_changed_in_paper_yaml_alone_is_a_warning_of_check`.
 - **The two titles are compared as typed, not as pandoc prints them.** The title in a
   manuscript's header is read as YAML reads it and set beside `paper.yaml`'s with the
   spaces, tabs and line breaks of each folded (`two-titles`). Pandoc then reads a title as
@@ -3093,12 +3083,14 @@ Open, recorded as each change landed:
   given the results, as G4's and the title page's are, and one word where it is not, for
   instance in a figure's legend.
   Pinned by `tests/test_compliance.py::test_a_pointer_counts_two_words_whatever_its_form_prints`.
-- **A range between two nums covers what the build numbers between them.** "Tables
-  {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, cites Tables 1
-  to 5 once two tables are placed between them, and nothing says the range grew. Each end is
-  right; what the dash takes in is not held to anything. A range written with two refs reads
-  as two pointers and is held like them.
-  To fix. Pinned by `tests/test_corruption.py::test_a_range_between_two_nums_takes_in_what_is_placed_between_them`.
+- **A range between two nums is noted, and never judged.** "Tables
+  {{num.table.a}}-{{num.table.c}}" that takes in a table between its ends is a note of
+  `check` (`num-range-covers`) naming what it covers, at every check, whether the range grew
+  or was written so: nothing records what the dash was meant to take in. A range is two
+  nums with a dash, "to" or "through" between them and nothing else: two joined by "and" are two
+  tables, and no note; nor is one written, for instance, with other words between its ends.
+  A range written with two refs reads as two pointers and is held like them.
+  Pinned by `tests/test_corruption.py::test_a_range_between_two_nums_takes_in_what_is_placed_between_them`.
 - **A ref in a reply to the reviewers is not held.** A reply's value binding that names
   nothing is `unresolved-binding`; a ref there that the count cannot number (its figures
   sent as files) passes, and `response-to-reviewers.md` prints it as written. Where an
@@ -11350,16 +11342,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - G7 and G6, and the audit, take "(Spring and Summer 2019)" for a citation, and one
     season name in a group of citations leaves the whole group as words.
     Pinned by `tests/test_recycling.py::test_a_season_in_parentheses_is_read_wrong_both_ways`.
-  - `build` sets aside `supplementary.docx`'s staleness when the supplement's folder holds any
-    file, though it builds one only from Markdown there.
-    To fix. Pinned by `tests/test_cli.py::test_the_supplement_s_staleness_is_set_aside_for_any_file_in_its_folder`.
-  - A `docx-unreadable` from the live-field check says the journal's review is blind.
-    To fix. Pinned by `tests/test_cli.py::test_a_docx_unreadable_from_the_live_field_check_says_the_review_is_blind`.
-  - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s
-    for each stale document the build writes over, from internal review on, where
-    `document-stale` fails: one when `manuscript.docx` is stale, two when
-    `supplementary.docx` is stale with it. While drafting the two counts agree.
-    To fix. Pinned by `tests/test_cli.py::test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_document`.
 
 - **The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.**
   Accepted.

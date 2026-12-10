@@ -280,6 +280,30 @@ def front_matter_title(text: str) -> tuple[int, str] | None:
     return line, folded(value) or text.split("\n")[line - 1].strip()
 
 
+#: The keys pandoc can print from a header that the build prints from nowhere: it strips
+#: the block and writes its own from paper.yaml, which has a title and no other of these.
+#: The abstract is refused and the title compared, each by a rule of its own.
+UNPRINTED_KEYS = ("subtitle", "summary", "keywords", "short_title", "running_title")
+
+
+def front_matter_unprinted(text: str) -> list[tuple[int, str]]:
+    """Each key of `UNPRINTED_KEYS` the front matter that opens `text` holds with something
+    pandoc would print, its own or merged in, with the line of the file where the key is;
+    in the file's order. Composed as the abstract and the title are."""
+    opening = FRONTMATTER.match(text)
+    root = None if opening is None else _composed(opening.group("yaml"))[5]
+    if root is None:
+        return []
+    above = text.count("\n", 0, opening.start("yaml"))
+    found = []
+    for name in UNPRINTED_KEYS:
+        entry = _entry(root, name)
+        if entry is not None and _prints(entry[1]):
+            # The YAML was composed under a `---` line of its own, one line above its first.
+            found.append((above + entry[0].start_mark.line, name))
+    return sorted(found)
+
+
 _BLANKS = re.compile(r"[ \t\r\n]+")
 
 

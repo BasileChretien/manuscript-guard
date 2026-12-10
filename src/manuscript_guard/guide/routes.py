@@ -69,7 +69,8 @@ ROUTES: dict[str, Route] = {
     **_all("project-setup", ("check",), "gate-errored", "manuscript-unreadable",
            "schema-violation", "authors-incomplete", "two-formats", "other-format-file",
            "not-read-in-latex", "tex-", "pandoc-warning", "record-not-written",
-           "rule-opens-a-block", "unclear-comment", "unclear-fence", "two-titles"),
+           "rule-opens-a-block", "unclear-comment", "unclear-fence", "two-titles",
+           "front-matter-unprinted"),
     # -- the plan, the data and the design ----------------------------------------------
     **_all("analysis-plan", None, "no-analysis-plan", "plan-", "planned-", "feasibility-not-run",
            "not-in-dictionary", "registration-", "control-", "held-out-", "first-reads-"),
@@ -130,6 +131,8 @@ ROUTES: dict[str, Route] = {
            "bound-duplicated", "bound-uncheckable"),
     **_all("project-setup", ("check",), "front-matter-unreadable"),
     **_all("manuscript-writing", None, "front-matter-abstract"),
+    # A range between two nums is the author's to read: `bind` has nothing to offer it.
+    **_all("results-binding", ("check",), "num-range-covers"),
     **_all("results-binding", ("bind", "--pointers"), "pointer-", "display-not-cited",
            "cited-out-of-order", "ref-number-unknown", "caption-names-another"),
     **_all("results-binding", ("values",), "values-file-", "value-not-printable"),

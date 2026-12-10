@@ -40,6 +40,7 @@ from manuscript_guard.text.masking import (
     front_matter_problem,
     front_matter_said,
     front_matter_title,
+    front_matter_unprinted,
 )
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.sections import rules_opening_blocks
@@ -250,12 +251,13 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
     to type there and is not meant to be the paper's, so making the two agree is advice
     nobody should take; what the author needs to hear is that the title is printed nowhere.
     """
+    unprinted = _unprinted(path, text)
     found = front_matter_title(text)
     if found is None:
-        return ()
+        return unprinted
     line, declared = found
     if declared == folded(str(project.paper.get("title", ""))):
-        return ()
+        return unprinted
     if is_supplementary(project.path("manuscript"), path):
         hint = (
             "nothing prints this title: the supplement's is made from paper.yaml's; "
@@ -277,6 +279,29 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
             context=declared[:120],
             hint=hint,
         ),
+        *unprinted,
+    )
+
+
+def _unprinted(path: Path, text: str) -> tuple[Finding, ...]:
+    """A warning for each key of a file's header that pandoc could print and the build
+    prints from nowhere (`front_matter_unprinted`): a subtitle or keywords typed there were
+    dropped from the document without a word."""
+    return tuple(
+        Finding(
+            gate=GATE,
+            code="front-matter-unprinted",
+            severity=WARN,
+            message=f"{path.name} has `{key}` in its front matter, which the build does "
+            "not print",
+            path=path,
+            line=line,
+            hint="the build writes the document's header from paper.yaml and leaves this "
+            "block out: move the words into the text where the journal asks for them "
+            "(keywords under the abstract, a running title on the title page), or delete "
+            "the key",
+        )
+        for line, key in front_matter_unprinted(text)
     )
 
 

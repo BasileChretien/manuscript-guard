@@ -550,6 +550,12 @@ def _without_stale_document(report, project, args: argparse.Namespace):
     else:
         named = args.output is not None
         rewritten = set() if named else {"manuscript.docx", "manuscript.UNCHECKED.docx"}
+        if not named:
+            # And each box set apart, which the build writes again or takes away.
+            from manuscript_guard.build.apart import separate_rules, written_before
+
+            rewritten |= written_before(project.path("build"))
+            rewritten |= {f"{rule.id}.docx" for rule in separate_rules(project)}
         supplement = project.path("manuscript") / "supplementary"
         if supplement.is_dir() and any(path.is_file() for path in supplement.rglob("*")):
             rewritten.add("supplementary.docx")
@@ -675,6 +681,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 1
     if supplement is not None:
         print(f"built {supplement} (supplementary material, its own document)")
+    for box in result.boxes:
+        print(f"built {box} (a box the journal takes as a file of its own, left out of "
+              "the manuscript)")  # fmt: skip
     if mode == OFFLINE:
         _cli()._said_offline_citations(project, result, supplement)
     # Built, and said, but not to be sent: the journal's review is blind and the document

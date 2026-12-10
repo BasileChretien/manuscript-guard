@@ -32264,7 +32264,71 @@ def _a_rule_s_word_is_asked_of_what_a_finding_says(patch: pytest.MonkeyPatch) ->
 
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
+from generated import boxes_set_apart  # noqa: E402
+
+from manuscript_guard.build import apart as apart_module  # noqa: E402
+
+
+@holds(100, boxes_set_apart())
+def test_a_box_set_apart_is_cut_whole_and_nothing_else_is(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """A box the journal takes as a file of its own leaves the manuscript with everything
+    under its heading, a part of its own too, up to the next heading of its level or above
+    or the end of the file; a heading typed in code ends none, and a title that only holds
+    the box's name is no box (F12 of the Known-gaps triage)."""
+    text, kept, cut = drawn
+    rules, _ = boxes_module.box_rules(
+        {"boxes": [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]}
+    )
+    found = apart_module.spans(text, rules)
+    assert len(found) == 4, text
+    manuscript = apart_module._without(text, found)
+    boxes = "".join(text[start:end] for start, end, _rule in found)
+    assert manuscript.count("#") + boxes.count("#") == text.count("#"), text
+    assert [word for word in kept if word not in manuscript] == [], text
+    assert [word for word in cut if word in manuscript] == [], text
+    assert [word for word in cut if word not in boxes] == [], text
+
+
+def _a_box_ends_at_the_next_heading_of_any_level(patch: pytest.MonkeyPatch) -> None:
+    real = apart_module.find_headings
+
+    def flat(text):
+        return [dataclasses.replace(one, level=1) for one in real(text)]
+
+    patch.setattr(apart_module, "find_headings", flat)
+
+
+def _a_box_set_apart_runs_to_the_end_of_its_file(patch: pytest.MonkeyPatch) -> None:
+    real = apart_module.spans
+
+    def spans(text, rules):
+        return [(start, len(text), rule) for start, _end, rule in real(text, rules)][:1]
+
+    patch.setattr(apart_module, "spans", spans)
+
+
+def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPatch) -> None:
+    def box_of(title, rules):
+        return next((rule for rule in rules if "highlights" in title.lower()), None)
+
+    patch.setattr(apart_module, "box_of", box_of)
+
+
 BROKEN = {
+    "a box ends at the next heading of any level": (
+        _a_box_ends_at_the_next_heading_of_any_level,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
+    "a box set apart runs to the end of its file": (
+        _a_box_set_apart_runs_to_the_end_of_its_file,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
+    "a title that holds a box's name is the box set apart": (
+        _a_title_that_holds_a_box_s_name_is_the_box_set_apart,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
     "any words stand between a level and its interval": (
         _any_words_stand_between_a_level_and_its_interval,
         test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,

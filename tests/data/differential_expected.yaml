@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: repeated values
+    why: >-
+      keys that are equal once their digits are taken out, the years, waves or models of one
+      series, holding one value written alike are a note, `duplicate-quantity` at `info`,
+      where the base warns (Drug_Japan D10; Basile, 2026-12-10, "Digits-only differ: note");
+      any other pair of keys is a warning as in the base
   - reading: interval levels
     why: >-
       a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;

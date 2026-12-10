@@ -33,6 +33,7 @@ import yaml
 from manuscript_guard import __version__
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.titles import printed_setting
 
 CREDIT_ORDER = (
     "Conceptualization",
@@ -99,13 +100,14 @@ def _front_lines(project: Project) -> list[str]:
 
     order = [a["id"] for a in authors["affiliations"]]
     paper = project.paper
-    lines = [f"# {paper['title']}", ""]
+    # Each binding its display, as the document prints it (Drug_Japan D4).
+    lines = [f"# {printed_setting(project, 'title')}", ""]
     if paper.get("demonstration") is True:
         # The paper says what its numbers are not: results of real data (item 42).
         lines += ["**A demonstration.** The data of this paper are synthetic; its "
                   "results describe no real population.", ""]  # fmt: skip
 
-    short = paper.get("short_title")
+    short = printed_setting(project, "short_title")
     if short:
         lines += [f"**Running title.** {short}", ""]
 
@@ -270,28 +272,29 @@ def declarations(project: Project) -> str:
 
     lines = ["# Declarations", ""]
 
-    from manuscript_guard.gates.disclosures import grants, is_no_funding
+    from manuscript_guard.gates.disclosures import grants, says_no_funding
 
     funding = []
     for author in authors["authors"]:
         for grant in grants(author):
             funding.append(f"{_initials(author)}: {grant}")
-    # An author who says there was none has said it: "None" for each is a declaration, and an
-    # empty list is not.
-    none = [
-        author for author in authors["authors"]
-        if not grants(author)
-        and any(is_no_funding(str(entry)) for entry in author.get("funding") or [])
-    ]
+    # An author who says there was none has said it: `none` or ["None"] for each is a
+    # declaration, and an empty list is not. A scalar `none` was read letter by letter
+    # (Drug_Japan D23).
+    none = [author for author in authors["authors"] if says_no_funding(author)]
     lines += ["## Funding", ""]
     if funding:
         lines.append("\n".join(f"- {f}" for f in funding))
         if none:
-            lines += ["", "No funding: " + ", ".join(_initials(author) for author in none) + "."]
+            # The initials end in a full stop of their own: "B.S.", never "B.S..".
+            lines += ["", "No funding: " + ", ".join(_initials(author) for author in none)]
     elif none and len(none) == len(authors["authors"]):
         lines.append("The authors declare that this work received no funding.")
     else:
-        lines.append("No funding is recorded.")
+        # Read as a missing declaration by an editor, beside a manuscript that states the
+        # journal's sentence for unfunded work: so it says how to record none (Drug_Japan D23).
+        lines.append("No funding is recorded. An author whose work had none records "
+                     "`funding: none` in authors.yaml.")
     lines.append("")
 
     lines += ["## Competing interests", ""]
@@ -1028,7 +1031,7 @@ def _write_manifest(
     revisions = rounds(project)
     document = {
         "schema": "manuscript-guard/submission/1",
-        "title": project.paper.get("title", ""),
+        "title": printed_setting(project, "title"),
         "journal": project.target_journal or "(none chosen)",
         "submission": (
             f"revision {max(n for n, _p in revisions)}" if revisions else "first submission"

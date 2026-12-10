@@ -251,7 +251,11 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
     if found is None:
         return ()
     line, declared = found
-    if declared == folded(str(project.paper.get("title", ""))):
+    # As written or as printed: a title in paper.yaml may hold bindings (Drug_Japan D4).
+    from manuscript_guard.titles import printed_setting
+
+    written = str(project.paper.get("title", ""))
+    if declared in (folded(written), folded(printed_setting(project, "title"))):
         return ()
     if is_supplementary(project.path("manuscript"), path):
         hint = (

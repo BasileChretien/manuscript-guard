@@ -1365,6 +1365,46 @@ def test_two_quantities_that_happen_to_be_equal_fail_nothing(project: Path) -> N
     assert "`unit`" in hint and "pick one display" not in hint
 
 
+def _repeated(project: Path, *names: str) -> dict[str, str]:
+    """The severity of each `duplicate-quantity` finding on keys of `names`, by the keys its
+    message lists."""
+    return {f.message.split(": ", 1)[1]: f.severity for f in gate_report(project).findings
+            if f.code == "duplicate-quantity" and any(name in f.message for name in names)}
+
+
+def _shares(*keys: str, value: float) -> dict[str, dict]:
+    """Keys that each hold `value` as a percentage, written alike."""
+    return {key: {"value": value, "display": f"{value}", "digits": 1, "unit": "%"}
+            for key in keys}
+
+
+def test_the_years_of_one_series_that_share_a_value_are_a_note(project: Path) -> None:
+    """Drug_Japan D10: solvents at 5.0% of reports in 2020 and in 2022, two years of one
+    series, were a warning, as was each of eight such coincidences in one fragment of 71
+    values. Keys that differ only in their digits are one series, and a series repeating a
+    value is a note (Basile, 2026-12-10); the digits may be of any length and anywhere."""
+    _add_keys(project, {**_shares("solvents.y2020", "solvents.y2022", value=41.3),
+                        **_shares("wave1.share", "wave12.share", "wave3.share", value=17.9)})
+    assert _repeated(project, "solvents.", "wave") == {
+        "solvents.y2020, solvents.y2022": "info",
+        "wave1.share, wave12.share, wave3.share": "info",
+    }
+
+
+def test_keys_of_two_series_that_share_a_value_are_still_a_warning(project: Path) -> None:
+    """The other side of Drug_Japan D10: two series in the same year, a series beside a key of
+    another, and two keys with no digits are no series, and their sharing a value is a
+    warning as before."""
+    _add_keys(project, {**_shares("arrests.y2019", "deaths.y2019", value=63.1),
+                        **_shares("cases.y2019", "cases.y2020", "admissions.y2020", value=88.4),
+                        **_shares("cases.total", "cases.mean", value=27.6)})
+    assert _repeated(project, "arrests.", "cases.") == {
+        "arrests.y2019, deaths.y2019": "warn",
+        "admissions.y2020, cases.y2019, cases.y2020": "warn",
+        "cases.mean, cases.total": "warn",
+    }
+
+
 def test_one_correlation_in_apa_form_beside_its_interval_fails_nothing(project: Path) -> None:
     """PsyArXiv d8hkq_v1, an APA paper rebuilt with the R emitter: a correlation printed
     ".47" in the text and "0.47" beside its interval "[0.21, 0.72]", emitted under two keys
@@ -2919,6 +2959,99 @@ def test_a_keyword_reading_a_count_and_a_stop_is_compared(project: Path) -> None
     assert [f.message for f in gate_report(project).failures] == [
         "'412' in paper.yaml `keywords` is not bound to any source"
     ]
+
+
+def _paper_settings(project: Path, **settings: object) -> None:
+    """Set settings of the project's paper.yaml."""
+    paper = project / "paper.yaml"
+    document = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    document.update(settings)
+    paper.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
+                     encoding="utf-8")  # fmt: skip
+
+
+def _about_settings(project: Path) -> list[tuple[str, str]]:
+    """G2's findings on paper.yaml's settings, as (code, message)."""
+    return [(f.code, f.message) for f in gate_report(project).findings
+            if "in paper.yaml `" in f.message]
+
+
+#: The example's study period, bound.
+PERIOD = "{{results.cohort.period_start}}–{{results.cohort.period_end}}"
+
+
+def test_a_study_period_bound_in_the_title_passes_and_prints_its_values(project: Path) -> None:
+    """Drug_Japan D4: "2010-2025" in the title was a number no source backs, and paper.yaml
+    took no binding, so the author exempted the range with nothing tying it to the data. The
+    title and the short title take a value's binding now (Basile, 2026-12-10): G2 reads it as
+    the text's, and the document, the title page and the pack's record print its display."""
+    from manuscript_guard.build.document import _front_matter
+    from manuscript_guard.build.submission import printed_front
+
+    _paper_settings(project, title=f"Hepatic injury with example-drug, {PERIOD}",
+                    short_title=f"Hepatic injury, {PERIOD}")  # fmt: skip
+    assert _about_settings(project) == []
+    loaded = load_project(project)[0]
+    header = _front_matter(loaded)
+    assert 'title: "Hepatic injury with example-drug, 2015–2024"' in header, header
+    assert 'subtitle: "Hepatic injury, 2015–2024"' in header, header
+    front = printed_front(loaded)
+    assert "# Hepatic injury with example-drug, 2015–2024" in front, front
+    assert "**Running title.** Hepatic injury, 2015–2024" in front, front
+    # A file's own header that gives the title as it prints is not a second title.
+    from manuscript_guard.build.assemble import check_shapes
+
+    path = main_md(project)
+    text = path.read_text(encoding="utf-8")
+    header = text.split("\n", 2)[1]
+    path.write_text(text.replace(header, 'title: "Hepatic injury with example-drug, '
+                                 '2015–2024"', 1), encoding="utf-8")  # fmt: skip
+    assert not [f for f in check_shapes(load_project(project)[0]).findings
+                if f.code == "two-titles"]
+
+
+def test_a_result_quoted_only_in_the_title_is_quoted(project: Path) -> None:
+    """Drug_Japan D4: a key the title binds is quoted, as one the text binds is, and one
+    nothing binds is still `unquoted-result`."""
+    _add_keys(project, {"cohort.title_years": {"value": 10, "display": "10", "digits": 0}})
+    unquoted = [f.message for f in gate_report(project).findings
+                if f.code == "unquoted-result" and "cohort.title_years" in f.message]
+    assert unquoted
+    _paper_settings(project, title="Ten years: {{results.cohort.title_years}} of reports")
+    assert not [f for f in gate_report(project).findings
+                if f.code == "unquoted-result" and "cohort.title_years" in f.message]
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({"title": "Hepatic injury, 2015–2024"}, "unclassified-number"),
+        ({"short_title": "Hepatic injury, {{results.cohort.no_such_year}}"},
+         "unresolved-binding"),
+        ({"title": "Hepatic injury in {{figure.forest}}"}, "malformed-placeholder"),
+        ({"title": "Hepatic injury from {{results.cohort.period_start}"},
+         "malformed-placeholder"),
+        ({"keywords": ["pharmacovigilance", "{{results.cohort.period_start}}"]},
+         "malformed-placeholder"),
+    ],
+    ids=["a typed range", "a key that does not exist", "a figure", "a brace missing",
+         "a keyword"],
+)
+def test_a_title_s_number_and_binding_are_held_as_the_text_s(
+    project: Path, settings: dict, expected: str
+) -> None:
+    """The other side of Drug_Japan D4: a period typed in the title is still a number no
+    source backs, and its hint says it can be bound; a binding to a key that does not exist,
+    one of another kind than a value's, one cut short and one in a keyword print as written,
+    and each is said."""
+    _paper_settings(project, **settings)
+    (key,) = settings
+    found = _about_settings(project)
+    assert [code for code, message in found if f"paper.yaml `{key}`" in message] == [expected]
+    if expected == "unclassified-number":
+        hint = next(f.hint for f in gate_report(project).findings
+                    if f.code == expected and "paper.yaml" in f.message)
+        assert "{{results.<key>}}" in hint, hint
 
 
 @pytest.mark.parametrize("value", ["412.", "412)"])
@@ -9130,6 +9263,48 @@ def test_an_approval_covers_the_title_page_the_authors_put_their_names_to(
     paper.write_text(text.replace('short_title: "Hepatic injury with example-drug"',
                                   'short_title: "Another"'), "utf-8")  # fmt: skip
     assert _approvals_said(project) == []
+
+
+def _funding(project: Path, *entries: object) -> str:
+    """The pack's funding declaration with each author's `funding` set to the entry given
+    for them in turn, or taken out where it is None; and the contract's findings first."""
+    from manuscript_guard.build.submission import declarations
+
+    path = project / "authors.yaml"
+    record = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for author, entry in zip(record["authors"], entries, strict=True):
+        author.pop("funding", None)
+        if entry is not None:
+            author["funding"] = entry
+    path.write_text(yaml.safe_dump(record, sort_keys=False, allow_unicode=True), "utf-8")
+    loaded, report = load_project(project)
+    said = [f.message for f in report.failures]
+    written = declarations(loaded)
+    funding = written.split("## Funding", 1)[1].split("##", 1)[0].strip()
+    return "; ".join([*said, funding])
+
+
+@pytest.mark.parametrize("none", ["none", "None", "NONE"])
+def test_funding_none_on_an_author_declares_none(project: Path, none: str) -> None:
+    """Drug_Japan D23: `funding: none` on an author was refused by the schema, and read letter
+    by letter by the pack, which said "No funding is recorded." beside a manuscript that
+    states the journal's sentence for unfunded work. A scalar `none`, in any case, declares
+    none as `["None"]` does (Basile, 2026-12-10)."""
+    assert _funding(project, none, none) == (
+        "The authors declare that this work received no funding.")
+    assert _funding(project, ["NIH R01 HL123456"], none) == (
+        "- A.E.: NIH R01 HL123456\n\nNo funding: B.S.")
+
+
+def test_funding_that_is_not_none_is_still_a_list_and_none_recorded_says_how(
+    project: Path,
+) -> None:
+    """The other side of Drug_Japan D23: a grant written as one string is refused, as before,
+    and where no author records funding the pack says so, and how to record none."""
+    assert "funding" in _funding(project, "NIH R01 HL123456", ["None"]).split(";")[0]
+    said = _funding(project, None, None)
+    assert said == ("No funding is recorded. An author whose work had none records "
+                    "`funding: none` in authors.yaml."), said
 
 
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")

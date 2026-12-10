@@ -19,6 +19,7 @@ import yaml
 
 from manuscript_guard import __version__
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, PackageError, Plan, settings
 
@@ -70,7 +71,7 @@ def manifest_text(project: Project, plan: Plan, *, checked: bool) -> str:
     doi = settings(project).get("doi")
     document = {
         "schema": SCHEMA,
-        "title": project.paper.get("title", ""),
+        "title": printed_setting(project, "title"),
         "package": plan.name,
         "doi": str(doi) if doi else "none yet",
         "packaged_with": f"manuscript-guard {__version__}",

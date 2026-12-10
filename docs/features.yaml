@@ -351,13 +351,16 @@ features:
     stage: write
     title: Numbers tied to results
     says: >-
-      Every number in the text is tied to a result, to a quoted source or to a convention
-      of writing; a number tied to nothing fails.
+      Every number in the text and the title is tied to a result, to a quoted source or to a
+      convention of writing; a number tied to nothing fails.
     status: works
     commands: [bind, explain]
     gates: [G2]
     skills: [results-binding]
-    tests: [tests/test_binding.py, tests/test_rules.py]
+    tests:
+      - tests/test_binding.py
+      - tests/test_rules.py
+      - tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values
 
   - id: render
     stage: write
@@ -736,10 +739,15 @@ features:
     title: Arithmetic that holds
     says: >-
       Sums, ratios, flows of participants and P values agree with the numbers they come
-      from, and one quantity is not reported under two names.
+      from, and one quantity is not reported under two names, the years of one series
+      sharing a value being only a note.
     status: works
     gates: [G8]
-    tests: [tests/test_relations.py, tests/test_stats.py, tests/test_one_sided.py]
+    tests:
+      - tests/test_relations.py
+      - tests/test_stats.py
+      - tests/test_one_sided.py
+      - tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning
 
   - id: reworded
     stage: check
@@ -854,7 +862,10 @@ features:
     commands: [submit]
     hooks: [guard-submission]
     skills: [submission-pack]
-    tests: [tests/test_submission.py, tests/test_latex_submit.py]
+    tests:
+      - tests/test_submission.py
+      - tests/test_latex_submit.py
+      - tests/test_corruption.py::test_funding_none_on_an_author_declares_none
 
   - id: reviewer-response
     stage: submit

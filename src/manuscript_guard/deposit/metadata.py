@@ -21,6 +21,7 @@ from pathlib import Path
 import yaml
 
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, settings
 
@@ -68,11 +69,11 @@ def people(project: Project) -> list[Person]:
 
 
 def title(project: Project) -> str:
-    return f"Code and results for \"{project.paper.get('title', '')}\""
+    return f"Code and results for \"{printed_setting(project, 'title')}\""
 
 
 def description(project: Project) -> str:
-    return DESCRIPTION.format(title=project.paper.get("title", ""))
+    return DESCRIPTION.format(title=printed_setting(project, "title"))
 
 
 def keywords(project: Project) -> list[str]:

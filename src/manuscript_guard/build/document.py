@@ -727,7 +727,6 @@ def _front_matter(
     `sent` is for a document that was built already and is built again to be compared with:
     see `build_document`.
     """
-    paper = project.paper
     # What `check` reports and a build that skips the check would print: an escape in
     # `paper.yaml` that takes the first letter of a word. What YAML made of it is a line
     # break like any other, so it is looked for in the file.
@@ -738,13 +737,16 @@ def _front_matter(
             f"{project.root / PAPER_FILE}: `{first.where}`, line {first.line}: {first.said}. "
             f"To keep the letter, {KEEP_THE_LETTER}."
         )
-    title = str(paper.get("title", ""))
+    from manuscript_guard.titles import printed_setting
+
+    # Each binding its display, as the text's are (Drug_Japan D4).
+    title = printed_setting(project, "title")
     if supplementary:
         title = f"Supplementary material for: {title}"
     lines = ["---", f"title: {_yaml_text(project, 'title', title, sent=sent)}"]
     # The short title and keywords belong to the paper. A supplement carrying the paper's
     # running head reads, in a journal's system, as a second copy of the paper.
-    short = None if supplementary else paper.get("short_title")
+    short = None if supplementary else printed_setting(project, "short_title")
     if short:
         lines.append(f"subtitle: {_yaml_text(project, 'short_title', short, sent=sent)}")
     # `keywords: 5` raised here under `--skip-checks`, and one word where a list is expected

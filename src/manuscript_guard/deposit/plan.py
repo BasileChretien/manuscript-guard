@@ -47,6 +47,7 @@ from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.paths import lockfiles
 from manuscript_guard.pointers import pointer_at
 from manuscript_guard.sign_offs import Signable, digest_of, settle
+from manuscript_guard.titles import printed_setting
 from manuscript_guard.verify import _is_junction
 
 from .counts import GATE, ROLE, settled_small_counts
@@ -159,7 +160,7 @@ def generated(at: str, text: str, why: str) -> Entry:
 
 def name_of(project: Project) -> str:
     """The package's folder name, from the paper's short title: letters and digits only."""
-    title = str(project.paper.get("short_title") or project.paper.get("title") or "")
+    title = str(printed_setting(project, "short_title") or printed_setting(project, "title") or "")
     plain = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii")
     slug = re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:60].strip("-")
     return f"{slug}-package" if slug else "package"

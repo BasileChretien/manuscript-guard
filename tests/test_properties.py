@@ -21531,6 +21531,89 @@ def test_a_value_is_stated_whole_or_not_at_all(drawn: tuple[str, str]) -> None:
             assert contains(quote, value), (quote, value)
 
 
+from generated import (  # noqa: E402
+    era_years,
+    grouped,
+    grouped_numbers,
+    stored_pages,
+    wide_quotations,
+)
+
+
+@holds(100, wide_quotations())
+def test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """A Japanese or a Chinese source sets its digits, stops and brackets full-width, and the
+    author types them half-width. Read as other characters, every quotation of such a source
+    was refused, and every value in it (Drug_Japan D24). Each number of `WIDE_NUMBERS` is in
+    every source drawn; one with its first figure cut off is still not stated."""
+    source, typed_whole, numbers = drawn
+    assert contains(source, typed_whole), (source, typed_whole)
+    for number in numbers:
+        assert states_value(source, number), (source, number)
+        cut = number[1:]
+        if number[:1].isdigit() and cut[:1].isdigit() and cut not in numbers:
+            assert not states_value(source, cut), (source, cut)
+
+
+@holds(100, grouped_numbers())
+def test_a_number_is_stated_however_its_thousands_are_grouped(
+    cases: list[tuple[str, str, str]],
+) -> None:
+    """A source prints 1041 where the journal prints "1,041", or "1 041" with a thin space,
+    and the number is the same: it was refused as not in the quotation (Drug_Japan D25). A
+    point does not group (1.041 is another number in English), and the first groups of a
+    longer number, or its last, are not that number: "1,041" is not stated by "1,041,500",
+    nor "041,500". Each grouping of `GROUPINGS` is in every example."""
+    for quote, digits, decimals in cases:
+        for mark in ("", ",", " "):
+            value = grouped(digits, mark) + decimals
+            assert states_value(quote, value), (quote, value)
+        pointed = grouped(digits, ".") + decimals
+        assert not states_value(quote, pointed), (quote, pointed)
+        if len(digits) > 6:
+            leading = grouped(digits[:-3], ",")
+            assert not states_value(quote, leading), (quote, leading)
+            # Drawn at random, the last groups are seldom the first ones as well, which is
+            # where a space-grouped "999 999" was found in "999 999 999": they are asked
+            # apart.
+            trailing = grouped(digits[-6:], ",")
+            assert not states_value(quote, trailing), (quote, trailing)
+
+
+@holds(100, era_years())
+def test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar(
+    cases: list[tuple[str, int]],
+) -> None:
+    """A Japanese source gives a year by its era, 令和８年 for 2026 and 平成元年 for 1989, and the
+    paper gives it in the Western calendar. An entry that names its calendar has the era's
+    year read as the Western one (Drug_Japan D28); one that names none has it read as it is
+    written. The years either side are not stated. Each era of `ERAS`, in each way of
+    `ERA_FORMS`, is in every example."""
+    for sentence, western in cases:
+        assert states_value(sentence, str(western), "japanese"), (sentence, western)
+        assert not states_value(sentence, str(western)), (sentence, western)
+        for other in (western - 1, western + 1):
+            assert not states_value(sentence, str(other), "japanese"), (sentence, other)
+
+
+@holds(60, stored_pages())
+def test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares(
+    pages: list[dict[str, Any]],
+) -> None:
+    """A stored copy of a source's web page is read in the character set it declares, its
+    entities as the characters they are, an inline element joining the words around it, and
+    nothing of its script or its stylesheet. A Shift_JIS page read as UTF-8 was replacement
+    characters, `&amp;` stayed as it is written, and a word split by `<b>` was two
+    (Drug_Japan D24, D27). A page of each declaration of `PAGE_CHARSETS` is in every example,
+    and every way of `PAGE_MARKUP` on every page."""
+    read = READINGS["stored page"]()(pages)
+    for page, text in zip(pages, read, strict=True):
+        assert text == normalise(" ".join(page["words"])), (page["split"], text)
+        assert "scriptword" not in text and "styleword" not in text, text
+
+
 @holds(150, printings())
 def test_a_value_an_earlier_output_printed_is_this_one_however_it_was_printed(
     cases: list[dict[str, Any]],
@@ -24298,6 +24381,48 @@ def _a_value_is_some_characters_of_a_number(patch: pytest.MonkeyPatch) -> None:
         "states_value",
         lambda quote, value: normalise(value).lower() in normalise(quote).lower(),
     )
+
+
+def _a_full_width_form_is_not_folded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_WIDE", {})
+
+
+def _a_number_is_printed_one_way(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_printed_forms", lambda value: [value])
+
+
+def _a_group_ends_no_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_FURTHER_GROUP", "(?!)")
+
+
+def _a_group_starts_no_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_EARLIER_GROUP", "")
+
+
+def _no_era_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setitem(literature_sources.CALENDARS, "japanese", {})
+
+
+def _an_era_starts_a_year_late(patch: pytest.MonkeyPatch) -> None:
+    eras = literature_sources.CALENDARS["japanese"]
+    patch.setitem(literature_sources.CALENDARS, "japanese", {e: y + 1 for e, y in eras.items()})
+
+
+def _the_first_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_FIRST_YEAR", "初")
+
+
+def _a_stored_page_is_read_as_utf_8(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_decoded", lambda raw: raw.decode("utf-8", "replace"))
+
+
+def _an_inline_element_parts_its_words(patch: pytest.MonkeyPatch) -> None:
+    inline = {"a", "abbr", "b", "em", "i", "span", "strong", "sup"}
+    patch.setattr(journal_quotes_gate, "_BLOCKS", journal_quotes_gate._BLOCKS | inline)
+
+
+def _a_stylesheet_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_UNREAD", frozenset({"script"}))
 
 
 def _a_comment_is_read_for_its_stops(patch: pytest.MonkeyPatch) -> None:
@@ -39440,6 +39565,46 @@ BROKEN = {
     "a ligature is not folded": (
         _a_ligature_is_not_folded,
         test_a_quotation_typed_from_its_source_is_found_and_one_it_does_not_hold_is_not,
+    ),
+    "a full-width form is not folded": (
+        _a_full_width_form_is_not_folded,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a number is printed one way": (
+        _a_number_is_printed_one_way,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "a group ends no number": (
+        _a_group_ends_no_number,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "a group starts no number": (
+        _a_group_starts_no_number,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "no era is read": (
+        _no_era_is_read,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "an era starts a year late": (
+        _an_era_starts_a_year_late,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "the first year of an era is not read": (
+        _the_first_year_is_not_read,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "a stored page is read as UTF-8": (
+        _a_stored_page_is_read_as_utf_8,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "an inline element parts its words": (
+        _an_inline_element_parts_its_words,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "a stored page's stylesheet is read": (
+        _a_stylesheet_is_read,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
     ),
     "a value is some characters of a longer number": (
         _a_value_is_some_characters_of_a_number,

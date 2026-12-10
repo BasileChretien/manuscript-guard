@@ -618,8 +618,10 @@ class _Shown(HTMLParser):
     none`: a guidelines page folds its sections in accordions and tabs, and the author opens
     one and copies a quote from it (DESIGN.md, Known gaps)."""
 
-    def __init__(self) -> None:
+    def __init__(self, unshown: frozenset[str] = _UNSHOWN) -> None:
         super().__init__(convert_charrefs=True)
+        #: What is not read, with all it holds: `_UNSHOWN` for a journal's page.
+        self.unshown = unshown
         self.parts: list[str] = []
         self._skipping: str | None = None
         self._depth = 0
@@ -632,7 +634,7 @@ class _Shown(HTMLParser):
             if tag == self._skipping:
                 self._depth += 1
             return
-        if tag in _UNSHOWN:
+        if tag in self.unshown:
             self._skipping, self._depth = tag, 1
             return
         self._navigation += tag == "nav"

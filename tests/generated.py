@@ -7632,6 +7632,198 @@ def quotations(draw: st.DrawFn) -> tuple[str, str]:
     return source, " ".join(words[first : last + 1])
 
 
+# ----------------------------------------- a source set as its publisher set it (Drug_Japan)
+
+#: Digits and the stops beside them as East Asian type sets them, full-width, against what a
+#: person types (Drug_Japan D28).
+WIDE = str.maketrans("0123456789.,%()", "０１２３４５６７８９．，％（）")
+#: The numbers a source set in East Asian type states: whole, with a point, a share in
+#: brackets, grouped by a comma.
+WIDE_NUMBERS = ("14", "13.42", "(95%", "0.21,", "412", "1,041")
+
+
+@st.composite
+def wide_quotations(draw: st.DrawFn) -> tuple[str, str, list[str]]:
+    """A source set in East Asian type, its digits and stops full-width, with each number of
+    `WIDE_NUMBERS` among its words in an order drawn; the whole of it as a person types it;
+    and the numbers it states, as typed. Every number in every example, so that no seed draws
+    a source with none."""
+    words = [w for w in draw(st.lists(st.sampled_from(SOURCE_WORDS), max_size=8))
+             if not any(ch.isdigit() for ch in w)]  # fmt: skip
+    words = draw(st.permutations(words + list(WIDE_NUMBERS)))
+    source = " ".join(word.translate(WIDE) for word in words)
+    return source, typed(" ".join(words)), list(WIDE_NUMBERS)
+
+
+#: How a source groups a number's thousands: not at all, by a comma, and by a space of each
+#: width a page or a PDF sets one in (Drug_Japan D25).
+GROUPINGS = ("", ",", " ", "\N{NO-BREAK SPACE}", "\N{THIN SPACE}", "\N{NARROW NO-BREAK SPACE}")
+#: The words around a number in a quotation: letters only, so that no digit of them is taken
+#: for a part of the number.
+_AROUND_A_NUMBER = ("the", "reporting", "odds", "ratio", "of", "hepatic", "events", "was",
+                    "patients", "names", "found", "among", "posts")  # fmt: skip
+
+
+def grouped(digits: str, mark: str) -> str:
+    """`digits` grouped in threes from the right by `mark`: "1041500" by "," is "1,041,500"."""
+    groups = [digits[max(0, end - 3) : end] for end in range(len(digits), 0, -3)][::-1]
+    return mark.join(groups)
+
+
+@st.composite
+def grouped_numbers(draw: st.DrawFn) -> list[tuple[str, str, str]]:
+    """For each way of `GROUPINGS`, two quotations, one stating a number of four to six digits
+    before its point and one of seven to nine, grouped that way, with decimals where drawn;
+    each as the quotation, the number's digits and its decimals ("" or ".5"). Every grouping
+    in every example."""
+    cases = []
+    for mark in GROUPINGS:
+        for low, high in ((1000, 999_999), (1_000_000, 999_999_999)):
+            digits = str(draw(st.integers(low, high)))
+            decimals = draw(st.sampled_from(("", ".5", ".25")))
+            before, after = (" ".join(draw(st.lists(st.sampled_from(_AROUND_A_NUMBER),
+                                                    min_size=1, max_size=4)))
+                             for _ in range(2))  # fmt: skip
+            cases.append((f"{before} {grouped(digits, mark)}{decimals} {after}", digits,
+                          decimals))  # fmt: skip
+    return cases
+
+
+#: The eras of the Japanese calendar, each as its first Western year and its last year of the
+#: era (Reiwa's last as far as a source of today may give it), and the ways a year of one is
+#: written: in digits, in full-width digits, as 元年 (its first year), and as a fiscal year,
+#: 年度 (Drug_Japan D28).
+ERAS = {"明治": (1868, 45), "大正": (1912, 15), "昭和": (1926, 64), "平成": (1989, 31),
+        "令和": (2019, 30)}  # fmt: skip
+ERA_FORMS = ("digits", "full-width digits", "first year", "fiscal year")
+
+
+@st.composite
+def era_years(draw: st.DrawFn) -> list[tuple[str, int]]:
+    """A sentence giving a year of each era of `ERAS` in each form of `ERA_FORMS`, every pair
+    in every example, with a month after it and a space drawn on either side of the year; each
+    as the sentence and the Western year it gives."""
+    cases = []
+    for era, (first, last) in ERAS.items():
+        for form in ERA_FORMS:
+            year = 1 if form == "first year" else draw(st.integers(1, last))
+            written = "元" if form == "first year" else str(year)
+            if form == "full-width digits":
+                written = written.translate(WIDE)
+            gap, after = (draw(st.sampled_from(("", " "))) for _ in range(2))
+            ends = "年度" if form == "fiscal year" else "年"
+            month = draw(st.integers(1, 12))
+            cases.append((f"改正法は{era}{gap}{written}{after}{ends}{month}月から施行された。",
+                          first + year - 1))  # fmt: skip
+    return cases
+
+
+#: The words of a stored page: Latin, typeset, Japanese, and those that hold a character
+#: markup must write as an entity (`&`, `<`). A page holds those its character set encodes.
+PAGE_WORDS = (
+    "the", "reporting", "odds", "ratio", "e\N{LATIN SMALL LIGATURE FF}ect", "14", "R&D", "a<b",
+    "\N{LEFT DOUBLE QUOTATION MARK}serious\N{RIGHT DOUBLE QUOTATION MARK}", "Δ9-THC",
+    "危険ドラッグ", "販売店は", "平成27年", "全滅しました", "大麻等の", "施用",
+)  # fmt: skip
+#: How a page declares the character set it is written in, and that set: not at all (in
+#: UTF-8), in `<meta charset>`, in `<meta http-equiv>`, and in an XML declaration.
+PAGE_CHARSETS = (
+    ("", "utf-8"), ('<meta charset="utf-8">', "utf-8"),
+    ('<meta charset="Shift_JIS">', "shift_jis"),
+    ('<meta http-equiv="Content-Type" content="text/html; charset=EUC-JP">', "euc_jp"),
+    ('<?xml version="1.0" encoding="windows-1252"?>', "cp1252"),
+)  # fmt: skip
+#: How a word of a page is written in its markup: as it is; with a character as a named, a
+#: numbered or a hexadecimal entity; inside an inline element, or split by one; and with a
+#: block's end, or a no-break space written as an entity, after it (Drug_Japan D24, D27).
+PAGE_MARKUP = ("plain", "named entity", "numbered entity", "hex entity", "inline around",
+               "inline inside", "block after", "space entity after")  # fmt: skip
+
+
+def _escaped(text: str) -> str:
+    """`text` as markup writes it: `&`, `<` and `>` as entities."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _page_word_written(draw: st.DrawFn, word: str, markup: str) -> tuple[str, str]:
+    """`word` as a page's markup writes it in the way `markup` names, and what follows it."""
+    import html.entities
+
+    gap = draw(st.sampled_from((" ", "\n", "  ")))
+    if markup == "named entity":
+        at = next(n for n, ch in enumerate(word) if ord(ch) in html.entities.codepoint2name)
+        name = html.entities.codepoint2name[ord(word[at])]
+        return _escaped(word[:at]) + f"&{name};" + _escaped(word[at + 1 :]), gap
+    if markup in ("numbered entity", "hex entity"):
+        at = draw(st.integers(0, len(word) - 1))
+        code = f"&#{ord(word[at])};" if markup == "numbered entity" else f"&#x{ord(word[at]):x};"
+        return _escaped(word[:at]) + code + _escaped(word[at + 1 :]), gap
+    if markup == "inline around":
+        return draw(st.sampled_from(SAVED_INLINE)).format(_escaped(word)), gap
+    if markup == "inline inside":
+        cut = draw(st.integers(1, len(word) - 1))
+        inline = draw(st.sampled_from(SAVED_INLINE)).format(_escaped(word[:cut]))
+        return inline + _escaped(word[cut:]), gap
+    if markup == "block after":
+        return _escaped(word), "</p>\n<p>"
+    if markup == "space entity after":
+        return _escaped(word), "&nbsp;"
+    return _escaped(word), gap
+
+
+@st.composite
+def stored_pages(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """A stored copy of a web page for each declaration of `PAGE_CHARSETS`, written in the set
+    it declares, of the words of `PAGE_WORDS` it encodes in an order drawn, each written in a
+    way of `PAGE_MARKUP`, every way on every page, the first word with a character of a named
+    entity written as one; with a script and a stylesheet whose words are not the page's. Each
+    as its bytes in hexadecimal, its words, and the word split by an inline element."""
+    import html.entities
+
+    pages = []
+    for declared, charset in PAGE_CHARSETS:
+        words = [w for w in PAGE_WORDS if w == w.encode(charset, "ignore").decode(charset)]
+        words = list(draw(st.permutations(words)))
+        named = next(w for w in words if any(ord(ch) in html.entities.codepoint2name
+                                             for ch in w))  # fmt: skip
+        words.remove(named)
+        words.insert(0, named)
+        ways = ["named entity", *draw(st.permutations([m for m in PAGE_MARKUP
+                                                       if m != "named entity"]))]  # fmt: skip
+        ways += draw(st.lists(st.sampled_from([m for m in PAGE_MARKUP if m != "named entity"]),
+                              min_size=len(words) - len(ways), max_size=len(words) - len(ways)))
+        body, split = "", ""
+        for word, way in zip(words, ways, strict=True):
+            written, after = _page_word_written(draw, word, way)
+            body += written + after
+            split = split or (word if way == "inline inside" else "")
+        head = "<script>var unread = 'scriptword';</script><style>p { x: styleword; }</style>"
+        if declared.startswith("<?xml"):
+            page = f"{declared}<html><head>{head}</head><body><p>{body}</p></body></html>"
+        else:
+            page = (f"<!DOCTYPE html><html><head>{declared}{head}</head><body><p>{body}</p>"
+                    "</body></html>")  # fmt: skip
+        pages.append({"bytes": page.encode(charset).hex(), "words": words, "split": split})
+    return pages
+
+
+@st.composite
+def printed_values(draw: st.DrawFn) -> list[dict[str, str]]:
+    """Quotations and the values asked of them, for `readings.value_as_printed`: each number
+    of `grouped_numbers` asked grouped each way, by a point as well, and its leading groups;
+    and each number of a source of `wide_quotations` asked as typed, and with its first
+    character cut off."""
+    asked = []
+    for quote, digits, decimals in draw(grouped_numbers()):
+        for mark in ("", ",", " ", "."):
+            asked.append({"quote": quote, "value": grouped(digits, mark) + decimals})
+        asked.append({"quote": quote, "value": grouped(digits[:-3], ",")})
+    source, _typed, numbers = draw(wide_quotations())
+    for number in numbers:
+        asked += [{"quote": source, "value": number}, {"quote": source, "value": number[1:]}]
+    return asked
+
+
 # ------------------------------------------------------- what a review finding quotes
 
 #: Each way a review finding quotes the manuscript, and where it is filed (item 1 of the plan
@@ -25462,6 +25654,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
     "saved journal page": saved_pages(),
+    "stored page": stored_pages(),
+    "value as printed": printed_values(),
     "quotation": st.tuples(
         quotations(),
         st.sampled_from(("as it stands", "typed", "typed", "misquoted")),

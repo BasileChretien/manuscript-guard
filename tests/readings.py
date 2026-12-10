@@ -3594,6 +3594,36 @@ def _quotation() -> Reading:
     return quotation
 
 
+@reading("stored page")
+def _stored_page() -> Reading:
+    """The text the literature chain reads of a stored copy of a web page (`read_source`),
+    from a generated page's bytes, in the character set the page declares."""
+    from manuscript_guard.literature.sources import read_source
+
+    def found(pages: list[dict[str, Any]]) -> list[str]:
+        read = []
+        with tempfile.TemporaryDirectory() as folder:
+            for at, page in enumerate(pages):
+                stored = Path(folder) / f"page{at}.html"
+                stored.write_bytes(bytes.fromhex(page["bytes"]))
+                read.append(read_source(stored))
+        return read
+
+    return found
+
+
+@reading("value as printed")
+def _value_as_printed() -> Reading:
+    """Whether a quotation states a value, for quotations that print a number otherwise than
+    the value does: grouped in threes, or in the full-width digits of East Asian type."""
+    from manuscript_guard.literature.sources import states_value
+
+    def stated(asked: list[dict[str, str]]) -> list[bool]:
+        return [states_value(each["quote"], each["value"]) for each in asked]
+
+    return stated
+
+
 @reading("pdf figure")
 def _pdf_figure() -> Reading:
     """The fonts, texts and lines of a PDF figure as G4 reads them: each text's height and

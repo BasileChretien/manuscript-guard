@@ -41,6 +41,7 @@ from __future__ import annotations
 import math
 import re
 import struct
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -165,8 +166,11 @@ def _tiff(data: bytes) -> Raster | None:
     return Raster(int(tags[256]), int(tags[257]), dpi)
 
 
-def check_figure_files(project: Project, profile: dict, profile_path: Path) -> Report:
-    """Each figure the manuscript places, against the profile's `figures:` rules."""
+def check_figure_files(project: Project, profile: dict, profile_path: Path,
+                       printed: Mapping[str, str] | None = None) -> Report:  # fmt: skip
+    """Each figure the manuscript places, against the profile's `figures:` rules. `printed`
+    is each value's printed form by its name, for the count of a legend's words: a legend
+    that binds "1 April 2023" has three, as the main text has (`gates.journal.measured`)."""
     rules = profile.get("figures")
     if not isinstance(rules, dict):
         return Report()
@@ -188,7 +192,7 @@ def check_figure_files(project: Project, profile: dict, profile_path: Path) -> R
     if latex:
         findings += _latex_legends(manuscript, rules)
     else:
-        findings += _legends(project, manuscript, rules, profile_path)
+        findings += _legends(project, manuscript, rules, profile_path, printed)
     return Report(tuple(_with(finding, severity) for finding in findings))
 
 
@@ -488,11 +492,17 @@ def _width(rules: dict, side: dict) -> tuple[float | None, bool]:
     return (float(min(widths)), False) if widths else (None, False)
 
 
-def _legends(project: Project, manuscript: Path, rules: dict, profile_path: Path
-             ) -> list[Finding]:  # fmt: skip
+def _legends(project: Project, manuscript: Path, rules: dict, profile_path: Path,
+             printed: Mapping[str, str] | None = None) -> list[Finding]:  # fmt: skip
     limit = rules.get("legend_words")
     if not isinstance(limit, int):
         return []
+    if printed is None:
+        # Read here where the caller has not: the count is the one the main text's is.
+        from manuscript_guard.contracts import load_namespace
+        from manuscript_guard.gates.journal import printed_values
+
+        printed = printed_values(load_namespace(project)[0])
     findings = []
     for path in source_files(manuscript):
         text = read_text(path)
@@ -503,7 +513,7 @@ def _legends(project: Project, manuscript: Path, rules: dict, profile_path: Path
             legend = _legend_after(text, placeholder.end)
             if legend is None:
                 continue
-            words = count_words(legend)
+            words = count_words(legend, printed)
             if words > limit:
                 findings.append(
                     Finding(

@@ -26830,6 +26830,40 @@ def test_a_legend_longer_than_the_journal_takes_is_a_warning(project: Path) -> N
     assert _artwork_said(project, legend_words=40) == []
 
 
+def test_a_legend_and_a_rate_count_a_bound_value_for_the_words_it_prints(
+    project: Path,
+) -> None:
+    """The follow-up of #1013: the legend's limit and the words G6 holds a rate to counted a
+    bound value for one word, where the main text's count takes the words it prints. A
+    legend binding a value printed "1 April 2023" has three words there; with no printed
+    form given, one, as before; and G4 reads the forms from the project where its caller
+    gives none."""
+    from manuscript_guard.gates.figure_files import check_figure_files
+    from manuscript_guard.gates.writing import judge_texts
+
+    main = main_md(project)
+    legend = "**Figure 1.** Reports received up to {{results.ror.point}} in all."
+    main.write_text(main.read_text(encoding="utf-8").replace(
+        "{{figure.forest}}\n", "{{figure.forest}}\n\n" + legend + "\n"),
+        encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    path = project / "profiles" / "journals" / "demo-journal.yaml"
+
+    def said(limit: int, printed: dict[str, str] | None) -> list[str]:
+        report = check_figure_files(loaded, {"figures": {"legend_words": limit}}, path, printed)
+        return [f.code for f in report.findings if f.code == "legend-words"]
+
+    date = {"results.ror.point": "1 April 2023"}
+    assert said(11, date) == [] and said(10, date) == ["legend-words"]
+    assert said(9, {}) == [] and said(8, {}) == ["legend-words"]
+    # Not given the forms, it reads the project's: the example prints this value as one word.
+    assert said(9, None) == [] and said(8, None) == ["legend-words"]
+    text = "The estimate was {{results.ror.point}} here."
+    corpus = [(project / "manuscript" / "x.md", text)]
+    assert judge_texts(corpus, printed=date)[1]["words"] == 7
+    assert judge_texts(corpus)[1]["words"] == 5
+
+
 def test_a_legend_written_above_its_figure_is_not_counted(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "A figure file is read for its pixels only where
     it is a PNG, JPEG or TIFF"): the legend G4 counts is the paragraph straight after the

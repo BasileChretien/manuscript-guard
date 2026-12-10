@@ -3074,8 +3074,9 @@ Open, recorded as each change landed:
 - **A ref counts two words.** A bound pointer is counted as the two words "Table 2",
   whatever form the journal's profile gives it: "Supplementary Table 1" counts two words
   where it prints three. A value counts the words of its printed form where the count is
-  given the results, as G4's and the title page's are, and one word where it is not, for
-  instance in a figure's legend.
+  given the results, as G4's and the title page's are, a Markdown figure legend's and the
+  words G6 holds a rate to, and one word where it is not, for instance in a LaTeX figure's
+  caption.
   Pinned by `tests/test_compliance.py::test_a_pointer_counts_two_words_whatever_its_form_prints`.
 - **A range between two nums covers what the build numbers between them.** "Tables
   {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, cites Tables 1

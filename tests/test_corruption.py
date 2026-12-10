@@ -48142,12 +48142,14 @@ def test_a_document_held_open_is_named_before_pandoc_runs(project: Path, monkeyp
 
 def test_an_annotated_copy_held_open_is_not_sent_to_another_name() -> None:
     """`build --annotated` writes the annotated copy under its one name whatever `-o` says,
-    so the refusal of one held open asks only that it be closed."""
+    and the build writes the supplement under its own, `-o` naming the paper's document
+    only: the refusal of either held open asks only that it be closed (round 1 of #1017)."""
     from manuscript_guard.build.document import ANNOTATED, held_open
 
-    said = held_open(Path("build") / ANNOTATED)
-    assert said.endswith("Close it and build again."), said
-    assert "-o" not in said
+    for fixed in (ANNOTATED, "supplementary.docx"):
+        said = held_open(Path("build") / fixed)
+        assert said.endswith("Close it and build again."), said
+        assert "-o" not in said
     assert "`-o`" in held_open(Path("build") / "manuscript.docx")
 
 
@@ -48182,6 +48184,13 @@ def test_pandoc_s_refusal_to_write_is_said_without_its_backtrace(tmp_path: Path,
     other = "pandoc.EXE: figures/forest.png: withBinaryFile: does not exist\n"
     assert not isinstance(_pandoc_failed(other, out), DocumentHeldOpen)
     assert str(_pandoc_failed(other, out)) == "pandoc failed:\n" + other.strip()
+    # Round 1 of #1017: GHC names the call for every open of the output that fails. A
+    # missing folder, or a folder where the document was to go, is said in pandoc's words.
+    for cause in ("does not exist (No such file or directory)",
+                  "inappropriate type (is a directory)"):  # fmt: skip
+        failed = f"pandoc.EXE: {out}: withBinaryFile: {cause}\n"
+        assert not isinstance(_pandoc_failed(failed, out), DocumentHeldOpen), cause
+        assert str(_pandoc_failed(failed, out)) == "pandoc failed:\n" + failed.strip()
 
 
 @pytest.mark.skipif(os.name != "nt" or shutil.which("pandoc") is None,

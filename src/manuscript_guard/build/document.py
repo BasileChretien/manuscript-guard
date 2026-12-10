@@ -110,17 +110,22 @@ class DocumentHeldOpen(BuildError):
     has it open."""
 
 
-#: What pandoc's error says where the file it writes cannot be opened: "withBinaryFile:
-#: permission denied" on Windows, "resource busy (file is locked)" where GHC locks it.
-_NOT_WRITTEN = re.compile(r"withBinaryFile|openBinaryFile|permission denied|resource busy",
-                          re.IGNORECASE)  # fmt: skip
+#: What pandoc's error says where another program holds the file it writes: "withBinaryFile:
+#: permission denied" on Windows, "resource busy (file is locked)" where GHC locks it. The
+#: name of the call is no part of it: GHC prints "withBinaryFile" for every open that fails,
+#: "does not exist" for `-o` into a missing folder and "inappropriate type" for a folder,
+#: whose causes pandoc's own words say (round 1 of #1017).
+_NOT_WRITTEN = re.compile(r"permission denied|resource busy|locked", re.IGNORECASE)
 
 
 def held_open(output: Path) -> str:
     """What the author is told where `output` cannot be written: to close it, or to build to
-    another name, but for the annotated copy, which `build --annotated` writes under its one
-    name whatever `-o` says."""
-    elsewhere = "" if output.name == ANNOTATED else ", or build to another name with `-o`"
+    another name, but for the annotated copy and the supplement, which the build writes under
+    their one names whatever `-o` says: `-o` names the paper's document only."""
+    from manuscript_guard.gates.numbers import SUPPLEMENTARY
+
+    fixed = (ANNOTATED, f"{SUPPLEMENTARY}.docx")
+    elsewhere = "" if output.name in fixed else ", or build to another name with `-o`"
     return (f"{output} cannot be written: it is probably open in Word or another program. "
             f"Close it and build again{elsewhere}.")  # fmt: skip
 

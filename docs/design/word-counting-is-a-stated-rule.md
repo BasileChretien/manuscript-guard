@@ -5,8 +5,12 @@ rule used is written down and the count reported beside the limit: whitespace-se
 tokens after citations, tables, images, code and markup are removed; abstract and
 references counted separately; headings counted, because they are printed, and their
 attribute blocks (`{#sec-methods}`, `{-}`) not, because pandoc does not print them. Counting
-is done on the source rather than the built document, so a binding counts as one word
-whatever it resolves to and the count does not move when the analysis is re-run.
+is done on the source rather than the built document, with each binding counted as the words
+it prints: a pointer two ("Table 2"), its number alone one, and a value the words of its
+printed form, read from the results, so that the count moves only when a value's printed
+words do. Where the count is not given the results, a value counts one word. Until
+2026-12-10 a binding counted no word, and a paper binding its pointers near the limit was
+counted short (F12 of the Known-gaps triage).
 
 The YAML front matter that opens a file is not counted, rendered keys included. The build
 strips every file's block and prints the title from `paper.yaml`, so none of it is in the document a limit is

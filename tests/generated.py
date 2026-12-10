@@ -7403,6 +7403,60 @@ def methods_titled(draw: st.DrawFn) -> list[tuple[str, bool]]:
     return draw(st.permutations(written))
 
 
+#: What a binding may be where the words of a text are counted, and the words it counts:
+#: a pointer the two it prints, its number alone one, a value the words of the printed form
+#: the count is given, or one where it is given none, and none for an anchor, a block and
+#: a binding typed in code (`text/sections.py`, `count_words`).
+BOUND_WORD_KINDS = (
+    "pointer", "number", "value of one word", "value of several words", "value of no word",
+    "value not given", "anchor", "block", "in code",
+)  # fmt: skip
+#: Printed forms of a value, each with the words a journal would count in it.
+PRINTED_FORMS = (("1.42", 1), ("logistic regression", 2), ("1.4 (95% CI 1.1 to 1.8)", 6),
+                 ("12 mg", 2), ("3 (2 \N{EN DASH} 5)", 3))  # fmt: skip
+
+
+@st.composite
+def bound_word_counts(draw: st.DrawFn) -> tuple[str, dict[str, str], int]:
+    """A text with a sentence for every kind of `BOUND_WORD_KINDS`, in an order drawn, among
+    words drawn; the printed forms the count is given; and the words a journal would
+    count. Every kind is in every example."""
+    paragraphs, printed, expected = [], {}, 0
+    for at, index in enumerate(draw(st.permutations(range(len(BOUND_WORD_KINDS))))):
+        kind = BOUND_WORD_KINDS[index]
+        before = draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4))
+        after = draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4))
+        expected += len(before) + len(after)
+        name = f"results.k{at}.value"
+        bound, block = f"{{{{{name}}}}}", ""
+        if kind == "pointer":
+            bound = "{{ref.table.main}}"
+            expected += 2
+        elif kind == "number":
+            bound = "{{num.figure.forest}}"
+            expected += 1
+        elif kind == "value of one word":
+            printed[name] = PRINTED_FORMS[0][0]
+            expected += 1
+        elif kind == "value of several words":
+            form, words = draw(st.sampled_from(PRINTED_FORMS[1:]))
+            printed[name] = form
+            expected += words
+        elif kind == "value of no word":
+            printed[name] = ""
+        elif kind == "value not given":
+            expected += 1
+        elif kind == "anchor":
+            bound = "{{method.fit}}"
+        elif kind == "block":
+            bound, block = "", draw(st.sampled_from(("{{table.main}}", "{{figure.forest}}")))
+        else:
+            bound = f"`{bound}`"
+        sentence = " ".join([*before, *([bound] if bound else []), *after]).capitalize() + "."
+        paragraphs.append(sentence + (f"\n\n{block}" if block else ""))
+    return "\n\n".join(paragraphs) + "\n", printed, expected
+
+
 #: Titles of a part that reports what was found or frames it, alone or joined to another
 #: such part by "and" or "&", under which a section named as the Methods' is none of
 #: theirs; and titles that only open with such a word, join it to the Methods or list three

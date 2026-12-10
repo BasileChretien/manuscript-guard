@@ -2732,8 +2732,11 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   comment, and a NUL in the first kilobyte (called "not UTF-8") are not read as they are.
   `transcribe` does not catch a source that cannot be read for its permissions or is a
   folder. Accepted.
-- **A journal's quoted rules.** "twenty-four" states 4, "3 500" states 3, "123 456" states
-  456, and a quote in Chinese or Japanese run on from the words beside it, or before a
+- **A journal's quoted rules.** "twenty-four" states 4 and "123 456" states 456: a group of
+  three digits before another is read as two numbers, as a table of limits saved as text
+  sets them ("900 150"). A group of one or two digits, a space and a group of three are
+  one number, so a count before a number of three digits, "3 500-word summaries", does not
+  state 3. A quote in Chinese or Japanese run on from the words beside it, or before a
   footnote digit glued to it, is refused. An HTML entity, a soft hyphen or a word broken
   across lines in the stored page is not folded. A page that is not UTF-8, or a folder, is
   called not stored. An empty `abstract_headings` needs its quote where an empty
@@ -2742,7 +2745,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   unreadable profile names no journal and diffs a missing page as empty. `references: "x"`
   raises in `style`, which the schema already fails. A style named `x.yaml` would share a
   path with another's record.
-  To fix. Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
+  Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
   `tests/test_compliance.py::test_a_quote_in_a_script_without_spaces_or_across_markup_is_not_on_the_page`,
   `tests/test_compliance.py::test_a_page_not_utf8_or_a_folder_is_called_not_stored`,
   `tests/test_compliance.py::test_an_empty_list_of_headings_needs_a_quote_and_a_negative_limit_is_not_held`,
@@ -3068,11 +3071,12 @@ Open, recorded as each change landed:
   prints another number once the tables move. The list is printed before `--apply`, and
   `--only FILE:LINE` takes the ones meant (round 1 of #378).
   Pinned by `tests/test_corruption.py::test_bind_pointers_offers_another_paper_s_table_and_a_count_after_a_list`.
-- **A ref counts no word.** The word count masks every binding, so "Table 2" typed counts two
-  words and `{{ref.table.a}}` none, as a value bound counts none where it typed counted one.
-  A paper binding its pointers near the limit is counted a few words short (round 1 of
-  #378).
-  To fix. Pinned by `tests/test_compliance.py::test_a_bound_pointer_or_value_counts_no_word_where_typed_it_counts`.
+- **A ref counts two words.** A bound pointer is counted as the two words "Table 2",
+  whatever form the journal's profile gives it: "Supplementary Table 1" counts two words
+  where it prints three. A value counts the words of its printed form where the count is
+  given the results, as G4's and the title page's are, and one word where it is not, for
+  instance in a figure's legend.
+  Pinned by `tests/test_compliance.py::test_a_pointer_counts_two_words_whatever_its_form_prints`.
 - **A range between two nums covers what the build numbers between them.** "Tables
   {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, cites Tables 1
   to 5 once two tables are placed between them, and nothing says the range grew. Each end is
@@ -6594,12 +6598,12 @@ Open, recorded as each change landed:
   which Git for Windows puts on PATH, sets one space between an item's number and its
   text where poppler sets several. The line that starts an item (`ITEM_LINE` in
   `reporting/columns.py`) asks for two or more, so none is found, and the transcription
-  stops at `no items found on pages (2,)` without a word about which `pdftotext` it
-  wants. The recipe's `column_split` clears both layouts, and moving it would not help.
+  stops at `no items found on pages (2,)`, with a sentence that names poppler's
+  `pdftotext` as the one the page is read by. The recipe's `column_split` clears both layouts, and moving it would not help.
   Allowing one space is no quick cure either: Xpdf then gives 20 item lines where poppler
   gives 21. Measured on the checklist's second page with Xpdf 4.00 and poppler 24.04, in
   the review of #138.
-  To fix. Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_says_no_pdftotext`.
+  Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_the_message_names_poppler`.
 - **The TRIPOD adherence assessment form is not transcribed.** It is an appraisal instrument
   rather than a reporting checklist. One appraisal instrument now is — SANRA, below — because a
   narrative review has no reporting guideline at all, and G5 answers its items as it answers a

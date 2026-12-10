@@ -22,6 +22,7 @@ from __future__ import annotations
 import bisect
 import re
 from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from manuscript_guard.classify import is_methods
@@ -36,6 +37,7 @@ from manuscript_guard.text.blocks import (
 )
 from manuscript_guard.text.fences import blank_fences
 from manuscript_guard.text.masking import NUL, mask, without_front_matter
+from manuscript_guard.text.placeholders import PLACEHOLDER, VALUE_NAMESPACES
 from manuscript_guard.text.reference_lists import unmarked_reference_lists
 from manuscript_guard.text.section_names import REFERENCE_WORDS_ELSEWHERE, names_abstract, plain
 
@@ -596,13 +598,43 @@ def rules_opening_blocks(text: str) -> list[int]:
     return found
 
 
-def count_words(text: str) -> int:
-    """Words a journal would count: prose, without citations, tables, images or markup."""
+#: The word a binding's printed words are counted as, once each.
+_A_WORD = "w"
+
+
+def _bindings_as_printed(text: str, printed: Mapping[str, str] | None) -> str:
+    """`text` with each binding that prints words into its paragraph made as many words:
+    a pointer two ("Table 2"), its number alone one, and a value the words of its printed
+    form, `printed` giving it by its name ("results.cohort.n"), or one word where it is not
+    given. An anchor and a block print no word of the text, and stay for `mask` to take."""
+
+    def words(match: re.Match[str]) -> str:
+        namespace = match["ns"]
+        if namespace == "ref":
+            count = 2
+        elif namespace == "num":
+            count = 1
+        elif namespace in VALUE_NAMESPACES:
+            shown = None if printed is None else printed.get(f"{namespace}.{match['key']}")
+            count = 1 if shown is None else sum(
+                1 for token in shown.split() if any(c.isalnum() for c in token))  # fmt: skip
+        else:
+            return match.group(0)
+        return " ".join([_A_WORD] * count) or " "
+
+    return PLACEHOLDER.sub(words, text)
+
+
+def count_words(text: str, printed: Mapping[str, str] | None = None) -> int:
+    """Words a journal would count: prose, without citations, tables, images or markup. A
+    bound pointer and a bound value count the words they print (`_bindings_as_printed`;
+    F12 of the Known-gaps triage, Basile, 2026-12-10)."""
     # Front matter goes whole, rendered keys included. G2 reads the title and abstract out of
     # it because pandoc renders them, but the build strips the block, and a journal counts a
     # title and an abstract against limits of their own, not against the body.
     stripped = blank_fences(without_front_matter(text))
     stripped = _INLINE_CODE.sub(" ", stripped)
+    stripped = _bindings_as_printed(stripped, printed)
     stripped = mask(stripped)  # removes citations, URLs, placeholders
     stripped = stripped.replace("\x00", " ")
     stripped = _IMAGE.sub(" ", stripped)
@@ -641,28 +673,29 @@ class Counts:
     figures: int
 
 
-def measure(text: str, abstract_title: str | None = None) -> Counts:
+def measure(text: str, abstract_title: str | None = None, *,
+            printed: Mapping[str, str] | None = None) -> Counts:  # fmt: skip
     """Counts over manuscript source, before bindings are substituted. `abstract_title` is
-    what a journal profile calls the abstract where it is not "Abstract".
+    what a journal profile calls the abstract where it is not "Abstract"; `printed` gives
+    each value's printed form by its name, where the caller has loaded the results.
 
-    Counting the source rather than the built document means a binding counts as one word
-    whatever it resolves to. That is close enough for a limit, and it means the count does
-    not change when the analysis is re-run. The AI-use statement the build writes is not one
-    word: G4's text has it as it prints (`statement.printed_in`).
+    A pointer counts the two words it prints, and a value the words of its printed form, or
+    one word where `printed` does not give it (`count_words`). The AI-use statement the
+    build writes is not one word: G4's text has it as it prints (`statement.printed_in`).
     """
     # The front matter goes before the split. `split_sections` trims the text before the
     # first heading, which takes the newline after the closing `---` with it, and without
     # that newline `count_words` no longer recognised the block: every word of the YAML,
     # keys included, counted as main text.
-    printed = without_front_matter(text)
+    unfronted = without_front_matter(text)
     # A reference list under a line that is no heading, `**References**`, is not counted, as
     # the list under `# References` is not. Its characters are made NULs, which count no
     # word: not spaces, which would make a line blank and a `#` line under it a heading. Its
     # spaces stay spaces, so that a blank line stays blank and a heading under it one. The
     # words are counted in the text so blanked, `counted`; the tables and figures in the
     # text as it is, so that a display item's binding is never lost with a list.
-    counted = printed
-    for start, end in unmarked_reference_lists(printed):
+    counted = unfronted
+    for start, end in unmarked_reference_lists(unfronted):
         counted = counted[:start] + re.sub(r"\S", NUL, counted[start:end]) + counted[end:]
     sections = split_sections(counted)
     abstract = main = 0
@@ -676,20 +709,20 @@ def measure(text: str, abstract_title: str | None = None) -> Counts:
         chain.append(section)
         if any(s.is_references for s in chain):
             continue
-        words = count_words(section.body)
+        words = count_words(section.body, printed)
         if section.names_abstract(abstract_title):
             abstract += words
         elif any(s.names_abstract(abstract_title) for s in chain):
-            abstract += words + count_words(section.title)
+            abstract += words + count_words(section.title, printed)
         else:
-            main += words + count_words(section.title)
+            main += words + count_words(section.title, printed)
     return Counts(
         abstract_words=abstract,
         main_text_words=main,
         total_words=abstract + main,
         sections=tuple(s.title for s in sections if s.title),
-        tables=len(re.findall(r"\{\{table\.[a-z0-9_.]+\}\}", printed)),
+        tables=len(re.findall(r"\{\{table\.[a-z0-9_.]+\}\}", unfronted)),
         # A figure placed by hand counts as one a binding places: pandoc numbers both.
-        figures=len(re.findall(r"\{\{figure\.[a-z0-9_.]+\}\}", printed))
-        + _figures_placed(printed),
+        figures=len(re.findall(r"\{\{figure\.[a-z0-9_.]+\}\}", unfronted))
+        + _figures_placed(unfronted),
     )

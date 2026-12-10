@@ -704,14 +704,14 @@ def test_an_accented_letter_on_the_page_is_read_from_the_pdftotext_of_xpdf(
     assert "including naïve animals" in haystack
 
 
-def test_an_item_set_with_one_space_after_its_number_is_no_item_and_says_no_pdftotext(
+def test_an_item_set_with_one_space_after_its_number_is_no_item_and_the_message_names_poppler(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "ARRIVE's items are found only as poppler's
     `pdftotext` sets them"): Xpdf's one space between an item's number and its text is no
     item line, which asks for two or more as poppler sets them, and the transcription stops
-    at "no items found" without a word about which `pdftotext` it wants. The 2026-11-09
-    triage planned a fix (F12), which will change this test."""
+    at "no items found". The message says which `pdftotext` the page is read by (F12 of the
+    Known-gaps triage)."""
     from manuscript_guard.reporting.columns import ColumnRecipe, transcribe_columns
 
     path = tmp_path / "ARRIVE.pdf"
@@ -721,7 +721,11 @@ def test_an_item_set_with_one_space_after_its_number_is_no_item_and_says_no_pdft
     pdftotext_runs(monkeypatch, f"import sys; sys.stdout.write({xpdf!r})")
     with pytest.raises(RecipeError) as raised:
         transcribe_columns(path, recipe)
-    assert str(raised.value) == "ARRIVE.pdf: no items found on pages (2,)"
+    assert str(raised.value) == (
+        "ARRIVE.pdf: no items found on pages (2,). A checklist's page is read as poppler's "
+        "pdftotext lays it out; another pdftotext on PATH, such as Xpdf's, which Git for "
+        "Windows installs, sets an item's line otherwise: put poppler's first on PATH"
+    )
     # The other side: the same line as poppler sets it, several spaces after the number.
     poppler = xpdf.replace("1 Describe", "1   Describe")
     monkeypatch.undo()

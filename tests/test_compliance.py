@@ -12,8 +12,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from manuscript_guard.contracts import load_project
+from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.gates import check_journal, check_reporting, scaffold_completion
+from manuscript_guard.gates.journal import printed_values
 from manuscript_guard.text.sections import count_words, headings, measure, split_sections
 
 JOURNAL = Path("profiles") / "journals" / "demo-journal.yaml"
@@ -91,17 +92,40 @@ def test_words_exclude_what_journals_exclude() -> None:
     assert count_words(text) == 8
 
 
-def test_a_bound_pointer_or_value_counts_no_word_where_typed_it_counts() -> None:
-    """A known gap (DESIGN.md, Known gaps, "A ref counts no word"): the count masks every
-    binding, so "Table 2" typed counts two words and `{{ref.table.a}}` none, and a value
-    typed counts one where bound it counts none. The 2026-11-09 triage planned a fix (F12),
-    which will change this test."""
+def test_a_bound_pointer_or_value_counts_the_words_it_prints() -> None:
+    """A bound pointer counts the two words it prints, "Table 2", its number alone one, and
+    a bound value the words of its printed form where the count is given them, one where it
+    is not (F12 of the Known-gaps triage; Basile, 2026-12-10). The count masked every
+    binding, and a paper binding its pointers near the limit was counted short."""
     assert count_words("See Table 2 here.") == 4
-    assert count_words("See {{ref.table.a}} here.") == 2
+    assert count_words("See {{ref.table.a}} here.") == 4
+    assert count_words("See Tables {{num.table.a}} and {{num.table.b}} here.") == 6
     assert count_words("It was 3.2 here.") == 4
-    assert count_words("It was {{results.ror.point}} here.") == 3
-    # Measured as G4 measures the main text: the heading's word, and "See" and "here".
-    assert measure("# Results\n\nSee {{ref.table.a}} here.\n").main_text_words == 3
+    assert count_words("It was {{results.ror.point}} here.") == 4
+    assert count_words("It was {{lit.smith.rate}} here.") == 4
+    printed = {"results.model.kind": "logistic regression", "results.ror.ci": "1.4 (1.1 to 1.8)",
+               "results.none": ""}  # fmt: skip
+    assert count_words("A {{results.model.kind}} was fitted.", printed) == 5
+    assert count_words("It was {{results.ror.ci}} here.", printed) == 7
+    assert count_words("It was {{results.none}} here.", printed) == 3
+    assert count_words("It was {{results.unknown}} here.", printed) == 4, "one word, unknown"
+    # What prints no word of the text counts none: an anchor, a block, a binding in code.
+    assert count_words("It was so. {{method.fit}}") == 3
+    assert count_words("Seen.\n\n{{table.main}}\n\n{{figure.forest}}\n") == 1
+    assert count_words("Type `{{results.ror.point}}` here.") == 2
+    # Measured as G4 measures the main text: the heading's word, "See", the two and "here".
+    assert measure("# Results\n\nSee {{ref.table.a}} here.\n").main_text_words == 5
+    bound = "# Results\n\nA {{results.model.kind}} here.\n"
+    assert measure(bound, printed=printed).main_text_words == 5
+
+
+def test_a_pointer_counts_two_words_whatever_its_form_prints() -> None:
+    """A known gap (DESIGN.md, Known gaps, "A ref counts two words"): a pointer is counted
+    as "Table 2" whatever form the journal's profile gives it, so "Supplementary Table 1"
+    counts two words where it prints three; and a value counts one word where the count is
+    not given its printed form, as in a figure's legend."""
+    assert count_words("See {{ref.table.supp}} here.") == 4
+    assert count_words("A {{results.model.kind}} was fitted.") == 4
 
 
 def test_sections_are_split_on_top_level_headings() -> None:
@@ -197,7 +221,9 @@ def test_front_matter_does_not_push_a_paper_over_its_limit(project: Path) -> Non
     from manuscript_guard.build.assemble import strip_front_matter
 
     text = (project / "manuscript" / "main.md").read_text(encoding="utf-8")
-    printed = measure(strip_front_matter(text)[0]).main_text_words
+    # Each value counted as the words it prints, as G4 counts it (F12).
+    values = printed_values(load_namespace(load_project(project)[0])[0])
+    printed = measure(strip_front_matter(text)[0], printed=values).main_text_words
     edit_yaml(project / JOURNAL, lambda d: d["limits"].update(main_text_words=printed))
     report = journal_report(project)
     assert report.counts["main_text_words"] == printed
@@ -251,7 +277,8 @@ def test_exceeding_a_word_limit_is_caught(project: Path) -> None:
 
 def test_approaching_a_limit_warns(project: Path) -> None:
     text = (project / "manuscript" / "main.md").read_text(encoding="utf-8")
-    actual = measure(text).main_text_words
+    values = printed_values(load_namespace(load_project(project)[0])[0])
+    actual = measure(text, printed=values).main_text_words
 
     def near(document: dict) -> None:
         document["limits"].update(main_text_words=actual + 1)
@@ -842,18 +869,47 @@ def test_a_quote_in_a_script_without_spaces_or_across_markup_is_not_on_the_page(
     [
         ("no more than twenty-four figures", 4, True),
         ("no more than twenty-four figures", 24, False),
-        ("should not exceed 3 500 words", 3, True),
-        ("should not exceed 123 456 words", 456, True),
-        # The other side of the rule of thousands: a group of one or two digits before.
+        # One number, its thousands set off by a space: it states neither of its groups
+        # (F12 of the Known-gaps triage; Basile, 2026-12-10).
+        ("should not exceed 3 500 words", 3, False),
+        ("should not exceed 3 500 words", 500, False),
+        ("should not exceed 3 500 words", 3500, True),
+        ("should not exceed 3\N{THIN SPACE}500 words", 3, False),
+        ("should not exceed 3\N{NO-BREAK SPACE}500 words", 3500, True),
+        ("should not exceed 12 456 words", 12, False),
         ("should not exceed 12 456 words", 456, False),
+        ("should not exceed 1 250 000 characters", 1, False),
+        ("should not exceed 1 250 000 characters", 250, False),
+        # The other side: a number before a group that is not of three digits is a number
+        # of its own.
+        ("up to 3 50-word summaries", 3, True),
+        ("up to 3 5000-word reviews", 3, True),
+        ("up to 3, 500-word summaries", 3, True),
+        # Nor is white space that is no single space a separator of thousands: a table of
+        # limits copied from a page, a line break, two spaces (round 1 of #1013).
+        ("Review\t4000\t250\t6\t150", 6, True),
+        ("Review\t4000\t250\t6\t150", 150, False),
+        ("Figures: 6\n150 references", 6, True),
+        ("Figures 6  150 references", 6, True),
+        # A number whose thousands a line break sets off is still read whole, as before.
+        ("no more than 3\n500 words", 3500, True),
+        ("no more than 3\n500 words", 3, True),
+        ("no more than 3\N{NARROW NO-BREAK SPACE}500 words", 3, False),
+        # The limit: a group of three digits before another is read as two numbers, as a
+        # table of limits saved as text sets them ("900 150"), so "123 456" states 456; and
+        # a count before a number of three digits is read as its thousands.
+        ("should not exceed 123 456 words", 456, True),
+        ("abstract 900 150", 150, True),
+        ("up to 3 500-word summaries", 3, False),
     ],
 )
 def test_a_quote_states_a_number_its_longer_number_holds(
     quote: str, value: int, states: bool
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A journal's quoted rules"): "twenty-four" states
-    4, "3 500" states 3 and "123 456" states 456. The 2026-11-09 triage planned a fix (F12),
-    which will change this test."""
+    4 and "123 456" states 456. A group of one or two digits, a space and a group of three
+    are one number, which states neither group; so "3 500-word summaries" does not state
+    3."""
     from manuscript_guard.gates.journal_quotes import _states
 
     assert _states(quote, value) is states

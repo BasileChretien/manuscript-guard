@@ -13,7 +13,7 @@ eventually and silently. A profile older than a year is reported, because it pro
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -94,14 +94,27 @@ def main_text(project: Project, *, formula: str = "") -> str:
     return printed_in(project, "\n\n".join(without_front_matter(read_text(p)) for p in sources))
 
 
-def measured(project: Project, named: str | None = None, text: str | None = None) -> Counts:
+def printed_values(namespace: Mapping[str, object]) -> dict[str, str]:
+    """Each value's printed form by its name, "results.cohort.n", for the count of words."""
+    return {name: str(getattr(value, "display", "")) for name, value in namespace.items()}
+
+
+def measured(project: Project, named: str | None = None, text: str | None = None,
+             printed: Mapping[str, str] | None = None) -> Counts:  # fmt: skip
     """The main text's counts, as G4 holds them to the journal's limits: `measure` of
     `main_text`, and in a LaTeX manuscript its tables and figures as LaTeX numbers them
     (`latex_displays`). `named` is what the journal's profile calls the abstract; `text` the
-    main text where the caller has read it already."""
+    main text where the caller has read it already; `printed` each value's printed form by
+    its name, for the count of its words, read from the project's results and literature
+    where the caller has not loaded them, so that the title page declares the count G4
+    checks."""
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
-    counts = measure(main_text(project) if text is None else text, named)
+    if printed is None:
+        from manuscript_guard.contracts import load_namespace
+
+        printed = printed_values(load_namespace(project)[0])
+    counts = measure(main_text(project) if text is None else text, named, printed=printed)
     folder = project.path("manuscript")
     if manuscript_format(folder) != LATEX:
         return counts
@@ -171,7 +184,8 @@ FROM_RECORDS = (
 
 
 def check_journal(project: Project, *, records: bool = True,
-                  cited: set[str] | None = None) -> Report:  # fmt: skip
+                  cited: set[str] | None = None,
+                  namespace: Mapping[str, object] | None = None) -> Report:  # fmt: skip
     """G4 on the project's manuscript. With `records` False, only what reads the manuscript's
     text and the profile: its limits, its tables as it types them among them, its abstract,
     its sections and statements, its data statement and the profile's age, for a paper in no
@@ -224,7 +238,8 @@ def check_journal(project: Project, *, records: bool = True,
     # never going to count in the first place.
     text = main_text(project)
     named = abstract_title_of(document)
-    counts = measured(project, named, text)
+    counts = measured(project, named, text,
+                      None if namespace is None else printed_values(namespace))  # fmt: skip
     if not records:
         counts = _typed_tables(project, counts, text)
     report = report.merge(_check_limits(document, counts, path))

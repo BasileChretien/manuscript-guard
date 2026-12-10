@@ -6711,6 +6711,118 @@ def _last_words(item: str) -> str:
     return item.removeprefix("- ")
 
 
+# ---------------------------------------------------------------- what the main text leaves out
+
+#: The forms of a level-1 heading a section of the main text is written under: ATX, numbered,
+#: in bold, numbered and in bold, and underlined.
+MAIN_HEADINGS = ("# {}", "# 2. {}", "# **{}**", "# 1. **{}**", "{}\n===")
+#: The titles of a statement of the back matter the code names (`names_statement`).
+NAMED_STATEMENTS = (
+    "Funding", "Acknowledgements", "Data availability statement", "Competing interests",
+    "Declaration of generative AI and AI-assisted technologies in the writing process",
+    "Ethics approval and consent to participate", "Funding/Support",
+)  # fmt: skip
+#: A statement's title the code does not name, and the required statement's pattern that
+#: finds it on its heading's line, as a journal's profile writes one.
+PATTERNED_STATEMENTS = ("Author contributions (CRediT)", "Authors' contributions (CRediT roles)")
+STATEMENT_PATTERN = r"(?i)^#+\s*(?:authors?'?\s+contributions|credit)"
+#: The Keywords' titles.
+KEYWORDS_TITLES = ("Keywords", "Key words", "KEYWORDS")
+#: Titles of the body that only open with a statement's or a box's name.
+BODY_LOOKALIKES = ("Funding sources of the included trials", "Highlights of the cohort")
+
+
+def _heading_words(title: str) -> int:
+    """The words a heading's title counts as printed: its number among them, its marks off."""
+    return sum(1 for token in title.replace("*", " ").split() if any(c.isalnum() for c in token))
+
+
+def main_text_expected(pieces: list[tuple[str, str, int]], includes: frozenset[str],
+                       patterned: bool) -> tuple[int, int, list[list[Any]]]:  # fmt: skip
+    """What G4's count of a paper of `main_text_papers` gives: the Abstract's words, the main
+    text's, and each part left out as [group, words], where the profile counts `includes`
+    back in and gives the statement's pattern where `patterned`."""
+    abstract = main = 0
+    left: list[list[Any]] = []
+    for kind, _title, words in pieces:
+        group = {"box": "boxes", "keywords": "keywords", "statement": "statements",
+                 "patterned": "statements" if patterned else None}.get(kind)  # fmt: skip
+        if kind == "abstract":
+            abstract += words
+        elif kind == "references":
+            continue
+        elif group is None or group in includes:
+            main += words
+        else:
+            left.append([group, words])
+    return abstract, main, left
+
+
+@st.composite
+def main_text_papers(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, int]]]:
+    """A Markdown main text holding one of every part G4's count of the main text reads, in
+    an order drawn (Drug_Japan D40): a preamble before the first heading and an Introduction,
+    the body's; a box the profile declares under a form of heading drawn, at the top, and
+    under a heading of the body; the Keywords; a statement the code names, and one only a
+    required statement's pattern finds; a Declarations section with statements under it, one
+    part; a statement under the Methods and titles that only open with a statement's or a
+    box's name, the body's; an Abstract holding a box and the Keywords, the Abstract's; and a
+    reference list, counted nowhere. With each part as (kind, title, words)."""
+
+    def words(least: int = 1, most: int = 5) -> tuple[str, int]:
+        drawn = draw(st.lists(st.sampled_from(FILLER), min_size=least, max_size=most))
+        return " ".join(drawn) + ".", len(drawn)
+
+    def heading(title: str, form: str = "# {}") -> tuple[str, int]:
+        return BOX_HEADINGS_WRITTEN(form, title), _heading_words(form.format(title).split(
+            "\n")[0].lstrip("#"))  # fmt: skip
+
+    def section(title: str, form: str = "# {}") -> tuple[str, int]:
+        written, counted = heading(title, form)
+        body, many = words()
+        return f"{written}\n\n{body}", counted + many
+
+    def part(kind: str, title: str, form: str = "# {}") -> tuple[str, tuple[str, str, int]]:
+        written, counted = section(title, form)
+        return written, (kind, title, counted)
+
+    def under(top: tuple[str, tuple[str, str, int]],
+              *nested: tuple[str, tuple[str, str, int]]) -> tuple[str, list]:  # fmt: skip
+        return "\n\n".join([top[0], *(one[0] for one in nested)]), [top[1], *(
+            one[1] for one in nested)]  # fmt: skip
+
+    boxes = [title for titles in BOX_TITLES.values() for title in titles]
+    forms = st.sampled_from(MAIN_HEADINGS)
+    parts: list[tuple[str, list[tuple[str, str, int]]]] = [
+        under(part("box", draw(st.sampled_from(boxes)), draw(forms))),
+        # Under a heading of the body, a box is still left out, as G4's checks of boxes read it.
+        under(part("body", "Discussion"), part("box", draw(st.sampled_from(boxes)), "## {}")),
+        under(part("keywords", draw(st.sampled_from(KEYWORDS_TITLES)), draw(forms))),
+        under(part("statement", draw(st.sampled_from(NAMED_STATEMENTS)), draw(forms))),
+        under(part("patterned", draw(st.sampled_from(PATTERNED_STATEMENTS)))),
+    ]
+    # A Declarations section is one statement with what is under it.
+    declarations = under(part("statement", "Declarations"), part("statement", "Funding", "## {}"),
+                         part("statement", "Competing interests", "## {}"))  # fmt: skip
+    parts.append((declarations[0], [("statement", "Declarations",
+                                     sum(one[2] for one in declarations[1]))]))  # fmt: skip
+    # Under the Methods, a statement is the body's.
+    parts.append(under(part("body", "Methods"), part("body", "Ethics approval", "## {}")))
+    parts += [under(part("body", title)) for title in (*BODY_LOOKALIKES, "Introduction")]
+    # Inside the Abstract, a box and the Keywords are the Abstract's.
+    opening, counted = words()
+    inside = [section(draw(st.sampled_from(boxes)), "## {}"),
+              section(draw(st.sampled_from(KEYWORDS_TITLES)), "## {}")]  # fmt: skip
+    parts.append(("\n\n".join([f"# Abstract\n\n{opening}", *(w for w, _c in inside)]),
+                  [("abstract", "Abstract", counted + sum(c for _w, c in inside))]))
+    parts.append(("# References\n\n1. Roe A. A title. 2020.", [("references", "References", 0)]))
+    order = draw(st.permutations(parts))
+    preamble, counted = words()
+    text = preamble + "\n\n" + "\n\n".join(written for written, _pieces in order) + "\n"
+    pieces = [("body", "", counted)] + [piece for _written, held in order for piece in held]
+    return text, pieces
+
+
 @st.composite
 def _latex_box_paper(draw: st.DrawFn) -> tuple[str, list, list[str]]:
     """A LaTeX document holding a box in its environment and three under their headings, an
@@ -25182,6 +25294,11 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts().map(lambda text: {"text": text}),
     ),
     "boxes": box_papers().map(lambda drawn: drawn[0]),
+    "main text count": st.tuples(
+        main_text_papers(), st.sets(st.sampled_from(("statements", "boxes"))), st.booleans(),
+    ).map(lambda drawn: {"text": drawn[0][0], "boxes": list(BOX_RULES),
+                         "statements": [STATEMENT_PATTERN] if drawn[2] else [],
+                         "includes": sorted(drawn[1])}),  # fmt: skip
     "communicate anchors": st.one_of(
         communication_texts().map(lambda drawn: {"text": drawn[0]}),
         texts().map(lambda text: {"text": text}),

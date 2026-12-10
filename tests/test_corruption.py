@@ -26880,7 +26880,13 @@ def test_a_second_files_front_matter_is_not_a_required_section(project: Path) ->
     )
     after = _journal(project)
     assert "missing-required-section" in codes(after)
-    assert after.counts["main_text_words"] == before.counts["main_text_words"] + 3
+    # The words go on the last section, the Competing interests statement, which the main
+    # text's count leaves out (Drug_Japan D40).
+    assert after.counts["main_text_words"] == before.counts["main_text_words"]
+    from manuscript_guard.gates.journal import measured
+
+    left_out = measured(load_project(project)[0]).left_out
+    assert [(one.title, one.words) for one in left_out][-1] == ("Competing interests", 4 + 3)
 
 
 # A section found by its heading. G4 counted "2. Methods" and "Patients and methods" as the
@@ -44289,12 +44295,14 @@ def test_references_as_an_item_of_a_list_opens_no_reference_list(
 def test_a_blank_line_of_spaces_in_a_reference_list_still_ends_a_paragraph() -> None:
     """The word count makes the list's characters NULs so that it counts none of its words.
     A line of spaces made NULs was no longer blank, and the `#` line under it was no longer a
-    heading: the Data availability section was gone from the count."""
+    heading: the Data availability section was gone from the count. It is a statement of the
+    back matter, which the main text's count leaves out and names (Drug_Japan D40)."""
     from manuscript_guard.text.sections import measure
 
     text = "**References**\n\n1. Doe J. Title. 2019.\n  \n# Data availability\n\nText here.\n"
     assert measure(text).sections == ("Data availability",)
-    assert measure(text).main_text_words == 4
+    assert measure(text).main_text_words == 0
+    assert [(one.title, one.words) for one in measure(text).left_out] == [("Data availability", 4)]
 
 
 def test_declaring_no_english_a_mostly_american_paper_hears_of_its_british_word(
@@ -46658,6 +46666,124 @@ def test_a_reference_list_is_known_by_its_title_as_each_reader_reads_titles(
     assert (_kind_of(title, False, None) == SET_APART) is audit_and_recycling
     assert unmatched(_TURKISH_ENTRY) == ([] if audit_and_recycling else ["2021", "207", "46"])
     assert unmatched(_VANCOUVER_ENTRY) == []
+
+
+def _main_text_over_8000(root: Path, introduction: int, **limits: object) -> None:
+    """The example made Drug_Japan D40's paper: a profile of 8,000 words of main text that
+    declares the Highlights, and a manuscript of Highlights of 100 words, Keywords, an
+    Introduction of `introduction` words and a Funding statement of 20."""
+    profile = root / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(profile.read_text(encoding="utf-8"))
+    document["limits"] = {**document["limits"], "main_text_words": 8000, **limits}
+    document["boxes"] = [{"id": "highlights", "heading": "^highlights$"}]
+    profile.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    words = lambda count: " ".join(["word"] * count)  # noqa: E731
+    main_md(root).write_text(
+        f"# Highlights\n\n- {words(100)}\n\n# Abstract\n\n{words(50)}\n\n# Keywords\n\n"
+        f"falls; older adults\n\n# Introduction\n\n{words(introduction)}\n\n# Funding\n\n"
+        f"{words(20)}\n", encoding="utf-8")  # fmt: skip
+
+
+def _limit_said(root: Path) -> list[tuple[str, str]]:
+    from manuscript_guard.gates import check_journal
+
+    report = check_journal(load_project(root)[0])
+    return [(f.code, f.message) for f in report.findings
+            if f.code.endswith("journal-limit") and f.message.startswith("main text: ")]
+
+
+def test_a_body_under_the_limit_is_not_put_over_it_by_its_highlights_keywords_and_statements(
+    project: Path,
+) -> None:
+    """Drug_Japan D40: G4 counted every section but the Abstract and the References as main
+    text, so 7,950 words of body with 100 of Highlights and 20 of Funding were over a limit of
+    8,000. The Highlights the profile declares, the Keywords and the statements of the back
+    matter are left out, the finding names them, and the title page prints the same count."""
+    from manuscript_guard.build.submission import _counts
+
+    _main_text_over_8000(project, 7950)
+    assert _limit_said(project) == [(
+        "near-journal-limit", "main text: 7951 words, limit 8000, leaving out the Highlights "
+        "(101), the Keywords (4) and 1 statement (21)")]  # fmt: skip
+    assert _counts(load_project(project)[0]).main_text_words == 7951
+
+
+def test_a_body_over_the_limit_is_over_it_with_its_boxes_and_statements_left_out(
+    project: Path,
+) -> None:
+    """The true defect is still reported: a body of 8,100 words is over 8,000 with the
+    Highlights, the Keywords and the statements left out; and where the profile says the limit
+    counts the statements and the boxes, a body of 7,950 is over it with them."""
+    _main_text_over_8000(project, 8100)
+    assert _limit_said(project) == [(
+        "over-journal-limit", "main text: 8101 words, limit 8000, leaving out the Highlights "
+        "(101), the Keywords (4) and 1 statement (21)")]  # fmt: skip
+    _main_text_over_8000(project, 7950, main_text_includes=["statements", "boxes"])
+    assert _limit_said(project) == [(
+        "over-journal-limit", "main text: 8073 words, limit 8000, leaving out the Keywords (4)")]
+
+
+@pytest.mark.parametrize(
+    ("written", "patterns", "includes", "main", "abstract", "left"),
+    [
+        # A statement the code does not name, found by the profile's pattern on its heading.
+        ("# Author contributions (CRediT)\n\nA B.\n", (r"(?i)^#+\s*(credit|author contrib)",),
+         (), 3, 2, [("statements", 5)]),
+        ("# Author contributions (CRediT)\n\nA B.\n", (), (), 8, 2, []),
+        # Under another heading a statement is the body's.
+        ("# Methods\n\nWe did.\n\n## Ethics approval\n\nGranted.\n", (), (), 9, 2, []),
+        # A Declarations section goes with what is under it.
+        ("# Declarations\n\n## Funding\n\nNone.\n\n## Competing interests\n\nNone.\n", (), (),
+         3, 2, [("statements", 6)]),
+        # The profile counts the statements back in; the Keywords stay out.
+        ("# Funding\n\nNone received.\n\n# Keywords\n\nfalls\n", (), ("statements",), 6, 2,
+         [("keywords", 2)]),
+        # A box or the Keywords inside the Abstract are the Abstract's.
+        ("", (), (), 3, 2 + 4 + 2, []),
+    ],
+)  # fmt: skip
+def test_what_the_main_text_s_count_leaves_out_is_read_by_heading_and_place(
+    written: str, patterns: tuple[str, ...], includes: tuple[str, ...], main: int,
+    abstract: int, left: list[tuple[str, int]],
+) -> None:
+    """What `measure` leaves out of the main text (Drug_Japan D40), and what it keeps: a
+    statement the profile's pattern finds; none under another heading; a section with its
+    subsections; the groups a profile counts back in, never the Keywords; nothing inside the
+    Abstract."""
+    from manuscript_guard.text.boxes import box_rules
+    from manuscript_guard.text.sections import Apart, measure
+
+    rules = tuple(box_rules({"boxes": [{"id": "highlights", "heading": "^highlights$"}]})[0])
+    inside = "" if written else "## Highlights\n\nOne two three.\n\n## Keywords\n\nfalls\n\n"
+    text = f"# Abstract\n\nTwo words.\n\n{inside}# Results\n\nWe saw.\n\n{written}"
+    counts = measure(text, apart=Apart(rules, patterns, frozenset(includes)))
+    assert (counts.main_text_words, counts.abstract_words) == (main, abstract)
+    assert [(one.group, one.words) for one in counts.left_out] == left
+
+
+def test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text() -> None:
+    """A known gap (DESIGN.md, Known gaps, "What the main text's count leaves out is known by
+    its headings"): a statement under another heading, a manuscript written under one title
+    heading among them, and a statement that opens on its label with no heading, are counted
+    as the body."""
+    from manuscript_guard.text.sections import measure
+
+    titled = "# A study of reports\n\n## Results\n\nWe saw.\n\n## Funding\n\nNone received.\n"
+    assert (measure(titled).main_text_words, measure(titled).left_out) == (10, ())
+    labelled = "# Results\n\nWe saw.\n\n**Funding:** None received.\n"
+    assert (measure(labelled).main_text_words, measure(labelled).left_out) == (6, ())
+
+
+def test_a_box_the_profile_does_not_declare_is_main_text() -> None:
+    """A known gap (DESIGN.md, Known gaps, "What the main text's count leaves out is known by
+    its headings"): the Highlights are left out only where the profile declares the box."""
+    from manuscript_guard.gates.journal import apart_of
+    from manuscript_guard.text.sections import measure
+
+    text = "# Highlights\n\n- Three short words.\n\n# Results\n\nWe saw.\n"
+    assert measure(text, apart=apart_of({})).main_text_words == 7
+    declared = apart_of({"boxes": [{"id": "highlights", "heading": "^highlights$"}]})
+    assert measure(text, apart=declared).main_text_words == 3
 
 
 def test_g4_reads_the_main_text_files_in_the_order_the_build_prints_them(project: Path) -> None:

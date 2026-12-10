@@ -807,16 +807,20 @@ def test_a_heading_after_a_structured_abstract_counts_toward_its_limit(
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A PDF manuscript"): a heading between a PDF's
     structured abstract and its Introduction is placed under the Abstract, and its words
-    count toward the abstract's limit in G4; after an Abstract of words alone it is the main
-    text's, and so are they."""
+    count toward the abstract's limit in G4; after an Abstract of words alone it is a
+    statement of the back matter, which the main text's count leaves out and names
+    (Drug_Japan D40)."""
     journal = tmp_path / "words.yaml"
     journal.write_text(profile(tmp_path).read_text(encoding="utf-8").replace(
         "  tables: 5\n", "  abstract_words: 10\n  main_text_words: 10\n"),
         encoding="utf-8")  # fmt: skip
     extra = [title, " ".join(["word"] * 8) + ".", " ".join(["word"] * 8) + "."]
     for opening, level, words in (([PAPER[1], "Background", "Drugs are used.", "Results"], 2,
-                                   ("abstract: 42 words", "main text: 41 words")),
-                                  ([PAPER[1]], 1, ("abstract: 20 words", "main text: 58 words")),
+                                   ("abstract: 42 words, limit 10",
+                                    "main text: 41 words, limit 10")),
+                                  ([PAPER[1]], 1, ("abstract: 20 words, limit 10",
+                                                   "main text: 41 words, limit 10, leaving out "
+                                                   "1 statement (17)")),
                                   ):  # fmt: skip
         lines = [PAPER[0], *opening, PAPER[2], PAPER[3], *extra, *PAPER[4:]]
         # One page, with no running head or foot: a one-page PDF does not have them taken
@@ -826,8 +830,7 @@ def test_a_heading_after_a_structured_abstract_counts_toward_its_limit(
                      first_page=None)  # fmt: skip
         assert (title, level) in [(t, n) for _line, t, n in reading.read_pdf(path).placed]
         _code, report, _err = audited(capsys, str(path), "--journal", str(journal))
-        assert sorted(f["message"] for f in found(report, "over-journal-limit")) == [
-            f"{words[0]}, limit 10", f"{words[1]}, limit 10"]
+        assert sorted(f["message"] for f in found(report, "over-journal-limit")) == list(words)
 
 
 @needs_pdftotext

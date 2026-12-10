@@ -201,17 +201,26 @@ def test_a_box_heading_that_is_no_pattern_fails_and_the_rest_are_read(project: P
     assert _codes(project) == {"box-heading-invalid": FAIL}
 
 
-def test_a_box_s_words_count_towards_the_main_text_s_word_limit(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The boxes a journal prints beside the abstract
-    (2026-10-28), what G4 does not read"): a box's words are counted in the main text, as
-    any section's are, and can put it over the journal's limit."""
+def test_a_box_s_words_are_left_out_of_the_main_text_s_count_unless_the_limit_counts_them(
+    project: Path,
+) -> None:
+    """A box the profile declares is left out of the main text's count, and the finding that
+    gives the count names it; where the profile says the journal's limit counts the boxes
+    (`limits.main_text_includes`), its words are counted, and can put the main text over the
+    limit (Drug_Japan D40: until then a box's words always counted)."""
     _asks(project, boxes=[HIGHLIGHTS])
     before = check_journal(load_project(project)[0]).counts["main_text_words"]
     profile = yaml.safe_load((project / PROFILE).read_text(encoding="utf-8"))
     _asks(project, limits={**profile["limits"], "main_text_words": before})
-    assert "over-journal-limit" not in {
-        f.code for f in check_journal(load_project(project)[0]).failures}
     _write(project, "# Highlights\n\n- One two three.\n- Four.\n- Five.\n\n")
+    report = check_journal(load_project(project)[0])
+    assert report.counts["main_text_words"] == before
+    assert "over-journal-limit" not in {f.code for f in report.failures}
+    [near] = [f for f in report.findings if f.code == "near-journal-limit"
+              and f.message.startswith("main text: ")]  # fmt: skip
+    assert "leaving out the Highlights (6) and 3 statements (" in near.message, near.message
+    _asks(project, limits={**profile["limits"], "main_text_words": before,
+                           "main_text_includes": ["boxes"]})  # fmt: skip
     report = check_journal(load_project(project)[0])
     # The heading's word and the items' five.
     assert report.counts["main_text_words"] == before + 6

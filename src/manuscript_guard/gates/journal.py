@@ -31,7 +31,14 @@ from manuscript_guard.paths import SHIPPED_JOURNALS
 from manuscript_guard.sign_offs import settle
 from manuscript_guard.text.masking import without_front_matter
 from manuscript_guard.text.section_names import bare, methods_sections, names_abstract
-from manuscript_guard.text.sections import Counts, measure, scannable, split_sections
+from manuscript_guard.text.sections import (
+    Apart,
+    Counts,
+    left_out_said,
+    measure,
+    scannable,
+    split_sections,
+)
 
 GATE = "G4"
 PROFILE_DIR = SHIPPED_JOURNALS
@@ -99,22 +106,46 @@ def printed_values(namespace: Mapping[str, object]) -> dict[str, str]:
     return {name: str(getattr(value, "display", "")) for name, value in namespace.items()}
 
 
+def apart_of(document: dict | None) -> Apart:
+    """What the main text's count leaves out, as the journal's profile says it: the boxes it
+    declares, read as G4's checks of the boxes read them (`text.boxes.box_rules`), and the
+    patterns of its required statements, but for the groups its limit counts
+    (`limits.main_text_includes`). With no profile, what `measure` leaves out by default."""
+    from manuscript_guard.text.boxes import box_rules
+
+    if not isinstance(document, dict):
+        return Apart()
+    limits = document.get("limits") or {}
+    includes = frozenset(str(group) for group in limits.get("main_text_includes") or ())
+    statements = tuple(str(entry["pattern"]) for entry in document.get("required_statements")
+                       or () if isinstance(entry, dict) and entry.get("pattern"))  # fmt: skip
+    return Apart(tuple(box_rules(document)[0]), statements, includes)
+
+
 def measured(project: Project, named: str | None = None, text: str | None = None,
-             printed: Mapping[str, str] | None = None) -> Counts:  # fmt: skip
+             printed: Mapping[str, str] | None = None,
+             profile: dict | None = None) -> Counts:  # fmt: skip
     """The main text's counts, as G4 holds them to the journal's limits: `measure` of
     `main_text`, and in a LaTeX manuscript its tables and figures as LaTeX numbers them
     (`latex_displays`). `named` is what the journal's profile calls the abstract; `text` the
     main text where the caller has read it already; `printed` each value's printed form by
     its name, for the count of its words, read from the project's results and literature
     where the caller has not loaded them, so that the title page declares the count G4
-    checks."""
+    checks. `profile` is the journal's profile where the caller has read it, else the target
+    journal's is read: what the count leaves out is its (`apart_of`), and the abstract's
+    title where `named` is not given, so that every reader of the count has one number."""
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     if printed is None:
         from manuscript_guard.contracts import load_namespace
 
         printed = printed_values(load_namespace(project)[0])
-    counts = measure(main_text(project) if text is None else text, named, printed=printed)
+    if profile is None:
+        profile = _profile(project)
+    if named is None and profile is not None:
+        named = abstract_title_of(profile)
+    counts = measure(main_text(project) if text is None else text, named, printed=printed,
+                     apart=apart_of(profile))  # fmt: skip
     folder = project.path("manuscript")
     if manuscript_format(folder) != LATEX:
         return counts
@@ -239,7 +270,8 @@ def check_journal(project: Project, *, records: bool = True,
     text = main_text(project)
     named = abstract_title_of(document)
     counts = measured(project, named, text,
-                      None if namespace is None else printed_values(namespace))  # fmt: skip
+                      None if namespace is None else printed_values(namespace),
+                      document)  # fmt: skip
     if not records:
         counts = _typed_tables(project, counts, text)
     report = report.merge(_check_limits(document, counts, path))
@@ -430,6 +462,10 @@ def _check_limits(document: dict, counts, path: Path) -> Report:
         "tables": counts.tables,
         "display_items": counts.tables + counts.figures,
     }
+    # What the main text's count left out, said with each count of it, so that an author
+    # whose own count is larger can see why (Drug_Japan D40).
+    said = left_out_said(counts.left_out)
+    leaving = f", leaving out {said}" if said else ""
     report = Report()
     for key, limit in limits.items():
         if key not in actual:
@@ -437,12 +473,13 @@ def _check_limits(document: dict, counts, path: Path) -> Report:
         value = actual[key]
         label, unit = _LIMIT_LABELS.get(key, (key, ""))
         suffix = f" {unit}" if unit else ""
+        after = leaving if key in ("main_text_words", "total_words") else ""
         if value > limit:
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="over-journal-limit",
-                    message=f"{label}: {value}{suffix}, limit {limit}",
+                    message=f"{label}: {value}{suffix}, limit {limit}{after}",
                     path=path,
                     hint=f"{value - limit}{suffix} over",
                 )
@@ -453,7 +490,7 @@ def _check_limits(document: dict, counts, path: Path) -> Report:
                     gate=GATE,
                     code="near-journal-limit",
                     severity=WARN,
-                    message=f"{label}: {value}{suffix}, limit {limit}",
+                    message=f"{label}: {value}{suffix}, limit {limit}{after}",
                     path=path,
                     hint="little room left for a reviewer's requested additions",
                 )

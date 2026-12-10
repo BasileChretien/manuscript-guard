@@ -3,6 +3,17 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A box's words counted towards the main text's word limit (2026-12-10).** It stood under
+  "The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read": every
+  section but the Abstract and the References was main text, so a journal that counts its
+  Highlights apart held the paper to a count that included them, and its Keywords and
+  declarations with them. A review of 8,105 words of body was reported at 8,351 against a
+  limit of 8,000 (Drug_Japan D40). G4's count now leaves out each box the profile declares,
+  the Keywords and the statements of the back matter, counts the boxes or the statements back
+  in where the profile says the journal's limit does (`limits.main_text_includes`), and names
+  what it left out in the finding that gives the count (`text.sections.measure`). What it
+  still misses is an open entry, "What the main text's count leaves out is known by its
+  headings".
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

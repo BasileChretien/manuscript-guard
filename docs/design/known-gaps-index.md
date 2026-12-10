@@ -750,6 +750,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.
 - A change of English or of study type is not asked.
 - Left by round 2 of #452 (2026-10-28), to fix later.
+- What the main text's count leaves out is known by its headings (2026-12-10).
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
 - What `audit` reads of a LaTeX paper, its words and its references (Task 3, PR 1, 2026-10-28).
 - A table's totals are read in English, as partitions, a line at a time

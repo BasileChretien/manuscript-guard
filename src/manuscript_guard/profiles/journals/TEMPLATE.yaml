@@ -101,8 +101,16 @@ limits:
   abstract_words: 250
 
   # The body: introduction through discussion. Excludes abstract, references, tables and
-  # figure legends unless the journal says otherwise.
+  # figure legends unless the journal says otherwise. G4's count also leaves out the boxes
+  # declared under `boxes:` (the Highlights), the Keywords, and the statements of the back
+  # matter (funding, competing interests, author contributions, acknowledgements, data
+  # availability, the AI-use statement, and any heading a required statement's pattern
+  # below finds), and says what it left out.
   main_text_words: 3000
+
+  # Only where the page says the limit counts them: the statements of the back matter, the
+  # boxes, or both. Quote the words (`limits.main_text_includes`). The Keywords stay out.
+  # main_text_includes: [statements, boxes]
 
   # Use INSTEAD of main_text_words when the journal gives one figure covering everything.
   # Setting both means the manuscript must satisfy both, which is rarely what a journal meant.

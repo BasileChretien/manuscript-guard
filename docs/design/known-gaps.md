@@ -11345,11 +11345,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `supplementary.docx` is stale with it. While drafting the two counts agree.
     To fix. Pinned by `tests/test_cli.py::test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_document`.
 
+- **What the main text's count leaves out is known by its headings (2026-12-10).** G4's
+  count leaves out the boxes a profile declares, the Keywords and the statements of the back
+  matter, each by the heading it is under (Drug_Japan D40). Accepted.
+  - A statement is left out only at the top of the text: under another heading it is the
+    body's, so a manuscript written under one heading, `# A study of X` over `## Funding`,
+    has its statements counted.
+    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`.
+  - A statement with no heading of its own, a paragraph that opens on its label
+    ("**Funding:** None."), is counted with the section it is in.
+    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`.
+  - A box is left out only where the profile declares it under `boxes:`: the Highlights of a
+    profile with no such block are main text.
+    Pinned by `tests/test_corruption.py::test_a_box_the_profile_does_not_declare_is_main_text`.
+  - What the count left out is said in `over-journal-limit` and `near-journal-limit` only: a
+    main text well under its limit is counted with no word of what was left out.
+    Accepted.
+
 - **The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.**
   Accepted.
-  - A box's words count towards the main text's word limit, as any section's do: a journal
-    that counts its highlights apart is held to a count that includes them.
-    Pinned by `tests/test_journal_boxes.py::test_a_box_s_words_count_towards_the_main_text_s_word_limit`.
   - A box is read in one file: a heading in one file and its items in the next, or a LaTeX
     box's heading over an `\input` that holds its list, is a box of no items.
     Pinned by `tests/test_journal_boxes.py::test_a_box_whose_heading_and_items_are_in_two_files_is_a_box_of_no_items`

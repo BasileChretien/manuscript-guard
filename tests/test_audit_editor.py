@@ -299,6 +299,7 @@ UNREAD = {
 #: Codes the walk reads that an audit never gives, each with why.
 NEVER = {
     ("G7", "reference-retracted-cited"): "auditing/references.py hands `_standing` no excuse",
+    ("G6", "zero-width-in-word"): "auditing/gates.py runs `check_writing` with `zero_width` off",
 }
 
 #: The code-shaped strings of the audit's own modules that are no finding's code, each with

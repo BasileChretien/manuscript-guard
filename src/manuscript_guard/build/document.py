@@ -105,6 +105,55 @@ class MisreadError(BuildError):
     made: see `reading.misreading`."""
 
 
+class DocumentHeldOpen(BuildError):
+    """The document cannot be written where it is to go: another program, Word most often,
+    has it open."""
+
+
+#: What pandoc's error says where the file it writes cannot be opened: "withBinaryFile:
+#: permission denied" on Windows, "resource busy (file is locked)" where GHC locks it.
+_NOT_WRITTEN = re.compile(r"withBinaryFile|openBinaryFile|permission denied|resource busy",
+                          re.IGNORECASE)  # fmt: skip
+
+
+def held_open(output: Path) -> str:
+    """What the author is told where `output` cannot be written."""
+    return (f"{output} cannot be written: it is probably open in Word or another program. "
+            "Close it and build again, or build to another name with `-o`.")  # fmt: skip
+
+
+def refuse_held_open(output: Path) -> None:
+    """Raise `DocumentHeldOpen` where `output` is there and cannot be opened for writing, before
+    pandoc runs. Word opens a document it shows so that no other program may write it, and
+    pandoc then failed with a Haskell backtrace that named neither the file nor the cause
+    (Drug_Japan D31). Opened without truncating, so the document is left as it was. On a
+    POSIX system an open file is not locked and this passes; what pandoc says is then read
+    by `_pandoc_failed`."""
+    if not output.is_file():
+        return
+    try:
+        with output.open("r+b"):
+            pass
+    except PermissionError as exc:
+        raise DocumentHeldOpen(held_open(output)) from exc
+
+
+def _pandoc_failed(stderr: str, output: Path) -> BuildError:
+    """The error for a pandoc run that failed. Where it could not write `output`, the file
+    and the likely cause, without pandoc's backtrace; under `MANUSCRIPT_GUARD_DEBUG`, with
+    what pandoc said after it."""
+    from manuscript_guard.diagnostics import crashes
+
+    said = stderr.strip()
+    first = said.splitlines()[0] if said else ""
+    if output.name in first and _NOT_WRITTEN.search(first):
+        message = held_open(output)
+        if crashes.debugging():
+            message += f"\npandoc said:\n{said}"
+        return DocumentHeldOpen(message)
+    return BuildError(f"pandoc failed:\n{said}")
+
+
 @dataclass(frozen=True)
 class BuildResult:
     output: Path
@@ -841,6 +890,9 @@ def build_document(
     build_dir = project.path("build")
     build_dir.mkdir(parents=True, exist_ok=True)
     output = output or build_dir / (f"{SUPPLEMENTARY}.docx" if supplementary else "manuscript.docx")
+    # Asked first: a misreading below takes the old document away, which a document held
+    # open refuses too.
+    refuse_held_open(output)
     # Named after its output, so the annotated build does not overwrite the intermediate
     # the ordinary one just wrote - two builds, two sources, and either can be read after.
     source = build_dir / f"{output.stem}.md"
@@ -979,7 +1031,7 @@ def build_document(
 
         finished = subprocess.run(command, capture_output=True, text=True, cwd=root)
     if finished.returncode != 0:
-        raise BuildError(f"pandoc failed:\n{finished.stderr.strip()}")
+        raise _pandoc_failed(finished.stderr, output)
     if finished.stderr.strip():
         report = report.with_findings(
             Finding(
@@ -1105,6 +1157,9 @@ def _record_not_written(output: Path, reason: Exception) -> Report:
 
 
 SOURCE_STAMP = ".source.sha256"
+#: The name of the annotated copy in `build/`, the one document built without a stamp: G1's
+#: freshness check leaves it out by this name (Drug_Japan D21).
+ANNOTATED = "manuscript.annotated.docx"
 
 
 def _stamp_source(project, output: Path) -> None:

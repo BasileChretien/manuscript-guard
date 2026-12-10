@@ -154,8 +154,12 @@ def test_a_body_under_an_abstract_heading_of_a_higher_level_is_the_abstract_s(
                     encoding="utf-8")  # fmt: skip
     missing = sorted(f.message for f in journal_report(project).failures
                      if f.code == "missing-required-section")  # fmt: skip
-    names = ("Discussion", "Introduction", "Methods", "Results")
-    assert missing == [f"the journal requires a {name!r} section" for name in names]
+    assert missing == [
+        "the journal requires a 'Discussion' section",
+        "the journal requires a 'Methods' section",
+        "the journal requires a 'Results' section",
+        "the journal requires an 'Introduction' section",
+    ]
     counts = measure(main.read_text(encoding="utf-8"))
     assert counts.main_text_words == 0
     assert counts.abstract_words == counts.total_words > flat.abstract_words

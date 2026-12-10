@@ -131,6 +131,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `coauthor-flag-open` is held to the person, not to the item.
 - G1 fails only on the script that wrote a results file and on the inputs it declared.
 - The environment is the lockfiles at the project root, and only a warning.
+- Two files in `build/` are passed over by their names.
 - The figure-caption style reads one convention and nothing else.
 - A build killed outright leaves its generated reference document in `build/.cache`.
 - After a range of tables, a comma goes on with the list.
@@ -772,6 +773,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A patch that renames a key above an unchanged `doi:` line is not put to the person.
 - A later version's DOI is not a receipt's.
 - A receipt that cannot be read is not a receipt to G4.
+- G4 chooses "a" or "an" by the first letter of a name.
 - "Preprint-related" is read as every release.
 - arXiv and medRxiv take nothing from the tool.
 - What a bundle holds beyond the package is not in the crate.

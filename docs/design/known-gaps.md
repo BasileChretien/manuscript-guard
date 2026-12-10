@@ -704,6 +704,20 @@ a fix".
   `tests/test_r_emitter.py::test_a_lockfile_that_links_elsewhere_is_recorded_by_r_where_it_points`,
   `tests/test_corruption.py::test_a_fragment_written_before_the_environment_was_recorded_says_nothing`
   and `tests/test_verify.py::test_a_difference_says_whether_the_analysis_declares_a_seed`.
+- **Two files in `build/` are passed over by their names.** G1 asks every `build/*.docx` for
+  the stamp of the source it was built from, except the annotated copy, which the build
+  leaves unstamped on purpose, and Word's owner file, `~$` and the rest of a document's
+  name (Drug_Japan D21, D31). A document of the author's under either name, written with
+  `build -o build/manuscript.annotated.docx` for one, is not checked. Before pandoc runs,
+  the build opens a document already there for writing, without truncating it, and one
+  that Windows refuses is named as probably open in Word; a POSIX system does not lock a
+  file another program has open, and there pandoc writes over it. Where pandoc itself
+  cannot write the document, it is known by the words of pandoc's error, "withBinaryFile",
+  "permission denied" or "resource busy" with the document's name, and said in the same
+  sentence. Pinned by
+  `tests/test_corruption.py::test_the_annotated_copy_is_not_asked_for_a_stamp`,
+  `tests/test_corruption.py::test_word_s_owner_file_is_no_built_document` and
+  `tests/test_corruption.py::test_pandoc_s_refusal_to_write_is_said_without_its_backtrace`.
 - **The figure-caption style reads one convention and nothing else.** The paragraph after a
   figure is set in `Figure Caption` (10 pt against 12 pt) when its text opens "Figure 1.",
   "Figure 4:", "Figure S1.", "Fig. 1." or "eFigure 1."; the stop or colon has to come right
@@ -11838,6 +11852,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   receipts that parse and name their own target and bundle; one damaged by hand, which the
   write guard refuses to an agent, is passed over, and `deposit` itself refuses to act on it.
   Pinned by `tests/test_corruption.py::test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit`.
+
+- **G4 chooses "a" or "an" by the first letter of a name.** A required statement's id or a
+  required section's name takes "an" where it opens on a vowel letter, a quotation mark
+  looked through, and "a" otherwise and where it opens "uni", "use", "usu", "uti", "eu" or
+  "one" (Drug_Japan D3). A name said otherwise than it is spelt takes the article of its
+  letter: "the journal requires a rrid statement". Pinned by
+  `tests/test_corruption.py::test_a_required_statement_or_section_takes_the_article_its_name_does`.
 
 - **"Preprint-related" is read as every release.** Decision 2(a) asks every author's current
   approval before a release related to a preprint is published. The tool asks it of every

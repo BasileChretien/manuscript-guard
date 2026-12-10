@@ -386,6 +386,21 @@ def test_a_new_project_keeps_the_first_day_advice(tmp_path: Path, capsys) -> Non
     assert "set up already" not in said
 
 
+def test_the_first_day_advice_names_the_plan_before_the_authors(tmp_path: Path, capsys) -> None:
+    """Drug_Japan D1: the line began with the authors and the analysis, and never said where
+    the analysis plan G12 reads lives. It names the file, first, and the command that walks
+    through it."""
+    from manuscript_guard.cli import main
+
+    root = tmp_path / "paper"
+    assert main(["init", str(root), "--title", "T"]) == 0
+    said = capsys.readouterr().out
+    advice = said[said.index("\nnext: "):]
+    assert (root / "design" / "plan.md").is_file()
+    assert "design/plan.md" in advice and "`manuscript-guard next`" in advice
+    assert advice.index("design/plan.md") < advice.index(FIRST_DAY)
+
+
 def test_the_advice_names_an_emitter_that_exists(
     project: Path, tmp_path: Path, capsys
 ) -> None:

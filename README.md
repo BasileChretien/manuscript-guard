@@ -112,7 +112,8 @@ manuscript-guard next
 ```
 
 `init` writes the project, and `next` says what to do now, with the command to run, from the
-analysis plan on. With Claude Code or Codex, say instead that you want to start a paper with
+analysis plan on. The plan is `design/plan.md`, written before the analysis, and `next`
+walks you through it. With Claude Code or Codex, say instead that you want to start a paper with
 manuscript-guard: the agent asks you each decision the project needs, in conversation, and
 writes the project from your answers ([Starting a paper in conversation](docs/setup.md)). [Install](#install) has what else a build needs, and
 [Quick start](#quick-start) the worked example.
@@ -416,8 +417,8 @@ Start a paper:
 manuscript-guard init my-paper
 ```
 
-That writes a project with a `paper.yaml`, an analysis plan to fill in, a manuscript and an
-`AGENTS.md` that gives any agent working there the rules on one page.
+That writes a project with a `paper.yaml`, an analysis plan to fill in (`design/plan.md`), a
+manuscript and an `AGENTS.md` that gives any agent working there the rules on one page.
 
 Or run the worked example first. [`example/`](example/) is a synthetic pharmacovigilance
 study that exercises every gate but G13, having no revision round. It is in the repository and not in the installed package,

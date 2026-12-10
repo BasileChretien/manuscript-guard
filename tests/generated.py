@@ -7403,6 +7403,39 @@ def methods_titled(draw: st.DrawFn) -> list[tuple[str, bool]]:
     return draw(st.permutations(written))
 
 
+#: Titles of a part that reports what was found or frames it, alone or joined to another
+#: such part by "and" or "&", under which a section named as the Methods' is none of
+#: theirs; and titles that only open with such a word, join it to the Methods or list three
+#: parts with a comma, under which it still is.
+REPORTING_TITLES = (
+    "Results", "Results and discussion", "Results & discussion", "Results and conclusions",
+    "Findings and interpretation", "Discussion and conclusions", "Discussion & Limitations",
+    "Results and discussion and conclusions",
+)  # fmt: skip
+NOT_REPORTING_TITLES = (
+    "Results of the {}", "Results and methods", "Results, discussion and conclusions",
+    "Resultsand discussion", "Results and {}", "Summary statistics",
+)  # fmt: skip
+#: Names a subsection of the Methods goes by, which the Results' subsections go by too.
+METHODS_SUBSECTIONS = ("Statistical analysis", "Sensitivity analyses", "Design", "Protocol")
+
+
+@st.composite
+def reporting_titled(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
+    """Every title above, with words drawn for its `{}`, numbered or not, in a case drawn,
+    in an order drawn, each over a subsection named as a part of the Methods is; and
+    whether that subsection is the Methods'."""
+    planted = [(title, False) for title in REPORTING_TITLES]
+    planted += [(title, True) for title in NOT_REPORTING_TITLES]
+    written = []
+    for title, methods in planted:
+        words = " ".join(draw(st.lists(st.sampled_from(_METHODS_WORDS), min_size=1, max_size=3)))
+        title = draw(st.sampled_from(("", "3. ", "III. "))) + title.replace("{}", words)
+        title = draw(st.sampled_from((title, title.upper(), title.lower())))
+        written.append((title, draw(st.sampled_from(METHODS_SUBSECTIONS)), methods))
+    return draw(st.permutations(written))
+
+
 #: Titles of a plan's Deviations, and titles that hold "deviation" as a statistic's name.
 DEVIATION_TITLES = (
     "Deviations from the plan", "Protocol deviations", "Changes to the plan", "Amendments",
@@ -12391,14 +12424,23 @@ WORDED_DIFFERENCES = (" (MD {e}, 95% CI {l} to {u})", " (mean difference {e}, 95
 #: four words before it, and one with a negation five words or more before it, which is
 #: said; a difference stated and called not significant; a significance said of another
 #: test, and a word of one that names none; a heading over the sentence; a difference
-#: stated, and no difference, which is not read for it; and a claim with no interval.
+#: stated, and no difference, which is not read for it; a claim with no interval; and no
+#: effect beside an interval near the null with a second, far from it, past a word that
+#: turns the sentence, which is not said, and past a word that does not, which is.
 WORDED_KINDS = (
     "claim", "significant", "both", "no effect", "near", "integer bound", "not significant",
     "no significant difference", "hedged", "unsure", "excludes", "quiet", "level", "mixed",
     "unread", "describing", "not the test", "negated", "at the reach", "past the reach",
     "far negation", "called not significant", "another test", "no test", "heading",
-    "difference claim", "difference none", "no interval",
+    "difference claim", "difference none", "no interval", "past a turn", "past no turn",
+    "past a semicolon in brackets", "past brackets in brackets",
 )  # fmt: skip
+#: What brackets hold before a semicolon and the ratio they report.
+WORDED_BRACKETED = ("5 trials, 1200 participants", "n = 340", "3 cohorts")
+#: What turns a sentence to another thing, as it stands before the words after it, and
+#: what joins two things said alike.
+WORDED_TURNS = (" but", ", whereas", ", while", "; however,", ", although", ";")
+WORDED_JOINS = (" and", " or", ",")
 
 
 @st.composite
@@ -12517,6 +12559,31 @@ def interval_wordings(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
                 text = said + draw(st.sampled_from(WORDED_RATIOS)).format(e=e, l=l_, u=u)
             else:
                 text = f"{said} {e} (95% CI {l_} to {u})"
+        elif kind in ("past a turn", "past no turn"):
+            template, word = draw(st.sampled_from(WORDED_NONE))
+            text, _at, _far = one(template, "near")
+            turned = kind == "past a turn"
+            text += draw(st.sampled_from(WORDED_TURNS if turned else WORDED_JOINS))
+            text += " for the older patients it was"
+            e, l_, u, far = ratio("far")
+            if not turned:
+                found = [["no-effect-from-interval", [len(text) + 2], [word], far]]
+            text += draw(st.sampled_from(WORDED_RATIOS)).format(e=e, l=l_, u=u)
+        elif kind in ("past a semicolon in brackets", "past brackets in brackets"):
+            template, word = draw(st.sampled_from(WORDED_NONE))
+            said = subject(template)
+            e, l_, u, far = ratio("far")
+            held = draw(st.sampled_from(WORDED_BRACKETED))
+            if kind == "past a semicolon in brackets":
+                text = f"{said} ({held}; "
+                found = [["no-effect-from-interval", [len(text)], [word], far]]
+                text += f"HR {e}, 95% CI {l_} to {u})"
+            else:
+                # The interval in brackets of its own, before the semicolon, and another
+                # after it that the words reach only where the brackets are read as nested.
+                text = f"{said} (HR 1.01 [95% CI 0.95 to 1.07]; {held}) or later "
+                found = [["no-effect-from-interval", [len(text) + 1], [word], far]]
+                text += f"(HR {e} [95% CI {l_} to {u}])"
         elif kind in ("difference claim", "difference none"):
             template, word = draw(st.sampled_from(WORDED_DIFFERENCE))
             if kind == "difference none":
@@ -13351,8 +13418,10 @@ def flow_lists(draw: st.DrawFn) -> tuple[str, str, list[dict[str, Any]]]:
 #: and one whose number alone the Methods give, which is not found (pharm-epi of the
 #: real-paper corpus, 2026-11-11). And a number reported under a subsection of the Results
 #: whose title holds the word "method" and is no Methods, "Performance of the proposed
-#: method", under a Results titled "Results and discussion", which no Methods may stand
-#: under (round 1 of #624). And a number reported only under a section of another name
+#: method", under a Results titled "Results of the main analysis", a title that does not
+#: by itself rule the Methods out as "Results and discussion" does since F18, so that it is
+#: the word "methods" in a title that is held (round 1 of #624). And a number reported
+#: only under a section of another name
 #: (`OTHER_SECTIONS`), which is found, one only in the Introduction and one only in the
 #: Conclusions, which are not (Basile, 2026-11-11, after 52 real preprints). And a
 #: percentage beside both its counts in each shape of `SHARE_SHAPES`, which they give; one
@@ -13924,7 +13993,7 @@ def abstract_papers(draw: st.DrawFn) -> tuple[str, str, dict[str, list]]:
              ("Design and setting", [*after["over the methods"],
                                      ("Statistical methods", "It was so.")]),
              ("Methods", methods), (draw(st.sampled_from(OTHER_SECTIONS)), elsewhere),
-             ("Results and discussion", results), ("Discussion", discussion),
+             ("Results of the main analysis", results), ("Discussion", discussion),
              ("Limitations", limitations), ("Conclusions", conclusions),
              (draw(st.sampled_from(STATEMENT_TITLES)), after["statement"]),
              # An entry of a reference's shape, which a list must hold to end at a caption.

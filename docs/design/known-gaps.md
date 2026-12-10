@@ -1762,10 +1762,15 @@ Added by the adversarial review, verified and **not** fixed:
     longer known. So "Increased risk" as a `\subsection` title directly over "The hazard
     ratio was 1.2 (95% CI 0.9 to 1.6)." is read as a claim.
     Pinned by `tests/test_corruption.py::test_a_latex_heading_runs_into_the_sentence_under_it`.
-  - "No effect" is read for each ratio's interval of its sentence, so in "X had no effect
-    on A (HR 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, 95% CI 0.6 to 2.8)", B's
-    interval is read as one said to show no effect.
-    To fix. Pinned by `tests/test_corruption.py::test_no_effect_is_read_for_each_interval_of_its_sentence`.
+  - "No effect" is read for each ratio's interval of its sentence up to a word that turns
+    it, "but", "whereas", "while", "however", "although", or a semicolon outside brackets: in "X had no
+    effect on A (HR 1.1, 95% CI 0.9 to 1.3) but increased B (HR 1.4, 95% CI 0.6 to 2.8)",
+    B's interval is not one said to show no effect. So where the clause past the turn says
+    it again in words that are none of the rule's, for instance "but nor on B (HR 1.4, 95%
+    CI 0.6 to 2.8)", B's wide interval is no longer reported; and a "while" of time
+    ("while on treatment") and a "however" set off by commas ("For A (HR 1.6, 95% CI 0.9
+    to 2.8), however, X had no effect") turn the sentence as one of contrast does.
+    Pinned by `tests/test_corruption.py::test_no_effect_is_read_up_to_a_word_that_turns_its_sentence`.
   - "No effect" is not read for a difference: what is far from 0 depends on its scale, and
     neither the analysis plan nor the data dictionary declares a minimal important
     difference. A field for one would let it be read.
@@ -5694,11 +5699,15 @@ Open, recorded as each change landed:
   read that heading too.
   Pinned by `tests/test_pandoc_agreement.py::test_a_pipe_table_row_is_found_more_simply_than_pandoc_finds_it`.
 - **A section is Results only by its title.** `## **Results**`, `- Results` and
-  `# Results` over a rule are read as Results, but a combined title such as "Results and
-  discussion" is not, so a "Sensitivity analyses" under it keeps the Methods rules. The
-  old scan did the same. Reading every title that starts with "Results" as Results would
-  also report the thresholds under a Methods subsection called "Summary statistics".
-  To fix. Pinned by `tests/test_corruption.py::test_a_section_is_results_only_by_its_title`.
+  `# Results` over a rule are read as Results, and so is a title that joins the names of
+  two such parts by "and" or "&", "Results and discussion", "Findings & interpretation":
+  a "Sensitivity analyses" under it is no part of the Methods. A title that only opens
+  with the word, for instance "Results of the main analysis", is not, nor is one that
+  lists three parts with a comma, "Results, discussion and conclusions": the subsection
+  under it keeps the Methods rules, and a P there passes as a threshold. Reading every
+  title that starts with "Results" as Results would also report the thresholds under a
+  Methods subsection called "Summary statistics".
+  Pinned by `tests/test_corruption.py::test_a_section_is_results_only_by_its_title`.
 - **A heading directly under a `{{figure.x}}` line is printed as text.** The line is prose to
   the gates and to the build: the build writes an image there, and a heading on the next line
   does not interrupt the paragraph. A blank line avoids it, as the example leaves one
@@ -6387,12 +6396,17 @@ Open, recorded as each change landed:
   `tests/test_r_emitter.py::test_r_keeps_the_names_that_are_columns_of_the_data`
   and `tests/test_r_emitter.py::test_r_holds_a_comparison_inside_a_call_to_its_variables_and_reads_data_as_it_now_is`.
 - **A word that changes the model is known from a list.** `data/models.yaml` lists the words
-  after which a model's name is the name of another model. One that is missing leaves the
-  name read as the fitted kind, a false failure until it is added: "bivariate probit model"
-  fails `typed-model-kind` beside a fitted probit regression today. The list is somebody's
-  judgement, kept in the data file where it can be corrected. A possessive is another word,
-  so "Firth's logistic regression" is read where "Firth logistic regression" is not.
-  To fix. Pinned by `tests/test_models.py::test_a_word_missing_from_the_list_or_a_possessive_leaves_the_fitted_kind_read`.
+  after which a model's name is the name of another model, each read in its possessive too
+  ("Firth's logistic regression"). One that is missing leaves the name read as the fitted
+  kind, a false failure until it is added: for instance "recursive probit model" fails
+  `typed-model-kind` beside a fitted probit regression. "Multivariate" is left out on
+  purpose, being most often written for multivariable, so "multivariate probit model"
+  fails the same way. "Bivariate" is listed, and applied papers also write it for the
+  crude model of one exposure: "a bivariate logistic regression was fitted" beside a
+  fitted logistic regression is then read as another model's name, and where the fitted
+  model is of another kind the name gets no finding. The list is somebody's judgement,
+  kept in the data file where it can be corrected.
+  Pinned by `tests/test_models.py::test_a_word_missing_from_the_list_leaves_the_fitted_kind_read`.
 - **A model's name in a heading is not read.** `typed-model-kind` and `model-kind-unfitted`
   read the running text of the Methods. A heading names the analysis it heads, and a
   binding there would print the kind without its capital ("logistic regression"), so the

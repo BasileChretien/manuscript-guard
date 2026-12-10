@@ -392,10 +392,19 @@ def _opened_by_the_supplement(section: Sequence[str]) -> bool:
 # re-admitted every methods_only rule beneath it. A reported `p < 0.001` there classified
 # as the pre-specified threshold: exactly the failure `methods_only` was built to close,
 # in a subsection that appears in most pharmacoepidemiology papers.
-NOT_METHODS_SECTIONS = re.compile(
-    r"^\s*(?:\d+(?:\.\d+)*[.)]?\s*|[IVXLC]+[.)]\s*)?"  # "3. Results", "III. Results"
+#: A part of a paper that reports what happened or frames it, by its name.
+_NOT_METHODS = (
     r"(?:results?|findings|discussion|conclusions?|interpretation|introduction|background|"
     r"abstract|summary|limitations)"
+)
+# One such name, or several joined by "and" or "&": "Results and discussion", "Discussion &
+# conclusions" (F18 of the Known-gaps triage; Basile, 2026-12-10). A title that only opens
+# with one, "Results of the sensitivity analysis", is not read: under the Methods, a
+# subsection may be called that.
+NOT_METHODS_SECTIONS = re.compile(
+    r"^\s*(?:\d+(?:\.\d+)*[.)]?\s*|[IVXLC]+[.)]\s*)?"  # "3. Results", "III. Results"
+    + _NOT_METHODS
+    + r"(?:(?:\s+and\s+|\s*&\s*)" + _NOT_METHODS + r")*"
     r"\s*$",
     re.IGNORECASE,
 )

@@ -26847,8 +26847,8 @@ def test_a_legend_written_above_its_figure_is_not_counted(project: Path) -> None
 
 def test_a_latex_legend_longer_than_the_journal_takes_is_a_warning(project: Path) -> None:
     """Step 13: a LaTeX figure's legend is the caption its float numbers it by, its words
-    counted as a Markdown legend's are: a citation and a binding are none, and the label
-    LaTeX prints, "Figure 1", two (round 2)."""
+    counted as a Markdown legend's are: a citation is none, a bound value the word it prints
+    (F12), and the label LaTeX prints, "Figure 1", two (round 2)."""
     shutil.rmtree(project / "manuscript")
     shutil.copytree(TWIN, project / "manuscript")
     main = project / "manuscript" / "main.tex"
@@ -26857,8 +26857,8 @@ def test_a_latex_legend_longer_than_the_journal_takes_is_a_warning(project: Path
               + " \\cite{fictionalClassSignal2019} \\mg{results.ror.point}}")  # fmt: skip
     main.write_text(main.read_text(encoding="utf-8").replace(caption, longer),
                     encoding="utf-8")  # fmt: skip
-    assert _artwork_said(project, legend_words=29) == [("legend-words", "warn")]
-    assert _artwork_said(project, legend_words=30) == []
+    assert _artwork_said(project, legend_words=30) == [("legend-words", "warn")]
+    assert _artwork_said(project, legend_words=31) == []
 
 
 def test_a_second_files_front_matter_is_not_a_required_section(project: Path) -> None:
@@ -48224,3 +48224,198 @@ def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path
     report = audit([paper], [outputs])
     assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
     assert report.rounded == [], report.rounded
+
+
+# ------------------------------------------------- built documents (Drug_Japan D21, D31, D3)
+
+
+def _a_docx(path: Path, stamp: str | None = None) -> None:
+    """A document in `build/`, and beside it the stamp `build` writes, of `stamp`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("word/document.xml", "<w:document/>")
+    if stamp is not None:
+        from manuscript_guard.build.document import SOURCE_STAMP
+
+        path.with_name(path.name + SOURCE_STAMP).write_text(f"{stamp}  {path.name}\n",
+                                                             encoding="utf-8")  # fmt: skip
+
+
+def _documents_said(root: Path) -> list[tuple[str, str]]:
+    return sorted((f.code, Path(f.path).name) for f in gate_report(root).findings
+                  if f.code in ("document-unstamped", "document-stale"))  # fmt: skip
+
+
+def test_the_annotated_copy_is_not_asked_for_a_stamp(project: Path) -> None:
+    """Drug_Japan D21: the build leaves the annotated copy unstamped on purpose, so that one
+    document carries the stamp, and `check` reported it unstamped after every annotated
+    build, which no rebuild could clear. A real document beside it, unstamped, is still
+    reported."""
+    from manuscript_guard.build.document import ANNOTATED
+
+    build = project / "build"
+    _a_docx(build / ANNOTATED)
+    assert _documents_said(project) == []
+    # Passed over by its name, stamp or none (Known gaps, "Two files in `build/` are passed
+    # over by their names").
+    _a_docx(build / ANNOTATED, stamp="0" * 64)
+    assert _documents_said(project) == []
+    _a_docx(build / "manuscript.docx")
+    assert _documents_said(project) == [("document-unstamped", "manuscript.docx")]
+
+
+def test_word_s_owner_file_is_no_built_document(project: Path) -> None:
+    """Drug_Japan D31: Word writes `~$` and the rest of the name beside a document it has
+    open, and `check` reported "~$nuscript.docx carries no record of the source it was built
+    from". It is left out, and the stale document it stands beside is still reported."""
+    build = project / "build"
+    build.mkdir(parents=True, exist_ok=True)
+    (build / "~$nuscript.docx").write_bytes(b"\x0bAda Example" + b"\x00" * 40)
+    assert _documents_said(project) == []
+    _a_docx(build / "manuscript.docx", stamp="0" * 64)
+    assert _documents_said(project) == [("document-stale", "manuscript.docx")]
+
+
+def test_a_document_held_open_is_named_before_pandoc_runs(project: Path, monkeypatch,
+                                                          capsys) -> None:  # fmt: skip
+    """Drug_Japan D31: with `build/manuscript.docx` open in Word, the build failed with
+    pandoc's Haskell backtrace, which named neither the file nor the cause. The refusal is
+    asked for before pandoc runs, and says which file and what to do."""
+    from manuscript_guard.build import reading
+    from manuscript_guard.cli import main
+
+    held = project / "build" / "manuscript.docx"
+    _a_docx(held)
+    opened = Path.open
+
+    def refused(self, mode="r", *args, **kwargs):
+        if self.name == held.name and "+" in mode:
+            raise PermissionError(13, "Permission denied", str(self))
+        return opened(self, mode, *args, **kwargs)
+
+    def never(*args, **kwargs):
+        raise AssertionError("pandoc ran on a document that cannot be written")
+
+    monkeypatch.setattr(Path, "open", refused)
+    monkeypatch.setattr(reading, "misreading", never)
+    assert main(["build", str(project), "--offline"]) == 2
+    said = capsys.readouterr().err
+    assert f"{held} cannot be written: it is probably open in Word or another program" in said
+    assert "build to another name with `-o`" in said
+    assert "pandoc failed" not in said and "backtrace" not in said
+    assert held.is_file(), "the document held open is left as it was"
+
+
+def test_an_annotated_copy_held_open_is_not_sent_to_another_name() -> None:
+    """`build --annotated` writes the annotated copy under its one name whatever `-o` says,
+    and the build writes the supplement under its own, `-o` naming the paper's document
+    only: the refusal of either held open asks only that it be closed (round 1 of #1017)."""
+    from manuscript_guard.build.document import ANNOTATED, held_open
+
+    for fixed in (ANNOTATED, "supplementary.docx"):
+        said = held_open(Path("build") / fixed)
+        assert said.endswith("Close it and build again."), said
+        assert "-o" not in said
+    assert "`-o`" in held_open(Path("build") / "manuscript.docx")
+
+
+#: What pandoc 3.9 printed on Windows for an output another program held open.
+_HELD_BY_WORD = (
+    "pandoc.EXE: {out}: withBinaryFile: permission denied (Permission denied)\n"
+    "HasCallStack backtrace:\n  collectBacktraces, called at libraries\\ghc-internal\\src\\"
+    "GHC\\Internal\\Exception.hs:169:13 in ghc-internal:GHC.Internal.Exception\n\n\n"
+)
+
+
+def test_pandoc_s_refusal_to_write_is_said_without_its_backtrace(tmp_path: Path,
+                                                                 monkeypatch) -> None:  # fmt: skip
+    """Drug_Japan D31: where the refusal comes from pandoc (a POSIX system, where an open
+    file is not locked, or a lock taken after the build looked), the file and the cause are
+    said, and pandoc's backtrace only under MANUSCRIPT_GUARD_DEBUG. Any other failure of
+    pandoc is passed on as it said it."""
+    from manuscript_guard.build.document import DocumentHeldOpen, _pandoc_failed
+
+    out = tmp_path / "build" / "manuscript.docx"
+    stderr = _HELD_BY_WORD.format(out=out)
+    monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
+    said = _pandoc_failed(stderr, out)
+    assert isinstance(said, DocumentHeldOpen)
+    assert str(said) == (f"{out} cannot be written: it is probably open in Word or another "
+                         "program. Close it and build again, or build to another name with "
+                         "`-o`.")  # fmt: skip
+    locked = f"pandoc: {out}: openBinaryFile: resource busy (file is locked)" + chr(10)
+    assert str(_pandoc_failed(locked, out)) == str(said)
+    monkeypatch.setenv("MANUSCRIPT_GUARD_DEBUG", "1")
+    assert "HasCallStack backtrace" in str(_pandoc_failed(stderr, out))
+    other = "pandoc.EXE: figures/forest.png: withBinaryFile: does not exist\n"
+    assert not isinstance(_pandoc_failed(other, out), DocumentHeldOpen)
+    assert str(_pandoc_failed(other, out)) == "pandoc failed:\n" + other.strip()
+    # Round 1 of #1017: GHC names the call for every open of the output that fails. A
+    # missing folder, or a folder where the document was to go, is said in pandoc's words.
+    for cause in ("does not exist (No such file or directory)",
+                  "inappropriate type (is a directory)"):  # fmt: skip
+        failed = f"pandoc.EXE: {out}: withBinaryFile: {cause}\n"
+        assert not isinstance(_pandoc_failed(failed, out), DocumentHeldOpen), cause
+        assert str(_pandoc_failed(failed, out)) == "pandoc failed:\n" + failed.strip()
+
+
+@pytest.mark.skipif(os.name != "nt" or shutil.which("pandoc") is None,
+                    reason="Windows locks a file another program holds open")  # fmt: skip
+def test_a_document_word_holds_open_is_refused_by_name(project: Path, capsys) -> None:
+    """Drug_Japan D31, with the lock Word takes: the document opened for reading and
+    writing, shared for reading only."""
+    import ctypes
+    from ctypes import wintypes
+
+    from manuscript_guard.cli import main
+
+    assert main(["build", str(project), "--offline"]) == 0
+    held = project / "build" / "manuscript.docx"
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    read_write, share_read, open_existing, normal = 0xC0000000, 1, 3, 0x80
+    handle = kernel.CreateFileW(str(held), read_write, share_read, None, open_existing, normal,
+                                None)  # fmt: skip
+    assert handle not in (None, wintypes.HANDLE(-1).value)
+    capsys.readouterr()
+    try:
+        assert main(["build", str(project), "--offline"]) == 2
+    finally:
+        kernel.CloseHandle(handle)
+    said = capsys.readouterr().err
+    assert f"{held} cannot be written: it is probably open in Word" in said
+    assert "backtrace" not in said
+
+
+def _required(root: Path, *, sections: list[str] = (), statements: list[str] = ()) -> list[str]:
+    """What G4 says of the sections and statements added to the journal's lists, which the
+    manuscript has none of."""
+    from manuscript_guard.gates import check_journal
+
+    path = root / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document.setdefault("structure", {}).setdefault("required_sections", []).extend(sections)
+    document.setdefault("required_statements", []).extend(
+        {"id": one, "pattern": r"\bno statement says this\b"} for one in statements)
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = check_journal(load_project(root)[0])
+    return sorted(f.message for f in report.findings
+                  if f.code in ("missing-required-section", "missing-required-statement"))
+
+
+def test_a_required_statement_or_section_takes_the_article_its_name_does(project: Path) -> None:
+    """Drug_Japan D3: the message was built "a {id}" for every id, and printed "the journal
+    requires a acknowledgements statement". A missing statement or section is still said,
+    whichever article it takes. Known gaps, "G4 chooses "a" or "an" by the first letter of a
+    name"."""
+    assert _required(project, sections=["Overview", "Limitations"],
+                     statements=["acknowledgements", "use-of-ai", "patient-consent",
+                                 "rrid"]) == [
+        "the journal requires a 'Limitations' section",
+        "the journal requires a patient-consent statement",
+        # Said "an RRID", and spelt with a consonant: the article goes by the letter.
+        "the journal requires a rrid statement",
+        "the journal requires a use-of-ai statement",
+        "the journal requires an 'Overview' section",
+        "the journal requires an acknowledgements statement",
+    ]  # fmt: skip

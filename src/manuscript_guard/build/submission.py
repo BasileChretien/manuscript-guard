@@ -886,6 +886,15 @@ def assemble_pack(
             shutil.copy2(supplement, target)
             files.append(target)
 
+    # Each box the journal takes as a file of its own, which the build left out of the
+    # manuscript and wrote beside it.
+    from manuscript_guard.build.apart import boxes_for
+
+    for box in boxes_for(project, document):
+        target = directory / box.name
+        shutil.copy2(box, target)
+        files.append(target)
+
     checklists = project.root / "reporting"
     if checklists.exists():
         for path in sorted(checklists.glob("*.yaml")):

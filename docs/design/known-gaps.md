@@ -704,6 +704,22 @@ a fix".
   `tests/test_r_emitter.py::test_a_lockfile_that_links_elsewhere_is_recorded_by_r_where_it_points`,
   `tests/test_corruption.py::test_a_fragment_written_before_the_environment_was_recorded_says_nothing`
   and `tests/test_verify.py::test_a_difference_says_whether_the_analysis_declares_a_seed`.
+- **Two files in `build/` are passed over by their names.** G1 asks every `build/*.docx` for
+  the stamp of the source it was built from, except the annotated copy, which the build
+  leaves unstamped on purpose, and Word's owner file, `~$` and the rest of a document's
+  name (Drug_Japan D21, D31). A document of the author's under either name, written with
+  `build -o build/manuscript.annotated.docx` for one, is not checked. Before pandoc runs,
+  the build opens a document already there for writing, without truncating it, and one
+  that Windows refuses is named as probably open in Word; a POSIX system does not lock a
+  file another program has open, and there pandoc writes over it. Where pandoc itself
+  cannot write the document, it is known by the words of pandoc's error, "permission
+  denied", "resource busy" or "locked" with the document's name, and said in the same
+  sentence; any other cause, a missing folder after `-o` for one, is said in pandoc's words.
+  The refusal of the annotated copy or of the supplement asks only that it be closed, since
+  `-o` names neither. Pinned by
+  `tests/test_corruption.py::test_the_annotated_copy_is_not_asked_for_a_stamp`,
+  `tests/test_corruption.py::test_word_s_owner_file_is_no_built_document` and
+  `tests/test_corruption.py::test_pandoc_s_refusal_to_write_is_said_without_its_backtrace`.
 - **The figure-caption style reads one convention and nothing else.** The paragraph after a
   figure is set in `Figure Caption` (10 pt against 12 pt) when its text opens "Figure 1.",
   "Figure 4:", "Figure S1.", "Fig. 1." or "eFigure 1."; the stop or colon has to come right
@@ -2742,8 +2758,11 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   comment, and a NUL in the first kilobyte (called "not UTF-8") are not read as they are.
   `transcribe` does not catch a source that cannot be read for its permissions or is a
   folder. Accepted.
-- **A journal's quoted rules.** "twenty-four" states 4, "3 500" states 3, "123 456" states
-  456, and a quote in Chinese or Japanese run on from the words beside it, or before a
+- **A journal's quoted rules.** "twenty-four" states 4 and "123 456" states 456: a group of
+  three digits before another is read as two numbers, as a table of limits saved as text
+  sets them ("900 150"). A group of one or two digits, a space and a group of three are
+  one number, so a count before a number of three digits, "3 500-word summaries", does not
+  state 3. A quote in Chinese or Japanese run on from the words beside it, or before a
   footnote digit glued to it, is refused. An HTML entity, a soft hyphen or a word broken
   across lines in the stored page is not folded. A page that is not UTF-8, or a folder, is
   called not stored. An empty `abstract_headings` needs its quote where an empty
@@ -2752,7 +2771,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   unreadable profile names no journal and diffs a missing page as empty. `references: "x"`
   raises in `style`, which the schema already fails. A style named `x.yaml` would share a
   path with another's record.
-  To fix. Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
+  Pinned by `tests/test_compliance.py::test_a_quote_states_a_number_its_longer_number_holds`,
   `tests/test_compliance.py::test_a_quote_in_a_script_without_spaces_or_across_markup_is_not_on_the_page`,
   `tests/test_compliance.py::test_a_page_not_utf8_or_a_folder_is_called_not_stored`,
   `tests/test_compliance.py::test_an_empty_list_of_headings_needs_a_quote_and_a_negative_limit_is_not_held`,
@@ -3078,11 +3097,12 @@ Open, recorded as each change landed:
   prints another number once the tables move. The list is printed before `--apply`, and
   `--only FILE:LINE` takes the ones meant (round 1 of #378).
   Pinned by `tests/test_corruption.py::test_bind_pointers_offers_another_paper_s_table_and_a_count_after_a_list`.
-- **A ref counts no word.** The word count masks every binding, so "Table 2" typed counts two
-  words and `{{ref.table.a}}` none, as a value bound counts none where it typed counted one.
-  A paper binding its pointers near the limit is counted a few words short (round 1 of
-  #378).
-  To fix. Pinned by `tests/test_compliance.py::test_a_bound_pointer_or_value_counts_no_word_where_typed_it_counts`.
+- **A ref counts two words.** A bound pointer is counted as the two words "Table 2",
+  whatever form the journal's profile gives it: "Supplementary Table 1" counts two words
+  where it prints three. A value counts the words of its printed form where the count is
+  given the results, as G4's and the title page's are, and one word where it is not, for
+  instance in a figure's legend.
+  Pinned by `tests/test_compliance.py::test_a_pointer_counts_two_words_whatever_its_form_prints`.
 - **A range between two nums covers what the build numbers between them.** "Tables
   {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, cites Tables 1
   to 5 once two tables are placed between them, and nothing says the range grew. Each end is
@@ -6604,12 +6624,12 @@ Open, recorded as each change landed:
   which Git for Windows puts on PATH, sets one space between an item's number and its
   text where poppler sets several. The line that starts an item (`ITEM_LINE` in
   `reporting/columns.py`) asks for two or more, so none is found, and the transcription
-  stops at `no items found on pages (2,)` without a word about which `pdftotext` it
-  wants. The recipe's `column_split` clears both layouts, and moving it would not help.
+  stops at `no items found on pages (2,)`, with a sentence that names poppler's
+  `pdftotext` as the one the page is read by. The recipe's `column_split` clears both layouts, and moving it would not help.
   Allowing one space is no quick cure either: Xpdf then gives 20 item lines where poppler
   gives 21. Measured on the checklist's second page with Xpdf 4.00 and poppler 24.04, in
   the review of #138.
-  To fix. Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_says_no_pdftotext`.
+  Pinned by `tests/test_transcribe.py::test_an_item_set_with_one_space_after_its_number_is_no_item_and_the_message_names_poppler`.
 - **The TRIPOD adherence assessment form is not transcribed.** It is an appraisal instrument
   rather than a reporting checklist. One appraisal instrument now is — SANRA, below — because a
   narrative review has no reporting guideline at all, and G5 answers its items as it answers a
@@ -11379,9 +11399,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     environment: an `\item` of another list environment (`compactitem`, `inparaenum`) nested
     in an item is counted as an item of the box.
     Pinned by `tests/test_journal_boxes.py::test_an_item_of_a_list_the_box_does_not_read_nested_in_an_item_is_the_box_s`.
-  - `file: separate` is recorded and not acted on: the build still prints the box in the
-    manuscript, and the submission pack writes no file of it.
-    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_file_of_its_own_is_built_into_the_manuscript_all_the_same`.
+  - `file: separate` is acted on where the manuscript is Markdown and built as a Word
+    document: the box is left out of `manuscript.docx` and written as `build/<id>.docx`,
+    which the submission pack takes. A LaTeX manuscript keeps its box, and `check` notes it
+    (`box-not-set-apart`); the LaTeX routes are a later pull request.
+    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_latex_manuscript_stays_in_it_and_check_notes_it`.
+  - A box set apart holds text only: one that places a table, a figure or a picture, or
+    cites a work, stops the build, since the display would be numbered apart from the
+    manuscript's and the box's file prints no reference list.
+    Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused`.
+  - A box set apart is in no document a co-author is sent: it is edited in the source, a
+    comment of a review anchored in it has no paragraph to stand on, and a round of
+    `respond` keeps no copy of its file.
+    Accepted.
   - The graphical abstract's rules are read by `communicate check` (below).
     Pinned by `tests/test_communicate.py::test_the_graphical_abstract_is_drawn_and_its_report_is_what_check_says`.
 
@@ -11848,6 +11878,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   receipts that parse and name their own target and bundle; one damaged by hand, which the
   write guard refuses to an agent, is passed over, and `deposit` itself refuses to act on it.
   Pinned by `tests/test_corruption.py::test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit`.
+
+- **G4 chooses "a" or "an" by the first letter of a name.** A required statement's id or a
+  required section's name takes "an" where it opens on a vowel letter, a quotation mark
+  looked through, and "a" otherwise and where it opens "uni", "use", "usu", "uti", "eu" or
+  "one" (Drug_Japan D3). A name said otherwise than it is spelt takes the article of its
+  letter: "the journal requires a rrid statement". Pinned by
+  `tests/test_corruption.py::test_a_required_statement_or_section_takes_the_article_its_name_does`.
 
 - **"Preprint-related" is read as every release.** Decision 2(a) asks every author's current
   approval before a release related to a preprint is published. The tool asks it of every

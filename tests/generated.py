@@ -7403,6 +7403,60 @@ def methods_titled(draw: st.DrawFn) -> list[tuple[str, bool]]:
     return draw(st.permutations(written))
 
 
+#: What a binding may be where the words of a text are counted, and the words it counts:
+#: a pointer the two it prints, its number alone one, a value the words of the printed form
+#: the count is given, or one where it is given none, and none for an anchor, a block and
+#: a binding typed in code (`text/sections.py`, `count_words`).
+BOUND_WORD_KINDS = (
+    "pointer", "number", "value of one word", "value of several words", "value of no word",
+    "value not given", "anchor", "block", "in code",
+)  # fmt: skip
+#: Printed forms of a value, each with the words a journal would count in it.
+PRINTED_FORMS = (("1.42", 1), ("logistic regression", 2), ("1.4 (95% CI 1.1 to 1.8)", 6),
+                 ("12 mg", 2), ("3 (2 \N{EN DASH} 5)", 3))  # fmt: skip
+
+
+@st.composite
+def bound_word_counts(draw: st.DrawFn) -> tuple[str, dict[str, str], int]:
+    """A text with a sentence for every kind of `BOUND_WORD_KINDS`, in an order drawn, among
+    words drawn; the printed forms the count is given; and the words a journal would
+    count. Every kind is in every example."""
+    paragraphs, printed, expected = [], {}, 0
+    for at, index in enumerate(draw(st.permutations(range(len(BOUND_WORD_KINDS))))):
+        kind = BOUND_WORD_KINDS[index]
+        before = draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4))
+        after = draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4))
+        expected += len(before) + len(after)
+        name = f"results.k{at}.value"
+        bound, block = f"{{{{{name}}}}}", ""
+        if kind == "pointer":
+            bound = "{{ref.table.main}}"
+            expected += 2
+        elif kind == "number":
+            bound = "{{num.figure.forest}}"
+            expected += 1
+        elif kind == "value of one word":
+            printed[name] = PRINTED_FORMS[0][0]
+            expected += 1
+        elif kind == "value of several words":
+            form, words = draw(st.sampled_from(PRINTED_FORMS[1:]))
+            printed[name] = form
+            expected += words
+        elif kind == "value of no word":
+            printed[name] = ""
+        elif kind == "value not given":
+            expected += 1
+        elif kind == "anchor":
+            bound = "{{method.fit}}"
+        elif kind == "block":
+            bound, block = "", draw(st.sampled_from(("{{table.main}}", "{{figure.forest}}")))
+        else:
+            bound = f"`{bound}`"
+        sentence = " ".join([*before, *([bound] if bound else []), *after]).capitalize() + "."
+        paragraphs.append(sentence + (f"\n\n{block}" if block else ""))
+    return "\n\n".join(paragraphs) + "\n", printed, expected
+
+
 #: Titles of a part that reports what was found or frames it, alone or joined to another
 #: such part by "and" or "&", under which a section named as the Methods' is none of
 #: theirs; and titles that only open with such a word, join it to the Methods or list three
@@ -25625,3 +25679,47 @@ def cited_names(draw: st.DrawFn) -> tuple[str, str, str, list[str]]:
     parts = draw(st.permutations(parts))
     text = "; ".join(part for part, _alone in parts) + "."
     return text, cited, uncited, [alone for _part, alone in parts if alone]
+
+
+#: The ways a box set apart may stand in a file, one of each in every example
+#: (`build/apart.py`): with a part of its own under it, inside a section and ended by a
+#: heading above its own, holding a heading typed in code, at the end of its file, and a
+#: title that only holds the box's name, which is no box.
+BOX_PLACES = ("with a part under it", "ended by a heading above", "a heading in code",
+              "a longer title", "at the end")  # fmt: skip
+
+
+@st.composite
+def boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+    """A Markdown text with a box titled "Highlights" in each of `BOX_PLACES`, the words
+    that stay in the manuscript and the words that go with the boxes."""
+    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=12,
+                               max_size=12, unique=True)))  # fmt: skip
+    title = draw(st.sampled_from(("Highlights", "HIGHLIGHTS", "highlights", "1. Highlights")))
+    other = draw(st.sampled_from(("Methods", "Results", "Introduction")))
+    kept: list[str] = []
+    cut: list[str] = []
+
+    def word(into: list[str]) -> str:
+        into.append(next(words))
+        return into[-1]
+
+    chunks = {
+        "with a part under it": lambda: (
+            f"# {title}\n\n- {word(cut)}.\n\n## Detail\n\n{word(cut)}.\n\n"
+            f"# {other}\n\n{word(kept)}.\n\n"
+        ),
+        "ended by a heading above": lambda: (
+            f"## {title}\n\n{word(cut)}.\n\n# {other}\n\n{word(kept)}.\n\n"
+        ),
+        "a heading in code": lambda: (
+            f"# {title}\n\n```\n# {other}\n{word(cut)}\n```\n\n{word(cut)}.\n\n"
+            f"# {other}\n\n{word(kept)}.\n\n"
+        ),
+        "a longer title": lambda: f"# {title} of the study\n\n{word(kept)}.\n\n",
+    }
+    text = f"# Abstract\n\n{word(kept)}.\n\n"
+    for place in draw(st.permutations(BOX_PLACES[:-1])):
+        text += chunks[place]()
+    text += f"# {title}\n\n{word(cut)}.\n"
+    return text, kept, cut

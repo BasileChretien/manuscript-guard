@@ -280,7 +280,7 @@ def gate_run(
             ("G7", lambda: check_recycling(project, chosen)),
             # The RRIDs the manuscript types, held to what `lookup --resources` recorded.
             ("G7", lambda: check_rrids(project)),
-            ("G4", lambda: check_journal(project)),
+            ("G4", lambda: check_journal(project, namespace=namespace)),
             ("G4", lambda: check_boxes(project, namespace, chosen)),
             # The pack's main document in a format the journal takes, as the last pack's manifest
             # records it, or as `submit` will pack it.

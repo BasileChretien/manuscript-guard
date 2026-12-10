@@ -18,17 +18,14 @@ fix changes the test that pins it and moves the item to the closed page.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - Study designs and their plan sections.
-- A journal's quoted rules.
 - The emitters.
 - The Python emitter blames `paper.yaml` for any project it cannot load.
 - An ellipsis set against a value hides it.
-- A ref counts no word.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
-- ARRIVE's items are found only as poppler's `pdftotext` sets them.
 - A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
   - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
   - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
@@ -55,7 +52,7 @@ fix changes the test that pins it and moves the item to the closed page.
   - A `docx-unreadable` from the live-field check says the journal's review is blind.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
-  - `file: separate` is recorded and not acted on: the build still prints the box in the manuscript, and the …
+  - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
 - Tier 10 lists only the commands there are.
 - `binding-in-table` is routed to `bind`, which cannot touch emitted text.
 - `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
@@ -130,6 +127,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `coauthor-flag-open` is held to the person, not to the item.
 - G1 fails only on the script that wrote a results file and on the inputs it declared.
 - The environment is the lockfiles at the project root, and only a warning.
+- Two files in `build/` are passed over by their names.
 - The figure-caption style reads one convention and nothing else.
 - A build killed outright leaves its generated reference document in `build/.cache`.
 - After a range of tables, a comma goes on with the list.
@@ -293,7 +291,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A typed pointer is held to the number of a placement, not to its key, and only where every placement is a binding.
 - A ref numbers only what is placed by binding, and only one kind of one document at a time.
 - `bind --pointers` offers what G2 reads as a pointer, and some of that is not one.
-- A ref counts no word.
+- A ref counts two words.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - A caption typed "Table 2 Counts" reads as a sentence.
@@ -771,6 +769,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A patch that renames a key above an unchanged `doi:` line is not put to the person.
 - A later version's DOI is not a receipt's.
 - A receipt that cannot be read is not a receipt to G4.
+- G4 chooses "a" or "an" by the first letter of a name.
 - "Preprint-related" is read as every release.
 - arXiv and medRxiv take nothing from the tool.
 - What a bundle holds beyond the package is not in the crate.

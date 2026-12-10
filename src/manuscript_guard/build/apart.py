@@ -1,0 +1,177 @@
+"""A box the journal takes as a file of its own is built as one.
+
+A journal's profile may say of a box, its highlights or its key points, `file: separate`:
+the submission system has a slot for it, and the manuscript is not to print it. The build
+then leaves the box's section out of the manuscript, its heading with everything under it,
+and writes it as a document beside the manuscript, `build/<id>.docx`, which the submission
+pack takes (F12 of the Known-gaps triage; Basile, 2026-12-10).
+
+The cut is made in every build, so that the document a co-author reads is the one that is
+sent; `import` builds its reference the same way, and leaves the box alone in the source.
+`check` reads the box where it is written, in the manuscript's source, as before.
+
+A box set apart holds text only. One that places a table or a figure, or cites a work, is
+refused: the display would be numbered in the box's file and the manuscript's numbers
+counted against the source without it, and a citation needs the reference list the box's
+file does not print.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from manuscript_guard.contracts._schema import read_text
+from manuscript_guard.text.blocks import find_headings
+from manuscript_guard.text.boxes import BoxRule, box_of, box_rules
+from manuscript_guard.text.masking import front_matter_end
+from manuscript_guard.text.sections import scannable
+
+#: What a box set apart may not hold, as its source writes it, each with what it is called.
+_REFUSED = (
+    (re.compile(r"\{\{(?:table|figure)\.[^}\n]*\}\}"), "a table or a figure"),
+    (re.compile(r"!\[[^\]\n]*\]\("), "a picture"),
+)
+
+
+@dataclass(frozen=True)
+class Apart:
+    """A box cut from the manuscript: whose it is, the file it was written in, and its
+    text as built, its heading first."""
+
+    id: str
+    path: Path
+    text: str
+
+
+class SetApartError(Exception):
+    """A box that cannot be set apart, said as the build says a refusal."""
+
+
+def separate_rules(project) -> list[BoxRule]:
+    """The boxes the target journal's profile takes as files of their own; none where no
+    journal is chosen or its profile cannot be read, which G4 says."""
+    from manuscript_guard.gates.journal import _profile
+
+    try:
+        document = _profile(project)
+    except Exception:  # noqa: BLE001 - the profile's own check says what is wrong with it
+        return []
+    if not isinstance(document, dict):
+        return []
+    return [rule for rule in box_rules(document)[0] if rule.separate]
+
+
+def spans(text: str, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule]]:
+    """Where each box of `rules` stands in a Markdown text: from its heading to the next
+    heading of its level or above, or the end. A box inside another is the outer one's."""
+    head = front_matter_end(text)
+    read = re.sub(r"[^\n]", " ", text[:head]) + scannable(text[head:])
+    headings = find_headings(read)
+    found: list[tuple[int, int, BoxRule]] = []
+    for at, heading in enumerate(headings):
+        if found and heading.start < found[-1][1]:
+            continue
+        rule = box_of(heading.title, rules)
+        if rule is None:
+            continue
+        end = next((later.start for later in headings[at + 1 :] if later.level <= heading.level),
+                   len(text))  # fmt: skip
+        found.append((heading.start, end, rule))
+    return found
+
+
+def _without(text: str, cut: list[tuple[int, int, BoxRule]]) -> str:
+    kept, at = [], 0
+    for start, end, _rule in cut:
+        kept.append(text[at:start])
+        at = end
+    return "".join(kept) + text[at:]
+
+
+def set_apart(project, ordered: list) -> tuple[list, list[Apart]]:
+    """The manuscript's files with each box that goes to a file of its own cut out, in the
+    text as built and in the text as written (`Assembled.read`, which the build's reading
+    of pandoc is compared with); and the boxes cut. `SetApartError` where a box holds what
+    a file of its own cannot, or where the two texts do not hold the same boxes."""
+    from manuscript_guard.zotero import find_citations
+
+    rules = separate_rules(project)
+    if not rules:
+        return ordered, []
+    kept: list = []
+    boxes: list[Apart] = []
+    for one in ordered:
+        written = read_text(one.path)
+        built, typed = spans(one.text, rules), spans(written, rules)
+        if [rule.id for _s, _e, rule in built] != [rule.id for _s, _e, rule in typed]:
+            raise SetApartError(
+                f"{one.path.name}: a box the journal takes as a file of its own is not the "
+                "same section once the values are in as it is written; its heading may hold "
+                "a binding"
+            )
+        if not built:
+            kept.append(one)
+            continue
+        for (start, end, rule), (from_, to, _rule) in zip(built, typed, strict=True):
+            source = scannable(written)[from_:to]
+            for pattern, what in _REFUSED:
+                if pattern.search(source):
+                    raise SetApartError(
+                        f"{one.path.name}: the box {rule.id!r} goes to a file of its own "
+                        f"(`file: separate` in the journal's profile) and holds {what}, which "
+                        "would be numbered apart from the manuscript's; take it out of the box"
+                    )
+            if find_citations(source, one.path):
+                raise SetApartError(
+                    f"{one.path.name}: the box {rule.id!r} goes to a file of its own "
+                    "(`file: separate` in the journal's profile) and cites a work, whose "
+                    "reference the box's file would not print; take the citation out of the box"
+                )
+            boxes.append(Apart(rule.id, one.path, one.text[start:end].strip() + "\n"))
+        kept.append(replace(one, text=_without(one.text, built), read=_without(written, typed)))
+    return kept, boxes
+
+
+def box_path(document: Path, box_id: str) -> Path:
+    """Where the box `box_id` of the manuscript `document` is written: beside it."""
+    return document.with_name(f"{box_id}.docx")
+
+
+def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pandoc: str,
+                language: str) -> list[Path]:  # fmt: skip
+    """Each box as a document beside `output`, several sections of one box in one file, made
+    by pandoc with the manuscript's reference document. Raises `SetApartError` where pandoc
+    fails."""
+    written: list[Path] = []
+    by_id: dict[str, list[str]] = {}
+    for box in boxes:
+        by_id.setdefault(box.id, []).append(box.text)
+    for box_id, texts in by_id.items():
+        target = box_path(output, box_id)
+        source = target.with_suffix(".md")
+        source.write_text(f"---\nlang: {language}\n---\n\n" + "\n".join(texts),
+                          encoding="utf-8", newline="\n")  # fmt: skip
+        command = [pandoc, "--standalone", str(source.resolve()), "-o", str(target.resolve()),
+                   f"--reference-doc={reference.resolve()}"]  # fmt: skip
+        finished = subprocess.run(command, capture_output=True, text=True,
+                                  cwd=project.root.resolve(), timeout=300)  # fmt: skip
+        if finished.returncode != 0:
+            raise SetApartError(f"pandoc failed on the box {box_id!r}:\n{finished.stderr.strip()}")
+        written.append(target)
+    return written
+
+
+def boxes_for(project, document: Path) -> list[Path]:
+    """The files of the boxes set apart that belong with `document`: each one beside it, or
+    else in `build/`, for a box the profile takes as a file of its own."""
+    found = []
+    for rule in separate_rules(project):
+        for folder in (document.parent, project.path("build")):
+            candidate = folder / f"{rule.id}.docx"
+            if candidate.is_file():
+                found.append(candidate)
+                break
+    return found

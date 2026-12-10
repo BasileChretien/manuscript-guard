@@ -75,7 +75,25 @@ def check_boxes(project: Project, namespace: dict[str, Any], stage: str) -> Repo
             continue
         for where, one in written:
             findings += held(entry, one, where, severity)
+        if rule.separate and _is_latex(project):
+            findings.append(_stays(rule, written[0][0]))
     return Report(tuple(findings))
+
+
+def _is_latex(project: Project) -> bool:
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    return manuscript_format(project.path("manuscript")) == LATEX
+
+
+def _stays(rule: BoxRule, where: Path) -> Finding:
+    """The journal takes the box as a file of its own, and a LaTeX manuscript's is not cut
+    out: the build of a Markdown manuscript does that (`build/apart.py`)."""
+    return Finding(gate=GATE, code="box-not-set-apart", severity=INFO, path=where,
+                   message=f"the journal takes the box {rule.id} as a file of its own, and "
+                   "the build leaves it in a LaTeX manuscript",
+                   hint="send it as its own file and take it out of the manuscript by hand "
+                   "before submitting; a Markdown manuscript's is built apart")  # fmt: skip
 
 
 def read_boxes(project: Project, rules: list[BoxRule], namespace: dict[str, Any]

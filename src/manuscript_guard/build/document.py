@@ -113,6 +113,8 @@ class BuildResult:
     #: The keys the document cites, outside comments and code: what a live build asks
     #: Zotero for, and what `build --offline` says a live build would need.
     citations: tuple[str, ...] = ()
+    #: The boxes the journal takes as files of their own, each written beside the document.
+    boxes: tuple[Path, ...] = ()
 
 
 #: Where a live build's citations come from, said in what it tells the author to do.
@@ -350,7 +352,7 @@ def as_read(
     and its text as it is on disk, and each part's text as built, in the same order."""
     read = [
         ("the build's prologue", prologue),
-        *((a.path.name, read_text(a.path)) for a in ordered),
+        *((a.path.name, read_text(a.path) if a.read is None else a.read) for a in ordered),
         ("the build's epilogue", epilogue),
     ]
     return read, [prologue, *(a.text for a in ordered), epilogue]
@@ -846,6 +848,16 @@ def build_document(
     source = build_dir / f"{output.stem}.md"
 
     ordered = document_files(project, assembled, supplementary=supplementary)
+    # A box the journal takes as a file of its own is left out of the paper, in every build
+    # of it: `import` compares a returned document with one built the same way.
+    apart: list = []
+    if not supplementary:
+        from manuscript_guard.build.apart import SetApartError, set_apart
+
+        try:
+            ordered, apart = set_apart(project, ordered)
+        except SetApartError as exc:
+            raise BuildError(str(exc)) from exc
     body = document_text(ordered, prologue, epilogue)
     # Printed by citeproc only. Better BibTeX's filter does not read `nocite`, so a live
     # build warns instead, below; the plain build `import` compares a live document with
@@ -978,6 +990,17 @@ def build_document(
                 command += [f"--resource-path=.{os.pathsep}{folder}"]
 
         finished = subprocess.run(command, capture_output=True, text=True, cwd=root)
+        boxes: list[Path] = []
+        # Not for `import`'s reference nor the annotated copy: one file of each box, beside
+        # the document that may be sent.
+        if finished.returncode == 0 and apart and stamp and not sent:
+            from manuscript_guard.build.apart import write_boxes
+
+            try:
+                boxes = write_boxes(project, apart, output, reference, pandoc(),
+                                    document_language(project))  # fmt: skip
+            except SetApartError as exc:
+                raise BuildError(str(exc)) from exc
     if finished.returncode != 0:
         raise BuildError(f"pandoc failed:\n{finished.stderr.strip()}")
     if finished.stderr.strip():
@@ -998,6 +1021,8 @@ def build_document(
     # document a co-author opens is current, and there must be exactly one such document.
     if stamp:
         _stamp_source(project, output)
+        for box in boxes:
+            _stamp_source(project, box)
         # And inside the file, where it can survive being emailed. The sidecar answers
         # "is my build current"; this answers "which text were these edits made against",
         # which is the question the moment a co-author sends the document back.
@@ -1054,7 +1079,11 @@ def build_document(
             report = report.merge(check_blinded(project, output))
             # Nor text its reader does not see, which a model reading it reads.
             report = report.merge(check_hidden_text(output))
-    return BuildResult(output=output, mode=mode, report=report, citations=keys)
+            for box in boxes:
+                report = report.merge(check_blinded(project, box))
+                report = report.merge(check_hidden_text(box))
+    return BuildResult(output=output, mode=mode, report=report, citations=keys,
+                       boxes=tuple(boxes))  # fmt: skip
 
 
 def _cited(mode: str, csl: Path | None, cites: bool) -> str:

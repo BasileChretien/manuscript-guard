@@ -667,6 +667,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 1
     if supplement is not None:
         print(f"built {supplement} (supplementary material, its own document)")
+    for box in result.boxes:
+        print(f"built {box} (a box the journal takes as a file of its own, left out of "
+              "the manuscript)")  # fmt: skip
     if mode == OFFLINE:
         _cli()._said_offline_citations(project, result, supplement)
     # Built, and said, but not to be sent: the journal's review is blind and the document

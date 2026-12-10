@@ -25519,3 +25519,47 @@ def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         parts += [draw(st.sampled_from(KEY_PLACES[kind])), draw(words)]
     line = draw(st.sampled_from(("; ", ", ", " "))).join(p for p in parts if p).strip()
     return line, [made[kind] for kind in kinds], kinds
+
+
+#: The ways a box set apart may stand in a file, one of each in every example
+#: (`build/apart.py`): with a part of its own under it, inside a section and ended by a
+#: heading above its own, holding a heading typed in code, at the end of its file, and a
+#: title that only holds the box's name, which is no box.
+BOX_PLACES = ("with a part under it", "ended by a heading above", "a heading in code",
+              "a longer title", "at the end")  # fmt: skip
+
+
+@st.composite
+def boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+    """A Markdown text with a box titled "Highlights" in each of `BOX_PLACES`, the words
+    that stay in the manuscript and the words that go with the boxes."""
+    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=12,
+                               max_size=12, unique=True)))  # fmt: skip
+    title = draw(st.sampled_from(("Highlights", "HIGHLIGHTS", "highlights", "1. Highlights")))
+    other = draw(st.sampled_from(("Methods", "Results", "Introduction")))
+    kept: list[str] = []
+    cut: list[str] = []
+
+    def word(into: list[str]) -> str:
+        into.append(next(words))
+        return into[-1]
+
+    chunks = {
+        "with a part under it": lambda: (
+            f"# {title}\n\n- {word(cut)}.\n\n## Detail\n\n{word(cut)}.\n\n"
+            f"# {other}\n\n{word(kept)}.\n\n"
+        ),
+        "ended by a heading above": lambda: (
+            f"## {title}\n\n{word(cut)}.\n\n# {other}\n\n{word(kept)}.\n\n"
+        ),
+        "a heading in code": lambda: (
+            f"# {title}\n\n```\n# {other}\n{word(cut)}\n```\n\n{word(cut)}.\n\n"
+            f"# {other}\n\n{word(kept)}.\n\n"
+        ),
+        "a longer title": lambda: f"# {title} of the study\n\n{word(kept)}.\n\n",
+    }
+    text = f"# Abstract\n\n{word(kept)}.\n\n"
+    for place in draw(st.permutations(BOX_PLACES[:-1])):
+        text += chunks[place]()
+    text += f"# {title}\n\n{word(cut)}.\n"
+    return text, kept, cut

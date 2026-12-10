@@ -62,6 +62,9 @@ class Assembled:
     #: (`front_matter_said`). The header is stripped from `text`, and the build writes them
     #: into the header it writes (`document.nocite_lines`).
     nocite: tuple[str, ...] = ()
+    #: The file's text as written, where the build made the document of less than the file
+    #: holds: a box set apart cut from it as from `text` (`build/apart.py`). None, the file.
+    read: str | None = None
 
 
 def render_table(table: Table, label: str | None = None) -> str:

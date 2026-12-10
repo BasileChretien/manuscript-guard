@@ -568,14 +568,25 @@ def _objects_unstamped(body: bytes, dictionary: bytes, unstamped) -> bytes:
     it cannot be read, so that a PDF with no stamps keeps the digest it had."""
     import zlib
 
+    from manuscript_guard.safexml import MAX_PART_BYTES
+
     filters = re.findall(rb"/Filter\s*(?:\[\s*)?((?:/\w+\s*)+)", dictionary)
     if [name.strip() for name in filters] not in ([], [b"/FlateDecode"]):
         return body
-    try:
-        # The line end before `endstream` is no part of the data, and is let through.
-        objects = zlib.decompressobj().decompress(body) if filters else body
-    except zlib.error:
-        return body
+    if filters:
+        inflate = zlib.decompressobj()
+        try:
+            # The line end before `endstream` is no part of the data, and is let through.
+            objects = inflate.decompress(body, MAX_PART_BYTES)
+        except zlib.error:
+            return body
+        # Inflated no further than an Office part may grow: a few bytes of a crafted figure
+        # would otherwise fill the memory of `check`. A stream that grows past it is digested
+        # as its bytes, unread.
+        if inflate.unconsumed_tail:
+            return body
+    else:
+        objects = body
     left = unstamped(objects)
     return body if left == objects else b"objects " + left
 

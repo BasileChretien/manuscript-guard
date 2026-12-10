@@ -968,6 +968,35 @@ def test_a_pdf_figure_drawn_otherwise_goes_stale(project: Path, digest: str) -> 
     assert "figure-review-stale" in _rates_review_codes(project)
 
 
+def test_a_pdf_figure_s_object_stream_is_inflated_no_further_than_an_office_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An object stream compressed by Flate is inflated to leave out the dates cairo packs
+    there (D18), and a few bytes of a crafted figure inflate to any size: `check` could fill
+    its memory. It is inflated no further than `safexml.MAX_PART_BYTES`, and a stream that
+    grows past it is digested as its bytes, unread. Below the limit its dates are still left
+    out."""
+    import zlib
+
+    from manuscript_guard import safexml
+    from manuscript_guard.gates.figures import content_digest
+
+    objects = b"60 0\n60 0 << /Producer (cairo) /CreationDate (D:20260917101500) >>" + b" " * 4096
+    packed = zlib.compress(objects)
+    figure = tmp_path / "rates.pdf"
+    figure.write_bytes(
+        b"%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+        b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+        + b"3 0 obj\n<< /Type /ObjStm /N 1 /First 5 /Length %d /Filter /FlateDecode >>\n"
+          b"stream\n" % len(packed) + packed
+        + b"\nendstream\nendobj\ntrailer\n<< /Size 4 /Root 1 0 R >>\n%%EOF\n"
+    )  # fmt: skip
+    as_bytes = hashlib.sha256(figure.read_bytes()).hexdigest()
+    assert content_digest(figure) != as_bytes
+    monkeypatch.setattr(safexml, "MAX_PART_BYTES", 256)
+    assert content_digest(figure) == as_bytes
+
+
 # ------------------------------------------------- the author's reply to a figure review
 
 #: The first two findings of the example's review of its forest plot, as it words them.

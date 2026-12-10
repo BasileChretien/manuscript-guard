@@ -164,7 +164,10 @@ def family_names(authors: dict | None, *, latex: bool = False) -> list[Sought]:
 #: What follows a name in a citation as a style prints one: more names, "et al.", and a
 #: year, or "et al." alone before a number ("Example et al. [3]"). "(Example 2019)",
 #: "Example and Other (2019)", "Other, Example, and Third 2019", "Example's (2019)".
-_OTHER = r"[A-Z][\w\u2019'-]+"
+#: Another author's family name: one or two words that open with a capital, of any
+#: alphabet's, after up to three particles ("van der Berg", "de Souza", "Le Roux",
+#: "\u00d6zdemir"; round 2 of #1014).
+_OTHER = r"(?:[a-z\u2019']{1,4}\s){0,3}[^\W\d_a-z][\w\u2019'-]*(?:\s[^\W\d_a-z][\w\u2019'-]*)?"
 _IN_CITATION = re.compile(
     rf"(?:(?:,\s(?:(?:and|&)\s)?|\s(?:and|&)\s){_OTHER})*"
     r"(?:(?:,?\s+et\s+al\.?)?(?:\u2019s|'s)?,?\s*\(?(?:19|20)\d\d[a-z]?\b|,?\s+et\s+al\b)"
@@ -191,17 +194,42 @@ def families_in(text: str, families: list[Sought], wanted: list[Sought],
 _BIB_AUTHORS = re.compile(r"(?im)^\s*(?:author|editor)\s*=\s*(.+(?:\n(?!\s*\w+\s*=).+)*)")
 
 
+#: A letter TeX names by a command, and one Unicode does not take apart, as its plain letters.
+_TEX_LETTERS = {"ss": "ss", "o": "o", "O": "O", "l": "l", "L": "L", "ae": "ae", "AE": "AE",
+                "oe": "oe", "OE": "OE", "aa": "a", "AA": "A", "i": "i", "j": "j"}  # fmt: skip
+_PLAIN_LETTERS = str.maketrans({"\u00f8": "o", "\u00d8": "O", "\u0142": "l", "\u0141": "L",
+                                "\u00df": "ss", "\u00e6": "ae", "\u00c6": "AE", "\u0153": "oe",
+                                "\u0152": "OE", "\u0131": "i", "\u2019": "'"})  # fmt: skip
+_TEX_COMMAND = re.compile(r"\\(?:([a-zA-Z]+)\s*|[^a-zA-Z])")
+
+
+def _folded(name: str) -> str:
+    """A name without its accents, its TeX and its case: "Chr{\\'e}tien", as a Better BibTeX
+    export writes it, and "Chr\u00e9tien" alike (round 2 of #1014)."""
+    plain = _TEX_COMMAND.sub(lambda found: _TEX_LETTERS.get(found[1] or "", ""), name)
+    plain = re.sub(r"[{}]", "", plain).translate(_PLAIN_LETTERS)
+    decomposed = unicodedata.normalize("NFKD", plain)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+
+
 def cited_families(project: Project, families: list[Sought]) -> frozenset[str]:
     """The family names of `families` that the project's bibliography gives as an author of
-    a work, `literature/references.bib` read as text; none where there is no such file."""
+    a work, `literature/references.bib` read as text, its TeX and its accents folded. Where
+    there is no such file, as in a project whose citations come from Zotero alone, every
+    one of them: what the bibliography holds cannot be read, and a citation is known by its
+    shape (round 2 of #1014)."""
+    every = frozenset(one.what for one in families)
+    path = project.path("literature") / "references.bib"
+    if not path.is_file():
+        return every
     try:
-        text = (project.path("literature") / "references.bib").read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return frozenset()
-    fields = "\n".join(found[1] for found in _BIB_AUTHORS.finditer(text))
-    plain = re.sub(r"[{}]", "", fields)
-    return frozenset(one.what for one in families
-                     if re.search(rf"(?<![\w-]){re.escape(one.what)}(?![\w-])", plain))  # fmt: skip
+        return every
+    fields = _folded("\n".join(found[1] for found in _BIB_AUTHORS.finditer(text)))
+    return frozenset(
+        name for name in every
+        if re.search(rf"(?<![\w-]){re.escape(_folded(name))}(?![\w-])", fields))  # fmt: skip
 
 
 def _name(given: str, family: str, *, latex: bool = False) -> re.Pattern[str]:

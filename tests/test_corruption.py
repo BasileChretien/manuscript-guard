@@ -31006,13 +31006,26 @@ def test_a_cited_author_s_name_in_a_citation_is_no_family_name_alone(
 
     cited = _word(tmp_path / "a.docx", paragraph(
         "As shown before (Example 2019; Other and Example 2019), by Example et al. [3], by "
-        "Example and Other (2019) and in Example, Other, and Third 2020."))
+        "Example and Other (2019) and in Example, Other, and Third 2020; and with co-authors "
+        "of other names (Example and van der Meer 2019; Example and \u00d6zdemir 2019; Example "
+        "and Le Roux 2019; Example, de Souza, and Third 2019)."))
     assert _alone(project, cited) == []
     elsewhere = _word(tmp_path / "b.docx", paragraph(
         "Example drew the figure, and the Example cohort is described by Sample (2019)."))
     assert _alone(project, elsewhere) == [("Example", "the text"), ("Sample", "the text")]
+    # A name as a Better BibTeX export writes it, in TeX, is the one authors.yaml writes.
+    chretien = family_names({"authors": [{"given": "B", "family": "Chr\u00e9tien"},
+                                         {"given": "S", "family": "Sal\u00edtez"},
+                                         {"given": "N", "family": "Nobody"}]})  # fmt: skip
+    bib.write_text("@article{a,\n  author = {Chr{\\'e}tien, Basile and Sal{\\'\\i}tez, Ana},\n"
+                   "  year = {2019}\n}\n", encoding="utf-8")  # fmt: skip
+    assert cited_families(loaded, chretien) == {"Chr\u00e9tien", "Sal\u00edtez"}
+    # With no bibliography to read, as where the citations come from Zotero alone, a citation
+    # is known by its shape, for every author.
     bib.unlink()
-    assert _alone(project, cited) == [("Example", "the text")], "no bibliography, no cited name"
+    assert cited_families(loaded, chretien) == {"Chr\u00e9tien", "Sal\u00edtez", "Nobody"}
+    assert _alone(project, cited) == []
+    assert _alone(project, elsewhere) == [("Example", "the text")]
 
 
 def test_a_family_name_alone_is_said_with_its_place_s_hint_and_printed_by_submit(

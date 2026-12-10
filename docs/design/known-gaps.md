@@ -1082,7 +1082,9 @@ a fix".
   `audit --authors` does not look for one. Nor is it a warning in a citation as a style
   prints one, before a year or "et al.", where `literature/references.bib` gives that
   author a work (the author, 2026-12-10): "as Example (2019) showed in our earlier work"
-  says nothing, and without that file every citation of the authors' own warns. An institution named by its abbreviation or its city is
+  says nothing. Without that file, as where the citations come from Zotero alone, a
+  citation is known by its shape for every author, so "Sample (2019)" says nothing of an
+  author who wrote no work cited. An institution named by its abbreviation or its city is
   not found, nor is the funder or the ethics committee that would identify the authors as
   surely. A figure is read where it has a text layer; a raster figure, which the document
   most often holds, is read through the SVG or PDF the manuscript places beside it, when

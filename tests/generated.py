@@ -25613,7 +25613,10 @@ def cited_names(draw: st.DrawFn) -> tuple[str, str, str, list[str]]:
     text, the cited name, the other, and the names that stand alone, in their order."""
     cited, uncited = draw(st.permutations(("Example", "O'Brien")))[:2]
     year = draw(st.sampled_from(("1998", "2019", "2021a")))
-    other = draw(st.sampled_from(("Other", "Fictional", "De-Marco")))
+    # A co-author's name of several words, with a particle or a capital that is not ASCII's
+    # (round 2 of #1014), as often as a plain one.
+    other = draw(st.sampled_from(("Other", "De-Marco", "van der Meer", "\u00d6zdemir",
+                                  "Le Roux", "de Souza")))  # fmt: skip
     parts: list[tuple[str, str | None]] = [
         (form.format(cited, year=year, other=other), None) for form in CITATION_FORMS]
     parts.append((draw(st.sampled_from(NOT_CITATIONS)).format(cited, year=year), cited))

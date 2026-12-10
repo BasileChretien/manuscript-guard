@@ -885,6 +885,13 @@ def test_a_quote_in_a_script_without_spaces_or_across_markup_is_not_on_the_page(
         ("up to 3 50-word summaries", 3, True),
         ("up to 3 5000-word reviews", 3, True),
         ("up to 3, 500-word summaries", 3, True),
+        # Nor is white space that is no single space a separator of thousands: a table of
+        # limits copied from a page, a line break, two spaces (round 1 of #1013).
+        ("Review\t4000\t250\t6\t150", 6, True),
+        ("Review\t4000\t250\t6\t150", 150, False),
+        ("Figures: 6\n150 references", 6, True),
+        ("Figures 6  150 references", 6, True),
+        ("no more than 3\N{NARROW NO-BREAK SPACE}500 words", 3, False),
         # The limit: a group of three digits before another is read as two numbers, as a
         # table of limits saved as text sets them ("900 150"), so "123 456" states 456; and
         # a count before a number of three digits is read as its thousands.

@@ -23249,6 +23249,10 @@ def _a_binding_in_code_counts_its_words(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(sections_module, "_INLINE_CODE", re.compile(r"(?!)"))
 
 
+#: White space between two cells of a table of limits, which sets no thousands off.
+_CELL_GAPS = ("\t", "\n", "  ", " \t", "\N{NO-BREAK SPACE} ")
+
+
 @st.composite
 def _limits_quoted(draw: st.DrawFn) -> list[tuple[str, int, bool]]:
     """A limit, and its number written into a quote each way a page writes it, and each way
@@ -23288,6 +23292,8 @@ def _limits_quoted(draw: st.DrawFn) -> list[tuple[str, int, bool]]:
         (among(f"{small}{small} {group}"), small * 11, False),
         (among(f"{small} {group}0"), small, True),
         (among(f"{small} {group // 10}"), small, True),
+        # Nor before white space that is no single space, as a table's cells have between.
+        (among(f"{small}{draw(st.sampled_from(_CELL_GAPS))}{group}"), small, True),
     ]
     return draw(st.permutations(cases))
 
@@ -26804,6 +26810,11 @@ def _a_limit_is_read_after_a_space_between_thousands(patch: pytest.MonkeyPatch) 
 def _a_number_before_its_thousands_is_a_number_of_its_own(patch: pytest.MonkeyPatch) -> None:
     # The rule until F12: "3 500 words" stated 3.
     patch.setattr(journal_quotes_gate, "_GROUP_AFTER", re.compile(r"(?!)"))
+
+
+def _any_white_space_sets_thousands_off(patch: pytest.MonkeyPatch) -> None:
+    # As the rule was before round 1 of #1013.
+    patch.setattr(journal_quotes_gate, "_APART", re.compile(r"(?!)"))
 
 
 def _a_number_before_any_three_digits_is_their_thousands(patch: pytest.MonkeyPatch) -> None:
@@ -39075,6 +39086,10 @@ BROKEN = {
     ),
     "a number before its thousands is a number of its own": (
         _a_number_before_its_thousands_is_a_number_of_its_own,
+        test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
+    ),
+    "any white space sets a number's thousands off": (
+        _any_white_space_sets_thousands_off,
         test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
     ),
     "a number before any three digits is their thousands": (

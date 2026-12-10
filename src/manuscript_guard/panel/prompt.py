@@ -293,6 +293,13 @@ def _label(project: Project, path: Path) -> str:
 
 
 def _read(path: Path, label: str) -> tuple[bytes, str]:
+    if path.is_dir():
+        # `manuscript/notes.md/`: `check` fails for it by name, and reading it raised the
+        # system's error, which `review` stopped on as one it did not expect (F16).
+        raise PromptError(
+            f"{label} is a folder named like a source, so it cannot be sent as text; rename "
+            "it, or start its name with `_` to keep it out of the manuscript"
+        )
     data = path.read_bytes()
     try:
         return data, data.decode("utf-8").replace("\r\n", "\n")

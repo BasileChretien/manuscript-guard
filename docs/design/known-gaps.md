@@ -4405,12 +4405,9 @@ Open, recorded as each change landed:
   Whether a keyword should be printed as typed, with its asterisks and backslashes, rather
   than read as Markdown, is not decided; it would differ only in the document's properties.
   Still open, and each fails at every stage, so none is a pass. A file a gate reads by
-  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. So does a
-  folder under `manuscript/` named like a source, `notes.md`: the gates that read text name
-  it, but G11 reads bytes for the digest and reports "PermissionError" on Windows
-  ("IsADirectoryError" elsewhere), and `review` stops on it with "stopped on an error
-  from the system it did not expect" and exits 2 (a traceback only under
-  `MANUSCRIPT_GUARD_DEBUG` or on CI), with or without the dry run of a panel. (A results
+  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. (A
+  folder under `manuscript/` named like a source no longer stops G11 or `review`, and a
+  results
   fragment with the mark of UTF-8 in front is read now: see "Closed since".) Two more are of
   the hooks, in a project whose `paper.yaml` parses and is refused for the shape of one
   entry under `paths`, and were found in the review of #134. The write guard does not know
@@ -4420,8 +4417,7 @@ Open, recorded as each change landed:
   exits 2 until the entry is put right, and G1 reports the edit after that. And the note
   after an edit says nothing in such a project, where it named the unbound number. Both
   were known when #134 merged, and neither is closed.
-  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`,
-  `tests/test_hooks.py::test_a_folder_named_like_a_source_fails_g11_and_review`
+  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`
   and `tests/test_hooks.py::test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks`.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails
   it.** The submission guard matches `--submission` anywhere in a shell command, so it holds
@@ -11920,10 +11916,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
   strings, names, conditionals and helpers' tuples; a code built from data (a table of
   codes read elsewhere, a whole f-string) is seen only where a gate reports it on the
   fixtures the test runs, and otherwise goes to its gate's skill with `check`. Accepted.
-- **Tier 10 lists only the commands there are.** Depositing the package and communicating
-  the paper are not among its steps, though `deposit` and `communicate` are commands now,
-  and the co-author checker's fields in `next --json` are those `checker status` reports
-  now. To fix. Pinned by `tests/test_guide.py::test_tier_10_offers_no_deposit_and_no_communication`.
 - **`next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.** A word
   holding a space or one of `& | < > ^ ( )` is put in double quotes, but `cmd.exe` still
   expands `%NAME%` inside them, so a path holding two `%` can be shown as another path. A
@@ -11937,121 +11929,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
   with `models`, the agent's; `sign` is never offered, since the person who signs is the
   statistician the hint names and not an option `next` can fill.
   Pinned by `tests/test_guide.py::test_a_sign_off_warning_is_offered_models_never_sign`.
-- **`binding-in-table` is routed to `bind`, which cannot touch emitted text.** It sits in
-  `guide/routes.py`'s group of codes put right by binding the prose, though a binding left
-  in a caption, header or cell is put right in the script that emitted it, and the comment
-  beside the groups sends such codes to `check` (round 1 of #557, finding 1). So `next`
-  offers `bind` for it, which changes the manuscript and not the fragment. Closed by moving
-  the code to the group routed to `check`.
-  To fix. Pinned by `tests/test_guide.py::test_a_binding_in_a_table_is_sent_to_bind_not_check`.
-- **One person-only warning makes its skill's group the author's.** Warnings go one action
-  to a skill, so a person-only code among them (an attestation that is thin, say) makes
-  every warning of that skill `who: author`, those an agent may put right among them.
-  Pinned by `tests/test_guide.py::test_one_person_only_warning_makes_its_group_the_authors`.
-
-- **That the answers in `design/setup.yaml` are the authors' is the skill's guidance, not a
-  check.** `setup` decides which questions are open and writes only what the file holds; that
-  an agent asked each one, rather than wrote what it guessed of a name or a design, nothing
-  can see. The read-back and the one yes before `apply` are the skill's too. Accepted.
-- **The three designs offered are the agent's pick.** `study_type` carries `shortlist: 3`
-  (Basile, 2026-11-27): the agent chooses which three of the designs to show from the author's
-  description of the study, and a poor reading shows three that do not fit. "None of these"
-  lists the rest, so the author can still choose any of them.
-  Pinned by `tests/test_setup.py::test_the_study_design_is_offered_whole_for_a_shortlist_of_three`.
-- **A blank is read narrowly.** A setting is blank where `paper.yaml` does not hold it or holds
-  `init`'s own value (no title or `Untitled manuscript`, `stage: design`, no guideline), and
-  `authors.yaml` where it is missing or still `init`'s placeholder as YAML reads it. An
-  `authors.yaml` a person began, one placeholder field left in it, is not blank and is not
-  asked. A title is written into a project under way only where the manuscript's header is
-  `init`'s own or there is none: one typed by hand keeps the placeholder in `paper.yaml`. An
-  answer that differs from a setting held is kept and said, never written.
-  Pinned by `tests/test_setup.py::test_a_project_under_way_has_only_its_blanks_filled`,
-  `tests/test_setup.py::test_filled_authors_are_kept_and_not_asked`
-  and `tests/test_setup.py::test_a_manuscript_with_a_title_of_its_own_keeps_the_placeholder_in_paper_yaml`.
-- **A failure part-way through `apply` leaves what was written before it.** The settings and
-  the authors' file are worked out and read back first, so a setting refused writes nothing;
-  but `init` itself, `git init` or a disk that fills stop it where they happen, and it says
-  what was written before. Accepted.
-- **R is looked for as `verify` looks for it.** `MANUSCRIPT_GUARD_RSCRIPT`, then the first
-  `Rscript` on PATH; an R installed elsewhere, as on Windows where the installer puts none on
-  PATH, is said to be missing.
-  Pinned by `tests/test_setup.py::test_no_rscript_is_said`.
-- **Another language is declared by declaring no English.** `language: other` writes no
-  `english_variant`, which `check` reads as a paper in an English not declared: G14 holds it to
-  the English its spellings show, and G6 reads it as English. `apply` says so; nothing turns
-  the writing checks off for it.
-  Pinned by `tests/test_setup.py::test_another_language_declares_no_english_and_says_what_holds`.
-- **A journal's profile is named by the journal's name, folded.** "BMJ Open" is `bmj-open`; a
-  letter outside ASCII is folded to the nearest ASCII one (`Thérapie` is `therapie`), a name
-  with none is refused, and two journals whose names fold alike share a profile unless the
-  answer gives a `slug`.
-  Pinned by `tests/test_setup.py::test_a_journal_s_profile_is_named_by_its_name_folded`.
-- **`setup` asks nothing of the keywords, a short title, the review panel's models or the AI
-  use.** They are settings of `paper.yaml` and `authors.yaml` too, asked by the skills that need
-  them at the stage they are needed (journal-profile, review-panel, submission-pack). Accepted.
-
-- **That the guide asks before it runs is the skill's guidance, not a check.** The skill
-  and `AGENTS.md` tell an agent to show a command, to put a choice to the author and to wait
-  for a yes; nothing holds an agent to it but the hooks, which ask for `approve`, `sign`,
-  `checker import`, `review --run --yes` and a `set` that moves the stage back, takes a
-  guideline away or replaces the journal, and hold a submission to its check. `bind --apply`,
-  a forward `set stage` and every other command `next` marks `ask-author` go through on the
-  agent's word. An agent tool that reads neither the skill nor `AGENTS.md` is told none of it.
-  Accepted.
-- **Projects made before the guide have no paragraph on conversation.** `init` writes
-  `AGENTS.md` once and never over an existing one, and `rules_to_add` prints the rules only
-  where the file does not name manuscript-guard. An older project's `AGENTS.md` keeps the
-  rules it had, and an agent tool that reads `CLAUDE.md` where there is one reads
-  `AGENTS.md` only where that file imports it. Accepted.
-- **`init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not
-  git's rules.** `scaffold.git_lines_to_add` counts a line present where one of a few
-  spellings of it is in the file (`build/`, `/build`, `literature/sources/*` and the like),
-  each line read with `strip()`, and `init` prints the lines it finds missing and writes
-  nothing (#546). So a broader pattern that leaves the same paths out (`literature/`,
-  `/build/**`, `**/build/`, `literature/sources/**`, or a `literature/sources/.gitignore`
-  of `*`) is asked for again, a false alarm, and `literature/sources/*` followed by
-  `!literature/sources/*.pdf`, or a later `!build/`, counts as present though git then
-  commits those files, a false pass (round 1 of #546, finding 3). A UTF-8 BOM before the
-  first line leaves that line unread, and a leading space makes ` build/` count, where git
-  does the opposite (finding 4). In `.gitattributes`, `text` and `eol` are read by the last
-  value each takes over the lines, attribute by attribute, as git reads them (rounds 1 and 2
-  of #815), but only for `*`, `*.svg` and each binary line's own pattern, as written, and a
-  macro attribute is not read (`[attr]keep -text -diff` with `*.svg keep` is answered with
-  `*.svg binary`, a false alarm). The file needs `text=auto` and `eol=lf` from its `*`
-  lines, so `* text eol=lf`, which sets `text` on every file, binary ones too, is asked to
-  become `* text=auto eol=lf` (finding 5), while the two set on separate lines count. Every
-  line asked for after the eol line is decided on the file as the advice leaves it (round
-  3): an SVG is taken as kept where it ends with `text` unset or where the last line to set
-  its `text` or `eol` is the file's own `*.svg` line, so a file's own `*.svg text eol=lf`,
-  `*.svg text=auto` or `*.svg eol=crlf`, and an own `*.svg` line setting `text` or `eol`
-  after `*.svg binary` and a `*` line (`*.svg binary`, `* text=auto eol=lf`,
-  `*.svg eol=crlf`), is taken as the author's choice though git then normalises those SVGs;
-  and a line that keeps a pattern's files as bytes (`*.docx binary`) and that a `*` line
-  below it undoes is asked for again, at the end. So `figures/*.svg binary` or
-  `*.SVG binary` is answered with `*.svg binary` again, a false alarm, and a later line for
-  another pattern that holds SVGs (`figures/* text`) undoes the `*.svg` line unread, a false
-  pass. The folders are `build/` and
-  `literature/sources/*` whatever `paths:` in `paper.yaml` names (finding 2). And the
-  reason printed for `.gitignore` is one sentence that names both lines whichever is
-  missing, so it can say the file does not leave out `build/` when `/build` does, or warn
-  of publishing paywalled copies in a project that set `sources_in_git: true` (finding 1).
-  Closed by asking `git check-ignore`, as `literature/away.py`'s `ignored_by_git` does, by
-  `project.path` for the folders, and by a reason for each missing line.
-  To fix. Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_and_not_git_s_rules`,
-  `tests/test_scaffold.py::test_init_s_reason_for_a_gitignore_names_both_lines_whichever_is_missing`,
-  `tests/test_scaffold.py::test_init_in_a_repository_says_which_git_lines_its_files_lack`
-  and `tests/test_scaffold.py::test_init_asks_for_svgs_byte_for_byte_where_the_file_has_no_rule_for_them`.
-- **The status line's "Next:" is the first action's title and no more.** Its options, its
-  command and who runs it are in `next`; a status line that has to say a choice is due says
-  only its title, "Name the study design", and an agent that acts on the line alone has not
-  seen the options. Accepted.
-- **At `submission` the line says "Next: Have the review panel read the paper" every
-  time.** From `internal-review` on, with nothing failing, the review panel is the first of
-  the optional steps (tier 10) whether or not a round has been read, so once a paper is clean
-  at submission the status line names it at every session start, after the last round as
-  before the first. It is `next`'s rule, which offers the optional steps without asking what
-  is already done, and not the status line's.
-  To fix. Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_after_any_round`.
+- **At `submission` the status line names an optional step at every session start.** With
+  nothing failing, `next` offers the optional steps (tier 10) without asking which are done:
+  the review panel first until a round is read, then the submission pack, at every session
+  start, a pack assembled or not.
+  Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_until_a_round_is_read`.
 
 - **That a script writes the output it is declared to is declared, until `verify` runs
   it.** `harvest` runs nothing; `harvest-declared` says so at every stage, and only a run of

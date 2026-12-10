@@ -57,6 +57,7 @@ from manuscript_guard.gates.recycling import (
     _ONE_CITED,
     _is_author_year,
 )
+from manuscript_guard.hidden.words import zero_width_in
 from manuscript_guard.keys import in_supplement, placed
 from manuscript_guard.literature.bibfile import read_entries
 from manuscript_guard.text.masking import mask
@@ -129,12 +130,16 @@ def check_writing(
         report, totals = _judged(read, words, rules, submission=submission, cited=cited,
                                  listed=listed)  # fmt: skip
         typed_lists = _typed_lists(folder)
+        typed = [(path, text) for path, text, _prose in read]
     else:
         corpus = [(path, read_text(path)) for path in source_files(folder)]
         report, totals = judge_texts(corpus, rules, submission=submission)
-    elsewhere = _elsewhere(project, results) + typed_lists
+        typed = corpus
+    printed = _elsewhere(project, results)
+    elsewhere = printed + typed_lists
     for where in elsewhere:
         report = report.merge(_artefacts_elsewhere(rules, where, totals))
+    report = report.merge(_zero_width(typed, printed, submission))
 
     return report.with_counts(
         prose_words=totals["words"],
@@ -144,6 +149,38 @@ def check_writing(
         writing_residue=totals["residue"],
         writing_texts_elsewhere=len(elsewhere),
     )
+
+
+def _zero_width(
+    typed: list[tuple[Path, str]], printed: list[Elsewhere], submission: bool
+) -> Report:
+    """Each word of the manuscript's files, and of a text that reaches the document from
+    outside them (`_elsewhere`: a cited reference's printed fields, a table's caption, a
+    figure's text), with a zero-width character inside it, as `hidden.words` reads one. The
+    build refuses the document such a word is printed in, at every stage, and said so only
+    once the document was written (F11 of the Known-gaps triage; Basile, 2026-12-10): here
+    it is a warning while the paper is written, and a failure at submission."""
+    hint = ("it prints nothing, and the build refuses a document that holds it: type the word "
+            "again" + ("" if submission else "; it fails at submission"))  # fmt: skip
+    severity = FAIL if submission else WARN
+    findings = []
+    for path, text in typed:
+        for spot in zero_width_in(text):
+            findings.append(Finding(
+                gate=GATE, code="zero-width-in-word", severity=severity,
+                message=spot.why, path=path, line=text.count("\n", 0, spot.start) + 1,
+                hint=hint, subject=f"zero-width: {spot.said.casefold()}", at=spot.start,
+                sentence=placed(text, spot.start, in_supplement(path)),
+            ))  # fmt: skip
+    for where in printed:
+        for spot in zero_width_in(where.text):
+            findings.append(Finding(
+                gate=GATE, code="zero-width-in-word", severity=severity,
+                message=f"{spot.why}, in {where.named}", path=where.path, line=where.line,
+                hint=hint, subject=f"zero-width: {spot.said.casefold()}", at=spot.start,
+                sentence=placed(where.text, spot.start, in_supplement(None)),
+            ))  # fmt: skip
+    return Report(tuple(findings))
 
 
 def _prose(corpus: list[tuple[Path, str]]) -> list[tuple[Path, str, str]]:

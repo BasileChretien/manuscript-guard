@@ -6016,15 +6016,19 @@ Open, recorded as each change landed:
 - **An assistant's opener is read where a paragraph opens, and a line's last character
   decides whether one does.** `assistant-voice` passes over lower-case words on a line that
   carries on running prose from the line before, a line ending in a word, a number, a
-  comma, a semicolon, a colon, a dash or a word broken by a hyphen (see "The AI-writing
-  lint measures rate, not presence", which gives the rule and these limits). Wrapped prose
-  whose line ends in anything else still reads as opening the next: `}` (`Table~\ref{t1}`,
-  or a `\footnote{...}` or `\cite{...}` alone on its line inside a LaTeX paragraph), `\%`,
-  `$`, or an abbreviation's stop ("Smith et al."), so "of course" at the start of the next
-  line fails (round 2 of #538, finding 3; round 4, finding 2). A sentence that opens with
+  comma, a semicolon, a colon, a dash, a word broken by a hyphen, a closing brace
+  (`Table~\ref{t1}`, a `\footnote{...}` or a `\cite{...}` alone on its line, a binding), `\%`,
+  `$` or "et al." (see "The AI-writing lint measures rate, not presence", which gives the
+  rule and these limits). Wrapped prose whose line ends in anything else still reads as
+  opening the next: another abbreviation's stop ("in the U.S.") or a bare percent sign, so
+  "of course" at the start of the next line fails (round 2 of #538, finding 3; round 4,
+  finding 2). A sentence that opens with
   "Certainly" or "Of course" after a wrap at a full stop fails where the same sentence on
   one line passes (round 4, finding 4). And a reply typed in lower case under a line that
-  ends in a letter, `\noindent` or a bold label, is missed, where the rule before #538
+  ends in a letter, `\noindent`, a bold label or any closing brace, a command's
+  (`\subsection{Design}`) or for instance that of `\end{table}` or of a line of
+  attributes, or in "et al." where it ends a sentence ("first shown by Smith et al."), is
+  missed, where the rule before #538
   caught it (round 4, finding 3); and so is one under a line ending in a hyphen joined to a
   word, "The analysis was complete-/sure, here is the revised Methods section.", which the
   rule reads as a word broken at the line's end, as a PDF's text keeps one (round 1 of
@@ -6035,8 +6039,7 @@ Open, recorded as each change landed:
   ends its sentence; where that half is "sure", it fails (window C of the real-paper
   corpus). Closing these needs the line before read as pandoc parses it, not by its last
   character.
-  To fix. Pinned by `tests/test_writing.py::test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before`
-  and `tests/test_writing.py::test_an_assistant_s_opener_after_a_command_alone_on_its_line_in_latex_fails`.
+  Pinned by `tests/test_writing.py::test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before`.
 - **A frozen plan holds the plan of the first run, whenever that was.** A plan written after
   results already existed is frozen as it stood on the next run, and cannot be told from one
   written first; nor can a plan changed between writing the analysis and running it. Any
@@ -10523,11 +10526,13 @@ Open, recorded as each change landed:
   a word in a PDF is no difference. "CYP3A4" and "CYP3A5", or "phase2" and "phase3", are then
   one word to this check, and a passage that differs only there is reported whole.
   Pinned by `tests/test_recycling.py::test_digits_at_a_word_s_end_are_dropped_on_both_sides`.
-- **An earlier form of the study is a preprint, an abstract or a protocol, and nothing
-  else.** A thesis chapter or a report of this study (`kind: report` or `other`) is compared
-  as an earlier paper is, and each paragraph it shares outside a cited Methods description
-  warns from internal-review, though its reuse is disclosed and accepted as a preprint's is.
-  To fix. Pinned by `tests/test_recycling.py::test_a_thesis_or_a_report_of_this_study_is_compared_as_an_earlier_paper`.
+- **An earlier form of the study is a preprint, an abstract, a protocol or a thesis, and
+  nothing else.** A report of this study (`kind: report` or `other`) is compared as an
+  earlier paper is, and each paragraph it shares outside a cited Methods description warns
+  from internal-review: a report can be a publication of its own. A thesis listed under
+  `report` or `other`, as it had to be before `kind: thesis`, warns so until its kind is
+  changed.
+  Pinned by `tests/test_recycling.py::test_a_report_of_this_study_is_compared_as_an_earlier_paper`.
 - **A statement is known by its heading's whole title, from a list.** A funding statement
   under a title the list does not hold ("Grant support", "Funding and support of the
   registry") is reported as the part the heading stands in reports it, a warning from
@@ -10560,10 +10565,15 @@ Open, recorded as each change landed:
   passages by that heading: the Introduction's advice, or a statement's note under "# Data
   sharing", where the Discussion's warning is due (round 5 of the review; rare).
   Pinned by `tests/test_recycling.py::test_a_title_over_the_discussion_and_its_conclusions_alone_names_the_part`.
-- **In single curly marks, a closing mark before a letter is an apostrophe.** An apostrophe at
-  a word's end inside such a quotation ("the patients' notes", typed curly) closes it early,
-  and the rest of it is read as recycled text.
-  To fix. Pinned by `tests/test_recycling.py::test_an_apostrophe_at_a_word_s_end_closes_a_quotation_in_single_curly_marks`.
+- **A quotation in single curly marks runs to its paragraph's last closing mark.** It ends
+  at the last closing mark that no letter follows, before the next opening mark or the
+  paragraph's end, so that an apostrophe at a word's end inside it ("the patients' notes",
+  typed curly) closes nothing. After a term in single marks, a possessive typed curly later
+  in the paragraph is therefore read as the quotation's end, and the words between count
+  as quoted: a passage of an earlier paper among them, for instance one after "the
+  ‘healthy worker’ effect" that ends "in the participants’ records", is then a quotation
+  to the rule, and its warning (`recycled-text`) a note (`recycled-quotation`).
+  Pinned by `tests/test_recycling.py::test_a_possessive_after_a_quotation_in_single_curly_marks_carries_it_on`.
 - **The earlier outputs are those the author lists.** No ORCID iD is looked up; an earlier
   paper left off `literature/related.yaml` is not compared, and the journal's check still
   finds it. An output of the same data by other authors is not compared either: overlap with

@@ -19169,11 +19169,29 @@ _PARAGRAPH_ENDS = (
 )  # fmt: skip
 
 
+#: What a line of running prose ends in that is no word and carries its sentence on: a
+#: command's closing brace, a formula's dollar sign, an escaped percent sign, a binding and
+#: "et al.", each with and without a closing mark after it (F11 of the Known-gaps triage).
+_CARRIES_ON = (
+    "Table~\\ref{t1}", "\\footnote{See the appendix.}", "\\cite{smith2020}",
+    "5\\%", "$x$", "{{results.cohort.n}}", "Smith et al.", "(Smith et al.)",
+    "(\\textit{in vivo})",
+)  # fmt: skip
+
+
+#: What a line ends in that carries no sentence on, so that an opener under it, in lower
+#: case too, opens a paragraph: a full stop, a question mark, another abbreviation's stop
+#: and a bare percent sign (round 1 of #1008).
+_ENDS_ITS_LINE = ("was seen.", "was seen?", "in the U.S.", "5%")
+
+
 @st.composite
-def _wrapped_openers(draw: st.DrawFn) -> tuple[str, list[str]]:
+def _wrapped_openers(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
     """A paragraph with an assistant's opener in the middle of a sentence, hard-wrapped at
-    gaps drawn with a line break before the opener in every example; and a paragraph opened
-    by one after a paragraph, once after each kind of end a paragraph has."""
+    gaps drawn with a line break before the opener in every example; a paragraph opened by
+    one after a paragraph, once after each kind of end a paragraph has; and the opener in
+    lower case under a line of the sentence that ends in each thing that carries it on,
+    and under a line that ends in each thing that does not."""
     before = draw(st.lists(st.sampled_from(FILLER), min_size=2, max_size=8))
     after = draw(st.lists(st.sampled_from(FILLER), min_size=2, max_size=8))
     opener = draw(st.sampled_from(_OPENERS))
@@ -19187,21 +19205,33 @@ def _wrapped_openers(draw: st.DrawFn) -> tuple[str, list[str]]:
     inside = wrapped([*before, opener.lower(), *after], len(before) - 1)
     opening = wrapped([opener, *after], None)
     above = wrapped(before, None)
+    carried = [
+        f"# Methods\n\n{above} {end}\n{wrapped([opener.lower(), *after], None)}.\n"
+        for end in _CARRIES_ON
+    ]
+    ended = [
+        f"# Methods\n\n{above} {end}\n{wrapped([opener.lower(), *after], None)}.\n"
+        for end in _ENDS_ITS_LINE
+    ]
     return (f"# Methods\n\n{inside}.\n",
-            [f"# Methods\n\n{above}.{end}{opening}.\n" for end in _PARAGRAPH_ENDS])  # fmt: skip
+            [f"# Methods\n\n{above}.{end}{opening}.\n" for end in _PARAGRAPH_ENDS],
+            carried, ended)  # fmt: skip
 
 
 @holds(200, _wrapped_openers())
 def test_an_assistant_opener_is_found_where_a_paragraph_opens_however_it_is_wrapped(
-    drawn: tuple[str, list[str]],
+    drawn: tuple[str, list[str], list[str], list[str]],
 ) -> None:
     """`assistant-voice` reads the words a paragraph opens with, which do not move when its
     lines are wrapped again: an opener in the middle of a sentence is prose wherever the
     wrap falls, and one that opens a paragraph is found once, whatever ended the paragraph
-    before it (the athlete-leakage study, round 1 of #538)."""
+    before it (the athlete-leakage study, round 1 of #538). A line that ends in a command's
+    brace, a formula's dollar sign, an escaped percent sign or "et al." carries its
+    sentence on as a word does (F11 of the Known-gaps triage); one that ends in a full
+    stop, a question mark, another abbreviation's stop or a bare percent sign does not."""
     from manuscript_guard.gates.writing import artefacts_in, load_rules
 
-    inside, openings = drawn
+    inside, openings, carried, ended = drawn
     rules = load_rules()
 
     def voiced(text: str) -> list[str]:
@@ -19211,6 +19241,10 @@ def test_an_assistant_opener_is_found_where_a_paragraph_opens_however_it_is_wrap
     assert voiced(inside) == [], inside
     for opening in openings:
         assert len(voiced(opening)) == 1, opening
+    for wrapped in carried:
+        assert voiced(wrapped) == [], wrapped
+    for wrapped in ended:
+        assert len(voiced(wrapped)) == 1, wrapped
 
 
 @st.composite
@@ -21458,11 +21492,13 @@ def test_a_value_an_earlier_output_printed_is_this_one_however_it_was_printed(
 _EARLIER_WORDS = tuple(
     f"{start}{end}"
     for start in ("zor", "vel", "quan", "mib", "tesh", "dov", "ral", "kup", "nar", "gim", "sav",
-                  "pel", "bru", "hok", "lom", "wib", "fen")  # fmt: skip
+                  "pel", "bru", "hok", "lom", "wib", "fen", "yud", "dax", "mur")  # fmt: skip
     for end in ("ade", "ine", "ost", "eth", "ond", "ix", "um", "orb", "ask", "elp", "aunt")
 )  # fmt: skip
 from generated import AUTHOR_YEAR_CITED, NOT_AUTHOR_YEAR  # noqa: E402
 
+#: Terms a manuscript sets in single marks, which no earlier paper holds.
+_TERMS = ("snorvik", "plumbar", "quidrel")
 #: Words a page sets with a ligature.
 _LIGATURED = ("zoruffa", "velifle", "quanflan", "mibaffe", "teshoffin")
 #: Words the earlier paper has between the passages a manuscript repeats.
@@ -21471,6 +21507,7 @@ _ITS_OWN = ("plok", "trab", "snarp", "wugle", "blick", "fendo", "crisk")
 _REPEATED_KINDS = (
     "recycled", "short", "quoted", "changed", "listing", "comment", "heading", "statement",
     "results statement", "like a statement", "reference list", "discussion",
+    "quoted in single marks", "between quotations in single marks",
 )  # fmt: skip
 #: The statements a journal asks for, as headings the Methods may hold.
 _STATEMENT_HEADINGS = ("Ethics approval", "Funding", "Patient and public involvement")
@@ -21547,6 +21584,10 @@ def _planted_recycling(draw: st.DrawFn) -> tuple[str, str, set[tuple[int, ...]]]
             marked = draw(st.integers(0, len(shown) - 1))
             if shown[marked][0].isalpha():
                 shown[marked] = f"*{shown[marked]}*"
+        if kind == "quoted in single marks":
+            # A possessive at a word's end inside it, which closes nothing.
+            at = draw(st.integers(1, len(shown) - 2))
+            shown[at] += "\N{RIGHT SINGLE QUOTATION MARK}"
         joints = [draw(st.sampled_from((" ", " ", "\n"))) for _ in shown[1:]]
         written = shown[0] + "".join(
             joint + word for joint, word in zip(joints, shown[1:], strict=True)
@@ -21556,7 +21597,16 @@ def _planted_recycling(draw: st.DrawFn) -> tuple[str, str, set[tuple[int, ...]]]
                 (('"', '"'), ("\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}"))
             ))  # fmt: skip
             written = f"{opened}{written}{closed}"
+        if kind == "quoted in single marks":
+            written = f"\N{LEFT SINGLE QUOTATION MARK}{written}\N{RIGHT SINGLE QUOTATION MARK}"
         sentence = f"{filler().capitalize()} {written} {filler()}."
+        if kind == "between quotations in single marks":
+            # A term in single marks on each side: the first ends at its own closing mark,
+            # and the words between are the manuscript's (round 1 of #1008). The terms are
+            # words no earlier paper holds, so that the passage is no longer for them.
+            first, second = (f"\N{LEFT SINGLE QUOTATION MARK}{term}\N{RIGHT SINGLE QUOTATION MARK}"
+                             for term in draw(st.permutations(_TERMS))[:2])  # fmt: skip
+            sentence = f"{filler().capitalize()} {first} {written} {second} {filler()}."
         # A part of the paper is closed by a heading that names none, so that the runs after
         # it stand under no part.
         if kind == "listing":
@@ -21589,7 +21639,7 @@ def _planted_recycling(draw: st.DrawFn) -> tuple[str, str, set[tuple[int, ...]]]
             first = text.count("\n") + paragraph.count("\n", 0, paragraph.index(written)) + 1
             last = first + written.count("\n")
             shared = size - (kind == "changed")
-            quoted = shared if kind == "quoted" else 0
+            quoted = shared if kind in ("quoted", "quoted in single marks") else 0
             expected.add((first, last, shared, quoted, _PART_PLANTED.get(kind, "")))
         text += paragraph + "\n\n"
     return text, source, expected
@@ -25038,6 +25088,28 @@ def _a_word_broken_by_an_ascii_hyphen_alone_runs_on(patch: pytest.MonkeyPatch) -
                              r"[ \t\r]*$"))  # fmt: skip
 
 
+def _a_brace_or_an_abbreviation_ends_its_line(patch: pytest.MonkeyPatch) -> None:
+    # As `_continues_a_sentence` read a line until F11: a closing brace, a dollar sign,
+    # an escaped percent sign and "et al." were no running prose.
+    from manuscript_guard.gates import writing
+
+    patch.setattr(writing, "_RUNS_ON",
+                  re.compile(r"(?:[\w,;:\N{EN DASH}\N{EM DASH}]|(?<!-)--"
+                             r"|(?<=\w)[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}])"
+                             r"[)\]*_'\"’”]*"
+                             r"[ \t\r]*$"))  # fmt: skip
+
+
+def _a_stop_or_a_bare_percent_sign_carries_its_line_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import writing
+
+    patch.setattr(writing, "_RUNS_ON",
+                  re.compile(r"(?:[\w,;:.?%\N{EN DASH}\N{EM DASH}}$]|(?<!-)--"
+                             r"|(?<=\w)[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}])"
+                             r"[)\]*_'\"’”]*"
+                             r"[ \t\r]*$"))  # fmt: skip
+
+
 def _a_word_broken_at_a_line_end_ends_its_line(patch: pytest.MonkeyPatch) -> None:
     # As `_continues_a_sentence` read a line until window C: a hyphen after a letter was no
     # running prose, so "expo-/sure" opened the next line with "sure".
@@ -26429,6 +26501,24 @@ def _eleven_shared_words_are_reported(patch: pytest.MonkeyPatch) -> None:
 
 def _a_quotation_is_recycled_text(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(recycling_gate, "_quoted_spans", lambda seen: [])
+
+
+def _a_possessive_closes_a_quotation_in_single_marks(patch: pytest.MonkeyPatch) -> None:
+    closing = re.compile(
+        "\N{LEFT SINGLE QUOTATION MARK}"
+        r"(?:[^\N{RIGHT SINGLE QUOTATION MARK}\n]|\N{RIGHT SINGLE QUOTATION MARK}(?=[^\W_])"
+        r"|\n(?![ \t]*\n))+?\N{RIGHT SINGLE QUOTATION MARK}(?![^\W_])"
+    )
+    patch.setattr(recycling_gate, "_SINGLE_QUOTED", closing)
+
+
+def _a_quotation_in_single_marks_runs_through_the_next(patch: pytest.MonkeyPatch) -> None:
+    through = re.compile(
+        "\N{LEFT SINGLE QUOTATION MARK}"
+        r"(?:[^\N{RIGHT SINGLE QUOTATION MARK}\n]|\N{RIGHT SINGLE QUOTATION MARK}|\n(?![ \t]*\n))*"
+        r"\N{RIGHT SINGLE QUOTATION MARK}(?![^\W_])"
+    )
+    patch.setattr(recycling_gate, "_SINGLE_QUOTED", through)
 
 
 def _a_word_changed_ends_the_passage(patch: pytest.MonkeyPatch) -> None:
@@ -38737,6 +38827,14 @@ BROKEN = {
         _a_quotation_is_recycled_text,
         test_a_passage_of_an_earlier_paper_is_found_where_it_stands_however_it_is_set,
     ),
+    "a possessive closes a quotation in single curly marks": (
+        _a_possessive_closes_a_quotation_in_single_marks,
+        test_a_passage_of_an_earlier_paper_is_found_where_it_stands_however_it_is_set,
+    ),
+    "a quotation in single curly marks runs through the next opening mark": (
+        _a_quotation_in_single_marks_runs_through_the_next,
+        test_a_passage_of_an_earlier_paper_is_found_where_it_stands_however_it_is_set,
+    ),
     "an earlier paper's citation by author and year is words": (
         _an_author_year_citation_is_words,
         test_a_passage_of_an_earlier_paper_is_found_where_it_stands_however_it_is_set,
@@ -40224,6 +40322,14 @@ BROKEN = {
     "a word broken at a line end ends its line": (
         _a_word_broken_at_a_line_end_ends_its_line,
         test_an_assistant_opener_is_a_word_of_its_own,
+    ),
+    "a brace, a dollar sign or an abbreviation ends its line's sentence": (
+        _a_brace_or_an_abbreviation_ends_its_line,
+        test_an_assistant_opener_is_found_where_a_paragraph_opens_however_it_is_wrapped,
+    ),
+    "a full stop or a bare percent sign carries its line's sentence on": (
+        _a_stop_or_a_bare_percent_sign_carries_its_line_on,
+        test_an_assistant_opener_is_found_where_a_paragraph_opens_however_it_is_wrapped,
     ),
     "an assistant's opener is read at the start of every line": (
         _an_opener_is_read_at_every_line,

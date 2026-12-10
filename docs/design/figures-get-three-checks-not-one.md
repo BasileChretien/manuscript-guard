@@ -48,7 +48,9 @@ that is, whole, an R line type's dash pattern (2, 4, 6 or 8 hexadecimal digits, 
 how a line is drawn. In a data constructor, a column named for a parameter that is never data
 (`hjust`, `vjust`, `angle`, `nudge_x`, `nudge_y`, `lineheight`) is layout, as it is when passed
 to a geom; `size` and `colour` stay data, being often mapped, and so does the `2` of `(a + b) /
-2`. For these the lexer quotes R's backticked names, `` `[` `` and `` `my var` ``, as one name
+2`. A data constructor called by its module, `pd.DataFrame()`, `polars.Series()` or R's
+`tibble::tibble()`, is the bare one, so a number typed into it is data inside a plotting call
+too (Basile, 2026-12-10). For these the lexer quotes R's backticked names, `` `[` `` and `` `my var` ``, as one name
 (D9: read a character at a time, the `[` opened a call that never closed), and `numbers_in`
 records which argument of each enclosing call a literal sits in.
 

@@ -81,6 +81,12 @@ class PlotVocabulary:
     #: The parameters an R dash pattern is passed under, and the scales it is a value of.
     dash_parameters: frozenset[str] = frozenset()
     dash_scales: re.Pattern[str] | None = None
+    #: The data constructors called by their module, `pd.DataFrame`, `polars.Series`.
+    qualified_constructors: frozenset[str] = frozenset()
+
+    def constructor(self, name: str | None) -> bool:
+        """Whether a call's name is a data constructor's, bare or by its module."""
+        return name in self.data_constructors or name in self.qualified_constructors
 
     def pattern(self, arguments: tuple[Argument, ...], language: str | None) -> bool:
         """Whether a literal sits in the pattern of a regular expression's call, at any
@@ -112,7 +118,7 @@ class PlotVocabulary:
         for argument in reversed(arguments):
             if argument.name in self.layout_columns:
                 return True
-            if argument.call in self.data_constructors:
+            if self.constructor(argument.call):
                 return False
         return False
 
@@ -147,7 +153,7 @@ class PlotVocabulary:
 
     def data_constructor(self, names: tuple[str, ...]) -> str | None:
         for name in names:
-            if name in self.data_constructors:
+            if self.constructor(name):
                 return name
         return None
 
@@ -173,6 +179,11 @@ def load_vocabulary() -> PlotVocabulary:
         },
         dash_parameters=frozenset(document["dash_patterns"]["parameters"]),
         dash_scales=re.compile(document["dash_patterns"]["scales"]),
+        qualified_constructors=frozenset(
+            f"{module}.{name}"
+            for module, names in document["qualified_constructors"].items()
+            for name in names
+        ),
     )
 
 

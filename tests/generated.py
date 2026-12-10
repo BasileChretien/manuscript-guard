@@ -24881,13 +24881,24 @@ _R_DATA = (("data.frame(x = {x}_at, size = c({n}, {m}))", 2),
            ("tibble(angle_of = {n}, vjust = 1.{m})", 1))  # fmt: skip
 _PY_DATA = (("DataFrame(dict(x={x}_at, size=[{n}, {m}]))", 2),
             ('DataFrame({{"size": [{n}], "hjust": [0.{m}]}})', 1))  # fmt: skip
+#: A data constructor called by its module (Basile, 2026-12-10, on Drug_Japan D42): a column
+#: of layout in one passes, and a number typed into one inside a plotting call is data.
+_PY_QUALIFIED = ('{x} = {m}.DataFrame({{"x": {x}_at, "hjust": [0.{n}]}})',
+                 "{x} = {m}.DataFrame(dict(x={x}_at, vjust=[1.{n}]))",
+                 "{x} = {m}.Series([{x}_at])")  # fmt: skip
+_PY_QUALIFIED_DATA = ("ax.plot({x}.x, {m}.Series([{n}]))",
+                      'ax.bar({m}.DataFrame({{"y": [{n}]}}).y, 1)')  # fmt: skip
+_R_QUALIFIED = ("{x} <- tibble::tibble(x = {x}_at, vjust = 1.{n})",
+                "{x} <- data.table::data.table(x = {x}_at, angle = {n}0)")  # fmt: skip
+_R_QUALIFIED_DATA = ("p <- p + geom_point(data = data.table::data.table(y = {n}))",
+                     "p <- p + geom_text(data = tibble::tibble(y = {n}), label = {x}_text)")
 #: The kinds `_call_line` writes: each rule of Drug_Japan D9, D12 and D42, and beside each
 #: what G3 still reports.
 _CALL_KINDS = ("a backtick name in data", "data beside a backtick name",
                "a regular expression's pattern", "a replacement holding a number",
                "an argument after one passed by name",
                "a dash pattern", "a label like a dash pattern", "a layout column",
-               "a data column")  # fmt: skip
+               "a data column", "a qualified constructor")  # fmt: skip
 
 
 def _call_line(draw: st.DrawFn, kind: str, r: bool, name: str) -> tuple[str, list[str]]:
@@ -24937,6 +24948,14 @@ def _call_line(draw: st.DrawFn, kind: str, r: bool, name: str) -> tuple[str, lis
         if not r:
             return f'ax.set_title("{drawn}")', [drawn]
         return form.format(d=drawn), [drawn]
+    if kind == "a qualified constructor":
+        # One line holds a layout column or a list of names, the next a number typed into
+        # one inside a plotting call, which is data.
+        module = draw(st.sampled_from(["pd", "pandas", "pl", "polars"]))
+        kept, typed = (draw(st.sampled_from(_R_QUALIFIED if r else _PY_QUALIFIED)),
+                       draw(st.sampled_from(_R_QUALIFIED_DATA if r else _PY_QUALIFIED_DATA)))
+        lines = (kept.format(x=name, n=n, m=module), typed.format(x=name, n=m, m=module))
+        return "\n".join(lines), [m]
     if kind == "a layout column":
         form = draw(st.sampled_from(_R_LAYOUT if r else _PY_LAYOUT))
         return name + arrow + form.format(x=name, n=n, m=m), []

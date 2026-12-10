@@ -928,9 +928,16 @@ p <- ggplot(df, aes(x, y, linetype = g)) + geom_line() +
         (".R", 'p <- p + labs(title = "22") + geom_line(linetype = "222")\n'
                'p <- p + scale_colour_manual(values = c("44"))\n',
          [("text-number", "22"), ("text-number", "222"), ("text-number", "44")]),
+        # A constructor called by its module is one (Basile, 2026-12-10): its layout column
+        # passes, and a number typed into one is data inside a plotting call too.
+        (".py", 'd = pd.DataFrame({"x": at, "hjust": [0.5]})\n', []),
+        (".py", "ax.plot(x, pd.Series([3, 5]))\n",
+         [("hardcoded-data", "3"), ("hardcoded-data", "5")]),
+        (".R", "m <- tibble::tibble(x = at, vjust = 1.3, y = 4)\n", [("hardcoded-data", "4")]),
     ],
     ids=["D9", "D12", "D42", "a replacement", "after a named pattern", "Python's replacement",
-         "a data column", "not a dash pattern"],  # fmt: skip
+         "a data column", "not a dash pattern", "pandas layout", "pandas data in a plot",
+         "tibble::tibble"],  # fmt: skip
 )
 def test_a_figure_script_s_machinery_passes_and_its_text_and_data_are_still_reported(
     tmp_path: Path, suffix: str, script: str, said: list[tuple[str, str]]

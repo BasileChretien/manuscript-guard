@@ -178,6 +178,17 @@ data_constructors:
   - Series
   - array
 
+# The same constructors called by the module they are usually imported as: `pd.DataFrame(...)`
+# is `DataFrame(...)`, its numbers data and its layout columns layout, inside a plotting call
+# too (Drug_Japan D42; Basile, 2026-12-10). R's `tibble::tibble()` and
+# `data.table::data.table()` need no entry: a call is read by its name after `::`. numpy's
+# `np.array()` is not here: an array of ticks or limits is layout as often as data.
+qualified_constructors:
+  pd: [DataFrame, Series]
+  pandas: [DataFrame, Series]
+  pl: [DataFrame, Series]
+  polars: [DataFrame, Series]
+
 # Columns of a data constructor that are layout, as the same names are when passed to a geom:
 # parameters that are never data. `data.frame(x = at, hjust = -0.05)` holds where a label
 # sits, not a value (Drug_Japan D42). `size` and `colour` are not here: a column of those is

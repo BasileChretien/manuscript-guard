@@ -580,7 +580,10 @@ expected:
       an R line type's dash pattern under `linetype =` or a `scale_linetype_*()`'s values,
       and a data frame's column of layout (`hjust = -0.05`) pass, where the base reports
       each; a replacement or a string matched that holds a number, a dash pattern's digits as
-      a title or with an odd count, and a data frame's column of data are reported on both
+      a title or with an odd count, and a data frame's column of data are reported on both;
+      and a constructor called by its module (`pd.DataFrame`, `polars.Series`) is one, so its
+      layout column passes and a number typed into it inside a plotting call is reported as
+      data, where the base reads the first as bound to nothing and passes the second
   - reading: figure svg text
     why: >-
       a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the

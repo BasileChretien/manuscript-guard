@@ -31338,7 +31338,9 @@ def test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_els
     digits, beside a replacement or a string matched that holds a number, and either after
     an argument passed by name (`gsub(pattern = "x", "5 cases", s)`); a line type's dash
     pattern, beside its digits as a title, with an odd count or with words; a data frame's
-    column of layout (`hjust`), beside one of data (`size = c(3, 5)`, `(a + b) / 2`). G3
+    column of layout (`hjust`), beside one of data (`size = c(3, 5)`, `(a + b) / 2`), in a
+    constructor called by its module too (`pd.DataFrame`, `tibble::tibble`), whose typed
+    number is data inside a plotting call (Basile, 2026-12-10). G3
     reports the second kind's numbers, in the order of the lines, and no other."""
     read = READINGS["figure script numbers"]()
     for suffix, text, said in drawn:
@@ -31543,6 +31545,18 @@ def _every_column_is_layout(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates.figure_source import PlotVocabulary
 
     patch.setattr(PlotVocabulary, "layout_column", lambda self, arguments: True)
+
+
+def _a_qualified_constructor_is_not_one(patch: pytest.MonkeyPatch) -> None:
+    """`pd.DataFrame(...)` read as no data constructor, as before Basile's answer on Drug_Japan
+    D42 (2026-12-10): its numbers bound to nothing, and inside a plotting call layout."""
+    import dataclasses
+
+    from manuscript_guard.gates import figure_source
+
+    kept = figure_source.load_vocabulary()
+    patch.setattr(figure_source, "load_vocabulary", lambda: dataclasses.replace(
+        kept, qualified_constructors=frozenset()))  # fmt: skip
 
 
 def _a_stylesheet_is_drawn(patch: pytest.MonkeyPatch) -> None:
@@ -42403,6 +42417,7 @@ BROKEN = {
            ("any line type or value is a dash pattern", _any_line_type_or_value_is_a_dash_pattern),
            ("a layout column is data", _a_layout_column_is_data),
            ("every column is layout", _every_column_is_layout),
+           ("a qualified constructor is not one", _a_qualified_constructor_is_not_one),
        )},
     "an SVG's stylesheet is drawn text": (
         _a_stylesheet_is_drawn,

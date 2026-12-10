@@ -604,6 +604,20 @@ def _summary_claims() -> Reading:
     return claimed
 
 
+@reading("interpretation unread")
+def _interpretation_unread() -> Reading:
+    """Whether each of the files given has a heading, and whether a heading over a line of it
+    names its Results or its Discussion: a paper with headings and none such is noted as
+    having had no sentence read (`interpretation-unread`)."""
+    from manuscript_guard.gates.interpretation import _paper_read
+    from manuscript_guard.gates.reported import Walk
+
+    def read(papers: list[dict[str, Any]]) -> list[list[bool]]:
+        return [list(_paper_read(paper["text"], Walk(None))[1:]) for paper in papers]
+
+    return read
+
+
 @reading("interpretation sentences")
 def _interpretation_sentences() -> Reading:
     """Each sentence of a file's Results and Discussion, and of a file of its supplement's,

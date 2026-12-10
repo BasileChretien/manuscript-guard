@@ -215,6 +215,13 @@ would need". A model read by route B is sent the manuscript with its numbers fil
 nothing to say which sentence binds one, so the remit has to carry the list. Either route
 reads it; by route A, have a fresh agent read it, not the context that wrote the Discussion.
 
+A paper whose headings name neither its Results nor its Discussion, a review laid out under
+headings of its own, has none of its sentences read, and `check` says so in a note
+(`interpretation-unread`); `explain` then lists nothing. For such a paper, build the list by
+hand: from the sections that argue, each sentence that holds a word of the claim ladder and
+neither a binding nor a citation, with its file and line, and say in the remit's rationale
+how the list was made.
+
 The reader's findings are about those sentences: a cause claimed from an association, a
 mechanism or a subgroup the paper did not study, a comparison with other work that names no
 work. Many of the sentences are right, and the reader says so once in the summary rather than

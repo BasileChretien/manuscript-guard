@@ -17,6 +17,9 @@ neither a binding nor a citation is counted: a note for each file that has one
 skill sends to a reader with an "interpretation" remit, who says whether each follows from
 the results the paper reports. The Abstract, a box and a conclusion are not read, since G8
 holds them to the Results already (`summary-claim-stronger`, D10.2), nor are the headings.
+A paper with headings none of which names its Results or its Discussion, a review laid out
+under headings of its own, has nothing read, and a note says so (`interpretation-unread`),
+rather than nothing (Drug_Japan D46).
 
 A hedge, a limit or a negation alone claims nothing to count: "this cannot be excluded" has
 no claim a reader could hold to the results. An anchor of the Methods (`{{method.…}}`) points
@@ -43,6 +46,9 @@ from manuscript_guard.text.placeholders import ANCHOR_NAMESPACE, parse
 from manuscript_guard.text.sections import scannable, split_sections
 
 CODE = "interpretation-sentences"
+#: The note on a paper whose headings name neither its Results nor its Discussion, so that no
+#: sentence of it is read for its interpretation (Drug_Japan D46).
+UNREAD = "interpretation-unread"
 #: What a part of the supplement is read for: its Results and its Discussion.
 _ARGUED = ("results", "discussion")
 #: A stop and what may close after it, as `claims` reads the end of a sentence, at the end of
@@ -202,9 +208,28 @@ def _line_span(breaks: list[int], line: int, length: int) -> tuple[int, int]:
     return breaks[line - 1], breaks[line] if line < len(breaks) else length
 
 
+@dataclass(frozen=True)
+class Paper:
+    """What G8 reads of a paper for its interpretation: the sentences (`argued`), the first
+    file the paper prints, where a note on the whole paper stands, whether a heading of the
+    paper opens a part of it, and whether a line of the paper or of its supplement is in the
+    Results or the Discussion."""
+
+    found: list[Argued]
+    first: Path | None
+    headed: bool
+    argues: bool
+
+
 def argued(project: Project) -> list[Argued]:
     """Each sentence of the Results and the Discussion that holds a word of the claim ladder,
     in the files the manuscript prints, in order, its supplement's last."""
+    return read_paper(project).found
+
+
+def read_paper(project: Project) -> Paper:
+    """The paper as G8 reads it for its interpretation (`Paper`), file by file in the order
+    the manuscript prints them, its supplement's last."""
     from manuscript_guard.gates.journal import abstract_title, box_rules_of
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
@@ -217,26 +242,61 @@ def argued(project: Project) -> list[Argued]:
     paper = printed_order([path for path in sources if path not in supplement],
                           supplementary=False)  # fmt: skip
     found: list[Argued] = []
+    headed = argues = False
     for path in [*paper, *supplement]:
         text = read_text(path)
-        read = supplement_argued(text) if path in supplement else paper_argued(text, walk)
+        if path in supplement:
+            read, yes = _supplement_read(text)
+        else:
+            read, has, yes = _paper_read(text, walk)
+            headed = headed or has
+        argues = argues or yes
         found += [Argued(path, line, said, rests) for _at, line, said, rests in read]
-    return found
+    return Paper(found, (paper or supplement or [None])[0], headed, argues)
 
 
 def paper_argued(text: str, walk: Walk, boxed: Callable[[int], object] | None = None,
                  against: Callable[[int], bool] | None = None) -> Read:  # fmt: skip
     """`sentences_in` of one file of the paper, under the headings `walk` carries into it
     from the files before: its Results and its Discussion."""
+    return _paper_read(text, walk, boxed, against)[0]
+
+
+#: A file of the paper as `_paper_read` gives it: its sentences, whether it has a heading, and
+#: whether a line of it is in the Results or the Discussion.
+_FileRead = tuple[Read, bool, bool]
+
+
+def _paper_read(text: str, walk: Walk, boxed: Callable[[int], object] | None = None,
+                against: Callable[[int], bool] | None = None) -> _FileRead:  # fmt: skip
+    """`paper_argued`, whether the file has a heading, and whether a line of it is in the
+    Results or the Discussion (`_argues_somewhere`)."""
     text = _lined(text)
     sections = [one for one in split_sections(scannable(text)) if one.level]
-    return sentences_in(text, walk.arguing(sections), boxed, against)
+    inside = walk.arguing(sections)
+    return (sentences_in(text, inside, boxed, against), bool(sections),
+            _argues_somewhere(text, inside))  # fmt: skip
 
 
 def supplement_argued(text: str, against: Callable[[int], bool] | None = None) -> Read:
     """`sentences_in` of one file of the supplement: its Results and its Discussion."""
+    return _supplement_read(text, against)[0]
+
+
+def _supplement_read(text: str, against: Callable[[int], bool] | None = None,
+                     ) -> tuple[Read, bool]:  # fmt: skip
+    """`supplement_argued`, and whether a line of the file is in its Results or its
+    Discussion."""
     text = _lined(text)
-    return sentences_in(text, _supplement_inside(text), against=against)
+    inside = _supplement_inside(text)
+    return sentences_in(text, inside, against=against), _argues_somewhere(text, inside)
+
+
+def _argues_somewhere(text: str, inside: Callable[[int], bool]) -> bool:
+    """Whether a line of `text`, a heading's with the rest, is one `inside` reads: whether a
+    heading of the Results or the Discussion is over some of it, or the file opens under one
+    a file before it left open."""
+    return any(inside(line) for line in range(1, text.count("\n") + 2))
 
 
 def _supplement_inside(text: str) -> Callable[[int], bool]:
@@ -246,28 +306,31 @@ def _supplement_inside(text: str) -> Callable[[int], bool]:
     return lambda line: parts[bisect_right(starts, line) - 1] in _ARGUED
 
 
-def _latex_argued(root: Path, walk: Walk) -> list[Argued]:
-    """`argued` of a LaTeX manuscript, read in each document's printed view, each sentence
+def _latex_argued(root: Path, walk: Walk) -> Paper:
+    """`read_paper` of a LaTeX manuscript, read in each document's printed view, each sentence
     named at the `.tex` file and line it starts on, as G8 names a summary's."""
     from manuscript_guard.gates.reported import _boxed_in
     from manuscript_guard.text.latex.printed import printed
     from manuscript_guard.text.latex.structure import ENTRY, read_document
 
     found: list[Argued] = []
+    headed = argues = False
     for supplementary in (False, True):
         sources = [source for source in read_document(root, supplementary=supplementary).sources
                    if not source.loose and not source.path.lower().endswith(".sty")]  # fmt: skip
         view = printed(sources)
         against = _typed_against_in(view)
         if supplementary:
-            read = supplement_argued(view.text, against)
+            read, yes = _supplement_read(view.text, against)
         else:
-            read = paper_argued(view.text, walk, _boxed_in(view, sources, walk.boxes), against)
+            boxed = _boxed_in(view, sources, walk.boxes)
+            read, headed, yes = _paper_read(view.text, walk, boxed, against)
+        argues = argues or yes
         for first, line, said, rests in read:
             where = view.place(first)
             path, placed = (where[0].path, where[1]) if where else (ENTRY, line)
             found.append(Argued(root / path, placed, said, rests))
-    return found
+    return Paper(found, root / ENTRY, headed, argues)
 
 
 def _typed_against_in(view) -> Callable[[int], bool]:
@@ -288,10 +351,11 @@ def _typed_against_in(view) -> Callable[[int], bool]:
 
 def check_interpretation(project: Project) -> Report:
     """A note for each file whose Results or Discussion hold a sentence that claims and rests
-    on neither a result nor a citation, counting them."""
-    every = argued(project)
+    on neither a result nor a citation, counting them; and one on a paper with headings none
+    of which names its Results or its Discussion, where no sentence was read."""
+    paper = read_paper(project)
     by_file: dict[Path, list[Argued]] = {}
-    for one in every:
+    for one in paper.found:
         by_file.setdefault(one.path, []).append(one)
     report = Report()
     for path, ones in by_file.items():
@@ -311,7 +375,25 @@ def check_interpretation(project: Project) -> Report:
             "paper reports (the review-panel skill's interpretation remit). Many such "
             "sentences are right, and nothing needs changing for this note",
         ))  # fmt: skip
+    if paper.headed and not paper.argues and paper.first is not None:
+        report = report.with_findings(_unread(paper.first))
     return report
+
+
+def _unread(first: Path) -> Finding:
+    """The note on a paper none of whose headings names its Results or its Discussion: a
+    review read under headings of its own had nothing read and nothing said (Drug_Japan
+    D46), and its reader of the interpretation was sent no list."""
+    return Finding(
+        gate=GATE, code=UNREAD, severity=INFO, path=first,
+        message="no heading of the paper names its Results or its Discussion, so no sentence "
+        "of it was read for the paper's interpretation, and `explain` lists none",
+        hint="G8 counts the sentences that claim and rest on neither a result nor a citation "
+        "under those headings only. A paper laid out otherwise, a review or a commentary, "
+        "argues under headings of its own: for a reader of the review panel's "
+        "interpretation remit, list those sentences by hand. Nothing needs changing for "
+        "this note",
+    )
 
 
 def listed(project: Project, file: Path) -> list[Argued]:

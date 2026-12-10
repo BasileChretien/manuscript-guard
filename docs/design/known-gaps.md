@@ -905,13 +905,16 @@ a fix".
   Results or the Discussion, and counted where they claim; G2 reports a table typed by hand
   already (`hand-authored-table`), and a display placed by its binding is not read. In a
   paper with no Results heading, as a narrative review or a case report has none, only the
-  Discussion is read. The figures that gave the reason are those of an automated
+  Discussion is read, and in one with neither heading nothing is, which a note says
+  (`interpretation-unread`): the sections such a paper argues in are not read under
+  names of their own. The figures that gave the reason are those of an automated
   scientist's reports: the note says nothing of how often a person's interpretation is
   wrong, only where it stands.
   Pinned by `tests/test_corruption.py::test_the_interpretation_is_found_by_the_words_of_the_ladder_and_what_it_rests_on`,
   `tests/test_corruption.py::test_a_placed_display_is_not_read_and_without_results_only_the_discussion_is`,
-  `tests/test_corruption.py::test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends`
-  and `tests/test_corruption.py::test_g8_gives_the_twin_s_citation_typed_against_a_stop_to_the_sentence_before`.
+  `tests/test_corruption.py::test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends`,
+  `tests/test_corruption.py::test_g8_gives_the_twin_s_citation_typed_against_a_stop_to_the_sentence_before`
+  and `tests/test_corruption.py::test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read`.
 - **G8 knows a trial's table of baseline characteristics by what its caption names and a P
   header of its first row.** `baseline-p-values` warns where the `study_type` is one whose
   guidelines include CONSORT (`data/study_types.yaml`), and `audit --design trial` reads a

@@ -6678,6 +6678,29 @@ def test_a_sentence_that_claims_on_neither_a_result_nor_a_citation_is_counted(
     assert note.context == "Example-drug caused these reports."
 
 
+def test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read(
+    project: Path,
+) -> None:
+    """Drug_Japan D46: a narrative review, its sections named for what they are about, had
+    no sentence read for its interpretation and `check` said nothing, so its reader of the
+    interpretation was sent no list and nobody was told why. A note on the paper's first
+    file says so. A paper with a Results or a Discussion, however named, has none, and nor
+    has one with no headings, which is not yet a paper laid out at all."""
+    assert _interpreted(project) == []
+    _swap(project, "# Results\n", "# Evidence from the reports\n")
+    _swap(project, "# Discussion\n", "# Commentary\n")
+    (note,) = _interpreted(project)
+    assert (note.gate, note.code, note.severity) == ("G8", "interpretation-unread", "info")
+    assert note.path == main_md(project)
+    assert note.message.startswith("no heading of the paper names its Results or its "
+                                   "Discussion"), note.message  # fmt: skip
+    _swap(project, "# Commentary\n", "# General discussion\n")
+    assert _interpreted(project) == []
+    main_md(project).write_text("Example-drug probably increased these reports.\n",
+                                encoding="utf-8")  # fmt: skip
+    assert _interpreted(project) == []
+
+
 def test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends(project: Path) -> None:
     """Round 1 of #578: a citation typed after the full stop with no space, "injury.[@a] We",
     as a superscript style has it, is the sentence before's, and the sentence after it is a
@@ -19399,6 +19422,22 @@ def test_g8_counts_the_twin_s_interpretation_at_its_tex_lines(project: Path) -> 
         (entry, at(entry, probably), probably), (supplement, at(supplement, affect), affect),
     ]
     assert found[0].message.startswith("1 of the 2 sentences"), found[0].message
+
+
+def test_the_twin_whose_sections_name_no_results_or_discussion_is_said_to_have_none_read(
+    project: Path,
+) -> None:
+    """Drug_Japan D46, in LaTeX: the twin with its Results and its Discussion named for what
+    they are about has the note on its entry file, and with either named again, none."""
+    from manuscript_guard.gates import check_interpretation
+
+    entry = _twin(project)
+    _replace_once(entry, "\\section{Results}", "\\section{Evidence from the reports}")
+    _replace_once(entry, "\\section{Discussion}", "\\section{Commentary}")
+    (note,) = check_interpretation(load_project(project)[0]).findings
+    assert (note.code, note.path) == ("interpretation-unread", entry), note
+    _replace_once(entry, "\\section{Commentary}", "\\section{Discussion}")
+    assert list(check_interpretation(load_project(project)[0]).findings) == []
 
 
 @pytest.mark.parametrize("typed", ["before.\\cite{fictionalClassSignal2019} ",

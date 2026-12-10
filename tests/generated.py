@@ -17318,6 +17318,37 @@ def interpretation_papers(draw: st.DrawFn) -> tuple[str, str, dict[str, bool | N
     )
 
 
+#: Headings a review lays its sections out under, none of which names a part of the paper
+#: G8 reads its interpretation in (Drug_Japan D46).
+REVIEW_TITLES = (
+    "Background", "Pharmacology of the new substances", "Regulation in Japan",
+    "Evidence from the reports", "Commentary", "Outlook", "Open questions",
+)  # fmt: skip
+#: Headings that name the Results or the Discussion, as a paper may write them.
+ARGUING_TITLES = ("Results", "Discussion", "General discussion", "Results and discussion",
+                  "4. Discussion", "Discussion and conclusions")  # fmt: skip
+
+
+@st.composite
+def unargued_papers(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """Two papers laid out under headings of `REVIEW_TITLES`, some of them in an order drawn,
+    each heading over a sentence of its own: one as it is, and one with a heading of it,
+    drawn, in place of which stands a heading of `ARGUING_TITLES`. Each as its text and
+    whether a heading of it names its Results or its Discussion; both in every example."""
+    titles = list(draw(st.permutations(REVIEW_TITLES)))[: draw(st.integers(2, 6))]
+
+    def sentence() -> str:
+        words = draw(st.lists(st.sampled_from(_PLAIN), min_size=3, max_size=8))
+        return " ".join(words).capitalize() + "."
+
+    def written(headings: list[str]) -> str:
+        return "".join(f"# {title}\n\n{sentence()}\n\n" for title in headings)
+
+    argued = list(titles)
+    argued[draw(st.integers(0, len(titles) - 1))] = draw(st.sampled_from(ARGUING_TITLES))
+    return [{"text": written(titles), "argues": False}, {"text": written(argued), "argues": True}]
+
+
 #: Each place a paper binds a result, and whether G8 reads it as the Discussion's
 #: (`discussion-not-reported`). Every kind is in every example.
 DISCUSSION_KINDS = {
@@ -25115,6 +25146,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "interpretation sentences": interpretation_papers().map(
         lambda drawn: {"text": drawn[0], "supplement": drawn[1]}
     ),
+    "interpretation unread": unargued_papers(),
     "discussion results": st.one_of(
         discussion_papers().map(lambda drawn: {"text": drawn[0]}),
         summaries().map(lambda text: {"text": text}),

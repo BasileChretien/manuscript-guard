@@ -31397,14 +31397,15 @@ def test_a_built_document_the_hidden_text_reader_cannot_read_is_not_to_be_sent(
 
 
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
-def test_a_zero_width_character_in_a_word_of_the_source_passes_check_and_fails_the_build(
-    project: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(("stage", "severity"), [("drafting", "warn"), ("submission", "fail")])
+def test_a_zero_width_character_in_a_word_of_the_source_is_said_by_check(
+    project: Path, capsys: pytest.CaptureFixture[str], stage: str, severity: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Hidden text is read where a command reads a file,
-    or where `screen` is run on one."): a zero-width character inside a word of the
-    manuscript, or of a cited reference's record, is said by no gate of `check`, which
-    reports what it reports of the clean example, and the build fails on each. The
-    2026-11-09 triage planned a fix (F11), which will change this test."""
+    """A zero-width character inside a word of the manuscript, or of a cited reference's
+    record, was said by no gate of `check`, and the build failed on each (F11 of the
+    Known-gaps triage). G6 says each where it is typed, `zero-width-in-word`: a warning
+    while the paper is written and a failure at submission (Basile, 2026-12-10). It changes
+    nothing else `check` reports, and the build refuses the document as before."""
     from manuscript_guard.cli import main
 
     source = main_md(project)
@@ -31420,16 +31421,24 @@ def test_a_zero_width_character_in_a_word_of_the_source_passes_check_and_fails_t
                           encoding="utf-8")  # fmt: skip
         bib.write_text(entries.replace("{Hepatic injury in", f"{{Hepatic liver in{zero}jury in",
                                        1), encoding="utf-8")  # fmt: skip
-        code = main(["check", str(project), "--json"])
+        code = main(["check", str(project), "--stage", stage, "--json"])
         return code, json.loads(capsys.readouterr().out)["findings"]
 
-    clean_code, clean = checked("")
+    _clean_code, clean = checked("")
     planted_code, planted = checked(chr(0x200B))
-    assert planted_code == clean_code
-    assert sorted((f["gate"], f["code"], f["severity"]) for f in planted) == sorted(
-        (f["gate"], f["code"], f["severity"]) for f in clean)  # fmt: skip
-    assert not [f for f in planted if chr(0x200B) in json.dumps(f, ensure_ascii=False)
-                or "200B" in f["message"] or "zero-width" in f["message"]]  # fmt: skip
+    assert not [f for f in clean if f["code"] == "zero-width-in-word"]
+    said = [f for f in planted if f["code"] == "zero-width-in-word"]
+    assert sorted((f["gate"], f["severity"], f["message"], Path(f["path"]).name, f["line"])
+                  for f in said) == [
+        ("G6", severity, "U+200B inside the word 'injury', in the title of "
+         "@fictionalHepaticCohort2021", "references.bib", 7),
+        ("G6", severity, "U+200B inside the word 'whether'", "main.md", 27),
+    ]  # fmt: skip
+    assert all(("fails at submission" in f["hint"]) == (stage == "drafting") for f in said)
+    assert stage == "drafting" or planted_code == 1
+    assert sorted((f["gate"], f["code"], f["severity"]) for f in planted if f not in said
+                  ) == sorted((f["gate"], f["code"], f["severity"]) for f in clean)  # fmt: skip
+    assert not [f for f in planted if chr(0x200B) in json.dumps(f, ensure_ascii=False)]
     assert main(["build", str(project), "--offline", "--skip-checks"]) == 1
     out = capsys.readouterr().out
     assert "zero-width characters, U+200B inside the word 'whether'" in out, out

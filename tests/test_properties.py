@@ -225,6 +225,7 @@ from generated import (
     vocabularies,
     weak_source_papers,
     word_edited,
+    zero_width_sources,
 )
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -14888,6 +14889,50 @@ def test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else(
     a city, a country, two words of an institution, nor a name a letter away."""
     text, expected = planted
     assert names_in(text, sought(PEOPLE)) == expected, text
+
+
+# --------------------------------------------- a zero-width character in a word of the source
+
+
+@holds(100, zero_width_sources())
+def test_a_zero_width_character_in_a_word_of_the_source_is_said_on_its_line(
+    source: tuple[str, list[tuple[int, str]]],
+) -> None:
+    """`check` says each word of a manuscript's source a zero-width character is inside,
+    once a word and on the line it is typed on, in prose, a comment or a code span; one at
+    a word's start or end, and a joiner between letters of a script that uses one, it
+    leaves alone."""
+    text, expected = source
+    report = writing_gate._zero_width([(Path("main.md"), text)], [], False)
+    said = [(f.line, re.search(r"word '([^']+)'", f.message).group(1)) for f in report.findings]  # type: ignore[union-attr]
+    assert said == expected, text
+
+
+def _a_zero_width_character_beside_a_letter_is_in_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.hidden import words
+
+    def beside(text: str) -> list[Any]:
+        found = []
+        for at, character in enumerate(text):
+            if character in words.ZERO_WIDTH and (
+                at and text[at - 1].isalpha() or text[at + 1 : at + 2].isalpha()
+            ):
+                start, end = words._word_around(text, at, at + 1)
+                found.append(words._inside_a_word(text[start:end], start, end))
+        return found
+
+    patch.setattr(writing_gate, "zero_width_in", beside)
+
+
+def _only_the_first_word_with_a_zero_width_character_is_said(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.hidden import words
+
+    def first(text: str) -> list[Any]:
+        return words.zero_width_in(text)[:1]
+
+    patch.setattr(writing_gate, "zero_width_in", first)
 
 
 # ------------------------------------------------- what a Word document hides from its reader
@@ -33680,6 +33725,14 @@ BROKEN = {
     "a run's highlight is not what is behind it": (
         _a_highlight_is_not_behind_its_run,
         test_what_a_word_document_hides_is_found_with_its_words_and_nothing_else,
+    ),
+    "a zero-width character beside a letter is inside a word of the source": (
+        _a_zero_width_character_beside_a_letter_is_in_a_word,
+        test_a_zero_width_character_in_a_word_of_the_source_is_said_on_its_line,
+    ),
+    "only the first word of a file with a zero-width character in it is said": (
+        _only_the_first_word_with_a_zero_width_character_is_said,
+        test_a_zero_width_character_in_a_word_of_the_source_is_said_on_its_line,
     ),
     "words to a model are read with their zero-width characters in them": (
         _words_to_a_model_are_read_with_their_zero_width_characters,

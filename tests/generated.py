@@ -10456,6 +10456,50 @@ def comment_anchors(draw: st.DrawFn) -> dict[str, Any]:
 
 #: The characters that print nothing and are no part of a word in the Latin script.
 ZERO_WIDTHS = tuple(chr(code) for code in (0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF))
+#: Where a zero-width character may stand in a line of a manuscript's source, and whether
+#: `check` says its word (`gates/writing.py`, `_zero_width`): inside a word, once or
+#: twice, in prose, a comment or a code span, each read as typed; and at a word's start or
+#: end, between letters of a script that joins with one, or nowhere, which is not said.
+ZERO_WIDTH_PLACES = (
+    ("in a word", True), ("twice in a word", True), ("in a comment", True),
+    ("in a code span", True), ("at a word's end", False), ("at a word's start", False),
+    ("a joiner in Persian", False), ("none", False),
+)  # fmt: skip
+_ZERO_WIDTH_WORDS = ("ratio", "cohort", "hazard", "sample", "period", "weight", "median")
+
+
+@st.composite
+def zero_width_sources(draw: st.DrawFn) -> tuple[str, list[tuple[int, str]]]:
+    """A Markdown source with a line for every place of `ZERO_WIDTH_PLACES`, in an order
+    drawn and one to three line ends apart, and the line and the word of each that `check`
+    says, in order. Every place is in every example."""
+    parts, line, expected = ["# Methods\n\n"], 3, []
+    for index in draw(st.permutations(range(len(ZERO_WIDTH_PLACES)))):
+        place, said = ZERO_WIDTH_PLACES[index]
+        word = draw(st.sampled_from(_ZERO_WIDTH_WORDS))
+        zero = draw(st.sampled_from(ZERO_WIDTHS))
+        cut = draw(st.integers(1, len(word) - 1))
+        written = word[:cut] + zero + word[cut:]
+        if place == "twice in a word":
+            written = word[:1] + zero + word[1:3] + draw(st.sampled_from(ZERO_WIDTHS)) + word[3:]
+        elif place == "at a word's end":
+            written = word + zero
+        elif place == "at a word's start":
+            written = zero + word
+        elif place == "a joiner in Persian":
+            written = chr(0x645) + chr(0x6CC) + chr(0x200C) + chr(0x62E)
+        elif place == "none":
+            written = word
+        shown = {"in a comment": f"<!-- {written} -->", "in a code span": f"`{written}`"}
+        parts.append(f"The {shown.get(place, written)} was seen.")
+        if said:
+            expected.append((line, word))
+        gap = draw(st.integers(1, 3))
+        parts.append("\n" * gap)
+        line += gap
+    return "".join(parts), expected
+
+
 #: The looks a run of words to a model is drawn in: each shows its text.
 _SHOWN_LOOKS = ("plain", "own-off", "grey", "small")
 

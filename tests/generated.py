@@ -25589,3 +25589,36 @@ def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         parts += [draw(st.sampled_from(KEY_PLACES[kind])), draw(words)]
     line = draw(st.sampled_from(("; ", ", ", " "))).join(p for p in parts if p).strip()
     return line, [made[kind] for kind in kinds], kinds
+
+
+#: A cited author's family name as a style prints a citation, one of each in every example
+#: (`build/blinding.py`, `families_in`), each `{}` the name.
+CITATION_FORMS = (
+    "as shown ({} {year})",
+    "by {} et al. [3]",
+    "({other} and {} {year})",
+    "{} and {other} ({year}) found",
+    "{}, {other}, and Third {year}",
+    "in {}’s ({year}) cohort",
+)
+#: The same name where it is no citation: a warning stays.
+NOT_CITATIONS = ("{} drew the figure", "the {} cohort of {year}", "written by {}.",
+                 "{} et alia wrote")  # fmt: skip
+
+
+@st.composite
+def cited_names(draw: st.DrawFn) -> tuple[str, str, str, list[str]]:
+    """A text citing a work of one author's in each of `CITATION_FORMS`, naming that author
+    outside a citation, and citing another author the bibliography gives no work to: the
+    text, the cited name, the other, and the names that stand alone, in their order."""
+    cited, uncited = draw(st.permutations(("Example", "O'Brien")))[:2]
+    year = draw(st.sampled_from(("1998", "2019", "2021a")))
+    other = draw(st.sampled_from(("Other", "Fictional", "De-Marco")))
+    parts: list[tuple[str, str | None]] = [
+        (form.format(cited, year=year, other=other), None) for form in CITATION_FORMS]
+    parts.append((draw(st.sampled_from(NOT_CITATIONS)).format(cited, year=year), cited))
+    parts.append((draw(st.sampled_from(CITATION_FORMS)).format(uncited, year=year, other=other),
+                  uncited))  # fmt: skip
+    parts = draw(st.permutations(parts))
+    text = "; ".join(part for part, _alone in parts) + "."
+    return text, cited, uncited, [alone for _part, alone in parts if alone]

@@ -14957,6 +14957,40 @@ def test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own(
     assert blinding.families_in(text, blinding.family_names(PEOPLE), wanted) == alone, text
 
 
+from generated import cited_names  # noqa: E402
+
+
+@holds(150, cited_names())
+def test_a_cited_author_s_name_alone_is_found_outside_a_citation_only(
+    drawn: tuple[str, str, str, list[str]],
+) -> None:
+    """The family name of an author the bibliography gives a work to is not found in a
+    citation as a style prints one, before a year or "et al.", and is found anywhere else;
+    a name the bibliography gives no work to is found in a citation too (round 1 of #1014;
+    the author, 2026-12-10)."""
+    text, cited, _uncited, alone = drawn
+    families = blinding.family_names(PEOPLE)
+    found = blinding.families_in(text, families, [], frozenset({cited}))
+    assert [name for name, _start in found] == alone, text
+
+
+def _a_cited_name_is_found_in_a_citation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r"(?!)"))
+
+
+def _any_name_before_a_year_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.families_in
+
+    def loose(text, families, wanted, cited=frozenset()):
+        return real(text, families, wanted, frozenset(one.what for one in families))
+
+    patch.setattr(blinding, "families_in", loose)
+
+
+def _a_cited_name_is_found_nowhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r""))
+
+
 def _a_family_name_is_found_inside_the_name_in_full(patch: pytest.MonkeyPatch) -> None:
     real = blinding.families_in
     patch.setattr(blinding, "families_in", lambda text, families, wanted: real(
@@ -40964,6 +40998,18 @@ BROKEN = {
     "a name's words are one space apart": (
         _a_name_is_one_space_apart,
         test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else,
+    ),
+    "a cited name is found in a citation": (
+        _a_cited_name_is_found_in_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "any name before a year is a citation": (
+        _any_name_before_a_year_is_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "a cited name is found nowhere": (
+        _a_cited_name_is_found_nowhere,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
     ),
     "a family name is found inside the name in full": (
         _a_family_name_is_found_inside_the_name_in_full,

@@ -30983,6 +30983,71 @@ def test_a_family_name_alone_in_a_blind_document_is_a_warning(
     assert _alone(project, alone) == []
 
 
+def test_a_cited_author_s_name_in_a_citation_is_no_family_name_alone(
+    project: Path, tmp_path: Path
+) -> None:
+    """A work of the authors' own cited in the third person is what a blind review asks
+    for: the family name of an author the bibliography gives a work to is not warned of in a
+    citation as a style prints it, before a year or "et al." (the author, 2026-12-10; round
+    1 of #1014). It is warned of anywhere else, and so is a name the bibliography gives no
+    work to, in a citation or not."""
+    from manuscript_guard.build.blinding import cited_families, family_names
+
+    _blind(project)
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + "\n@article{own2019,\n  author = "
+                   "{Example, Ada and {Other}, Ben},\n  title = {A Sample of reports},\n"
+                   "  year = {2019}\n}\n", encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    assert cited_families(loaded, family_names(loaded.authors)) == {"Example"}
+
+    def paragraph(text: str) -> str:
+        return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+    cited = _word(tmp_path / "a.docx", paragraph(
+        "As shown before (Example 2019; Other and Example 2019), by Example et al. [3], by "
+        "Example and Other (2019) and in Example, Other, and Third 2020."))
+    assert _alone(project, cited) == []
+    elsewhere = _word(tmp_path / "b.docx", paragraph(
+        "Example drew the figure, and the Example cohort is described by Sample (2019)."))
+    assert _alone(project, elsewhere) == [("Example", "the text"), ("Sample", "the text")]
+    bib.unlink()
+    assert _alone(project, cited) == [("Example", "the text")], "no bibliography, no cited name"
+
+
+def test_a_family_name_alone_is_said_with_its_place_s_hint_and_printed_by_submit(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """Round 1 of #1014. A family name alone in Word's author field is told how to clear
+    the field, not to write in the third person; and `submit --document` prints the
+    warning, which it printed only with a failure, and assembles the pack."""
+    from manuscript_guard.build.blinding import check_blinded
+    from manuscript_guard.cli import main
+
+    _blind(project)
+    core = (f"<cp:coreProperties {_CORE_NS}><dc:creator>Example</dc:creator>"
+            "</cp:coreProperties>")  # fmt: skip
+    field = _word(tmp_path / "c.docx", "<w:p><w:r><w:t>Example drew it.</w:t></w:r></w:p>",
+                  docProps__core_xml=core)  # fmt: skip
+    hints = {f.message.split(" in ")[1].split(" of ")[0]: f.hint
+             for f in check_blinded(load_project(project)[0], field).warnings}  # fmt: skip
+    assert "third person" in hints["the text"]
+    assert "Inspect Document" in hints["the document's author (dc:creator)"]
+    assert "third person" not in hints["the document's author (dc:creator)"]
+    if shutil.which("pandoc") is None:
+        return
+    main_text = project / "manuscript" / "main.md"
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + "\nExample drew the figure.\n", encoding="utf-8")  # fmt: skip
+    assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
+    capsys.readouterr()
+    document = str(project / "build" / "manuscript.docx")
+    assert main(["submit", str(project), "--document", document, "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    assert "'Example', an author's family name, stands alone in the text" in said, said
+    assert "The pack is not assembled" not in said
+
+
 def test_a_family_name_alone_in_a_blind_latex_folder_is_a_warning(
     project: Path, tmp_path: Path
 ) -> None:

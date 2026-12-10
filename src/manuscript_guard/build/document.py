@@ -1023,6 +1023,10 @@ def build_document(
         _stamp_source(project, output)
         for box in boxes:
             _stamp_source(project, box)
+        if not supplementary and not sent:
+            from manuscript_guard.build.apart import sweep
+
+            sweep(output, boxes, SOURCE_STAMP)
         # And inside the file, where it can survive being emailed. The sidecar answers
         # "is my build current"; this answers "which text were these edits made against",
         # which is the question the moment a co-author sends the document back.

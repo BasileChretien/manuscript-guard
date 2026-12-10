@@ -18,6 +18,7 @@ file does not print.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from dataclasses import dataclass, replace
@@ -27,13 +28,22 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.text.blocks import find_headings
 from manuscript_guard.text.boxes import BoxRule, box_of, box_rules
 from manuscript_guard.text.masking import front_matter_end
+from manuscript_guard.text.placeholders import BLOCK_NAMESPACES, PLACEHOLDER
 from manuscript_guard.text.sections import scannable
 
-#: What a box set apart may not hold, as its source writes it, each with what it is called.
-_REFUSED = (
-    (re.compile(r"\{\{(?:table|figure)\.[^}\n]*\}\}"), "a table or a figure"),
-    (re.compile(r"!\[[^\]\n]*\]\("), "a picture"),
-)
+#: A picture as Markdown writes one, which a box set apart may not hold.
+_PICTURE = re.compile(r"!\[[^\]\n]*\]\(")
+#: The files the last build set apart, by name, kept beside them: what the next build
+#: removes where it writes them no more.
+_WRITTEN = "boxes-set-apart.json"
+
+
+def _refused(source: str) -> str | None:
+    """What a box's source holds that a file of its own cannot, or None: a table or a
+    figure placed, read as the build reads a placeholder, spaced or not, or a picture."""
+    if any(found["ns"] in BLOCK_NAMESPACES for found in PLACEHOLDER.finditer(source)):
+        return "a table or a figure"
+    return "a picture" if _PICTURE.search(source) else None
 
 
 @dataclass(frozen=True)
@@ -117,13 +127,13 @@ def set_apart(project, ordered: list) -> tuple[list, list[Apart]]:
             continue
         for (start, end, rule), (from_, to, _rule) in zip(built, typed, strict=True):
             source = scannable(written)[from_:to]
-            for pattern, what in _REFUSED:
-                if pattern.search(source):
-                    raise SetApartError(
-                        f"{one.path.name}: the box {rule.id!r} goes to a file of its own "
-                        f"(`file: separate` in the journal's profile) and holds {what}, which "
-                        "would be numbered apart from the manuscript's; take it out of the box"
-                    )
+            what = _refused(source)
+            if what is not None:
+                raise SetApartError(
+                    f"{one.path.name}: the box {rule.id!r} goes to a file of its own "
+                    f"(`file: separate` in the journal's profile) and holds {what}, which "
+                    "would be numbered apart from the manuscript's; take it out of the box"
+                )
             if find_citations(source, one.path):
                 raise SetApartError(
                     f"{one.path.name}: the box {rule.id!r} goes to a file of its own "
@@ -162,6 +172,37 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
             raise SetApartError(f"pandoc failed on the box {box_id!r}:\n{finished.stderr.strip()}")
         written.append(target)
     return written
+
+
+def written_before(folder: Path) -> set[str]:
+    """The names of the boxes' files the last build wrote into `folder`."""
+    try:
+        names = json.loads((folder / ".cache" / _WRITTEN).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(names, list):
+        return set()
+    return {name for name in names if isinstance(name, str)}
+
+
+def sweep(output: Path, written: list[Path], stamp_suffix: str) -> None:
+    """Take away each box's file an earlier build wrote beside `output` and this one did not,
+    with its stamp and its Markdown, and record what this one wrote: a box that is gone
+    from the source, or no longer set apart, left a file that went stale with no build to
+    clear it (round 1 of #1016)."""
+    folder = output.parent
+    kept = {path.name for path in written}
+    for name in written_before(folder) - kept:
+        if Path(name).name != name or not name.endswith(".docx"):
+            continue  # only a file's own name, of the kind the build writes
+        old = folder / name
+        for path in (old, old.with_name(name + stamp_suffix), old.with_suffix(".md")):
+            if path.is_file():
+                path.unlink()
+    record = folder / ".cache" / _WRITTEN
+    if kept or record.exists():
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(json.dumps(sorted(kept)), encoding="utf-8")
 
 
 def boxes_for(project, document: Path) -> list[Path]:

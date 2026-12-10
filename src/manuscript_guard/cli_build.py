@@ -542,6 +542,12 @@ def _without_stale_document(report, project, args: argparse.Namespace):
     else:
         named = args.output is not None
         rewritten = set() if named else {"manuscript.docx", "manuscript.UNCHECKED.docx"}
+        if not named:
+            # And each box set apart, which the build writes again or takes away.
+            from manuscript_guard.build.apart import separate_rules, written_before
+
+            rewritten |= written_before(project.path("build"))
+            rewritten |= {f"{rule.id}.docx" for rule in separate_rules(project)}
         supplement = project.path("manuscript") / "supplementary"
         if supplement.is_dir() and any(path.is_file() for path in supplement.rglob("*")):
             rewritten.add("supplementary.docx")

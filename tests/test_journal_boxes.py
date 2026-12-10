@@ -370,14 +370,34 @@ def test_a_box_set_apart_is_built_as_a_file_of_its_own_and_left_out_of_the_manus
     packed = sorted(path.name for path in pack.directory.rglob("*") if path.is_file())
     assert "highlights.docx" in packed and "manuscript.docx" in packed
     assert _found(project) == [], "check reads the box where it is written"
-    # The other side: not set apart, the box is in the paper and no file is written of it.
-    box.unlink()
-    _asks(project, boxes=[HIGHLIGHTS, KEY_POINTS])
-    from manuscript_guard.cli import main
+    # The source edited: the box's file is stale, as the manuscript is, and the build that
+    # writes both again is not held by either (round 1 of #1016).
+    import argparse
 
+    from manuscript_guard.cli import main
+    from manuscript_guard.cli_build import _without_stale_document
+
+    main_text = project / MAIN
+    main_text.write_text(main_text.read_text(encoding="utf-8") + "\nA sentence more.\n",
+                         encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    report = check_freshness(loaded, load_namespace(loaded)[1])
+    stale = {Path(f.path).name for f in report.findings if f.code == "document-stale"}
+    assert {"manuscript.docx", "highlights.docx"} <= stale
+    asked = argparse.Namespace(annotated=False, output=None)
+    left = _without_stale_document(report, loaded, asked)
+    assert [f for f in left.findings if f.code == "document-stale"] == []
+    # The other side: not set apart, the box is in the paper, and the build takes away the
+    # file it wrote of it, with its stamp, which no build would write again.
+    _asks(project, boxes=[HIGHLIGHTS, KEY_POINTS])
+    loaded = load_project(project)[0]
+    report = check_freshness(loaded, load_namespace(loaded)[1])
+    left = _without_stale_document(report, loaded, asked)
+    assert [f for f in left.findings if f.code == "document-stale"] == []
     assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
     assert "Reports of hepatic injury were disproportionate." in _document_text(document)
     assert not box.exists()
+    assert not [p.name for p in (project / "build").iterdir() if p.name.startswith("highlights")]
     pack = assemble_pack(load_project(project)[0], document, checked=False)
     assert not [p for p in pack.directory.rglob("*") if "highlight" in p.name.lower()]
 
@@ -386,6 +406,8 @@ def test_a_box_set_apart_is_built_as_a_file_of_its_own_and_left_out_of_the_manus
     ("line", "said"),
     [
         ("{{table.two_by_two}}", "holds a table or a figure"),
+        ("{{ table.two_by_two }}", "holds a table or a figure"),
+        ("{{ figure.forest }}", "holds a table or a figure"),
         ("![A plot](figures/forest.png)", "holds a picture"),
         ("- As was shown [@fictionalClassSignal2019].", "cites a work"),
     ],

@@ -437,6 +437,12 @@
       "properties": {
         "abstract_words": { "type": "integer", "minimum": 1 },
         "main_text_words": { "type": "integer", "minimum": 1 },
+        "main_text_includes": {
+          "type": "array",
+          "items": { "enum": ["statements", "boxes"] },
+          "uniqueItems": true,
+          "description": "What the journal's limit on the main text counts besides its body, where its wording says so: the statements of the back matter (funding, competing interests, author contributions, acknowledgements and the rest), the boxes under boxes (the Highlights). The main text's count leaves both out otherwise, and the Keywords always."
+        },
         "total_words": { "type": "integer", "minimum": 1 },
         "title_characters": { "type": "integer", "minimum": 1 },
         "references": { "type": "integer", "minimum": 1 },

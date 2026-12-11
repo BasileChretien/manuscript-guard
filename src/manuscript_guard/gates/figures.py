@@ -109,9 +109,7 @@ def check_figures(project: Project, results: Results) -> Report:
                         message=f"{path.name} is not checked because {siblings[0].name} exists, "
                         f"but nothing shows the two were rendered together",
                         path=path,
-                        hint="call manuscript_guard.render.record(__file__, *outputs) at the "
-                        "end of the figure script, so the pairing is recorded rather than "
-                        "assumed from the filename",
+                        hint=_record_hint(path, siblings[0], project.root),
                     )
                 )
                 continue
@@ -168,8 +166,7 @@ def check_figures(project: Project, results: Results) -> Report:
                     message=f"{path.name} is a {suffix} but contains no text at all, so "
                     f"nothing in it was checked",
                     path=path,
-                    hint="matplotlib draws text as outlines unless you set "
-                    "rcParams['svg.fonttype'] = 'none'; for a figure that genuinely has no "
+                    hint=f"{_text_layer_hint(path)}; for a figure that genuinely has no "
                     "text, declare it in "
                     f"{path.stem}.guard.yaml under `no_text` with a reason",
                 )
@@ -182,11 +179,7 @@ def check_figures(project: Project, results: Results) -> Report:
                     message=f"{atom.text!r} appears in {path.name} but matches no results value",
                     path=path,
                     context=atom.line_text.strip()[:160],
-                    hint=(
-                        "draw the annotation from results rather than typing it and re-render; "
-                        f"if it is an axis tick or scale label, declare it in "
-                        f"{path.stem}.guard.yaml with a reason"
-                    ),
+                    hint=_unbound_hint(atom.text, path.stem),
                 )
             )
 
@@ -234,6 +227,74 @@ def check_figures(project: Project, results: Results) -> Report:
     )
 
 
+#: The suffixes of a figure script by its language, as a hint names the call to make.
+_R_SCRIPTS = frozenset({".r", ".rmd"})
+_PYTHON_SCRIPTS = frozenset({".py"})
+
+
+def _drawn_by(figure: Path) -> tuple[str | None, Path | None]:
+    """The language of the script that drew `figure`, "r" or "python", and the script where
+    one is known: the script of the same name beside it, or else the one its render
+    manifest names, or else the scripts beside it that name the figure's file. No language
+    where none says, where they differ, or where a Quarto or Julia script drew it. The hints
+    named Python's call and matplotlib's setting to the author of an R figure script
+    (Drug_Japan D8)."""
+    from manuscript_guard.render import read
+
+    beside = sorted(path for path in figure.parent.iterdir()
+                    if path.suffix.lower() in SCRIPT_SUFFIXES and path.is_file())  # fmt: skip
+    # By the suffix in any case: `forest.R` as R writes it, which a lower-case one misses on
+    # a system whose file names keep their case.
+    scripts = [path for path in beside if path.stem == figure.stem]
+    if not scripts:
+        recorded = (read(figure) or {}).get("rendered_by")
+        if isinstance(recorded, str) and figure.with_name(recorded).is_file():
+            scripts = [figure.with_name(recorded)]
+    if not scripts:
+        scripts = [path for path in beside
+                   if figure.name in path.read_text(encoding="utf-8", errors="replace")]
+    languages = {"r" if path.suffix.lower() in _R_SCRIPTS
+                 else "python" if path.suffix.lower() in _PYTHON_SCRIPTS else None
+                 for path in scripts}  # fmt: skip
+    if len(languages) != 1:
+        return None, None
+    return languages.pop(), scripts[0] if len(scripts) == 1 else None
+
+
+def _record_hint(raster: Path, vector: Path, root: Path) -> str:
+    """How the script that drew `raster` records that it drew `vector` in the same run: the
+    call in its own language, or both where its language is not known. R's is named with
+    the paths from the project's root, as `mg_emitter()` takes its script's."""
+    language, script = _drawn_by(raster)
+
+    def shown(path: Path) -> str:
+        try:
+            return path.relative_to(root).as_posix()
+        except ValueError:
+            return path.name
+
+    called = shown(script) if script is not None else shown(raster.with_suffix(".R"))
+    python = "manuscript_guard.render.record(__file__, *outputs)"
+    r = f'mg_record("{called}", "{shown(vector)}", "{shown(raster)}")'
+    either = f"call {python} at the end of a Python figure script, or {r} at the end of an R one"
+    said = {"python": f"call {python} at the end of the figure script",
+            "r": f"call {r}, of the manuscriptguard R package, at the end of the figure "
+                 "script"}.get(language or "", either)  # fmt: skip
+    return f"{said}, so the pairing is recorded rather than assumed from the filename"
+
+
+def _text_layer_hint(figure: Path) -> str:
+    """How the script that drew `figure` keeps its text as text: matplotlib's setting, or in
+    R a device that writes text (Basile, 2026-12-10, "svglite, else pdf()"): base R's svg()
+    draws it as outlines, svglite writes it as text, and ggsave() uses svglite for an .svg
+    where it is installed; else pdf() or cairo_pdf(), which keep a text layer."""
+    python = "matplotlib draws text as outlines unless you set rcParams['svg.fonttype'] = 'none'"
+    r = ("R's svg() device draws text as outlines: draw the SVG with svglite::svglite(), which "
+         "ggsave() uses for .svg where svglite is installed, or else a PDF with pdf() or "
+         "cairo_pdf(), which keep a text layer")  # fmt: skip
+    return {"python": python, "r": r}.get(_drawn_by(figure)[0] or "", f"{python}; {r}")
+
+
 def _unbound(atoms, allowed: set[str], declared: frozenset[str], classifier, scan) -> list:
     """The atoms of a figure's text that match no display of the results and no entry of its
     sidecar, each sign written as `_signed` writes it, and that classify as nothing."""
@@ -246,6 +307,24 @@ def _unbound(atoms, allowed: set[str], declared: frozenset[str], classifier, sca
             continue
         out.append(atom)
     return out
+
+
+def _unbound_hint(drawn: str, stem: str) -> str:
+    """What to do of a number a figure draws that nothing allows: draw it from the results,
+    or declare it, spelt as the comparison reads it (`_signed`). The hint said "declare it",
+    and the author declared the label as the script typed it, with a hyphen, while the text
+    layer held U+2212; where the figure's text spells the number with another dash, the hint
+    names that character too (Drug_Japan D37)."""
+    import unicodedata
+
+    others = sorted({c for c in drawn if c != "-" and _signed(c) == "-"})
+    spelt = "".join(f"; the figure's text has U+{ord(c):04X} {unicodedata.name(c)} where the "
+                    f"declaration has the hyphen" for c in others)  # fmt: skip
+    return (
+        "draw the annotation from results rather than typing it and re-render; if it is an "
+        f'axis tick or scale label, declare it in {stem}.guard.yaml as `value: "{_signed(drawn)}"` '
+        f"with a reason{spelt}"
+    )
 
 
 def _sidecar_allowlist(figure: Path) -> frozenset[str]:
@@ -272,11 +351,24 @@ def _allowed_ticks(entries) -> frozenset[str]:
     return frozenset(_signed(entry) for entry in entries)
 
 
+#: The characters a figure's text layer may spell a sign or a range with where a script typed
+#: a hyphen, each folded to the hyphen (`_signed`): the minus sign matplotlib draws before a
+#: negative tick and R's pdf device draws for every hyphen, the hyphen and the non-breaking
+#: hyphen of Unicode, the figure dash and the en dash of a range ("20–29"). The em dash is
+#: left out: it sets off a clause, and stands for no sign and no range.
+_DASHES = str.maketrans(dict.fromkeys(
+    "\N{MINUS SIGN}\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}", "-"))  # fmt: skip
+
+
 def _signed(number: str) -> str:
-    """`number` with its minus sign written as a hyphen. A figure saved with its text kept
-    as text holds the U+2212 matplotlib draws before a negative tick, and an entry typed
-    "-1.0", or a display of the results, did not allow it."""
-    return number.replace("\N{MINUS SIGN}", "-")
+    """`number` with each dash-like character of `_DASHES` written as a hyphen, the same on
+    both sides: in the figure's text and in a display of the results or an entry of its
+    sidecar. A figure saved with its text kept as text holds the U+2212 matplotlib draws
+    before a negative tick, and an entry typed "-1.0", or a display of the results, did not
+    allow it. R's pdf device draws a legend's "20-29" with U+2212 as well, and an en dash
+    typed in a label, "20–29", was another number than the "20-29" its sidecar declared, and
+    the reverse (Drug_Japan D37)."""
+    return number.translate(_DASHES)
 
 
 def _declared(sidecar: Path, section: str) -> list[tuple[str, str]]:
@@ -348,18 +440,23 @@ def _canonicalise_ids(root: ET.Element) -> None:
                 )
 
 
-def content_digest(figure: Path) -> str:
+def content_digest(figure: Path, *, legacy: bool = False) -> str:
     """Digest of what the figure shows, ignoring how it was rendered.
 
     Used by the review gate to tell "this figure changed" from "this figure was rendered
     again". Two things have to be normalised away first: the render timestamp that
     plotting libraries stamp into the metadata, and their randomly generated element ids.
+    In a PDF, its dates and its generated `/ID` (`_pdf_content`).
 
     Covers **every rendered format of the figure**, not just the one the reviewer looked at.
     G10 used to digest the vector alone, because that is the file it can read — but the
     .docx embeds the raster, so the picture that actually ships was under no review
     currency at all: replace the PNG and the review stayed green. Reviewing the SVG and
     shipping a different PNG is the whole of that gap.
+
+    `legacy` gives the digest as it was taken before a PDF's dates were left out, its bytes
+    whole, which a review recorded then still holds (Drug_Japan D18). The gate accepts
+    either; `review --record-figure` writes the other.
     """
     import hashlib
 
@@ -382,14 +479,16 @@ def content_digest(figure: Path) -> str:
         combined = hashlib.sha256()
         for path in siblings:
             combined.update(path.name.encode("utf-8"))
-            combined.update(_one_digest(path).encode("ascii"))
+            combined.update(_one_digest(path, legacy=legacy).encode("ascii"))
         return combined.hexdigest()
-    return _one_digest(figure)
+    return _one_digest(figure, legacy=legacy)
 
 
-def _one_digest(figure: Path) -> str:
+def _one_digest(figure: Path, *, legacy: bool = False) -> str:
     import hashlib
 
+    if figure.suffix.lower() == ".pdf" and not legacy:
+        return hashlib.sha256(_pdf_content(figure.read_bytes())).hexdigest()
     if figure.suffix.lower() == ".svg":
         try:
             root = ET.fromstring(figure.read_text(encoding="utf-8", errors="replace"))
@@ -402,6 +501,94 @@ def _one_digest(figure: Path) -> str:
         _canonicalise_ids(root)
         return hashlib.sha256(ET.tostring(root, encoding="utf-8")).hexdigest()
     return hashlib.sha256(figure.read_bytes()).hexdigest()
+
+
+#: A PDF string, as the dates of its information dictionary are written: literal, with
+#: brackets inside it balanced or escaped, or in hexadecimal.
+_PDF_STRING = rb"(?:\((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\))*\)|<[0-9A-Fa-f\s]*>)"
+#: A date a PDF renderer stamps outside its streams, and the `/ID` it generates for the file.
+_PDF_STAMPS = re.compile(
+    rb"(/(?:CreationDate|ModDate))\s*" + _PDF_STRING + rb"|(/ID)\s*\[\s*" + _PDF_STRING
+    + rb"\s*" + _PDF_STRING + rb"\s*\]",
+    re.DOTALL,
+)  # fmt: skip
+#: A stream's body, from its keyword to `endstream`, and the dictionary before it, back to
+#: the `obj` that opens it.
+_PDF_STREAM = re.compile(rb"(?<!end)stream(?:\r\n|\n|\r)(.*?)endstream", re.DOTALL)
+_PDF_OBJ = re.compile(rb"\bobj\b")
+#: The dates of XMP metadata, as an element or as an attribute.
+_XMP_DATES = re.compile(
+    rb"(<(xmp:(?:CreateDate|ModifyDate|MetadataDate))\b[^>]*>)[^<]*(</\2\s*>)"
+    rb"|(\bxmp:(?:CreateDate|ModifyDate|MetadataDate)\s*=\s*)(?:\"[^\"]*\"|'[^']*')"
+)
+
+
+def _pdf_content(data: bytes) -> bytes:
+    """A PDF's bytes without what a renderer stamps on every run: the dates of its
+    information dictionary, `/CreationDate` and `/ModDate`, its generated `/ID`, and the
+    dates of its XMP metadata where an uncompressed metadata stream holds them.
+
+    R's pdf device writes both dates, so two renders of an unchanged figure gave two
+    digests, and every signed review of the project read "has changed since it was
+    reviewed" after a re-render in which five of six figures had not changed (Drug_Japan
+    D18). The dates and the `/ID` are left out only outside the streams, where a renderer
+    writes them, and in an object stream, where cairo packs them (`_objects_unstamped`); the
+    XMP dates only in a stream whose dictionary says `/Type /Metadata` and names no filter.
+    A page's content stream is digested as it is, so that a figure
+    drawn otherwise, a label or a mark, still gives another digest. What else is generated
+    on each run, a date of another length that moves the offsets after it, or an XMP
+    document's own identifiers, still does (Known gaps).
+    """
+
+    def unstamped(text: bytes) -> bytes:
+        return _PDF_STAMPS.sub(lambda m: m.group(1) or m.group(2), text)
+
+    out, at = [], 0
+    for found in _PDF_STREAM.finditer(data):
+        before = data[at : found.start(1)]
+        opened = list(_PDF_OBJ.finditer(before))
+        dictionary = before[opened[-1].end() :] if opened else before
+        out.append(unstamped(before))
+        body = found.group(1)
+        if re.search(rb"/Type\s*/Metadata\b", dictionary) and b"/Filter" not in dictionary:
+            body = _XMP_DATES.sub(lambda m: m.group(1) + m.group(3) if m.group(1)
+                                  else m.group(4) + b'""', body)  # fmt: skip
+        elif re.search(rb"/Type\s*/ObjStm\b", dictionary):
+            body = _objects_unstamped(body, dictionary, unstamped)
+        out.append(body)
+        at = found.end(1)
+    out.append(unstamped(data[at:]))
+    return b"".join(out)
+
+
+def _objects_unstamped(body: bytes, dictionary: bytes, unstamped) -> bytes:
+    """An object stream's body, its objects read and their stamps left out, where it is
+    compressed by Flate alone: cairo, which R's `cairo_pdf()` draws with, packs the
+    information dictionary there. Its bytes as they are where nothing is left out of it or
+    it cannot be read, so that a PDF with no stamps keeps the digest it had."""
+    import zlib
+
+    from manuscript_guard.safexml import MAX_PART_BYTES
+
+    filters = re.findall(rb"/Filter\s*(?:\[\s*)?((?:/\w+\s*)+)", dictionary)
+    if [name.strip() for name in filters] not in ([], [b"/FlateDecode"]):
+        return body
+    if filters:
+        inflate = zlib.decompressobj()
+        try:
+            # The line end before `endstream` is no part of the data, and is let through.
+            objects = inflate.decompress(body, MAX_PART_BYTES)
+        except zlib.error:
+            return body
+        # Inflated no further than an Office part may grow: a few bytes of a crafted figure
+        # would otherwise fill the memory of `check`. A stream that grows past it is digested
+        # as its bytes, unread.
+        if inflate.unconsumed_tail:
+            return body
+    else:
+        objects = body
+    left = unstamped(objects)
+    return body if left == objects else b"objects " + left
 
 
 #: What an SVG holds as text and never draws: a stylesheet and a script. svglite writes

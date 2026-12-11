@@ -297,4 +297,17 @@ A value that is infinite, an open end printed as a comparator (`display = ">100"
 as a bare `Infinity`, as the Python emitter writes it: `check` reads it, and a strict JSON
 reader, R's `jsonlite::fromJSON` or a browser's `JSON.parse`, refuses the file.
 
+A figure script records what it drew, so that `check` reads a PNG through the vector figure
+drawn with it, as Python's `render.record` does:
+
+```r
+pdf("figures/forest.pdf"); print(plot); dev.off()
+png("figures/forest.png", width = 2000, height = 1200, res = 300); print(plot); dev.off()
+mg_record("figures/forest.R", "figures/forest.pdf", "figures/forest.png")
+```
+
+Draw an SVG with `svglite::svglite()`, which `ggsave()` uses for `.svg` where svglite is
+installed, or a PDF with `pdf()` or `cairo_pdf()`: base R's `svg()` draws the text as outlines,
+and `check` can read no number in it.
+
 [Back to the README](../README.md)

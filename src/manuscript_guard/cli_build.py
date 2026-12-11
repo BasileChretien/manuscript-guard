@@ -734,8 +734,9 @@ def cmd_build(args: argparse.Namespace) -> int:
             print(f"  {note}")
         for _old, marked in made:
             blind = check_blinded(project, marked)
-            if not blind.ok:
+            if blind.findings:  # a warning too: a family name alone (round 1 of #1014)
                 print(blind.render(project.root))
+            if not blind.ok:
                 named = True
             unseen = check_hidden_text(marked)
             if hides(unseen):
@@ -890,8 +891,9 @@ def cmd_submit(args: argparse.Namespace) -> int:
     packed += [supplement] if wants_supplement else []
     packed += [path for path, _name in marked]
     blind = merge_all([check_blinded(project, path) for path in packed])
-    if not blind.ok:
+    if blind.findings:
         print(blind.render(project.root))
+    if not blind.ok:
         print("\nThe document names an author, or could not be read to tell, and the "
               "journal's review is blind. The pack is not assembled.")  # fmt: skip
         return 1
@@ -956,8 +958,9 @@ def _submit_latex(project, report, args: argparse.Namespace) -> int:
               "where it stands. The pack is not assembled.")  # fmt: skip
         return 1
     blind = check_blinded_latex(project, list(packed.files))
-    if not blind.ok:
+    if blind.findings:
         print(blind.render(project.root))
+    if not blind.ok:
         print("\nThe source names an author, and the journal's review is blind. The pack is "
               "not assembled.")  # fmt: skip
         return 1

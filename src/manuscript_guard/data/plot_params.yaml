@@ -178,6 +178,90 @@ data_constructors:
   - Series
   - array
 
+# The same constructors called by the module they are usually imported as: `pd.DataFrame(...)`
+# is `DataFrame(...)`, its numbers data and its layout columns layout, inside a plotting call
+# too (Drug_Japan D42; Basile, 2026-12-10). R's `tibble::tibble()` and
+# `data.table::data.table()` need no entry: a call is read by its name after `::`. numpy's
+# `np.array()` is not here: an array of ticks or limits is layout as often as data.
+qualified_constructors:
+  pd: [DataFrame, Series]
+  pandas: [DataFrame, Series]
+  pl: [DataFrame, Series]
+  polars: [DataFrame, Series]
+
+# Columns of a data constructor that are layout, as the same names are when passed to a geom:
+# parameters that are never data. `data.frame(x = at, hjust = -0.05)` holds where a label
+# sits, not a value (Drug_Japan D42). `size` and `colour` are not here: a column of those is
+# often mapped to the data.
+layout_columns:
+  - hjust
+  - vjust
+  - angle
+  - nudge_x
+  - nudge_y
+  - lineheight
+
+# The calls whose pattern is a regular expression, machinery the figure never draws: `[0-9]`
+# names the digits a string is matched against (Drug_Japan D12). Each call is given with its
+# formal arguments in the order of its documented signature, up to its pattern's, which is
+# the last. Only a string in the pattern is passed: the replacement of `sub("x", "5 cases",
+# s)` is text like any other.
+regular_expressions:
+  r:
+    # base R (`formals()` in R 4.6.1, as ?grep and ?strsplit give them)
+    grep: [pattern]
+    grepl: [pattern]
+    sub: [pattern]
+    gsub: [pattern]
+    regexpr: [pattern]
+    gregexpr: [pattern]
+    regexec: [pattern]
+    strsplit: [x, split]
+    # stringr 1.6.0, every str_ function with a pattern: the string first, the pattern second
+    str_count: [string, pattern]
+    str_detect: [string, pattern]
+    str_ends: [string, pattern]
+    str_extract: [string, pattern]
+    str_extract_all: [string, pattern]
+    str_ilike: [string, pattern]
+    str_like: [string, pattern]
+    str_locate: [string, pattern]
+    str_locate_all: [string, pattern]
+    str_match: [string, pattern]
+    str_match_all: [string, pattern]
+    str_remove: [string, pattern]
+    str_remove_all: [string, pattern]
+    str_replace: [string, pattern]
+    str_replace_all: [string, pattern]
+    str_split: [string, pattern]
+    str_split_1: [string, pattern]
+    str_split_fixed: [string, pattern]
+    str_split_i: [string, pattern]
+    str_starts: [string, pattern]
+    str_subset: [string, pattern]
+    str_view: [string, pattern]
+    str_view_all: [string, pattern]
+    str_which: [string, pattern]
+  python:
+    # the module-level functions of `re`
+    re.compile: [pattern]
+    re.search: [pattern]
+    re.match: [pattern]
+    re.fullmatch: [pattern]
+    re.findall: [pattern]
+    re.finditer: [pattern]
+    re.sub: [pattern]
+    re.subn: [pattern]
+    re.split: [pattern]
+
+# R's line types written as a dash pattern, 2, 4, 6 or 8 hexadecimal digits ("22", "4212"),
+# which set how a line is drawn and are never drawn as text (Drug_Japan D42): a string that
+# is wholly one, passed under one of `parameters` or among the `values` of a call whose name
+# matches `scales`.
+dash_patterns:
+  parameters: [linetype]
+  scales: '^scale_linetype_'
+
 # Colours named with digits, which a string names a colour by and does not draw: `colour =
 # "grey50"`, `fill = "steelblue4"`, `color="C0"`. A string is read as one only where it is the
 # whole name, its case aside, so "grey50 reports" is drawn words.

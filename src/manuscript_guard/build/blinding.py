@@ -24,8 +24,10 @@ for the authors' own work to be cited in the third person, not taken out, and a
 self-citation then prints their names there. A name is looked for as a person writes it:
 the given and the family name, with any space between, and an initial with its stop before
 the family name ("A. Example") or behind a comma after it ("Example, A."), never a bare
-initial. A family name alone is not, since many are words ("Young", "Long"), nor is an
-institution's city or country.
+initial. A family name alone, as `authors.yaml` writes it and a word of its own, is a
+warning and no failure, since many are words ("Young", "Long") or another person's name
+(F12 of the Known-gaps triage; Basile, 2026-12-10). An institution's city or country is not
+looked for.
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.safexml import UnsafeDocument, open_archive, read_member, read_part
 
 GATE = "BUILD"
@@ -45,6 +47,8 @@ GATE = "BUILD"
 #: that tell its `docx-unreadable` from the live-field check's.
 UNREAD_FOR = "for the authors' names"
 CODE = "blind-document-names-author"
+#: A family name of `authors.yaml` standing alone: a warning, since it may be a word.
+FAMILY_CODE = "blind-document-family-name"
 #: The kinds of review in which the reviewers are not to know the authors.
 BLIND = ("double", "triple")
 
@@ -146,6 +150,91 @@ def sought(authors: dict | None, *, latex: bool = False) -> list[Sought]:
     return found
 
 
+def family_names(authors: dict | None, *, latex: bool = False) -> list[Sought]:
+    """Each author's family name as `authors.yaml` writes it, a word of its own: not inside
+    a longer word nor joined to one by a hyphen, and in its own case, so that "example data"
+    and "Example-based" name nobody. One that holds no capital letter is not looked for."""
+    found: dict[str, Sought] = {}
+    authors = authors if isinstance(authors, dict) else {}
+    for person in authors.get("authors") or []:
+        family = str(person.get("family") or "").strip() if isinstance(person, dict) else ""
+        if family and family not in found and any(c.isupper() for c in family):
+            pattern = re.compile(rf"(?<![\w-]){_spaced(family, latex=latex)}(?![\w-])")
+            found[family] = Sought(family, pattern)
+    return list(found.values())
+
+
+#: What follows a name in a citation as a style prints one: more names, "et al.", and a
+#: year, or "et al." alone before a number ("Example et al. [3]"). "(Example 2019)",
+#: "Example and Other (2019)", "Other, Example, and Third 2019", "Example's (2019)".
+#: Another author's family name: one or two words that open with a capital, of any
+#: alphabet's, after up to three particles ("van der Berg", "de Souza", "Le Roux",
+#: "\u00d6zdemir"; round 2 of #1014).
+_OTHER = r"(?:[a-z\u2019']{1,4}\s){0,3}[^\W\d_a-z][\w\u2019'-]*(?:\s[^\W\d_a-z][\w\u2019'-]*)?"
+_IN_CITATION = re.compile(
+    rf"(?:(?:,\s(?:(?:and|&)\s)?|\s(?:and|&)\s){_OTHER})*"
+    r"(?:(?:,?\s+et\s+al\.?)?(?:\u2019s|'s)?,?\s*\(?(?:19|20)\d\d[a-z]?\b|,?\s+et\s+al\b)"
+)
+
+
+def families_in(text: str, families: list[Sought], wanted: list[Sought],
+                cited: frozenset[str] = frozenset()) -> list[tuple[str, int]]:  # fmt: skip
+    """Each family name of `families` that stands alone in `text`, with where it starts:
+    not one inside something of `wanted`, a name in full or an address, which is found as
+    that; nor one of `cited`, the authors of a work in the bibliography, in a citation as a
+    style prints it, since a work of the authors' own cited in the third person is what a
+    blind review asks for (the author, 2026-12-10; round 1 of #1014)."""
+    held = [found.span() for one in wanted for found in one.pattern.finditer(text)]
+    return sorted(
+        ((one.what, found.start()) for one in families for found in one.pattern.finditer(text)
+         if not any(start < found.end() and found.start() < end for start, end in held)
+         and not (one.what in cited and _IN_CITATION.match(text, found.end()))),
+        key=lambda item: (item[1], item[0]),
+    )  # fmt: skip
+
+
+#: An author field of a BibTeX entry, to its closing brace or quote on the line or the next.
+_BIB_AUTHORS = re.compile(r"(?im)^\s*(?:author|editor)\s*=\s*(.+(?:\n(?!\s*\w+\s*=).+)*)")
+
+
+#: A letter TeX names by a command, and one Unicode does not take apart, as its plain letters.
+_TEX_LETTERS = {"ss": "ss", "o": "o", "O": "O", "l": "l", "L": "L", "ae": "ae", "AE": "AE",
+                "oe": "oe", "OE": "OE", "aa": "a", "AA": "A", "i": "i", "j": "j"}  # fmt: skip
+_PLAIN_LETTERS = str.maketrans({"\u00f8": "o", "\u00d8": "O", "\u0142": "l", "\u0141": "L",
+                                "\u00df": "ss", "\u00e6": "ae", "\u00c6": "AE", "\u0153": "oe",
+                                "\u0152": "OE", "\u0131": "i", "\u2019": "'"})  # fmt: skip
+_TEX_COMMAND = re.compile(r"\\(?:([a-zA-Z]+)\s*|[^a-zA-Z])")
+
+
+def _folded(name: str) -> str:
+    """A name without its accents, its TeX and its case: "Chr{\\'e}tien", as a Better BibTeX
+    export writes it, and "Chr\u00e9tien" alike (round 2 of #1014)."""
+    plain = _TEX_COMMAND.sub(lambda found: _TEX_LETTERS.get(found[1] or "", ""), name)
+    plain = re.sub(r"[{}]", "", plain).translate(_PLAIN_LETTERS)
+    decomposed = unicodedata.normalize("NFKD", plain)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+
+
+def cited_families(project: Project, families: list[Sought]) -> frozenset[str]:
+    """The family names of `families` that the project's bibliography gives as an author of
+    a work, `literature/references.bib` read as text, its TeX and its accents folded. Where
+    there is no such file, as in a project whose citations come from Zotero alone, every
+    one of them: what the bibliography holds cannot be read, and a citation is known by its
+    shape (round 2 of #1014)."""
+    every = frozenset(one.what for one in families)
+    path = project.path("literature") / "references.bib"
+    if not path.is_file():
+        return every
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return every
+    fields = _folded("\n".join(found[1] for found in _BIB_AUTHORS.finditer(text)))
+    return frozenset(
+        name for name in every
+        if re.search(rf"(?<![\w-]){re.escape(_folded(name))}(?![\w-])", fields))  # fmt: skip
+
+
 def _name(given: str, family: str, *, latex: bool = False) -> re.Pattern[str]:
     """A name as it is written: "Ada Example", "A. Example", "Example, A.". An initial counts
     with its stop before the family name and after a comma behind it, and not bare: "A Cross-
@@ -231,6 +320,8 @@ def check_blinded(project: Project, document: Path) -> Report:
         return Report()
     try:
         places = _places(document) + _figures(project)
+        # An address holds many words that are no name: a family name alone is not read there.
+        printed = [place for place in places if place[0] not in _UNPRINTED]
     except UnsafeDocument as exc:
         return Report(
             (
@@ -242,7 +333,9 @@ def check_blinded(project: Project, document: Path) -> Report:
                 ),
             )
         )
-    return _named(places, wanted, kind, document)
+    families = family_names(project.authors)
+    return _named(places, wanted, kind, document).merge(
+        _alone(printed, families, wanted, kind, document, cited_families(project, families)))
 
 
 def check_blinded_latex(project: Project, files: list[Path]) -> Report:
@@ -257,7 +350,10 @@ def check_blinded_latex(project: Project, files: list[Path]) -> Report:
     if kind not in BLIND or not wanted:
         return Report()
     document = files[0] if files else project.path("build")
-    return _named(latex_places(files), wanted, kind, document)
+    places = latex_places(files)
+    families = family_names(project.authors, latex=True)
+    return _named(places, wanted, kind, document).merge(
+        _alone(places, families, wanted, kind, document, cited_families(project, families)))
 
 
 def latex_places(
@@ -334,6 +430,40 @@ def _named(places: list[tuple[str, str]], wanted, kind: str, document: Path) -> 
                     f"review is {kind}-blind",
                     path=document,
                     hint=_HINTS.get(where.split(" (")[0], _HINTS["the text"]),
+                )
+            )
+    return report
+
+
+#: What to do about a family name alone in the text, or in a place with no hint of its own.
+_ALONE_HINT = ("where it names the author, take it out or write the authors' own work in the "
+               "third person; a word, or another person of that name, needs nothing")  # fmt: skip
+#: The places that hold an address and print nothing.
+_UNPRINTED = ("the address of a link", "a field's code")
+
+
+def _alone(places: list[tuple[str, str]], families: list[Sought], wanted: list[Sought],
+           kind: str, document: Path, cited: frozenset[str] = frozenset()) -> Report:  # fmt: skip
+    """A warning for each family name standing alone in each place, with the place's own
+    hint where it has one."""
+    report = Report()
+    said: set[tuple[str, str]] = set()
+    for where, text in places:
+        for family, _start in families_in(text, families, wanted, cited):
+            if (family, where) in said:
+                continue
+            said.add((family, where))
+            report = report.with_findings(
+                Finding(
+                    gate=GATE,
+                    code=FAMILY_CODE,
+                    severity=WARN,
+                    message=f"{family!r}, an author's family name, stands alone in {where} of "
+                    f"{document.name}, and the journal's review is {kind}-blind",
+                    path=document,
+                    hint=_ALONE_HINT if where.split(" (")[0] not in _HINTS or where == "the text"
+                    else f"where it names the author: {_HINTS[where.split(' (')[0]]}; a word, or "
+                    "another person of that name, needs nothing",
                 )
             )
     return report

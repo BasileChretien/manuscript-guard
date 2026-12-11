@@ -8,7 +8,10 @@ code as an argument to some named parameter, inside some chain of enclosing call
 
 The lexer is deliberately small. It needs to know three things — where strings are, where
 comments are, and what brackets and named arguments enclose a given number — and a full
-parser for two languages would be a great deal of machinery for those three answers.
+parser for two languages would be a great deal of machinery for those three answers. One
+more is read from its tokens, not by it: which argument of each enclosing call a literal
+sits in, by the name it is passed under or its place among those passed by none, so that a
+gate can tell the pattern of `sub("[0-9]", "", x)` from its replacement (Drug_Japan D12).
 """
 
 from __future__ import annotations
@@ -21,6 +24,8 @@ PYTHON = "python"
 R = "r"
 
 _LINE_COMMENT = {PYTHON: "#", R: "#"}
+#: What quotes a name: R's backtick, `` `[` `` and `` `my var` ``.
+_NAME_QUOTE = {R: "`"}
 _IDENT = re.compile(r"[A-Za-z_.][A-Za-z0-9_.]*")
 _NUMBER = re.compile(r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[LjJ]?")
 _STRING_PREFIX = re.compile(r"(?:[rRbBuUfF]{0,3})$")
@@ -39,6 +44,37 @@ class Token:
     text: str
     start: int
     end: int
+
+
+@dataclass(frozen=True)
+class Argument:
+    """Which argument of an enclosing bracket's call a literal sits in: the call's name, the
+    name the argument is passed under, or, passed under none, its place among the arguments
+    passed under none (from 0), and the names its call's arguments are passed under. A call's
+    formal argument is then found as R and Python find it: by its name, or as the first of
+    the formals not passed by name. A key of a Python dictionary's literal, `{"hjust": ...}`,
+    is read as the name its value is passed under. A call R pipes a value into, the
+    `str_replace("x", "5 cases")` of `labels |> str_replace("x", "5 cases")`, takes that
+    value as its first argument passed under no name, so that the first written fills the
+    second formal (`piped`, round 1 of #1021). `keyed` says the literal follows an `=` after a
+    string, the value of `c("x" = "5 cases")`, which R names by the string."""
+
+    call: str | None
+    name: str | None = None
+    position: int | None = None
+    named: frozenset[str] = frozenset()
+    piped: bool = False
+    keyed: bool = False
+
+    def formal(self, formals: tuple[str, ...]) -> str | None:
+        """The formal argument of `formals`, a call's in the order of its signature, that this
+        one fills; None where it fills none of them."""
+        if self.name is not None:
+            return self.name
+        free = [formal for formal in formals if formal not in self.named][self.piped :]
+        if self.position is None or self.position >= len(free):
+            return None
+        return free[self.position]
 
 
 @dataclass(frozen=True)
@@ -67,6 +103,10 @@ class CodeNumber:
     # `.returncode`, or from the `$status` of a run (`_RUN_CALLS`), the run's own `$status`,
     # or any of those written in place (`_exit_statuses`).
     exit_status: bool = False
+    # Which argument of each enclosing bracket the literal sits in, outermost first, as
+    # `names` is: the chain of `sub(paste0("^", "[0-9]"), "", x)`'s 0 is sub's argument 0 and
+    # then paste0's argument 1.
+    arguments: tuple[Argument, ...] = field(default=())
 
     @property
     def context(self) -> str:
@@ -93,7 +133,11 @@ def lex(text: str, language: str) -> list[Token]:
             i = end
             continue
 
-        if ch in "\"'":
+        # In R a backtick quotes a name, `[`, `%in%`, `my var`, read to its closing backtick
+        # as a string is: one name, whose characters open no bracket. Read a character at a
+        # time, the `[` of `vapply(parts, `[`, "", 1)` opened a call that never closed, and
+        # every later number of the script was data typed into data.frame() (Drug_Japan D9).
+        if ch in "\"'" or ch == _NAME_QUOTE.get(language):
             start = i
             triple = language == PYTHON and text[i : i + 3] in ('"""', "'''")
             quote = text[i : i + 3] if triple else ch
@@ -106,6 +150,10 @@ def lex(text: str, language: str) -> list[Token]:
                     i += len(quote)
                     break
                 i += 1
+            i = min(i, n)
+            if ch == _NAME_QUOTE.get(language):
+                tokens.append(Token("code", text[start:i], start, i))
+                continue
             # Triple-quoted strings are documentation in practice, and a docstring that
             # mentions a gate name or a version is not a number the figure draws.
             tokens.append(Token("docstring" if triple else "string", text[start:i], start, i))
@@ -151,16 +199,20 @@ def numbers_in(text: str, language: str) -> list[CodeNumber]:
     pushes a frame remembering the function it belongs to and the named argument currently
     being filled. A number then inherits the names of every frame it sits inside, so
     `scale_y_log10(breaks = c(0.5, 1, 2))` gives the 0.5 the chain c > breaks >
-    scale_y_log10, and one look-up against the presentation list settles it.
+    scale_y_log10, and one look-up against the presentation list settles it. Beside it, each
+    frame keeps which argument of its call is being read (`Argument`), by the name it is
+    passed under or its place among those passed under none.
     """
     tokens = lex(text, language)
     # What a subscript and a comparison are read in: the code, without its comments.
     code = [token for token in tokens if token.kind not in ("comment", "docstring")]
     at = {token.start: index for index, token in enumerate(code)}
     statuses = _exit_statuses(code)
+    named, passing = _passed_names(code, language)
     found: list[CodeNumber] = []
 
     stack: list[list[str | None]] = []  # [function, current named argument]
+    calls: list[_Open] = []  # the same brackets, with the argument of each being read
     target: str | None = None  # name being assigned at statement level
 
     for index, token in enumerate(tokens):
@@ -182,6 +234,7 @@ def numbers_in(text: str, language: str) -> list[CodeNumber]:
                         names=_names(stack, target),
                         col=col,
                         string=_between_quotes(token.text),
+                        arguments=tuple(open_.argument() for open_ in calls),
                     )
                 )
             continue
@@ -200,21 +253,30 @@ def numbers_in(text: str, language: str) -> list[CodeNumber]:
                     col=col,
                     subscript=_whole_subscript(code, at[token.start]),
                     exit_status=_compared_with_a_status(code, at[token.start], statuses),
+                    arguments=tuple(open_.argument() for open_ in calls),
                 )
             )
             continue
 
         text_ = token.text
+        if at[token.start] in passing and calls:
+            calls[-1].name = passing[at[token.start]]
+        elif calls and _keys(code, at[token.start]):
+            calls[-1].keyed = True
         if text_ in "([{":
             previous = tokens[index - 1] if index else None
             function = _identifier(previous)
             stack.append([function, None])
+            calls.append(_Open(function, named.get(at[token.start], frozenset()),
+                               piped=language == R and _piped(code, at[token.start])))
         elif text_ in ")]}":
             if stack:
                 stack.pop()
+                calls.pop()
         elif text_ == ",":
             if stack:
                 stack[-1][1] = None
+                calls[-1].next_argument()
         elif text_ in ("=", "<-", ":="):
             previous = tokens[index - 1] if index else None
             name = _identifier(previous)
@@ -226,10 +288,117 @@ def numbers_in(text: str, language: str) -> list[CodeNumber]:
     return found
 
 
+@dataclass
+class _Open:
+    """A bracket `numbers_in` is inside: its call, the names its arguments are passed under,
+    and the argument being read, by its name or its place among those passed under none."""
+
+    call: str | None
+    named: frozenset[str]
+    name: str | None = None
+    position: int = 0
+    piped: bool = False
+    keyed: bool = False
+
+    def next_argument(self) -> None:
+        """A comma: the argument read is done, and the next one is passed under no name yet."""
+        if self.name is None:
+            self.position += 1
+        self.name = None
+        self.keyed = False
+
+    def argument(self) -> Argument:
+        return Argument(self.call, self.name,
+                        None if self.name is not None else self.position, self.named,
+                        piped=self.piped, keyed=self.keyed)  # fmt: skip
+
+
+#: The pipes that pass what stands before them to the call after them as its first argument
+#: passed under no name: R's own and magrittr's.
+_PIPES = (("|", ">"), ("%", ">", "%"))
+#: What stands for the piped value where the call takes it elsewhere: magrittr's dot, which
+#: may be passed under no name, and R's underscore, passed under one.
+_PLACEHOLDERS = frozenset({".", "_"})
+
+
+def _piped(code: list[Token], index: int) -> bool:
+    """Whether the call whose bracket is at `index` in `code` stands after a pipe of `_PIPES`,
+    by its name or by `package::name`, and takes the value piped as its first argument: none
+    of its arguments is a placeholder (`_PLACEHOLDERS`), alone or after a name's `=`."""
+    at = index - 1
+    if at < 0 or _identifier(code[at]) is None:
+        return False
+    colons = 0
+    while _text(code, at - 1 - colons) == ":":
+        colons += 1
+    if colons in (2, 3):
+        at -= colons + 1
+    if not any(tuple(_text(code, at - len(pipe) + k) for k in range(len(pipe))) == pipe
+               for pipe in _PIPES):  # fmt: skip
+        return False
+    depth, argument = 0, []
+    for k in range(index + 1, len(code)):
+        text = _text(code, k)
+        if depth == 0 and text in (",", ")"):
+            if argument[-1:] and argument[-1] in _PLACEHOLDERS and argument[-2:-1] in ([], ["="]):
+                return False
+            if text == ")":
+                break
+            argument = []
+            continue
+        depth += (text in ("(", "[", "{")) - (text in (")", "]", "}"))
+        argument.append(text)
+    return True
+
+
+def _keys(code: list[Token], index: int) -> bool:
+    """Whether the token at `index` is an `=` that names an argument by the string before it,
+    straight after a bracket or a comma: the `=` of `c("x" = "5 cases")`."""
+    return (_assigns(code, index) and _text(code, index) == "=" and index >= 2
+            and code[index - 1].kind == "string" and _text(code, index - 2) in ("(", ","))
+
+
+def _passed_names(
+    code: list[Token], language: str
+) -> tuple[dict[int, frozenset[str]], dict[int, str]]:
+    """The names each bracket's arguments are passed under, by the bracket's index in `code`,
+    and the name that each token passing one passes, by its index. An argument is passed
+    under a name by an `=` that assigns, straight after its bracket or a comma, with a name
+    before it (`f(x = 1)`, ``f(`n cases` = 1)``), and in Python by a `:` after a string
+    straight after a brace or a comma (`{"hjust": 1}`)."""
+    named: dict[int, set[str]] = {}
+    passing: dict[int, str] = {}
+    open_: list[list[int]] = []  # [index of the bracket, index of it or of its last comma]
+    for index in range(len(code)):
+        text = _text(code, index)
+        if text in ("(", "[", "{"):
+            named[index] = set()
+            open_.append([index, index])
+        elif text in (")", "]", "}"):
+            if open_:
+                open_.pop()
+        elif text == "," and open_:
+            open_[-1][1] = index
+        elif open_ and open_[-1][1] == index - 2:
+            name = None
+            if text == "=" and _assigns(code, index):
+                name = _identifier(code[index - 1])
+            elif (text == ":" and language == PYTHON and code[index - 1].kind == "string"
+                  and _text(code, open_[-1][0]) == "{"):  # fmt: skip
+                name = _between_quotes(code[index - 1].text)
+            if name:
+                passing[index] = name
+                named[open_[-1][0]].add(name)
+    return {index: frozenset(names) for index, names in named.items()}, passing
+
+
 def _identifier(token: Token | None) -> str | None:
-    """The token's text when it is a bare identifier, otherwise None."""
+    """The token's text when it is a bare identifier, or what R's backticks quote, the
+    `n cases` of `` `n cases` ``; otherwise None."""
     if token is None or token.kind != "code":
         return None
+    if len(token.text) > 2 and token.text[0] == token.text[-1] == "`":
+        return token.text[1:-1]
     return token.text if _IDENT.fullmatch(token.text) else None
 
 

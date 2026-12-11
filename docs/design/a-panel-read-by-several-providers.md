@@ -17,9 +17,9 @@ records as it always has. A model does not decide whether the manuscript is clea
 **One client, no new dependency.** OpenAI, Mistral, Moonshot (Kimi), DeepSeek, OpenRouter,
 Google's Gemini endpoint and a local Ollama all speak the chat API OpenAI defined, and
 Anthropic speaks its own. Two request shapes on `urllib` cover all of them, so a preset is
-four facts: the base URL, the name of the variable holding the key, the shape, and how the
-vendor spells an output cap. Each was read from the vendor's documentation on 2026-10-02 and
-a test holds the table. No preset names a model: model names change faster than a release,
+a few facts: the base URL, the name of the variable holding the key, the shape, how the
+vendor spells an output cap, and whether its API takes a JSON schema for the reply. Each was
+read from the vendor's documentation on 2026-10-02 and a test holds the table. No preset names a model: model names change faster than a release,
 and the author supplies them. A provider that is not built in is added under
 `review.providers` by its URL. A built-in name cannot be pointed elsewhere, and a provider
 that is not built in cannot name a built-in provider's key variable as its own: either
@@ -102,7 +102,15 @@ true, within its remit, for it to recommend rejection, and to check each against
 the reply must carry those tests, so a reading that attacked nothing shows.
 
 **A reply is untrusted input.** It is accepted when it is one JSON object that fits the
-reply schema, bare or in a single code fence, and refused otherwise. Nothing is repaired:
+reply schema, bare or in a single code fence, and refused otherwise. Where the provider's
+API takes a JSON schema (OpenAI, Mistral, OpenRouter, Google's endpoint and Ollama), the
+request carries the one the reply is validated against, as `response_format: {type:
+json_schema}`, not strict, for the server to hold the reply to; the others are asked for a
+JSON object, as before, and a provider the author adds says which it takes with
+`json_schema: true`. Two local models each wrote `"ask": "edits"` in a finding, and the
+reply of each was refused after minutes of reasoning, when the schema had been described
+only in the prompt (Basile, 2026-12-10, Drug_Japan D43). The reply is validated all the
+same. Nothing is repaired:
 prose around the object is not trimmed, a truncated object is not closed, a verdict outside
 the vocabulary is not mapped to the nearest one. A reply cut short by a token limit is
 refused even if it parses, and so is one the provider marks as a refusal. The reply schema
@@ -120,7 +128,12 @@ the request and billed for it.
 
 **By default every model reads every remit**, because the point of several models is that
 one's blind spot is another's finding; `--one-each` deals one model to each reviewer in
-turn, for a third of the cost with three models. With no panel file, rounds one and two
+turn, for a third of the cost with three models. A remit that lists `readers` is read only
+by the models of the list those readers name, so that the author can keep one model off one
+remit; one whose readers are people only is sent to no model, and the statement says which
+pairings the panel left out. `--one-each` deals only among the models a remit allows. A run
+used to ask every model of every remit whatever its readers, and wrote the model the author
+had taken out back into the list (Basile, 2026-12-10, Drug_Japan D44). With no panel file, rounds one and two
 have a starter panel that assumes no field, so a first run needs only the list of models.
 It is shown before anything is sent and left in the panel file to be edited. A second
 starter panel shares nobody with the first.
@@ -187,7 +200,12 @@ between could put it in a reply, and the rule is that no key reaches a file.
 `review/round-N/refused/` as text, with a line saying why and that it is not a review
 record. No gate looks there. The author paid for the reply and may want to see what the
 model said; it cannot become a record, and it goes when that reading is filed. The key, or
-any four characters of it in a row, is taken out first.
+any four characters of it in a row, is taken out first. With it are kept the provider's
+counts of the tokens it used and the length of any reasoning that came beside the reply,
+and a reply with no text is kept for them: a local model whose reasoning filled its context
+window left nothing to say where it had stopped. Such a reply, from a model Ollama runs here
+with no cap set, is said to have filled the window (`num_ctx`), less the prompt, and the
+statement before a run says the two share it (Basile, 2026-12-10, Drug_Japan D45).
 
 **One provider failing does not undo the others.** Providers are asked side by side, each
 one call at a time. The readings that arrive are filed, the command exits 1, and it says

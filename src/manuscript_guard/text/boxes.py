@@ -62,6 +62,9 @@ class BoxRule:
     id: str
     heading: re.Pattern[str]
     environment: str
+    #: Whether the journal takes the box as a file of its own (`file: separate`): the build
+    #: then leaves it out of the manuscript and writes it beside it (`build/apart.py`).
+    separate: bool = False
 
     def names(self, title: str) -> bool:
         """Whether a heading titled `title` is this box's, read as printed: its number off
@@ -98,7 +101,8 @@ def box_rules(document: dict) -> tuple[list[BoxRule], list[dict]]:
             invalid.append(entry)
             continue
         environment = str(entry.get("environment") or str(entry["id"]).replace("-", ""))
-        rules.append(BoxRule(str(entry["id"]), heading, environment))
+        separate = str(entry.get("file") or "").strip().lower() == "separate"
+        rules.append(BoxRule(str(entry["id"]), heading, environment, separate))
     return rules, invalid
 
 

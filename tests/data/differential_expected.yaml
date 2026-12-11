@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: finding quotes
+    why: >-
+      a quote of paper.yaml's title or short title is looked for there, beside the files the
+      reading read, and anchored (Drug_Japan D41; Basile, 2026-12-10): the base has no
+      `anchoring.titles_read` and reads no title, and the generated inputs now carry the
+      paper's title and short title, of words no file holds, with a finding quoting each
   - reading: interval levels
     why: >-
       a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
@@ -300,11 +306,9 @@ expected:
       which G14 reads no word of
   - reading: latex writing
     why: >-
-      G6 reads the body as typed but for a block skipped, a `\makeatletter`'s or a
-      conditional's, which it reads nothing of, and reads on past it, where the base read
-      nothing past it (Basile, 2026-11-13); and, with #673 merged, optidef's problems,
-      `mini!`, `maxi` and the rest, are maths, so G6 reads no word of their arguments and
-      constraints
+      F12 (Basile, 2026-12-10): a bound value counts the words it prints, in a LaTeX
+      manuscript too, where a value's command alone counted no word and counts one. The
+      entry it replaces, of 2026-11-13 and #673, is spent
   - reading: code names
     why: >-
       machine text a paper quotes is no prose, in two exact shapes (Basile, 2026-11-22,
@@ -370,14 +374,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G4 says each question only the authors can answer that authors.yaml leaves open
-      (`author-question-open`, #803; Basile, 2026-11-26): the byline with its affiliations, the
-      corresponding author, and each author's credit, funding and competing interests, where
-      the field is absent, empty or a placeholder, and the statement of ethics or of data the
-      manuscript has only a heading or a label of. Each is a note at design and analysis, a
-      warning from drafting and a failure from internal review, so the report gains those
-      findings and its counts with them, and its exit code is 1 where one fails; nothing else
-      of it changes. The entry it replaces, of 2026-11-26, is spent
+      G8 notes `interpretation-unread` (Drug_Japan D46; Basile, 2026-12-10, "Say it, document
+      pinning"): a manuscript with headings, none of which names its Results or its
+      Discussion, has no sentence read for the paper's interpretation, and says so, so a
+      report of one such, "# Methods" alone, gains that note and its count. The entry it
+      replaces, of F12, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries
@@ -573,13 +574,18 @@ expected:
       words under a heading stands in "the title in paper.yaml"
   - reading: figure script numbers
     why: >-
-      a new reading of G3's script check, on inputs that hold the three kinds it now passes
-      (the bisphosphonates paper, 2026-11-26): a string that is, whole, one of R's colour names
-      with digits in an R script ("grey50", "steelblue4") or matplotlib's "C0" in a Python
-      one, a number that is a whole subscript (`edges[1]`, `fits[[2]]`, `edges[-1]`), and a
-      zero compared with an exit status (`if (status != 0) stop()`), each of which the base
-      reports as a number the figure draws or one bound to nothing; what only looks like each
-      is reported on both
+      Drug_Japan D9, D12 and D42 (Basile, 2026-12-10), on generated scripts that now hold a
+      line of each: after a name R's backticks quote inside a data frame (`` `[` ``), a geom's
+      size is layout, where the base reads it as data typed into data.frame(); the digits of
+      a regular expression's pattern (`grep("^[0-9]+$", x)`, `re.sub(r"_[1-5]", "", s)`), of
+      an R line type's dash pattern under `linetype =` or a `scale_linetype_*()`'s values,
+      and a data frame's column of layout (`hjust = -0.05`) pass, where the base reports
+      each; a replacement or a string matched that holds a number, in a call piped into and in
+      stringr's named vector too (round 1 of #1021), a dash pattern's digits as a title or
+      with an odd count, and a data frame's column of data are reported on both;
+      and a constructor called by its module (`pd.DataFrame`, `polars.Series`) is one, so its
+      layout column passes and a number typed into it inside a plotting call is reported as
+      data, where the base reads the first as bound to nothing and passes the second
   - reading: figure svg text
     why: >-
       a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the

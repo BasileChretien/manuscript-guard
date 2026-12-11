@@ -56,6 +56,17 @@ draft without one is the ordinary state. A box written only in the supplement is
 and `box-missing` says where it is. A heading that is no regular expression fails from
 internal review (`box-heading-invalid`), as the profile's other errors do.
 
+A box the journal takes as a file of its own (`file: separate`) is built as one
+(`build/apart.py`; the author's answers, 2026-12-10). The cut is made inside `build_document`,
+in every build: the manuscript a co-author reads is the one that is sent, and `import`, whose
+reference is the same build, leaves the box alone in the source. The section goes from the
+text as built and from the text as written alike, so the build's reading of pandoc compares
+the same sections. The box's file is made with the manuscript's reference document, carries
+the build's stamp, and is held to the blind and hidden-text checks; the submission pack takes
+it from beside the document. A box that places a display or cites a work is refused, since
+its numbers and its reference list would be the manuscript's. A LaTeX manuscript's box is
+left in place and noted (`box-not-set-apart`); that route is a later pull request.
+
 The profile also records two blocks no gate reads yet, so that the profile is filled once from
 the page: `graphical_abstract` (required or asked for, its size, aspect, formats and limits,
 each line a rule quoted under `graphical_abstract.<name>`) and `sharing` (for each version of

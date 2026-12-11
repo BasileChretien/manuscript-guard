@@ -45,12 +45,20 @@ DEFAULT_ROUNDS_REQUIRED = 2
 VERDICT_ORDER = ("pass", "minor-revision", "major-revision", "reject")
 
 
+def _bytes(path: Path) -> bytes:
+    """A manuscript file's bytes, and none of a folder named like a source
+    (`manuscript/notes.md/`): the gates that read text fail for it by name, and the digest
+    raised `PermissionError` on Windows and `IsADirectoryError` elsewhere, which G11 gave as
+    its own and `review` stopped on (F16 of the Known-gaps triage)."""
+    return b"" if path.is_dir() else path.read_bytes()
+
+
 def manuscript_digest(project: Project) -> str:
     """A digest of the manuscript source, so a review can be tied to what it read."""
     digest = hashlib.sha256()
     for path in manuscript_files(project):
         digest.update(path.name.encode("utf-8"))
-        digest.update(path.read_bytes())
+        digest.update(_bytes(path))
     return digest.hexdigest()
 
 
@@ -66,7 +74,7 @@ def file_digests(project: Project) -> dict[str, str]:
     """
     root = project.path("manuscript")
     return {
-        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        path.relative_to(root).as_posix(): hashlib.sha256(_bytes(path)).hexdigest()
         for path in manuscript_files(project)
     }
 

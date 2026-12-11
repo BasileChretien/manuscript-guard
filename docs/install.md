@@ -34,6 +34,20 @@ cannot give it: upgrade such a copy once, by hand. When the plugin is the older 
 the hook says that once too, with the commands that update the plugin, and the one that
 takes the tool back to the plugin's release.
 
+A paper held at one release of the tool, so that what `check` says does not change under it,
+takes the plugin of that release too. A newer plugin's skills describe checks and commands
+the older tool does not have: a skill may send a reader a list that `check` does not print.
+Each release has a tag, `v` and its number, and the plugin is taken from it as from the
+`stable` branch below (Codex: `--ref v<number>`):
+
+```bash
+claude plugin marketplace add BasileChretien/manuscript-guard@v<number>
+claude plugin install manuscript-guard@manuscript-guard
+```
+
+A project that reads the skills from a checkout of the repository instead checks out the
+same tag, `git checkout v<number>`.
+
 Between a change landing on `main` and the number being raised, the repository holds code
 that no release has. To install what `main` has:
 

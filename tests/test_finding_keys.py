@@ -62,6 +62,7 @@ ON_THE_FALLBACK = {
         "review-superseded", "similar-undecided", "plan-complete", "plan-section-empty",
         "no-review", "no-journal-chosen", "journal-profile-missing", "authors-incomplete",
         "no-results", "schema-violation", "project-exemption", "synthetic-input-quoted",
+        "interpretation-unread",
     ), f"of the project's records, the panel, the plan, the journal, the authors: {_LATER}"),
     **dict.fromkeys((
         "value-from-abstract", "statements-without-passage", "reference-unchecked",

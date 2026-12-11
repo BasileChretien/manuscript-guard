@@ -890,6 +890,82 @@ def test_an_escaped_comparison_in_a_figure_script_is_read_as_the_threshold(
     assert found == ["'7'"]
 
 
+_D9 = """parts <- strsplit(names(results), ".", fixed = TRUE)
+df <- data.frame(
+  a = vapply(parts, `[`, "", 1),
+  value = vapply(results, function(r) r$value, 0)
+)
+p <- ggplot(df, aes(a, value)) + geom_line(linewidth = 0.7) +
+  scale_y_continuous(limits = c(0, 60), breaks = seq(0, 60, by = 10))
+pdf("figures/d9.pdf", width = 7, height = 4.2)
+"""
+_D42 = """a <- results$a$value
+marks <- data.frame(x = (a + b) / 2, hjust = -0.05, vjust = 1.3)
+p <- ggplot(df, aes(x, y, linetype = g)) + geom_line() +
+  scale_linetype_manual(values = c("solid", "22", "52", "4212"))
+"""
+
+
+@pytest.mark.parametrize(
+    ("suffix", "script", "said"),
+    [
+        # Drug_Japan D9: the `[` a backtick quotes opens no call, so the numbers after the
+        # data frame are layout; the two typed into it are still data.
+        (".R", _D9, [("hardcoded-data", "1"), ("hardcoded-data", "0")]),
+        # Drug_Japan D12: a regular expression's pattern, inside paste0() in it.
+        (".R", 'keys <- grep(paste0("^", prefix, "\\\\.[0-9]+$"), names(results))\n', []),
+        # Drug_Japan D42: dash patterns and a layout column pass; the divisor is still data.
+        (".R", _D42, [("hardcoded-data", "2")]),
+        # What is still reported: a number in a replacement, in R and in Python, and the
+        # replacement after a pattern passed by name.
+        (".R", 'x <- sub("[0-9]", "5 cases", s)\n', [("text-number", "5")]),
+        (".R", 'x <- gsub(pattern = "x", "6 cases", s)\n', [("text-number", "6")]),
+        (".py", 'x = re.sub(r"[0-9]", "7 cases", s)\n', [("text-number", "7")]),
+        # A column of data beside one of layout, and the digits of a dash pattern as a title,
+        # under linetype with an odd count, or among a scale of colours' values.
+        (".R", "m <- data.frame(x = at, size = c(3, 5), hjust = 0.5)\n",
+         [("hardcoded-data", "3"), ("hardcoded-data", "5")]),
+        (".R", 'p <- p + labs(title = "22") + geom_line(linetype = "222")\n'
+               'p <- p + scale_colour_manual(values = c("44"))\n',
+         [("text-number", "22"), ("text-number", "222"), ("text-number", "44")]),
+        # A constructor called by its module is one (Basile, 2026-12-10): its layout column
+        # passes, and a number typed into one is data inside a plotting call too.
+        (".py", 'd = pd.DataFrame({"x": at, "hjust": [0.5]})\n', []),
+        (".py", "ax.plot(x, pd.Series([3, 5]))\n",
+         [("hardcoded-data", "3"), ("hardcoded-data", "5")]),
+        (".R", "m <- tibble::tibble(x = at, vjust = 1.3, y = 4)\n", [("hardcoded-data", "4")]),
+        # Round 1 of #1021: a call piped into takes the piped value first, so its replacement
+        # is no pattern, nor is the value under a name in stringr's named vector; a pattern
+        # piped into passes, and a placeholder puts the piped value where it stands.
+        (".R", 'lab <- labels |> str_replace("x", "5 cases")\n', [("text-number", "5")]),
+        (".R", 'lab <- labels %>% str_replace("x", "5 cases")\n', [("text-number", "5")]),
+        (".R", 'x <- str_replace_all(s, c("x" = "5 cases"))\n', [("text-number", "5")]),
+        (".R", 'lab <- labels |> str_detect("^v[0-9]")\n', []),
+        (".R", 'lab <- labels %>% str_replace(., "[0-9]", "6 cases")\n', [("text-number", "6")]),
+    ],
+    ids=["D9", "D12", "D42", "a replacement", "after a named pattern", "Python's replacement",
+         "a data column", "not a dash pattern", "pandas layout", "pandas data in a plot",
+         "tibble::tibble", "piped by |>", "piped by %>%", "a named vector of replacements",
+         "a pattern piped into", "a placeholder"],  # fmt: skip
+)
+def test_a_figure_script_s_machinery_passes_and_its_text_and_data_are_still_reported(
+    tmp_path: Path, suffix: str, script: str, said: list[tuple[str, str]]
+) -> None:
+    """A name R's backticks quote, a regular expression's pattern, a line type's dash pattern
+    and a data frame's column of layout are neither drawn nor data (Drug_Japan D9, D12,
+    D42); a number in a replacement, in a column of data, or in a string of digits that is no
+    dash pattern where it stands, is reported as before."""
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.gates.figure_source import check_figure_source
+
+    path = tmp_path / f"figure{suffix}"
+    path.write_bytes(script.encode("utf-8"))
+    found = [(f.code.removeprefix("figure-source-"), f.message.split("'")[1])
+             for f in check_figure_source(path, Classifier.load()).findings
+             if f.code.startswith("figure-source-")]  # fmt: skip
+    assert found == said
+
+
 def _estimates_said(project: Path) -> list[str]:
     return [
         f.message.split("(")[0]
@@ -6678,6 +6754,29 @@ def test_a_sentence_that_claims_on_neither_a_result_nor_a_citation_is_counted(
     assert note.context == "Example-drug caused these reports."
 
 
+def test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read(
+    project: Path,
+) -> None:
+    """Drug_Japan D46: a narrative review, its sections named for what they are about, had
+    no sentence read for its interpretation and `check` said nothing, so its reader of the
+    interpretation was sent no list and nobody was told why. A note on the paper's first
+    file says so. A paper with a Results or a Discussion, however named, has none, and nor
+    has one with no headings, which is not yet a paper laid out at all."""
+    assert _interpreted(project) == []
+    _swap(project, "# Results\n", "# Evidence from the reports\n")
+    _swap(project, "# Discussion\n", "# Commentary\n")
+    (note,) = _interpreted(project)
+    assert (note.gate, note.code, note.severity) == ("G8", "interpretation-unread", "info")
+    assert note.path == main_md(project)
+    assert note.message.startswith("no heading of the paper names its Results or its "
+                                   "Discussion"), note.message  # fmt: skip
+    _swap(project, "# Commentary\n", "# General discussion\n")
+    assert _interpreted(project) == []
+    main_md(project).write_text("Example-drug probably increased these reports.\n",
+                                encoding="utf-8")  # fmt: skip
+    assert _interpreted(project) == []
+
+
 def test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends(project: Path) -> None:
     """Round 1 of #578: a citation typed after the full stop with no space, "injury.[@a] We",
     as a superscript style has it, is the sentence before's, and the sentence after it is a
@@ -6817,6 +6916,24 @@ def test_explain_lists_the_sentences_the_interpretation_note_counts(
     at = said.index("1 sentence of the Results and the Discussion that claim and rest on "
                     "neither a result nor a citation (G8's interpretation-sentences):")
     assert said[at + 1:] == [f"{_line_of(project, _PROBABLY):>5}  {_PROBABLY}"]
+
+
+def test_explain_says_why_it_lists_no_sentence_of_a_paper_whose_headings_argue_nowhere(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D46: `explain` listed no sentence of a paper whose headings name no Results
+    or Discussion and said nothing, so its silence read as a paper with nothing to list. It
+    says why; a paper with a Discussion, nothing to list in it, says nothing more."""
+    from manuscript_guard.cli import main
+
+    said = "no heading of the paper names its Results or its Discussion"
+    assert main(["explain", str(main_md(project))]) == 0
+    assert said not in capsys.readouterr().out
+    _swap(project, "# Results\n", "# Evidence from the reports\n")
+    _swap(project, "# Discussion\n", "# Commentary\n")
+    assert main(["explain", str(main_md(project))]) == 0
+    out = capsys.readouterr().out
+    assert said in out and "interpretation-unread" in out, out
 
 
 #: A narrative review of made-up reports, which reports under headings of its own and has no
@@ -19401,6 +19518,22 @@ def test_g8_counts_the_twin_s_interpretation_at_its_tex_lines(project: Path) -> 
     assert found[0].message.startswith("1 of the 2 sentences"), found[0].message
 
 
+def test_the_twin_whose_sections_name_no_results_or_discussion_is_said_to_have_none_read(
+    project: Path,
+) -> None:
+    """Drug_Japan D46, in LaTeX: the twin with its Results and its Discussion named for what
+    they are about has the note on its entry file, and with either named again, none."""
+    from manuscript_guard.gates import check_interpretation
+
+    entry = _twin(project)
+    _replace_once(entry, "\\section{Results}", "\\section{Evidence from the reports}")
+    _replace_once(entry, "\\section{Discussion}", "\\section{Commentary}")
+    (note,) = check_interpretation(load_project(project)[0]).findings
+    assert (note.code, note.path) == ("interpretation-unread", entry), note
+    _replace_once(entry, "\\section{Commentary}", "\\section{Discussion}")
+    assert list(check_interpretation(load_project(project)[0]).findings) == []
+
+
 @pytest.mark.parametrize("typed", ["before.\\cite{fictionalClassSignal2019} ",
                                    "before.~\\cite{fictionalClassSignal2019} ",
                                    # Round 2: each group after the first is the sentence's too.
@@ -23303,6 +23436,13 @@ _TRUE_AS_PRINTED = {
                               "1,041", None),
     "an era's year": (".txt", "改正法は令和８年５月１日から施行される。".encode(),
                       "改正法は令和８年５月１日から施行される。", "2026", "japanese"),
+    # Round 1 of #1019: a number after a word's full-width comma or stop.
+    "a number after a full-width comma": (
+        ".txt", "調査対象は男性，12名と女性８名であった。".encode(),
+        "調査対象は男性，12名と女性８名であった。", "12", None),
+    "a number after a full-width stop": (
+        ".txt", "報告は２件であった．65歳以上の患者であった。".encode(),
+        "報告は２件であった．65歳以上の患者であった。", "65", None),
 }  # fmt: skip
 
 
@@ -23348,6 +23488,39 @@ _FALSE_AS_PRINTED = {
     "an era's year with no calendar named": (
         (".txt", "改正法は令和８年５月１日から施行される。".encode(),
          "改正法は令和８年５月１日から施行される。", "2026", None), "value-not-in-quote"),
+    # Round 1 of #1019: a superscript beside a digit is no part of the number, and the digits
+    # after a point with no figure before it are no number of their own.
+    "a superscript after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<sup>2</sup> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    # Round 2 of #1019: the same mark in other markup, which main read apart as it read every
+    # tag: a raised span (Google Docs' export of a superscript), a link and an italic.
+    "a raised span after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<span style=\"vertical-align:super\">2</span>"
+                  b" for hepatic events in these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "a linked reference mark after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<a href=\"#r2\">2</a> for hepatic events in "
+                  b"these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an italic digit after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<i>2</i> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an exponent after a number": (
+        (".html", b"<html><body><p>Each well of the plate held 10<sup>5</sup> cells in the "
+                  b"culture medium.</p></body></html>",
+         "Each well of the plate held 105 cells in the culture medium.", "105", None),
+        "quote-not-in-source"),
+    "a decimal with no figure before its point": (
+        (".txt", b"The odds ratio for hepatic events was .37 in these reports.",
+         "The odds ratio for hepatic events was .37 in these reports.", "37", None),
+        "value-not-in-quote"),
 }  # fmt: skip
 
 
@@ -27031,6 +27204,40 @@ def test_a_legend_longer_than_the_journal_takes_is_a_warning(project: Path) -> N
     assert _artwork_said(project, legend_words=40) == []
 
 
+def test_a_legend_and_a_rate_count_a_bound_value_for_the_words_it_prints(
+    project: Path,
+) -> None:
+    """The follow-up of #1013: the legend's limit and the words G6 holds a rate to counted a
+    bound value for one word, where the main text's count takes the words it prints. A
+    legend binding a value printed "1 April 2023" has three words there; with no printed
+    form given, one, as before; and G4 reads the forms from the project where its caller
+    gives none."""
+    from manuscript_guard.gates.figure_files import check_figure_files
+    from manuscript_guard.gates.writing import judge_texts
+
+    main = main_md(project)
+    legend = "**Figure 1.** Reports received up to {{results.ror.point}} in all."
+    main.write_text(main.read_text(encoding="utf-8").replace(
+        "{{figure.forest}}\n", "{{figure.forest}}\n\n" + legend + "\n"),
+        encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    path = project / "profiles" / "journals" / "demo-journal.yaml"
+
+    def said(limit: int, printed: dict[str, str] | None) -> list[str]:
+        report = check_figure_files(loaded, {"figures": {"legend_words": limit}}, path, printed)
+        return [f.code for f in report.findings if f.code == "legend-words"]
+
+    date = {"results.ror.point": "1 April 2023"}
+    assert said(11, date) == [] and said(10, date) == ["legend-words"]
+    assert said(9, {}) == [] and said(8, {}) == ["legend-words"]
+    # Not given the forms, it reads the project's: the example prints this value as one word.
+    assert said(9, None) == [] and said(8, None) == ["legend-words"]
+    text = "The estimate was {{results.ror.point}} here."
+    corpus = [(project / "manuscript" / "x.md", text)]
+    assert judge_texts(corpus, printed=date)[1]["words"] == 7
+    assert judge_texts(corpus)[1]["words"] == 5
+
+
 def test_a_legend_written_above_its_figure_is_not_counted(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "A figure file is read for its pixels only where
     it is a PNG, JPEG or TIFF"): the legend G4 counts is the paragraph straight after the
@@ -27048,8 +27255,8 @@ def test_a_legend_written_above_its_figure_is_not_counted(project: Path) -> None
 
 def test_a_latex_legend_longer_than_the_journal_takes_is_a_warning(project: Path) -> None:
     """Step 13: a LaTeX figure's legend is the caption its float numbers it by, its words
-    counted as a Markdown legend's are: a citation and a binding are none, and the label
-    LaTeX prints, "Figure 1", two (round 2)."""
+    counted as a Markdown legend's are: a citation is none, a bound value the word it prints
+    (F12), and the label LaTeX prints, "Figure 1", two (round 2)."""
     shutil.rmtree(project / "manuscript")
     shutil.copytree(TWIN, project / "manuscript")
     main = project / "manuscript" / "main.tex"
@@ -27058,8 +27265,8 @@ def test_a_latex_legend_longer_than_the_journal_takes_is_a_warning(project: Path
               + " \\cite{fictionalClassSignal2019} \\mg{results.ror.point}}")  # fmt: skip
     main.write_text(main.read_text(encoding="utf-8").replace(caption, longer),
                     encoding="utf-8")  # fmt: skip
-    assert _artwork_said(project, legend_words=29) == [("legend-words", "warn")]
-    assert _artwork_said(project, legend_words=30) == []
+    assert _artwork_said(project, legend_words=30) == [("legend-words", "warn")]
+    assert _artwork_said(project, legend_words=31) == []
 
 
 def test_a_second_files_front_matter_is_not_a_required_section(project: Path) -> None:
@@ -31117,13 +31324,176 @@ def _named(root: Path, document: Path) -> list[tuple[str, str]]:
     from manuscript_guard.build.blinding import check_blinded
 
     project, _ = load_project(root)
-    found = check_blinded(project, document).findings
-    assert all(f.code == "blind-document-names-author" and f.severity == "fail" for f in found)
+    report = check_blinded(project, document)
+    found = report.failures
+    assert all(f.code == "blind-document-names-author" for f in found)
+    assert all(f.code == "blind-document-family-name" for f in report.warnings)
+    assert len(found) + len(report.warnings) == len(report.findings)
     return sorted(
         (re.match(r"(['\"])(.*?)\1 is in ", f.message)[2],
          re.search(r" is in (.*) of ", f.message)[1])
         for f in found
     )
+
+
+def _alone(root: Path, document: Path) -> list[tuple[str, str]]:
+    """Each family name the blind check warns stands alone in `document`, and where."""
+    from manuscript_guard.build.blinding import check_blinded
+
+    project, _ = load_project(root)
+    return sorted(
+        (re.match(r"(['\"])(.*?)\1, an author's family name, stands alone in ", f.message)[2],
+         re.search(r" stands alone in (.*) of ", f.message)[1])
+        for f in check_blinded(project, document).warnings
+    )
+
+
+def test_a_family_name_alone_in_a_blind_document_is_a_warning(
+    project: Path, tmp_path: Path
+) -> None:
+    """An author's family name standing alone in a document reviewed blind is a warning,
+    once for each place, and no failure: "Example and Sample wrote the protocol" (F12 of the
+    Known-gaps triage; Basile, 2026-12-10). Not inside the name in full, which fails as it
+    did; not in another case, inside a longer word or joined by a hyphen; not in the
+    reference list, an address, or a review that is not blind."""
+    from manuscript_guard.build.blinding import check_blinded
+
+    _blind(project)
+
+    def paragraph(text: str) -> str:
+        return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+    alone = _word(tmp_path / "a.docx", paragraph("Example and Sample wrote the protocol, and "
+                                                 "Example drew the figure."))  # fmt: skip
+    assert _alone(project, alone) == [("Example", "the text"), ("Sample", "the text")]
+    assert _named(project, alone) == []
+    report = check_blinded(load_project(project)[0], alone)
+    assert report.ok and "third person" in report.warnings[0].hint
+    # The other side of each.
+    none = (
+        paragraph("As Ada Example and B. Sample showed, and Example, A. after them.")
+        + paragraph("An example, the Examples, an Example-based rule and a non-Sample one.")
+        + "<w:p><w:pPr><w:pStyle w:val='Bibliography'/></w:pPr><w:r><w:t>Example A, Sample B. "
+        "A study. 2019.</w:t></w:r></w:p>"
+        + "<w:p><w:r><w:fldChar w:fldCharType='begin'/></w:r><w:r><w:instrText> HYPERLINK "
+        "\"https://files.invalid/Example/Sample\" </w:instrText></w:r><w:r><w:fldChar "
+        "w:fldCharType='end'/></w:r></w:p>"
+    )
+    full = _word(tmp_path / "b.docx", none)
+    assert _alone(project, full) == []
+    assert _named(project, full) == [("Ada Example", "the text"), ("Blaise Sample", "the text")]
+    # In Word's author field, where a user name is often the family name.
+    core = (f"<cp:coreProperties {_CORE_NS}><dc:creator>Example</dc:creator>"
+            "</cp:coreProperties>")  # fmt: skip
+    assert _alone(project, _word(tmp_path / "c.docx", docProps__core_xml=core)) == [
+        ("Example", "the document's author (dc:creator)")]
+    _blind(project, "single")
+    assert _alone(project, alone) == []
+
+
+def test_a_cited_author_s_name_in_a_citation_is_no_family_name_alone(
+    project: Path, tmp_path: Path
+) -> None:
+    """A work of the authors' own cited in the third person is what a blind review asks
+    for: the family name of an author the bibliography gives a work to is not warned of in a
+    citation as a style prints it, before a year or "et al." (the author, 2026-12-10; round
+    1 of #1014). It is warned of anywhere else, and so is a name the bibliography gives no
+    work to, in a citation or not."""
+    from manuscript_guard.build.blinding import cited_families, family_names
+
+    _blind(project)
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + "\n@article{own2019,\n  author = "
+                   "{Example, Ada and {Other}, Ben},\n  title = {A Sample of reports},\n"
+                   "  year = {2019}\n}\n", encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    assert cited_families(loaded, family_names(loaded.authors)) == {"Example"}
+
+    def paragraph(text: str) -> str:
+        return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+    cited = _word(tmp_path / "a.docx", paragraph(
+        "As shown before (Example 2019; Other and Example 2019), by Example et al. [3], by "
+        "Example and Other (2019) and in Example, Other, and Third 2020; and with co-authors "
+        "of other names (Example and van der Meer 2019; Example and \u00d6zdemir 2019; Example "
+        "and Le Roux 2019; Example, de Souza, and Third 2019)."))
+    assert _alone(project, cited) == []
+    elsewhere = _word(tmp_path / "b.docx", paragraph(
+        "Example drew the figure, and the Example cohort is described by Sample (2019)."))
+    assert _alone(project, elsewhere) == [("Example", "the text"), ("Sample", "the text")]
+    # A name as a Better BibTeX export writes it, in TeX, is the one authors.yaml writes.
+    chretien = family_names({"authors": [{"given": "B", "family": "Chr\u00e9tien"},
+                                         {"given": "S", "family": "Sal\u00edtez"},
+                                         {"given": "N", "family": "Nobody"}]})  # fmt: skip
+    bib.write_text("@article{a,\n  author = {Chr{\\'e}tien, Basile and Sal{\\'\\i}tez, Ana},\n"
+                   "  year = {2019}\n}\n", encoding="utf-8")  # fmt: skip
+    assert cited_families(loaded, chretien) == {"Chr\u00e9tien", "Sal\u00edtez"}
+    # With no bibliography to read, as where the citations come from Zotero alone, a citation
+    # is known by its shape, for every author.
+    bib.unlink()
+    assert cited_families(loaded, chretien) == {"Chr\u00e9tien", "Sal\u00edtez", "Nobody"}
+    assert _alone(project, cited) == []
+    assert _alone(project, elsewhere) == [("Example", "the text")]
+
+
+def test_a_family_name_alone_is_said_with_its_place_s_hint_and_printed_by_submit(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """Round 1 of #1014. A family name alone in Word's author field is told how to clear
+    the field, not to write in the third person; and `submit --document` prints the
+    warning, which it printed only with a failure, and assembles the pack."""
+    from manuscript_guard.build.blinding import check_blinded
+    from manuscript_guard.cli import main
+
+    _blind(project)
+    core = (f"<cp:coreProperties {_CORE_NS}><dc:creator>Example</dc:creator>"
+            "</cp:coreProperties>")  # fmt: skip
+    field = _word(tmp_path / "c.docx", "<w:p><w:r><w:t>Example drew it.</w:t></w:r></w:p>",
+                  docProps__core_xml=core)  # fmt: skip
+    hints = {f.message.split(" in ")[1].split(" of ")[0]: f.hint
+             for f in check_blinded(load_project(project)[0], field).warnings}  # fmt: skip
+    assert "third person" in hints["the text"]
+    assert "Inspect Document" in hints["the document's author (dc:creator)"]
+    assert "third person" not in hints["the document's author (dc:creator)"]
+    if shutil.which("pandoc") is None:
+        return
+    main_text = project / "manuscript" / "main.md"
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + "\nExample drew the figure.\n", encoding="utf-8")  # fmt: skip
+    assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
+    capsys.readouterr()
+    document = str(project / "build" / "manuscript.docx")
+    assert main(["submit", str(project), "--document", document, "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    assert "'Example', an author's family name, stands alone in the text" in said, said
+    assert "The pack is not assembled" not in said
+
+
+def test_a_family_name_alone_in_a_blind_latex_folder_is_a_warning(
+    project: Path, tmp_path: Path
+) -> None:
+    """The LaTeX submission folder is read for a family name alone as the Word document
+    is, the name as LaTeX types it too, and not its `thebibliography`."""
+    from manuscript_guard.build.blinding import check_blinded_latex
+
+    _blind(project)
+    authors = project / "authors.yaml"
+    authors.write_text(authors.read_text(encoding="utf-8").replace(
+        "family: Sample", "family: S\N{LATIN SMALL LETTER A WITH ACUTE}mple"),
+        encoding="utf-8")  # fmt: skip
+    main = tmp_path / "main.tex"
+    main.write_text(
+        "\\documentclass{article}\n\\begin{document}\n"
+        "Example and S\\'{a}mple wrote the protocol.\n"
+        "\\begin{thebibliography}{9}\n\\bibitem{a} Example A. A study. 2019.\n"
+        "\\end{thebibliography}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    report = check_blinded_latex(load_project(project)[0], [main])
+    assert report.ok
+    assert sorted(f.message.split(",")[0] for f in report.warnings) == [
+        "'Example'", "'S\N{LATIN SMALL LETTER A WITH ACUTE}mple'"]
+    assert {f.code for f in report.findings} == {"blind-document-family-name"}
 
 
 _CORE_NS = (
@@ -31320,10 +31690,11 @@ def test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A blind document is read for the names
     `authors.yaml` gives, as they are written there"): a nickname, a given name of several
-    words cut to its first, a family name alone, a name in another script, a user name in
-    Word's author fields, an institution's abbreviation or city, a funder and an ethics
-    committee are not found; a raster figure is not read, and the SVG the manuscript places
-    beside it is. The 2026-11-09 triage planned a fix (F12), which will change this test."""
+    words cut to its first, a name in another script, a user name in Word's author fields,
+    an institution's abbreviation or city, a funder and an ethics committee are not found; a
+    raster figure is not read, and the SVG the manuscript places beside it is. A family name
+    alone is a warning, here in each paragraph that holds one, and is all that is said of
+    "Addy Example" or of the funder."""
     _blind(project)
     authors = project / "authors.yaml"
     authors.write_text(authors.read_text(encoding="utf-8").replace(
@@ -31360,6 +31731,7 @@ def test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind
     with zipfile.ZipFile(document, "a") as archive:
         archive.writestr("word/media/image1.png", raster)
     assert _named(project, document) == []
+    assert _alone(project, document) == [("Example", "the text"), ("Sample", "the text")]
     # The other side of each: the name as `authors.yaml` writes it is found in the text and
     # in Word's author field, and a figure is read through the SVG placed beside it.
     (project / "figures" / "forest.svg").write_text(
@@ -31381,7 +31753,8 @@ def test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list(
 ) -> None:
     """A self-citation prints the authors' names in the reference list, which the journals
     ask for in the third person rather than taken out, and a localised Word may give the
-    list's style another identifier. A family name alone, a name with a letter more, a city
+    list's style another identifier. A family name alone is a warning and no failure; a
+    name with a letter more, a city
     and a country name nobody, nor does an article before the family name or a letter after
     it (round 1 of #273: "A Cross-sectional study" named Anna Cross); and a review that is
     not blind is not read."""
@@ -39131,6 +39504,211 @@ def test_a_finding_whose_quote_is_not_in_what_its_reader_read_is_noted(
     assert "finding-unanchored" not in {f.code for f in report.findings}
     assert report.counts["review_findings_anchored"] == len(filed)
     assert not any("[unanchored]" in f.message for f in report.findings)
+
+
+def test_a_quote_of_the_title_in_paper_yaml_alone_is_found_at_the_seal(project: Path) -> None:
+    """Drug_Japan D41: the title is part of what every reader read, and a manuscript whose
+    files carry none has it only in paper.yaml. A quote of it, or of the short title, was
+    counted unanchored, as though the paper had not been read. It is looked for there now,
+    and placed at "paper.yaml: title"; words neither the title nor the files hold are still
+    unanchored."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.gates import check_review
+
+    main_md = project / "manuscript" / "main.md"
+    text = main_md.read_text(encoding="utf-8")
+    main_md.write_bytes(text[text.index("# Abstract"):].encode("utf-8"))  # no front matter
+    paper = yaml.safe_load((project / "paper.yaml").read_text(encoding="utf-8"))
+    title_words = " ".join(paper["title"].split()[:6])
+    assert title_words.lower() not in main_md.read_text(encoding="utf-8").lower()
+    assert main(["review", str(project), "--record", "title-reader", "--round", "9",
+                 "--remit", "Whether the title promises what the abstract shows.",
+                 "--verdict", "minor-revision"]) == 0  # fmt: skip
+    path = next((project / "review" / "round-9").glob("title-reader*.yaml"))
+    findings = [
+        {"id": "t1", "severity": "minor", "finding": "Too broad.", "quote": title_words},
+        {"id": "t2", "severity": "minor", "finding": "Say so.", "quote": paper["short_title"]},
+        {"id": "t3", "severity": "major", "finding": "Invented.",
+         "quote": "growing misuse of over-the-counter medicines"},
+    ]  # fmt: skip
+    listed = yaml.safe_dump(findings, sort_keys=False, allow_unicode=True, width=10**6)
+    path.write_bytes(path.read_text(encoding="utf-8").replace(
+        "findings: []\n", "findings:\n" + listed).encode("utf-8"))  # fmt: skip
+    assert main(["review", str(project), "--seal", "title-reader", "--round", "9"]) == 0
+    quotes = yaml.safe_load(path.read_text(encoding="utf-8"))["quotes"]
+    assert (quotes["anchored"], quotes["unanchored"]) == (["t1", "t2"], ["t3"])
+    assert [place["section"] for place in quotes["places"]["t1"]] == ["paper.yaml: title"]
+    # The short title's words stand in the Abstract too, and it is placed at each.
+    assert "paper.yaml: short title" in [place["section"] for place in quotes["places"]["t2"]]
+    report = check_review(load_project(project)[0])
+    noted = [f for f in report.findings if f.code == "finding-unanchored" and f.path == path]
+    assert len(noted) == 1 and "1 of 3 findings" in noted[0].message
+
+
+def _ollama_panel(root: Path, monkeypatch, models: list[str], readers: dict | None = None,
+                  extra: str = ""):  # fmt: skip
+    """The example's round 2 read by `models`, its remits' `readers` set where given, through
+    a transport that answers for the providers and is returned."""
+    from test_review_run import Providers
+
+    from manuscript_guard.panel import client
+
+    transport = Providers()
+    monkeypatch.setattr(client, "default_transport", transport)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-0123456789SECRETA")
+    paper = root / "paper.yaml"
+    paper.write_text(paper.read_text(encoding="utf-8")
+                     + f"\nreview:\n  models: [{', '.join(models)}]\n{extra}",
+                     encoding="utf-8", newline="\n")  # fmt: skip
+    panel = root / "review" / "panel-2.yaml"
+    document = yaml.safe_load(panel.read_text(encoding="utf-8"))
+    for reviewer in document["reviewers"]:
+        if readers and reviewer["id"] in readers:
+            reviewer["readers"] = readers[reviewer["id"]]
+    panel.write_bytes(yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode())
+    return transport
+
+
+def test_a_model_the_panel_leaves_out_of_a_remit_is_not_asked_it(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D44: a remit whose `readers` name one of two models was still sent to both,
+    and the run wrote the other back into its readers. It is asked of the one now, and the
+    statement says which pairing the panel left out. A remit with no `readers` is still
+    asked of every model, and one whose readers are people only of none."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "ollama/gemma-l"],
+                              {"desk-editor": ["ollama/qwen-l"]})  # fmt: skip
+    transport.default = lambda request: answer(reply_text())
+    assert main(["review", str(project), "--run", "--round", "2", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "2 reviewers x 2 models, less 1 pairing the panel leaves out = 3 calls" in out
+    assert "desk-editor: ollama/gemma-l" in out
+    written = sorted(path.name for path in (project / "build" / "review" / "round-2" /
+                                            "dry-run").glob("*.json"))  # fmt: skip
+    assert "desk-editor.ollama-gemma-l.json" not in written and len(written) == 3
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 0
+    asked = [json.loads(request.body)["model"] for request in transport.requests]
+    assert sorted(asked) == ["gemma-l", "qwen-l", "qwen-l"]
+    panel = yaml.safe_load((project / "review" / "panel-2.yaml").read_text(encoding="utf-8"))
+    readers = {reviewer["id"]: reviewer["readers"] for reviewer in panel["reviewers"]}
+    assert readers == {"desk-editor": ["ollama/qwen-l"],
+                       "clinical-reader": ["ollama/qwen-l", "ollama/gemma-l"]}  # fmt: skip
+
+
+def test_a_remit_read_by_people_only_is_asked_of_no_model(project: Path, monkeypatch) -> None:
+    """Drug_Japan D44, the other side: readers that name no model of review.models, people
+    only, keep every model off the remit, and `--one-each` deals only among the models a
+    remit allows."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "openai/model-a"],
+                              {"desk-editor": ["Dr. Tanaka"],
+                               "clinical-reader": ["OpenAI/Model-A"]})  # fmt: skip
+    transport.default = lambda request: answer(reply_text())
+    assert main(["review", str(project), "--run", "--round", "2", "--yes", "--one-each"]) == 1
+    assert [request.url for request in transport.requests] == [
+        "https://api.openai.com/v1/chat/completions"]  # fmt: skip
+    filed = sorted(path.name for path in (project / "review" / "round-2").glob("*.*.yaml"))
+    assert filed == ["clinical-reader.openai-model-a.yaml"]
+
+
+#: A reply as Ollama gives one cut short at its context window, its reasoning beside it.
+def _cut_at_the_window(text: str, prompt: int | None = 25_800):
+    from manuscript_guard.panel.client import HttpResponse
+
+    usage = {"completion_tokens": 23_352, **({} if prompt is None else {"prompt_tokens": prompt})}
+    body = {"choices": [{"message": {"role": "assistant", "content": text,
+                                     "reasoning": "Let me think. " * 500},
+                         "finish_reason": "length"}], "usage": usage}  # fmt: skip
+    return HttpResponse(200, {}, json.dumps(body).encode())
+
+
+def test_a_local_reply_cut_at_the_context_window_names_the_window_and_is_kept_with_its_usage(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D45: a reply Ollama stopped for `length` with no review.max_output_tokens
+    set was told to raise review.max_output_tokens, which was not set: the model's context
+    window, num_ctx, had filled, less the prompt. It says so now, with the prompt's tokens,
+    and the refused reply is kept with its usage and the length of its reasoning; the
+    statement before the run says the prompt and the reply share the window. With a cap
+    set, the message is as it was."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"])
+    transport.default = lambda request: _cut_at_the_window('{"verdict": "pass", "summ')
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    out = " ".join(capsys.readouterr().out.split())
+    assert "the prompt and the reply share the model's context window (Ollama's num_ctx)" in out
+    assert "end of its context window (length)" in out and "25,800 tokens" in out
+    assert "num_ctx in the model's Modelfile" in out
+    assert "Raise review.max_output_tokens" not in out
+    kept = (project / "review" / "round-2" / "refused" / "desk-editor.ollama-qwen-l.txt")
+    text = kept.read_text(encoding="utf-8")
+    assert "The provider counted: completion_tokens 23,352, prompt_tokens 25,800." in text
+    assert "7,000 characters" in text
+
+
+def test_a_reply_cut_short_under_a_cap_still_names_the_cap(project: Path, monkeypatch, capsys):
+    """Drug_Japan D45, the other side: where review.max_output_tokens is set, a reply that
+    reached it is told to raise it, an Ollama model's as any other's."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"],
+                              extra="  max_output_tokens: 4000\n")  # fmt: skip
+    transport.default = lambda request: _cut_at_the_window('{"verdict": "pass"', prompt=None)
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    out = " ".join(capsys.readouterr().out.split())
+    assert "stopped at its output limit (length)" in out
+    assert "Raise review.max_output_tokens" in out and "num_ctx" not in out
+
+
+def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_refused(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D43: a local model wrote `"ask": "edits"`, and the request had asked only
+    for "a JSON object". The schema the reply is validated against is sent now, to Ollama
+    and the other presets whose API takes one, and DeepSeek is still asked for a JSON
+    object. A reply that does not fit is refused all the same, never repaired."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel.reply import sent_schema
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "deepseek/model-d"])
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-deepseek-0123456789SECRETD")
+    edits = [{"severity": "major", "ask": "edits", "finding": "Say how.",
+              "quote": "Drug-induced hepatic injury is a common reason"}]  # fmt: skip
+    transport.default = lambda request: answer(reply_text("major-revision", edits))
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    sent = {json.loads(request.body)["model"]: json.loads(request.body)["response_format"]
+            for request in transport.requests}  # fmt: skip
+    assert sent["qwen-l"] == {"type": "json_schema", "json_schema": {
+        "name": "review_reply", "schema": sent_schema(), "strict": False}}  # fmt: skip
+    assert sent["model-d"] == {"type": "json_object"}
+    assert "findings/0/ask: 'edits' is not one of" in capsys.readouterr().out
+    assert not list((project / "review" / "round-2").glob("*ollama*.yaml"))
+
+
+def test_a_body_built_for_gemini_carries_no_schema_annotation() -> None:
+    """Drug_Japan D43: the reply schema went to every preset that takes one with its
+    `$schema` and `$id`, keys Gemini's endpoints have refused, and a refused request files
+    no reading. They are left out of what is sent; every constraint is sent as it is."""
+    from manuscript_guard.panel import client
+    from manuscript_guard.panel.providers import configured_models
+    from manuscript_guard.panel.reply import reply_schema
+
+    (gemini,) = configured_models({"review": {"models": ["gemini/model-g"]}})
+    body = json.loads(client.build_body(gemini, "s", "u"))
+    schema = body["response_format"]["json_schema"]["schema"]
+    assert "$schema" not in schema and "$id" not in schema
+    assert schema["properties"] == reply_schema()["properties"]
+    assert schema["required"] == reply_schema()["required"]
 
 
 def test_what_a_finding_asks_is_filed_said_and_sealed(project: Path, monkeypatch) -> None:
@@ -48259,3 +48837,198 @@ def test_a_number_printed_more_precisely_than_stored_is_still_not_found(tmp_path
     report = audit([paper], [outputs])
     assert [c.text for c in report.unmatched] == ["1.204"], report.unmatched
     assert report.rounded == [], report.rounded
+
+
+# ------------------------------------------------- built documents (Drug_Japan D21, D31, D3)
+
+
+def _a_docx(path: Path, stamp: str | None = None) -> None:
+    """A document in `build/`, and beside it the stamp `build` writes, of `stamp`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("word/document.xml", "<w:document/>")
+    if stamp is not None:
+        from manuscript_guard.build.document import SOURCE_STAMP
+
+        path.with_name(path.name + SOURCE_STAMP).write_text(f"{stamp}  {path.name}\n",
+                                                             encoding="utf-8")  # fmt: skip
+
+
+def _documents_said(root: Path) -> list[tuple[str, str]]:
+    return sorted((f.code, Path(f.path).name) for f in gate_report(root).findings
+                  if f.code in ("document-unstamped", "document-stale"))  # fmt: skip
+
+
+def test_the_annotated_copy_is_not_asked_for_a_stamp(project: Path) -> None:
+    """Drug_Japan D21: the build leaves the annotated copy unstamped on purpose, so that one
+    document carries the stamp, and `check` reported it unstamped after every annotated
+    build, which no rebuild could clear. A real document beside it, unstamped, is still
+    reported."""
+    from manuscript_guard.build.document import ANNOTATED
+
+    build = project / "build"
+    _a_docx(build / ANNOTATED)
+    assert _documents_said(project) == []
+    # Passed over by its name, stamp or none (Known gaps, "Two files in `build/` are passed
+    # over by their names").
+    _a_docx(build / ANNOTATED, stamp="0" * 64)
+    assert _documents_said(project) == []
+    _a_docx(build / "manuscript.docx")
+    assert _documents_said(project) == [("document-unstamped", "manuscript.docx")]
+
+
+def test_word_s_owner_file_is_no_built_document(project: Path) -> None:
+    """Drug_Japan D31: Word writes `~$` and the rest of the name beside a document it has
+    open, and `check` reported "~$nuscript.docx carries no record of the source it was built
+    from". It is left out, and the stale document it stands beside is still reported."""
+    build = project / "build"
+    build.mkdir(parents=True, exist_ok=True)
+    (build / "~$nuscript.docx").write_bytes(b"\x0bAda Example" + b"\x00" * 40)
+    assert _documents_said(project) == []
+    _a_docx(build / "manuscript.docx", stamp="0" * 64)
+    assert _documents_said(project) == [("document-stale", "manuscript.docx")]
+
+
+def test_a_document_held_open_is_named_before_pandoc_runs(project: Path, monkeypatch,
+                                                          capsys) -> None:  # fmt: skip
+    """Drug_Japan D31: with `build/manuscript.docx` open in Word, the build failed with
+    pandoc's Haskell backtrace, which named neither the file nor the cause. The refusal is
+    asked for before pandoc runs, and says which file and what to do."""
+    from manuscript_guard.build import reading
+    from manuscript_guard.cli import main
+
+    held = project / "build" / "manuscript.docx"
+    _a_docx(held)
+    opened = Path.open
+
+    def refused(self, mode="r", *args, **kwargs):
+        if self.name == held.name and "+" in mode:
+            raise PermissionError(13, "Permission denied", str(self))
+        return opened(self, mode, *args, **kwargs)
+
+    def never(*args, **kwargs):
+        raise AssertionError("pandoc ran on a document that cannot be written")
+
+    monkeypatch.setattr(Path, "open", refused)
+    monkeypatch.setattr(reading, "misreading", never)
+    assert main(["build", str(project), "--offline"]) == 2
+    said = capsys.readouterr().err
+    assert f"{held} cannot be written: it is probably open in Word or another program" in said
+    assert "build to another name with `-o`" in said
+    assert "pandoc failed" not in said and "backtrace" not in said
+    assert held.is_file(), "the document held open is left as it was"
+
+
+def test_an_annotated_copy_held_open_is_not_sent_to_another_name() -> None:
+    """`build --annotated` writes the annotated copy under its one name whatever `-o` says,
+    and the build writes the supplement under its own, `-o` naming the paper's document
+    only: the refusal of either held open asks only that it be closed (round 1 of #1017)."""
+    from manuscript_guard.build.document import ANNOTATED, held_open
+
+    for fixed in (ANNOTATED, "supplementary.docx"):
+        said = held_open(Path("build") / fixed)
+        assert said.endswith("Close it and build again."), said
+        assert "-o" not in said
+    assert "`-o`" in held_open(Path("build") / "manuscript.docx")
+
+
+#: What pandoc 3.9 printed on Windows for an output another program held open.
+_HELD_BY_WORD = (
+    "pandoc.EXE: {out}: withBinaryFile: permission denied (Permission denied)\n"
+    "HasCallStack backtrace:\n  collectBacktraces, called at libraries\\ghc-internal\\src\\"
+    "GHC\\Internal\\Exception.hs:169:13 in ghc-internal:GHC.Internal.Exception\n\n\n"
+)
+
+
+def test_pandoc_s_refusal_to_write_is_said_without_its_backtrace(tmp_path: Path,
+                                                                 monkeypatch) -> None:  # fmt: skip
+    """Drug_Japan D31: where the refusal comes from pandoc (a POSIX system, where an open
+    file is not locked, or a lock taken after the build looked), the file and the cause are
+    said, and pandoc's backtrace only under MANUSCRIPT_GUARD_DEBUG. Any other failure of
+    pandoc is passed on as it said it."""
+    from manuscript_guard.build.document import DocumentHeldOpen, _pandoc_failed
+
+    out = tmp_path / "build" / "manuscript.docx"
+    stderr = _HELD_BY_WORD.format(out=out)
+    monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
+    said = _pandoc_failed(stderr, out)
+    assert isinstance(said, DocumentHeldOpen)
+    assert str(said) == (f"{out} cannot be written: it is probably open in Word or another "
+                         "program. Close it and build again, or build to another name with "
+                         "`-o`.")  # fmt: skip
+    locked = f"pandoc: {out}: openBinaryFile: resource busy (file is locked)" + chr(10)
+    assert str(_pandoc_failed(locked, out)) == str(said)
+    monkeypatch.setenv("MANUSCRIPT_GUARD_DEBUG", "1")
+    assert "HasCallStack backtrace" in str(_pandoc_failed(stderr, out))
+    other = "pandoc.EXE: figures/forest.png: withBinaryFile: does not exist\n"
+    assert not isinstance(_pandoc_failed(other, out), DocumentHeldOpen)
+    assert str(_pandoc_failed(other, out)) == "pandoc failed:\n" + other.strip()
+    # Round 1 of #1017: GHC names the call for every open of the output that fails. A
+    # missing folder, or a folder where the document was to go, is said in pandoc's words.
+    for cause in ("does not exist (No such file or directory)",
+                  "inappropriate type (is a directory)"):  # fmt: skip
+        failed = f"pandoc.EXE: {out}: withBinaryFile: {cause}\n"
+        assert not isinstance(_pandoc_failed(failed, out), DocumentHeldOpen), cause
+        assert str(_pandoc_failed(failed, out)) == "pandoc failed:\n" + failed.strip()
+
+
+@pytest.mark.skipif(os.name != "nt" or shutil.which("pandoc") is None,
+                    reason="Windows locks a file another program holds open")  # fmt: skip
+def test_a_document_word_holds_open_is_refused_by_name(project: Path, capsys) -> None:
+    """Drug_Japan D31, with the lock Word takes: the document opened for reading and
+    writing, shared for reading only."""
+    import ctypes
+    from ctypes import wintypes
+
+    from manuscript_guard.cli import main
+
+    assert main(["build", str(project), "--offline"]) == 0
+    held = project / "build" / "manuscript.docx"
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    read_write, share_read, open_existing, normal = 0xC0000000, 1, 3, 0x80
+    handle = kernel.CreateFileW(str(held), read_write, share_read, None, open_existing, normal,
+                                None)  # fmt: skip
+    assert handle not in (None, wintypes.HANDLE(-1).value)
+    capsys.readouterr()
+    try:
+        assert main(["build", str(project), "--offline"]) == 2
+    finally:
+        kernel.CloseHandle(handle)
+    said = capsys.readouterr().err
+    assert f"{held} cannot be written: it is probably open in Word" in said
+    assert "backtrace" not in said
+
+
+def _required(root: Path, *, sections: list[str] = (), statements: list[str] = ()) -> list[str]:
+    """What G4 says of the sections and statements added to the journal's lists, which the
+    manuscript has none of."""
+    from manuscript_guard.gates import check_journal
+
+    path = root / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document.setdefault("structure", {}).setdefault("required_sections", []).extend(sections)
+    document.setdefault("required_statements", []).extend(
+        {"id": one, "pattern": r"\bno statement says this\b"} for one in statements)
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = check_journal(load_project(root)[0])
+    return sorted(f.message for f in report.findings
+                  if f.code in ("missing-required-section", "missing-required-statement"))
+
+
+def test_a_required_statement_or_section_takes_the_article_its_name_does(project: Path) -> None:
+    """Drug_Japan D3: the message was built "a {id}" for every id, and printed "the journal
+    requires a acknowledgements statement". A missing statement or section is still said,
+    whichever article it takes. Known gaps, "G4 chooses "a" or "an" by the first letter of a
+    name"."""
+    assert _required(project, sections=["Overview", "Limitations"],
+                     statements=["acknowledgements", "use-of-ai", "patient-consent",
+                                 "rrid"]) == [
+        "the journal requires a 'Limitations' section",
+        "the journal requires a patient-consent statement",
+        # Said "an RRID", and spelt with a consonant: the article goes by the letter.
+        "the journal requires a rrid statement",
+        "the journal requires a use-of-ai statement",
+        "the journal requires an 'Overview' section",
+        "the journal requires an acknowledgements statement",
+    ]  # fmt: skip

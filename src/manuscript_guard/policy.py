@@ -431,6 +431,10 @@ BINDS_AT = {
     # paper is written and fails it at submission, as it does a DOI no statement names. A
     # test DOI (`package-doi-test-prefix`) is listed nowhere, and fails at every stage.
     "deposit-doi-differs": SUBMISSION,
+    # A DOI the paper gives, as package.doi or a cited work's, that the project reserved and
+    # has not published: registered nowhere until it is, so a note while the paper is
+    # written, and a failure at submission (Basile, 2026-12-11, athlete-leakage-study A1-A2).
+    "deposit-unpublished": SUBMISSION,
 }
 
 

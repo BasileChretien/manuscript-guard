@@ -11871,7 +11871,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   answers a publication with no DOI or another one, or with a page link that is refused, the
   receipt records the publication as sent (`publish_sent_on`, `publish_answer`) and not as
   published, so `deposit-doi-differs`, which reads `published_on`, says nothing of that
-  release; the author looks at its page (round 2 of #467, finding 3).
+  release; the author looks at its page (round 2 of #467, finding 3). Where the paper gives
+  the DOI, `deposit-unpublished` holds it to submission and says the answer was not the one
+  expected, until a lookup finds it registered.
   Pinned by `tests/test_deposit_remote.py::test_an_unexpected_answer_to_a_publication_is_recorded_and_never_sent_again`.
 
 - **A patch that renames a key above an unchanged `doi:` line is not put to the person.** The
@@ -11891,6 +11893,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   receipts that parse and name their own target and bundle; one damaged by hand, which the
   write guard refuses to an agent, is passed over, and `deposit` itself refuses to act on it.
   Pinned by `tests/test_corruption.py::test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit`.
+
+- **A reserved DOI given only in the prose is not held to its publication.**
+  `deposit-unpublished` reads `package.doi` and the DOIs of `references.bib`, as
+  `deposit-doi-differs` reads paper.yaml alone; a reserved DOI that the manuscript writes in
+  a sentence, with `package.doi` unset and no entry citing it, is not said to be unpublished.
+  `--reserve-doi` writes `package.doi` for a release, and `data-doi-uncited` asks for a DOI
+  in the statement to be cited, so the DOI reaches one of the two in the tool's own way of
+  working. Accepted.
 
 - **G4 chooses "a" or "an" by the first letter of a name.** A required statement's id or a
   required section's name takes "an" where it opens on a vowel letter, a quotation mark

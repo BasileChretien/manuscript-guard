@@ -155,7 +155,10 @@ statement names that DOI (`package-doi-not-named`), and it fails at submission; 
 `package.doi` is a test DOI of Zenodo's sandbox, 10.5072, which fails at every stage
 (`package-doi-test-prefix`); and where it is not the DOI the release's receipt records
 (`deposit-doi-differs`), a warning that fails at submission. Put `package.doi` right as the
-receipt has it, with the author.
+receipt has it, with the author. A DOI reserved and not yet published, given as `package.doi`
+or cited, is noted until submission and fails there (`deposit-unpublished`): the author
+publishes it at a terminal, then `manuscript-guard lookup --again`. Never write the DOI into
+a gap marker to pass `package-doi-not-named`; a marker names nothing.
 
 ## The covering letter
 

@@ -3013,16 +3013,28 @@ def test_a_study_period_bound_in_the_title_passes_and_prints_its_values(project:
 def test_a_review_panel_is_sent_the_title_as_it_prints(project: Path) -> None:
     """Round 1 of #1025: the panel's request gave the title and the short title as written, so
     a reviewer read `{{results.cohort.period_start}}` where the paper prints 2015. A round of
-    the manuscript and a round of the design are each sent them as the build prints them."""
+    the manuscript sends them as the build prints them. A round of the design prints only
+    the feasibility and quality results it sends with the plan, so it sends a title's other
+    bindings as written, and counts each as having no value (round 2)."""
     from manuscript_guard.panel.prompt import gather, gather_design
 
+    def about(material) -> str:
+        return material.user.split("# The paper", 1)[1].split("\n# ", 1)[0]
+
+    before = (gather(load_project(project)[0]).unrendered,
+              gather_design(load_project(project)[0]).unrendered)  # fmt: skip
     _paper_settings(project, title=f"Hepatic injury with example-drug, {PERIOD}",
                     short_title=f"Hepatic injury, {PERIOD}")  # fmt: skip
-    for material in (gather(load_project(project)[0]), gather_design(load_project(project)[0])):
-        about = material.user.split("# The paper", 1)[1][:400]
-        assert "{{" not in about, about
-        assert "Title: Hepatic injury with example-drug, 2015–2024" in about, about
-        assert "Short title: Hepatic injury, 2015–2024" in about, about
+    manuscript = gather(load_project(project)[0])
+    assert "{{" not in about(manuscript), about(manuscript)
+    assert "Title: Hepatic injury with example-drug, 2015–2024" in about(manuscript)
+    assert "Short title: Hepatic injury, 2015–2024" in about(manuscript)
+    assert manuscript.unrendered == before[0]
+    design = gather_design(load_project(project)[0])
+    assert "2015" not in about(design) and "2024" not in about(design), about(design)
+    assert f"Title: Hepatic injury with example-drug, {PERIOD}" in about(design)
+    assert f"Short title: Hepatic injury, {PERIOD}" in about(design)
+    assert design.unrendered == before[1] + 4
 
 
 def test_a_result_quoted_only_in_the_title_is_quoted(project: Path) -> None:

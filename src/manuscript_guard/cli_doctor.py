@@ -26,7 +26,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         return 2
     machine = doctor.here()
     project = doctor.read_project(args.path)
-    seen = doctor.look(machine)
+    seen = doctor.in_project(doctor.look(machine), project)
     planned = doctor.plan(seen, project, machine.system, machine.which)
     if args.json:
         print(say.as_json(seen, project, planned))

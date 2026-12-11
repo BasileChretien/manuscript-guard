@@ -2,10 +2,13 @@
 lacks (`plan`).
 
 Inside a project a piece is needed when the project uses what it unlocks: pandoc for a
-manuscript in Markdown, LaTeX for one in LaTeX, R for an analysis in R, git for a project kept
-in a repository; Zotero, its two extensions and poppler for every project. Outside one, each
-piece a project may need is said with the condition, and those every project needs, Markdown
-included since `init` starts a paper in it, are the ones `--install` takes.
+manuscript in Markdown, LaTeX for one in LaTeX, R for an analysis in R (a Quarto document
+counts only where a chunk of it is R), git for a project kept in a repository; Zotero, its
+two extensions and poppler for every project. A project that keeps its R packages with renv
+has them in a library doctor does not look in, so they are left to renv (`in_project`).
+Outside one, each piece a project may need is said with the condition, and those every
+project needs, Markdown included since `init` starts a paper in it, are the ones `--install`
+takes.
 
 The plan is one command for the system's package manager, winget, Homebrew or apt, naming
 every missing piece it installs, then the R packages through R itself, Better BibTeX's file,
@@ -14,7 +17,8 @@ and a sentence and a link for each step only the person can take.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.doctor.pieces import (
@@ -32,7 +36,7 @@ from manuscript_guard.doctor.pieces import (
     Piece,
     R,
 )
-from manuscript_guard.doctor.probe import FOUND, MISSING, PARTIAL, Seen
+from manuscript_guard.doctor.probe import FOUND, MISSING, PARTIAL, UNSEEN, Seen
 
 NEEDED = "needed"
 #: Outside a project: needed by a project that uses what the piece unlocks.
@@ -44,6 +48,10 @@ APP_INSTALLER = "https://apps.microsoft.com/detail/9nblggh4nns1"
 HOMEBREW = ('/bin/bash -c "$(curl -fsSL '
             'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')  # fmt: skip
 REPOSITORY_FOR_R = "https://cloud.r-project.org"
+#: A code chunk in R, as Quarto writes one: "```{r}", "```{r, echo=FALSE}", "``` {R label}".
+R_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*r(?=[\s,}])", re.IGNORECASE | re.MULTILINE)
+#: What says a project keeps its R packages with renv.
+RENV = ("renv.lock", "renv/activate.R")
 
 
 @dataclass(frozen=True)
@@ -55,6 +63,7 @@ class Project:
     languages: tuple[str, ...] = ()
     quarto: bool = False
     repository: bool = False
+    renv: bool = False
 
 
 def _above(path: Path) -> Path | None:
@@ -69,7 +78,7 @@ def read_project(path: Path) -> Project:
     leaves what that file says unknown, as `check` will say: doctor is about the machine."""
     from manuscript_guard.github_workflow import repository_root
     from manuscript_guard.setup.answers import load_answers
-    from manuscript_guard.setup.folder import SetupRefused, _languages, _yaml
+    from manuscript_guard.setup.folder import SetupRefused, _yaml
     from manuscript_guard.text.reader import manuscript_format
 
     root = _above(Path(path).resolve())
@@ -81,17 +90,48 @@ def read_project(path: Path) -> Project:
         paper = None
     paper = paper if isinstance(paper, dict) else {}
     paths = paper.get("paths") if isinstance(paper.get("paths"), dict) else {}
-    languages = set(_languages(root, paper))
+    analysis = root / str(paths.get("analysis", "analysis"))
+    languages = _languages(analysis)
     try:
         answered = load_answers(root).get("analysis")
     except SetupRefused:
         answered = None
     if answered in ("python", "r"):
         languages.add(answered)
-    analysis = root / str(paths.get("analysis", "analysis"))
     quarto = analysis.is_dir() and any(analysis.rglob("*.qmd"))
     return Project(root, manuscript_format(root / str(paths.get("manuscript", "manuscript"))),
-                   tuple(sorted(languages)), quarto, repository_root(root) is not None)  # fmt: skip
+                   tuple(sorted(languages)), quarto, repository_root(root) is not None,
+                   any((root / name).is_file() for name in RENV))  # fmt: skip
+
+
+def _languages(analysis: Path) -> set[str]:
+    """The languages of the analysis's files, as `setup` reads them, but a Quarto document's
+    by its chunks: Quarto runs Python as well as R."""
+    from manuscript_guard.setup.folder import LANGUAGES
+
+    if not analysis.is_dir():
+        return set()
+    found = set()
+    for path in analysis.rglob("*"):
+        suffix = path.suffix.lower()
+        if not path.is_file() or suffix not in LANGUAGES:
+            continue
+        if suffix != ".qmd":
+            found.add(LANGUAGES[suffix])
+        elif R_CHUNK.search(path.read_text(encoding="utf-8", errors="replace")):
+            found.add("r")
+    return found
+
+
+def in_project(seen: dict[str, Seen], project: Project) -> dict[str, Seen]:
+    """`seen` as it holds for `project`: under renv, R's packages are the project library's,
+    which doctor does not look in and `--install` does not install into."""
+    if not project.renv:
+        return seen
+    said = ("this project keeps its R packages with renv, in a library doctor does not look "
+            "in: install jsonlite, digest and manuscriptguard there with renv::install(), from "
+            "R in the project")  # fmt: skip
+    return {**seen, "r-packages": replace(seen["r-packages"], state=UNSEEN, said=said, lacks=())}
 
 
 def need(piece: Piece, project: Project) -> str:
@@ -229,5 +269,5 @@ def alone(piece: Piece, system: str) -> str | None:
     return " && ".join(" ".join(argv) for argv in found) or None
 
 
-__all__ = ["FOUND", "IF", "NEEDED", "NOT_NEEDED", "Plan", "Project", "alone", "need", "plan",
-           "read_project"]
+__all__ = ["FOUND", "IF", "NEEDED", "NOT_NEEDED", "Plan", "Project", "alone", "in_project",
+           "need", "plan", "read_project"]

@@ -92,9 +92,10 @@ def text(seen: dict[str, Seen], project: Project, plan: Plan) -> str:
 
 def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str]:
     missing = lacking(seen, project)
-    if not missing and not plan.by_hand:
-        return ["Everything needed here is installed."]
     out = []
+    # The Connector cannot be seen, so its step is there every time: the rest can still be.
+    if not missing and not plan.fixes and all(key == "connector" for key, _ in plan.by_hand):
+        out += ["Everything needed here that doctor can see is installed.", ""]
     if plan.commands:
         out += ["To install what is missing, run:", f"  {plan.line}", ""]
     elif plan.no_manager and missing:
@@ -116,6 +117,8 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
     if not plan.empty:
         out.append("Or run `manuscript-guard doctor --install`, which shows what it will do, "
                    "asks you to type yes, then does it.")
+    while out and not out[-1]:
+        out.pop()
     return out
 
 

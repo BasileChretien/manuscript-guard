@@ -144,22 +144,25 @@ def _zotero_places(machine: Machine) -> list[Path]:
             home / ".local" / "share" / "flatpak" / "app" / "org.zotero.Zotero"]  # fmt: skip
 
 
-def _profiles(machine: Machine) -> Path:
-    """The folder that holds Zotero's profiles on this system."""
+def _profiles(machine: Machine) -> list[Path]:
+    """The folders that hold Zotero's profiles on this system: on Linux, Flathub's Zotero keeps
+    its own, under `~/.var/app`."""
     if machine.system == WINDOWS:
         roaming = machine.env.get("APPDATA") or str(machine.home / "AppData" / "Roaming")
-        return Path(roaming) / "Zotero" / "Zotero" / "Profiles"
+        return [Path(roaming) / "Zotero" / "Zotero" / "Profiles"]
     if machine.system == MACOS:
-        return machine.home / "Library" / "Application Support" / "Zotero" / "Profiles"
-    return machine.home / ".zotero" / "zotero"
+        return [machine.home / "Library" / "Application Support" / "Zotero" / "Profiles"]
+    return [machine.home / ".zotero" / "zotero",
+            machine.home / ".var" / "app" / "org.zotero.Zotero" / ".zotero" / "zotero"]
 
 
 def _in_a_profile(machine: Machine) -> bool:
-    folder = _profiles(machine)
-    try:
-        profiles = [path for path in folder.iterdir() if path.is_dir()]
-    except OSError:
-        return False
+    profiles = []
+    for folder in _profiles(machine):
+        try:
+            profiles += [path for path in folder.iterdir() if path.is_dir()]
+        except OSError:
+            continue
     names = (f"{BETTER_BIBTEX_ID}.xpi", BETTER_BIBTEX_ID)
     return any(machine.exists(profile / "extensions" / name)
                for profile in profiles for name in names)  # fmt: skip
@@ -193,7 +196,8 @@ def _bbt_in_profile(machine: Machine) -> Seen:
     if _in_a_profile(machine):
         return Seen("better-bibtex", FOUND, "installed in Zotero's profile; start Zotero for "
                     "it to answer")  # fmt: skip
-    return Seen("better-bibtex", MISSING, f"not in Zotero's profile folder ({_profiles(machine)})")
+    folders = " or ".join(str(folder) for folder in _profiles(machine))
+    return Seen("better-bibtex", MISSING, f"not in Zotero's profile folder ({folders})")
 
 
 # ---------------------------------------------------------------------------- poppler
@@ -238,6 +242,8 @@ def _set_variable(machine: Machine, name: str, value: str) -> str:
 
 def _poppler(machine: Machine, quick: bool) -> Seen:
     named = machine.env.get(POPPLER, "").strip()
+    if named and not machine.exists(Path(named)):
+        return _named_nothing(machine, named)
     first = named or machine.which("pdftotext")
     if not first:
         return Seen("poppler", MISSING, "no pdftotext is on PATH")
@@ -261,6 +267,18 @@ def _poppler(machine: Machine, quick: bool) -> Seen:
                     f"{' or '.join(beside)}", path=first)  # fmt: skip
     return Seen("poppler", FOUND, f"poppler's pdftotext, pdftoppm and pdfinfo ({first})",
                 path=first)  # fmt: skip
+
+
+def _named_nothing(machine: Machine, named: str) -> Seen:
+    """MANUSCRIPT_GUARD_POPPLER naming no file: the variable wins over whatever is installed, so
+    putting it right is the step, and installing poppler is one only where PATH has none."""
+    fix = f"correct {POPPLER} or remove it: it names {named}, which is not there"
+    on_path = machine.which("pdftotext")
+    if on_path:
+        return Seen("poppler", PARTIAL, f"{POPPLER} names {named}, which is not there; the "
+                    f"pdftotext on PATH is {on_path}", path=on_path, fix=fix)  # fmt: skip
+    return Seen("poppler", MISSING, f"{POPPLER} names {named}, which is not there, and no "
+                "pdftotext is on PATH", fix=fix)  # fmt: skip
 
 
 # ---------------------------------------------------------------------------- R

@@ -409,9 +409,10 @@ Then ask what else your work needs:
 manuscript-guard doctor
 ```
 
-It says which of pandoc, Zotero with Better BibTeX and the Zotero Connector, poppler, R and
-LaTeX this machine has, what each missing one unlocks, and the one command for your system
-that installs them; `manuscript-guard doctor --install` runs it once you type yes.
+It says which of pandoc, Zotero with Better BibTeX, poppler, R and LaTeX this machine has,
+what each missing one unlocks, and the one command for your system that installs them, with
+the store links of the Zotero Connector, which it cannot see; `manuscript-guard doctor
+--install` runs that command once you type yes.
 [Installing and upgrading](docs/install.md#what-else-you-need-and-when) has the commands for
 each system, the upgrade commands, how to install from the repository, and the R emitter.
 

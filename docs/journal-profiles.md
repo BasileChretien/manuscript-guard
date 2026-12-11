@@ -124,12 +124,19 @@ binding counts as its value's display, and Markdown's marks and LaTeX's commands
 | `box-over-limit` | the box over `max_words` words |
 | `box-headings-missing` | a heading of `headings` the box does not carry |
 | `box-heading-invalid` | a box's `heading` that is no regular expression (fails from internal review) |
+| `box-not-set-apart` | a note: the journal takes the box as a file of its own, and a LaTeX manuscript keeps it |
 
 Each is a warning until submission. At submission it fails where the box is `required: true`,
 and stays a warning where the journal only asks for one. A box written only in the
 supplement is not the box: a journal reads its boxes with the paper, and `box-missing` names
-the supplement's file. `file: separate` is recorded for the submission pack; G4 reads the box
-in the manuscript either way.
+the supplement's file. G4 reads the box in the manuscript's source either way.
+
+With `file: separate` the build leaves the box out of the manuscript and writes it as a
+document of its own, `build/<id>.docx` (`build/highlights.docx`), which `submit` puts in the
+pack. A co-author's copy does not hold it: it is edited in the source. Such a box holds text
+only, and the build stops on one that places a table, a figure or a picture, or cites a work.
+This is done for a Markdown manuscript built as a Word document; a LaTeX manuscript keeps its
+box, and `check` notes it (`box-not-set-apart`).
 
 G8 reads a box as it reads the abstract: a number a box binds that the Methods and the
 Results do not report, nor a table or a figure, is `summary-not-reported`. In a paper with no

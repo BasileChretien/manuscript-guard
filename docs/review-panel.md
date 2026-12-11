@@ -31,6 +31,7 @@ review:
     lab:
       base_url: https://llm.example.org/v1
       key_env: LAB_API_KEY
+      json_schema: true    # its API takes the reply's JSON schema; off unless said
 ```
 
 **Your manuscript is unpublished, and sending it to a provider is your decision.** Before
@@ -96,10 +97,17 @@ say what it asks of the authors (`ask`: `disclosure`, `computation` or `new-data
 major finding that asks for a computation says so, since it is a new result to emit.
 
 By default every model reads every reviewer's remit; `--one-each` deals one model to each
-reviewer in turn. With no `review/panel-N.yaml`, the first two rounds use a starter panel
+reviewer in turn. A reviewer whose `readers` in the panel file name models is read only by
+those of `review.models`, and one whose readers are people only by no model; the statement
+before a run lists the pairings the panel leaves out, and `--one-each` deals only among the
+models each reviewer allows. With no `review/panel-N.yaml`, the first two rounds use a starter panel
 that assumes no field, which you can then edit. Each reply has to be one object of a fixed
 shape or it is refused: nothing a model wrote is repaired, and a refused reply is kept to
-read under `review/round-N/refused/`, where no check counts it. The panel file names every
+read under `review/round-N/refused/`, with the tokens the provider counted, where no check
+counts it. A provider whose API takes a JSON schema is sent the reply's. A model Ollama runs
+on your machine shares its context window (`num_ctx`) between the prompt and the reply: the
+statement gives the prompt's size, and a reply cut short there is told to use a model with a
+larger context or a larger `num_ctx`, not a cap. The panel file names every
 reader that was asked, so a round in which one provider failed shows as incomplete, and
 running the command again asks only for what is missing.
 

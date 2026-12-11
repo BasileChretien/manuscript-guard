@@ -887,9 +887,14 @@ def cmd_init(args: argparse.Namespace) -> int:
               "and left every file it found as it was. For what to do now, run "
               "`manuscript-guard next`.")  # fmt: skip
         return 0
+    # The plan first, and named by its file: G12 reads it, and a line that began with the
+    # authors and the analysis left a new user to guess where the plan lives (Drug_Japan D1).
+    from manuscript_guard.gates.design import PLAN
+
     print(
-        "\nnext: describe your authors in authors.yaml, then write an analysis that "
-        f"publishes its results with {HOW_TO_EMIT}"
+        f"\nnext: write the analysis plan in {PLAN.as_posix()}, before the analysis; "
+        "`manuscript-guard next` walks you through it. Then describe your authors in "
+        f"authors.yaml, and write an analysis that publishes its results with {HOW_TO_EMIT}"
     )
     return 0
 

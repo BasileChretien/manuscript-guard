@@ -285,7 +285,9 @@ def check_journal(project: Project, *, records: bool = True,
     if records:
         report = report.merge(_check_variant(document, project))
         report = report.merge(check_style(project, document, path))
-        report = report.merge(check_figure_files(project, document, path))
+        report = report.merge(check_figure_files(
+            project, document, path,
+            None if namespace is None else printed_values(namespace)))  # fmt: skip
         report = report.merge(check_latex_profile(project, document, path))
 
     return report.with_counts(
@@ -498,6 +500,20 @@ def _check_limits(document: dict, counts, path: Path) -> Report:
     return report
 
 
+#: Words that open on a vowel letter and are said with a consonant: "a unique", "a one-page".
+_SAID_WITH_A_CONSONANT = ("uni", "use", "usu", "uti", "eu", "one")
+
+
+def a_or_an(word: str) -> str:
+    """`word` after its indefinite article, by its first letter: "an acknowledgements", "an
+    'Introduction'", "a funding". The message was built "a {id}" for every id, and printed
+    "a acknowledgements statement" (Drug_Japan D3). A quotation mark before the word is
+    looked through."""
+    letters = word.lstrip("'\"‘“`([").lower()
+    vowel = letters[:1] in tuple("aeiou") and not letters.startswith(_SAID_WITH_A_CONSONANT)
+    return f"{'an' if vowel else 'a'} {word}"
+
+
 def _present(required: str, sections, named: str | None) -> bool:
     """Whether a heading answers a section the journal requires: its name in one of the
     paper's headings, as G4 has always read one. The Methods by the test G9 reads them by
@@ -541,7 +557,7 @@ def _check_structure(document: dict, text: str, path: Path) -> Report:
                 Finding(
                     gate=GATE,
                     code="missing-required-section",
-                    message=f"the journal requires a {required!r} section",
+                    message=f"the journal requires {a_or_an(repr(required))} section",
                     path=path,
                     hint="found: " + (", ".join(sorted(set(titles))) or "no headings"),
                 )
@@ -599,7 +615,7 @@ def _check_statements(document: dict, text: str, path: Path, *,
                 Finding(
                     gate=GATE,
                     code="missing-required-statement",
-                    message=f"the journal requires a {statement['id']} statement",
+                    message=f"the journal requires {a_or_an(statement['id'])} statement",
                     path=path,
                     hint=(statement.get("why") or f"nothing matches {statement['pattern']!r}")
                     + (ai_use() if ai_use and statement.get("kind") == "ai_use" else ""),

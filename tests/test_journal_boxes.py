@@ -325,34 +325,165 @@ def test_a_latex_box_s_heading_over_an_input_that_holds_its_list_has_no_items(
     assert _found(project, SUBMISSION) == []
 
 
-def test_a_box_set_apart_in_a_file_of_its_own_is_built_into_the_manuscript_all_the_same(
-    project: Path,
-) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The boxes a journal prints beside the abstract
-    (2026-10-28), what G4 does not read"): `file: separate` is recorded and not acted on,
-    so the build prints the box in the manuscript and the submission pack writes no file of
-    it. The 2026-11-09 triage planned a fix (F12), which will change this test."""
-    import shutil
+def _document_text(document: Path) -> str:
     import zipfile
 
-    from manuscript_guard.build import assemble_pack
+    with zipfile.ZipFile(document) as archive:
+        return archive.read("word/document.xml").decode("utf-8")
+
+
+def _built(project: Path, boxes: list[dict], written: str = WRITTEN) -> int:
+    """`build --offline` of the example with `boxes` asked for and `written` in it."""
+    import shutil
+
     from manuscript_guard.cli import main
 
     if shutil.which("pandoc") is None:
         pytest.skip("pandoc is not installed")
-    _asks(project, boxes=[{**HIGHLIGHTS, "file": "separate"}])
-    from manuscript_guard.contracts._schema import read_structured
+    _asks(project, boxes=boxes)
+    _write(project, written)
+    return main(["build", str(project), "--offline", "--skip-checks"])
 
+
+def test_a_box_set_apart_is_built_as_a_file_of_its_own_and_left_out_of_the_manuscript(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`file: separate` (F12 of the Known-gaps triage; Basile, 2026-12-10): the build leaves
+    the box's section out of the manuscript and writes it as `build/<id>.docx`, with its
+    values in and its stamp beside it; the box that is not set apart stays in the paper; the
+    submission pack takes the file; and `check` reads the box in the source as before."""
+    from manuscript_guard.build import assemble_pack
+    from manuscript_guard.contracts._schema import read_structured
+    from manuscript_guard.gates.freshness import check_freshness
+
+    apart = {**HIGHLIGHTS, "file": "separate"}
+    assert _built(project, [apart, KEY_POINTS]) == 0
     assert validate(read_structured(project / PROFILE), "journal", project / PROFILE).ok
-    _write(project, WRITTEN)
-    assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
     document = project / "build" / "manuscript.docx"
-    with zipfile.ZipFile(document) as archive:
-        xml = archive.read("word/document.xml").decode("utf-8")
-    assert "Reports of hepatic injury were disproportionate." in xml
+    box = project / "build" / "highlights.docx"
+    paper, held = _document_text(document), _document_text(box)
+    assert "Reports of hepatic injury were disproportionate." not in paper
+    assert "Highlights" not in paper
+    assert "Is hepatic injury reported more often?" in paper, "a box not set apart stays"
+    assert "Reports of hepatic injury were disproportionate." in held
+    assert "Highlights" in held and "Key points" not in held
+    assert "{{" not in held and "The odds ratio was " in held, "its values are in"
+    said = capsys.readouterr().out
+    assert "highlights.docx (a box the journal takes as a file of its own" in said
+    loaded = load_project(project)[0]
+    results = load_namespace(loaded)[1]
+    stale = [f.code for f in check_freshness(loaded, results).findings
+             if "highlights" in f.message]  # fmt: skip
+    assert stale == [], "the box's file carries the build's stamp"
+    pack = assemble_pack(loaded, document, checked=False)
+    packed = sorted(path.name for path in pack.directory.rglob("*") if path.is_file())
+    assert "highlights.docx" in packed and "manuscript.docx" in packed
+    assert _found(project) == [], "check reads the box where it is written"
+    # The source edited: the box's file is stale, as the manuscript is, and the build that
+    # writes both again is not held by either (round 1 of #1016).
+    import argparse
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.cli_build import _without_stale_document
+
+    main_text = project / MAIN
+    main_text.write_text(main_text.read_text(encoding="utf-8") + "\nA sentence more.\n",
+                         encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    report = check_freshness(loaded, load_namespace(loaded)[1])
+    stale = {Path(f.path).name for f in report.findings if f.code == "document-stale"}
+    assert {"manuscript.docx", "highlights.docx"} <= stale
+    asked = argparse.Namespace(annotated=False, output=None)
+    left = _without_stale_document(report, loaded, asked)
+    assert [f for f in left.findings if f.code == "document-stale"] == []
+    # The other side: not set apart, the box is in the paper, and the build takes away the
+    # file it wrote of it, with its stamp, which no build would write again.
+    _asks(project, boxes=[HIGHLIGHTS, KEY_POINTS])
+    loaded = load_project(project)[0]
+    report = check_freshness(loaded, load_namespace(loaded)[1])
+    left = _without_stale_document(report, loaded, asked)
+    assert [f for f in left.findings if f.code == "document-stale"] == []
+    assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
+    assert "Reports of hepatic injury were disproportionate." in _document_text(document)
+    assert not box.exists()
+    assert not [p.name for p in (project / "build").iterdir() if p.name.startswith("highlights")]
     pack = assemble_pack(load_project(project)[0], document, checked=False)
-    packed = [path.name.lower() for path in pack.directory.rglob("*")]
-    assert packed and not [name for name in packed if "highlight" in name], packed
+    assert not [p for p in pack.directory.rglob("*") if "highlight" in p.name.lower()]
+
+
+@pytest.mark.parametrize(
+    ("line", "said"),
+    [
+        ("{{table.two_by_two}}", "holds a table or a figure"),
+        ("{{ table.two_by_two }}", "holds a table or a figure"),
+        ("{{ figure.forest }}", "holds a table or a figure"),
+        ("![A plot](figures/forest.png)", "holds a picture"),
+        ("- As was shown [@fictionalClassSignal2019].", "cites a work"),
+    ],
+)
+def test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused(
+    project: Path, capsys: pytest.CaptureFixture[str], line: str, said: str
+) -> None:
+    """A box that goes to a file of its own holds text only: a table, a figure, a picture
+    or a citation in it stops the build with a sentence that names the box (Basile,
+    2026-12-10); the same box not set apart builds."""
+    written = WRITTEN.replace("# Key points", f"{line}\n\n# Key points")
+    assert _built(project, [{**HIGHLIGHTS, "file": "separate"}], written) != 0
+    refused = capsys.readouterr().err
+    assert "'highlights'" in refused and said in refused and "file: separate" in refused
+    assert not (project / "build" / "highlights.docx").exists()
+
+
+def test_a_box_set_apart_in_a_latex_manuscript_stays_in_it_and_check_notes_it(
+    project: Path,
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "The boxes a journal prints beside the abstract
+    (2026-10-28), what G4 does not read"): `file: separate` is acted on where the manuscript
+    is Markdown and built as a Word document. A LaTeX manuscript's box stays where it is
+    written, `check` notes it (`box-not-set-apart`), and says nothing of it of a Markdown
+    manuscript or of a box that is not set apart."""
+    from manuscript_guard.build.apart import separate_rules, spans
+
+    _asks(project, boxes=[{**HIGHLIGHTS, "file": "separate"}])
+    [rule] = separate_rules(load_project(project)[0])
+    items = "".join(f"\\item Point {n} of the paper.\n" for n in "123")
+    tex = (f"\\section{{Highlights}}\n\\begin{{itemize}}\n{items}"
+           f"\\end{{itemize}}\n")  # fmt: skip
+    assert spans(tex, [rule]) == [], "a LaTeX heading is none of Markdown's"
+    found = spans("# Highlights\n\n- One.\n\n# Methods\n", [rule])
+    assert [(start, end) for start, end, _rule in found] == [(0, 22)]
+    _write(project, WRITTEN)
+    assert "box-not-set-apart" not in _codes(project), "a Markdown manuscript's is built apart"
+    for written in (project / "manuscript").rglob("*.md"):
+        written.unlink()
+    (project / "manuscript" / "main.tex").write_text(
+        f"\\documentclass{{article}}\n\\begin{{document}}\n{tex}"
+        f"\\section{{Methods}}\nText.\n\\end{{document}}\n",
+        encoding="utf-8",
+    )
+    assert _codes(project) == {"box-not-set-apart": INFO}
+    _asks(project, boxes=[HIGHLIGHTS])
+    assert _codes(project) == {}
+
+
+def test_a_document_built_without_its_box_comes_back_and_the_box_is_left_alone(
+    project: Path, tmp_path: Path
+) -> None:
+    """`import` compares the returned document with one built the same way, without the box
+    set apart: a document sent and returned unedited imports clean, and the box in the
+    source is as it was. Not set apart, the same document is one the box was deleted from."""
+    import shutil
+
+    from manuscript_guard.cli import main
+
+    apart = {**HIGHLIGHTS, "file": "separate"}
+    assert _built(project, [apart]) == 0
+    before = (project / MAIN).read_text(encoding="utf-8")
+    returned = tmp_path / "back.docx"
+    shutil.copy2(project / "build" / "manuscript.docx", returned)
+    assert main(["import", str(returned), str(project)]) == 0
+    assert (project / MAIN).read_text(encoding="utf-8") == before
+    assert "# Highlights" in before
 
 
 # --------------------------------------------------------------------------------- G8

@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: finding quotes
+    why: >-
+      a quote of paper.yaml's title or short title is looked for there, beside the files the
+      reading read, and anchored (Drug_Japan D41; Basile, 2026-12-10): the base has no
+      `anchoring.titles_read` and reads no title, and the generated inputs now carry the
+      paper's title and short title, of words no file holds, with a finding quoting each
   - reading: interval levels
     why: >-
       a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
@@ -368,10 +374,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      F12 of the Known-gaps triage (Basile, 2026-12-10): a bound value counts the words it
-      prints, one where its printed form is not given, so a file holding a binding and
-      nothing else has a word, and G6 no longer reports that it read nothing. The entry it
-      replaces, of #803, is spent
+      G8 notes `interpretation-unread` (Drug_Japan D46; Basile, 2026-12-10, "Say it, document
+      pinning"): a manuscript with headings, none of which names its Results or its
+      Discussion, has no sentence read for the paper's interpretation, and says so, so a
+      report of one such, "# Methods" alone, gains that note and its count. The entry it
+      replaces, of F12, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

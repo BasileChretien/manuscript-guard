@@ -1155,6 +1155,30 @@ def test_a_panel_changed_while_the_question_waited_stops_the_run(
     assert len(readings(project, 2)) == 0
 
 
+def test_readers_narrowed_while_the_question_waited_stop_the_run(
+    project: Path, providers: Providers, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D44: the plan asked both models of a remit with no `readers`; the author
+    then named one. The run would have written the other back into the list the author
+    wrote, and been asked of a model kept off the remit, so nothing is sent."""
+    configure(project, MODEL_A, MODEL_B)
+    panel = project / "review" / "panel-2.yaml"
+
+    def narrow_then_agree(prompt: str = "") -> str:
+        document = read_structured(panel)
+        document["reviewers"][0]["readers"] = [MODEL_A]
+        panel.write_bytes(yaml.safe_dump(document, sort_keys=False).encode("utf-8"))
+        return "yes"
+
+    monkeypatch.setattr(commands, "interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", narrow_then_agree)
+    assert run(project, "--round", "2") == 2
+    err = " ".join(capsys.readouterr().err.split())
+    assert "nothing was sent" in err.lower() and f"no longer name {MODEL_B}" in err
+    assert providers.requests == []
+    assert read_structured(panel)["reviewers"][0]["readers"] == [MODEL_A]
+
+
 def test_a_reading_is_filed_even_if_its_temporary_name_cannot_be_removed(
     unreviewed: Path, providers: Providers, monkeypatch, capsys
 ) -> None:
@@ -1262,7 +1286,8 @@ def test_a_person_the_panel_waits_for_is_told_how_a_person_files(
     )
     assert run(project, "--yes", "--round", "2") == 1
     out = capsys.readouterr().out
-    assert "Filed 2 of 2" in out and "not complete" in out and "Dr. Tanaka" in out
+    # The remit whose readers are people only is asked of no model (Drug_Japan D44).
+    assert "Filed 1 of 1" in out and "not complete" in out and "Dr. Tanaka" in out
     assert "--record" in out and "--reading" in out
 
 

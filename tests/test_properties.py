@@ -13049,6 +13049,23 @@ def test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted(
         text, supplement)
 
 
+from generated import unargued_papers  # noqa: E402
+
+
+@holds(60, unargued_papers())
+def test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue(
+    papers: list[dict[str, Any]],
+) -> None:
+    """A review laid out under headings of its own has no sentence read for its
+    interpretation, and `check` says so (`interpretation-unread`, Drug_Japan D46); the same
+    review with a Results or a Discussion anywhere among its headings, however written, has
+    its sentences there read, and no such note. Each example holds one paper of each."""
+    read = READINGS["interpretation unread"]()(papers)
+    for paper, (headed, argues) in zip(papers, read, strict=True):
+        assert headed, paper["text"]
+        assert argues == paper["argues"], paper["text"]
+
+
 # ------------------------------------------------------------- a result the Discussion gives
 
 from generated import discussion_papers  # noqa: E402
@@ -13946,7 +13963,8 @@ def test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_el
     pandoc's dashes, links and scripts as Word prints them, and pieces in order where words
     are left out, and it holds four words or more, in pieces of two or more, or is a
     heading's whole title, its hashes, its number and a closing stop aside, a year being no
-    number (Basile, 2026-11-07; round 1 of #581). Words of a file not read, a word changed,
+    number (Basile, 2026-11-07; round 1 of #581), or stands in paper.yaml's title or short
+    title, which every reader read (Drug_Japan D41). Words of a file not read, a word changed,
     three words, one word between elisions, the inside of a word, pieces out of order, part
     of a heading, a heading without its year and a bold label do not. A finding that
     quotes nothing is unanchored for a model, who must quote, and in neither list for a
@@ -27888,6 +27906,18 @@ def _the_discussion_is_not_read_for_its_interpretation(patch: pytest.MonkeyPatch
     patch.setattr(reported_gate.Walk, "_argues", reported_gate.Walk._in_results)
 
 
+def _every_paper_argues_somewhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: True)
+
+
+def _no_paper_argues_anywhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: False)
+
+
+def _only_the_first_line_is_asked_where_the_paper_argues(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: inside(1))
+
+
 def _every_section_is_read_for_its_interpretation(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(reported_gate.Walk, "_argues", lambda self: True)
 
@@ -28573,6 +28603,18 @@ def _a_model_need_not_quote(patch: pytest.MonkeyPatch) -> None:
     sort_quotes = anchoring.sort_quotes
     patch.setattr(anchoring, "sort_quotes", lambda findings, read, *, must_quote: sort_quotes(
         findings, read, must_quote=False))  # fmt: skip
+
+
+def _paper_yaml_s_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "titles_read", lambda paper: {})
+
+
+def _paper_yaml_s_short_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "PAPER_TITLES", {"title": anchoring.PAPER_TITLES["title"]})
 
 
 def _a_blank_quote_quotes_something(patch: pytest.MonkeyPatch) -> None:
@@ -32354,7 +32396,71 @@ def _a_rule_s_word_is_asked_of_what_a_finding_says(patch: pytest.MonkeyPatch) ->
 
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
+from generated import boxes_set_apart  # noqa: E402
+
+from manuscript_guard.build import apart as apart_module  # noqa: E402
+
+
+@holds(100, boxes_set_apart())
+def test_a_box_set_apart_is_cut_whole_and_nothing_else_is(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """A box the journal takes as a file of its own leaves the manuscript with everything
+    under its heading, a part of its own too, up to the next heading of its level or above
+    or the end of the file; a heading typed in code ends none, and a title that only holds
+    the box's name is no box (F12 of the Known-gaps triage)."""
+    text, kept, cut = drawn
+    rules, _ = boxes_module.box_rules(
+        {"boxes": [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]}
+    )
+    found = apart_module.spans(text, rules)
+    assert len(found) == 4, text
+    manuscript = apart_module._without(text, found)
+    boxes = "".join(text[start:end] for start, end, _rule in found)
+    assert manuscript.count("#") + boxes.count("#") == text.count("#"), text
+    assert [word for word in kept if word not in manuscript] == [], text
+    assert [word for word in cut if word in manuscript] == [], text
+    assert [word for word in cut if word not in boxes] == [], text
+
+
+def _a_box_ends_at_the_next_heading_of_any_level(patch: pytest.MonkeyPatch) -> None:
+    real = apart_module.find_headings
+
+    def flat(text):
+        return [dataclasses.replace(one, level=1) for one in real(text)]
+
+    patch.setattr(apart_module, "find_headings", flat)
+
+
+def _a_box_set_apart_runs_to_the_end_of_its_file(patch: pytest.MonkeyPatch) -> None:
+    real = apart_module.spans
+
+    def spans(text, rules):
+        return [(start, len(text), rule) for start, _end, rule in real(text, rules)][:1]
+
+    patch.setattr(apart_module, "spans", spans)
+
+
+def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPatch) -> None:
+    def box_of(title, rules):
+        return next((rule for rule in rules if "highlights" in title.lower()), None)
+
+    patch.setattr(apart_module, "box_of", box_of)
+
+
 BROKEN = {
+    "a box ends at the next heading of any level": (
+        _a_box_ends_at_the_next_heading_of_any_level,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
+    "a box set apart runs to the end of its file": (
+        _a_box_set_apart_runs_to_the_end_of_its_file,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
+    "a title that holds a box's name is the box set apart": (
+        _a_title_that_holds_a_box_s_name_is_the_box_set_apart,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
     "any words stand between a level and its interval": (
         _any_words_stand_between_a_level_and_its_interval,
         test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
@@ -33751,6 +33857,14 @@ BROKEN = {
         _a_model_need_not_quote,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
     ),
+    "a quote of paper.yaml's title is looked for in the files alone": (
+        _paper_yaml_s_title_is_not_read,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "paper.yaml's short title is not read with its title": (
+        _paper_yaml_s_short_title_is_not_read,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
     "a quote of white space quotes something": (
         _a_blank_quote_quotes_something,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
@@ -34305,6 +34419,18 @@ BROKEN = {
     "the Discussion is not read for its interpretation": (
         _the_discussion_is_not_read_for_its_interpretation,
         test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted,
+    ),
+    "every paper argues somewhere": (
+        _every_paper_argues_somewhere,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
+    ),
+    "no paper argues anywhere": (
+        _no_paper_argues_anywhere,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
+    ),
+    "only the first line is asked where the paper argues": (
+        _only_the_first_line_is_asked_where_the_paper_argues,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
     ),
     "every section is read for its interpretation": (
         _every_section_is_read_for_its_interpretation,

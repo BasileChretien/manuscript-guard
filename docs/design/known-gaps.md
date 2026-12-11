@@ -704,6 +704,22 @@ a fix".
   `tests/test_r_emitter.py::test_a_lockfile_that_links_elsewhere_is_recorded_by_r_where_it_points`,
   `tests/test_corruption.py::test_a_fragment_written_before_the_environment_was_recorded_says_nothing`
   and `tests/test_verify.py::test_a_difference_says_whether_the_analysis_declares_a_seed`.
+- **Two files in `build/` are passed over by their names.** G1 asks every `build/*.docx` for
+  the stamp of the source it was built from, except the annotated copy, which the build
+  leaves unstamped on purpose, and Word's owner file, `~$` and the rest of a document's
+  name (Drug_Japan D21, D31). A document of the author's under either name, written with
+  `build -o build/manuscript.annotated.docx` for one, is not checked. Before pandoc runs,
+  the build opens a document already there for writing, without truncating it, and one
+  that Windows refuses is named as probably open in Word; a POSIX system does not lock a
+  file another program has open, and there pandoc writes over it. Where pandoc itself
+  cannot write the document, it is known by the words of pandoc's error, "permission
+  denied", "resource busy" or "locked" with the document's name, and said in the same
+  sentence; any other cause, a missing folder after `-o` for one, is said in pandoc's words.
+  The refusal of the annotated copy or of the supplement asks only that it be closed, since
+  `-o` names neither. Pinned by
+  `tests/test_corruption.py::test_the_annotated_copy_is_not_asked_for_a_stamp`,
+  `tests/test_corruption.py::test_word_s_owner_file_is_no_built_document` and
+  `tests/test_corruption.py::test_pandoc_s_refusal_to_write_is_said_without_its_backtrace`.
 - **The figure-caption style reads one convention and nothing else.** The paragraph after a
   figure is set in `Figure Caption` (10 pt against 12 pt) when its text opens "Figure 1.",
   "Figure 4:", "Figure S1.", "Fig. 1." or "eFigure 1."; the stop or colon has to come right
@@ -905,13 +921,16 @@ a fix".
   Results or the Discussion, and counted where they claim; G2 reports a table typed by hand
   already (`hand-authored-table`), and a display placed by its binding is not read. In a
   paper with no Results heading, as a narrative review or a case report has none, only the
-  Discussion is read. The figures that gave the reason are those of an automated
+  Discussion is read, and in one with neither heading nothing is, which a note says
+  (`interpretation-unread`): the sections such a paper argues in are not read under
+  names of their own. The figures that gave the reason are those of an automated
   scientist's reports: the note says nothing of how often a person's interpretation is
   wrong, only where it stands.
   Pinned by `tests/test_corruption.py::test_the_interpretation_is_found_by_the_words_of_the_ladder_and_what_it_rests_on`,
   `tests/test_corruption.py::test_a_placed_display_is_not_read_and_without_results_only_the_discussion_is`,
-  `tests/test_corruption.py::test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends`
-  and `tests/test_corruption.py::test_g8_gives_the_twin_s_citation_typed_against_a_stop_to_the_sentence_before`.
+  `tests/test_corruption.py::test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends`,
+  `tests/test_corruption.py::test_g8_gives_the_twin_s_citation_typed_against_a_stop_to_the_sentence_before`
+  and `tests/test_corruption.py::test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read`.
 - **G8 knows a trial's table of baseline characteristics by what its caption names and a P
   header of its first row.** `baseline-p-values` warns where the `study_type` is one whose
   guidelines include CONSORT (`data/study_types.yaml`), and `audit --design trial` reads a
@@ -3074,8 +3093,9 @@ Open, recorded as each change landed:
 - **A ref counts two words.** A bound pointer is counted as the two words "Table 2",
   whatever form the journal's profile gives it: "Supplementary Table 1" counts two words
   where it prints three. A value counts the words of its printed form where the count is
-  given the results, as G4's and the title page's are, and one word where it is not, for
-  instance in a figure's legend.
+  given the results, as G4's and the title page's are, a Markdown figure legend's and the
+  words G6 holds a rate to, and one word where it is not, for instance in a LaTeX figure's
+  caption.
   Pinned by `tests/test_compliance.py::test_a_pointer_counts_two_words_whatever_its_form_prints`.
 - **A range between two nums covers what the build numbers between them.** "Tables
   {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, cites Tables 1
@@ -3477,10 +3497,13 @@ Open, recorded as each change landed:
   know"). So is any finding a reader backs with four words of the paper, however little
   they bear on it. And what is found is only as wide as the reading of
   `anchoring.py` (item 1 of 2026-11-06): Accepted.
-  - The title is sent from `paper.yaml` and printed from the front matter, and neither is
-    looked in, so a quote of the title is unanchored; so is one of an abstract kept in the
-    front matter, which the request leaves out with it.
-    Pinned by `tests/test_review_quotes.py::test_a_quote_of_the_title_or_of_an_abstract_in_the_front_matter_is_unanchored`.
+  - An abstract kept in the front matter is left out of the request and is not looked in,
+    so a quote of it is unanchored. The title is looked for where it is sent from,
+    `paper.yaml`'s `title` and `short_title` (Drug_Japan D41), as they stand when the
+    reading is filed or sealed: no digest of `paper.yaml` is kept, so a title changed
+    between a person's reading and its seal is looked for as it is now, and a title typed
+    in the front matter that `paper.yaml` does not give is not looked in.
+    Pinned by `tests/test_review_quotes.py::test_a_quote_of_the_title_is_anchored_and_one_of_an_abstract_in_the_front_matter_is_not`.
   - A citation is sent and searched as the source writes it, `[@key]`, so a person quoting
     a sentence from the built document across "(Smith 2020)" is unanchored unless the
     citation is left out with "...". LaTeX is searched as it is sent, its commands in: a
@@ -3683,9 +3706,8 @@ Open, recorded as each change landed:
 - **The provider presets are a snapshot.** Base URLs, key variables and the spelling of an
   output cap were read from each vendor's documentation on 2026-10-02. A vendor that moves
   its endpoint breaks the preset until a release follows; `review.providers` takes the new
-  URL under another name in the meantime. Google's endpoint documents neither a JSON mode
-  nor an output cap, so neither is sent there, and `review.max_output_tokens` has no effect
-  on it.
+  URL under another name in the meantime. Google's endpoint documents no output cap, so
+  none is sent there, and `review.max_output_tokens` has no effect on it.
   Pinned by `tests/test_review_providers.py::test_a_preset_carries_what_its_vendor_documents`.
 - **Plain http is taken for this machine only.** A model served over http from another
   machine on a laboratory network is refused, with or without a key, because the manuscript
@@ -3791,8 +3813,29 @@ Open, recorded as each change landed:
   model out of `review.models` after a run and its missing readings stay `reading-missing`
   until its name is taken out of the panel's `readers` as well. The command lists those
   readers and exits 1 for as long as the panel names them; it does not ask them, and it
-  does not take them out.
+  does not take them out. A remit whose `readers` name models is asked of those of
+  `review.models` alone, and the others are said to be left out (Drug_Japan D44), so the
+  two lists together decide who is asked: a model in one and not the other is not.
   Pinned by `tests/test_review_run.py::test_a_round_the_panel_still_waits_on_is_not_said_to_be_on_file`.
+- **The reply's schema is sent as guidance, not as a constraint the request depends on.**
+  It goes as `response_format: {type: json_schema}` with `strict: false` to the presets
+  whose API documents one (Drug_Japan D43), because strict modes refuse schemas of the
+  shape the reply schema has: a type that may be null, a pattern, optional keys. How far a
+  server holds a reply to it differs by server and by model, and OpenRouter passes it on
+  only to the models that take one. The schema goes without its `$schema` and `$id`,
+  which constrain nothing, and the rest as written; that each vendor accepts it was read
+  from its documentation, not tried against its endpoint. No vendor endpoint was tried, so
+  a provider that refuses another keyword of the schema fails every call until its preset
+  sets `json_schema: false`; a refused request files no reading. A reply is validated when
+  it comes back, against the schema with its annotations, whatever was sent.
+  Pinned by `tests/test_review_providers.py::test_a_preset_whose_api_takes_a_schema_is_sent_the_one_replies_are_held_to`.
+- **A local model's context window is estimated, not read.** The statement before a run
+  gives the prompt's size at four characters a token beside a model Ollama runs here, and
+  does not ask Ollama for the window (`num_ctx`), so it cannot say how much the prompt
+  leaves; a reply cut short there gives the prompt's tokens only where the reply's `usage`
+  holds them. A cloud model Ollama passes on, a server the author adds on this machine,
+  llama.cpp's or vLLM's, and any provider with no cap set are told to raise
+  `review.max_output_tokens`. Accepted.
 - **A reply holding U+0085 is refused, not filed.** YAML reads that character back as a
   line break, so the record would not say what the model said. A model that writes one is
   rare; the reply is kept under `refused/` to read.
@@ -4409,12 +4452,9 @@ Open, recorded as each change landed:
   Whether a keyword should be printed as typed, with its asterisks and backslashes, rather
   than read as Markdown, is not decided; it would differ only in the document's properties.
   Still open, and each fails at every stage, so none is a pass. A file a gate reads by
-  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. So does a
-  folder under `manuscript/` named like a source, `notes.md`: the gates that read text name
-  it, but G11 reads bytes for the digest and reports "PermissionError" on Windows
-  ("IsADirectoryError" elsewhere), and `review` stops on it with "stopped on an error
-  from the system it did not expect" and exits 2 (a traceback only under
-  `MANUSCRIPT_GUARD_DEBUG` or on CI), with or without the dry run of a panel. (A results
+  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. (A
+  folder under `manuscript/` named like a source no longer stops G11 or `review`, and a
+  results
   fragment with the mark of UTF-8 in front is read now: see "Closed since".) Two more are of
   the hooks, in a project whose `paper.yaml` parses and is refused for the shape of one
   entry under `paths`, and were found in the review of #134. The write guard does not know
@@ -4424,8 +4464,7 @@ Open, recorded as each change landed:
   exits 2 until the entry is put right, and G1 reports the edit after that. And the note
   after an edit says nothing in such a project, where it named the unbound number. Both
   were known when #134 merged, and neither is closed.
-  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`,
-  `tests/test_hooks.py::test_a_folder_named_like_a_source_fails_g11_and_review`
+  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`
   and `tests/test_hooks.py::test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks`.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails
   it.** The submission guard matches `--submission` anywhere in a shell command, so it holds
@@ -11387,9 +11426,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     environment: an `\item` of another list environment (`compactitem`, `inparaenum`) nested
     in an item is counted as an item of the box.
     Pinned by `tests/test_journal_boxes.py::test_an_item_of_a_list_the_box_does_not_read_nested_in_an_item_is_the_box_s`.
-  - `file: separate` is recorded and not acted on: the build still prints the box in the
-    manuscript, and the submission pack writes no file of it.
-    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_file_of_its_own_is_built_into_the_manuscript_all_the_same`.
+  - `file: separate` is acted on where the manuscript is Markdown and built as a Word
+    document: the box is left out of `manuscript.docx` and written as `build/<id>.docx`,
+    which the submission pack takes. A LaTeX manuscript keeps its box, and `check` notes it
+    (`box-not-set-apart`); the LaTeX routes are a later pull request.
+    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_latex_manuscript_stays_in_it_and_check_notes_it`.
+  - A box set apart holds text only: one that places a table, a figure or a picture, or
+    cites a work, stops the build, since the display would be numbered apart from the
+    manuscript's and the box's file prints no reference list.
+    Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused`.
+  - A box set apart is in no document a co-author is sent: it is edited in the source, a
+    comment of a review anchored in it has no paragraph to stand on, and a round of
+    `respond` keeps no copy of its file.
+    Accepted.
   - The graphical abstract's rules are read by `communicate check` (below).
     Pinned by `tests/test_communicate.py::test_the_graphical_abstract_is_drawn_and_its_report_is_what_check_says`.
 
@@ -11857,6 +11906,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   write guard refuses to an agent, is passed over, and `deposit` itself refuses to act on it.
   Pinned by `tests/test_corruption.py::test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit`.
 
+- **G4 chooses "a" or "an" by the first letter of a name.** A required statement's id or a
+  required section's name takes "an" where it opens on a vowel letter, a quotation mark
+  looked through, and "a" otherwise and where it opens "uni", "use", "usu", "uti", "eu" or
+  "one" (Drug_Japan D3). A name said otherwise than it is spelt takes the article of its
+  letter: "the journal requires a rrid statement". Pinned by
+  `tests/test_corruption.py::test_a_required_statement_or_section_takes_the_article_its_name_does`.
+
 - **"Preprint-related" is read as every release.** Decision 2(a) asks every author's current
   approval before a release related to a preprint is published. The tool asks it of every
   release, since a release's companion page prints the manuscript's abstract and key
@@ -11938,10 +11994,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
   strings, names, conditionals and helpers' tuples; a code built from data (a table of
   codes read elsewhere, a whole f-string) is seen only where a gate reports it on the
   fixtures the test runs, and otherwise goes to its gate's skill with `check`. Accepted.
-- **Tier 10 lists only the commands there are.** Depositing the package and communicating
-  the paper are not among its steps, though `deposit` and `communicate` are commands now,
-  and the co-author checker's fields in `next --json` are those `checker status` reports
-  now. To fix. Pinned by `tests/test_guide.py::test_tier_10_offers_no_deposit_and_no_communication`.
 - **`next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.** A word
   holding a space or one of `& | < > ^ ( )` is put in double quotes, but `cmd.exe` still
   expands `%NAME%` inside them, so a path holding two `%` can be shown as another path. A
@@ -11955,13 +12007,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
   with `models`, the agent's; `sign` is never offered, since the person who signs is the
   statistician the hint names and not an option `next` can fill.
   Pinned by `tests/test_guide.py::test_a_sign_off_warning_is_offered_models_never_sign`.
-- **`binding-in-table` is routed to `bind`, which cannot touch emitted text.** It sits in
-  `guide/routes.py`'s group of codes put right by binding the prose, though a binding left
-  in a caption, header or cell is put right in the script that emitted it, and the comment
-  beside the groups sends such codes to `check` (round 1 of #557, finding 1). So `next`
-  offers `bind` for it, which changes the manuscript and not the fragment. Closed by moving
-  the code to the group routed to `check`.
-  To fix. Pinned by `tests/test_guide.py::test_a_binding_in_a_table_is_sent_to_bind_not_check`.
 - **One person-only warning makes its skill's group the author's.** Warnings go one action
   to a skill, so a person-only code among them (an attestation that is thin, say) makes
   every warning of that skill `who: author`, those an agent may put right among them.
@@ -12063,13 +12108,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
   command and who runs it are in `next`; a status line that has to say a choice is due says
   only its title, "Name the study design", and an agent that acts on the line alone has not
   seen the options. Accepted.
-- **At `submission` the line says "Next: Have the review panel read the paper" every
-  time.** From `internal-review` on, with nothing failing, the review panel is the first of
-  the optional steps (tier 10) whether or not a round has been read, so once a paper is clean
-  at submission the status line names it at every session start, after the last round as
-  before the first. It is `next`'s rule, which offers the optional steps without asking what
-  is already done, and not the status line's.
-  To fix. Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_after_any_round`.
+- **At `submission` the status line names an optional step at every session start.** With
+  nothing failing, `next` offers the optional steps (tier 10) without asking which are done:
+  the review panel first until a round is read, then the submission pack, at every session
+  start, a pack assembled or not.
+  Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_until_a_round_is_read`.
 
 - **That a script writes the output it is declared to is declared, until `verify` runs
   it.** `harvest` runs nothing; `harvest-declared` says so at every stage, and only a run of

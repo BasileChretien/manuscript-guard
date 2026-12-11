@@ -535,6 +535,12 @@ a fix".
 - **A page turned on its side has no outline.** Its picture is the page as it is read, and its
   words are placed on the page as it is set.
   Pinned by `tests/test_source_pages.py::test_a_page_cropped_is_outlined_where_its_words_are_and_one_turned_is_not`.
+- **A passage whose words stand together only as the page is laid out is not outlined.** G7
+  finds a quote in the PDF's text laid out, which reads a table's row across, as it reads the
+  lines of two columns side by side. Where the words' places and the reading order do not hold it
+  together, the checker page shows the page the laid-out text finds it on, with nothing
+  outlined, and says why (HTA B10). Pinned by
+  `tests/test_corruption.py::test_a_quote_found_as_its_page_is_laid_out_is_shown_on_that_page`.
 - **On the checker page, a file's depth is the ledger's.** A stored file is a cited work's
   abstract where every ledger entry naming it reads it at `depth: abstract-only`, and nothing
   reads the file to see which it is: a full text saved later over that file is still said to

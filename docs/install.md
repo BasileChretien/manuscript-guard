@@ -143,8 +143,78 @@ pytest -q
 
 ## What else you need, and when
 
-Only Python 3.10+ and two small libraries are required. Everything below is needed for one
-particular thing, and the tool tells you which when you reach it.
+Only Python 3.10+ and two small libraries are required. Everything else is needed for one
+particular thing, and the tool tells you which when you reach it. To see at once what this
+machine has, what each missing piece unlocks, and how to get it:
+
+```bash
+manuscript-guard doctor
+```
+
+In a project it lists what that project needs: pandoc for a manuscript in Markdown, or LaTeX
+for one in LaTeX; Zotero with Better BibTeX and the Zotero Connector; poppler; R and its
+packages for an analysis in R; git where the project is a repository. Outside a project it
+lists what every project needs, and each of the others with the kind of project that needs
+it. It ends with one command for this system's package manager, winget on Windows, Homebrew
+on macOS or apt on Debian and Ubuntu, that installs every missing piece that manager can,
+and a link and a sentence for each step only you can take. It exits 1 while something needed
+is missing, so a script can ask it too, and `--json` gives the same for an agent (schema
+`manuscript-guard/doctor/1`).
+
+```bash
+manuscript-guard doctor --install
+```
+
+does it for you. It shows what it will run, asks you to type yes, then runs the package
+manager's command, installs R's packages through R into your own R library, and saves Better
+BibTeX's file from [its latest release](https://github.com/retorquere/zotero-better-bibtex/releases/latest)
+in your Downloads folder. Nothing is installed without that yes, and with no terminal to type
+it at, as in an agent's shell or a script, it refuses and leaves the commands for you. On
+Windows, an installer may ask for an administrator's permission; on Linux, `sudo` asks for
+your password. Three steps stay yours:
+
+- **Better BibTeX:** in Zotero, open Tools > Plugins and drag the `.xpi` onto that window, as
+  [Zotero's page on plugins](https://www.zotero.org/support/plugins) says.
+- **The Zotero Connector:** one click in your browser's store:
+  [Chrome](https://chrome.google.com/webstore/detail/ekhagklcjbdpajgpjgmbionohlpdbjgc), [Edge](https://microsoftedge.microsoft.com/addons/detail/nmhdhpibnnopknkmonacoephklnflpho), [Firefox](https://www.zotero.org/download/connector/dl?browser=firefox). On
+  macOS, Safari's comes with Zotero and is switched on in Safari's settings, under
+  Extensions. A browser extension cannot be seen from outside the browser, so doctor lists
+  it every time, as unseen.
+- **A new terminal:** a program just installed is on the PATH of a new terminal, not of the
+  one it was installed from. Run `manuscript-guard doctor` there to see what is left.
+
+On Windows two programs are often there but not found. CRAN's R installer adds nothing to
+PATH, and in Git Bash, Git's own Xpdf `pdftotext` comes before any poppler. doctor finds each
+where it is and gives the `setx` line that names it, `MANUSCRIPT_GUARD_RSCRIPT` or
+`MANUSCRIPT_GUARD_POPPLER`; a new terminal then sees it.
+
+### What each system installs it with
+
+| | Needed by | Windows (winget) | macOS (Homebrew) | Debian, Ubuntu (apt) |
+|---|---|---|---|---|
+| **pandoc** | a manuscript written in Markdown, as `init` starts one | `JohnMacFarlane.Pandoc` | `pandoc` | `pandoc` |
+| **LaTeX: latexmk and pdflatex** | a manuscript written in LaTeX | `MiKTeX.MiKTeX` | `--cask mactex-no-gui` | `latexmk`, `texlive-latex-recommended` |
+| **Perl** | a manuscript written in LaTeX | `StrawberryPerl.StrawberryPerl` | `perl` | `perl` |
+| **Zotero** | every project | `DigitalScholar.Zotero` | `--cask zotero` | zotero.org's download |
+| **Better BibTeX for Zotero** | every project | Zotero's Plugins window | Zotero's Plugins window | Zotero's Plugins window |
+| **Zotero Connector, the browser extension** | every project | the browser's store | the browser's store | the browser's store |
+| **poppler: pdftotext, pdftoppm and pdfinfo** | every project | `oschwartz10612.Poppler` | `poppler` | `poppler-utils` |
+| **R** | an analysis written in R | `RProject.R` | `--cask r-app` | `r-base` |
+| **R packages jsonlite and digest, and the R emitter manuscriptguard** | an analysis written in R | R itself | R itself | R itself |
+| **Quarto** | an analysis with a Quarto document (.qmd) | `Posit.Quarto` | `--cask quarto` | quarto.org's download |
+| **git** | a project kept in a git repository | `Git.Git` | `git` | `git` |
+| **pypdf (a Python package)** | optional | `pip install pypdf` | `pip install pypdf` | `pip install pypdf` |
+| **a model provider's API key, or Ollama** | optional | `Ollama.Ollama` | `ollama` | Ollama's script |
+
+The names were read from each package manager's catalogue on 2026-12-11. Debian's and
+Ubuntu's pandoc and R are older than the vendors' latest: [pandoc's page](https://pandoc.org/installing.html)
+gives a newer `.deb`, and [CRAN's](https://cloud.r-project.org/bin/linux/ubuntu/) an apt
+repository for the current R. Zotero has no Debian package of its own: download it from
+[zotero.org](https://www.zotero.org/download/), or use the zotero-deb packages that
+[Zotero's installation page](https://www.zotero.org/support/installation) names. On another
+Linux, doctor gives each piece's page.
+
+### What each one is for
 
 | | Needed for | Without it |
 |---|---|---|

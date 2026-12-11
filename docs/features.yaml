@@ -75,6 +75,18 @@ features:
     tests: [tests/test_setup.py]
     docs: docs/setup.md
 
+  - id: programs-to-install
+    stage: start
+    title: Say what to install
+    says: >-
+      Says which programs and extensions this machine has beside the package, what each
+      missing one unlocks, which the project needs, and the one command that installs them,
+      run for you once you type yes.
+    status: works
+    commands: [doctor]
+    tests: [tests/test_doctor.py]
+    docs: docs/install.md
+
   - id: what-next
     stage: start
     title: Say what to do now

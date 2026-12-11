@@ -11260,6 +11260,40 @@ Open, recorded as each change landed:
   counts lines in the masked text under a comment of several lines, rather than in the file,
   counts short. The front matter's and a listing's line breaks are kept. Accepted.
 
+- **`doctor` cannot see the Zotero Connector.** A browser extension is the browser's, and
+  nothing outside the browser can read which are installed, so `doctor` lists it as unseen
+  every time, with its store links, whether it is there or not (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_the_connector_is_always_unseen`.
+- **`doctor`'s package names were read on one day.** winget's ids, Homebrew's formulae and
+  casks and Ubuntu's packages are those their catalogues gave on 2026-12-11. A package renamed
+  since (Homebrew's cask for R was `r` before it was `r-app`) makes the command fail with the
+  package manager's own message, until the name is changed in `doctor/pieces.py`, whose table
+  docs/install.md prints. Accepted.
+- **On Linux, `doctor` gives commands for apt only.** On Fedora, Arch, openSUSE and the others
+  it gives each piece's page instead, and Zotero, Quarto and Ollama, of which apt has no
+  package, are pages on Debian and Ubuntu too. Debian's and Ubuntu's pandoc and R are older
+  than the vendors' latest (Ubuntu 24.04: pandoc 3.1.3, R 4.3.3), and docs/install.md says
+  where newer ones come from (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_without_a_package_manager_each_piece_gets_its_page`.
+- **`doctor` looks for LaTeX as latexmk, pdflatex and Perl.** It does not ask whether the
+  distribution holds the classes and packages a journal's template loads, nor look for the
+  engine a build given `--engine xelatex` or `lualatex` runs; apt's
+  `texlive-latex-recommended` lacks both. The build says what is missing when it runs.
+  Accepted.
+- **With Zotero closed, `doctor` looks for Better BibTeX in Zotero's own profile folder
+  only.** A Zotero started with a profile elsewhere (`-profile`) is not looked in there, and
+  its Better BibTeX is said to be missing until Zotero runs and answers. Accepted.
+- **`doctor --install` installs what the project needs, and outside a project what every
+  project needs.** That includes pandoc, since `init` starts a manuscript in Markdown. R,
+  LaTeX, Quarto and git are listed outside a project with the command that adds each, for the
+  person to run, and are installed by `--install` only inside a project that uses them
+  (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
+- **A program `--install` has just installed is not seen until a new terminal.** The running
+  process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
+  again. R is the exception: its packages are installed in the same run, from where CRAN's
+  installer puts R on Windows. Accepted.
+
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
 - **A reference list is known by its title in eight languages.** English, and Spanish,

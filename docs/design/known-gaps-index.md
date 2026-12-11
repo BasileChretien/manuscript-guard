@@ -741,6 +741,13 @@ fix changes the test that pins it and moves the item to the closed page.
 - In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.
 - `lines-cited-alone` is not tried anywhere in a LaTeX document that sets out an algorithm or a listing.
 - A comment's line breaks are NUL in the Markdown mask.
+- `doctor` cannot see the Zotero Connector.
+- `doctor`'s package names were read on one day.
+- On Linux, `doctor` gives commands for apt only.
+- `doctor` looks for LaTeX as latexmk, pdflatex and Perl.
+- With Zotero closed, `doctor` looks for Better BibTeX in Zotero's own profile folder only.
+- `doctor --install` installs what the project needs, and outside a project what every project needs.
+- A program `--install` has just installed is not seen until a new terminal.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

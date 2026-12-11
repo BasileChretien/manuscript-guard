@@ -1526,15 +1526,29 @@ def _data_dates() -> Reading:
     return read
 
 
+@reading("ledger entries")
+def _ledger_entries() -> Reading:
+    from manuscript_guard.ledger_entries import entry_digests
+
+    return entry_digests
+
+
 def data_dates_namespace() -> dict[str, Any]:
     """Results that hold dates: two typed into the analysis, one an ISO date and one a date
     only its display writes; one a dataset declared, one a parameter, a dictionary's release
-    named by a year, a year computed from the data as a number, and a count."""
+    named by a year, a year computed from the data as a number, a count, and a date the
+    analysis declares one of an event in the world (Drug_Japan D38), which a source older
+    than that declaration reads as typed."""
     from manuscript_guard.contracts.values import RESULTS, Value
 
-    def value(key: str, held: object, display: str, role: str | None = None) -> tuple[str, Any]:
-        return f"results.{key}", Value(key=key, value=held, display=display, origin=RESULTS,
-                                       role=role)  # fmt: skip
+    def value(key: str, held: object, display: str, role: str | None = None,
+              **declared: str) -> tuple[str, Any]:  # fmt: skip
+        try:
+            made = Value(key=key, value=held, display=display, origin=RESULTS, role=role,
+                         **declared)  # fmt: skip
+        except TypeError:  # a source from before `dates`
+            made = Value(key=key, value=held, display=display, origin=RESULTS, role=role)
+        return f"results.{key}", made
 
     return dict(
         [
@@ -1545,6 +1559,7 @@ def data_dates_namespace() -> dict[str, Any]:
             value("dictionary.icd_10", "2019", "2019", "dictionary"),
             value("cohort.first_year", 2010, "2010"),
             value("n", 12, "12"),
+            value("law.widened", "2023-04-01", "1 April 2023", dates="event"),
         ]
     )
 

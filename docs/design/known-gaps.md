@@ -10842,7 +10842,14 @@ Open, recorded as each change landed:
   extract, download, retrieve, query, access, obtain, lock, cut-off, snapshot, freeze, cover
   and span, and until, through and "up to", in the binding's sentence. A sentence that dates
   the data in other words, "as of", "received by", "data cut", is not read, and one that
-  uses those words of something else and binds a typed date is warned of. A year typed into
+  uses those words of something else and binds a typed date is warned of: "which then
+  covered six ingredients", said of a law, made the date the law was widened on the data's
+  (Drug_Japan D38). The warning names the word that read the date as the data's, and a date
+  of an event in the world, the day a law took effect, is declared so where it is emitted,
+  `em.value(..., dates="event")` in Python and `em$value(..., dates = "event")` in R, and is
+  then warned of in no sentence; the list itself is unchanged, so a date not so declared is
+  warned of in such a sentence still, and a date of the data declared an event's is warned
+  of nowhere, since the declaration is the author's word. A year typed into
   the script as a number is never warned of, since it cannot be told from one the analysis
   computed; and a year computed and then made text (`as.character(min(d$year))`) is warned
   of as one typed, since the two cannot be told apart either: the message says the date was
@@ -10851,8 +10858,10 @@ Open, recorded as each change landed:
   cannot be emitted as a number; the rest of the hint is the way out there. The sentence is
   the one `in_sentences` gives the binding, with its limit: a stop typed against a binding
   with no space after it ends no sentence.
-  Pinned by `tests/test_corruption.py::test_a_year_of_the_data_emitted_as_a_string_is_told_to_emit_a_number`
-  and `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`.
+  Pinned by `tests/test_corruption.py::test_a_year_of_the_data_emitted_as_a_string_is_told_to_emit_a_number`,
+  `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`,
+  `tests/test_corruption.py::test_a_date_not_declared_an_event_s_is_warned_of_with_the_word_that_dated_the_data`
+  and `tests/test_corruption.py::test_a_date_of_an_event_declared_so_is_not_taken_for_the_data_s`.
 - **A braced citation key is read as words.** Pandoc's `[@{who-extraction:2020}]` is not
   blanked as a key is, so its "extraction" dates the data, and a typed date beside it is
   warned of (`test_a_braced_citation_key_is_read_as_words`). No rule in the project reads a
@@ -15571,6 +15580,31 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **A file name is one only with an extension of the list.** G2 and the emitter read a name
+  that ends in an extension of a file of data or a document, of the closed list
+  `file-extension` in `data/structural.yaml` (csv, xlsx, rds, parquet, sav, pdf, docx and
+  the rest), as an identifier, in a table cell and in prose: "data_2019.csv" holds no 2019
+  (Drug_Japan D16). A name with another extension, "01_model.py", or with one after the
+  list's, "data_2019.csv.gz", is read as before, a number to bind.
+  Pinned by `tests/test_corruption.py::test_a_file_name_in_the_text_is_no_number_and_a_count_beside_it_is`.
+- **An entry of the ledger is read from its text.** `em.literature(key)` records the digest
+  of the entry's own text (`ledger_entries.py`), and G1 holds the results to it, so another
+  entry added or changed makes nothing stale (Drug_Japan D29), and G2 counts the entry as in
+  use (D36). Its text runs to the next entry, so a comment inside it makes the results stale
+  with nothing read changed; the blank and comment lines after it are taken for the next
+  entry's heading, and count for neither. A ledger written in flow style has
+  no entries to read so, and `literature()` refuses one from it; a ledger declared whole
+  with `add_input`, as a script written before `literature()` declares it, is held whole,
+  and `literature()` refuses the two together. The input's record keeps the whole file's
+  digest beside the entries', for `impact`, `package` and `deposit`, which read files: to
+  them the ledger changed once any entry did. `literature()` reads `ledger.yaml` alone, not
+  `attested.yaml`, so a value the author attests and the analysis reads is warned of as
+  never quoted still.
+  Pinned by `tests/test_corruption.py::test_a_ledger_declared_whole_is_stale_when_any_entry_is_added`,
+  `tests/test_corruption.py::test_the_emitter_refuses_the_ledger_read_whole_and_by_entry`,
+  `tests/test_emit.py::test_an_entry_s_text_holds_its_comments_and_not_the_next_entry_s`,
+  `tests/test_emit.py::test_an_entry_of_a_ledger_in_flow_style_is_refused`
+  and `tests/test_emit.py::test_literature_reads_the_ledger_and_not_the_attested_values`.
 - **An exception rests on its signer's word.** G7 holds an entry of
   `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
   is there; not to whether the document really cannot be had, whether the secondary work

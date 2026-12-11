@@ -24618,6 +24618,11 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
             f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
             f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip
     one, two = next_to()
+    joined = f"{single} {one} or {two}"
+    then = f"Events of {joined} {draw(st.sampled_from(('and', 'versus', 'than')))} {single} 5."
+    sentences.append((then, [then.index(joined) + len(single) + 1,
+                             then.index(f" or {two}") + 4], []))  # fmt: skip
+    one, two = next_to()
     counted(f"In {single} {one}, {two} events occurred.", f", {two}")
     one, two = next_to()
     between = draw(st.sampled_from(("", "more ", "female ", "older ")))

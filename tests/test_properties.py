@@ -20240,7 +20240,11 @@ _a_label_word_after_a_list_counts_nothing = _a_label_list_s_pattern(
 #: The list's own label word again, a word apart, ends no list: "from 8 in arm 1 to 6 in
 #: arm 2" is a list of 1 and 6.
 _the_label_word_again_a_word_apart_ends_no_list = _a_label_list_s_pattern(
-    r"|\s+[^\s.;:!?]+\s+(?:(?P=word)", r"|(?!)(?:(?P=word)")
+    r"|\s+(?:in|at|for|of", r"|(?!)(?:in|at|for|of")
+#: Any word, a join too, between a list and its label word again ends it (round 4).
+_any_word_before_the_label_word_again_ends_a_list = _a_label_list_s_pattern(
+    r"(?:in|at|for|of|on|among|within|across|under|with)\s+(?:(?P=word)",
+    r"[^\s.;:!?]+\s+(?:(?P=word)")
 #: A word between a list and the label word ends the list, as it does the people's.
 _a_word_between_a_list_and_a_label_word_ends_it = _a_label_list_s_pattern(
     r"|\s+(?:phase|grade", r"|\s+(?:[^\s.;:!?]+\s+)?(?:phase|grade")
@@ -41104,6 +41108,10 @@ BROKEN = {
     ),
     "the label word again a word apart ends no list": (
         _the_label_word_again_a_word_apart_ends_no_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "any word before the label word again ends a list": (
+        _any_word_before_the_label_word_again_ends_a_list,
         test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
     ),
     "a word between a list and a label word ends it": (

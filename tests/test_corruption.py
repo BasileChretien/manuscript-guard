@@ -14714,9 +14714,9 @@ def test_a_count_a_word_before_its_label_word_again_is_a_number(project: Path) -
     label word, "grades 3-4 in arm A", only at once."""
     reported = _reported(project, [
         "Events fell from 8 in arm 1 to 6 in arm 2, and scores rose from 3 at grade 1 to 9 at "
-        "grade 2. Grades 3-4 in arm A were rarer.\n",
+        "grade 2. Grades 3-4 in arm A were rarer. Grade 3 or 4 and grade 5 events occurred.\n",
     ])  # fmt: skip
-    assert {"6", "9"} <= reported and "3-4" not in reported, reported
+    assert {"6", "9"} <= reported and not {"3-4", "4"} & reported, reported
 
 
 def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(

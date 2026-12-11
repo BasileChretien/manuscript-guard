@@ -348,6 +348,8 @@ structural:
       - {text: "Grade 1 to 3 toxicity was common.", atom: "3"}
       - {text: "Stage 3a or 3b disease was treated.", atom: "3b"}
       - {text: "Grades 3-4 in arm A were rarer.", atom: "3-4"}
+      - {text: "Grade 3 or 4 and grade 5 events occurred.", atom: "4"}
+      - {text: "Grade 1-2 versus grade 3-4 toxicity.", atom: "1-2"}
       # Known gaps: a count of twenty or less of anything but people or reports, in order
       # after a label and a join, is read as a label.
       - {text: "In groups 2 and 12 hepatic events occurred.", atom: "12"}

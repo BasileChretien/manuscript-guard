@@ -15482,6 +15482,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   reads its citations as `check` does, and says from internal review on that a work has
   neither a copy nor an exception, while the checker writes no page for a LaTeX manuscript
   yet. Accepted.
+- **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
+  `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
+  (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as
+  "n.d." on purpose, has to be given one, the year it was read or last updated, or the
+  finding stands. The rule reads only whether the field is there, not what the style prints
+  for its absence. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

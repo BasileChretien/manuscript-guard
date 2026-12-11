@@ -318,6 +318,9 @@ BINDS_AT = {
     # drafting, an entry can be a placeholder still to be filled in from Zotero.
     "identifier-malformed": INTERNAL_REVIEW,
     "reference-field-missing": INTERNAL_REVIEW,
+    # An entry of any type with no year or date, which prints the style's "n.d." or "In
+    # press" (Basile, 2026-12-11, athlete-leakage-study A4).
+    "reference-undated": INTERNAL_REVIEW,
     # Whether each identifier names the work the entry describes: read from the lookup
     # records, which a draft may not have yet.
     "doi-unregistered": INTERNAL_REVIEW,

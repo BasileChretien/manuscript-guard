@@ -25321,6 +25321,32 @@ def _a_marker_in_capitals_with_a_roman_numeral_is_a_slot(patch: pytest.MonkeyPat
     _placeholder_rule(patch, "placeholder-capitals", change)
 
 
+#: What may follow a marker's capitals: a colon or a dash, and words up to the bracket in one
+#: paragraph (athlete-leakage-study A3).
+_EXPLAINED = r"(?:[:–—-](?:[^\]\n]|\n(?![ \t]*\n)){0,300})?"
+
+
+def _in_the_capitals_rule(patch: pytest.MonkeyPatch, written: str, broken: str) -> None:
+    def change(pattern: str) -> str:
+        assert written in pattern, "the capitals rule no longer reads this way"
+        return pattern.replace(written, broken, 1)
+
+    _placeholder_rule(patch, "placeholder-capitals", change)
+
+
+def _a_marker_that_explains_itself_is_prose(patch: pytest.MonkeyPatch) -> None:
+    # The rule as it was before athlete-leakage-study A3: capitals up to the bracket.
+    _in_the_capitals_rule(patch, _EXPLAINED, "")
+
+
+def _a_marker_explained_after_a_dash_is_prose(patch: pytest.MonkeyPatch) -> None:
+    _in_the_capitals_rule(patch, "[:–—-]", ":")
+
+
+def _a_marker_explained_ends_at_a_line(patch: pytest.MonkeyPatch) -> None:
+    _in_the_capitals_rule(patch, r"(?:[^\]\n]|\n(?![ \t]*\n))", r"[^\]\n]")
+
+
 def _in_the_template_rule(patch: pytest.MonkeyPatch, written: str, broken: str) -> None:
     def change(pattern: str) -> str:
         assert written in pattern, "the template rule no longer reads this way"
@@ -40931,6 +40957,18 @@ BROKEN = {
     ),
     "a placement marker in capitals with a Roman numeral is a slot": (
         _a_marker_in_capitals_with_a_roman_numeral_is_a_slot,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker in capitals that explains itself is prose": (
+        _a_marker_that_explains_itself_is_prose,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker explained after a dash is prose": (
+        _a_marker_explained_after_a_dash_is_prose,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker's explanation ends at the line": (
+        _a_marker_explained_ends_at_a_line,
         test_every_placeholder_is_found_and_nothing_that_looks_like_one,
     ),
     "Word's prompt is read without what it asks for": (

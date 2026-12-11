@@ -12794,6 +12794,12 @@ def test_none_is_a_correction_with_its_reason(project: Path) -> None:
         # with X or XX for its number is a slot, though X is ten in Roman numerals.
         "[Insert Table X here]",
         "[INSERT FIGURE XX]",
+        # athlete-leakage-study A3: a marker that explains itself after a colon or a dash,
+        # as the tool's own documents write them, passed at every stage.
+        "[TO BE SUPPLIED: publish the reserved deposit, doi:10.5281/zenodo.1234567, and cite it]",
+        "[TO BE CONFIRMED: the dates of the second wave]",
+        "[TODO - check the dates]",
+        "[TBD: ask the\nregistry]",
     ],
 )
 def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None:
@@ -12802,6 +12808,17 @@ def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None
     _with_paragraph(project, f"The cohort was {slot} as planned.")
     said = _placeholders(_g6(project))
     assert [severity for severity, _ in said] == ["fail"], said
+
+
+def test_a_marker_that_explains_itself_fails_in_the_supplement_too(project: Path) -> None:
+    """athlete-leakage-study A3, in the supplement, which is checked as the main text is."""
+    supplement = project / "manuscript" / "supplementary" / "S3_deposit.md"
+    supplement.parent.mkdir(parents=True, exist_ok=True)
+    supplement.write_text("# Deposit\n\nThe code is deposited [TO BE SUPPLIED: publish the "
+                          "deposit, then give its DOI].\n", encoding="utf-8")  # fmt: skip
+    found = [f for f in _g6(project).findings if f.code == "model-artefact"]
+    assert [(Path(f.path).name, f.line, f.severity) for f in found] == [
+        ("S3_deposit.md", 3, "fail")]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -12862,6 +12879,9 @@ def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None
         # All in capitals with a Roman numeral, which the capitals rule read as a slot.
         "[INSERT TABLE XIV]",
         "[INSERT FIGURE IV ABOUT HERE]",
+        # A label before a colon, and an abbreviation with its value (athlete-leakage-study A3).
+        "[NOTE: the appendix lists each site.]",
+        "the interval [CI: 95%] was wide",
     ],
 )
 def test_what_looks_like_a_placeholder_and_is_prose_passes(project: Path, prose: str) -> None:
@@ -20589,7 +20609,7 @@ def _bib_findings(root: Path) -> list[tuple[str, str]]:
     return [
         (f.code, f.message)
         for f in _g7(root).findings
-        if f.code in ("identifier-malformed", "reference-field-missing")
+        if f.code in ("identifier-malformed", "reference-field-missing", "reference-undated")
     ]
 
 
@@ -20617,6 +20637,58 @@ def test_a_malformed_identifier_or_a_missing_field_is_said(
     _bib_field(project, field, value)
     found = _bib_findings(project)
     assert len(found) == 1 and said in found[0][1], found
+
+
+def _appended(root: Path, entries: str) -> None:
+    bib = root / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + entries, encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["online", "software", "misc", "dataset", "report", "manual"])
+def test_an_entry_of_any_type_with_no_year_or_date_fails_from_internal_review(
+    project: Path, kind: str
+) -> None:
+    """athlete-leakage-study, A4: ten undated pages and programs printed "In press" under the
+    shipped style for the Royal Society, and a co-author found it, not a gate: the table of
+    required fields asks no date of types BibTeX's own styles do not. Said of every type the
+    table leaves undated, as a note while drafting and a failure from internal review."""
+    from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, apply_stage
+
+    _appended(project, f"\n@{kind}{{undated{kind},\n  title = {{A work}},\n"
+                       "  author = {Someone, Ann},\n  url = {https://example.org}\n}\n")
+    assert _bib_findings(project) == [(
+        "reference-undated",
+        f"@undated{kind}: the @{kind} entry has no year or date, and the reference list prints "
+        "the style's word for none in its place, \"n.d.\" or \"In press\"",
+    )]  # fmt: skip
+    report = _g7(project)
+    drafting, _ = apply_stage(report, DRAFTING)
+    assert "reference-undated" not in {f.code for f in drafting.failures}
+    reviewed, _ = apply_stage(report, INTERNAL_REVIEW)
+    assert "reference-undated" in {f.code for f in reviewed.failures}
+
+
+@pytest.mark.parametrize(
+    "dated",
+    [
+        "  year = {2024},", "  date = {2024-05-01},", "  pubstate = {forthcoming},",
+        # The date of the work that holds it, which biber gives the part.
+        "  crossref = {heldIn},",
+    ],
+)  # fmt: skip
+def test_an_entry_dated_its_own_way_or_by_its_parent_is_no_undated_one(
+    project: Path, dated: str
+) -> None:
+    """A year, a date, a `pubstate` saying the work is not out yet, or the date of the entry
+    its `crossref` names; not the day a page was read, which no style prints as its year.
+    An article with no year is said once, as a field its type requires."""
+    _appended(project, f"\n@online{{datedPage,\n  title = {{A page}},\n{dated}\n"
+                       "  urldate = {2026-12-01}\n}\n"
+                       "\n@collection{heldIn,\n  title = {Pages},\n  editor = {Someone, Ann},"
+                       "\n  date = {2023}\n}\n")  # fmt: skip
+    assert _bib_findings(project) == []
+    _bib_field(project, "year", None)
+    assert [code for code, _message in _bib_findings(project)] == ["reference-field-missing"]
 
 
 def test_a_malformed_identifier_fails_from_internal_review(project: Path) -> None:

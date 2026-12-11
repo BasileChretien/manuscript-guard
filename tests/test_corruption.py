@@ -1441,6 +1441,46 @@ def test_two_quantities_that_happen_to_be_equal_fail_nothing(project: Path) -> N
     assert "`unit`" in hint and "pick one display" not in hint
 
 
+def _repeated(project: Path, *names: str) -> dict[str, str]:
+    """The severity of each `duplicate-quantity` finding on keys of `names`, by the keys its
+    message lists."""
+    return {f.message.split(": ", 1)[1]: f.severity for f in gate_report(project).findings
+            if f.code == "duplicate-quantity" and any(name in f.message for name in names)}
+
+
+def _shares(*keys: str, value: float) -> dict[str, dict]:
+    """Keys that each hold `value` as a percentage, written alike."""
+    return {key: {"value": value, "display": f"{value}", "digits": 1, "unit": "%"}
+            for key in keys}
+
+
+def test_the_years_of_one_series_that_share_a_value_are_a_note(project: Path) -> None:
+    """Drug_Japan D10: solvents at 5.0% of reports in 2020 and in 2022, two years of one
+    series, were a warning, as was each of eight such coincidences in one fragment of 71
+    values. Keys that differ only in their digits are one series, and a series repeating a
+    value is a note (Basile, 2026-12-10); the digits may be of any length and anywhere."""
+    _add_keys(project, {**_shares("solvents.y2020", "solvents.y2022", value=41.3),
+                        **_shares("wave1.share", "wave12.share", "wave3.share", value=17.9)})
+    assert _repeated(project, "solvents.", "wave") == {
+        "solvents.y2020, solvents.y2022": "info",
+        "wave1.share, wave12.share, wave3.share": "info",
+    }
+
+
+def test_keys_of_two_series_that_share_a_value_are_still_a_warning(project: Path) -> None:
+    """The other side of Drug_Japan D10: two series in the same year, a series beside a key of
+    another, and two keys with no digits are no series, and their sharing a value is a
+    warning as before."""
+    _add_keys(project, {**_shares("arrests.y2019", "deaths.y2019", value=63.1),
+                        **_shares("cases.y2019", "cases.y2020", "admissions.y2020", value=88.4),
+                        **_shares("cases.total", "cases.mean", value=27.6)})
+    assert _repeated(project, "arrests.", "cases.") == {
+        "arrests.y2019, deaths.y2019": "warn",
+        "admissions.y2020, cases.y2019, cases.y2020": "warn",
+        "cases.mean, cases.total": "warn",
+    }
+
+
 def test_one_correlation_in_apa_form_beside_its_interval_fails_nothing(project: Path) -> None:
     """PsyArXiv d8hkq_v1, an APA paper rebuilt with the R emitter: a correlation printed
     ".47" in the text and "0.47" beside its interval "[0.21, 0.72]", emitted under two keys
@@ -2995,6 +3035,126 @@ def test_a_keyword_reading_a_count_and_a_stop_is_compared(project: Path) -> None
     assert [f.message for f in gate_report(project).failures] == [
         "'412' in paper.yaml `keywords` is not bound to any source"
     ]
+
+
+def _paper_settings(project: Path, **settings: object) -> None:
+    """Set settings of the project's paper.yaml."""
+    paper = project / "paper.yaml"
+    document = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    document.update(settings)
+    paper.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
+                     encoding="utf-8")  # fmt: skip
+
+
+def _about_settings(project: Path) -> list[tuple[str, str]]:
+    """G2's findings on paper.yaml's settings, as (code, message)."""
+    return [(f.code, f.message) for f in gate_report(project).findings
+            if "in paper.yaml `" in f.message]
+
+
+#: The example's study period, bound.
+PERIOD = "{{results.cohort.period_start}}–{{results.cohort.period_end}}"
+
+
+def test_a_study_period_bound_in_the_title_passes_and_prints_its_values(project: Path) -> None:
+    """Drug_Japan D4: "2010-2025" in the title was a number no source backs, and paper.yaml
+    took no binding, so the author exempted the range with nothing tying it to the data. The
+    title and the short title take a value's binding now (Basile, 2026-12-10): G2 reads it as
+    the text's, and the document, the title page and the pack's record print its display."""
+    from manuscript_guard.build.document import _front_matter
+    from manuscript_guard.build.submission import printed_front
+
+    _paper_settings(project, title=f"Hepatic injury with example-drug, {PERIOD}",
+                    short_title=f"Hepatic injury, {PERIOD}")  # fmt: skip
+    assert _about_settings(project) == []
+    loaded = load_project(project)[0]
+    header = _front_matter(loaded)
+    assert 'title: "Hepatic injury with example-drug, 2015–2024"' in header, header
+    assert 'subtitle: "Hepatic injury, 2015–2024"' in header, header
+    front = printed_front(loaded)
+    assert "# Hepatic injury with example-drug, 2015–2024" in front, front
+    assert "**Running title.** Hepatic injury, 2015–2024" in front, front
+    # A file's own header that gives the title as it prints is not a second title.
+    from manuscript_guard.build.assemble import check_shapes
+
+    path = main_md(project)
+    text = path.read_text(encoding="utf-8")
+    header = text.split("\n", 2)[1]
+    path.write_text(text.replace(header, 'title: "Hepatic injury with example-drug, '
+                                 '2015–2024"', 1), encoding="utf-8")  # fmt: skip
+    assert not [f for f in check_shapes(load_project(project)[0]).findings
+                if f.code == "two-titles"]
+
+
+def test_a_review_panel_is_sent_the_title_as_it_prints(project: Path) -> None:
+    """Round 1 of #1025: the panel's request gave the title and the short title as written, so
+    a reviewer read `{{results.cohort.period_start}}` where the paper prints 2015. A round of
+    the manuscript sends them as the build prints them. A round of the design prints only
+    the feasibility and quality results it sends with the plan, so it sends a title's other
+    bindings as written, and counts each as having no value (round 2)."""
+    from manuscript_guard.panel.prompt import gather, gather_design
+
+    def about(material) -> str:
+        return material.user.split("# The paper", 1)[1].split("\n# ", 1)[0]
+
+    before = (gather(load_project(project)[0]).unrendered,
+              gather_design(load_project(project)[0]).unrendered)  # fmt: skip
+    _paper_settings(project, title=f"Hepatic injury with example-drug, {PERIOD}",
+                    short_title=f"Hepatic injury, {PERIOD}")  # fmt: skip
+    manuscript = gather(load_project(project)[0])
+    assert "{{" not in about(manuscript), about(manuscript)
+    assert "Title: Hepatic injury with example-drug, 2015–2024" in about(manuscript)
+    assert "Short title: Hepatic injury, 2015–2024" in about(manuscript)
+    assert manuscript.unrendered == before[0]
+    design = gather_design(load_project(project)[0])
+    assert "2015" not in about(design) and "2024" not in about(design), about(design)
+    assert f"Title: Hepatic injury with example-drug, {PERIOD}" in about(design)
+    assert f"Short title: Hepatic injury, {PERIOD}" in about(design)
+    assert design.unrendered == before[1] + 4
+
+
+def test_a_result_quoted_only_in_the_title_is_quoted(project: Path) -> None:
+    """Drug_Japan D4: a key the title binds is quoted, as one the text binds is, and one
+    nothing binds is still `unquoted-result`."""
+    _add_keys(project, {"cohort.title_years": {"value": 10, "display": "10", "digits": 0}})
+    unquoted = [f.message for f in gate_report(project).findings
+                if f.code == "unquoted-result" and "cohort.title_years" in f.message]
+    assert unquoted
+    _paper_settings(project, title="Ten years: {{results.cohort.title_years}} of reports")
+    assert not [f for f in gate_report(project).findings
+                if f.code == "unquoted-result" and "cohort.title_years" in f.message]
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({"title": "Hepatic injury, 2015–2024"}, "unclassified-number"),
+        ({"short_title": "Hepatic injury, {{results.cohort.no_such_year}}"},
+         "unresolved-binding"),
+        ({"title": "Hepatic injury in {{figure.forest}}"}, "malformed-placeholder"),
+        ({"title": "Hepatic injury from {{results.cohort.period_start}"},
+         "malformed-placeholder"),
+        ({"keywords": ["pharmacovigilance", "{{results.cohort.period_start}}"]},
+         "malformed-placeholder"),
+    ],
+    ids=["a typed range", "a key that does not exist", "a figure", "a brace missing",
+         "a keyword"],
+)
+def test_a_title_s_number_and_binding_are_held_as_the_text_s(
+    project: Path, settings: dict, expected: str
+) -> None:
+    """The other side of Drug_Japan D4: a period typed in the title is still a number no
+    source backs, and its hint says it can be bound; a binding to a key that does not exist,
+    one of another kind than a value's, one cut short and one in a keyword print as written,
+    and each is said."""
+    _paper_settings(project, **settings)
+    (key,) = settings
+    found = _about_settings(project)
+    assert [code for code, message in found if f"paper.yaml `{key}`" in message] == [expected]
+    if expected == "unclassified-number":
+        hint = next(f.hint for f in gate_report(project).findings
+                    if f.code == expected and "paper.yaml" in f.message)
+        assert "{{results.<key>}}" in hint, hint
 
 
 @pytest.mark.parametrize("value", ["412.", "412)"])
@@ -9249,6 +9409,48 @@ def test_an_approval_covers_the_title_page_the_authors_put_their_names_to(
     assert _approvals_said(project) == []
 
 
+def _funding(project: Path, *entries: object) -> str:
+    """The pack's funding declaration with each author's `funding` set to the entry given
+    for them in turn, or taken out where it is None; and the contract's findings first."""
+    from manuscript_guard.build.submission import declarations
+
+    path = project / "authors.yaml"
+    record = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for author, entry in zip(record["authors"], entries, strict=True):
+        author.pop("funding", None)
+        if entry is not None:
+            author["funding"] = entry
+    path.write_text(yaml.safe_dump(record, sort_keys=False, allow_unicode=True), "utf-8")
+    loaded, report = load_project(project)
+    said = [f.message for f in report.failures]
+    written = declarations(loaded)
+    funding = written.split("## Funding", 1)[1].split("##", 1)[0].strip()
+    return "; ".join([*said, funding])
+
+
+@pytest.mark.parametrize("none", ["none", "None", "NONE"])
+def test_funding_none_on_an_author_declares_none(project: Path, none: str) -> None:
+    """Drug_Japan D23: `funding: none` on an author was refused by the schema, and read letter
+    by letter by the pack, which said "No funding is recorded." beside a manuscript that
+    states the journal's sentence for unfunded work. A scalar `none`, in any case, declares
+    none as `["None"]` does (Basile, 2026-12-10)."""
+    assert _funding(project, none, none) == (
+        "The authors declare that this work received no funding.")
+    assert _funding(project, ["NIH R01 HL123456"], none) == (
+        "- A.E.: NIH R01 HL123456\n\nNo funding: B.S.")
+
+
+def test_funding_that_is_not_none_is_still_a_list_and_none_recorded_says_how(
+    project: Path,
+) -> None:
+    """The other side of Drug_Japan D23: a grant written as one string is refused, as before,
+    and where no author records funding the pack says so, and how to record none."""
+    assert "funding" in _funding(project, "NIH R01 HL123456", ["None"]).split(";")[0]
+    said = _funding(project, None, None)
+    assert said == ("No funding is recorded. An author whose work had none records "
+                    "`funding: none` in authors.yaml."), said
+
+
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
 def test_submit_says_which_authors_have_not_approved(project: Path, capsys) -> None:
     """Round 1 of #284: `submit` prints the authors with no approval, and nothing asserted
@@ -12592,6 +12794,12 @@ def test_none_is_a_correction_with_its_reason(project: Path) -> None:
         # with X or XX for its number is a slot, though X is ten in Roman numerals.
         "[Insert Table X here]",
         "[INSERT FIGURE XX]",
+        # athlete-leakage-study A3: a marker that explains itself after a colon or a dash,
+        # as the tool's own documents write them, passed at every stage.
+        "[TO BE SUPPLIED: publish the reserved deposit, doi:10.5281/zenodo.1234567, and cite it]",
+        "[TO BE CONFIRMED: the dates of the second wave]",
+        "[TODO - check the dates]",
+        "[TBD: ask the\nregistry]",
     ],
 )
 def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None:
@@ -12600,6 +12808,17 @@ def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None
     _with_paragraph(project, f"The cohort was {slot} as planned.")
     said = _placeholders(_g6(project))
     assert [severity for severity, _ in said] == ["fail"], said
+
+
+def test_a_marker_that_explains_itself_fails_in_the_supplement_too(project: Path) -> None:
+    """athlete-leakage-study A3, in the supplement, which is checked as the main text is."""
+    supplement = project / "manuscript" / "supplementary" / "S3_deposit.md"
+    supplement.parent.mkdir(parents=True, exist_ok=True)
+    supplement.write_text("# Deposit\n\nThe code is deposited [TO BE SUPPLIED: publish the "
+                          "deposit, then give its DOI].\n", encoding="utf-8")  # fmt: skip
+    found = [f for f in _g6(project).findings if f.code == "model-artefact"]
+    assert [(Path(f.path).name, f.line, f.severity) for f in found] == [
+        ("S3_deposit.md", 3, "fail")]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -12660,6 +12879,9 @@ def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None
         # All in capitals with a Roman numeral, which the capitals rule read as a slot.
         "[INSERT TABLE XIV]",
         "[INSERT FIGURE IV ABOUT HERE]",
+        # A label before a colon, and an abbreviation with its value (athlete-leakage-study A3).
+        "[NOTE: the appendix lists each site.]",
+        "the interval [CI: 95%] was wide",
     ],
 )
 def test_what_looks_like_a_placeholder_and_is_prose_passes(project: Path, prose: str) -> None:
@@ -20384,7 +20606,7 @@ def _bib_findings(root: Path) -> list[tuple[str, str]]:
     return [
         (f.code, f.message)
         for f in _g7(root).findings
-        if f.code in ("identifier-malformed", "reference-field-missing")
+        if f.code in ("identifier-malformed", "reference-field-missing", "reference-undated")
     ]
 
 
@@ -20412,6 +20634,58 @@ def test_a_malformed_identifier_or_a_missing_field_is_said(
     _bib_field(project, field, value)
     found = _bib_findings(project)
     assert len(found) == 1 and said in found[0][1], found
+
+
+def _appended(root: Path, entries: str) -> None:
+    bib = root / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + entries, encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["online", "software", "misc", "dataset", "report", "manual"])
+def test_an_entry_of_any_type_with_no_year_or_date_fails_from_internal_review(
+    project: Path, kind: str
+) -> None:
+    """athlete-leakage-study, A4: ten undated pages and programs printed "In press" under the
+    shipped style for the Royal Society, and a co-author found it, not a gate: the table of
+    required fields asks no date of types BibTeX's own styles do not. Said of every type the
+    table leaves undated, as a note while drafting and a failure from internal review."""
+    from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, apply_stage
+
+    _appended(project, f"\n@{kind}{{undated{kind},\n  title = {{A work}},\n"
+                       "  author = {Someone, Ann},\n  url = {https://example.org}\n}\n")
+    assert _bib_findings(project) == [(
+        "reference-undated",
+        f"@undated{kind}: the @{kind} entry has no year or date, and the reference list prints "
+        "the style's word for none in its place, \"n.d.\" or \"In press\"",
+    )]  # fmt: skip
+    report = _g7(project)
+    drafting, _ = apply_stage(report, DRAFTING)
+    assert "reference-undated" not in {f.code for f in drafting.failures}
+    reviewed, _ = apply_stage(report, INTERNAL_REVIEW)
+    assert "reference-undated" in {f.code for f in reviewed.failures}
+
+
+@pytest.mark.parametrize(
+    "dated",
+    [
+        "  year = {2024},", "  date = {2024-05-01},", "  pubstate = {forthcoming},",
+        # The date of the work that holds it, which biber gives the part.
+        "  crossref = {heldIn},",
+    ],
+)  # fmt: skip
+def test_an_entry_dated_its_own_way_or_by_its_parent_is_no_undated_one(
+    project: Path, dated: str
+) -> None:
+    """A year, a date, a `pubstate` saying the work is not out yet, or the date of the entry
+    its `crossref` names; not the day a page was read, which no style prints as its year.
+    An article with no year is said once, as a field its type requires."""
+    _appended(project, f"\n@online{{datedPage,\n  title = {{A page}},\n{dated}\n"
+                       "  urldate = {2026-12-01}\n}\n"
+                       "\n@collection{heldIn,\n  title = {Pages},\n  editor = {Someone, Ann},"
+                       "\n  date = {2023}\n}\n")  # fmt: skip
+    assert _bib_findings(project) == []
+    _bib_field(project, "year", None)
+    assert [code for code, _message in _bib_findings(project)] == ["reference-field-missing"]
 
 
 def test_a_malformed_identifier_fails_from_internal_review(project: Path) -> None:
@@ -20688,23 +20962,35 @@ def test_a_statement_that_evidence_is_lacking_is_noted_on_an_editorial(project: 
 
 
 @pytest.mark.parametrize(
-    ("before", "named"),
+    ("before", "sentence", "named"),
     [
-        ("## Causes of liver injury\n", [["causes"]]),
-        ("## Causes of liver injury\n\n", []),
-        ("| Causes of liver injury |\n|---|\n| ", [["causes"]]),
+        ("## Causes of liver injury\n", None, []),
+        ("## Causes of liver injury\n\n", None, []),
+        ("Causes of liver injury\n----------------------\n", None, []),
+        ("| Causes of liver injury |\n|---|\n| ", None, []),
+        # The other side: the sentence's own words are read under a heading and in the cell
+        # that cites, and a cell beside it is not.
+        ("## Outcomes\n", "Example-drug caused hepatic injury [@fictionalHepaticCohort2021].",
+         [["caused"]]),
+        ("| Outcome |\n|---|\n| ", "Example-drug caused hepatic injury "
+         "[@fictionalHepaticCohort2021].", [["caused"]]),
+        ("| Example-drug caused hepatic injury | ", "[@fictionalHepaticCohort2021]", []),
     ],
-    ids=["heading-with-no-blank-line", "heading-with-a-blank-line", "pipe-table-cells"],
+    ids=["heading-with-no-blank-line", "heading-with-a-blank-line", "setext-heading",
+         "pipe-table-cells", "a-claim-under-a-heading", "a-claim-in-the-citing-cell",
+         "a-claim-in-the-cell-beside"],
 )
-def test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it(
-    project: Path, before: str, named: list
+def test_a_heading_or_another_cell_is_not_read_into_the_sentence_after_it(
+    project: Path, before: str, sentence: str | None, named: list
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "An effect claimed on a weak source is read from
-    words and PubMed's types", its point "A heading with no blank line after it"): a heading
-    with no blank line after it, or a pipe table's cell, is read as part of the sentence it
-    runs into, so a capitalised causation word opening it sets the note off. The 2026-11-09
-    triage planned a fix (F02), which will change this test."""
-    sentence = "Hepatic injury was seen after example-drug [@fictionalHepaticCohort2021]."
+    """F02 of the Known-gaps triage: a heading with no blank line after it, or a pipe
+    table's other cell, was read as part of the sentence it runs into, so a capitalised
+    causation word opening it set the note off. The heading is taken off and only the cells
+    that cite are read. A known gap (DESIGN.md, Known gaps, "An effect claimed on a weak
+    source is read from words and PubMed's types", its point "Of a pipe table's row"): a
+    claim in the cell beside the one that cites is not read."""
+    sentence = sentence or ("Hepatic injury was seen after example-drug "
+                            "[@fictionalHepaticCohort2021].")  # fmt: skip
     closing = " |" if before.startswith("|") else ""
     assert _weak_words(project, f"{before}{sentence}{closing}") == named
 
@@ -25700,7 +25986,10 @@ def test_an_n_percent_held_to_nothing_is_not_listed(tmp_path: Path, written: str
     [
         ("drug-induced hepatic\n12\ninjury",
          "the source has '12' between 'hepatic' and 'injury' (line 13): numbers"),
-        ("drug-induced hepa-\ntic injury", "'hepa' and 'tic' are one word, split by a hyphen"),
+        # A word split by a hyphen alone is found (Drug_Japan D7); with a line number after
+        # it the quote fails, and the split is said with the number.
+        ("drug-induced hepa-\ntic\n12\ninjury",
+         "'hepa' and 'tic' are one word, split by a hyphen"),
         ("hepatic injury", "the source has 'drug-induced' between 'of' and 'hepatic' (line 12)"),
         ("drug-induced liver injury",
          "after 'induced' the quote has 'hepatic', where the source has 'liver injury was'"),
@@ -25730,6 +26019,94 @@ def test_a_quote_not_in_its_source_says_what_stands_in_the_way(
     assert len(found) == 1 and found[0].severity == "fail", report.render(project)
     assert said in found[0].message, found[0].message
     assert report.counts["literature_failed"] == 1
+
+
+#: The sentence of the example's ledger quote, as a journal of two columns sets it: across
+#: four lines of the left column, beside four of the right (Drug_Japan D7).
+COLUMN_LEFT = (
+    "The crude incidence of drug-induced",
+    "hepatic injury was 14 per 100 000",
+    "person-years. Incidence rose with age",
+    "and did not differ meaningfully by sex.",
+)
+COLUMN_RIGHT = (
+    "Hepatic injury was defined as a",
+    "hospital discharge diagnosis of toxic",
+    "liver disease, confirmed by a raised",
+    "alanine aminotransferase in 30 days.",
+)
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="pdftotext is not installed")
+@pytest.mark.parametrize(
+    ("quote", "found"),
+    [
+        ("The crude incidence of drug-induced hepatic injury was 14 per 100 000 person-years.",
+         True),
+        # A word the page does not hold: still not found, read either way.
+        ("The crude incidence of drug-induced liver injury was 14 per 100 000 person-years.",
+         False),
+    ],
+)  # fmt: skip
+def test_a_quote_across_the_lines_of_a_column_is_found_in_the_page_s_reading_order(
+    project: Path, quote: str, found: bool
+) -> None:
+    """Drug_Japan D7: G7 read a stored PDF as `pdftotext -layout` sets it, where each line
+    of a page of two columns holds a line of each, so a quote longer than a line of the left
+    column was cut by every line of the right and failed. It is looked for in the page's
+    reading order too, where one column is read after the other; a quote the page does not
+    hold still fails."""
+    from proof_pdf import typeset
+
+    sources = project / "literature" / "sources"
+    lines = [*COLUMN_LEFT, *[""] * (60 - len(COLUMN_LEFT)), *COLUMN_RIGHT]
+    (sources / "fictionalHepaticCohort2021.pdf").write_bytes(typeset(lines))
+    (sources / "fictionalHepaticCohort2021.txt").unlink()
+    path = project / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    entry = next(e for e in document["entries"] if e["key"] == "background.reported_incidence")
+    entry["source_file"] = "sources/fictionalHepaticCohort2021.pdf"
+    entry["quote"] = quote
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = _literature_report(project)
+    failed = [f for f in report.findings if f.code == "quote-not-in-source"]
+    assert len(failed) == (0 if found else 1), report.render(project)
+
+
+@pytest.mark.parametrize(
+    ("written", "found"),
+    [
+        # A word a typesetter broke at a line's end, and one broken at its own hyphen.
+        ("drug-induced hepa-\ntic injury", True),
+        ("drug-\ninduced hepatic injury", True),
+        ("drug-  \n  induced hepatic injury", True),
+        # Its hyphen as a typesetter sets it, a soft hyphen at a line's end.
+        ("drug\N{HYPHEN}induced hepa\N{SOFT HYPHEN}\ntic injury", True),
+        # Two words, not one: a space between them is no hyphen.
+        ("drug induced hepatic injury", False),
+        ("drug-induced hepa tic injury", False),
+        # A hyphen beside a digit stays: "100-000" is not "100 000".
+        ("drug-induced hepatic injury was 14 per 100-\n000", False),
+        # A hyphen at a line's end before a blank line ends a paragraph, not a word.
+        ("drug-induced hepa-\n\ntic injury", False),
+    ],
+)  # fmt: skip
+def test_a_word_broken_by_a_hyphen_is_one_word_and_two_words_stay_two(
+    project: Path, written: str, found: bool
+) -> None:
+    """Drug_Japan D7: a word a typesetter broke at a line's end with a hyphen was two words
+    to G7, in a stored copy read by any reader, and a quote of it failed. With its hyphens
+    dropped from the quote and the source alike it is one word again. A space, a digit or a
+    blank line beside the hyphen keeps it."""
+    source = project / "literature" / "sources" / "fictionalHepaticCohort2021.txt"
+    text = source.read_text(encoding="utf-8")
+    plain = "drug-induced hepatic injury"
+    if "per 100" in written:
+        plain = "drug-induced hepatic injury was 14 per 100 000"
+    source.write_text(text.replace(plain, written, 1), encoding="utf-8")
+    report = _literature_report(project)
+    failed = [f for f in report.findings if f.code == "quote-not-in-source"]
+    assert len(failed) == (0 if found else 1), report.render(project)
 
 
 @pytest.mark.parametrize(

@@ -27,6 +27,15 @@ PDF_SUFFIXES = {".pdf"}
 _TAG = re.compile(r"<[^>]+>")
 _SCRIPT = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL | re.IGNORECASE)
 _WHITESPACE = re.compile(r"\s+")
+#: A hyphen between two letters, or one that ends a line before the next line's letters,
+#: with the spaces either side of that line's end: dropped, from the quote and from the
+#: source alike, where a quote is looked for a last time (Drug_Japan D7). A typesetter breaks
+#: "cannabis-related" as "cannabis-" and "related" on the next line, and a word it breaks
+#: that has no hyphen of its own as "canna-" and "bis"; read so, either is one word.
+_JOINED = re.compile(
+    r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+    r"(?:[ \t]*\r?\n[ \t]*)?(?=[^\W\d_])"
+)
 
 # Typographic substitutions a publisher's HTML makes and a person copying a quote does not.
 _EQUIVALENT = {
@@ -81,16 +90,22 @@ def normalise(text: str) -> str:
 
 def read_source(path: Path) -> str:
     """Text of a stored source, normalised. Raises UnreadableSource when it cannot."""
+    return normalise(read_unfolded(path))
+
+
+def read_unfolded(path: Path) -> str:
+    """The text `read_source` normalises: its lines as the source has them, a PDF's as
+    `pdftotext -layout` sets them. Raises UnreadableSource when it cannot."""
     suffix = path.suffix.lower()
 
     if suffix in TEXT_SUFFIXES or suffix == "":
-        return normalise(path.read_text(encoding="utf-8", errors="replace"))
+        return path.read_text(encoding="utf-8", errors="replace")
 
     if suffix in HTML_SUFFIXES:
-        return normalise(_page_shown(path))
+        return _page_shown(path)
 
     if suffix in PDF_SUFFIXES:
-        return normalise(_read_pdf(path))
+        return _read_pdf(path)
 
     raise UnreadableSource(
         f"{path.name}: no reader for {suffix or 'a file with no extension'}; "
@@ -244,6 +259,40 @@ def contains(haystack: str, needle: str) -> bool:
     return normalise(needle).lower() in normalise(haystack).lower()
 
 
+def unhyphenated(text: str) -> str:
+    """`text` with each hyphen between two letters dropped, and each that ends a line before
+    a letter dropped with that line's end (`_JOINED`)."""
+    return _JOINED.sub("", text)
+
+
+def quote_found(path: Path, quote: str, laid_out: str) -> bool:
+    """Whether `quote` is in the stored source at `path`, whose text `read_unfolded` gave as
+    `laid_out` (Drug_Japan D7).
+
+    Looked for in that text first, then, for a PDF, in the order a reader reads its pages,
+    and then in each of these with its hyphens dropped from the quote and from the source
+    alike (`unhyphenated`). Laid out, a page of two columns gives a line of each side by
+    side, and a sentence of the left column longer than a line is cut by every line of the
+    right; in reading order one column is read after the other. A word a typesetter broke at
+    a line's end is one word again once its hyphen goes, and so is the same word in a quote
+    copied from the web page that never broke it. What this costs: a quote that writes
+    "cooperation" is found in a source that writes "co-operation", and the other way about.
+    """
+    if contains(laid_out, quote):
+        return True
+    texts = [laid_out]
+    if path.suffix.lower() in PDF_SUFFIXES:
+        try:
+            in_order = _read_pdf(path, layout=False)
+        except UnreadableSource:
+            in_order = ""
+        if contains(in_order, quote):
+            return True
+        texts.append(in_order)
+    joined = unhyphenated(quote)
+    return any(contains(unhyphenated(text), joined) for text in texts)
+
+
 #: A number as a display prints it, grouped in threes by commas or by spaces ("1,041",
 #: "41 200") or not grouped at all ("1041"), with its sign and its decimals.
 _PLAIN_NUMBER = re.compile(
@@ -315,7 +364,9 @@ def _value_in(text: str, value: str) -> re.Match[str] | None:
     for form in _printed_forms(value):
         plain = _PLAIN_NUMBER.fullmatch(form)
         mark = plain.group("mark") if plain else None
-        before, after = _NOT_BEFORE, r"(?![0-9])"
+        # An ellipsis before a value hides none of it: "...14 per 100 000", as an elided
+        # quote is typed, states 14 (F02 of the Known-gaps triage).
+        before, after = "(?:" + _NOT_BEFORE + r"|(?<=\.\.))", r"(?![0-9])"
         if mark:
             before += _EARLIER_GROUP.format(mark=re.escape(mark))
             after = r"(?![0-9]|" + _FURTHER_GROUP.format(mark=re.escape(mark)) + ")"
@@ -338,6 +389,10 @@ def states_value(quote: str, display: str, calendar: str | None = None) -> bool:
     attribute an ROR of 3.4 to a paper reporting 13.42 — a misquotation of a real source,
     which is worse than an unsourced number because it looks checked. Digits adjacent to
     the match on either side, and a decimal separator or comma before it, now disqualify it.
+
+    An ellipsis before it does not: "…14 per 100 000", as an elided quote is typed, states
+    14. The ellipsis is three full stops once folded, and the stop before the value read as
+    a decimal's.
 
     A number is stated however the source groups its thousands: a display "1,041" by a
     source's "1041", and "1041" by "1 041" (`_printed_forms`), so that the manuscript prints

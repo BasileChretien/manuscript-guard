@@ -37,6 +37,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.digests import input_digest_matches, read_digest, sha256_of
 from manuscript_guard.digests import source_digest_matches as script_matches
+from manuscript_guard.titles import printed_setting
 
 from .metadata import Person, description, keywords, people, title
 from .plan import Entry, Input, settings
@@ -430,7 +431,7 @@ def crate_files(project: Project, results: Results, entries: list[Entry], inputs
     crate.entities[SPEC] = {"@id": SPEC, "@type": "CreativeWork", "name": "RO-Crate",
                             "version": "1.1"}  # fmt: skip
     paper: dict = {"@id": "#paper", "@type": "ScholarlyArticle",
-                   "name": str(project.paper.get("title", "")), "isBasedOn": {"@id": "./"}}
+                   "name": str(printed_setting(project, "title")), "isBasedOn": {"@id": "./"}}
     if authors:
         paper["author"] = authors
     if with_manuscript:

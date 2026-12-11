@@ -1010,8 +1010,17 @@ a fix".
   key its value, display, unit and the script that wrote it, and none of these tells one
   quantity under two names from two that agree: one script writes both, and one line of a
   loop writes 0.00 for two subgroups. The cost: one estimate emitted twice by mistake and
-  rounded two ways, 3.84 and 3.8, fails nothing unless declared.
-  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`.
+  rounded two ways, 3.84 and 3.8, fails nothing unless declared. Keys that are equal once
+  their digits are taken out, `arrests.y2019` and `arrests.y2020`, are one series, and their
+  holding one value written alike is a note too, not a warning (Drug_Japan D10, Basile,
+  2026-12-10: a series of yearly shares carried a warning for each year that repeated a
+  rounded value). Any other pair is still a warning, a series beside a key of another
+  among them. The cost: two quantities whose keys differ only in a digit, `ror.ci90_high`
+  beside `ror.ci_high`, or one estimate emitted as `model1.or` and again as `model2.or` by
+  mistake, are said only as a note.
+  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`,
+  `tests/test_corruption.py::test_the_years_of_one_series_that_share_a_value_are_a_note` and
+  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning`.
   - `same_as` ties two displays of one value (the author's decision on #628), in R as in
     Python: ".47" declared the same as "0.47" passes, and G8 notes nothing of the pair. A
     declared pair still holds one value: any difference of value fails
@@ -3020,6 +3029,22 @@ Open, recorded as each change landed:
   Japanese are read as written. A fiscal year, 令和5年度, states the Western year it opens
   in, 2023, and not the one it closes in.
   Pinned by `tests/test_literature.py::test_an_era_year_in_kanji_numerals_or_abbreviated_is_not_read`.
+- **A quote is found with the hyphens between its letters dropped.** A ledger quote and a
+  related output's quote not found as written are looked for once more with each hyphen
+  between two letters dropped, from the quote and from the source alike, and with it the
+  line's end after a hyphen that ends a line before a letter (Drug_Japan D7): a word a
+  typesetter broke there is one word again. So a quote that writes "cooperation" is found
+  where the source writes "co-operation", and the other way about. A hyphen beside a digit,
+  "COVID-19", stays, and so does one before a blank line or a space.
+  Pinned by `tests/test_literature.py::test_a_hyphen_between_letters_is_dropped_from_a_quote_and_its_source_alike`.
+- **A PDF's reading order is asked for a ledger quote and a related output's quote only.** A
+  ledger quote and a related output's quote not found in a PDF as `pdftotext -layout` sets
+  it are looked for in the order a reader reads its pages, one column after the other
+  (Drug_Japan D7). A passage of a cited work (`passage-not-in-source`) and a quotation in
+  the manuscript (`quotation-not-in-source`) are looked for as laid out only, where a
+  sentence of a page of two columns longer than a line is cut by every line of the other
+  column, and with their hyphens as written.
+  Pinned by `tests/test_literature.py::test_a_passage_or_a_quotation_is_looked_for_in_a_pdf_as_laid_out`.
 - **A PDF is read as its reader gives it, less a short table of foldings.** Curly quotes,
   the dashes, the hyphens U+2010 and U+2011, the ellipsis and the ligatures fi, fl, ff, ffi
   and ffl are folded before a quote is looked for. Anything else one reader spells out and
@@ -3040,11 +3065,7 @@ Open, recorded as each change landed:
   `tests/test_placement.py::test_words_further_apart_than_the_gap_are_not_read_as_the_quote`,
   `tests/test_placement.py::test_a_quote_its_source_does_not_hold_is_placed`
   and `tests/test_placement.py::test_more_than_two_interruptions_are_counted_not_listed`.
-- **An ellipsis set against a value hides it.** The ellipsis is folded to three full stops
-  and a value is not read with a full stop before it, so a quote holding `…14 per 100 000`
-  does not state 14 and is reported `value-not-in-quote`. With a space after the ellipsis
-  it does.
-  To fix. Pinned by `tests/test_literature.py::test_an_ellipsis_set_against_a_value_hides_it`.
+
 - **Retrieval is not automated.** The skill drives Chrome by hand; there is no DOI-to-PDF
   pipeline, deliberately, because publisher access varies and bulk fetching is not
   something this tool should make easy. Accepted.
@@ -7240,7 +7261,17 @@ Open, recorded as each change landed:
   number.** There is no separate namespace for design parameters, so they come from the
   analysis or they fail the gate. That is the intended answer — the reported study period
   should be the data's actual range — but it is friction, and the finding's hint now says
-  what to do rather than leaving the author to guess. Accepted.
+  what to do rather than leaving the author to guess. The title is held to it too, and can
+  meet it: `paper.yaml`'s `title` and `short_title` take a value's binding,
+  `{{results.first_year}}–{{results.last_year}}`, which G2 checks as it checks the text's,
+  and which prints as its display wherever the title prints, the documents, the title page,
+  the rest of the submission pack, the co-author's page and the deposits (Drug_Japan D4,
+  Basile, 2026-12-10). A range typed in the title is still a number no source backs. A
+  binding of another kind, a table's or a pointer's, prints nothing there and is reported,
+  and so is any binding in a keyword. The covering letter is the author's own text, and the
+  tool prints no title into it.
+  Pinned by `tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`
+  and `tests/test_corruption.py::test_a_title_s_number_and_binding_are_held_as_the_text_s`.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
   `<w:t>` runs, because the bookmark that identifies the paragraph is discarded by pandoc's
   markdown writer. Only the words the co-author changed are written, so formatting is lost
@@ -9762,7 +9793,7 @@ Open, recorded as each change landed:
   other than those listed ("Online Appendix", "Data Supplement" further down) is not known. A
   publisher behind a bot check answers this computer with that page, which is not kept, so its
   works are left to the browser. PubMed's abstract is not asked for (`lookup` reaches only its
-  summaries, which hold none), nor a cited web page with no DOI. Zotero not running still
+  summaries, which hold none). Zotero not running still
   stops the run before the web is asked, as it did. Round 1 of #565 left these, each not done:
   Pinned by `tests/test_fetch_sources.py::test_a_version_openalex_did_not_label_is_kept_by_its_title`,
   `tests/test_fetch_sources.py::test_a_preprint_printing_its_own_doi_is_not_taken_by_the_title`,
@@ -9770,8 +9801,29 @@ Open, recorded as each change landed:
   `tests/test_fetch_sources.py::test_a_paper_that_names_a_cited_work_s_doi_alone_is_filed_as_that_work`,
   `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_not_known`,
   `tests/test_fetch_sources.py::test_a_paywall_page_is_not_kept_and_the_abstract_is_written`,
-  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_or_a_web_page_alone_is_not_asked_for`
+  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_alone_is_not_asked_for`
   and `tests/test_fetch_sources.py::test_zotero_not_running_stops_the_run_before_the_web_is_asked`.
+  - The page at an entry's web address is kept only where the entry is a web page (`@online`,
+    or `@misc` with no DOI) and the page's `<title>`, first headings or citation metadata give
+    the work's title whole: a page that gives it only in its running text is left wanted, and
+    so is an `@article`'s page, a journal's page for it that shows its title. An address that
+    answers with a page, as a site's home page does where a removed report redirects to it, is
+    not taken to be gone, so the Wayback Machine is not asked.
+    Pinned by `tests/test_fetch_sources.py::test_a_web_page_that_does_not_show_the_works_title_is_not_kept`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_machine`.
+  - A web page whose title gives the work's title is kept as the work, though it be another
+    page under the same title, a news item about the report. Accepted.
+  - The Wayback Machine is asked for its latest copy of an address that answered, and an older
+    one is not looked for where the latest is of another document. Accepted.
+  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host
+    gave no answer at all: an address that answers 403 or 500, as a site that turns scripts
+    away does, is not taken to be gone, and an address refused, one on this computer's
+    network, is never sent to the archive (round 1 of #1053).
+    Pinned by `tests/test_fetch_sources.py::test_a_web_address_refused_is_not_asked_of_the_wayback_machine`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine`.
+  - A page's `<title>` is read in its head alone, and a heading only where it closes within
+    4,096 characters, among the first 24 opened, so that the scan grows with the page: a page
+    that sets the work's title further down is left wanted. Accepted.
   - The preview test needs a page range in `references.bib`: an entry with an article number
     (`pages = {e0245}`) or none keeps a publisher's first-page preview.
     Pinned by `tests/test_fetch_sources.py::test_a_first_page_preview_of_a_work_with_no_page_range_is_kept`
@@ -10173,11 +10225,10 @@ Open, recorded as each change landed:
     too: "There is no evidence that X causes Y", cited to an editorial, gets the note,
     though an editorial can say that much.
     Pinned by `tests/test_corruption.py::test_a_statement_that_evidence_is_lacking_is_noted_on_an_editorial`.
-  - A heading with no blank line after it is read as part of the sentence it runs into, and
-    so is the text of a pipe table's cells: `## Causes of liver injury` over a sentence
-    citing a case report gives the note, a capitalised effect or causation word opening the
-    heading or the cell being read as the first word of that sentence.
-    To fix. Pinned by `tests/test_corruption.py::test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it`.
+  - Of a pipe table's row, only the cells that cite are read: a claim in one cell with its
+    citation in the cell beside it gives no note. And a heading is taken off the sentence
+    under it only where it stands in the same paragraph, as pandoc reads the two.
+    Pinned by `tests/test_corruption.py::test_a_heading_or_another_cell_is_not_read_into_the_sentence_after_it`.
   - A hedge silences the note, whatever it hedges: "X caused Y, which may explain Z" holds
     "may" and is passed over. Only the hedges of `data/claim_strength.yaml` count: "has been
     reported to cause" holds none and is noted.
@@ -11265,26 +11316,16 @@ Open, recorded as each change landed:
   command is gone, and names every LaTeX key `\cite{key}`. A finding about an entry of
   `references.bib`, a duplicate, an identifier or a lookup, still names it `@key`.
   Pinned by `tests/test_corruption.py::test_g7_names_a_cited_work_as_the_manuscript_cites_it`.
-- **From Better BibTeX 8, a key is taken as pinned only where a key of the user's own
-  library can ask for the preferences.** `lookup` reads `resetKeyOnChange` from Better
-  BibTeX's export of one found key, and the export names no library, so it asks with a key
-  the user's own library resolved (see "From Better BibTeX 8, every key is pinned and none
-  is in Extra"). A manuscript that cites only works of a group library has no such key: no
-  preference is read, every key is held to Extra, which Better BibTeX 8 leaves empty, and
-  G7 fails each as `citation-key-unpinned` (round 3 of #540, finding 1: with
-  `FakeBBT([csl("g", False, library=7)], better_bibtex="9.0.77")`, `lookup(("g",)).pinned`
-  is empty, and with one key of the user's library beside it both are pinned). The
-  whole-library fallback, reached only where `item.pandoc_filter` or the condition search
-  is refused, still asks with `min(in_index)` across every library, so there the key can be
-  a group's and the export refused, with the same result (finding 2). The unpinned hint's
-  "where its preferences can be read" reads as the key's preferences, not Better BibTeX's
-  (finding 3). And a timeout in the export raises `ZoteroUnavailable`, as any call's does,
-  and G7's Zotero side is skipped for the run as `zotero-unreadable` (round 2, finding 2).
-  Closed by an export that names the group's library, if `item.export` takes one, or
-  another way to read the preferences; by the fallback taking its key from the user's
-  library; and by naming Better BibTeX in the hint.
-  To fix. Pinned by `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_held_to_extra_under_better_bibtex_8`
-  and `tests/test_zotero.py::test_g7_fails_every_key_of_a_group_library_under_better_bibtex_8`.
+- **From Better BibTeX 8, a timeout reading the preferences skips G7's Zotero side.**
+  `lookup` reads `resetKeyOnChange` from Better BibTeX's export of one found key, asked of
+  the library that holds it (see "From Better BibTeX 8, every key is pinned and none is in
+  Extra"). A timeout in that export raises `ZoteroUnavailable`, as any call's does, and G7's
+  Zotero side is skipped for the run as `zotero-unreadable` (round 2 of #540, finding 2).
+  The export with a library was tried against Better BibTeX 9.0.77 with the user's own
+  library and one it does not know; no group library was at hand, and the tests answer for
+  one as that version's refusal and acceptance say it would.
+  Pinned by `tests/test_zotero.py::test_g7_passes_the_keys_of_a_group_library_under_better_bibtex_8`
+  and `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_pinned_under_better_bibtex_8`.
 - **In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.** In
   `\texttt` a typewriter font prints both as typed, but the reader reads ``` `` ``` there as an
   opening mark already, and a `"` after it as the closing one. Babel's German shorthands other
@@ -11306,6 +11347,57 @@ Open, recorded as each change landed:
   masked text into lines puts the file's line breaks back first (`kept_breaks`); one that
   counts lines in the masked text under a comment of several lines, rather than in the file,
   counts short. The front matter's and a listing's line breaks are kept. Accepted.
+
+- **`doctor` cannot see the Zotero Connector.** A browser extension is the browser's, and
+  nothing outside the browser can read which are installed, so `doctor` lists it as unseen
+  every time, with its store links, whether it is there or not (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_the_connector_is_always_unseen`.
+- **`doctor`'s package names were read on one day.** winget's ids, Homebrew's formulae and
+  casks and Ubuntu's packages are those their catalogues gave on 2026-12-11. A package renamed
+  since (Homebrew's cask for R was `r` before it was `r-app`) makes the command fail with the
+  package manager's own message, until the name is changed in `doctor/pieces.py`, whose table
+  docs/install.md prints. Accepted.
+- **On Linux, `doctor` gives commands for apt only.** On Fedora, Arch, openSUSE and the others
+  it gives each piece's page instead, and Zotero, Quarto and Ollama, of which apt has no
+  package, are pages on Debian and Ubuntu too. Debian's and Ubuntu's pandoc and R are older
+  than the vendors' latest (Ubuntu 24.04: pandoc 3.1.3, R 4.3.3), and docs/install.md says
+  where newer ones come from (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_without_a_package_manager_each_piece_gets_its_page`.
+- **`doctor` looks for LaTeX as latexmk, pdflatex and Perl.** It does not ask whether the
+  distribution holds the classes and packages a journal's template loads, nor look for the
+  engine a build given `--engine xelatex` or `lualatex` runs; apt's
+  `texlive-latex-recommended` lacks both. The build says what is missing when it runs.
+  Accepted.
+- **With Zotero closed, `doctor` looks for Zotero where its installers and packages put it,
+  and for Better BibTeX in Zotero's own profile folders only.** Flathub's Zotero is looked
+  for, its profiles under `~/.var/app` included. A Zotero unpacked from its tarball into a
+  folder of the person's choosing is said to be missing until it runs, and a profile kept
+  elsewhere (`-profile`) is not looked in, so its Better BibTeX is said to be missing until
+  Zotero runs and answers. Accepted.
+- **`doctor`'s winget command names every missing package at once.** winget 1.30 takes several
+  in one call; an older App Installer that takes one refuses the command, with winget's own
+  message. Updating App Installer from the Microsoft Store, or running the command once for
+  each id, puts it right (2026-12-11). Accepted.
+- **`doctor --install` cannot tell a person's yes from a program's.** It refuses where no
+  terminal is attached and where nothing answers its prompt, an input that ends as NUL does on
+  Windows or Ctrl-C included, but a program that types at a terminal, as an agent tool with a
+  pseudo-terminal can, could give the yes. `next` gives the step to the author and the docs
+  tell an agent not to answer it; nothing stops one that does (2026-12-11). Accepted.
+- **`doctor --install` installs what the project needs, and outside a project what every
+  project needs.** That includes pandoc, since `init` starts a manuscript in Markdown. R,
+  LaTeX, Quarto and git are listed outside a project with the command that adds each, for the
+  person to run, and are installed by `--install` only inside a project that uses them
+  (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
+- **`next` names a missing program from a quick look.** It asks no program anything and
+  Zotero only its ping, so R's packages are left to `doctor`, and so is Better BibTeX while
+  Zotero runs: `next` names neither of them as missing. Nor does it ask a `pdftotext` whose it
+  is, so Git's Xpdf on PATH passes for poppler (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_quick_runs_no_program_and_asks_zotero_only_its_ping`.
+- **A program `--install` has just installed is not seen until a new terminal.** The running
+  process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
+  again. R is the exception: its packages are installed in the same run, from where CRAN's
+  installer puts R on Windows. Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -15128,10 +15220,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 - **An author question is closed by any answer in its field.** G4's `author-question-open`
   (`author_questions.py`, built 2026-11-30 for issue #803) reads whether a field is filled, and
-  cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
-  question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
-  skills say not to). Accepted.
-  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+  cannot read whether it is true: an agent that writes `funding: none` or `["None"]` unasked
+  closes the question, as it would close G4's other checks of a record (the hook, AGENTS.md
+  and the skills say not to). Accepted.
+  - None for every author beside a funding statement that names a grant is not said: G4
     holds the statement to the grants on record, and there is none. Accepted.
   - Whom the answer came from is not recorded: there is no date and no name beside a field of
     authors.yaml. Accepted.
@@ -15353,6 +15445,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
+  `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
+  (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as
+  "n.d." on purpose, has to be given one, the year it was read or last updated, or the
+  finding stands. The rule reads only whether the field is there, not what the style prints
+  for its absence. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

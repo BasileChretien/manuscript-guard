@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/doctor/1",
+  "title": "manuscript-guard doctor --json",
+  "description": "What `manuscript-guard doctor --json` prints: each program or extension outside Python, whether the project needs it and whether this machine has it, and what `--install` would do. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2. Each field is described where it is defined below; docs/install.md says what doctor does.",
+  "type": "object",
+  "required": ["schema", "tool_version", "system", "project", "pieces", "lacking", "plan"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "manuscript-guard/doctor/1"},
+    "tool_version": {"type": "string"},
+    "system": {"enum": ["windows", "macos", "linux"]},
+    "project": {
+      "type": ["object", "null"],
+      "description": "The project the folder is in, null outside one.",
+      "required": ["root", "format", "languages", "repository"],
+      "additionalProperties": false,
+      "properties": {
+        "root": {"type": "string"},
+        "format": {"enum": ["markdown", "latex"]},
+        "languages": {"type": "array", "items": {"type": "string"}},
+        "repository": {"type": "boolean"}
+      }
+    },
+    "pieces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "name", "need", "when", "state", "said", "unlocks", "without", "page", "fix"],
+        "additionalProperties": false,
+        "properties": {
+          "key": {"type": "string"},
+          "name": {"type": "string"},
+          "need": {"enum": ["needed", "if", "not-needed", "optional"], "description": "if: outside a project, needed by a project that uses what it unlocks."},
+          "when": {"enum": ["always", "markdown", "latex", "r", "quarto", "repository", "optional"]},
+          "state": {"enum": ["found", "missing", "partial", "unseen"], "description": "unseen: it cannot be seen from here, as a browser extension cannot."},
+          "said": {"type": "string"},
+          "unlocks": {"type": "string"},
+          "without": {"type": "string"},
+          "page": {"type": "string"},
+          "fix": {"type": ["string", "null"], "description": "A command that puts it right where installing would not: a variable naming the program."}
+        }
+      }
+    },
+    "lacking": {"type": "array", "items": {"type": "string"}, "description": "The keys of the pieces needed here that are missing or only partly there."},
+    "plan": {
+      "type": "object",
+      "required": ["manager", "commands", "line", "installs", "r_code", "better_bibtex", "by_hand", "fixes", "no_manager"],
+      "additionalProperties": false,
+      "properties": {
+        "manager": {"enum": ["winget", "brew", "apt", null]},
+        "commands": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+        "line": {"type": "string", "description": "The commands as one line to paste."},
+        "installs": {"type": "array", "items": {"type": "string"}},
+        "r_code": {"type": ["string", "null"], "description": "R code that installs the R packages lacking."},
+        "better_bibtex": {"type": "boolean", "description": "--install fetches Better BibTeX's .xpi."},
+        "by_hand": {
+          "type": "array",
+          "items": {"type": "object", "required": ["key", "said"], "additionalProperties": false,
+                    "properties": {"key": {"type": "string"}, "said": {"type": "string"}}}
+        },
+        "fixes": {
+          "type": "array",
+          "items": {"type": "object", "required": ["key", "command"], "additionalProperties": false,
+                    "properties": {"key": {"type": "string"}, "command": {"type": "string"}}}
+        },
+        "no_manager": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

@@ -78,8 +78,13 @@ artefacts:
     elsewhere: true
   # A marker in capitals with a Roman numeral, "[INSERT TABLE XIV]", is in capitals and
   # brackets throughout and says INSERT, and is a marker here too (round 1 of #625).
+  # A marker that explains itself, its capitals then a colon or a dash and any words up to
+  # the bracket in the same paragraph, "[TO BE SUPPLIED: publish the deposit, doi:..., and
+  # cite it]", "[TODO - check the dates]", is one too: the tool's own documents write them
+  # so, and one went to a co-author unflagged at every stage (athlete-leakage-study A3;
+  # Basile, 2026-12-11). Up to 300 characters after the colon.
   - id: placeholder-capitals
-    pattern: '\[(?!INSERT[ \t]+(?:TABLE|FIGURE)[ \t]+(?:XVI{0,3}|XIV|XIX|XI{1,3}|VI{0,3}|IV|IX|I{1,3})(?:[ \t]+(?:ABOUT[ \t]+)?HERE)?[ \t]*\])(?=[A-Z \t/–-]*\b(?:TO[ \t]+(?:BE[ \t]+)?(?:COMPLETED?|ADDED|CONFIRMED|DETERMINED|DECIDED|FILLED|UPDATED|WRITTEN|CHECKED|VERIFIED|SUPPLIED|PROVIDED)|NEEDED|NEEDS|PLACEHOLDER|INSERT|TBD|TBC|TODO|VERIFY|PENDING|MISSING|FILL)\b)[A-Z][A-Z \t/–-]*\](?![(\[{]|:[ \t]*<?[a-z][a-z0-9+.-]*://)'
+    pattern: '\[(?!INSERT[ \t]+(?:TABLE|FIGURE)[ \t]+(?:XVI{0,3}|XIV|XIX|XI{1,3}|VI{0,3}|IV|IX|I{1,3})(?:[ \t]+(?:ABOUT[ \t]+)?HERE)?[ \t]*\])(?=[A-Z \t/–-]*\b(?:TO[ \t]+(?:BE[ \t]+)?(?:COMPLETED?|ADDED|CONFIRMED|DETERMINED|DECIDED|FILLED|UPDATED|WRITTEN|CHECKED|VERIFIED|SUPPLIED|PROVIDED)|NEEDED|NEEDS|PLACEHOLDER|INSERT|TBD|TBC|TODO|VERIFY|PENDING|MISSING|FILL)\b)[A-Z][A-Z \t/–-]*(?:[:–—-](?:[^\]\n]|\n(?![ \t]*\n)){0,300})?\](?![(\[{]|:[ \t]*<?[a-z][a-z0-9+.-]*://)'
     why: Unfilled placeholder text
     elsewhere: true
   # Text left to stand in for text, and instructions left for the writer. "Replace later" only

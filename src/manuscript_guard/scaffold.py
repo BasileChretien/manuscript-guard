@@ -552,13 +552,91 @@ def _in_latex(rules: str) -> str:
     return rules.replace("`manuscript-guard build`, `render`, ", "`manuscript-guard build`, ", 1)
 
 
-#: The lines of `.gitignore` a project needs, each with the spellings that leave the same out.
-_IGNORED = {
-    "build/": {"build", "build/", "/build", "/build/", "build/*", "/build/*"},
-    "literature/sources/*": {"literature/sources", "literature/sources/",
-                             "literature/sources/*", "/literature/sources",
-                             "/literature/sources/", "/literature/sources/*"},
-}  # fmt: skip
+#: Why each of the two lines of `.gitignore` belongs there, said for the one missing.
+_BUILD_WHY = "it does not leave out what the build writes (`{line}`)"
+_SOURCES_WHY = ("it does not leave out the stored copies of cited works, paywalled papers "
+                "among them, which a public repository would publish (`{line}`)")  # fmt: skip
+#: Files the build writes and copies of cited works, by the names git is asked about: a
+#: line is missing where git would commit any of its folder's.
+_BUILT = ("manuscript.docx", "supplementary.docx", "manuscript.pdf")
+_COPIES = ("a-cited-work.pdf", "a-cited-work.html", "a-cited-work.txt")
+
+
+@dataclass(frozen=True)
+class IgnoreLine:
+    """A line an existing `.gitignore` needs: the line, why, the paths git is asked about,
+    and the spellings that count where git cannot be asked."""
+
+    line: str
+    why: str
+    probes: tuple[str, ...]
+    spellings: frozenset[str]
+
+
+def ignore_lines(root: Path) -> list[IgnoreLine]:
+    """The two lines of `.gitignore` this project needs, for the folders its paper.yaml
+    names (`paths:`): what the build writes, and the stored copies of cited works unless
+    paper.yaml says the repository commits them. A folder outside the project is not this
+    repository's to leave out."""
+    from manuscript_guard.contracts import load_project
+
+    root = Path(root).resolve()
+    try:
+        project = load_project(root)[0]
+        build, literature = project.path("build"), project.path("literature")
+        committed = project.sources_in_git
+    except ContractError:
+        build, literature, committed = root / "build", root / "literature", False
+    wanted = [(build, "{folder}/", _BUILD_WHY, _BUILT)]
+    if not committed:
+        wanted.append((literature / "sources", "{folder}/*", _SOURCES_WHY, _COPIES))
+    lines = []
+    for path, form, why, names in wanted:
+        try:
+            folder = path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            continue
+        if folder in ("", "."):
+            continue
+        line = form.format(folder=folder)
+        spellings = {f"{lead}{folder}{tail}" for lead in ("", "/") for tail in ("", "/", "/*")}
+        lines.append(IgnoreLine(line, why.format(line=line),
+                                tuple(f"{folder}/{name}" for name in names),
+                                frozenset(spellings)))  # fmt: skip
+    return lines
+
+
+def _ignored_by_git(root: Path, paths: list[str]) -> frozenset[str] | None:
+    """Those of `paths` that the repository's own rules leave out, asked of git; None where
+    git cannot say (no git, no repository, no answer in time).
+
+    The rules, not the index (`--no-index`): a file committed before its line was written
+    is still one the line leaves out from now on. And not the machine's own list
+    (`core.excludesFile`), which a co-author's clone does not have."""
+    import os
+    import subprocess
+
+    from manuscript_guard.gates.custodian import GIT_SECONDS
+
+    try:
+        asked = subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", f"core.excludesFile={os.devnull}",
+             "check-ignore", "--no-index", "--stdin", "-z"],
+            cwd=root,
+            input="".join(f"{path}\0" for path in paths),
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GIT_SECONDS,
+            check=False,
+            env={**os.environ, "LC_ALL": "C", "LANGUAGE": "C"},
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    # 0: some are ignored; 1: none is; anything else, git could not say.
+    if asked.returncode not in (0, 1):
+        return None
+    return frozenset(part for part in asked.stdout.split("\0") if part)
 #: The line of `.gitattributes` the digests need, as its words.
 EOL_LINE = "* text=auto eol=lf"
 #: The line that keeps an SVG figure's bytes as its script wrote them.
@@ -581,10 +659,15 @@ def git_lines_to_add(root: Path) -> dict[str, list[str]]:
     wanted: dict[str, list[str]] = {}
     ignore = _lines(root / ".gitignore")
     if ignore is not None:
-        missing = [line for line, spellings in _IGNORED.items()
-                   if not spellings & set(ignore)]  # fmt: skip
-        if "literature/sources/*" in missing and _sources_in_git(root):
-            missing.remove("literature/sources/*")
+        needed = ignore_lines(root)
+        # Git's own answer, where it gives one: a broader pattern, a nested `.gitignore`, a
+        # later `!` line, a BOM and a leading space are then read as git reads them. Where
+        # it gives none, the file's lines by their spelling, as before.
+        left_out = _ignored_by_git(root, [probe for line in needed for probe in line.probes])
+        if left_out is None:
+            missing = [line.line for line in needed if not line.spellings & set(ignore)]
+        else:
+            missing = [line.line for line in needed if not set(line.probes) <= left_out]
         if missing:
             wanted[".gitignore"] = missing
     attributes = _lines(root / ".gitattributes")
@@ -789,15 +872,6 @@ def read_lines(path: Path) -> list[str] | None:
     """A git file's lines as `git_lines_to_add` reads them, each stripped of the white space
     around it; None where it cannot be read."""
     return _lines(path)
-
-
-def _sources_in_git(root: Path) -> bool:
-    from manuscript_guard.contracts import load_project
-
-    try:
-        return load_project(root)[0].sources_in_git
-    except ContractError:
-        return False
 
 
 def rules_to_add(root: Path, *, latex: bool = False) -> str | None:

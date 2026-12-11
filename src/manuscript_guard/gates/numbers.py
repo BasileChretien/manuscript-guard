@@ -47,6 +47,7 @@ from manuscript_guard.gates.numbers_said import (
     _statement_hint,
     unresolved,
 )
+from manuscript_guard.gates.numbers_settings import setting_bindings
 from manuscript_guard.gates.numbers_typed import (
     _typed_finding,
     _undeclared_threshold,
@@ -70,6 +71,7 @@ from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.reference_lists import reference_lists
 from manuscript_guard.text.sections import chain_at, chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms
+from manuscript_guard.titles import BOUND_SETTINGS
 
 SOURCE_GLOB = "*.md"
 
@@ -349,6 +351,9 @@ def check_numbers(
     report = report.merge(data_dates(sentenced, namespace))
     report = report.merge(dates_in_english(namespace, project.english_variant))
     report = report.merge(_paper_yaml_prose(project, classifier))
+    in_settings, quoted_there = setting_bindings(project, namespace)
+    report = report.merge(in_settings)
+    referenced |= quoted_there
     report = report.merge(_replies(project, classifier, namespace, literature.refused))
     report = report.merge(_emitted_tables(results, classifier))
     report = report.merge(_declared_intervals(namespace))
@@ -651,7 +656,8 @@ def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
     `short_title` of "A 9.99-fold excess in 41 200 reports" arrived as a Subtitle-styled
     paragraph at the top of the .docx with `check` reporting nothing at all.
 
-    The same classifier as prose, because that is what it becomes.
+    The same classifier as prose, because that is what it becomes. The title and the short
+    title may bind a number instead, as the text does (`numbers_settings`; Drug_Japan D4).
     """
     report = Report()
     for key in PAPER_PROSE:
@@ -671,8 +677,10 @@ def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
                         path=project.root / "paper.yaml",
                         context=text[:160],
                         hint=_how_to_declare(atom)
-                        + "bind it or reword the title: the build writes this into the "
-                        "document's front matter, where pandoc renders it",
+                        + ("bind it, {{results.<key>}} as in the text, or reword it: the "
+                           if key in BOUND_SETTINGS else "reword the keyword: the ")
+                        + "build writes this into the document's front matter, where pandoc "
+                        "renders it",
                         # The setting's value is its sentence (`keys`).
                         subject=statistic(atom.text), at=atom.start,
                         sentence=digest(MAIN, f"{key}: {text}"),

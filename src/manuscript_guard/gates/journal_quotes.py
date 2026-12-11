@@ -618,8 +618,17 @@ class _Shown(HTMLParser):
     none`: a guidelines page folds its sections in accordions and tabs, and the author opens
     one and copies a quote from it (DESIGN.md, Known gaps)."""
 
-    def __init__(self) -> None:
+    def __init__(self, unshown: frozenset[str] = _UNSHOWN, *, edged: frozenset[str] = frozenset(),
+                 edge: str = "", seam: str = "") -> None:  # fmt: skip
         super().__init__(convert_charrefs=True)
+        #: What is not read, with all it holds: `_UNSHOWN` for a journal's page.
+        self.unshown = unshown
+        #: The inline elements whose start and end are marked by `edge` in `parts`, and what
+        #: marks the start and end of every other element and a comment, for the caller to
+        #: read: neither for a journal's page.
+        self.edged = edged
+        self.edge = edge
+        self.seam = seam
         self.parts: list[str] = []
         self._skipping: str | None = None
         self._depth = 0
@@ -632,7 +641,7 @@ class _Shown(HTMLParser):
             if tag == self._skipping:
                 self._depth += 1
             return
-        if tag in _UNSHOWN:
+        if tag in self.unshown:
             self._skipping, self._depth = tag, 1
             return
         self._navigation += tag == "nav"
@@ -642,6 +651,7 @@ class _Shown(HTMLParser):
         elif tag == "a" and self._after_link:
             self.parts.append(" ")
             self._after_link = False
+        self.parts.append(self.edge if tag in self.edged else self.seam)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -662,6 +672,11 @@ class _Shown(HTMLParser):
             self._after_link = False
         elif tag == "a" and self._navigation:
             self._after_link = True
+        self.parts.append(self.edge if tag in self.edged else self.seam)
+
+    def handle_comment(self, data: str) -> None:
+        if self._skipping is None:
+            self.parts.append(self.seam)
 
     def handle_data(self, data: str) -> None:
         if self._skipping is None:

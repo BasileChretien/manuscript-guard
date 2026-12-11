@@ -27,6 +27,15 @@ PDF_SUFFIXES = {".pdf"}
 _TAG = re.compile(r"<[^>]+>")
 _SCRIPT = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL | re.IGNORECASE)
 _WHITESPACE = re.compile(r"\s+")
+#: A hyphen between two letters, or one that ends a line before the next line's letters,
+#: with the spaces either side of that line's end: dropped, from the quote and from the
+#: source alike, where a quote is looked for a last time (Drug_Japan D7). A typesetter breaks
+#: "cannabis-related" as "cannabis-" and "related" on the next line, and a word it breaks
+#: that has no hyphen of its own as "canna-" and "bis"; read so, either is one word.
+_JOINED = re.compile(
+    r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+    r"(?:[ \t]*\r?\n[ \t]*)?(?=[^\W\d_])"
+)
 
 # Typographic substitutions a publisher's HTML makes and a person copying a quote does not.
 _EQUIVALENT = {
@@ -53,6 +62,12 @@ _EQUIVALENT = {
     "\N{HORIZONTAL ELLIPSIS}": "...",
 }
 
+#: The full-width forms of ASCII's printable characters (U+FF01 to U+FF5E), each as the one
+#: it is the width of: a Japanese, Chinese or Korean text sets "５年" and "（９５％" in them,
+#: and a person types 5 and (95%. One for one, so that nothing else of the text moves; only
+#: these, not NFKC, which also reads "10²" as 102 and "①" as 1.
+_WIDE = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+
 
 class UnreadableSource(Exception):
     """The source exists but its text could not be extracted."""
@@ -63,9 +78,11 @@ def normalise(text: str) -> str:
 
     A quote copied from a rendered page and the same sentence extracted from a PDF differ
     in curly quotes, dash width, ligatures and line wrapping, none of which change what was
-    written. Comparing without folding them produces failures that are all noise, and a
-    check whose failures are noise gets switched off.
+    written; a source set in East Asian type differs from what is typed in the width of its
+    digits, letters and stops as well (`_WIDE`). Comparing without folding them produces
+    failures that are all noise, and a check whose failures are noise gets switched off.
     """
+    text = text.translate(_WIDE)
     for source, target in _EQUIVALENT.items():
         text = text.replace(source, target)
     return _WHITESPACE.sub(" ", text).strip()
@@ -73,17 +90,22 @@ def normalise(text: str) -> str:
 
 def read_source(path: Path) -> str:
     """Text of a stored source, normalised. Raises UnreadableSource when it cannot."""
+    return normalise(read_unfolded(path))
+
+
+def read_unfolded(path: Path) -> str:
+    """The text `read_source` normalises: its lines as the source has them, a PDF's as
+    `pdftotext -layout` sets them. Raises UnreadableSource when it cannot."""
     suffix = path.suffix.lower()
 
     if suffix in TEXT_SUFFIXES or suffix == "":
-        return normalise(path.read_text(encoding="utf-8", errors="replace"))
+        return path.read_text(encoding="utf-8", errors="replace")
 
     if suffix in HTML_SUFFIXES:
-        raw = path.read_text(encoding="utf-8", errors="replace")
-        return normalise(_TAG.sub(" ", _SCRIPT.sub(" ", raw)))
+        return _page_shown(path)
 
     if suffix in PDF_SUFFIXES:
-        return normalise(_read_pdf(path))
+        return _read_pdf(path)
 
     raise UnreadableSource(
         f"{path.name}: no reader for {suffix or 'a file with no extension'}; "
@@ -103,7 +125,9 @@ def read_in_reading_order(path: Path) -> str:
     if suffix in TEXT_SUFFIXES or suffix == "":
         return path.read_text(encoding="utf-8", errors="replace")
     if suffix in HTML_SUFFIXES:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        from manuscript_guard.gates.journal_quotes import _decoded
+
+        raw = _decoded(path.read_bytes())
 
         def kept(found: re.Match[str]) -> str:
             return " " + "\n" * found.group().count("\n")
@@ -115,6 +139,58 @@ def read_in_reading_order(path: Path) -> str:
         f"{path.name}: no reader for {suffix or 'a file with no extension'}; "
         f"save its text as .txt alongside it"
     )
+
+
+#: What a stored page holds that is not its text: what it runs and styles with. The rest is
+#: read, a `<title>`, a `<template>` and a `<noscript>` among it, as it always was: a quote
+#: found in a page stays found in it.
+_UNREAD = frozenset({"script", "style"})
+#: The inline elements that stay apart from a digit beside them: `13.4<sup>2</sup>` is 13.4
+#: and an exponent, never 13.42, and `10<sup>5</sup>` never 105 (round 1 of #1019); so is a
+#: subscript's digit from the letters beside it, `H<sub>2</sub>O` read as "H 2 O", as the base
+#: read every tag. Between letters they join, as any inline element does: `E<sub>max</sub>`.
+_APART = frozenset({"sup", "sub"})
+#: Where an element of `_APART` opens or closes, in the page's text until it is read: a NUL,
+#: which no page's text keeps.
+_EDGE = "\x00"
+#: Where any other element opens or closes, or a comment stands: a digit on each side of it
+#: stays apart from the other, `13.4<span>2</span>` read as "13.4 2" as it was before the
+#: reading joined inline elements, since a raised `<span>`, a link or `<i>` sets a reference
+#: mark or an exponent as `<sup>` does (round 2 of #1019). Letters and a digit join across it.
+_SEAM = "\x01"
+#: A run of the marks where elements open or close.
+_MARKS = re.compile(r"[\x00\x01]+")
+
+
+def _parted(text: str) -> str:
+    """`text` with each run of `_MARKS` read: a space between two digits, or beside a digit
+    where an element of `_APART` opens or closes in it, and nothing otherwise."""
+
+    def read(run: re.Match[str]) -> str:
+        digits = (text[run.start() - 1 : run.start()].isdecimal(),
+                  text[run.end() : run.end() + 1].isdecimal())  # fmt: skip
+        return " " if all(digits) or (_EDGE in run.group() and any(digits)) else ""
+
+    return _MARKS.sub(read, text)
+
+
+def _page_shown(path: Path) -> str:
+    """The text of a stored web page as a browser shows it: in the character set it is written
+    in (a byte-order mark, then UTF-8, then what it declares in a `<meta>` or an XML
+    declaration, `journal_quotes._decoded`), an entity read as the character it names
+    (`&Delta;` as Δ, `&nbsp;` as a space), and an element inline in a sentence joining its
+    words, `<strong>` and `<a>` among them, where a block starts a line (`journal_quotes._Shown`).
+    A government's page in Shift_JIS read as UTF-8 held no Japanese sentence, an entity was
+    left as typed, and a tag set a space inside a Japanese sentence, so a true quote was refused
+    (Drug_Japan D24 and D27). A superscript or a subscript beside a digit is set apart from
+    it by a space (`_APART`), and so is a digit from a digit on the other side of any
+    element's start or end (`_SEAM`)."""
+    from manuscript_guard.gates.journal_quotes import _decoded, _Shown
+
+    shown = _Shown(_UNREAD, edged=_APART, edge=_EDGE, seam=_SEAM)
+    shown.feed(_MARKS.sub("", _decoded(path.read_bytes())))
+    shown.close()
+    return _parted("".join(shown.parts))
 
 
 def _read_pdf(path: Path, *, layout: bool = True) -> str:
@@ -183,7 +259,122 @@ def contains(haystack: str, needle: str) -> bool:
     return normalise(needle).lower() in normalise(haystack).lower()
 
 
-def states_value(quote: str, display: str) -> bool:
+def unhyphenated(text: str) -> str:
+    """`text` with each hyphen between two letters dropped, and each that ends a line before
+    a letter dropped with that line's end (`_JOINED`)."""
+    return _JOINED.sub("", text)
+
+
+def quote_found(path: Path, quote: str, laid_out: str) -> bool:
+    """Whether `quote` is in the stored source at `path`, whose text `read_unfolded` gave as
+    `laid_out` (Drug_Japan D7).
+
+    Looked for in that text first, then, for a PDF, in the order a reader reads its pages,
+    and then in each of these with its hyphens dropped from the quote and from the source
+    alike (`unhyphenated`). Laid out, a page of two columns gives a line of each side by
+    side, and a sentence of the left column longer than a line is cut by every line of the
+    right; in reading order one column is read after the other. A word a typesetter broke at
+    a line's end is one word again once its hyphen goes, and so is the same word in a quote
+    copied from the web page that never broke it. What this costs: a quote that writes
+    "cooperation" is found in a source that writes "co-operation", and the other way about.
+    """
+    if contains(laid_out, quote):
+        return True
+    texts = [laid_out]
+    if path.suffix.lower() in PDF_SUFFIXES:
+        try:
+            in_order = _read_pdf(path, layout=False)
+        except UnreadableSource:
+            in_order = ""
+        if contains(in_order, quote):
+            return True
+        texts.append(in_order)
+    joined = unhyphenated(quote)
+    return any(contains(unhyphenated(text), joined) for text in texts)
+
+
+#: A number as a display prints it, grouped in threes by commas or by spaces ("1,041",
+#: "41 200") or not grouped at all ("1041"), with its sign and its decimals.
+_PLAIN_NUMBER = re.compile(
+    r"(?P<sign>[-+]?)(?P<whole>\d{1,3}(?:(?P<mark>[, ])\d{3})+|\d+)(?P<decimals>\.\d+)?"
+)
+
+#: The calendars a ledger entry may name (`calendar:`), each as its eras: the name of an era,
+#: and the Western year before its first. An era's year N is the Western year of the era's
+#: start plus N less one, its first year written 元年 as well as 1年. Read only for an entry
+#: that names its calendar: "令和８年" then states 2026 (Drug_Japan D28).
+CALENDARS: dict[str, dict[str, int]] = {
+    "japanese": {"明治": 1867, "大正": 1911, "昭和": 1925, "平成": 1988, "令和": 2018},
+}
+#: How an era's first year is written in words: 元年.
+_FIRST_YEAR = "元"
+#: A further group of three after a number grouped in threes by `{mark}`, the same mark:
+#: "1,041" does not end in "1,041,500", and does in "1,041 500", which is no one number.
+_FURTHER_GROUP = r"{mark}[0-9]{{3}}(?![0-9])"
+#: An earlier group before a number grouped by `{mark}`: "999 999" does not start in
+#: "999 999 999", whose last two groups it is.
+_EARLIER_GROUP = r"(?<![0-9]{mark})"
+#: What may not come before a number for the quote to state it whole: a digit; a point or a
+#: comma after a digit, "13.42" and "1,012"; and a point after anything but a letter, the
+#: ".12" of "P = .12". A comma or a stop after a word is punctuation, the "，" of "男性，12名"
+#: and the "．" of "であった．65歳" once folded (round 1 of #1019): the base's edge, any point
+#: or comma, refused the quotes of the very sources full-width forms are folded for.
+_NOT_BEFORE = r"(?<![0-9])(?<![0-9][.,])(?<!(?<![^\W\d_])\.)"
+
+
+def _western_years(text: str, calendar: str | None) -> str:
+    """`text` (normalised) with each year of an era of `calendar` written as its Western year,
+    "令和8年" as "2026年" and "平成元年" as "1989年": the era's name, its year in digits or as
+    元, then 年 (which "年度", a fiscal year, opens too). Unchanged where no calendar is named."""
+    eras = CALENDARS.get(calendar or "")
+    if not eras:
+        return text
+    era = re.compile("(" + "|".join(eras) + rf") ?({_FIRST_YEAR}|\d+) ?年")
+    return era.sub(lambda found: str(eras[found.group(1)] + (
+        1 if found.group(2) == _FIRST_YEAR else int(found.group(2)))) + "年", text)  # fmt: skip
+
+
+def _printed_forms(value: str) -> list[str]:
+    """The ways a source may print the number `value` prints: as it is, and, where it is a plain
+    number of four digits or more before its point, grouped in threes by a comma, by a space,
+    or not grouped. "1,041" is also 1041 and "1 041"; never "1.041", which is another number in
+    English. A value that is not a plain number is printed one way, its own."""
+    found = _PLAIN_NUMBER.fullmatch(value)
+    if not found:
+        return [value]
+    digits = found.group("whole").replace(",", "").replace(" ", "")
+    if len(digits) < 4:
+        return [value]
+    groups = [digits[max(0, end - 3) : end] for end in range(len(digits), 0, -3)][::-1]
+    sign, decimals = found.group("sign"), found.group("decimals") or ""
+    forms = [value] + [sign + mark.join(groups) + decimals for mark in ("", ",", " ")]
+    return list(dict.fromkeys(forms))
+
+
+def _value_in(text: str, value: str) -> re.Match[str] | None:
+    """Where `text` (normalised) states `value` (normalised) as a whole, in any case, as
+    `states_value` says: the first of its printed forms (`_printed_forms`) with no digit before
+    it, nor a point or a comma after a digit, nor a point after anything but a letter
+    (`_NOT_BEFORE`), and no digit after it; nor, around a form grouped in threes, a
+    further group or an earlier one by the same mark, so that "1,041" is not stated by
+    "1,041,500" nor "999 999" by "999 999 999". A value with no digit is found as its
+    characters."""
+    if not any(ch.isdigit() for ch in value):
+        return re.search(re.escape(value), text, re.IGNORECASE)
+    for form in _printed_forms(value):
+        plain = _PLAIN_NUMBER.fullmatch(form)
+        mark = plain.group("mark") if plain else None
+        before, after = _NOT_BEFORE, r"(?![0-9])"
+        if mark:
+            before += _EARLIER_GROUP.format(mark=re.escape(mark))
+            after = r"(?![0-9]|" + _FURTHER_GROUP.format(mark=re.escape(mark)) + ")"
+        found = re.search(before + re.escape(form) + after, text, re.IGNORECASE)
+        if found:
+            return found
+    return None
+
+
+def states_value(quote: str, display: str, calendar: str | None = None) -> bool:
     """Whether the quote states this value, as a whole number rather than as characters.
 
     `contains` is the right test for prose — a sentence either appears in the source or it
@@ -196,15 +387,17 @@ def states_value(quote: str, display: str) -> bool:
     attribute an ROR of 3.4 to a paper reporting 13.42 — a misquotation of a real source,
     which is worse than an unsourced number because it looks checked. Digits adjacent to
     the match on either side, and a decimal separator or comma before it, now disqualify it.
+
+    A number is stated however the source groups its thousands: a display "1,041" by a
+    source's "1041", and "1041" by "1 041" (`_printed_forms`), so that the manuscript prints
+    the journal's style beside a source that prints none (Drug_Japan D25). And where the
+    entry names its `calendar`, an era's year in the quote states its Western year
+    (`_western_years`, D28).
     """
-    text = normalise(quote).lower()
-    value = normalise(display).lower()
+    value = normalise(display)
     if not value:
         return False
-    if not any(ch.isdigit() for ch in value):
-        return value in text
-    edged = re.compile(r"(?<![0-9.,])" + re.escape(value) + r"(?![0-9])")
-    return edged.search(text) is not None
+    return _value_in(_western_years(normalise(quote), calendar), value) is not None
 
 
 #: The fewest words a quote holds beside its value for it to show what the value is of.
@@ -272,7 +465,7 @@ def _words_of(piece: str) -> list[str]:
     return words
 
 
-def words_beside(quote: str, display: str) -> list[str]:
+def words_beside(quote: str, display: str, calendar: str | None = None) -> list[str]:
     """The words of a quote once the value is taken out of it, as `states_value` finds it: a
     word is a run between spaces that holds a letter. "2.6" quoted alone proves only that
     those digits are somewhere in the source; "ROR 2.6" says little more.
@@ -282,11 +475,10 @@ def words_beside(quote: str, display: str) -> list[str]:
     Hiragana or Katakana and every four of Thai, Lao, Khmer or Myanmar, rounded down (see
     `UNSPACED` for why), and Latin words and digits among them are counted as before:
     "薬剤群全体のROR 2.6" holds four words beside 2.6, "報告オッズ比2.6" three."""
-    text = normalise(quote)
+    text = _western_years(normalise(quote), calendar)
     value = normalise(display)
     if value:
-        edges = (r"(?<![0-9.,])", r"(?![0-9])") if any(c.isdigit() for c in value) else ("", "")
-        found = re.search(edges[0] + re.escape(value) + edges[1], text, re.IGNORECASE)
+        found = _value_in(text, value)
         if found:
             text = text[: found.start()] + " " + text[found.end() :]
     return [word for piece in text.split() for word in _words_of(piece)]

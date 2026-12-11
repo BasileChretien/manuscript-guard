@@ -9171,6 +9171,43 @@ def test_words_that_say_more_than_their_interval_are_found_and_nothing_else(
     assert READINGS["interval words"]()(text) == expected, text
 
 
+# ------------------------------------------------------ one value under two keys, G8
+
+# Imported here, not at the top, to keep clear of the import block other branches edit.
+from generated import repeated_values  # noqa: E402
+
+
+@holds(100, repeated_values())
+def test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning(
+    planted: tuple[dict[str, list[Any]], list[list[Any]]],
+) -> None:
+    """Drug_Japan D10: keys that differ only in their digits, the years, the waves or the
+    models of one series, their digits of any length and anywhere, holding one value written
+    alike are a note; two series in one year, a series beside a key of another and keys with
+    no digit are a warning; one series written two ways is the note it was; a key alone is
+    not said."""
+    given, expected = planted
+    assert READINGS["repeated values"]()(given) == expected, given
+
+
+def _a_series_keeps_its_digits(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "series_of", lambda key: key)
+
+
+def _every_key_is_of_one_series(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "series_of", lambda key: "")
+
+
+def _a_series_is_its_keys_but_the_last_part(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "series_of", lambda key: key.rsplit(".", 1)[0])
+
+
 def _interval_words(patch: pytest.MonkeyPatch, **changed: Any) -> None:
     """The lists of the words beside an interval, some of them changed."""
     from dataclasses import replace
@@ -14882,71 +14919,163 @@ def test_the_sentence_of_a_conflict_is_worded_by_the_order_of_the_entries() -> N
 # ------------------------------------------------------------- an author in a blind document
 
 #: Each way of writing what names an author of `PEOPLE`, with what the build says it names,
-#: and what names nobody. A bar stands where the finding begins, inside a link to the iD.
+#: and what names nobody; then the family name that stands alone in it, with where in
+#: the name it starts, or None. A bar stands where the finding begins, inside a link to the
+#: iD.
 _PEOPLE_WRITTEN = (
-    ("Ada Example", "Ada Example"),
-    ("Ada\nExample", "Ada Example"),
-    ("Ada\N{NO-BREAK SPACE}Example", "Ada Example"),
-    ("A. Example", "Ada Example"),
-    ("A.Example", "Ada Example"),
-    ("Example, A.", "Ada Example"),
-    ("Example, A", "Ada Example"),
-    ("Example,\nAB", "Ada Example"),
-    ("Sean O'Brien", "Sean O'Brien"),
-    ("Sean O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien"),
-    ("S. O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien"),
-    ("Mary Ann van der Berg", "Mary Ann van der Berg"),
-    ("Mary\nAnn van der\tBerg", "Mary Ann van der Berg"),
-    ("M. van der Berg", "Mary Ann van der Berg"),
-    ("van der Berg, M.", "Mary Ann van der Berg"),
-    ("https://orcid.org/|0000-0002-1825-0097", "the ORCID iD 0000-0002-1825-0097"),
-    ("ADA.EXAMPLE@INVALID.EXAMPLE", "the e-mail address ada.example@invalid.example"),
-    ("department of clinical\npharmacology", "Department of Clinical Pharmacology"),
-    ("DEPARTMENT OF CLINICAL PHARMACOLOGY", "Department of Clinical Pharmacology"),
-    ("Ada Examples", None),
-    ("A Example", None),
-    ("Example A", None),
-    ("Example AB", None),
-    ("O\N{RIGHT SINGLE QUOTATION MARK}Brien", None),
-    ("Ada Exampel", None),
-    ("ada example", None),
-    ("Example", None),
-    ("Ada", None),
-    ("van der Berg", None),
-    ("Example University", None),
-    ("Springfield", None),
-    ("Japan", None),
-    ("0000-0002-1825-0098", None),
+    ("Ada Example", "Ada Example", None),
+    ("Ada\nExample", "Ada Example", None),
+    ("Ada\N{NO-BREAK SPACE}Example", "Ada Example", None),
+    ("A. Example", "Ada Example", None),
+    ("A.Example", "Ada Example", None),
+    ("Example, A.", "Ada Example", None),
+    ("Example, A", "Ada Example", None),
+    ("Example,\nAB", "Ada Example", None),
+    ("Sean O'Brien", "Sean O'Brien", None),
+    ("Sean O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien", None),
+    ("S. O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien", None),
+    ("Mary Ann van der Berg", "Mary Ann van der Berg", None),
+    ("Mary\nAnn van der\tBerg", "Mary Ann van der Berg", None),
+    ("M. van der Berg", "Mary Ann van der Berg", None),
+    ("van der Berg, M.", "Mary Ann van der Berg", None),
+    ("https://orcid.org/|0000-0002-1825-0097", "the ORCID iD 0000-0002-1825-0097", None),
+    ("ADA.EXAMPLE@INVALID.EXAMPLE", "the e-mail address ada.example@invalid.example", None),
+    ("department of clinical\npharmacology", "Department of Clinical Pharmacology", None),
+    ("DEPARTMENT OF CLINICAL PHARMACOLOGY", "Department of Clinical Pharmacology", None),
+    ("Ada Examples", None, None),
+    ("A Example", None, ("Example", 2)),
+    ("Example A", None, ("Example", 0)),
+    ("Example AB", None, ("Example", 0)),
+    ("O\N{RIGHT SINGLE QUOTATION MARK}Brien", None, ("O'Brien", 0)),
+    ("Ada Exampel", None, None),
+    ("ada example", None, None),
+    ("Example", None, ("Example", 0)),
+    ("Ada", None, None),
+    ("van der Berg", None, ("van der Berg", 0)),
+    ("Example University", None, ("Example", 0)),
+    ("Springfield", None, None),
+    ("Japan", None, None),
+    ("0000-0002-1825-0098", None, None),
+    ("Example-based", None, None),
+    ("non-Example", None, None),
+    ("EXAMPLE", None, None),
+    ("Ada Example's", "Ada Example", None),
+    ("Example's", None, ("Example", 0)),
 )
 
 
 @st.composite
-def _planted_people(draw: st.DrawFn) -> tuple[str, list[tuple[str, int]]]:
+def _planted_people(
+    draw: st.DrawFn,
+) -> tuple[str, list[tuple[str, int]], list[tuple[str, int]]]:
     """Every way of writing an author above, and every way that names nobody, in an order
-    and among words drawn each time, with what the build should find and where."""
+    and among words drawn each time, with what the build should find and where, and each
+    family name it should warn stands alone."""
     parts: list[str] = []
     found: list[tuple[str, int]] = []
-    for written, what in draw(st.permutations(_PEOPLE_WRITTEN)):
+    alone: list[tuple[str, int]] = []
+    for written, what, family in draw(st.permutations(_PEOPLE_WRITTEN)):
         words = draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4))
         parts.append(" ".join(words) + draw(st.sampled_from((" ", "\n", "; "))))
         before, _bar, name = written.rpartition("|")
         parts.append(before)
         if what is not None:
             found.append((what, len("".join(parts))))
+        if family is not None:
+            alone.append((family[0], len("".join(parts)) + family[1]))
         parts.append(name + draw(st.sampled_from((" ", ". ", "\n", ", "))))
-    return "".join(parts), sorted(found, key=lambda item: (item[1], item[0]))
+    by_place = {"key": lambda item: (item[1], item[0])}
+    return "".join(parts), sorted(found, **by_place), sorted(alone, **by_place)
 
 
 @holds(150, _planted_people())
 def test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else(
-    planted: tuple[str, list[tuple[str, int]]],
+    planted: tuple[str, list[tuple[str, int]], list[tuple[str, int]]],
 ) -> None:
     """A name with any space between its words, a line break or a no-break space among
     them; an initial before the family name or after it; an ORCID iD inside its link; an
     e-mail address and an institution in any case. Not a family name or a given name alone,
     a city, a country, two words of an institution, nor a name a letter away."""
-    text, expected = planted
+    text, expected, _alone = planted
     assert names_in(text, sought(PEOPLE)) == expected, text
+
+
+@holds(150, _planted_people())
+def test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own(
+    planted: tuple[str, list[tuple[str, int]], list[tuple[str, int]]],
+) -> None:
+    """A family name as `authors.yaml` writes it is found standing alone, with either
+    apostrophe and before a possessive: not inside the name in full or an address, which
+    are found as those, in another case, inside a longer word or joined to one by a hyphen
+    (F12 of the Known-gaps triage)."""
+    text, _expected, alone = planted
+    wanted = sought(PEOPLE)
+    assert blinding.families_in(text, blinding.family_names(PEOPLE), wanted) == alone, text
+
+
+from generated import cited_names  # noqa: E402
+
+
+@holds(150, cited_names())
+def test_a_cited_author_s_name_alone_is_found_outside_a_citation_only(
+    drawn: tuple[str, str, str, list[str]],
+) -> None:
+    """The family name of an author the bibliography gives a work to is not found in a
+    citation as a style prints one, before a year or "et al.", and is found anywhere else;
+    a name the bibliography gives no work to is found in a citation too (round 1 of #1014;
+    the author, 2026-12-10)."""
+    text, cited, _uncited, alone = drawn
+    families = blinding.family_names(PEOPLE)
+    found = blinding.families_in(text, families, [], frozenset({cited}))
+    assert [name for name, _start in found] == alone, text
+
+
+def _a_cited_name_is_found_in_a_citation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r"(?!)"))
+
+
+def _any_name_before_a_year_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.families_in
+
+    def loose(text, families, wanted, cited=frozenset()):
+        return real(text, families, wanted, frozenset(one.what for one in families))
+
+    patch.setattr(blinding, "families_in", loose)
+
+
+def _a_cited_name_is_found_nowhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r""))
+
+
+def _a_family_name_is_found_inside_the_name_in_full(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.families_in
+    patch.setattr(blinding, "families_in", lambda text, families, wanted: real(
+        text, families, []))  # fmt: skip
+
+
+def _a_family_name_is_found_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.family_names
+
+    def loose(authors: Any, *, latex: bool = False) -> list[Any]:
+        return [blinding.Sought(one.what, re.compile(one.pattern.pattern, re.IGNORECASE))
+                for one in real(authors, latex=latex)]  # fmt: skip
+
+    patch.setattr(blinding, "family_names", loose)
+
+
+def _a_family_name_is_found_joined_by_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.family_names
+
+    def joined(authors: Any, *, latex: bool = False) -> list[Any]:
+        return [blinding.Sought(one.what, re.compile(one.pattern.pattern.replace("-", "")))
+                for one in real(authors, latex=latex)]  # fmt: skip
+
+    patch.setattr(blinding, "family_names", joined)
+
+
+def _a_family_name_alone_is_not_looked_for(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F12.
+    patch.setattr(blinding, "family_names", lambda authors, *, latex=False: [])
 
 
 # --------------------------------------------- a zero-width character in a word of the source
@@ -21550,6 +21679,125 @@ def test_a_value_is_stated_whole_or_not_at_all(drawn: tuple[str, str]) -> None:
             assert contains(quote, value), (quote, value)
 
 
+from generated import (  # noqa: E402
+    WIDE_POINTED,
+    broken_words,
+    column_pages,
+    era_years,
+    grouped,
+    grouped_numbers,
+    stored_pages,
+    wide_quotations,
+)
+
+
+@holds(100, wide_quotations())
+def test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """A Japanese or a Chinese source sets its digits, stops and brackets full-width, and the
+    author types them half-width. Read as other characters, every quotation of such a source
+    was refused, and every value in it (Drug_Japan D24). A number set after a word's comma or
+    stop, "男性，12名", is stated; the digits after a point with no figure before it, ".37",
+    are not (round 1 of #1019). Each number of `WIDE_NUMBERS` and `WIDE_AFTER_A_WORD`, and
+    `WIDE_POINTED`, is in every source drawn; a number with its first figure cut off is still
+    not stated."""
+    source, typed_whole, numbers = drawn
+    assert contains(source, typed_whole), (source, typed_whole)
+    for number in numbers:
+        assert states_value(source, number), (source, number)
+        cut = number[1:]
+        if number[:1].isdigit() and cut[:1].isdigit() and cut not in numbers:
+            assert not states_value(source, cut), (source, cut)
+    assert not states_value(source, WIDE_POINTED[1]), (source, WIDE_POINTED)
+
+
+@holds(100, grouped_numbers())
+def test_a_number_is_stated_however_its_thousands_are_grouped(
+    cases: list[tuple[str, str, str]],
+) -> None:
+    """A source prints 1041 where the journal prints "1,041", or "1 041" with a thin space,
+    and the number is the same: it was refused as not in the quotation (Drug_Japan D25). A
+    point does not group (1.041 is another number in English), and the first groups of a
+    longer number, or its last, are not that number: "1,041" is not stated by "1,041,500",
+    nor "041,500". Each grouping of `GROUPINGS` is in every example."""
+    for quote, digits, decimals in cases:
+        for mark in ("", ",", " "):
+            value = grouped(digits, mark) + decimals
+            assert states_value(quote, value), (quote, value)
+        pointed = grouped(digits, ".") + decimals
+        assert not states_value(quote, pointed), (quote, pointed)
+        if len(digits) > 6:
+            leading = grouped(digits[:-3], ",")
+            assert not states_value(quote, leading), (quote, leading)
+            # Drawn at random, the last groups are seldom the first ones as well, which is
+            # where a space-grouped "999 999" was found in "999 999 999": they are asked
+            # apart.
+            trailing = grouped(digits[-6:], ",")
+            assert not states_value(quote, trailing), (quote, trailing)
+
+
+@holds(100, era_years())
+def test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar(
+    cases: list[tuple[str, int]],
+) -> None:
+    """A Japanese source gives a year by its era, 令和８年 for 2026 and 平成元年 for 1989, and the
+    paper gives it in the Western calendar. An entry that names its calendar has the era's
+    year read as the Western one (Drug_Japan D28); one that names none has it read as it is
+    written. The years either side are not stated. Each era of `ERAS`, in each way of
+    `ERA_FORMS`, is in every example."""
+    for sentence, western in cases:
+        assert states_value(sentence, str(western), "japanese"), (sentence, western)
+        assert not states_value(sentence, str(western)), (sentence, western)
+        for other in (western - 1, western + 1):
+            assert not states_value(sentence, str(other), "japanese"), (sentence, other)
+
+
+@holds(60, stored_pages())
+def test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares(
+    pages: list[dict[str, Any]],
+) -> None:
+    """A stored copy of a source's web page is read in the character set it declares, its
+    entities as the characters they are, an inline element joining the words around it, and
+    nothing of its script or its stylesheet. A Shift_JIS page read as UTF-8 was replacement
+    characters, `&amp;` stayed as it is written, and a word split by `<b>` was two
+    (Drug_Japan D24, D27). A superscript or a subscript beside a digit stays apart from it:
+    `13.4<sup>2</sup>` read as 13.42 verified that misquote (round 1 of #1019), and so does a
+    digit from a digit on the other side of any element or a comment, a raised `<span>` or a
+    link among them (round 2). A page of each declaration of `PAGE_CHARSETS` is in every
+    example, and every way of `PAGE_MARKUP` on every page."""
+    read = READINGS["stored page"]()(pages)
+    for page, text in zip(pages, read, strict=True):
+        assert text == normalise(" ".join(page["words"])), (page["split"], text)
+        assert "scriptword" not in text and "styleword" not in text, text
+
+
+@holds(60, broken_words())
+def test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two(
+    cases: list[dict[str, Any]],
+) -> None:
+    """A word a typesetter broke at a line's end with a hyphen is one word to G7, whatever
+    hyphen it set and whatever spaces stand about the line's end, and so is a word broken at
+    its own hyphen; a space where the hyphen would be, a blank line after it, or a digit
+    beside it keeps two words two (Drug_Japan D7). Every way of `LINE_BREAKS` and of
+    `HYPHEN_KINDS` is in every example."""
+    read = READINGS["hyphen joined"]()(cases)
+    for case, found in zip(cases, read, strict=True):
+        assert found == case["found"], (case["kind"], case["source"], case["quote"])
+
+
+@holds(15, column_pages())
+def test_a_quote_over_the_lines_of_a_column_is_found_in_a_page_of_two(
+    page: dict[str, Any],
+) -> None:
+    """A quote of a page's left column that runs over several of its lines is found in a
+    stored PDF of two columns, where `pdftotext -layout` sets a line of the right column
+    after each of the left (Drug_Japan D7)."""
+    if not shutil.which("pdftotext"):
+        pytest.skip("pdftotext is not installed")
+    assert READINGS["column page"]()(page), page
+
+
 @holds(150, printings())
 def test_a_value_an_earlier_output_printed_is_this_one_however_it_was_printed(
     cases: list[dict[str, Any]],
@@ -24359,6 +24607,95 @@ def _a_value_is_some_characters_of_a_number(patch: pytest.MonkeyPatch) -> None:
     )
 
 
+def _a_full_width_form_is_not_folded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_WIDE", {})
+
+
+def _a_number_is_printed_one_way(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_printed_forms", lambda value: [value])
+
+
+def _a_group_ends_no_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_FURTHER_GROUP", "(?!)")
+
+
+def _a_group_starts_no_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_EARLIER_GROUP", "")
+
+
+def _no_era_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setitem(literature_sources.CALENDARS, "japanese", {})
+
+
+def _an_era_starts_a_year_late(patch: pytest.MonkeyPatch) -> None:
+    eras = literature_sources.CALENDARS["japanese"]
+    patch.setitem(literature_sources.CALENDARS, "japanese", {e: y + 1 for e, y in eras.items()})
+
+
+def _the_first_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_FIRST_YEAR", "初")
+
+
+def _a_stored_page_is_read_as_utf_8(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_decoded", lambda raw: raw.decode("utf-8", "replace"))
+
+
+def _an_inline_element_parts_its_words(patch: pytest.MonkeyPatch) -> None:
+    inline = {"a", "abbr", "b", "em", "i", "span", "strong", "sup"}
+    patch.setattr(journal_quotes_gate, "_BLOCKS", journal_quotes_gate._BLOCKS | inline)
+
+
+def _a_raised_digit_joins_the_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_APART", frozenset())
+
+
+def _an_element_joins_two_digits(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_SEAM", "")
+
+
+def _a_mark_after_a_word_keeps_a_number_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_NOT_BEFORE", r"(?<![0-9.,])")
+
+
+def _a_point_before_a_decimal_lets_it_in(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_NOT_BEFORE", r"(?<![0-9])(?<![0-9][.,])")
+
+
+def _a_stylesheet_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_UNREAD", frozenset({"script"}))
+
+
+def _no_hyphen_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "unhyphenated", lambda text: text)
+
+
+def _a_hyphen_at_a_line_s_end_stays(patch: pytest.MonkeyPatch) -> None:
+    inline = r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}](?=[^\W\d_])"
+    patch.setattr(literature_sources, "_JOINED", re.compile(inline))
+
+
+def _a_hyphen_beside_a_digit_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    joined = (r"(?<=\w)[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+              r"(?:[ \t]*\r?\n[ \t]*)?(?=\w)")  # fmt: skip
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_blank_line_after_a_hyphen_joins(patch: pytest.MonkeyPatch) -> None:
+    joined = r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]\s*(?=[^\W\d_])"
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_space_joins_as_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    joined = (r"(?<=[^\W\d_])[- \N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+              r"(?:[ \t]*\r?\n[ \t]*)?(?=[^\W\d_])")  # fmt: skip
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_pdf_is_read_only_as_laid_out(patch: pytest.MonkeyPatch) -> None:
+    read = literature_sources._read_pdf
+    patch.setattr(literature_sources, "_read_pdf", lambda path, layout=True: read(path))
+
+
 def _a_comment_is_read_for_its_stops(patch: pytest.MonkeyPatch) -> None:
 
     patch.setattr(numbers_intervals, "blank_comments", lambda text: text)
@@ -25041,6 +25378,32 @@ def _a_marker_in_capitals_with_a_roman_numeral_is_a_slot(patch: pytest.MonkeyPat
         return pattern.replace(opens, r"\[(?!(?!)INSERT[ \t]+")
 
     _placeholder_rule(patch, "placeholder-capitals", change)
+
+
+#: What may follow a marker's capitals: a colon or a dash, and words up to the bracket in one
+#: paragraph (athlete-leakage-study A3).
+_EXPLAINED = r"(?:[:–—-](?:[^\]\n]|\n(?![ \t]*\n)){0,300})?"
+
+
+def _in_the_capitals_rule(patch: pytest.MonkeyPatch, written: str, broken: str) -> None:
+    def change(pattern: str) -> str:
+        assert written in pattern, "the capitals rule no longer reads this way"
+        return pattern.replace(written, broken, 1)
+
+    _placeholder_rule(patch, "placeholder-capitals", change)
+
+
+def _a_marker_that_explains_itself_is_prose(patch: pytest.MonkeyPatch) -> None:
+    # The rule as it was before athlete-leakage-study A3: capitals up to the bracket.
+    _in_the_capitals_rule(patch, _EXPLAINED, "")
+
+
+def _a_marker_explained_after_a_dash_is_prose(patch: pytest.MonkeyPatch) -> None:
+    _in_the_capitals_rule(patch, "[:–—-]", ":")
+
+
+def _a_marker_explained_ends_at_a_line(patch: pytest.MonkeyPatch) -> None:
+    _in_the_capitals_rule(patch, r"(?:[^\]\n]|\n(?![ \t]*\n))", r"[^\]\n]")
 
 
 def _in_the_template_rule(patch: pytest.MonkeyPatch, written: str, broken: str) -> None:
@@ -31429,8 +31792,18 @@ def test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_els
     colour by, R's names in Python, a subscript with arithmetic in it or two numbers, a list
     of one number, after a keyword too (`in [3]`, `return [3]`), a zero compared
     with another name, a status compared with another number, a status assigned as a call's
-    argument, and a column called status (round 1 of #817). G3 reports the second kind's
-    numbers, in the order of the lines, and no other."""
+    argument, and a column called status (round 1 of #817). And the lines of Drug_Japan D9,
+    D12 and D42, each beside its lookalike: a backtick-quoted name in a data frame followed by
+    a geom's size, beside a number of that data frame; a regular expression's pattern of
+    digits, beside a replacement or a string matched that holds a number, and either after
+    an argument passed by name (`gsub(pattern = "x", "5 cases", s)`), in a call R pipes into
+    (`|>`, `%>%`), with a placeholder for the piped value (`.`, `_`), and as the value under a
+    name in stringr's named vector (`c("x" = "5 cases")`, round 1 of #1021); a line type's dash
+    pattern, beside its digits as a title, with an odd count or with words; a data frame's
+    column of layout (`hjust`), beside one of data (`size = c(3, 5)`, `(a + b) / 2`), in a
+    constructor called by its module too (`pd.DataFrame`, `tibble::tibble`), whose typed
+    number is data inside a plotting call (Basile, 2026-12-10). G3
+    reports the second kind's numbers, in the order of the lines, and no other."""
     read = READINGS["figure script numbers"]()
     for suffix, text, said in drawn:
         found = read({"suffix": suffix, "text": text})["findings"]
@@ -31565,6 +31938,117 @@ def _keywords_open_subscripts(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.text import code
 
     patch.setattr(code, "_KEYWORDS", frozenset())
+
+
+def _a_backtick_is_read_a_character_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    """R's backticks quote nothing: the `[` of `` `[` `` opens a bracket that never closes
+    (Drug_Japan D9)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_NAME_QUOTE", {})
+
+
+def _a_regular_expression_s_pattern_is_drawn(patch: pytest.MonkeyPatch) -> None:
+    """The pattern of `grep("[0-9]", x)` read as text the figure draws (Drug_Japan D12)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "pattern", lambda self, arguments, language: False)
+
+
+def _every_argument_of_a_regular_expression_is_its_pattern(patch: pytest.MonkeyPatch) -> None:
+    """The replacement of `sub("x", "5 cases", s)` passed with the pattern."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "pattern", lambda self, arguments, language: any(
+        argument.call in (self.regular_expressions or {}).get(language or "", {})
+        for argument in arguments))  # fmt: skip
+
+
+def _a_place_counts_the_arguments_passed_by_name(patch: pytest.MonkeyPatch) -> None:
+    """An argument's place taken among all its call's arguments' formals: the replacement of
+    `gsub(pattern = "x", "5 cases", s)` read as its pattern."""
+    from manuscript_guard.text import code
+
+    def formal(self: Any, formals: tuple[str, ...]) -> str | None:
+        if self.name is not None:
+            return self.name
+        if self.position is None or self.position >= len(formals):
+            return None
+        return formals[self.position]
+
+    patch.setattr(code.Argument, "formal", formal)
+
+
+def _a_piped_call_counts_from_its_first_formal(patch: pytest.MonkeyPatch) -> None:
+    """`labels |> str_replace("x", "5 cases")` read as if nothing were piped into it: its
+    replacement taken for its pattern (round 1 of #1021)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PIPES", ())
+
+
+def _a_placeholder_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    """`labels %>% str_replace(., "[0-9]", "5 cases")` read as if the piped value came first:
+    its pattern taken for no pattern."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PLACEHOLDERS", frozenset())
+
+
+def _a_named_vector_s_values_are_patterns(patch: pytest.MonkeyPatch) -> None:
+    """`str_replace_all(s, c("x" = "5 cases"))`'s replacement read as a pattern."""
+    from manuscript_guard.gates import figure_source
+
+    patch.setattr(figure_source, "_NAMED_VECTORS", frozenset())
+
+
+def _a_string_names_no_argument(patch: pytest.MonkeyPatch) -> None:
+    """The value of `c("x" = "5 cases")` read as passed under no name."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_keys", lambda tokens, index: False)
+
+
+def _a_dash_pattern_is_drawn(patch: pytest.MonkeyPatch) -> None:
+    """The `"22"` of `linetype = "22"` read as text the figure draws (Drug_Japan D42)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "dash_pattern", lambda self, number, language: False)
+
+
+def _any_line_type_or_value_is_a_dash_pattern(patch: pytest.MonkeyPatch) -> None:
+    """Any string under `linetype =` or among any scale's `values` passed, whatever it
+    holds: `linetype = "222"` and `values = c("22 cases")`."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "dash_pattern", lambda self, number, language: any(
+        argument.name in ("linetype", "values") for argument in number.arguments))  # fmt: skip
+
+
+def _a_layout_column_is_data(patch: pytest.MonkeyPatch) -> None:
+    """`hjust = -0.05` in a data frame read as data typed into it (Drug_Japan D42)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "layout_column", lambda self, arguments: False)
+
+
+def _every_column_is_layout(patch: pytest.MonkeyPatch) -> None:
+    """Every column of a data constructor taken for layout: `size = c(3, 5)` too."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "layout_column", lambda self, arguments: True)
+
+
+def _a_qualified_constructor_is_not_one(patch: pytest.MonkeyPatch) -> None:
+    """`pd.DataFrame(...)` read as no data constructor, as before Basile's answer on Drug_Japan
+    D42 (2026-12-10): its numbers bound to nothing, and inside a plotting call layout."""
+    import dataclasses
+
+    from manuscript_guard.gates import figure_source
+
+    kept = figure_source.load_vocabulary()
+    patch.setattr(figure_source, "load_vocabulary", lambda: dataclasses.replace(
+        kept, qualified_constructors=frozenset()))  # fmt: skip
 
 
 def _a_stylesheet_is_drawn(patch: pytest.MonkeyPatch) -> None:
@@ -37839,6 +38323,18 @@ BROKEN = {
         _a_hedge_stands_no_claim_down,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
     ),
+    "a series keeps its digits": (
+        _a_series_keeps_its_digits,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
+    "every key is of one series": (
+        _every_key_is_of_one_series,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
+    "a series is its key but the last part": (
+        _a_series_is_its_keys_but_the_last_part,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
     "a word of doubt stands nothing beside an interval down": (
         _a_word_of_doubt_stands_nothing_down,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
@@ -39646,6 +40142,86 @@ BROKEN = {
         _a_ligature_is_not_folded,
         test_a_quotation_typed_from_its_source_is_found_and_one_it_does_not_hold_is_not,
     ),
+    "a full-width form is not folded": (
+        _a_full_width_form_is_not_folded,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a number is printed one way": (
+        _a_number_is_printed_one_way,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "a group ends no number": (
+        _a_group_ends_no_number,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "a group starts no number": (
+        _a_group_starts_no_number,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "no era is read": (
+        _no_era_is_read,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "an era starts a year late": (
+        _an_era_starts_a_year_late,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "the first year of an era is not read": (
+        _the_first_year_is_not_read,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "a stored page is read as UTF-8": (
+        _a_stored_page_is_read_as_utf_8,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "an inline element parts its words": (
+        _an_inline_element_parts_its_words,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "a superscript joins the digit beside it": (
+        _a_raised_digit_joins_the_number,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "an element joins the digits on either side of it": (
+        _an_element_joins_two_digits,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "a comma or a stop after a word keeps a number out": (
+        _a_mark_after_a_word_keeps_a_number_out,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a decimal with no figure before its point is a number": (
+        _a_point_before_a_decimal_lets_it_in,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a stored page's stylesheet is read": (
+        _a_stylesheet_is_read,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "no hyphen is dropped": (
+        _no_hyphen_is_dropped,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a hyphen at a line's end stays": (
+        _a_hyphen_at_a_line_s_end_stays,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a hyphen beside a digit is dropped": (
+        _a_hyphen_beside_a_digit_is_dropped,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a blank line after a hyphen joins": (
+        _a_blank_line_after_a_hyphen_joins,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a space joins as a hyphen": (
+        _a_space_joins_as_a_hyphen,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a pdf is read only as laid out": (
+        _a_pdf_is_read_only_as_laid_out,
+        test_a_quote_over_the_lines_of_a_column_is_found_in_a_page_of_two,
+    ),
     "a value is some characters of a longer number": (
         _a_value_is_some_characters_of_a_number,
         test_a_value_is_stated_whole_or_not_at_all,
@@ -40466,6 +41042,18 @@ BROKEN = {
         _a_marker_in_capitals_with_a_roman_numeral_is_a_slot,
         test_every_placeholder_is_found_and_nothing_that_looks_like_one,
     ),
+    "a marker in capitals that explains itself is prose": (
+        _a_marker_that_explains_itself_is_prose,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker explained after a dash is prose": (
+        _a_marker_explained_after_a_dash_is_prose,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker's explanation ends at the line": (
+        _a_marker_explained_ends_at_a_line,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
     "Word's prompt is read without what it asks for": (
         _words_prompt_is_read_without_what_it_asks_for,
         test_every_placeholder_is_found_and_nothing_that_looks_like_one,
@@ -41111,6 +41699,34 @@ BROKEN = {
     "a name's words are one space apart": (
         _a_name_is_one_space_apart,
         test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else,
+    ),
+    "a cited name is found in a citation": (
+        _a_cited_name_is_found_in_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "any name before a year is a citation": (
+        _any_name_before_a_year_is_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "a cited name is found nowhere": (
+        _a_cited_name_is_found_nowhere,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "a family name is found inside the name in full": (
+        _a_family_name_is_found_inside_the_name_in_full,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name is found in any case": (
+        _a_family_name_is_found_in_any_case,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name is found joined by a hyphen": (
+        _a_family_name_is_found_joined_by_a_hyphen,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name alone is not looked for": (
+        _a_family_name_alone_is_not_looked_for,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
     ),
     "an institution is found in its own case only": (
         _an_institution_is_in_its_own_case,
@@ -42521,6 +43137,25 @@ BROKEN = {
         _a_field_named_by_a_keyword_is_a_keyword,
         test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
     ),
+    **{case: (broken, test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else)
+       for case, broken in (
+           ("a backtick is read a character at a time", _a_backtick_is_read_a_character_at_a_time),
+           ("a regular expression's pattern is drawn", _a_regular_expression_s_pattern_is_drawn),
+           ("every argument of a regular expression is its pattern",
+            _every_argument_of_a_regular_expression_is_its_pattern),
+           ("a place counts the arguments passed by name",
+            _a_place_counts_the_arguments_passed_by_name),
+           ("a piped call counts from its first formal",
+            _a_piped_call_counts_from_its_first_formal),
+           ("a placeholder is not read", _a_placeholder_is_not_read),
+           ("a named vector's values are patterns", _a_named_vector_s_values_are_patterns),
+           ("a string names no argument", _a_string_names_no_argument),
+           ("a dash pattern is drawn", _a_dash_pattern_is_drawn),
+           ("any line type or value is a dash pattern", _any_line_type_or_value_is_a_dash_pattern),
+           ("a layout column is data", _a_layout_column_is_data),
+           ("every column is layout", _every_column_is_layout),
+           ("a qualified constructor is not one", _a_qualified_constructor_is_not_one),
+       )},
     "an SVG's stylesheet is drawn text": (
         _a_stylesheet_is_drawn,
         test_g3_reads_the_text_an_svg_draws_and_nothing_else,

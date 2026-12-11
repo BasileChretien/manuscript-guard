@@ -54,6 +54,7 @@ from manuscript_guard.gates.reporting import checklist_path
 from manuscript_guard.paths import SHIPPED
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.placeholders import parse
+from manuscript_guard.titles import printed_setting
 
 FROM_PAPER = "title, short title, keywords, target journal, reporting guideline, English variant"
 
@@ -298,6 +299,13 @@ def _label(project: Project, path: Path) -> str:
 
 
 def _read(path: Path, label: str) -> tuple[bytes, str]:
+    if path.is_dir():
+        # `manuscript/notes.md/`: `check` fails for it by name, and reading it raised the
+        # system's error, which `review` stopped on as one it did not expect (F16).
+        raise PromptError(
+            f"{label} is a folder named like a source, so it cannot be sent as text; rename "
+            "it, or start its name with `_` to keep it out of the manuscript"
+        )
     data = path.read_bytes()
     try:
         return data, data.decode("utf-8").replace("\r\n", "\n")
@@ -353,17 +361,26 @@ def _listed(value: object) -> list[str]:
     return [str(item) for item in value] if isinstance(value, (list, tuple)) else []
 
 
-def _about(project: Project) -> str:
+def _about(project: Project, namespace: dict) -> tuple[str, int]:
+    """What `paper.yaml` says of the paper, the title and the short title as the build prints
+    them, each value's binding as its display in `namespace`: a reviewer sent
+    `{{results.cohort.period_start}}` cannot check the year it stands for (round 1 of #1025).
+    And how many of their bindings have no value in `namespace`, sent as written: a design
+    round's are all but the results it prints into the plan (round 2)."""
     paper = project.paper
+    unvalued = 0
+    for key in ("title", "short_title"):
+        placeholders, _ = parse(str(paper.get(key) or ""))
+        unvalued += sum(one.is_value and namespace.get(one.ref) is None for one in placeholders)
     facts = [
-        ("Title", paper.get("title")),
-        ("Short title", paper.get("short_title")),
+        ("Title", printed_setting(project, "title", namespace)),
+        ("Short title", printed_setting(project, "short_title", namespace)),
         ("Keywords", ", ".join(_listed(paper.get("keywords")))),
         ("Target journal", project.target_journal),
         ("Reporting guideline", ", ".join(_listed(paper.get("reporting_guideline")))),
         ("English", project.english_variant),
     ]
-    return "\n".join(f"{name}: {value}" for name, value in facts if value)
+    return "\n".join(f"{name}: {value}" for name, value in facts if value), unvalued
 
 
 def _inside(path: Path, directory: Path) -> bool:
@@ -480,7 +497,8 @@ def gather(project: Project) -> Material:
         raise PromptError(f"there is no manuscript to review under {manuscript_dir.name}/")
 
     namespace, results, _literature, _report = load_namespace(project)
-    parts = ["# The paper", _about(project)]
+    about, unvalued = _about(project, namespace)
+    parts = ["# The paper", about]
     sent: list[Sent] = []
 
     found = _profile(
@@ -510,7 +528,7 @@ def gather(project: Project) -> Material:
     whole = hashlib.sha256()
     digests: dict[str, str] = {}
     blocks: dict[Path, tuple[str, str]] = {}
-    unrendered = 0
+    unrendered = unvalued
     for path in sources:
         relative = path.relative_to(manuscript_dir).as_posix()
         label = f"{manuscript_dir.name}/{relative}"
@@ -617,7 +635,11 @@ def gather_design(project: Project) -> Material:
     tables = SimpleNamespace(tables={})
     data, text = _read(plan, label)
     shown, unrendered = _as_read(text, printable, tables)
-    parts = ["# The paper", _about(project), "# The analysis plan", _block(label, shown)]
+    # The title's bindings print from the same values as the plan's, and any other goes as
+    # written: a design round sends no result but these (round 2 of #1025).
+    about, unvalued = _about(project, printable)
+    unrendered += unvalued
+    parts = ["# The paper", about, "# The analysis plan", _block(label, shown)]
     sent = [Sent(label, "without its front matter and comments, its feasibility results "
                          "printed into it")]
     if counted:

@@ -19,16 +19,11 @@ fix changes the test that pins it and moves the item to the closed page.
 - Figure estimates.
 - Study designs and their plan sections.
 - The emitters.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
-  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
-  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
-  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only: the caption and the …
 - G14 reads a name from the code by its shape, and a key or a variable by its spelling.
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key of `glossaries` or …
 - What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
@@ -248,7 +243,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The emitters.
 - An infinity in a results file.
 - A plain display for an infinite value.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
+- An authors.yaml the Python emitter cannot read costs it the project's terms.
 - Inputs kept by Git LFS or git-annex.
 - Assurance and verify.
 - Which interpreter verify runs.
@@ -545,7 +540,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Text moved between the paper and its supplement is not applied.
 - A supplement of headings, tables and figures cannot be imported.
 - A transposed interval passes inside a composed table cell.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
+- A binding in emitted table text is found in its Markdown form only.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.
@@ -745,6 +740,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - `doctor --install` installs what the project needs, and outside a project what every project needs.
 - `next` names a missing program from a quick look.
 - A program `--install` has just installed is not seen until a new terminal.
+- `doctor` reads a Quarto document's engine from the document alone.
+- Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -905,4 +902,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- An exception rests on its signer's word.
+- A stand-in is drawn as a page only from a PDF.
+- The write hook reads an exception's signer from its `by:` line.
+- A LaTeX manuscript's cited works are held to being gathered with no page to send.
 - A work that truly has no date cannot pass `reference-undated`.

@@ -55,12 +55,14 @@ Where a cited work's PDF is stored, its items show the page the passage is on, o
 draws it; without it the PDF is in the file), or its first page where no passage is recorded or
 found, saying why. So the files hold copies of paywalled papers: tell the author that they are
 for the co-authors only, and read them what `build` lists as left out of a file too large to
-send. Where this computer holds no full copy of a work, each item citing it says so, and
-`build` lists those works by group and key, each with its DOI link and the name its PDF is to be
-saved under in `literature/sources/`. Read that list to the author before the pages are sent,
-and offer to get them: `manuscript-guard sync-sources`, then the
-[literature-verify](../literature-verify/SKILL.md) skill's way through the author's own browser.
-Storing them and building again is theirs to choose; a copy stored after a co-author answered asks nobody again.
+send. Every cited work is gathered first: while one has neither a stored copy nor an exception
+the author signed in `literature/exceptions.yaml`, `build` writes no page and lists those works,
+each with its DOI link. Read that list to the author and offer to get them:
+`manuscript-guard sync-sources`, then the [literature-verify](../literature-verify/SKILL.md)
+skill's way through the author's own browser, and for a work nobody can get, its exception,
+which the author signs. A work with an exception is shown on the page with it, and with what
+stands in for it. A copy stored after a co-author answered asks nobody again, nor does an
+exception written or reworded.
 
 `--all` writes `checks/check-<name>.html` for every author (`-o` names another folder;
 `--except "<author>"` leaves one out). Each page says whom it was made for, carries their name

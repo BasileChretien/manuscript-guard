@@ -1413,6 +1413,11 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         raise  # the reader stopped reading (`| head`): not a fault of the tool's
     except Exception as exc:
+        # An error of the toolkit's own that the command let through is still its sentence
+        # about the author's files, and no fault (`crashes.on_purpose`).
+        if crashes.on_purpose(exc):
+            print(f"manuscript-guard: {exc}", file=sys.stderr)
+            return 2
         if crashes.debugging():
             raise
         return _unexpected(args.command, exc)

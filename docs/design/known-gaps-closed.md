@@ -12,6 +12,19 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   matches a sentence that records no path by its file's name". A `decisions.csv` whose header
   names a column twice kept the last cell of the two, and an edit to the first left the
   chain's head as it was; such a record is refused.
+- **Four of the hooks and of `next` (2026-12-10).** The 2026-11-09 triage planned them as
+  F16. Under "The submission guard said nothing about a project it could not read": a folder
+  under `manuscript/` named like a source, `notes.md`, made G11 report the system's
+  `PermissionError` as its own and stopped `review` on an error it did not expect; the
+  review's digests now read no bytes of a folder, which the gates that read text fail by
+  name, and a panel's run refuses it in a sentence (`gates.review._bytes`,
+  `panel.prompt._read`). "Tier 10 lists only the commands there are": at submission `next`
+  now offers `deposit`, as a dry run of the release for Zenodo or of the preprint for
+  medRxiv, and
+  `communicate status` where paper.yaml opts in. "`binding-in-table` is routed to `bind`,
+  which cannot touch emitted text": the code is routed to `check`. And "At `submission` the
+  line says "Next: Have the review panel read the paper" every time": once a round is
+  read the submission pack comes first; what is left of it is an open entry.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

@@ -105,9 +105,17 @@ def folder(environ: Mapping[str, str] | None = None) -> Path | None:
 
 
 def on_purpose(exc: BaseException) -> bool:
-    """Whether `exc` is one of the toolkit's own sentences rather than a fault."""
+    """Whether `exc` is one of the toolkit's own sentences rather than a fault: an error of
+    a class the toolkit defines and names an error (`HarvestError`, `PackageError`), or of
+    one made from such a class. Each is raised on purpose with a sentence about the
+    author's files. The three `main` named were the only ones known here, so any other a
+    command let through was said as "an error in manuscript-guard itself" and recorded as
+    a fault. A class the toolkit defines under another name (`NoAnswer`, `NotConverged`)
+    carries an answer between two of its own functions, and one that reaches `main` is a
+    fault."""
     return any(
-        cls.__name__ in _ON_PURPOSE and cls.__module__.startswith("manuscript_guard")
+        (cls.__name__ in _ON_PURPOSE or cls.__name__.endswith("Error"))
+        and cls.__module__.split(".")[0] == "manuscript_guard"
         for cls in type(exc).__mro__
     )
 

@@ -39,6 +39,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -93,6 +94,7 @@ from generated import (
     UNITS_TYPED,
     WORD_EDITS,
     WRITTEN_WORDS,
+    ZERO_SAID,
     abstract_trees,
     adjusted_papers,
     alt_texts,
@@ -123,6 +125,7 @@ from generated import (
     embargo_times,
     escaped_backticks,
     figure_captions,
+    figure_reply_quotes,
     figures_left_on,
     floored_means,
     flow_lists,
@@ -132,6 +135,7 @@ from generated import (
     help_commands,
     hidden_documents,
     hidden_pages,
+    hidden_workbooks,
     holds,
     interval_wordings,
     keyword_paragraphs,
@@ -187,6 +191,7 @@ from generated import (
     paper_files,
     passage_files,
     pdf_figures,
+    pdf_renders,
     plan_pairs,
     planned_plans,
     post_links,
@@ -231,7 +236,17 @@ from generated import (
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.database import InMemoryExampleDatabase
-from readings import MAIN, PAPER, PEOPLE, READINGS, Unavailable, answer, plain_of
+from readings import (
+    MAIN,
+    PAPER,
+    PEOPLE,
+    READINGS,
+    SHEET_NAMES,
+    Unavailable,
+    answer,
+    column_letters,
+    plain_of,
+)
 
 from manuscript_guard import claims as claims_module
 from manuscript_guard import paper_edit
@@ -278,6 +293,7 @@ from manuscript_guard.hidden import html as hidden_html
 from manuscript_guard.hidden import styles as hidden_styles
 from manuscript_guard.hidden import word as hidden_word
 from manuscript_guard.hidden import words as hidden_words
+from manuscript_guard.hidden import workbook as hidden_workbook
 from manuscript_guard.literature import passages as passages_module
 from manuscript_guard.literature import sources as literature_sources
 from manuscript_guard.literature.sources import contains, normalise, states_value
@@ -4645,6 +4661,93 @@ def _a_long_form_of_one_word_defines_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_one_word", lambda short, words: False)
 
 
+from generated import JATS_PROLOGS, jats_articles, jats_file  # noqa: E402
+
+
+@holds(30, jats_articles())
+def test_a_jats_full_text_reads_as_a_page_shows_it(article: tuple[str, list[str]]) -> None:
+    """A JATS full text is read as its words, under each prolog a server writes (HTA B4): each
+    quote a reader takes from it is found, a sentence whose words cross inline elements and a
+    table's row read across; no name or attribute of its markup is read; a formula is read
+    once, as its MathML; a table given as its picture and its cells is read as its cells; and
+    a value is never one number with an exponent beside it, nor with a citation's number after
+    its stop or its comma."""
+    from manuscript_guard.literature.sources import UnreadableSource, contains, read_source
+
+    body, quotes = article
+    with tempfile.TemporaryDirectory() as folder:
+        for at, prolog in enumerate(JATS_PROLOGS.values()):
+            path = Path(folder) / f"full{at}.xml"
+            path.write_bytes(jats_file(body, prolog))
+            try:
+                text = read_source(path)
+            except UnreadableSource as refused:
+                raise AssertionError(f"{prolog[:60]}: {refused}") from refused
+            for quote in quotes:
+                assert contains(text, quote), (prolog[:40], quote, text)
+            assert "<" not in text and "ref-type" not in text and 'rid="' not in text, text
+            assert "chi^2" not in text and "\N{GREEK SMALL LETTER CHI}2 test" in text, text
+            assert "13.4 2 overall" in text and "13.42" not in text, text
+            assert not re.search(r"incidence was \d+[.,]\d", text), text
+
+
+def _a_jats_full_text_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import sources
+
+    patch.setattr(sources, "is_jats", lambda path: False)
+
+
+def _an_inline_element_is_a_block(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "INLINE", frozenset())
+
+
+def _digits_meet_across_an_element_s_edge(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "apart", lambda text: text)
+
+
+def _every_form_of_a_formula_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_read", lambda node: list(node))
+
+
+def _digits_after_a_stop_meet_across_an_edge(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_DIGITS_MEET", re.compile("(?<=[0-9])\x00+(?=[0-9])"))
+
+
+def _of_its_forms_the_first_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    def first(node: Any) -> list[Any]:
+        children = list(node)
+        if jats._local(node.tag) != "alternatives" or not children:
+            return children
+        return [child for child in children if jats._local(child.tag) == "math"][:1] or (
+            children[:1]
+        )
+
+    patch.setattr(jats, "_read", first)
+
+
+def _a_picture_s_words_are_its_table_s_reading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_PICTURES", frozenset())
+
+
+def _only_an_article_s_document_type_is_set_aside(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import safexml
+
+    patch.setattr(safexml, "_EXTERNAL_DOCTYPE", re.compile(
+        rb'\A(\s*(?:<\?xml[^>]*\?>)?\s*)<!DOCTYPE\s+article(?:\s+PUBLIC\s+"[^"]*"\s+"[^"]*")?\s*>'
+    ))  # fmt: skip
+
 from generated import spaced_glossaries  # noqa: E402
 
 
@@ -4666,6 +4769,29 @@ def _a_glossary_line_with_a_space_for_its_tab_is_no_entry(patch: pytest.MonkeyPa
     from manuscript_guard.gates import glossary
 
     patch.setattr(glossary, "_spelt_entry", lambda line, begin: None)
+
+
+from generated import HARD_BROKEN, hard_broken_glossaries  # noqa: E402
+
+
+@holds(30, hard_broken_glossaries())
+def test_a_glossary_s_hard_break_is_no_part_of_its_long_form(text: str) -> None:
+    """A list of abbreviations typed one entry a line, each ended by Markdown's hard break, a
+    backslash, gives each long form without it: spelt out again in the text, in lower case,
+    it is the same meaning, and no form is said to be defined twice (HTA B5). The text's
+    definitions come after the list's, and restate them."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    again = sorted(f.message.split()[0] for f in report.findings
+                   if f.code == "abbreviation-redefined")  # fmt: skip
+    assert again == [], text
+    assert len(HARD_BROKEN) == 5
+
+
+def _a_glossary_s_hard_break_stays_in_its_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import glossary
+
+    patch.setattr(glossary, "_unbroken", lambda line: line)
 
 
 def _the_statistical_list_is_empty(patch: pytest.MonkeyPatch) -> None:
@@ -6720,27 +6846,44 @@ _DATED_RIGHT = (
     "Codes were obtained from ICD-10 {{results.dictionary.icd_10}}.",
     "Approval came on {{results.old.extracted}} ({{method.extraction}}).",
     "Approval came on {{results.old.label}} [@extracted2020].",
+    # Drug_Japan D38: the date a law was widened on, declared one of an event, beside a word
+    # that dates the data, said of the law.
+    "A revision applied from {{results.law.widened}} widened the designation, which then "
+    "covered six ingredients.",
+    "Data were extracted on {{results.law.widened}}.",
 )
-#: Sentences that date the data with a date typed into the analysis, and the binding G2
-#: names in each.
+#: Sentences that date the data with a date typed into the analysis, the binding G2 names
+#: in each, and the word it names as the one that dated the data (Drug_Japan D38).
 _DATED_WRONG = (
-    ("Data were extracted on {{results.old.extracted}}.", "{{results.old.extracted}}"),
-    ("We downloaded the files on {{results.old.label}}.", "{{results.old.label}}"),
-    ("Reports up to {{results.old.extracted}} were kept.", "{{results.old.extracted}}"),
+    ("Data were extracted on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "extracted"),
+    ("We downloaded the files on {{results.old.label}}.", "{{results.old.label}}",
+     "downloaded"),
+    ("Reports up to {{results.old.extracted}} were kept.", "{{results.old.extracted}}",
+     "up to"),
     ("The snapshot of {{results.old.label}} held {{results.n}} reports.",
-     "{{results.old.label}}"),
-    ("Data were\nretrieved on {{results.old.extracted}}.", "{{results.old.extracted}}"),
+     "{{results.old.label}}", "snapshot"),
+    ("Data were\nretrieved on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "retrieved"),
     # Round 1 of #392: one sentence for each word, so that a rule which drops one fails.
-    ("Reports covering {{results.old.label}} were kept.", "{{results.old.label}}"),
-    ("The database was locked on {{results.old.extracted}}.", "{{results.old.extracted}}"),
-    ("Reports until {{results.old.label}} were read.", "{{results.old.label}}"),
-    ("The reports span {{results.old.extracted}} onwards.", "{{results.old.extracted}}"),
-    ("Reports through {{results.old.label}} were read.", "{{results.old.label}}"),
-    ("A cut-off of {{results.old.extracted}} applied.", "{{results.old.extracted}}"),
-    ("A frozen copy of {{results.old.label}} was read.", "{{results.old.label}}"),
-    ("Records were accessed on {{results.old.extracted}}.", "{{results.old.extracted}}"),
-    ("Records were obtained on {{results.old.label}}.", "{{results.old.label}}"),
-    ("Queries run on {{results.old.extracted}} found them.", "{{results.old.extracted}}"),
+    ("Reports covering {{results.old.label}} were kept.", "{{results.old.label}}", "covering"),
+    ("The database was locked on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "locked"),
+    ("Reports until {{results.old.label}} were read.", "{{results.old.label}}", "until"),
+    ("The reports span {{results.old.extracted}} onwards.", "{{results.old.extracted}}",
+     "span"),
+    ("Reports through {{results.old.label}} were read.", "{{results.old.label}}", "through"),
+    ("A cut-off of {{results.old.extracted}} applied.", "{{results.old.extracted}}",
+     "cut-off"),
+    ("A frozen copy of {{results.old.label}} was read.", "{{results.old.label}}", "frozen"),
+    ("Records were accessed on {{results.old.extracted}}.", "{{results.old.extracted}}",
+     "accessed"),
+    ("Records were obtained on {{results.old.label}}.", "{{results.old.label}}", "obtained"),
+    ("Queries run on {{results.old.extracted}} found them.", "{{results.old.extracted}}",
+     "Queries"),
+    # Drug_Japan D38: the word of its case, which named nothing in the warning.
+    ("The law was widened on {{results.old.label}}, which then covered six ingredients.",
+     "{{results.old.label}}", "covered"),
 )  # fmt: skip
 
 
@@ -6748,7 +6891,7 @@ _DATED_WRONG = (
 def _dated_apart(draw: st.DrawFn) -> str:
     """A text with each planted sentence, in an order drawn and apart in ways drawn, before
     drawn words: so that nothing drawn after them can put them in a comment it left open."""
-    planted = draw(st.permutations([*_DATED_RIGHT, *(said for said, _ in _DATED_WRONG)]))
+    planted = draw(st.permutations([*_DATED_RIGHT, *(said for said, _, _ in _DATED_WRONG)]))
     gaps = [draw(st.sampled_from((" ", "\n", "\n\n"))) for _ in planted[1:]]
     after = zip(gaps, planted[1:], strict=True)
     return planted[0] + "".join(gap + sentence for gap, sentence in after) + "\n\n" + draw(texts())
@@ -6760,7 +6903,9 @@ def test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_d
 ) -> None:
     """Whatever the sentences around them, a date the analysis typed rather than declared
     with `dataset()` is warned of where its sentence says the data were extracted or what
-    they cover, once for each such sentence, and nowhere else."""
+    they cover, once for each such sentence, and nowhere else; and the warning names the
+    word that said so (Drug_Japan D38). A date declared one of an event is warned of
+    nowhere."""
     from readings import data_dates_namespace
 
     from manuscript_guard.gates.data_dates import data_dates
@@ -6769,8 +6914,37 @@ def test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_d
     placeholders, _malformed = parse_bindings(text)
     said = data_dates([(Path("main.md"), text, in_sentences(placeholders, text))],
                       data_dates_namespace())  # fmt: skip
-    found = sorted(f.message.split(" is ")[0] for f in said.findings)
-    assert found == sorted(named for _sentence, named in _DATED_WRONG), (found, text)
+    found = sorted((f.message.split(" is ")[0], f.message.rsplit(" says ", 1)[-1])
+                   for f in said.findings)  # fmt: skip
+    assert found == sorted((named, repr(word)) for _sentence, named, word in _DATED_WRONG), (
+        found, text)
+
+
+# --------------------------------------------------------------- the ledger, entry by entry
+
+from generated import ledger_files, ledger_text  # noqa: E402
+
+
+@holds(100, ledger_files())
+def test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s(drawn: dict[str, Any]) -> None:
+    """Whatever way each entry is written, the reading of the ledger finds every entry by its
+    own key, in order, and its digest moves when that entry changes and for nothing else: not
+    another entry changed, not one added, not the line ends or the spaces at the ends of the
+    lines (Drug_Japan D29). A `key:` in a passage is not the entry's."""
+    from manuscript_guard.ledger_entries import entry_digests
+
+    keys = [entry["key"] for entry in drawn["entries"]]
+    digests = entry_digests(ledger_text(drawn))
+    assert list(digests) == keys, (digests, ledger_text(drawn))
+    added = entry_digests(ledger_text(drawn, extra=True))
+    assert {k: v for k, v in added.items() if k != "entry.added"} == digests
+    assert list(added) == [*keys, "entry.added"]
+    assert entry_digests(ledger_text(drawn, padding="")) == digests
+    lf = {**drawn, "eol": "\n"}
+    assert entry_digests(ledger_text(lf)) == digests
+    for at, key in enumerate(keys):
+        changed = entry_digests(ledger_text(drawn, changed=at))
+        assert [k for k in keys if changed[k] != digests[k]] == [key], (key, drawn)
 
 
 # ------------------------------------------------------------------- a data statement
@@ -11483,6 +11657,33 @@ def test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted(
             assert f"@{key} ({', '.join(types)}; looked up on {work['on']})" in row[4], row[4]
 
 
+def _a_heading_or_another_cell_is_read_into_a_cited_sentence(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """F02 of the Known-gaps triage: the heading over a sentence, and a table's other cell,
+    read as its words."""
+    from manuscript_guard.gates import weak_sources
+
+    patch.setattr(weak_sources, "_own_words", lambda cited, headings: cited)
+
+
+def _a_table_s_cells_are_read_as_one_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import weak_sources
+
+    real = weak_sources._own_words
+
+    def own_words(cited, headings):
+        return cited if cited.text.startswith("|") else real(cited, headings)
+
+    patch.setattr(weak_sources, "_own_words", own_words)
+
+
+def _a_heading_is_read_into_the_sentence_under_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import weak_sources
+
+    patch.setattr(weak_sources, "_headings", lambda body: ())
+
+
 def _a_hedge_does_not_silence_a_weak_source(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import weak_sources
 
@@ -13314,6 +13515,130 @@ def test_each_box_a_journal_asks_for_is_read_with_its_items_and_nothing_else_is(
     latex_keys = {key.removeprefix("results.") for key in expected["latex given"]}
     assert {key for key, _heading in read["latex given"]} == latex_keys, given["latex"]
     assert read["latex reported"] == ["l0"], given["latex"]
+
+
+# ------------------------------------------------------------- what the main text leaves out
+
+from generated import (  # noqa: E402
+    BOX_RULES,
+    PROFILE_PATTERNS,
+    STATEMENT_PATTERN,
+    main_text_expected,
+    main_text_papers,
+)
+
+#: Every set of groups a profile may count back in (`limits.main_text_includes`).
+_INCLUDES = (frozenset(), frozenset({"boxes"}), frozenset({"statements"}),
+             frozenset({"boxes", "statements"}))  # fmt: skip
+
+
+@holds(30, main_text_papers())
+def test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else(
+    drawn: tuple[str, list[tuple[str, str, int]]],
+) -> None:
+    """G4's count of the main text leaves out each box the profile declares, at the top or
+    under a heading of the body, the Keywords, and each statement of the back matter at the
+    top, one the code names or one a required statement's pattern finds, a Declarations
+    section with what is under it as one; and nothing else: not a statement under the
+    Methods, not a title that only opens with a statement's or a box's name, not the
+    preamble, and nothing inside the Abstract. The groups a profile counts back in are
+    counted, the Keywords never (Drug_Japan D40). Nor the Keywords under a heading of the
+    body, the Keywords or a statement between two sections of the body, nor a title a
+    template's pattern finds the opening of (round 1 of #1030). Read under every set of
+    groups and with the patterns and without them."""
+    text, pieces = drawn
+    read = READINGS["main text count"]()
+    for includes in _INCLUDES:
+        for patterned in (False, True):
+            given = {"text": text, "boxes": list(BOX_RULES), "includes": sorted(includes),
+                     "statements": [STATEMENT_PATTERN, *PROFILE_PATTERNS] if patterned
+                     else []}  # fmt: skip
+            found = read(given)
+            abstract, main, left = main_text_expected(pieces, includes, patterned)
+            said = (sorted(includes), patterned, text)
+            assert (found["abstract"], found["main"]) == (abstract, main), said
+            assert [[group, words] for group, _t, words in found["left out"]] == left, said
+
+
+def _no_box_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module.Apart, "group_of", _group_of_but(
+        lambda group, title, line, at_top, apart: None if group == "boxes" else group))
+
+
+def _the_keywords_are_main_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "names_keywords", lambda title: False)
+
+
+def _a_statement_the_code_names_is_main_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "names_statement", lambda title: False)
+
+
+def _a_statement_s_pattern_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_found", lambda pattern, line: False)
+
+
+def _a_statement_under_another_heading_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module.Apart.group_of
+    patch.setattr(sections_module.Apart, "group_of",
+                  lambda self, title, line, *, at_top: real(self, title, line, at_top=True))
+
+
+def _a_box_under_another_heading_is_main_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module.Apart, "group_of", _group_of_but(
+        lambda group, title, line, at_top, apart: None if group == "boxes" and not at_top
+        else group))  # fmt: skip
+
+
+def _what_a_profile_counts_back_in_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module.Apart.group_of
+    patch.setattr(sections_module.Apart, "group_of", lambda self, title, line, *, at_top: real(
+        dataclasses.replace(self, includes=frozenset()), title, line, at_top=at_top))
+
+
+def _a_statement_s_pattern_names_a_title_it_only_opens(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_found", lambda pattern, line: re.search(
+        pattern, line, re.IGNORECASE | re.MULTILINE) is not None)  # fmt: skip
+
+
+def _a_statement_between_sections_of_the_body_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_body_span", lambda sections, abstract_title, apart: None)
+
+
+def _the_keywords_under_a_heading_are_left_out(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module.Apart.group_of
+    patch.setattr(sections_module.Apart, "group_of", lambda self, title, line, *, at_top: (
+        "keywords" if sections_module.names_keywords(sections_module._shown(title))
+        else real(self, title, line, at_top=at_top)))  # fmt: skip
+
+
+def _an_appendix_after_the_references_is_the_body_s_last_section(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    def span(sections: list, abstract_title: str | None, apart: Any) -> tuple[int, int] | None:
+        named = dataclasses.replace(apart, includes=frozenset())
+        body = [place for place, section in enumerate(sections) if section.level == 1
+                and not section.is_references and not section.names_abstract(abstract_title)
+                and named.group_of(section.title, sections_module.heading_line(
+                    section.title, 1), at_top=True) is None]  # fmt: skip
+        return (body[0], body[-1]) if body else None
+
+    patch.setattr(sections_module, "_body_span", span)
+
+
+def _the_keywords_are_counted_back_in_with_the_statements(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module.Apart, "group_of", _group_of_but(
+        lambda group, title, line, at_top, apart: None if group == "keywords"
+        and "statements" in apart.includes else group))  # fmt: skip
+
+
+def _group_of_but(change: Callable[..., str | None]) -> Callable[..., str | None]:
+    """`Apart.group_of` with its answer changed by `change`, for a rule broken in place."""
+    real = sections_module.Apart.group_of
+
+    def group_of(self, title: str, line: str, *, at_top: bool) -> str | None:
+        return change(real(self, title, line, at_top=at_top), title, line, at_top, self)
+
+    return group_of
 
 
 # --------------------------------------------------------------------------- models named
@@ -15392,6 +15717,251 @@ def _a_page_s_comments_are_not_read(patch: pytest.MonkeyPatch) -> None:
         return len(self.text) if closed < 0 else closed + len(ending)
 
     patch.setattr(hidden_html._Reader, "_to", broken)
+
+
+# ----------------------------------------------- what an Excel workbook hides from its reader
+
+#: A word or a number of a cell of a generated workbook (`generated.hidden_workbooks`).
+_CELL_HELD = re.compile(r"[a-z]+\d+|\d+\.5")
+#: The looks of `readings.SHEET_LOOKS` whose text Excel draws too close in colour to its cell.
+_FAINT_LOOKS = ("white", "theme-white", "indexed-white", "black-fill", "dark-on-dark")
+
+
+def _unseen_as_excel_shows(look: str, kind: str) -> str | None:
+    """How Excel 365 keeps a cell of `look` holding `kind` from sight, as it was asked over
+    COM (2026-12-10, a generated workbook, each cell's `Text` and its font's and fill's
+    colours and size read): a number format shows nothing of a value by its section, a
+    number by its sign and text by the fourth; the colour a format names, else the font's,
+    is drawn on the fill, an automatic font in black; a run of white text in a cell is
+    seen on a dark fill alone. A number under a format of text of its own alone, `" "` or
+    `\\-`, shows that text, and under elapsed hours, `[h]`, a number (2026-12-11)."""
+    if (look == "format-hidden" or (look, kind) == ("format-numbers", "number")
+            or (look == "format-positive" and kind != "number")
+            or (look in ("format-literal", "format-dash") and kind == "number")):  # fmt: skip
+        return HIDDEN
+    if look == "format-white":
+        return BACKGROUND
+    if kind == "rich":
+        return None if look in ("black-fill", "dark-on-dark") else BACKGROUND
+    if look in _FAINT_LOOKS:
+        return BACKGROUND
+    return TINY if look == "tiny" else None
+
+
+@holds(30, hidden_workbooks())
+def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
+    described: dict[str, Any],
+) -> None:
+    """Drug_Japan D47: every look of a cell, holding text, a number or a run of white text,
+    in a sheet that shows, a hidden one and a very hidden one, in rows and columns hidden or
+    of no size or not: each cell's word is found as the kind Excel keeps it from sight as,
+    where it is, and no other, a hidden sheet, row or column said once for its cells. Words
+    to a model split across runs that show, with a zero-width character inside one of
+    them, are found printed, the word with it found once; in a hidden row, a note and a
+    defined name, they are said with the place that hides them. A defined name holding a
+    constant is said with it; those that refer to cells, deleted or not, and Excel's own are
+    counted in one note, and none of them is said (Drug_Japan D47, "Only telling ones"). Each
+    comment of a thread is said, and each note beside it but Excel's copy of the thread, in
+    the shape of any language, and each of two notes on one cell (round 1 of #1024). A note
+    in the copy's shape with a figure in its heading, its line of why or a label, that line
+    too long or a text more than the thread is said, and a zero-width character in the copy;
+    a nought is said under a format that writes it as no dash (round 2 of #1024)."""
+    found = READINGS["hidden workbook"]()(described)
+    shown = SHEET_NAMES[next(sheet["name"] for sheet in described["sheets"]
+                             if not sheet["state"])]  # fmt: skip
+    noted = sorted((f"{shown}!{cell}", hidden_word.quoted(text))
+                   for cell, text in described["noted"])  # fmt: skip
+    places = {where for where, _text in noted}
+    assert sorted((where, text) for kind, where, text, *_rest in found
+                  if where in places and kind != ZERO_WIDTH) == noted, described  # fmt: skip
+    assert sorted(where for kind, where, *_rest in found if kind == ZERO_WIDTH
+                  and where in places) == sorted(f"{shown}!{cell}" for cell in described["marked"])
+    zeroed = {f"{shown}!{cell}": look for cell, look in described["zeroed"]}
+    assert sorted((kind, where, text) for kind, where, text, *_rest in found
+                  if where in zeroed) == sorted((HIDDEN, where, "0") for where, look
+                                                in zeroed.items() if look in ZERO_SAID)
+    expected = set()
+    for sheet in described["sheets"]:
+        name = SHEET_NAMES[sheet["name"]]
+        columns = dict(sheet["cols"])
+        for number, how, cells in sheet["rows"]:
+            for column, look, kind, held, _shared in cells:
+                if kind == "runs" or not _CELL_HELD.fullmatch(held):
+                    continue
+                letters = column_letters(column)
+                if sheet["state"]:
+                    expected.add((HIDDEN, f"the sheet {name}", held))
+                elif how:
+                    expected.add((HIDDEN, f"{name}!{number}:{number}", held))
+                elif column in columns:
+                    expected.add((HIDDEN, f"{name}!{letters}:{letters}", held))
+                elif unseen := _unseen_as_excel_shows(look, kind):
+                    expected.add((unseen, f"{name}!{letters}{number}", held))
+    seen = {(kind, where, held) for kind, where, text, _printed, _model in found
+            if kind in _RUN_KINDS for held in _CELL_HELD.findall(text)}  # fmt: skip
+    assert seen == expected, described
+    rule, row_rule, note_rule, name_rule, word = described["planted"]
+    models = sorted((kind, model, printed) for kind, _where, _text, printed, model in found
+                    if model)  # fmt: skip
+    assert models == sorted([(TO_A_MODEL, rule, True), (HIDDEN, row_rule, False),
+                             (HIDDEN, note_rule, False), (HIDDEN, name_rule, False)]), described
+    assert [text for kind, where, text, *_rest in found
+            if kind == ZERO_WIDTH and where not in places] == [word]  # fmt: skip
+    constant, local = next((text, local) for name, text, local in described["names"]
+                           if name == "constant")  # fmt: skip
+    scope = f" of the sheet {SHEET_NAMES[described['sheets'][0]['name']]}" if local else ""
+    names = sorted((where, text) for _kind, where, text, *_rest in found
+                   if where.startswith("the defined name") and "planted" not in where)
+    assert names == [(f"the defined name constant{scope}", constant)], described
+    count, gone, own = described["counted"]
+    note = (f"{count} defined names not said, which refer to cells or hold a formula: "
+            f"{gone} of them #REF!, {own} Excel's own (_xlnm.)")  # fmt: skip
+    assert [text for kind, _where, text, *_rest in found if kind == "note"] == [note], described
+
+
+def _a_sheet_s_state_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_STATES", {})
+
+
+def _a_hidden_row_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_row_hides", lambda row: "")
+
+
+def _a_hidden_column_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_hidden_columns", lambda root: {})
+
+
+def _a_theme_colour_is_counted_as_word_counts_it(patch: pytest.MonkeyPatch) -> None:
+    slots = hidden_workbook._THEME_SLOTS
+    patch.setattr(hidden_workbook, "_THEME_SLOTS", (slots[1], slots[0], *slots[2:]))
+
+
+def _an_indexed_colour_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    colour = hidden_workbook._colour
+    patch.setattr(hidden_workbook, "_colour", lambda element, look: None if element is not None
+                  and element.get("indexed") is not None else colour(element, look))  # fmt: skip
+
+
+def _a_cell_s_fill_is_not_behind_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_fill", lambda element, look: None)
+
+
+def _a_cell_s_text_is_shown_by_the_section_of_a_number(patch: pytest.MonkeyPatch) -> None:
+    section = hidden_workbook._section
+    patch.setattr(hidden_workbook, "_section", lambda code, value, kind:
+                  section(code, "1", "number") if kind == "text" else section(code, value, kind))
+
+
+def _a_run_s_own_colour_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    rich = hidden_workbook._rich
+
+    def broken(element, look):
+        text, runs = rich(element, look)
+        return text, tuple((piece, None) for piece, _font in runs)
+
+    patch.setattr(hidden_workbook, "_rich", broken)
+
+
+def _a_cell_s_note_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_notes", lambda *given: [])
+
+
+def _a_defined_name_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_names", lambda *given: [])
+
+
+def _a_defined_name_that_refers_to_cells_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "telling", lambda name, text: True)
+
+
+def _a_defined_name_holding_a_constant_is_counted(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_CONSTANT", re.compile(r"(?!)"))
+
+
+def _a_defined_name_of_cells_deleted_is_counted_as_any(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_GONE", "#NAME?")
+
+
+def _a_note_beside_a_thread_is_never_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread))
+
+
+def _excel_s_copy_of_a_thread_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: False)
+
+
+def _a_second_note_on_a_cell_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    unprinted, said = hidden_workbook._unprinted, set()
+
+    def broken(text: str, where: str, how: str, part: str) -> list:
+        if how.startswith("a note") and (part, where) in said:
+            return []
+        said.add((part, where))
+        return unprinted(text, where, how, part)
+
+    patch.setattr(hidden_workbook, "_unprinted", broken)
+
+
+def _a_section_of_text_of_its_own_shows_the_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_shows_nothing", lambda section, kind="number": not re.sub(
+        r'\[[^\]]*\]|_.|""', "", section).strip())
+
+
+def _elapsed_hours_are_text_of_the_format_s_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LITERAL", re.compile(r'"[^"]*"?|\\.|_.|\*.|\[[^\]]*\]'))
+
+
+def _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_DIGIT", re.compile(r"(?!)"))
+
+
+def _a_digit_in_a_copy_s_label_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LABELLED",
+                  re.compile(r"[^\s:\uff1a]{1,30}(?: [^\s:\uff1a]{1,30})? ?[:\uff1a] ?"))
+
+
+def _a_copy_s_line_of_why_is_read_at_any_length(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_COPY_HEAD", re.compile(
+        r"\s*\[(?P<heading>[^\]\n]{1,80})\]\s*\n(?P<why>[^\n]+)(?:\n|$)"))
+
+
+def _a_copy_s_zero_width_characters_are_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "zero_width_in", lambda text: [] if "fwlink" in text
+                  else hidden_words.zero_width_in(text))  # fmt: skip
+
+
+def _a_copy_is_known_by_its_head_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread) and
+                  hidden_workbook._COPY_HEAD.match(note) is not None)  # fmt: skip
+
+
+def _a_nought_under_any_text_of_a_section_s_own_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and bool(re.sub(r"\[[^\]]*\]", "", section).strip())))  # fmt: skip
+
+
+def _a_nought_written_as_a_dash_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: False)
+
+
+def _a_currency_s_sign_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "unicodedata", SimpleNamespace(category=lambda c: "Po"))
+
+
+def _a_currency_in_letters_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and [c for c in printed(section) if not c.isspace()
+             and unicodedata.category(c) != "Sc"] == ["-"]))  # fmt: skip
+
+
+def _any_dash_spares_a_nought(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and "-" in printed(section)))  # fmt: skip
 
 
 # ------------------------------------------------------- a response letter quoting a revision
@@ -20243,6 +20813,19 @@ def _an_email_address_is_a_number(patch: pytest.MonkeyPatch) -> None:
         rule for rule in rules if rule.id != "email-address"))  # fmt: skip
 
 
+def _a_file_name_is_a_number(patch: pytest.MonkeyPatch) -> None:
+    _shipped_with(patch, structural=lambda rules: tuple(
+        rule for rule in rules if rule.id != "file-name"))  # fmt: skip
+
+
+def _any_word_after_a_point_makes_a_file_name(patch: pytest.MonkeyPatch) -> None:
+    _shipped_with(patch, structural=lambda rules: tuple(
+        dataclasses.replace(rule, pattern=re.compile(r"(?<![\w./\\-])[\w./\\-]*\.[A-Za-z]+"))
+        if rule.id == "file-name" else rule
+        for rule in rules
+    ))  # fmt: skip
+
+
 def _an_rrid_is_a_number(patch: pytest.MonkeyPatch) -> None:
     _shipped_with(patch, structural=lambda rules: tuple(
         rule for rule in rules if rule.id != "rrid"))  # fmt: skip
@@ -21782,6 +22365,8 @@ def test_a_value_is_stated_whole_or_not_at_all(drawn: tuple[str, str]) -> None:
 
 from generated import (  # noqa: E402
     WIDE_POINTED,
+    broken_words,
+    column_pages,
     era_years,
     grouped,
     grouped_numbers,
@@ -21869,6 +22454,32 @@ def test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declar
     for page, text in zip(pages, read, strict=True):
         assert text == normalise(" ".join(page["words"])), (page["split"], text)
         assert "scriptword" not in text and "styleword" not in text, text
+
+
+@holds(60, broken_words())
+def test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two(
+    cases: list[dict[str, Any]],
+) -> None:
+    """A word a typesetter broke at a line's end with a hyphen is one word to G7, whatever
+    hyphen it set and whatever spaces stand about the line's end, and so is a word broken at
+    its own hyphen; a space where the hyphen would be, a blank line after it, or a digit
+    beside it keeps two words two (Drug_Japan D7). Every way of `LINE_BREAKS` and of
+    `HYPHEN_KINDS` is in every example."""
+    read = READINGS["hyphen joined"]()(cases)
+    for case, found in zip(cases, read, strict=True):
+        assert found == case["found"], (case["kind"], case["source"], case["quote"])
+
+
+@holds(15, column_pages())
+def test_a_quote_over_the_lines_of_a_column_is_found_in_a_page_of_two(
+    page: dict[str, Any],
+) -> None:
+    """A quote of a page's left column that runs over several of its lines is found in a
+    stored PDF of two columns, where `pdftotext -layout` sets a line of the right column
+    after each of the left (Drug_Japan D7)."""
+    if not shutil.which("pdftotext"):
+        pytest.skip("pdftotext is not installed")
+    assert READINGS["column page"]()(page), page
 
 
 @holds(150, printings())
@@ -22861,8 +23472,10 @@ def test_a_figure_s_minus_sign_and_a_hyphen_are_one_sign_either_side(
 ) -> None:
     """G3 allows a number of a figure's text that a display of the results or an entry of
     its sidecar types. A minus sign there and a hyphen here were two numbers (Known gaps):
-    matplotlib draws U+2212. A number allowed only with the other sign, or not at all, is
-    still reported, as written."""
+    matplotlib draws U+2212. So were an en dash and a hyphen in a range, "20–29" (Drug_Japan
+    D37). A number allowed only with the other sign, a range whose second number differs, one
+    after an em dash, which is no sign, and one allowed by nothing are still reported, as
+    written."""
     from manuscript_guard.classify import Classifier
     from manuscript_guard.gates.figures import _allowed, _allowed_ticks, _unbound
     from manuscript_guard.text.tokens import find_atoms
@@ -22884,6 +23497,20 @@ def _a_number_s_sign_is_not_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import figures
 
     patch.setattr(figures, "_signed", lambda number: number.lstrip("-\N{MINUS SIGN}"))
+
+
+def _only_the_minus_sign_is_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    """`_signed` as #452 left it: the en dash and the other dashes are no hyphen."""
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_signed", lambda number: number.replace("\N{MINUS SIGN}", "-"))
+
+
+def _the_em_dash_is_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    folded = figures._signed
+    patch.setattr(figures, "_signed", lambda number: folded(number.replace("\N{EM DASH}", "-")))
 
 
 @holds(25, figure_captions())
@@ -22936,6 +23563,129 @@ def _only_figure_opens_a_caption(patch: pytest.MonkeyPatch) -> None:
     path = Path(tempfile.mkdtemp(prefix="mg-broken-lua-")) / "figure_caption.lua"
     path.write_text(broken, encoding="utf-8")
     patch.setattr(document, "FIGURE_CAPTION_LUA", path)
+
+
+@holds(100, figure_reply_quotes())
+def test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it(
+    drawn: tuple[str, dict[str, str], list[tuple[str, bool]]],
+) -> None:
+    """An answer in the author's reply to a figure review quotes where the manuscript meets
+    the finding (Drug_Japan D22), and is looked for in the manuscript as built: a sentence or
+    a caption copied as it is printed, however the manuscript wraps it, with curly quotation
+    marks for straight ones, without its emphasis, and with a binding as written or as the
+    build prints it. A sentence with a word changed, three words of one and words the
+    manuscript does not have answer nothing."""
+    from manuscript_guard.anchoring import read_of
+    from manuscript_guard.gates import figure_review
+    from manuscript_guard.text.placeholders import substitute
+
+    text, shown, quotes = drawn
+    manuscript = read_of([substitute(text, shown)])
+    wrong = [(quote, found) for quote, found in quotes
+             if figure_review.answered(quote, manuscript, shown) != found]  # fmt: skip
+    assert wrong == [], text
+
+
+def _a_reply_s_quote_is_read_with_its_bindings_as_written(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.anchoring import QUOTE_WORDS, stands, words
+    from manuscript_guard.gates import figure_review
+
+    patch.setattr(figure_review, "answered", lambda quote, manuscript, shown: (
+        words(quote) >= QUOTE_WORDS and stands(quote, manuscript)))
+
+
+def _a_reply_s_quote_is_found_as_it_is_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_review
+    from manuscript_guard.text.placeholders import substitute
+
+    patch.setattr(figure_review, "answered", lambda quote, manuscript, shown: any(
+        substitute(quote, shown).lower() in text for text in manuscript.written))
+
+
+def _a_reply_s_quote_of_any_length_answers(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.anchoring import plain
+    from manuscript_guard.gates import figure_review
+    from manuscript_guard.gates.quotations import words_in
+    from manuscript_guard.text.placeholders import substitute
+
+    patch.setattr(figure_review, "answered", lambda quote, manuscript, shown: any(
+        words_in(text, plain(substitute(quote, shown))) for text in manuscript.texts))
+
+
+def _a_reply_s_quote_of_four_words_answers(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.anchoring import QUOTE_WORDS, words
+    from manuscript_guard.gates import figure_review
+
+    patch.setattr(figure_review, "answered",
+                  lambda quote, manuscript, shown: words(quote) >= QUOTE_WORDS)
+
+
+@holds(100, pdf_renders())
+def test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another(
+    renders: dict[str, Any],
+) -> None:
+    """A figure review is held to a digest of the PDF that leaves out what a renderer stamps
+    on every run (Drug_Japan D18): a figure rendered again, its dates, its `/ID` and its XMP
+    dates new, has the digest it had, and one that draws another label, or a date or an XMP
+    element typed as text in its page, has another, its stamps as they were."""
+    from manuscript_guard.gates import figures
+
+    first = figures._pdf_content(renders["first"])
+    assert figures._pdf_content(renders["again"]) == first
+    for kind, other in renders["otherwise"].items():
+        assert figures._pdf_content(other) != first, kind
+
+
+def _a_pdf_stamp_pattern(patch: pytest.MonkeyPatch, pattern: bytes) -> None:
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_PDF_STAMPS", re.compile(pattern, re.DOTALL))
+
+
+def _a_pdf_s_identifier_is_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    _a_pdf_stamp_pattern(patch, rb"(/(?:CreationDate|ModDate))\s*" + figures._PDF_STRING
+                         + rb"|(?!x)x(x)")  # fmt: skip
+
+
+def _a_pdf_s_hexadecimal_dates_are_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    literal = rb"\((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\))*\)"
+    either = figures._PDF_STRING
+    _a_pdf_stamp_pattern(patch, rb"(/(?:CreationDate|ModDate))\s*" + literal
+                         + rb"|(/ID)\s*\[\s*" + either + rb"\s*" + either + rb"\s*\]")  # fmt: skip
+
+
+def _a_pdf_s_object_streams_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_objects_unstamped", lambda body, dictionary, unstamped: body)
+
+
+def _a_pdf_s_xmp_dates_are_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    patch.setattr(figures, "_XMP_DATES", re.compile(rb"(?!x)x"))
+
+
+def _a_pdf_s_xmp_attribute_dates_are_kept(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    element = rb"(<(xmp:(?:CreateDate|ModifyDate|MetadataDate))\b[^>]*>)[^<]*(</\2\s*>)"
+    patch.setattr(figures, "_XMP_DATES", re.compile(element))
+
+
+def _a_pdf_s_stamps_are_left_out_of_its_content_streams_too(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figures
+
+    def everywhere(data: bytes) -> bytes:
+        data = figures._PDF_STAMPS.sub(lambda m: m.group(1) or m.group(2), data)
+        return figures._XMP_DATES.sub(lambda m: m.group(1) + m.group(3) if m.group(1)
+                                      else m.group(4), data)  # fmt: skip
+
+    patch.setattr(figures, "_pdf_content", everywhere)
 
 
 @holds(100, pdf_figures())
@@ -24738,6 +25488,37 @@ def _a_stylesheet_is_read(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(literature_sources, "_UNREAD", frozenset({"script"}))
 
 
+def _no_hyphen_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "unhyphenated", lambda text: text)
+
+
+def _a_hyphen_at_a_line_s_end_stays(patch: pytest.MonkeyPatch) -> None:
+    inline = r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}](?=[^\W\d_])"
+    patch.setattr(literature_sources, "_JOINED", re.compile(inline))
+
+
+def _a_hyphen_beside_a_digit_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    joined = (r"(?<=\w)[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+              r"(?:[ \t]*\r?\n[ \t]*)?(?=\w)")  # fmt: skip
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_blank_line_after_a_hyphen_joins(patch: pytest.MonkeyPatch) -> None:
+    joined = r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]\s*(?=[^\W\d_])"
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_space_joins_as_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    joined = (r"(?<=[^\W\d_])[- \N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+              r"(?:[ \t]*\r?\n[ \t]*)?(?=[^\W\d_])")  # fmt: skip
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_pdf_is_read_only_as_laid_out(patch: pytest.MonkeyPatch) -> None:
+    read = literature_sources._read_pdf
+    patch.setattr(literature_sources, "_read_pdf", lambda path, layout=True: read(path))
+
+
 def _a_comment_is_read_for_its_stops(patch: pytest.MonkeyPatch) -> None:
 
     patch.setattr(numbers_intervals, "blank_comments", lambda text: text)
@@ -25192,6 +25973,50 @@ def _a_dataset_s_date_is_taken_for_a_typed_one(patch: pytest.MonkeyPatch) -> Non
     from manuscript_guard.gates import data_dates
 
     patch.setattr(data_dates, "_DECLARED", frozenset({"parameter"}))
+
+
+def _an_entry_is_the_whole_ledger(patch: pytest.MonkeyPatch) -> None:
+    import hashlib
+
+    from manuscript_guard import ledger_entries
+
+    real = ledger_entries.entry_digests
+
+    def whole(text: str) -> dict[str, str]:
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return dict.fromkeys(real(text), digest)
+
+    patch.setattr(ledger_entries, "entry_digests", whole)
+
+
+def _a_key_anywhere_in_an_entry_is_its_key(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import ledger_entries
+
+    def anywhere(block: list[str]) -> str | None:
+        found = [ledger_entries._KEY.search(line) for line in block]
+        return next((one.group("key") for one in found if one), None)
+
+    patch.setattr(ledger_entries, "_key_of", anywhere)
+
+
+def _the_lines_before_the_next_entry_are_this_one_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import ledger_entries
+
+    patch.setattr(ledger_entries, "_own", lambda block: block)
+
+
+def _an_event_s_date_is_taken_for_the_data_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import data_dates
+
+    patch.setattr(data_dates, "EVENT", "no such declaration")
+
+
+def _the_warning_names_the_first_word_of_the_list(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import data_dates
+
+    real = data_dates._typed
+    patch.setattr(data_dates, "_typed", lambda placeholder, value, path, word: real(
+        placeholder, value, path, "extracted"))  # fmt: skip
 
 
 def _a_parameter_s_date_is_taken_for_a_typed_one(patch: pytest.MonkeyPatch) -> None:
@@ -32686,6 +33511,70 @@ def _no_level_is_stated_of_the_paper_s_intervals(patch: pytest.MonkeyPatch) -> N
         pattern="(?!)"))  # fmt: skip
 
 
+# ---------------------------------------------------------- a table's row in the ledger
+
+from generated import TABLE_ROW_KINDS, table_rows  # noqa: E402
+
+
+def _row_judged(text: str, entry: dict[str, Any]) -> tuple[list[str], int]:
+    """What G7 says of a ledger entry that records a table's row, and how many words it counts
+    as showing what the value is of."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.gates import literature as literature_gate
+
+    value = SimpleNamespace(display=entry["display"], source=Path("literature/ledger.yaml"))
+    detail, quote = entry["detail"], entry["quote"]
+    said = literature_gate._table_row("k", value, detail, quote, text).findings
+    said += literature_gate._stated_once("k", value, detail, quote).findings
+    return sorted(f.code for f in said), len(literature_gate._words_shown(quote,
+                                                                          value.display, detail))
+
+
+@holds(40, table_rows())
+def test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once(
+    drawn: dict[str, Any],
+) -> None:
+    """HTA B3: a table's row, quoted with its label and recorded with `row:` and `column:`,
+    counts its label's and its heading's words toward the four that show what its value is
+    of. Its label is held to the quote, its heading to the source, and a row that states its
+    value twice in its cells is said, a label that holds the value no cell of it (review
+    round 1 of #1057); each kind is in every table drawn."""
+    assert len(TABLE_ROW_KINDS) == len(drawn["entries"]) == 5
+    for entry in drawn["entries"]:
+        assert _row_judged(drawn["text"], entry) == (entry["codes"], entry["words"]), entry
+
+
+def _a_column_s_heading_is_no_word_beside_a_value(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "_words_shown", lambda quote, display, detail:
+                  literature_sources.words_beside(quote, display))  # fmt: skip
+
+
+def _a_table_s_field_is_not_held(field: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.gates import literature as literature_gate
+
+        real = literature_gate._table_row
+        patch.setattr(literature_gate, "_table_row", lambda key, value, detail, quote, text:
+                      real(key, value, {**detail, field: ""}, quote, text))  # fmt: skip
+
+    return change
+
+
+def _a_row_s_label_is_one_of_its_cells(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "_cells_of", lambda quote, row: quote)
+
+
+def _a_row_may_state_its_value_twice(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "times_stated", lambda quote, display, calendar=None: 1)
+
+
 # ------------------------------------------------------------ a key in what a finding says
 
 from generated import quoted_keys  # noqa: E402
@@ -32885,6 +33774,18 @@ def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPa
 
 
 BROKEN = {
+    "a heading or another cell is read into a cited sentence": (
+        _a_heading_or_another_cell_is_read_into_a_cited_sentence,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
+    "a table's cells are read as one sentence": (
+        _a_table_s_cells_are_read_as_one_sentence,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
+    "a heading is read into the sentence under it": (
+        _a_heading_is_read_into_the_sentence_under_it,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
     "a box ends at the next heading of any level": (
         _a_box_ends_at_the_next_heading_of_any_level,
         test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
@@ -33805,6 +34706,26 @@ BROKEN = {
         _the_first_of_two_paragraphs_is_taken,
         test_a_comment_stands_on_the_words_of_its_finding_and_changes_no_text,
     ),
+    "a column's heading is no word beside a value": (
+        _a_column_s_heading_is_no_word_beside_a_value,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row's label need not be in its quote": (
+        _a_table_s_field_is_not_held("row"),
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a column's heading need not be in the source": (
+        _a_table_s_field_is_not_held("column"),
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row's label is one of its cells": (
+        _a_row_s_label_is_one_of_its_cells,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row may state its value twice": (
+        _a_row_may_state_its_value_twice,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
     "a quote with no words of its own is listed": (
         _a_quote_with_no_words_is_listed,
         test_a_comment_stands_on_the_words_of_its_finding_and_changes_no_text,
@@ -34509,6 +35430,118 @@ BROKEN = {
         _a_page_s_comments_are_not_read,
         test_what_a_page_hides_is_said_where_it_matters_with_its_words,
     ),
+    "a sheet's state is not read": (
+        _a_sheet_s_state_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a hidden row is not read": (
+        _a_hidden_row_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a hidden column is not read": (
+        _a_hidden_column_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a theme colour is counted as Word counts it": (
+        _a_theme_colour_is_counted_as_word_counts_it,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "an indexed colour is not read": (
+        _an_indexed_colour_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's fill is not behind it": (
+        _a_cell_s_fill_is_not_behind_it,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's text is shown by the section of a number": (
+        _a_cell_s_text_is_shown_by_the_section_of_a_number,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a run's own colour is not read": (
+        _a_run_s_own_colour_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's note is not read": (
+        _a_cell_s_note_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name is not read": (
+        _a_defined_name_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name that refers to cells is said": (
+        _a_defined_name_that_refers_to_cells_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name holding a constant is counted": (
+        _a_defined_name_holding_a_constant_is_counted,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name of cells deleted is counted as any other": (
+        _a_defined_name_of_cells_deleted_is_counted_as_any,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a note beside a thread is never said": (
+        _a_note_beside_a_thread_is_never_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "excel's copy of a thread is said": (
+        _excel_s_copy_of_a_thread_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a second note on a cell is not said": (
+        _a_second_note_on_a_cell_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a section of text of its own shows the value": (
+        _a_section_of_text_of_its_own_shows_the_value,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "elapsed hours are text of the format's own": (
+        _elapsed_hours_are_text_of_the_format_s_own,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's heading or its why is passed over": (
+        _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's label is passed over": (
+        _a_digit_in_a_copy_s_label_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's line of why is read at any length": (
+        _a_copy_s_line_of_why_is_read_at_any_length,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's zero-width characters are not said": (
+        _a_copy_s_zero_width_characters_are_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy is known by its head alone": (
+        _a_copy_is_known_by_its_head_alone,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought under any text of a section's own is not said": (
+        _a_nought_under_any_text_of_a_section_s_own_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought written as a dash is said": (
+        _a_nought_written_as_a_dash_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency's sign beside a dash is other text": (
+        _a_currency_s_sign_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency in letters beside a dash is other text": (
+        _a_currency_in_letters_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "any dash spares a nought": (
+        _any_dash_spares_a_nought,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
     "a facet of a post is placed in characters, not bytes": (
         _a_facet_is_placed_in_characters,
         test_each_link_of_a_post_is_marked_at_its_bytes_and_without_the_stop_after_it,
@@ -34801,6 +35834,29 @@ BROKEN = {
         _a_latex_box_environment_is_no_summary,
         test_each_box_a_journal_asks_for_is_read_with_its_items_and_nothing_else_is,
     ),
+    **{case: (broken,
+              test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else)
+       for case, broken in (
+           ("no box is left out of the main text", _no_box_is_left_out),
+           ("the keywords are main text", _the_keywords_are_main_text),
+           ("a statement the code names is main text", _a_statement_the_code_names_is_main_text),
+           ("a statement's pattern is not read", _a_statement_s_pattern_is_not_read),
+           ("a statement under another heading is left out",
+            _a_statement_under_another_heading_is_left_out),
+           ("a box under another heading is main text", _a_box_under_another_heading_is_main_text),
+           ("what a profile counts back in is left out",
+            _what_a_profile_counts_back_in_is_left_out),
+           ("the keywords are counted back in with the statements",
+            _the_keywords_are_counted_back_in_with_the_statements),
+           ("a statement's pattern names a title it only opens",
+            _a_statement_s_pattern_names_a_title_it_only_opens),
+           ("a statement between sections of the body is left out",
+            _a_statement_between_sections_of_the_body_is_left_out),
+           ("the keywords under a heading are left out",
+            _the_keywords_under_a_heading_are_left_out),
+           ("an appendix after the references is the body's last section",
+            _an_appendix_after_the_references_is_the_body_s_last_section),
+       )},  # fmt: skip
     "a summary is warned against any one Results sentence": (
         _a_summary_is_warned_against_any_one_results_sentence,
         test_a_summary_is_warned_only_where_it_claims_more_than_every_results_sentence,
@@ -35004,6 +36060,54 @@ BROKEN = {
     "the abstract's heading is not looked for inside a Div": (
         _a_div_is_not_looked_inside,
         test_the_abstract_is_found_under_its_heading_wherever_a_div_holds_it,
+    ),
+    "a reply's quote is read with its bindings as written": (
+        _a_reply_s_quote_is_read_with_its_bindings_as_written,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a reply's quote is found as it is typed": (
+        _a_reply_s_quote_is_found_as_it_is_typed,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a reply's quote of any length answers": (
+        _a_reply_s_quote_of_any_length_answers,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a reply's quote of four words answers": (
+        _a_reply_s_quote_of_four_words_answers,
+        test_an_answer_to_a_figure_review_is_found_where_the_manuscript_meets_it,
+    ),
+    "a pdf's /ID is kept in its digest": (
+        _a_pdf_s_identifier_is_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's dates in hexadecimal are kept in its digest": (
+        _a_pdf_s_hexadecimal_dates_are_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's object streams are not read for its digest": (
+        _a_pdf_s_object_streams_are_not_read,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's xmp dates are kept in its digest": (
+        _a_pdf_s_xmp_dates_are_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's xmp attribute dates are kept in its digest": (
+        _a_pdf_s_xmp_attribute_dates_are_kept,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a pdf's stamps are left out of its content streams too": (
+        _a_pdf_s_stamps_are_left_out_of_its_content_streams_too,
+        test_a_pdf_figure_rendered_again_has_its_digest_and_one_drawn_otherwise_another,
+    ),
+    "a figure's en dash is not its sidecar's hyphen": (
+        _only_the_minus_sign_is_a_hyphen,
+        test_a_figure_s_minus_sign_and_a_hyphen_are_one_sign_either_side,
+    ),
+    "a figure's em dash is its sidecar's hyphen": (
+        _the_em_dash_is_a_hyphen,
+        test_a_figure_s_minus_sign_and_a_hyphen_are_one_sign_either_side,
     ),
     "a figure's minus sign is not its sidecar's hyphen": (
         _a_minus_sign_is_not_a_hyphen,
@@ -37613,9 +38717,45 @@ BROKEN = {
         _a_long_form_of_one_word_defines_nothing,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
+    "a JATS full text is read as text": (
+        _a_jats_full_text_is_read_as_text,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "an inline element of a JATS full text is a block": (
+        _an_inline_element_is_a_block,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "digits meet across an element's edge": (
+        _digits_meet_across_an_element_s_edge,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "every form of a formula is read": (
+        _every_form_of_a_formula_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "digits after a stop meet across an element's edge": (
+        _digits_after_a_stop_meet_across_an_edge,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "of a table's forms its first is read": (
+        _of_its_forms_the_first_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "a picture's words are its table's reading": (
+        _a_picture_s_words_are_its_table_s_reading,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "only an article's document type is set aside": (
+        _only_an_article_s_document_type_is_set_aside,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
     "a glossary line with a space for its tab is no entry": (
         _a_glossary_line_with_a_space_for_its_tab_is_no_entry,
         test_a_word_list_s_spaced_line_defines_where_its_words_spell_it,
+    ),
+    "a glossary's hard break stays in its line": (
+        _a_glossary_s_hard_break_stays_in_its_line,
+        test_a_glossary_s_hard_break_is_no_part_of_its_long_form,
     ),
     "a quote's line of marks is no blank line": (
         _a_quote_s_line_of_marks_is_no_blank_line,
@@ -40272,6 +41412,30 @@ BROKEN = {
         _a_stylesheet_is_read,
         test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
     ),
+    "no hyphen is dropped": (
+        _no_hyphen_is_dropped,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a hyphen at a line's end stays": (
+        _a_hyphen_at_a_line_s_end_stays,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a hyphen beside a digit is dropped": (
+        _a_hyphen_beside_a_digit_is_dropped,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a blank line after a hyphen joins": (
+        _a_blank_line_after_a_hyphen_joins,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a space joins as a hyphen": (
+        _a_space_joins_as_a_hyphen,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a pdf is read only as laid out": (
+        _a_pdf_is_read_only_as_laid_out,
+        test_a_quote_over_the_lines_of_a_column_is_found_in_a_page_of_two,
+    ),
     "a value is some characters of a longer number": (
         _a_value_is_some_characters_of_a_number,
         test_a_value_is_stated_whole_or_not_at_all,
@@ -40506,6 +41670,26 @@ BROKEN = {
     ),
     "a dataset's date is taken for a typed one": (
         _a_dataset_s_date_is_taken_for_a_typed_one,
+        test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_data,
+    ),
+    "an entry of the ledger is the whole ledger": (
+        _an_entry_is_the_whole_ledger,
+        test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s,
+    ),
+    "a key anywhere in an entry is its key": (
+        _a_key_anywhere_in_an_entry_is_its_key,
+        test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s,
+    ),
+    "the lines before the next entry are this one's": (
+        _the_lines_before_the_next_entry_are_this_one_s,
+        test_an_entry_of_the_ledger_is_its_own_text_and_no_other_s,
+    ),
+    "an event's date is taken for the data's": (
+        _an_event_s_date_is_taken_for_the_data_s,
+        test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_data,
+    ),
+    "the warning names a word the sentence may not hold": (
+        _the_warning_names_the_first_word_of_the_list,
         test_a_date_typed_into_the_analysis_is_warned_where_its_sentence_dates_the_data,
     ),
     "a parameter's date is taken for a typed one": (
@@ -40967,6 +42151,14 @@ BROKEN = {
     "the methods are only alone or joined by and": (
         _methods_only_alone_or_joined_by_and,
         test_the_methods_are_known_by_their_title_with_what_they_hold_after_it,
+    ),
+    "a file name is a number": (
+        _a_file_name_is_a_number,
+        test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
+    ),
+    "any word after a point makes a file name": (
+        _any_word_after_a_point_makes_a_file_name,
+        test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
     ),
     "an e-mail address is a number": (
         _an_email_address_is_a_number,

@@ -208,10 +208,11 @@ ALWAYS_PINNED_FROM = 8
 RESET_ON_CHANGE = "resetKeyOnChange"
 
 
-def keys_always_pinned(timeout: int, sample: str) -> bool:
+def keys_always_pinned(timeout: int, sample: str, library_id: int | None = None) -> bool:
     """Whether the running Better BibTeX keeps every key as a pinned one: 8 or later, by its
     version as `api.ready` gives it, and not set to give a key anew when its item changes,
-    by its preferences as an export of `sample`, a key it holds, gives them. False where it
+    by its preferences as an export of `sample`, a key it holds, gives them. `library_id`
+    names the group library that holds `sample`; None is the user's own. False where it
     gives no version or no preferences, which holds the keys to Extra."""
     try:
         ready = rpc("api.ready", [], timeout=timeout)
@@ -221,21 +222,50 @@ def keys_always_pinned(timeout: int, sample: str) -> bool:
     major = re.match(r"\d+", version)
     if major is None or int(major.group(0)) < ALWAYS_PINNED_FROM:
         return False
-    preferences = _preferences(sample, timeout)
+    preferences = _preferences(sample, timeout, library_id)
     return preferences is not None and preferences.get(RESET_ON_CHANGE) is False
 
 
-def _preferences(sample: str, timeout: int) -> dict | None:
+def _preferences(sample: str, timeout: int, library_id: int | None = None) -> dict | None:
     """Better BibTeX's preferences, from its JSON export of one item; None where the export
-    is refused or holds none."""
+    is refused or holds none.
+
+    The export looks the key up in one library, the user's own unless it is given another
+    (9.0.77 takes the library as a third parameter and refuses one it does not know). Asked
+    without it for a key only a group library holds, it was refused, and a paper citing only
+    a group's works had every key held to Extra."""
+    params: list = [[sample], "BetterBibTeX JSON"]
+    if library_id is not None:
+        params.append(library_id)
     try:
-        exported = rpc("item.export", [[sample], "BetterBibTeX JSON"], timeout=timeout)
+        exported = rpc("item.export", params, timeout=timeout)
         if isinstance(exported, list) and exported:  # as `export` reads it too
             exported = exported[0]
         preferences = json.loads(str(exported))["config"]["preferences"]
     except (ZoteroRefused, ValueError, KeyError, TypeError):
         return None
     return preferences if isinstance(preferences, dict) else None
+
+
+def _sample(index: dict[str, Reference], keys: frozenset[str], timeout: int
+            ) -> tuple[str, int | None]:  # fmt: skip
+    """A key of `keys` to read the preferences by, and the library to ask for it: one of the
+    user's own library where there is one, else the first key with the group that holds it.
+    An item says its library by name, or by number; the groups' names are asked once."""
+    try:
+        groups = rpc("user.groups", [], timeout=timeout)
+    except ZoteroRefused:
+        groups = []
+    ids: dict[object, int] = {}
+    for group in groups if isinstance(groups, list) else []:
+        if isinstance(group, dict) and isinstance(group.get("id"), int):
+            ids[group["id"]] = ids[group.get("name")] = group["id"]
+    held = {key: ids.get(index[key].csl.get("library")) for key in sorted(keys)}
+    mine = [key for key, library_id in held.items() if library_id in (None, USER_LIBRARY)]
+    if mine:
+        return mine[0], None
+    first = min(held)
+    return first, held[first]
 
 
 def _pinned_keys(timeout: int) -> frozenset[str]:
@@ -297,25 +327,27 @@ def lookup(citekeys: tuple[str, ...], timeout: int = GATE_TIMEOUT) -> Lookup:
         return Lookup()
     try:
         found, counts = _resolve(list(keys), None, timeout)
-        # A key of the user's own library to read the preferences by: the export is asked of
-        # that library, and the preferences are the same whichever item gives them.
-        sample = min(found) if found else None
+        # A key to read the preferences by, with the library that holds it: the export is
+        # asked of one library, and the preferences are the same whichever item gives them.
+        sample = (min(found), None) if found else None
         unresolved = sorted(k for k, n in counts.items() if n == 0)
         for library_id in _group_libraries(timeout) if unresolved else []:
             more, more_counts = _resolve(unresolved, library_id, timeout)
+            if sample is None and more:
+                sample = (min(more), library_id)
             found |= more
             counts.update({k: n for k, n in more_counts.items() if n > 1})
             unresolved = sorted(k for k, n in more_counts.items() if n == 0)
             if not unresolved:
                 break
-        always = sample is not None and keys_always_pinned(timeout, sample)
+        always = sample is not None and keys_always_pinned(timeout, *sample)
         pinned = frozenset(found) if always else _pinned_keys(timeout)
     except ZoteroRefused:
         # A Better BibTeX without item.pandoc_filter or condition searches: fall back to
         # the whole library, which is slow but gives the same answers.
         index = library(timeout)
         in_index = frozenset(k for k in keys if k in index)
-        always = bool(in_index) and keys_always_pinned(timeout, min(in_index))
+        always = bool(in_index) and keys_always_pinned(timeout, *_sample(index, in_index, timeout))
         return Lookup(
             found=in_index,
             pinned=frozenset(k for k in in_index if always or index[k].pinned),

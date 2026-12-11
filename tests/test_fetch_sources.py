@@ -1079,6 +1079,39 @@ def test_the_inbox_without_the_web_ends_with_each_works_doi_link(
     assert "Zotero" not in out and f"@hepatic2021: https://doi.org/{DOI}" not in out
 
 
+def test_a_work_with_an_exception_is_looked_for_again_and_listed_apart(
+    paper, tmp_path, monkeypatch, capsys
+) -> None:
+    """Basile, 2026-12-11: a work whose document the author says cannot be had is looked for at
+    each run, in case it can be had now, and listed apart from those still to be gathered. One
+    whose exception nobody signed is still to be gathered."""
+    cite(paper, hepatic2021={"title": TITLE, "doi": DOI},
+         signal2019={"title": "A disproportionality signal for a fictional drug class",
+                     "doi": OTHER})  # fmt: skip
+    (paper / "literature" / "exceptions.yaml").write_text(yaml.safe_dump({
+        "schema": "manuscript-guard/exceptions/1",
+        "works": [{"key": "signal2019", "reason": "paywalled", "note": "No library has it.",
+                   "instead": "nothing", "by": "Ada Example", "signed_on": "2026-12-11"}],
+    }), encoding="utf-8")  # fmt: skip
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    monkeypatch.setattr(download, "session", lambda: Table({}))
+    assert main(["sync-sources", str(paper), "--inbox", str(downloads), "--no-fetch"]) == 0
+    out = capsys.readouterr().out
+    assert "Full text still wanted for 1 cited work" in out, out
+    assert f"@hepatic2021: https://doi.org/{DOI}" in out
+    assert ("Looked for again, each with an exception in literature/exceptions.yaml: "
+            "@signal2019 (paywalled)") in out
+    assert "write why in literature/exceptions.yaml" in out
+
+    text = (paper / "literature" / "exceptions.yaml").read_text(encoding="utf-8")
+    (paper / "literature" / "exceptions.yaml").write_text(
+        text.replace("by: Ada Example", "by: ''"), encoding="utf-8")
+    assert main(["sync-sources", str(paper), "--inbox", str(downloads), "--no-fetch"]) == 0
+    out = capsys.readouterr().out
+    assert "Full text still wanted for 2 cited works" in out and "Looked for again" not in out
+
+
 def test_a_fault_in_reading_a_pdf_is_not_said_to_be_a_link_that_cannot_be_read(
     paper: Path, monkeypatch
 ) -> None:

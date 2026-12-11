@@ -821,11 +821,18 @@ def _emitted_tables(results: Results, classifier: Classifier) -> Report:
                     code=problem.code,
                     message=f"{problem.where}: {problem.message}",
                     path=table.source,
-                    hint="emit the table from the analysis rather than editing the fragment; "
-                    "a cell nothing published is a number with no origin",
+                    hint=_BINDING_HINT if problem.code == "binding-in-table" else _TABLE_HINT,
                 )
             )
     return report
+
+
+_TABLE_HINT = ("emit the table from the analysis rather than editing the fragment; "
+               "a cell nothing published is a number with no origin")  # fmt: skip
+#: A binding left in emitted text is no typed number: what it needs is said apart.
+_BINDING_HINT = ("in the analysis, emit the value the binding stands for and compose the text "
+                 "with it, or move the sentence into the manuscript's prose, where a binding "
+                 "is resolved")  # fmt: skip
 
 
 def _harvested(results: Results, source) -> bool:
@@ -868,7 +875,19 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
             )
         )
 
-    unused = sorted(k for k in literature.values if f"lit.{k}" not in referenced)
+    read = _read_by_analysis(results)
+    unquoted_lit = sorted(k for k in literature.values if f"lit.{k}" not in referenced)
+    unused = [key for key in unquoted_lit if key not in read]
+    for key in (key for key in unquoted_lit if key in read):
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="literature-read-by-analysis",
+                severity=INFO,
+                message=f"literature key {key!r} is quoted nowhere, and {read[key]} reads it",
+                path=literature.values[key].source,
+            )
+        )
     for key in unused:
         value = literature.values[key]
         report = report.with_findings(
@@ -878,7 +897,9 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
                 severity=WARN,
                 message=f"literature key {key!r} is never quoted",
                 path=value.source,
-                hint="remove the entry, or quote it",
+                hint="remove the entry, or quote it; where the analysis reads it, read it with "
+                f'em.literature("{key}") in Python or em$literature("{key}") in R, which '
+                "counts it as in use",
             )
         )
 
@@ -887,6 +908,21 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
         results_uncovered=len(unquoted),
         tables_unplaced=len(unplaced),
         literature_unused=len(unused),
+        literature_read_by_analysis=len(unquoted_lit) - len(unused),
     )
+
+
+def _read_by_analysis(results: Results) -> dict[str, str]:
+    """Each entry of the ledger an analysis read (`Emitter.literature`), with the first
+    script that read it. An entry an analysis reads to check its own output is in use,
+    though the text quotes it nowhere, and the warning that it is never quoted said to remove
+    it, which would stop the analysis (Drug_Japan D36)."""
+    read: dict[str, str] = {}
+    for fragment in results.fragments:
+        for record in fragment.inputs:
+            entries = record.get("entries") if isinstance(record, dict) else None
+            for key in entries if isinstance(entries, dict) else ():
+                read.setdefault(key, fragment.generated_by)
+    return read
 
 

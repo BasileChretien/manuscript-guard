@@ -256,10 +256,14 @@ features:
     title: Results from Python or R
     says: >-
       The analysis publishes each result through a small library for Python or R, which
-      keeps the script and the inputs it came from.
+      keeps the script and the inputs it came from, each entry of the literature ledger it
+      read among them.
     status: works
     skills: [results-binding]
-    tests: [tests/test_emit.py, tests/test_r_emitter.py]
+    tests:
+      - tests/test_emit.py
+      - tests/test_r_emitter.py
+      - tests/test_corruption.py::test_a_ledger_entry_the_analysis_reads_is_in_use_and_one_nothing_reads_is_not
 
   - id: harvest
     stage: analyse
@@ -284,6 +288,8 @@ features:
       - tests/test_corruption.py::test_hand_edited_results_file_is_caught
       - tests/test_corruption.py::test_modified_analysis_script_is_caught
       - tests/test_corruption.py::test_changed_input_data_is_caught
+      - tests/test_corruption.py::test_a_ledger_entry_the_analysis_read_changed_makes_its_results_stale
+      - tests/test_corruption.py::test_a_ledger_entry_the_analysis_does_not_read_makes_nothing_stale
       - tests/test_input_digests.py
       - tests/test_digest_cache.py
       - tests/test_r_package.py
@@ -399,6 +405,7 @@ features:
       - tests/test_zotero_word.py
       - tests/test_references_heading.py
       - tests/test_cli.py::test_an_offline_build_says_its_citations_are_text_and_check_notes_it
+      - tests/test_cli.py::test_a_live_build_says_its_citations_show_only_once_zotero_refreshes_them
 
   - id: readable
     stage: write
@@ -441,10 +448,14 @@ features:
     title: Figures from the results
     says: >-
       The numbers a figure draws, in its file and in the script that drew it, come from the
-      results.
+      results. A raster beside a vector figure is let through on its strength only where the
+      script, in Python or R, recorded that it drew both in one run.
     status: works
     gates: [G3]
-    tests: [tests/test_figures.py, tests/test_placed_figures.py]
+    tests:
+      - tests/test_figures.py
+      - tests/test_placed_figures.py
+      - tests/test_r_emitter.py::test_r_records_a_render_as_python_does_byte_for_byte
 
   - id: figure-access
     stage: write
@@ -543,6 +554,28 @@ features:
       - tests/test_sync_sources.py
       - tests/test_fetch_sources.py
 
+  - id: sources-gathered
+    stage: cite
+    title: Every cited work gathered
+    says: >-
+      Holds every cited work, but a program or a dataset, to a copy stored in the project or to
+      a note, signed by a person, of why its document cannot be had and what stands in for it,
+      so that a co-author can check each one.
+    status: works
+    commands: [sync-sources, checker]
+    gates: [G7]
+    skills: [literature-verify, co-author-checking]
+    hooks: [guard-write]
+    tests:
+      - tests/test_corruption.py::test_a_cited_work_with_neither_a_copy_nor_an_exception_is_caught
+      - tests/test_corruption.py::test_an_exception_no_person_signed_counts_for_none
+      - tests/test_corruption.py::test_an_exception_whose_stand_in_is_not_there_counts_for_none
+      - tests/test_checking.py::test_build_writes_no_page_while_a_cited_work_has_neither
+      - tests/test_checking.py::test_the_exception_is_shown_with_the_work_and_its_abstract
+      - tests/test_sync_sources.py::test_what_was_tried_keeps_its_first_day_until_it_changes
+      - tests/test_hooks.py::test_an_exception_edit_is_put_to_the_author_only_where_it_names_a_signer
+    docs: docs/design/every-cited-work-is-gathered-or-its-absence-signed.md
+
   - id: lookups
     stage: cite
     title: Registries asked
@@ -563,7 +596,9 @@ features:
       quote has to be in the stored copy of that paper, read as its publisher wrote it: a
       web page in the character set it declares, full-width digits as digits, thousands
       grouped either way, and a Japanese era's year as its Western year where the entry
-      names that calendar.
+      names that calendar. A PDF is read as laid out and in reading order, and a word broken
+      at a line's end with a hyphen is one word. A number from a table is quoted as its row,
+      with the row's label and its column's heading as the source prints them.
     status: works
     gates: [G7]
     skills: [literature-verify]
@@ -571,6 +606,9 @@ features:
       - tests/test_literature.py
       - tests/test_placement.py
       - tests/test_corruption.py::test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified
+      - tests/test_corruption.py::test_a_quote_across_the_lines_of_a_column_is_found_in_the_page_s_reading_order
+      - tests/test_corruption.py::test_a_word_broken_by_a_hyphen_is_one_word_and_two_words_stay_two
+      - tests/test_corruption.py::test_a_table_s_row_with_its_label_and_heading_shows_what_its_value_is_of
 
   - id: passages
     stage: cite
@@ -679,13 +717,16 @@ features:
     says: >-
       Keeps the target journal's instructions for authors, each rule quoted from its page,
       and holds the word counts, sections, figures and the format of the main document to
-      them.
+      them. The main text's count leaves out the boxes, the Keywords and the statements of
+      the back matter unless the profile says the limit counts them, and says what it left
+      out.
     status: works
     commands: [journal, style]
     gates: [G4]
     skills: [journal-profile]
     tests: [tests/test_compliance.py, tests/test_journal_boxes.py, tests/test_style.py,
-      tests/test_submission.py, tests/test_journal_saved_page.py]
+      tests/test_submission.py, tests/test_journal_saved_page.py,
+      tests/test_properties.py::test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else]
     docs: docs/journal-profiles.md
 
   - id: declarations
@@ -822,11 +863,16 @@ features:
     title: Figures looked at
     says: >-
       Each figure has a current review by someone who looked at it, recorded beside the
-      figure.
+      figure. Drawing an unchanged figure again keeps its review current, and the author
+      answers a finding of it by quoting where the manuscript now meets it.
     status: works
     gates: [G10]
     skills: [figure-review]
-    tests: [tests/test_figures.py, tests/test_record.py]
+    tests:
+      - tests/test_figures.py
+      - tests/test_record.py
+      - tests/test_corruption.py::test_a_pdf_figure_rendered_again_unchanged_keeps_its_review
+      - tests/test_corruption.py::test_a_figure_review_finding_the_manuscript_answers_is_a_note
 
   - id: word-roundtrip
     stage: review
@@ -848,7 +894,8 @@ features:
       Sends each co-author one page of things only a person can confirm, such as whether a
       sentence says what its source says, with the page of the stored source and the passage
       outlined, and records the answers. The pages are written with the paper from internal
-      review on, and the works with no stored source are listed with their DOI links.
+      review on, and not while a cited work has neither a stored copy nor a signed exception;
+      a work with an exception is shown with it and with what stands in for it.
     status: works
     commands: [checker]
     skills: [co-author-checking]
@@ -856,7 +903,8 @@ features:
     docs: docs/co-authors.md
     limits: >-
       A cited work's page is shown only from a stored PDF, and its first page where the passage's
-      is not found; where no copy is stored, each item citing the work says so.
+      is not found; where no copy is stored, each item citing the work says so, with the work's
+      exception.
 
   - id: approvals
     stage: review
@@ -880,7 +928,10 @@ features:
       reader and the words in it that tell a model what to do.
     status: works
     commands: [screen]
-    tests: [tests/test_screen.py, tests/test_hidden.py]
+    tests:
+      - tests/test_screen.py
+      - tests/test_hidden.py
+      - tests/test_corruption.py::test_what_a_workbook_hides_is_said_where_it_is
 
   # ----------------------------------------------------------------------------- submit
   - id: submission-pack

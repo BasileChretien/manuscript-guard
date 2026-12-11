@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -709,20 +712,91 @@ _BOM = chr(0xFEFF)
 _MOVED = "paths:\n  build: out\n  literature: refs\n"
 
 
+def _repository(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`root` made a git repository, read with nobody's own git configuration."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    subprocess.run(["git", "init", "-q", str(root)], check=True, timeout=60)
+
+
 @pytest.mark.parametrize(("files", "wanted"), [
-    # A broader pattern that leaves the same paths out is asked for again: a false alarm.
-    ({".gitignore": "build/\nliterature/\n"}, {".gitignore": ["literature/sources/*"]}),
-    ({".gitignore": "/build/**\nliterature/sources/*\n"}, {".gitignore": ["build/"]}),
-    ({".gitignore": "**/build/\nliterature/sources/*\n"}, {".gitignore": ["build/"]}),
-    ({".gitignore": "build/\nliterature/sources/**\n"}, {".gitignore": ["literature/sources/*"]}),
-    ({".gitignore": "build/\n", "literature/sources/.gitignore": "*\n"},
+    # A broader pattern that leaves the same paths out is not asked for again.
+    ({".gitignore": "build/\nliterature/\n"}, {}),
+    ({".gitignore": "/build/**\nliterature/sources/*\n"}, {}),
+    ({".gitignore": "**/build/\nliterature/sources/*\n"}, {}),
+    ({".gitignore": "build/\nliterature/sources/**\n"}, {}),
+    ({".gitignore": "build/\n", "literature/sources/.gitignore": "*\n"}, {}),
+    # A line git then undoes is asked for again.
+    ({".gitignore": "build/\nliterature/sources/*\n!literature/sources/*.pdf\n"},
      {".gitignore": ["literature/sources/*"]}),
-    # A line git then undoes counts as present: a false pass.
-    ({".gitignore": "build/\nliterature/sources/*\n!literature/sources/*.pdf\n"}, {}),
+    ({".gitignore": "build/\nliterature/sources/*\n!build/\n"}, {".gitignore": ["build/"]}),
+    # One copy committed by its name, as the scaffold's own file says how, is the author's.
+    ({".gitignore": "build/\nliterature/sources/*\n!literature/sources/open2020.pdf\n"}, {}),
+    # Git passes over a BOM, and a leading space is part of the pattern, which then names
+    # no folder of the project's.
+    ({".gitignore": _BOM + "build/\nliterature/sources/*\n"}, {}),
+    ({".gitignore": " build/\nliterature/sources/*\n"}, {".gitignore": ["build/"]}),
+    # The folders are the ones `paths:` in paper.yaml names.
+    ({".gitignore": "out/\nrefs/sources/*\n", "paper.yaml": _MOVED}, {}),
+    ({".gitignore": "build/\nliterature/sources/*\n", "paper.yaml": _MOVED},
+     {".gitignore": ["out/", "refs/sources/*"]}),
+    ({".gitignore": "out/\n", "paper.yaml": _MOVED + "literature: {sources_in_git: true}\n"},
+     {}),
+], ids=["literature/", "/build/**", "**/build/", "literature/sources/**", "nested gitignore",
+        "a later !*.pdf", "a later !build/", "one copy by name", "a BOM", "a leading space",
+        "paths moved, their lines", "paths moved, ours", "paths moved, copies committed"],
+)  # fmt: skip
+def test_init_s_advice_on_a_gitignore_is_git_s_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: dict[str, str],
+    wanted: dict[str, list[str]],
+) -> None:  # fmt: skip
+    """F06 of the Known-gaps triage: `init` read an existing `.gitignore` by a few
+    spellings of its two lines, so a broader pattern was asked for again and a line a later
+    `!` undoes counted as present. In a repository it asks git which of the build's files
+    and of the stored copies the rules leave out, for the folders paper.yaml names."""
+    from manuscript_guard.scaffold import git_lines_to_add
+
+    _repository(tmp_path, monkeypatch)
+    for name, text in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+    assert git_lines_to_add(tmp_path) == wanted
+
+
+def test_init_s_advice_on_a_gitignore_leaves_out_the_machine_s_own_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A list of the machine's own (`core.excludesFile`) leaves `build/` out here and in
+    nobody else's clone, so the repository's file is still asked for the line; and a file
+    committed before its line was written is one the line leaves out."""
+    from manuscript_guard.scaffold import git_lines_to_add
+
+    _repository(tmp_path, monkeypatch)
+    mine = tmp_path.parent / "mine.gitconfig"
+    excluded = tmp_path.parent / "mine.ignore"
+    excluded.write_text("build/\nliterature/sources/*\n", encoding="utf-8")
+    mine.write_text(f"[core]\n	excludesFile = {excluded.as_posix()}\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(mine))
+    (tmp_path / ".gitignore").write_text("*.csv\n", encoding="utf-8")
+    assert git_lines_to_add(tmp_path) == {".gitignore": ["build/", "literature/sources/*"]}
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "manuscript.docx").write_bytes(b"built")
+    subprocess.run(["git", "add", "-f", "build/manuscript.docx"], cwd=tmp_path, check=True,
+                   timeout=60)  # fmt: skip
+    (tmp_path / ".gitignore").write_text("build/\nliterature/sources/*\n", encoding="utf-8")
+    assert git_lines_to_add(tmp_path) == {}
+
+
+@pytest.mark.parametrize(("files", "wanted"), [
+    # Outside a repository git gives no answer, and the lines are read by their spelling:
+    # a broader pattern is asked for again, and a line git would undo counts as present.
+    ({".gitignore": "build/\nliterature/\n"}, {".gitignore": ["literature/sources/*"]}),
     ({".gitignore": "build/\nliterature/sources/*\n!build/\n"}, {}),
-    # Each line read with strip(): a BOM leaves the first unread, a leading space goes.
     ({".gitignore": _BOM + "build/\nliterature/sources/*\n"}, {".gitignore": ["build/"]}),
-    ({".gitignore": " build/\nliterature/sources/*\n"}, {}),
+    ({".gitignore": "/out\nrefs/sources/\n", "paper.yaml": _MOVED}, {}),
     # `text` and `eol` are read by the last value each takes over the `*` lines, as git reads
     # them (round 2 of #815): `* text` sets text on every file, binary ones too, and is asked
     # to become `* text=auto`; the two on separate lines count.
@@ -734,23 +808,17 @@ _MOVED = "paths:\n  build: out\n  literature: refs\n"
     # (round 3 of #815).
     ({".gitattributes": "*.docx binary\n* text=auto eol=lf\n*.svg binary\n"},
      {".gitattributes": ["*.docx binary"]}),
-    # The folders are build/ and literature/sources/* whatever `paths:` names.
-    ({".gitignore": "out/\nrefs/sources/*\n", "paper.yaml": _MOVED},
-     {".gitignore": ["build/", "literature/sources/*"]}),
-    ({".gitignore": "build/\nliterature/sources/*\n", "paper.yaml": _MOVED}, {}),
-], ids=["literature/", "/build/**", "**/build/", "literature/sources/**", "nested gitignore",
-        "a later !*.pdf", "a later !build/", "a BOM", "a leading space", "* text eol=lf",
-        "on two lines", "the line itself", "a * line below a binary line",
-        "paths moved, their lines", "paths moved, ours"],
+], ids=["literature/", "a later !build/", "a BOM", "paths moved, their lines", "* text eol=lf",
+        "on two lines", "the line itself", "a * line below a binary line"],
 )  # fmt: skip
-def test_init_s_git_advice_reads_spellings_and_not_git_s_rules(
+def test_init_s_git_advice_reads_spellings_where_git_gives_no_answer(
     tmp_path: Path, files: dict[str, str], wanted: dict[str, list[str]]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`init`'s advice on an existing `.gitignore` and
-    `.gitattributes` reads spellings, not git's rules"): a line counts where one of a few
-    spellings of it is in the file, each line stripped, whatever git makes of the file. The
-    2026-11-09 triage planned a fix (F06), asking `git check-ignore`, which will change this
-    test."""
+    """A known gap (DESIGN.md, Known gaps, "`init`'s advice on an existing `.gitignore`
+    outside a repository, and on `.gitattributes`, reads spellings, not git's rules"): where
+    the folder is no repository, or git is not there to ask, a line of `.gitignore` counts
+    where one of a few spellings of it is in the file, each line stripped; and
+    `.gitattributes` is read so everywhere."""
     from manuscript_guard.scaffold import git_lines_to_add
 
     for name, text in files.items():
@@ -1011,32 +1079,39 @@ def test_init_s_changed_line_keeps_its_other_attributes(
     assert rewrite_attributes(attributes, advice)[0] == changed_to
 
 
-def test_init_s_reason_for_a_gitignore_names_both_lines_whichever_is_missing(
+def test_init_s_reason_for_a_gitignore_names_the_line_that_is_missing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`init`'s advice on an existing `.gitignore` and
-    `.gitattributes` reads spellings, not git's rules"): the reason printed for `.gitignore`
-    is one sentence naming both lines, so it says the file does not leave out `build/` where
-    `/build` does, and warns of publishing paywalled copies where `sources_in_git: true`.
-    The 2026-11-09 triage planned a fix (F06), a reason for each missing line, which will
-    change this test."""
+    """F06 of the Known-gaps triage: the reason printed for `.gitignore` was one sentence
+    naming both lines, so it said the file did not leave out `build/` where `/build` did,
+    and warned of publishing paywalled copies where `sources_in_git: true`. Each missing
+    line has its own reason, and only it is said."""
     from manuscript_guard.cli import main
 
-    reason = (".gitignore was already there and was left as it was, and it does not leave "
-              "out what the build writes (`build/`) or the stored copies of cited works, "
-              "paywalled papers among them, which a public repository would publish "
-              "(`literature/sources/*`). Add these lines to it:\n\n")  # fmt: skip
+    there = ".gitignore was already there and was left as it was, and it does not leave out "
+    built = "what the build writes (`build/`)"
+    copies = ("the stored copies of cited works, paywalled papers among them, which a public "
+              "repository would publish (`literature/sources/*`)")  # fmt: skip
+    add = ". Add these lines to it:\n\n"
     root = tmp_path / "analysis-repo"
     root.mkdir()
     (root / ".gitignore").write_text("/build\n", encoding="utf-8")
     assert main(["init", str(root)]) == 0
-    assert reason + "literature/sources/*\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert there + copies + add + "literature/sources/*\n" in out and built not in out
     paper = root / "paper.yaml"
     paper.write_text(paper.read_text(encoding="utf-8")
                      + "literature: {sources_in_git: true}\n", encoding="utf-8")  # fmt: skip
     (root / ".gitignore").write_text("*.csv\n", encoding="utf-8")
     assert main(["init", str(root)]) == 0
-    assert reason + "build/\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert there + built + add + "build/\n" in out and "paywalled" not in out
+    # Both missing: both reasons, each with its line.
+    paper.write_text(paper.read_text(encoding="utf-8").replace(
+        "literature: {sources_in_git: true}\n", ""), encoding="utf-8")  # fmt: skip
+    assert main(["init", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert there + built + ", and it does not leave out " + copies + add in out
 
 
 def test_init_in_a_repository_says_which_git_lines_its_files_lack(tmp_path: Path,

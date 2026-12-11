@@ -176,6 +176,9 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         bindable=_kept(notes, "which numbers read as one published value",
                        lambda: _bindable(project, namespace), {}) if failing else {},
         checker=standing, sources_wanted=wanted, target_journal=journal,
+        rounds_read=_kept(notes, "the review panel's rounds", lambda: _rounds_read(project), 0),
+        communication=_kept(notes, "paper.yaml's communication", lambda: _communicates(project),
+                            False),
         english_variant=_kept(notes, "paper.yaml's English",
                               lambda: project.english_variant, None),
         reporting_guidelines=_kept(notes, "paper.yaml's reporting guidelines", lambda: tuple(
@@ -225,6 +228,18 @@ def _checker(project, fmt: str, notes: list[str], read: list) -> Checker | None:
     standing = status(project.root, items)
     return Checker(len(items.items), standing.outstanding, len(standing.stale),
                    len(standing.disagreements))  # fmt: skip
+
+
+def _rounds_read(project) -> int:
+    from manuscript_guard.gates.review import filed_readings, panels
+
+    return sum(1 for number, _path in panels(project) if filed_readings(project, number))
+
+
+def _communicates(project) -> bool:
+    from manuscript_guard.communicate import enabled
+
+    return enabled(project)
 
 
 def _sources_wanted(project, fmt: str, stage: str, read: list) -> tuple[tuple[str, str], ...]:

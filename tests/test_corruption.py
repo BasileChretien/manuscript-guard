@@ -47428,6 +47428,17 @@ def test_a_body_over_the_limit_is_over_it_with_its_boxes_and_statements_left_out
          [("keywords", 2)]),
         # A box or the Keywords inside the Abstract are the Abstract's.
         ("", (), (), 3, 2 + 4 + 2, []),
+        # Round 1 of #1030: a title a template's pattern finds the opening of is the body's;
+        # so are a statement between two sections of the body, and the Keywords under the
+        # Methods. A statement before the References stays out with an appendix after them.
+        ("# Funding sources of the included trials\n\nA B C.\n",
+         (r"(?i)^#+\s*(funding|financial support|grant)",), (), 12, 2, []),
+        ("# Ethical considerations\n\nApproved by the board.\n\n# Discussion\n\nWe saw.\n",
+         (), (), 12, 2, []),
+        ("# Methods\n\nWe did.\n\n## Keywords\n\nWe searched PubMed for falls.\n", (), (),
+         12, 2, []),
+        ("# Funding\n\nNone.\n\n# References\n\n1. Roe A.\n\n# Appendix\n\nMore.\n", (), (),
+         5, 2, [("statements", 2)]),
     ],
 )  # fmt: skip
 def test_what_the_main_text_s_count_leaves_out_is_read_by_heading_and_place(
@@ -47437,7 +47448,8 @@ def test_what_the_main_text_s_count_leaves_out_is_read_by_heading_and_place(
     """What `measure` leaves out of the main text (Drug_Japan D40), and what it keeps: a
     statement the profile's pattern finds; none under another heading; a section with its
     subsections; the groups a profile counts back in, never the Keywords; nothing inside the
-    Abstract."""
+    Abstract. Not a title a pattern finds the opening of, a statement between sections of
+    the body, nor the Keywords under the Methods (round 1 of #1030)."""
     from manuscript_guard.text.boxes import box_rules
     from manuscript_guard.text.sections import Apart, measure
 
@@ -47460,6 +47472,24 @@ def test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text() -> Non
     assert (measure(titled).main_text_words, measure(titled).left_out) == (10, ())
     labelled = "# Results\n\nWe saw.\n\n**Funding:** None received.\n"
     assert (measure(labelled).main_text_words, measure(labelled).left_out) == (6, ())
+
+
+def test_a_statement_the_body_or_a_pattern_does_not_reach_is_main_text() -> None:
+    """A known gap (DESIGN.md, Known gaps, "What the main text's count leaves out is known by
+    its headings"), round 1 of #1030: a statement before an appendix with no References
+    heading between them, and one before a statement the code does not know, are the body's;
+    so is "Institutional Review Board Statement", which the template's ethics pattern only
+    opens."""
+    from manuscript_guard.text.sections import Apart, measure
+
+    ethics = (r"(?i)^#+\s*(ethic(s|al)\b|institutional review|irb\b)",)
+    appendix = "# Results\n\nWe saw.\n\n# Funding\n\nNone.\n\n# Appendix\n\nMore.\n"
+    assert (measure(appendix).main_text_words, measure(appendix).left_out) == (7, ())
+    unknown = "# Results\n\nWe saw.\n\n# Funding\n\nNone.\n\n# Author roles\n\nA B.\n"
+    assert (measure(unknown).main_text_words, measure(unknown).left_out) == (9, ())
+    board = "# Results\n\nWe saw.\n\n# Institutional Review Board Statement\n\nGranted.\n"
+    counts = measure(board, apart=Apart((), ethics, frozenset()))
+    assert (counts.main_text_words, counts.left_out) == (8, ())
 
 
 def test_a_box_the_profile_does_not_declare_is_main_text() -> None:

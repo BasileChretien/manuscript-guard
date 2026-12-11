@@ -104,8 +104,8 @@ limits:
   # figure legends unless the journal says otherwise. G4's count also leaves out the boxes
   # declared under `boxes:` (the Highlights), the Keywords, and the statements of the back
   # matter (funding, competing interests, author contributions, acknowledgements, data
-  # availability, the AI-use statement, and any heading a required statement's pattern
-  # below finds), and says what it left out.
+  # availability, the AI-use statement, and any heading whose whole title a required
+  # statement's pattern below names) before the body or after it, and says what it left out.
   main_text_words: 3000
 
   # Only where the page says the limit counts them: the statements of the back matter, the

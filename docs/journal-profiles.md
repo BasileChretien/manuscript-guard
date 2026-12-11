@@ -58,12 +58,19 @@ takes the main document in.
 References, G4's count leaves out three things a journal asks for apart from the body:
 
 - each box the profile declares under `boxes:` (below), at any depth, as G4 reads a box;
-- a Keywords section;
-- the statements of the back matter: a section at the top of the text whose heading names
-  one (funding, competing interests, author contributions or CRediT, acknowledgements, data
-  availability, ethics, the AI-use statement, abbreviations), or whose heading's line a
-  required statement's `pattern` finds. One under another heading is the body's: "Ethics
-  approval" under the Methods is counted.
+- a Keywords section at the top of the text, before the body or after it;
+- the statements of the back matter: a section at the top of the text, before the body's
+  first section or after its last, whose heading names one (funding, competing interests,
+  author contributions or CRediT, acknowledgements, data availability, ethics, the AI-use
+  statement, abbreviations), or whose whole title a required statement's `pattern` names,
+  an aside in brackets or a closing "statement" apart.
+
+One under another heading or between two sections of the body is the body's: "Ethics
+approval" or "Keywords" under the Methods, and "Ethical considerations" between the Methods
+and the Results, are counted. So is "Funding sources of the included trials", whose opening
+the template's funding pattern finds: the pattern has to name the whole title. The body ends
+at the References; an appendix after them does not make the statements before them the
+body's.
 
 A section left out goes with its subsections. Inside the Abstract nothing is left out. The
 finding that gives the count says what it left out: "main text: 8105 words, limit 8000,

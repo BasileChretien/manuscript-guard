@@ -11455,10 +11455,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **What the main text's count leaves out is known by its headings (2026-12-10).** G4's
   count leaves out the boxes a profile declares, the Keywords and the statements of the back
   matter, each by the heading it is under (Drug_Japan D40). Accepted.
-  - A statement is left out only at the top of the text: under another heading it is the
-    body's, so a manuscript written under one heading, `# A study of X` over `## Funding`,
-    has its statements counted.
-    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`.
+  - A statement or the Keywords is left out only at the top of the text: under another
+    heading it is the body's, so a manuscript written under one heading, `# A study of X` over
+    `## Funding`, has its statements counted. At the top, it is left out only before the
+    body's first section or after its last before the References; between two, "Ethical
+    considerations" between the Methods and the Results, it is the body's (round 1 of #1030).
+    So a statement before a heading the code does not know as one, "Author contributions
+    (CRediT)" with no pattern that finds it, is counted, and so is one before an appendix
+    where no References heading ends the body.
+    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`
+    and `tests/test_corruption.py::test_a_statement_the_body_or_a_pattern_does_not_reach_is_main_text`.
+  - A required statement's pattern makes a heading a statement only where it names the whole
+    title, an aside in brackets or a closing "statement" apart: "Author contributions
+    (CRediT)", not "Funding sources of the included trials", which the template's patterns,
+    opening the heading alone, find (round 1 of #1030). So "Institutional Review Board
+    Statement", which the template's ethics pattern only opens and the code does not name,
+    is counted unless the profile's pattern names it whole.
+    Pinned by `tests/test_corruption.py::test_a_statement_the_body_or_a_pattern_does_not_reach_is_main_text`.
   - A statement with no heading of its own, a paragraph that opens on its label
     ("**Funding:** None."), is counted with the section it is in.
     Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`.

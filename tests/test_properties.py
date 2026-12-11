@@ -13182,6 +13182,7 @@ def test_each_box_a_journal_asks_for_is_read_with_its_items_and_nothing_else_is(
 
 from generated import (  # noqa: E402
     BOX_RULES,
+    PROFILE_PATTERNS,
     STATEMENT_PATTERN,
     main_text_expected,
     main_text_papers,
@@ -13202,14 +13203,17 @@ def test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_
     section with what is under it as one; and nothing else: not a statement under the
     Methods, not a title that only opens with a statement's or a box's name, not the
     preamble, and nothing inside the Abstract. The groups a profile counts back in are
-    counted, the Keywords never (Drug_Japan D40). Read under every set of groups and with
-    the pattern and without it."""
+    counted, the Keywords never (Drug_Japan D40). Nor the Keywords under a heading of the
+    body, the Keywords or a statement between two sections of the body, nor a title a
+    template's pattern finds the opening of (round 1 of #1030). Read under every set of
+    groups and with the patterns and without them."""
     text, pieces = drawn
     read = READINGS["main text count"]()
     for includes in _INCLUDES:
         for patterned in (False, True):
             given = {"text": text, "boxes": list(BOX_RULES), "includes": sorted(includes),
-                     "statements": [STATEMENT_PATTERN] if patterned else []}  # fmt: skip
+                     "statements": [STATEMENT_PATTERN, *PROFILE_PATTERNS] if patterned
+                     else []}  # fmt: skip
             found = read(given)
             abstract, main, left = main_text_expected(pieces, includes, patterned)
             said = (sorted(includes), patterned, text)
@@ -13250,6 +13254,36 @@ def _what_a_profile_counts_back_in_is_left_out(patch: pytest.MonkeyPatch) -> Non
     real = sections_module.Apart.group_of
     patch.setattr(sections_module.Apart, "group_of", lambda self, title, line, *, at_top: real(
         dataclasses.replace(self, includes=frozenset()), title, line, at_top=at_top))
+
+
+def _a_statement_s_pattern_names_a_title_it_only_opens(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_found", lambda pattern, line: re.search(
+        pattern, line, re.IGNORECASE | re.MULTILINE) is not None)  # fmt: skip
+
+
+def _a_statement_between_sections_of_the_body_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_body_span", lambda sections, abstract_title, apart: None)
+
+
+def _the_keywords_under_a_heading_are_left_out(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module.Apart.group_of
+    patch.setattr(sections_module.Apart, "group_of", lambda self, title, line, *, at_top: (
+        "keywords" if sections_module.names_keywords(sections_module._shown(title))
+        else real(self, title, line, at_top=at_top)))  # fmt: skip
+
+
+def _an_appendix_after_the_references_is_the_body_s_last_section(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    def span(sections: list, abstract_title: str | None, apart: Any) -> tuple[int, int] | None:
+        named = dataclasses.replace(apart, includes=frozenset())
+        body = [place for place, section in enumerate(sections) if section.level == 1
+                and not section.is_references and not section.names_abstract(abstract_title)
+                and named.group_of(section.title, sections_module.heading_line(
+                    section.title, 1), at_top=True) is None]  # fmt: skip
+        return (body[0], body[-1]) if body else None
+
+    patch.setattr(sections_module, "_body_span", span)
 
 
 def _the_keywords_are_counted_back_in_with_the_statements(patch: pytest.MonkeyPatch) -> None:
@@ -34741,6 +34775,14 @@ BROKEN = {
             _what_a_profile_counts_back_in_is_left_out),
            ("the keywords are counted back in with the statements",
             _the_keywords_are_counted_back_in_with_the_statements),
+           ("a statement's pattern names a title it only opens",
+            _a_statement_s_pattern_names_a_title_it_only_opens),
+           ("a statement between sections of the body is left out",
+            _a_statement_between_sections_of_the_body_is_left_out),
+           ("the keywords under a heading are left out",
+            _the_keywords_under_a_heading_are_left_out),
+           ("an appendix after the references is the body's last section",
+            _an_appendix_after_the_references_is_the_body_s_last_section),
        )},  # fmt: skip
     "a summary is warned against any one Results sentence": (
         _a_summary_is_warned_against_any_one_results_sentence,

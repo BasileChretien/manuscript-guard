@@ -683,6 +683,27 @@ def _figures_placed(text: str) -> int:
 BOXES, KEYWORDS, STATEMENTS = "boxes", "keywords", "statements"
 #: Markdown's emphasis marks at the edge of a word, as `text.boxes` takes them off a title.
 _EDGE_MARKS = re.compile(r"(?<!\w)[*_]+|[*_]+(?!\w)")
+#: What may follow a statement's name in its heading once a required statement's pattern has
+#: found the name: the word a statement's title may end on, as `STATEMENT_NAMES` takes it, an
+#: aside in brackets and stops, "Author contributions (CRediT)", "Funding statement". Any
+#: other word makes the title the body's: "Funding sources of the included trials" (round 1
+#: of #1030).
+_ASIDE = re.compile(r"(?:\s+(?:statements?|declarations?|disclosures?|section))?"
+                    r"\s*(?:\([^()]*\)|\[[^\[\]]*\])?\W*", re.IGNORECASE)
+_MARKS = re.compile(r"#+ ")
+
+
+def _shown(title: str) -> str:
+    """A heading's title as its words read: its number and its marks of emphasis off, as a
+    box's title is read; `plain` leaves "1. **Keywords**" as "**Keywords"."""
+    return _EDGE_MARKS.sub("", plain(title)).strip()
+
+
+def heading_line(title: str, level: int) -> str:
+    """A heading's line as a required statement's pattern reads it: `#` marks for its level
+    and its title as its words read (`_shown`), whatever form it is written in, numbered, in
+    bold or underlined."""
+    return "#" * max(level, 1) + " " + _shown(title)
 
 
 @dataclass(frozen=True)
@@ -714,20 +735,23 @@ class Apart:
     includes: frozenset[str] = frozenset()
 
     def group_of(self, title: str, line: str, *, at_top: bool) -> str | None:
-        """The group a section titled `title`, on the heading's `line` as written, opens, or
-        None where it is the body's. A box at any depth, as G4's checks of the boxes find
-        one. A statement only where no heading encloses it: one under the Methods, "Ethics
-        approval", is the body's. It is a statement where the code names one, or where the
-        heading's line holds a match of a required statement's pattern, as G4 looks for
-        each: "Author contributions (CRediT)" is the second."""
+        """The group a section titled `title`, on the heading's `line` (`heading_line`),
+        opens, or None where it is the body's. A box at any depth, as G4's checks of the
+        boxes find one. The Keywords and a statement only where `at_top`: no heading encloses
+        it and it stands before the body's first section or after its last (`_body_span`).
+        Under the Methods, "Ethics approval" and "Keywords" are the body's, and so is "Ethical
+        considerations" between the Methods and the Results (round 1 of #1030). A statement is
+        one the code names, or one whose whole title a required statement's pattern names
+        (`_found`): "Author contributions (CRediT)", not "Funding sources of the included
+        trials"."""
         if BOXES not in self.includes and any(rule.names(title) for rule in self.boxes):
             return BOXES
-        # Its marks off after its number, as a box's title is read: `plain` leaves
-        # "1. **Keywords**" as "**Keywords".
-        shown = _EDGE_MARKS.sub("", plain(title)).strip()
+        if not at_top:
+            return None
+        shown = _shown(title)
         if names_keywords(shown):
             return KEYWORDS
-        if STATEMENTS in self.includes or not at_top:
+        if STATEMENTS in self.includes:
             return None
         if names_statement(shown) or any(_found(pattern, line) for pattern in self.statements):
             return STATEMENTS
@@ -735,12 +759,53 @@ class Apart:
 
 
 def _found(pattern: str, line: str) -> bool:
-    """Whether a profile's pattern finds a match in a heading's line, as G4 reads it; never
-    where it is no regular expression, which G4 reports."""
+    """Whether a profile's pattern names the whole title of a heading's `line`
+    (`heading_line`), as G4 looks for a required statement by it: a match that opens no later
+    than the title and closes at a word's end, after which the title holds at most an aside in
+    brackets (`_ASIDE`). The patterns a profile copies from the template open the heading
+    alone, `^#+\\s*(funding|...)`, and so took "Funding sources of the included trials" for a
+    statement (round 1 of #1030). Never where it is no regular expression, which G4 reports."""
+    marks = _MARKS.match(line)
+    start = marks.end() if marks else 0
     try:
-        return re.search(pattern, line, re.IGNORECASE | re.MULTILINE) is not None
+        matches = list(re.finditer(pattern, line, re.IGNORECASE | re.MULTILINE))
     except re.error:
         return False
+    for match in matches:
+        end = match.end()
+        while start < end < len(line) and line[end - 1].isalnum() and line[end].isalnum():
+            end += 1
+        if match.start() <= start < end and _ASIDE.fullmatch(line, end):
+            return True
+    return False
+
+
+def _body_span(sections: list[Section], abstract_title: str | None,
+               apart: Apart) -> tuple[int, int] | None:  # fmt: skip
+    """The places in `sections` of the body's first and last section under no heading, or
+    None where it has none: not the Abstract, a box, the Keywords or a statement, whatever a
+    profile counts back in, nor anything from the References on, where an appendix, the
+    tables or the legends stand. The Keywords and the statements are left out of the main
+    text only before the first or after the last (round 1 of #1030: "Ethical considerations"
+    between the Methods and the Results was left out of it)."""
+    named = replace(apart, includes=frozenset())
+    chain: list[Section] = []
+    body: list[int] = []
+    for place, section in enumerate(sections):
+        while chain and chain[-1].level >= section.level:
+            chain.pop()
+        at_top = all(s.level == 0 for s in chain)
+        chain.append(section)
+        if not at_top or not section.level:
+            continue
+        if section.is_references:
+            break
+        if section.names_abstract(abstract_title):
+            continue
+        line = heading_line(section.title, section.level)
+        if named.group_of(section.title, line, at_top=True) is None:
+            body.append(place)
+    return (body[0], body[-1]) if body else None
 
 
 def left_out_said(left_out: tuple[LeftOut, ...]) -> str:
@@ -803,7 +868,7 @@ def measure(text: str, abstract_title: str | None = None, *,
     for start, end in unmarked_reference_lists(unfronted):
         counted = counted[:start] + re.sub(r"\S", NUL, counted[start:end]) + counted[end:]
     sections = split_sections(counted)
-    lines = counted.split("\n")
+    span = _body_span(sections, abstract_title, apart)
     abstract = main = 0
     # Each section counts where its enclosing sections put it. Judged by its own title
     # alone, `## Background` under `# Abstract` was main text, so a structured abstract
@@ -812,12 +877,13 @@ def measure(text: str, abstract_title: str | None = None, *,
     chain: list[Section] = []
     owners: list[int | None] = []
     left: list[LeftOut] = []
-    for section in sections:
+    for place, section in enumerate(sections):
         while chain and chain[-1].level >= section.level:
             chain.pop()
             owners.pop()
         owner = owners[-1] if owners else None
-        at_top = all(s.level == 0 for s in chain)
+        at_top = all(s.level == 0 for s in chain) and (
+            span is None or not span[0] < place < span[1])
         chain.append(section)
         owners.append(None)
         if any(s.is_references for s in chain):
@@ -831,7 +897,8 @@ def measure(text: str, abstract_title: str | None = None, *,
             abstract += whole
             continue
         if owner is None and section.level:
-            group = apart.group_of(section.title, lines[section.line - 1], at_top=at_top)
+            line = heading_line(section.title, section.level)
+            group = apart.group_of(section.title, line, at_top=at_top)
             if group is not None:
                 owner = len(left)
                 left.append(LeftOut(group, section.title, 0))

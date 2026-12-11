@@ -49,13 +49,22 @@ APP_INSTALLER = "https://apps.microsoft.com/detail/9nblggh4nns1"
 HOMEBREW = ('/bin/bash -c "$(curl -fsSL '
             'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')  # fmt: skip
 REPOSITORY_FOR_R = "https://cloud.r-project.org"
-#: What in a Quarto document runs through R: a chunk in R, or in an engine knitr runs from R
-#: ("```{r}", "```{r, echo=FALSE}", "``` {Rcpp}", "```{sql, connection=db}"), inline R
-#: ("`r mean(x)`"), or knitr named as the engine. A chunk written as `{.r}` or `{{r}}` is shown,
-#: not run.
-R_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*(?:r|rcpp|sql|stan)(?=[\s,}])"
-                     r"|(?<!`)`r[ \t]+[^`\n]+`"
-                     r"|^engine:[ \t]*knitr\b", re.IGNORECASE | re.MULTILINE)  # fmt: skip
+#: What in a Quarto document runs through R however it is run: a chunk in R ("```{r}",
+#: "``` {r, echo=FALSE}"), or knitr named as the engine or given options. A chunk written as
+#: `{.r}` or `{{r}}` is shown, not run.
+R_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*r(?=[\s,}])|^engine:[ \t]*knitr\b|^knitr:",
+                     re.IGNORECASE | re.MULTILINE)  # fmt: skip
+#: What runs through R only where knitr runs the document: a chunk in an engine knitr runs from
+#: R ("```{Rcpp}", "```{sql, connection=db}", "```{stan}") ...
+KNITR_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*(?:rcpp|sql|stan)(?=[\s,}])",
+                         re.IGNORECASE | re.MULTILINE)  # fmt: skip
+#: ... and inline R, as knitr writes it, a small r and a space ("`r mean(x)`"), and as Quarto
+#: does ("`{r} mean(x)`").
+INLINE_R = re.compile(r"(?<!`)`(?:r[ \t#]|\{r\}[ \t]*)[^`\n]+`")
+#: What has Quarto run a document with Jupyter rather than knitr: a chunk in Python or Julia,
+#: or a Jupyter kernel named.
+JUPYTER = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*(?:python|julia)(?=[\s,}])|^jupyter:",
+                     re.IGNORECASE | re.MULTILINE)  # fmt: skip
 #: What says a project keeps its R packages with renv.
 RENV = ("renv.lock", "renv/activate.R")
 #: The R emitter, as renv::install() takes it: not on CRAN, so from the repository's folder
@@ -134,9 +143,12 @@ def _runs_r(document: Path) -> bool:
     """Whether a Quarto document runs anything through R; one that cannot be read counts, as
     every Quarto document did before its chunks were read."""
     try:
-        return R_CHUNK.search(document.read_text(encoding="utf-8", errors="replace")) is not None
+        text = document.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return True
+    if R_CHUNK.search(text):
+        return True
+    return not JUPYTER.search(text) and bool(KNITR_CHUNK.search(text) or INLINE_R.search(text))
 
 
 def in_project(seen: dict[str, Seen], project: Project) -> dict[str, Seen]:
@@ -147,28 +159,45 @@ def in_project(seen: dict[str, Seen], project: Project) -> dict[str, Seen]:
     if not project.renv or project.root is None:
         return seen
     said = "this project keeps its R packages with renv, in a library doctor does not look in; "
-    recorded = _recorded(project.root / "renv.lock")
-    lacking = [name for name in R_PACKAGES if name not in (recorded or ())]
+    state, packages = _locked(project.root / "renv.lock")
+    absent = [name for name in R_PACKAGES if name not in packages]
+    elsewhere = [name for name in R_PACKAGES
+                 if name in packages and not _restorable(name, packages[name])]  # fmt: skip
+    lacking = [name for name in R_PACKAGES if name in absent or name in elsewhere]
     if not lacking:
         said += (f"its renv.lock records {_and(R_PACKAGES)}: renv::restore(), from R in the "
                  "project, installs them there where they are not")  # fmt: skip
     else:
-        said += ("its renv.lock cannot be read" if recorded is None
-                 else f"its renv.lock does not record {_and(lacking)}")  # fmt: skip
+        said += {NO_LOCK: "it has no renv.lock yet", UNREAD: "its renv.lock cannot be read"}.get(
+            state, f"its renv.lock does not record "
+            f"{_and(absent + [f'{name} from GitHub' for name in elsewhere])}")  # fmt: skip
         said += f": from R in the project, {_renv_install(lacking)}, then renv::snapshot()"
     return {**seen, "r-packages": replace(seen["r-packages"], state=UNSEEN, said=said, lacks=())}
 
 
-def _recorded(lock: Path) -> set[str] | None:
-    """The packages `lock` records; none where there is no lock yet, None where it cannot be
-    read."""
+NO_LOCK, UNREAD, READ = "no lock", "unread", "read"
+
+
+def _locked(lock: Path) -> tuple[str, dict]:
+    """What `lock` records: NO_LOCK where there is none yet, UNREAD where it cannot be read,
+    READ and its packages otherwise; a lock with no packages records none."""
     if not lock.is_file():
-        return set()
+        return NO_LOCK, {}
     try:
-        packages = json.loads(lock.read_text(encoding="utf-8")).get("Packages")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return set(packages) if isinstance(packages, dict) else None
+        read = json.loads(lock.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return UNREAD, {}
+    packages = read.get("Packages", {}) if isinstance(read, dict) else None
+    return (READ, packages) if isinstance(packages, dict) else (UNREAD, {})
+
+
+def _restorable(name: str, record: object) -> bool:
+    """Whether renv::restore() can fetch `name` as the lock records it: the emitter, which is not
+    on CRAN, only from GitHub."""
+    if name != "manuscriptguard":
+        return True
+    return isinstance(record, dict) and "github" in (str(record.get("Source", "")).lower(),
+                                                     str(record.get("RemoteType", "")).lower())
 
 
 def _renv_install(lacking: list[str]) -> str:

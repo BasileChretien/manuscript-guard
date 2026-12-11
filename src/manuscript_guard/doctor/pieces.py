@@ -65,6 +65,12 @@ class Piece:
     by_hand: tuple[tuple[str, str], ...] = ()
     #: What the table says where a package manager has no name for it.
     elsewhere: str = "by hand"
+    #: The name in a list of several, where `name` says more (`next`'s step); `name` if empty.
+    short: str = ""
+
+    @property
+    def label(self) -> str:
+        return self.short or self.name
 
     def by_hand_on(self, system: str) -> tuple[str, ...]:
         return tuple(said for where, said in self.by_hand if where in (ANY, system))
@@ -85,7 +91,7 @@ PIECES: tuple[Piece, ...] = (
         winget=("JohnMacFarlane.Pandoc",), brew=("pandoc",), apt=("pandoc",),
     ),
     Piece(
-        "latex", "LaTeX: latexmk and pdflatex",
+        "latex", "LaTeX: latexmk and pdflatex", short="LaTeX",
         unlocks="`build` of a manuscript written in LaTeX, as a PDF",
         without="no PDF is built; `check` reads the manuscript all the same",
         when=LATEX, page="https://www.latex-project.org/get/",
@@ -113,7 +119,7 @@ PIECES: tuple[Piece, ...] = (
         elsewhere="zotero.org's download",
     ),
     Piece(
-        "better-bibtex", "Better BibTeX for Zotero",
+        "better-bibtex", "Better BibTeX for Zotero", short="Better BibTeX",
         unlocks="the link manuscript-guard reads Zotero through: every use of Zotero above "
         "needs it",
         without="as without Zotero",
@@ -124,7 +130,7 @@ PIECES: tuple[Piece, ...] = (
         elsewhere="Zotero's Plugins window",
     ),
     Piece(
-        "connector", "Zotero Connector, the browser extension",
+        "connector", "Zotero Connector, the browser extension", short="the Zotero Connector",
         unlocks="saving a cited work's page and PDF to Zotero from the browser, which "
         "`sync-sources` then stores",
         without="each cited work's document is saved to Zotero, or to literature/sources/, "
@@ -140,7 +146,7 @@ PIECES: tuple[Piece, ...] = (
         elsewhere="the browser's store",
     ),
     Piece(
-        "poppler", "poppler: pdftotext, pdftoppm and pdfinfo",
+        "poppler", "poppler: pdftotext, pdftoppm and pdfinfo", short="poppler",
         unlocks="reading PDF sources and PDF manuscripts (`audit`, `compare`), a PDF's "
         "paragraphs for G6 and G14, and the cited page shown in a co-author's file",
         without="a PDF source is unverifiable unless pypdf reads it, a PDF manuscript is "
@@ -158,6 +164,7 @@ PIECES: tuple[Piece, ...] = (
     ),
     Piece(
         "r-packages", "R packages jsonlite and digest, and the R emitter manuscriptguard",
+        short="R's packages",
         unlocks="`mg_emitter()` in an R script",
         without="an R script cannot publish its results",
         when=R,
@@ -182,7 +189,7 @@ PIECES: tuple[Piece, ...] = (
         winget=("Git.Git",), brew=("git",), apt=("git",),
     ),
     Piece(
-        "pypdf", "pypdf (a Python package)",
+        "pypdf", "pypdf (a Python package)", short="pypdf",
         unlocks="reading PDF sources where poppler is not installed",
         without="with poppler, nothing; without it, PDF sources are unverifiable",
         when=OPTIONAL, page="https://pypi.org/project/pypdf/",
@@ -190,7 +197,7 @@ PIECES: tuple[Piece, ...] = (
         elsewhere="`pip install pypdf`",
     ),
     Piece(
-        "model", "a model provider's API key, or Ollama",
+        "model", "a model provider's API key, or Ollama", short="a model's key or Ollama",
         unlocks="`review --run` sending a review panel's remits to the models",
         without="the panel is read by people or an agent, each reading filed with "
         "`review --record`",

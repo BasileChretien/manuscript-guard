@@ -15,6 +15,7 @@ import threading
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 import yaml
@@ -42,6 +43,8 @@ PLACES = fetching.Places(
     europepmc="https://pmc.test/render",
     arxiv="https://arxiv.test/pdf/",
     resolver="https://doi.test/",
+    wayback="https://wayback.test/available",
+    archive="https://archive.test/web/",
 )
 
 
@@ -136,13 +139,16 @@ def paper(tmp_path: Path) -> Path:
 
 
 def cite(root: Path, **entries: dict[str, str]) -> None:
-    """Cite each key, and write `references.bib` with its fields."""
+    """Cite each key, and write `references.bib` with its fields: an `@article`, or the type
+    its field `@` names."""
     sentences = "\n\n".join(f"This was reported before [@{key}]." for key in entries)
     (root / "manuscript" / "main.md").write_text(f"# Introduction\n\n{sentences}\n", "utf-8")
     written = []
     for key, fields in entries.items():
-        body = "".join(f"  {name} = {{{value}}},\n" for name, value in fields.items())
-        written.append(f"@article{{{key},\n{body}  year = {{2021}},\n}}\n")
+        body = "".join(f"  {name} = {{{value}}},\n" for name, value in fields.items()
+                       if name != "@")  # fmt: skip
+        kind = fields.get("@", "article")
+        written.append(f"@{kind}{{{key},\n{body}  year = {{2021}},\n}}\n")
     (root / "literature" / "references.bib").write_text("\n".join(written), "utf-8")
 
 
@@ -530,18 +536,17 @@ def test_with_no_network_allowed_nothing_more_is_asked(paper: Path) -> None:
     assert [one.key for one in wanted] == ["one2021", "two2019"]
 
 
-def test_a_work_known_by_its_pmid_or_a_web_page_alone_is_not_asked_for(paper: Path) -> None:
+def test_a_work_known_by_its_pmid_alone_is_not_asked_for(paper: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "What `sync-sources` fetches from the web is held
-    to the work's DOI or title, not read through"): PubMed's abstract is not asked for, nor
-    a cited web page with no DOI. The work is left wanted, with why."""
-    cite(paper, page2020={"title": TITLE, "url": "https://agency.test/report.html",
-                          "pmid": "31000001"})  # fmt: skip
+    to the work's DOI or title, not read through"): PubMed's abstract is not asked for. The
+    work is left wanted, with why."""
+    cite(paper, page2020={"title": TITLE, "pmid": "31000001"})
     table = Table({})
     (outcome,), wanted = sync(paper, table)
     assert table.asked == []
     assert outcome.status == copies.NO_COPY
     assert [(one.key, one.why) for one in wanted] == [
-        ("page2020", ("no DOI, PMCID or arXiv identifier to look for a copy by",))]
+        ("page2020", ("no DOI, PMCID, arXiv identifier or web address to look for a copy by",))]
 
 
 def test_a_dry_run_asks_the_web_nothing(paper: Path, monkeypatch, capsys) -> None:
@@ -1346,3 +1351,365 @@ def test_no_address_of_this_network_is_asked_however_it_is_written(url: str) -> 
 ])  # fmt: skip
 def test_an_address_of_the_internet_is_asked_however_it_is_written(url: str) -> None:
     assert download.allowed(url)
+
+
+# --------------------------------------------------------------- the entry's web address
+
+REPORT = "https://agency.test/report.pdf"
+#: The Wayback Machine's copy of `REPORT`, as it was captured.
+ARCHIVED = f"{PLACES.archive}20190302101500id_/{REPORT}"
+
+
+def wayback(url: str, stamp: str | None = "20190302101500", status: str = "200") -> Response:
+    """The Wayback Machine's answer to whether it holds a copy of `url`."""
+    closest = {"available": True, "url": f"http://web.archive.org/web/{stamp}/{url}",
+               "timestamp": stamp, "status": status}  # fmt: skip
+    return answer(200, {"url": url, "archived_snapshots": {"closest": closest} if stamp else {}})
+
+
+def asked_of_wayback(url: str) -> str:
+    return f"{PLACES.wayback}?url={quote(url, safe='')}"
+
+
+def test_the_pdf_at_an_entrys_web_address_is_kept_where_it_has_no_identifier(paper) -> None:
+    """Basile, 2026-12-11: a work with no DOI, a report on an agency's site, is fetched by the
+    web address its entry gives, and held to its title as any copy is."""
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Table({REPORT: pdf_answer(TITLE_ONLY)})
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.COPIED
+    assert "the PDF at its web address (agency.test), matched by its title" in outcome.said
+    entry = record(paper)["report2020.pdf"]
+    assert (entry["from"], entry["url"], entry["matched"]) == ("open", REPORT, "title")
+    assert wanted == []
+    assert table.asked == [REPORT], "an address that answers is not asked of the Wayback Machine"
+
+
+def test_an_entrys_http_web_address_is_asked_over_https(paper) -> None:
+    cite(paper, report2020={"title": TITLE, "url": "http://agency.test/report.pdf"})
+    table = Table({REPORT: pdf_answer(TITLE_ONLY)})
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.COPIED and table.asked == [REPORT]
+
+
+def test_the_page_at_an_entrys_web_address_is_followed_to_the_pdf_it_names(paper) -> None:
+    landing = "https://agency.test/report"
+    cite(paper, report2020={"title": TITLE, "url": landing})
+    table = Table({landing: page('<meta name="citation_pdf_url" content="/report.pdf">'),
+                   REPORT: pdf_answer(TITLE_ONLY)})  # fmt: skip
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.COPIED
+    assert record(paper)["report2020.pdf"]["url"] == landing
+
+
+def test_a_pdf_at_an_entrys_web_address_that_is_another_paper_is_not_kept(paper) -> None:
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Table({REPORT: pdf_answer(ANOTHER)})
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert "the PDF its web address (agency.test) gave is not shown to be the work" \
+        in wanted[0].why[0]  # fmt: skip
+    assert table.asked == [REPORT]
+
+
+def test_a_preview_at_an_entrys_web_address_is_not_kept(paper) -> None:
+    """Nobody vouches for an entry's web address as an open copy's place, so a first-page
+    preview is refused there, as at the publisher's."""
+    cite(paper, report2020={"title": TITLE, "url": REPORT, "pages": "101--109"})
+    table = Table({REPORT: pdf_answer(TITLE_ONLY)})
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.NO_COPY and "a preview, most likely" in outcome.said
+
+
+@pytest.mark.parametrize("gone", [404, 410])
+def test_a_gone_web_address_is_taken_from_the_wayback_machine(paper, gone: int) -> None:
+    """Basile, 2026-12-11: the Wayback Machine's copy of a dead web address, taken as it was
+    captured, and held to the work as any copy is."""
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Table({REPORT: answer(gone), asked_of_wayback(REPORT): wayback(REPORT),
+                   ARCHIVED: pdf_answer(TITLE_ONLY)})  # fmt: skip
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.COPIED
+    assert ("the Wayback Machine's copy of its web address, captured 2019-03-02, matched by its "
+            "title") in outcome.said  # fmt: skip
+    entry = record(paper)["report2020.pdf"]
+    assert (entry["from"], entry["url"], entry["matched"]) == ("open", ARCHIVED, "title")
+    assert table.asked == [REPORT, asked_of_wayback(REPORT), ARCHIVED]
+    assert wanted == []
+
+
+def test_a_web_address_that_answers_nothing_is_taken_from_the_wayback_machine(paper) -> None:
+    class Silent(Table):
+        def __call__(self, request: Request, timeout: float) -> Response:
+            if request.base == REPORT:
+                self.sent.append(request)
+                raise download.Unreached("no connection to agency.test")
+            return super().__call__(request, timeout)
+
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Silent({asked_of_wayback(REPORT): wayback(REPORT), ARCHIVED: pdf_answer(TITLE_ONLY)})
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.COPIED
+    assert table.asked == [REPORT, asked_of_wayback(REPORT), ARCHIVED]
+    assert record(paper)["report2020.pdf"]["url"] == ARCHIVED
+
+
+@pytest.mark.parametrize(("held", "said"), [
+    (wayback(REPORT, stamp=None), "the Wayback Machine holds no copy of its web address"),
+    (wayback(REPORT, status="404"), "the Wayback Machine holds no copy of its web address"),
+    (wayback(REPORT, stamp="2019"), "the Wayback Machine holds no copy of its web address"),
+    (answer(200, {"url": REPORT}), "the Wayback Machine answered in a shape it does not document"),
+    (answer(503), "the Wayback Machine answered HTTP 503"),
+], ids=["none", "of-an-error", "undated", "unknown-shape", "unavailable"])  # fmt: skip
+def test_a_gone_web_address_with_no_archived_copy_is_left_wanted(paper, held, said) -> None:
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Table({asked_of_wayback(REPORT): held})
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert [(one.key, one.link, one.why) for one in wanted] == [
+        ("report2020", REPORT, ("its web address (agency.test) answered HTTP 404", said))]
+    assert table.asked == [REPORT, asked_of_wayback(REPORT)]
+
+
+def test_an_archived_copy_that_is_another_paper_is_not_kept(paper) -> None:
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Table({asked_of_wayback(REPORT): wayback(REPORT), ARCHIVED: pdf_answer(ANOTHER)})
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert "the PDF the Wayback Machine gave is not shown to be the work" in wanted[0].why[-1]
+
+
+def test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_machine(
+    paper,
+) -> None:
+    """A known gap: the page at an `@article`'s web address is a journal's page for it, not
+    the article, and is not kept though it shows the title; and an address that answers with
+    a page, the site's home page where the report was taken away among them, is not gone, so
+    the Wayback Machine is not asked."""
+    url = "https://agency.test/report.html"
+    cite(paper, page2020={"title": TITLE, "url": url})
+    table = Table({url: page("<title>Hepatic injury in a fictional national cohort</title>")})
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert table.asked == [url]
+    assert [(one.link, one.why) for one in wanted] == [(url, (
+        "its web address (agency.test) gave a page, not the PDF, and the page names no PDF",))]
+
+
+@pytest.mark.parametrize("route", ["resolves", "redirects"])
+def test_a_web_address_refused_is_not_asked_of_the_wayback_machine(
+    paper, monkeypatch, route: str
+) -> None:
+    """Round 1 of #1053: a name that resolves to this computer's network was refused, and the
+    refusal taken for a gone address, so the Wayback Machine was asked for what it held of an
+    intranet's page. A refusal says nothing of whether the address answers. `resolves` goes
+    through the real transport, its name resolved to a private address; `redirects` is an
+    address that sends the request to one."""
+    import socket
+
+    monkeypatch.delenv(download.NO_NETWORK, raising=False)
+    intranet = "https://intranet.example/report.pdf"
+
+    def resolve(host, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.20.30.40", 443))]
+
+    def no_connection(*args, **kwargs):
+        raise AssertionError("a connection was opened")
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(socket, "create_connection", no_connection)
+
+    class Resolved(Table):
+        def __call__(self, request: Request, timeout: float) -> Response:
+            if request.base == intranet:
+                self.sent.append(request)
+                return download.default_transport(request, timeout)
+            return super().__call__(request, timeout)
+
+    url = intranet if route == "resolves" else REPORT
+    cite(paper, report2020={"title": TITLE, "url": url})
+    table = Resolved({REPORT: answer(302, Location="https://192.168.1.1/report.pdf"),
+                      asked_of_wayback(url): wayback(url), ARCHIVED: pdf_answer(TITLE_ONLY)})
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert not any(PLACES.wayback in one or PLACES.archive in one for one in table.asked)
+    (reason,) = wanted[0].why
+    host = "intranet.example" if route == "resolves" else "agency.test"
+    assert reason.startswith(f"its web address ({host}): refused to"), reason
+    assert "this computer's own network" in reason
+
+
+@pytest.mark.parametrize("status", [403, 500])
+def test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine(
+    paper, status: int
+) -> None:
+    """An answer other than 404 or 410 says the address is there: a site that turns scripts
+    away, or is broken for a while, is not gone, and its works are left to the browser."""
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Table({REPORT: answer(status, "Forbidden"), asked_of_wayback(REPORT): wayback(REPORT),
+                   ARCHIVED: pdf_answer(TITLE_ONLY)})  # fmt: skip
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert table.asked == [REPORT]
+
+
+def test_a_web_address_no_url_parser_reads_is_said_and_the_run_goes_on(paper) -> None:
+    """Round 1 of #1053: `url = {https://[x/report.pdf}` raised `Invalid IPv6 URL` out of
+    `sync-sources`, before the next work was looked for."""
+    cite(paper, report2020={"title": TITLE, "url": "https://[x/report.pdf"},
+         page2020={"@": "online", "title": TITLE, "url": "https://agency.test/report"})
+    table = Table({"https://agency.test/report": page(f"<title>{TITLE}</title>")})
+    outcomes, wanted = sync(paper, table)
+    assert {one.key: one.status for one in outcomes} == {
+        "report2020": copies.NO_COPY, "page2020": copies.COPIED}
+    assert [(one.key, one.why) for one in wanted] == [
+        ("report2020", ("its web address is a link that cannot be read as a URL",))]
+    assert table.asked == ["https://agency.test/report"]
+
+
+def test_an_entrys_web_address_on_this_network_is_not_asked(paper) -> None:
+    cite(paper, report2020={"title": TITLE, "url": "https://192.168.1.1/report.pdf"})
+    table = Table({})
+    (outcome,), wanted = sync(paper, table)
+    assert table.asked == [], "neither the address nor the Wayback Machine is asked"
+    assert wanted[0].why == ("its web address is a link to 192.168.1.1, an address of this "
+                             "computer's own network, which no link is followed to",)  # fmt: skip
+
+
+def test_an_entrys_web_address_is_asked_after_its_doi_and_its_doi_link_not_twice(paper) -> None:
+    journal = "https://journal.test/hepatic.pdf"
+    cite(paper, hepatic2021={"title": TITLE, "doi": DOI, "url": journal},
+         other2019={"title": "A disproportionality signal for a fictional drug class",
+                    "doi": OTHER, "url": f"https://doi.org/{OTHER}"})  # fmt: skip
+    table = Table({PLACES.openalex + DOI: openalex(is_oa=False), journal: pdf_answer(THE_WORK)})
+    outcomes, _ = sync(paper, table)
+    assert {one.key: one.status for one in outcomes} == {
+        "hepatic2021": copies.COPIED, "other2019": copies.NO_COPY}
+    assert table.asked.index(PLACES.resolver + DOI) < table.asked.index(journal)
+    assert f"https://doi.org/{OTHER}" not in table.asked
+    assert not any(PLACES.wayback in url for url in table.asked)
+
+
+# --------------------------------------------------------------- a cited web page
+
+#: An agency's report published as a web page, its title given as the site gives titles.
+REPORT_PAGE = (f"<!DOCTYPE html><html><head><title>{TITLE} | Fictional Agency</title></head>"
+               "<body><nav>Home</nav><h1>Fictional Agency</h1><p>Published 2021.</p>"
+               "</body></html>")  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", ["online", "misc"])
+def test_a_web_page_cited_as_one_is_kept_where_it_shows_its_title(paper, kind: str) -> None:
+    """Basile, 2026-12-11: the page at the web address of a work that is a web page (an
+    `@online` entry, or an `@misc` one with no DOI) is kept as the work, held to its title."""
+    url = "https://agency.test/report"
+    cite(paper, page2020={"@": kind, "title": TITLE, "url": url})
+    table = Table({url: page(f"<title>{TITLE} | Fictional Agency</title>")})
+    (outcome,), wanted = sync(paper, table)
+    # Copied under its own name, so `sync-sources` screens it as it screens any page it
+    # stores (`tests/test_screen.py::test_a_stored_page_is_screened_as_sync_sources_stores_it`).
+    assert (outcome.status, outcome.name) == (copies.COPIED, "page2020.html")
+    assert "the page at its web address (agency.test), matched by its title" in outcome.said
+    entry = record(paper)["page2020.html"]
+    assert (entry["from"], entry["url"], entry["matched"]) == ("open", url, "title")
+    assert wanted == []
+
+
+def test_a_web_page_kept_is_read_by_g7(paper) -> None:
+    url = "https://agency.test/report"
+    cite(paper, page2020={"@": "online", "title": TITLE, "url": url})
+    sync(paper, Table({url: answer(200, REPORT_PAGE, Content_Type="text/html")}))
+    project = load_project(paper)[0]
+    assert fetching.has_full_text(project.path("literature") / copies.FOLDER, "page2020")
+    from manuscript_guard.literature.sources import read_source
+
+    assert "Published 2021." in read_source(sources(paper) / "page2020.html")
+
+
+def test_a_gone_web_page_is_kept_from_the_wayback_machine(paper) -> None:
+    url = "https://agency.test/report"
+    archived = f"{PLACES.archive}20190302101500id_/{url}"
+    cite(paper, page2020={"@": "misc", "title": TITLE, "url": url})
+    table = Table({asked_of_wayback(url): wayback(url),
+                   archived: answer(200, REPORT_PAGE, Content_Type="text/html")})  # fmt: skip
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.COPIED
+    assert ("the page in the Wayback Machine's copy of its web address, captured 2019-03-02, "
+            "matched by its title") in outcome.said  # fmt: skip
+    assert record(paper)["page2020.html"]["url"] == archived
+
+
+def test_a_web_page_that_names_its_pdf_gives_the_pdf(paper) -> None:
+    url = "https://agency.test/report"
+    cite(paper, page2020={"@": "online", "title": TITLE, "url": url})
+    table = Table({url: page(f'<title>{TITLE}</title><meta name="citation_pdf_url" '
+                             'content="/report.pdf">'),
+                   REPORT: pdf_answer(TITLE_ONLY)})  # fmt: skip
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.COPIED and "page2020.pdf" in record(paper)
+
+
+@pytest.mark.parametrize(("answered", "said"), [
+    (page("<title>Fictional Agency</title>"),
+     "the page its web address (agency.test) gave does not show the work's title"),
+    (answer(200, f"<html><body><p>See {TITLE} for more.</p></body></html>",
+            Content_Type="text/html"),
+     "the page its web address (agency.test) gave does not show the work's title"),
+    (answer(200, f'{{"title": "{TITLE}"}}', Content_Type="application/json"),
+     "its web address (agency.test) gave neither a PDF nor a web page"),
+], ids=["another-title", "title-in-running-text", "not-a-page"])  # fmt: skip
+def test_a_web_page_that_does_not_show_the_works_title_is_not_kept(paper, answered, said) -> None:
+    """A known gap: a page is held to the title its `<title>`, headings or metadata give, so
+    a page that gives the work's title only in its running text is left wanted."""
+    url = "https://agency.test/report"
+    cite(paper, page2020={"@": "online", "title": TITLE, "url": url})
+    (outcome,), wanted = sync(paper, Table({url: answered}))
+    assert outcome.status == copies.NO_COPY
+    assert wanted[0].why[-1] == said
+    assert not (sources(paper) / "page2020.html").exists()
+
+
+def test_a_pages_title_is_read_in_its_head_and_not_from_a_drawing_in_its_body() -> None:
+    """Round 1 of #1053: an inline drawing's `<title>` names the drawing, not the page."""
+    drawn = (f"<html><head><title>Fictional Agency</title></head><body><svg><title>{TITLE}"
+             "</title></svg><h1>Annual figures</h1></body></html>")
+    assert fetching.page_titles(drawn.encode()).splitlines() == ["Fictional Agency",
+                                                                 "Annual figures"]
+    # With no head written, a `<title>` before the body is still the page's.
+    bare = f"<title>{TITLE} | Fictional Agency</title><p>{TITLE} was published.</p>"
+    assert fetching.page_titles(bare.encode()).splitlines() == [TITLE, "Fictional Agency"]
+
+
+def test_a_page_of_headings_never_closed_does_not_stall_the_title_reader() -> None:
+    """Round 1 of #1053: a lazy `(.*?)</h1>` read from each of a page's opened headings to
+    its end, a scan as long as the square of a page of headings never closed: 16.9 s for
+    this one. The budget and why it is not a ratio: `tests/data/timing_budgets.yaml`."""
+    import time
+
+    hostile = (("<h2>" + "x" * 40) * 1_000 + "<h1>" * 10_000).encode()
+    started = time.perf_counter()
+    assert fetching.page_titles(hostile) == ""
+    assert time.perf_counter() - started < 0.5
+
+
+def test_a_web_page_with_a_short_title_is_not_kept(paper) -> None:
+    url = "https://agency.test/report"
+    cite(paper, page2020={"@": "online", "title": "Annual report", "url": url})
+    (outcome,), wanted = sync(paper, Table({url: page("<title>Annual report</title>")}))
+    assert outcome.status == copies.NO_COPY
+    assert wanted[0].why[-1] == "its title is too short to show that a page is the work"
+
+
+def test_the_page_of_an_article_or_of_a_work_with_a_doi_is_never_kept(paper) -> None:
+    """A journal's page for an article shows its title, and is not the article."""
+    url = "https://journal.test/hepatic"
+    cite(paper, hepatic2021={"@": "misc", "title": TITLE, "doi": DOI, "url": url},
+         page2020={"title": "A disproportionality signal for a fictional drug class",
+                   "url": "https://journal.test/signal"})  # fmt: skip
+    table = Table({PLACES.openalex + DOI: openalex(is_oa=False),
+                   url: page(f"<title>{TITLE}</title>"),
+                   "https://journal.test/signal": page(
+                       "<title>A disproportionality signal for a fictional drug class</title>")})
+    outcomes, _ = sync(paper, table)
+    assert {one.status for one in outcomes} == {copies.NO_COPY}
+    assert not list(sources(paper).glob("*.html"))

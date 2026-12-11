@@ -75,6 +75,8 @@ def test_every_piece_says_what_it_unlocks_and_where_it_comes_from() -> None:
         installable = piece.winget or piece.brew or piece.cask or piece.apt or piece.by_hand
         assert installable or piece.key == "r-packages", piece.key
         assert all(name.count(".") >= 1 for name in piece.winget), piece.key
+        # `next` lists the short names, one after another, in a sentence.
+        assert not any(mark in piece.label for mark in (":", ",", " and ")), piece.key
 
 
 def test_install_md_prints_the_table_of_every_piece() -> None:

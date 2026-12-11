@@ -11405,6 +11405,11 @@ Open, recorded as each change landed:
   person to run, and are installed by `--install` only inside a project that uses them
   (2026-12-11).
   Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
+- **`next` names a missing program from a quick look.** It asks no program anything and
+  Zotero only its ping, so R's packages are left to `doctor`, and so is Better BibTeX while
+  Zotero runs: `next` names neither of them as missing. Nor does it ask a `pdftotext` whose it
+  is, so Git's Xpdf on PATH passes for poppler (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_quick_runs_no_program_and_asks_zotero_only_its_ping`.
 - **A program `--install` has just installed is not seen until a new terminal.** The running
   process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
   again. R is the exception: its packages are installed in the same run, from where CRAN's

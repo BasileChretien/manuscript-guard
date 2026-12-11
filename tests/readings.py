@@ -3506,6 +3506,12 @@ SHEET_LOOKS = {
     "format-dash": ("", "", "\\-"),
     "format-accounting": ("", "", '_ * #,##0_ ;_ * \\-#,##0_ ;_ * "-"_ ;_ @_ '),
     "format-elapsed": ("", "", "[h]"),
+    # A nought written by a section of its own: nothing, the space `_)` leaves, a figure, and
+    # the dash of Excel's Accounting format with the yen's sign (round 2 of #1024).
+    "format-zero-blank": ("", "", '0;-0;""'),
+    "format-zero-padded": ("", "", "0;-0;_)"),
+    "format-zero-figure": ("", "", '0;-0;"412"'),
+    "format-zero-yen": ("", "", '_ "¥"* #,##0_ ;_ "¥"* \\-#,##0_ ;_ "¥"* "-"_ ;_ @_ '),
 }
 #: The names a generated sheet is drawn from, each with how a reference writes it.
 SHEET_NAMES = {"Data": "Data", "Notes 2": "'Notes 2'", "表3": "表3", "It's": "'It''s'"}

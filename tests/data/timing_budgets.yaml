@@ -182,6 +182,18 @@ reads:
       0.18 to 0.48 s against 3 s, five runs beside two seed sweeps and a suite (2026-12-11):
       6x or more. The base took 42.5 s beside the same load.
 
+  - where: tests/test_corruption.py::test_a_thread_and_many_notes_on_one_cell_are_read_in_time
+    kind: budget
+    budget: 20
+    why: >-
+      One fixed sheet whose cell A1 holds a thread of 1,000 comments of 100 characters and
+      1,000 notes in the shape of Excel's copy of a thread. The thread's whole pattern was
+      built and matched for each note, growing with the square of their number: 2,000 of
+      each took 12.7 s (round 2 of #1024). Each note is read once along its length.
+    headroom: >-
+      1.7 to 2.0 s against 20 s, five runs beside a suite (2026-12-12): 10x or more. The
+      base, 44d61a60f, took 57.7 s beside the same load; the file is 592 KB.
+
   - where: tests/test_corruption.py::test_a_part_of_notes_linked_many_times_is_read_once
     kind: budget
     budget: 10

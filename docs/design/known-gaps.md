@@ -1199,16 +1199,23 @@ a fix".
     name (917 of them `#REF!`, 96 Excel's own), became none and 29 notes. A workbook in the
     Strict form, which Excel opens, is named as not read. A section of a number format that
     shows text of its own alone (`" "`, `\-`, `"n/a"`) hides the number it shows in the place
-    of, and is said; a nought it writes so is not, as Excel's Accounting format writes one as
-    a dash (round 1 of #1024). A note beside a threaded comment is said unless it is the copy
+    of, and is said; a nought it writes as a dash, a currency's sign beside it or not, is not,
+    as Excel's Accounting format writes one so. Any other text of its own in a nought's
+    place is said, a figure among them (`0;-0;"412"` shows 412 for a nought), and so are
+    nothing and the space a `_` leaves (round 2 of #1024: any text of its own spared a
+    nought; only a dash spares one, Basile, 2026-12-12). A note beside a threaded comment is
+    said unless it is the copy
     Excel writes of the thread for versions that read no threads, which is known by its shape
     in any language: a heading in brackets, a line that links Microsoft's page
     (`go.microsoft.com/fwlink/?linkid=870924`), and the thread's texts in order after labels
-    of a word or two. Words in that heading, that line or a label are not said, unless they
-    are words to a model. A part of notes linked more than once is read once, for the first
-    sheet that links it.
+    of a word or two. Words in that heading, of at most 80 characters, in that line, of at
+    most 400, or in a label are not said, unless they are words to a model or one holds a
+    digit but the link's; the zero-width characters in them are (round 2 of #1024). A part of
+    notes linked more than once is read once, for the first sheet that links it.
     Pinned by `tests/test_screen.py::test_what_a_workbook_hides_otherwise_is_not_found`,
     `tests/test_corruption.py::test_a_note_beside_a_thread_is_said_unless_it_is_excel_s_copy_of_it`,
+    `tests/test_corruption.py::test_a_note_in_the_shape_of_excel_s_copy_with_more_in_it_is_said`,
+    `tests/test_corruption.py::test_a_zero_width_character_in_excel_s_copy_of_a_thread_is_said`,
     `tests/test_corruption.py::test_a_workbook_that_shows_what_it_holds_is_clean`,
     `tests/test_screen.py::test_a_workbook_is_read_as_excel_draws_its_cells`,
     `tests/test_screen.py::test_a_defined_name_is_said_only_where_it_holds_a_constant_or_words`,

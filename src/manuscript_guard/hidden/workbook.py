@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import colorsys
 import re
+import unicodedata
 from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -136,9 +137,15 @@ _OF_TEXT = re.compile(r"@|general", re.IGNORECASE)
 #: thread, each text after a label ("Comment:", "Reply:"), all in the language of the Excel
 #: that wrote it.
 _THREAD_LINK = "go.microsoft.com/fwlink/?linkid=870924"
-_COPY_HEAD = re.compile(r"\s*\[[^\]\n]{1,80}\]\s*\n[^\n]*" + re.escape(_THREAD_LINK)
-                        + r"[^\n]*(?:\n|$)", re.IGNORECASE)  # fmt: skip
-_LABEL = r"[^\s:\uff1a]{1,30}(?: [^\s:\uff1a]{1,30})? ?[:\uff1a]"
+_LINK = re.compile(re.escape(_THREAD_LINK), re.IGNORECASE)
+#: The copy's heading, of at most 80 characters, and its line of why, of at most 400; neither
+#: may hold a digit but the link's, nor a label (`Comment:`), of a word or two of at most 30
+#: characters each, so that none carries a figure unsaid (round 2 of #1024).
+_COPY_HEAD = re.compile(r"\s*\[(?P<heading>[^\]\n]{1,80})\]\s*\n(?P<why>[^\n]{1,400})(?:\n|$)")
+_LABELLED = re.compile(r"[^\s\d:\uff1a]{1,30}(?: [^\s\d:\uff1a]{1,30})? ?[:\uff1a] ?")
+_DIGIT = re.compile(r"\d")
+#: A currency's sign a section writes in brackets, `[$¥-411]`; `[$-411]` writes none.
+_CURRENCY = re.compile(r"\[\$([^\]-]*)")
 
 
 @dataclass(frozen=True)
@@ -383,12 +390,35 @@ def _shows_nothing(section: str, kind: str = "number") -> bool:
     return not (_OF_TEXT if kind == "text" else _OF_A_NUMBER).search(bare)
 
 
+def _printed(section: str) -> str:
+    """The text a section of a number format writes of its own: what it quotes or escapes,
+    what it fills the cell with (`*`), a currency's sign in brackets, and its other characters
+    as they stand; not the space a `_` leaves, a colour, a condition or a locale."""
+    pieces, at = [], 0
+    for literal in _LITERAL.finditer(section):
+        piece = literal.group()
+        pieces.append(section[at : literal.start()])
+        at = literal.end()
+        if piece[0] == '"':
+            pieces.append(piece[1:].removesuffix('"'))
+        elif piece[0] in "\\*":
+            pieces.append(piece[1:])
+        elif piece[0] == "[":
+            pieces += _CURRENCY.findall(piece)[:1]
+    pieces.append(section[at:])
+    return "".join(pieces)
+
+
 def _writes_a_zero(section: str, value: str, kind: str) -> bool:
-    """Whether a section shows a number of nought as text of its own: Excel's Accounting
-    format writes it as a dash (`_ * "-"_ `), which hides nothing. A section that prints
-    nothing at all (`;;;`) still hides it."""
-    printed = re.sub(r"\[[^\]]*\]", "", section).strip()
-    return kind == "number" and _decimal(value) == 0 and bool(printed)
+    """Whether a section shows a number of nought as Excel's Accounting format writes it: a
+    dash, a currency's sign beside it or not (`_ * "-"_ `, `_ "¥"* "-"_ `), which hides
+    nothing. Nothing at all in its place (`;;;`, `""`), the space a `_` leaves, or any other
+    text, a figure among them (`"412"`), still hides the nought (round 2 of #1024)."""
+    if kind != "number" or _decimal(value) != 0:
+        return False
+    written = [c for c in _printed(section)
+               if not c.isspace() and unicodedata.category(c) != "Sc"]  # fmt: skip
+    return written == ["-"]
 
 
 def _format_colour(section: str | None) -> RGB | None:
@@ -601,6 +631,12 @@ def _sheet_items(root: ET.Element, sheet: _Sheet, part: str, look: _Look,
     return said + found
 
 
+def _zero_widths(text: str, where: str, part: str) -> list[Hidden]:
+    """The zero-width characters inside the words of `text`, each said at `where`."""
+    return [Hidden(ZERO_WIDTH, where, quoted(spot.said), spot.why, part)
+            for spot in zero_width_in(text)]  # fmt: skip
+
+
 def _unprinted(text: str, where: str, how: str, part: str) -> list[Hidden]:
     """A place no reader of the sheets sees, said with its words, and the zero-width
     characters inside them."""
@@ -609,32 +645,46 @@ def _unprinted(text: str, where: str, how: str, part: str) -> list[Hidden]:
     if len(text) > PARAGRAPH_AT_MOST:
         return [Hidden(HIDDEN, where, quoted(text[:QUOTED]), how, part)]
     model = next((spot.rule for spot in to_a_model_in(text)), "")
-    return [Hidden(HIDDEN, where, quoted(text), how, part, model=model)] + [
-        Hidden(ZERO_WIDTH, where, quoted(spot.said), spot.why, part)
-        for spot in zero_width_in(text)
-    ]  # fmt: skip
+    return [Hidden(HIDDEN, where, quoted(text), how, part, model=model),
+            *_zero_widths(text, where, part)]  # fmt: skip
 
 
 def _excel_s_copy(note: str, thread: Sequence[str]) -> bool:
     """Whether a note is the copy Excel writes of the thread on its cell, for versions of
     Excel that read no threads (`_THREAD_LINK`): a heading in brackets, a line that links
     Microsoft's page, and the thread's texts in its order, each after a label of a word or
-    two, and nothing more; nor any words to a model. The heading and the labels are in the
+    two, and nothing more; nor any words to a model, nor a digit but the link's in the
+    heading, that line or a label (`_COPY_HEAD`). The heading and the labels are in the
     language of the Excel that wrote it, so they are known by their place, not their words
-    (round 1 of #1024: every note on a cell a thread is on was taken for this copy)."""
+    (round 1 of #1024: every note on a cell a thread is on was taken for this copy).
+    `thread` holds the thread's texts with their spaces folded; the note is read once along
+    its length, however long the thread (round 2 of #1024: the thread's whole pattern was
+    built and matched for each note)."""
     head = _COPY_HEAD.match(note)
-    if not thread or head is None or to_a_model_in(note):
+    if not thread or head is None:
         return False
-    rest = " ".join(note[head.end() :].split())
-    pattern = " ?".join(f"{_LABEL} ?{re.escape(' '.join(text.split()))}" for text in thread)
-    return re.fullmatch(pattern, rest) is not None
+    why = head["why"]
+    link = _LINK.search(why)
+    if link is None or _DIGIT.search(f"{head['heading']} {why[: link.start()]} "
+                                     f"{why[link.end() :]}"):  # fmt: skip
+        return False
+    rest, at = " ".join(note[head.end() :].split()), 0
+    for text in thread:
+        label = _LABELLED.match(rest, at)
+        if label is None or not rest.startswith(text, label.end()):
+            return False
+        at = label.end() + len(text)
+        if rest.startswith(" ", at):
+            at += 1
+    return at == len(rest) and not to_a_model_in(note)
 
 
 def _notes(archive, held: dict[str, str], part: str, name: str, look: _Look,
            unread: list[str], budget: _Budget) -> list[Hidden]:  # fmt: skip
     """The comments and notes on a sheet's cells: each threaded comment, and each note but
-    the copy Excel writes beside a thread (`_excel_s_copy`). A part of them is read once,
-    however often this sheet or another links it, and charged to `budget`."""
+    the copy Excel writes beside a thread (`_excel_s_copy`), whose zero-width characters
+    are said. A part of them is read once, however often this sheet or another links it, and
+    charged to `budget`."""
     found: list[Hidden] = []
     threads: dict[str, list[str]] = {}
     links = relationships(archive, held, part)
@@ -658,11 +708,13 @@ def _notes(archive, held: dict[str, str], part: str, name: str, look: _Look,
                 how = "a note on the cell, which shows only where the pointer rests on it"
             for reference, text in notes:
                 cell = reference.strip().upper()
+                where = f"{name}!{printable(cell)}"
                 if wanted == "threadedComment":
-                    threads.setdefault(cell, []).append(text)
+                    threads.setdefault(cell, []).append(" ".join(text.split()))
                 elif _excel_s_copy(text, threads.get(cell, ())):
+                    found += _zero_widths(text, where, target)
                     continue
-                found += _unprinted(text, f"{name}!{printable(cell)}", how, target)
+                found += _unprinted(text, where, how, target)
     return found
 
 

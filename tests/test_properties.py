@@ -39,6 +39,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -93,6 +94,7 @@ from generated import (
     UNITS_TYPED,
     WORD_EDITS,
     WRITTEN_WORDS,
+    ZERO_SAID,
     abstract_trees,
     adjusted_papers,
     alt_texts,
@@ -15200,14 +15202,24 @@ def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
     constant is said with it; those that refer to cells, deleted or not, and Excel's own are
     counted in one note, and none of them is said (Drug_Japan D47, "Only telling ones"). Each
     comment of a thread is said, and each note beside it but Excel's copy of the thread, in
-    the shape of any language, and each of two notes on one cell (round 1 of #1024)."""
+    the shape of any language, and each of two notes on one cell (round 1 of #1024). A note
+    in the copy's shape with a figure in its heading, its line of why or a label, that line
+    too long or a text more than the thread is said, and a zero-width character in the copy;
+    a nought is said under a format that writes it as no dash (round 2 of #1024)."""
     found = READINGS["hidden workbook"]()(described)
     shown = SHEET_NAMES[next(sheet["name"] for sheet in described["sheets"]
                              if not sheet["state"])]  # fmt: skip
-    noted = sorted((f"{shown}!{cell}", text) for cell, text in described["noted"])
+    noted = sorted((f"{shown}!{cell}", hidden_word.quoted(text))
+                   for cell, text in described["noted"])  # fmt: skip
     places = {where for where, _text in noted}
-    assert sorted((where, text) for _kind, where, text, *_rest in found
-                  if where in places) == noted, described  # fmt: skip
+    assert sorted((where, text) for kind, where, text, *_rest in found
+                  if where in places and kind != ZERO_WIDTH) == noted, described  # fmt: skip
+    assert sorted(where for kind, where, *_rest in found if kind == ZERO_WIDTH
+                  and where in places) == sorted(f"{shown}!{cell}" for cell in described["marked"])
+    zeroed = {f"{shown}!{cell}": look for cell, look in described["zeroed"]}
+    assert sorted((kind, where, text) for kind, where, text, *_rest in found
+                  if where in zeroed) == sorted((HIDDEN, where, "0") for where, look
+                                                in zeroed.items() if look in ZERO_SAID)
     expected = set()
     for sheet in described["sheets"]:
         name = SHEET_NAMES[sheet["name"]]
@@ -15233,7 +15245,8 @@ def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
                     if model)  # fmt: skip
     assert models == sorted([(TO_A_MODEL, rule, True), (HIDDEN, row_rule, False),
                              (HIDDEN, note_rule, False), (HIDDEN, name_rule, False)]), described
-    assert [text for kind, _where, text, *_rest in found if kind == ZERO_WIDTH] == [word]
+    assert [text for kind, where, text, *_rest in found
+            if kind == ZERO_WIDTH and where not in places] == [word]  # fmt: skip
     constant, local = next((text, local) for name, text, local in described["names"]
                            if name == "constant")  # fmt: skip
     scope = f" of the sheet {SHEET_NAMES[described['sheets'][0]['name']]}" if local else ""
@@ -15336,6 +15349,44 @@ def _a_section_of_text_of_its_own_shows_the_value(patch: pytest.MonkeyPatch) -> 
 
 def _elapsed_hours_are_text_of_the_format_s_own(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(hidden_workbook, "_LITERAL", re.compile(r'"[^"]*"?|\\.|_.|\*.|\[[^\]]*\]'))
+
+
+def _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_DIGIT", re.compile(r"(?!)"))
+
+
+def _a_digit_in_a_copy_s_label_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LABELLED",
+                  re.compile(r"[^\s:\uff1a]{1,30}(?: [^\s:\uff1a]{1,30})? ?[:\uff1a] ?"))
+
+
+def _a_copy_s_line_of_why_is_read_at_any_length(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_COPY_HEAD", re.compile(
+        r"\s*\[(?P<heading>[^\]\n]{1,80})\]\s*\n(?P<why>[^\n]+)(?:\n|$)"))
+
+
+def _a_copy_s_zero_width_characters_are_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "zero_width_in", lambda text: [] if "fwlink" in text
+                  else hidden_words.zero_width_in(text))  # fmt: skip
+
+
+def _a_copy_is_known_by_its_head_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread) and
+                  hidden_workbook._COPY_HEAD.match(note) is not None)  # fmt: skip
+
+
+def _a_nought_under_any_text_of_a_section_s_own_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and bool(re.sub(r"\[[^\]]*\]", "", section).strip())))  # fmt: skip
+
+
+def _a_nought_written_as_a_dash_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: False)
+
+
+def _a_currency_s_sign_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "unicodedata", SimpleNamespace(category=lambda c: "Po"))
 
 
 # ------------------------------------------------------- a response letter quoting a revision
@@ -34077,6 +34128,38 @@ BROKEN = {
     ),
     "elapsed hours are text of the format's own": (
         _elapsed_hours_are_text_of_the_format_s_own,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's heading or its why is passed over": (
+        _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's label is passed over": (
+        _a_digit_in_a_copy_s_label_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's line of why is read at any length": (
+        _a_copy_s_line_of_why_is_read_at_any_length,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's zero-width characters are not said": (
+        _a_copy_s_zero_width_characters_are_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy is known by its head alone": (
+        _a_copy_is_known_by_its_head_alone,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought under any text of a section's own is not said": (
+        _a_nought_under_any_text_of_a_section_s_own_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought written as a dash is said": (
+        _a_nought_written_as_a_dash_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency's sign beside a dash is other text": (
+        _a_currency_s_sign_beside_a_dash_is_other_text,
         test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
     ),
     "a facet of a post is placed in characters, not bytes": (

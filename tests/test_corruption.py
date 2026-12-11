@@ -48201,6 +48201,12 @@ _D47_COPY = ("[Threaded comment]\n\nYour version of Excel allows you to read thi
     ([{"name": "Data", "xml": _rows(_row(1, f'<c r="A1" s="{_look_style("format-dash")}">'
                                             "<v>412</v></c>"))}],
      "", [("hidden", "Data!A1", "412", "hidden by its number format")]),
+    # Round 2 of #1024: a nought under a section that writes nothing, the space `_)` leaves,
+    # or a figure of its own, which only a dash, as Excel's Accounting format writes, spares.
+    *(([{"name": "Data", "xml": _rows(_row(1, f'<c r="A1" s="{_look_style(look)}">'
+                                              "<v>0</v></c>"))}],
+       "", [("hidden", "Data!A1", "0", "hidden by its number format")])
+      for look in ("format-zero-blank", "format-zero-padded", "format-zero-figure")),
     ([{"name": "Data", "xml": _rows(_row(1, f'<c r="A1" s="{_look_style("format-white")}">'
                                             "<v>-3</v></c>"))}],
      "", [("background", "Data!A1", "-3", _D47_WHITE)]),
@@ -48271,6 +48277,63 @@ def test_a_note_beside_a_thread_is_said_unless_it_is_excel_s_copy_of_it(tmp_path
     assert found[6] == ("Data!D1", "Second note.", False), found
     assert [where for where, *_rest in found[7:]] == ["Data!E1"], found
     assert found[7][1].startswith("[Threaded comment] Your version of Excel"), found
+
+
+@pytest.mark.parametrize("note", [
+    # The review's: a heading and a line of why that carry a corrected count.
+    "[True n=412]\nCorrected count 412, not 380 go.microsoft.com/fwlink/?linkid=870924\n"
+    "Comment: Fine.",
+    _D47_COPY.replace("[Threaded comment]", "[Threaded comment 412]") + "Comment:\n    Fine.",
+    _D47_COPY + "Comment４１２:\n    Fine.",
+    _D47_COPY.replace("Learn more:", "Words kept from sight. " * 9 + "Learn more:")
+    + "Comment:\n    Fine.",
+])
+def test_a_note_in_the_shape_of_excel_s_copy_with_more_in_it_is_said(
+    tmp_path: Path, note: str
+) -> None:
+    """Round 2 of #1024: the heading, the line of why and the labels of a note in the shape
+    of Excel's copy of a thread were never read, so a corrected count in them was said
+    nowhere. A digit in any of them, but the link's, or that line past 400 characters, and
+    the note is not the copy: it is said."""
+    from manuscript_guard.hidden.screen import screen
+    from manuscript_guard.hidden.word import quoted
+
+    sheet = {"name": "Data", "xml": _D47_SHOWN, "threaded": [["B1", "Fine."]],
+             "notes": [["B1", note]]}  # fmt: skip
+    reading = screen(_sheet_book(tmp_path / "book.xlsx", sheet))
+    assert [(item.kind, item.where, item.text) for item in reading.found] == [
+        ("hidden", "Data!B1", "Fine."), ("hidden", "Data!B1", quoted(note))], reading.found
+
+
+def test_a_zero_width_character_in_excel_s_copy_of_a_thread_is_said(tmp_path: Path) -> None:
+    """Round 2 of #1024: a note taken for Excel's copy of a thread was passed over before its
+    zero-width characters were read. They are said, and the copy is not."""
+    from manuscript_guard.hidden.screen import screen
+
+    note = _D47_COPY.replace("[Threaded", "[Thre" + chr(0x200B) + "aded") + "Comment:\n    Fine."
+    sheet = {"name": "Data", "xml": _D47_SHOWN, "threaded": [["B1", "Fine."]],
+             "notes": [["B1", note]]}  # fmt: skip
+    reading = screen(_sheet_book(tmp_path / "book.xlsx", sheet))
+    assert [(item.kind, item.where, item.text) for item in reading.found] == [
+        ("hidden", "Data!B1", "Fine."), ("zero-width", "Data!B1", "Threaded")], reading.found
+
+
+def test_a_thread_and_many_notes_on_one_cell_are_read_in_time(tmp_path: Path) -> None:
+    """Round 2 of #1024: the pattern of a cell's whole thread was built and matched for each
+    note in the shape of Excel's copy on the cell, so 2,000 comments of 100 characters and
+    2,000 such notes on one cell, a file of 581 KB, took 12.7 s, growing with the square of
+    their number. Each note is read once along its length."""
+    from manuscript_guard.hidden.screen import screen
+
+    texts = [f"Comment {n:04} " + "x" * 87 for n in range(1_000)]
+    sheet = {"name": "Data", "xml": _D47_SHOWN, "threaded": [["A1", text] for text in texts],
+             "notes": [["A1", _D47_COPY + "Comment:\n    " + text] for text in texts]}
+    book = _sheet_book(tmp_path / "many.xlsx", sheet)
+    started = time.perf_counter()
+    reading = screen(book)
+    elapsed = time.perf_counter() - started
+    assert len(reading.found) + reading.more == 2_000, (len(reading.found), reading.more)
+    assert elapsed < 20, elapsed
 
 
 def test_a_sheet_of_columns_hidden_many_times_over_is_read_in_time(tmp_path: Path) -> None:
@@ -48383,7 +48446,8 @@ def test_a_workbook_that_shows_what_it_holds_is_clean(
     a light fill, a tint of the theme's text colour, text at 6 pt, a format that hides
     numbers holding text, one that shows the number it holds, a run of black text, a hidden
     sheet, row or column holding nothing. Nor (round 1 of #1024) a nought Excel's Accounting
-    format writes as a dash, elapsed hours (`[h]`), or text under a format of a number's."""
+    format writes as a dash, with the yen's sign or not, or a section of a dash alone
+    (round 2), elapsed hours (`[h]`), or text under a format of a number's."""
     from manuscript_guard.cli import main
     from manuscript_guard.hidden.screen import screen
 
@@ -48396,7 +48460,9 @@ def test_a_workbook_that_shows_what_it_holds_is_clean(
              f'<c r="K1" s="{_look_style("format-accounting")}"><v>0</v></c>',
              f'<c r="L1" s="{_look_style("format-accounting")}"><v>412</v></c>',
              f'<c r="M1" s="{_look_style("format-elapsed")}"><v>412</v></c>',
-             _inline("N1", "words", "format-literal")),
+             _inline("N1", "words", "format-literal"),
+             f'<c r="O1" s="{_look_style("format-zero-yen")}"><v>0</v></c>',
+             f'<c r="P1" s="{_look_style("format-dash")}"><v>0</v></c>'),
         _row(2, '<c r="A2" s="1"/>', attributes=' hidden="1"'),
         cols='<col min="9" max="9" hidden="1"/>',
     )  # fmt: skip

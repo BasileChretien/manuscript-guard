@@ -10592,6 +10592,47 @@ def thread_copy(form: tuple[str, str, str, str], thread: list[str]) -> str:
     return f"{heading}\n\n{why}\n{said}"
 
 
+#: What a note shaped like Excel's copy of a thread may carry beyond the thread, each said
+#: whole: a figure in its heading, in its line of why or in a label, that line past 400
+#: characters, or a text the thread does not hold (round 2 of #1024).
+COPY_FORGERIES = ("heading", "why", "label", "long", "more")
+#: Where in Excel's copy of a thread a zero-width character may stand inside a word, said
+#: though the copy is not: its heading, its line of why and a label. Only between Latin
+#: letters is one said (`zero_width_in`), so these are in `THREAD_COPIES`' English form.
+COPY_ZERO_WIDTHS = ("heading", "why", "label")
+_FIGURES = ("412", "n=412", "４１２", "380→412")
+_LONG_WHY = "This copy is kept for versions of Excel that read no threads. " * 6
+#: The looks under which a nought of a generated workbook is said, as Excel shows it in
+#: no figure of its own, and those under which it is not: the dash of Excel's Accounting
+#: format, with the yen's sign or not, and a section of a dash alone (round 2 of #1024).
+ZERO_SAID = ("format-hidden", "format-literal", "format-zero-blank", "format-zero-padded",
+             "format-zero-figure")  # fmt: skip
+ZERO_UNSAID = ("format-accounting", "format-zero-yen", "format-dash")
+
+
+def forged_copy(form: tuple[str, str, str, str], thread: list[str], forgery: str, figure: str,
+                more: str) -> str:  # fmt: skip
+    """Excel's copy of `thread` in `form`, with `forgery` of `COPY_FORGERIES` made in it."""
+    heading, why, comment, reply = form
+    if forgery == "heading":
+        heading = f"{heading[:-1]} {figure}]"
+    elif forgery == "why":
+        why = f"{figure} {why}"
+    elif forgery == "label":
+        comment = f"{comment[:-1]}{figure}{comment[-1]}"
+    elif forgery == "long":
+        why = _LONG_WHY + why
+    else:
+        thread = [*thread, more]
+    return thread_copy((heading, why, comment, reply), thread)
+
+
+def _inside_latin_words(text: str) -> list[int]:
+    """Where in `text` a character would stand between two Latin letters."""
+    return [n for n in range(1, len(text))
+            if all(c.isascii() and c.isalpha() for c in text[n - 1 : n + 1])]  # fmt: skip
+
+
 @st.composite
 def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
     """A workbook for `readings.hidden_workbook`. A sheet that shows holds a cell of every
@@ -10608,7 +10649,11 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
     cells, in an order drawn; `counted` says how many of each. On cells of their own, threads
     and notes: a thread with Excel's copy of it beside it in each form of `THREAD_COPIES`, a
     thread with a note of its own words beside it, and two notes on one cell; `noted` says
-    what is said there, each [cell, text] (round 1 of #1024)."""
+    what is said there, each [cell, text] (round 1 of #1024). Beside threads, a note in the
+    copy's shape made in each way of `COPY_FORGERIES`, which is said, and the copy with a
+    zero-width character in each place of `COPY_ZERO_WIDTHS`, which is not, its character
+    said at the cells `marked`. In a row of its own, a nought under each look of `ZERO_SAID`
+    and `ZERO_UNSAID`, in an order drawn, each [cell, look] in `zeroed` (round 2)."""
     counted = iter(range(1, 10_000))
     looks = sorted(SHEET_LOOKS)
 
@@ -10661,6 +10706,11 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
     for how, cells in rows:
         number += draw(st.integers(1, 3))
         numbered.append([number, how, cells])
+    zero_looks = draw(st.permutations([*ZERO_SAID, *ZERO_UNSAID]))
+    number += draw(st.integers(1, 3))
+    numbered.append([number, "", [[14 + n, look, "number", "0", False]
+                                  for n, look in enumerate(zero_looks)]])  # fmt: skip
+    zeroed = [[f"{column_letters(14 + n)}{number}", look] for n, look in enumerate(zero_looks)]
     names = draw(st.permutations(sorted(SHEET_NAMES)))
     states = draw(st.permutations(["", "hidden", "veryHidden"]))
     sheets = []
@@ -10676,12 +10726,34 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
             notes = [[noted, note], ["M8", own], ["M9", first], ["M9", second],
                      *([f"M{n + 1}", thread_copy(form, thread)] for n, (form, thread)
                        in enumerate(zip(THREAD_COPIES, copied, strict=True)))]  # fmt: skip
+            said_noted = [*threaded, ["M8", own], ["M9", first], ["M9", second]]
+            for n, forgery in enumerate(COPY_FORGERIES):
+                note_at, thread = f"N{n + 1}", draw(st.lists(texts, min_size=1, max_size=2))
+                forged = forged_copy(draw(st.sampled_from(THREAD_COPIES)), thread, forgery,
+                                     draw(st.sampled_from(_FIGURES)), draw(texts))  # fmt: skip
+                threaded += [[note_at, text] for text in thread]
+                notes.append([note_at, forged])
+                said_noted += [*([note_at, text] for text in thread), [note_at, forged]]
+            marked = []
+            for n, place in enumerate(COPY_ZERO_WIDTHS):
+                note_at, thread = f"O{n + 1}", draw(st.lists(texts, min_size=1, max_size=2))
+                heading, why, comment, reply = THREAD_COPIES[0]
+                before = why[: why.index("https")]
+                segment = {"heading": heading, "why": before, "label": comment}[place]
+                at = draw(st.sampled_from(_inside_latin_words(segment)))
+                segment = segment[:at] + draw(st.sampled_from(ZERO_WIDTHS)) + segment[at:]
+                form = {"heading": (segment, why, comment, reply),
+                        "why": (heading, segment + why[len(before) :], comment, reply),
+                        "label": (heading, why, segment, reply)}[place]  # fmt: skip
+                threaded += [[note_at, text] for text in thread]
+                notes.append([note_at, thread_copy(form, thread)])
+                said_noted += [[note_at, text] for text in thread]
+                marked.append(note_at)
             sheets.append({"name": sheet_name, "state": state, "rows": numbered,
                            "cols": [[c, h] for c, h in zip(hidden_columns, ("hidden", "no width"),
                                                            strict=True)],
                            "notes": draw(st.permutations(notes)),
                            "threaded": threaded})  # fmt: skip
-            said_noted = [*threaded, ["M8", own], ["M9", first], ["M9", second]]
             continue
         cells = draw(st.integers(1, 4))
         sheets.append({"name": sheet_name, "state": state, "cols": [],
@@ -10695,6 +10767,7 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
                *([f"_xlnm.{one}", text, True] for one, text in own),
                *([f"cells{n}", text, False] for n, text in enumerate(referring))]  # fmt: skip
     return {"sheets": sheets, "names": draw(st.permutations(defined)), "noted": said_noted,
+            "marked": marked, "zeroed": zeroed,
             "planted": [rule, row_rule, note_rule, name_rule, planted],
             "counted": [len(gone) + len(own) + len(referring), len(gone), len(own)]}  # fmt: skip
 

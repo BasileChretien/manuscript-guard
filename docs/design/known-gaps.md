@@ -562,11 +562,11 @@ a fix".
   displays; where that count is not exact (a display placed by hand, or sent as a file) the
   binding is shown by its name, `[ref.figure.forest]`, as an unresolved value is.
   Pinned by `tests/test_checking.py::test_a_cross_reference_in_a_methods_claim_is_shown_by_name_where_the_count_is_not_exact`.
-- **`impact` finds the answers of the other groups by a file's name.** A methods item records
-  its file's path under `manuscript/` and is matched by it; a cited sentence or a value records
-  the file's name alone, so a file of the main text and one of the supplement with one name
-  match each other's answers in `impact`.
-  To fix. Pinned by `tests/test_checking.py::test_impact_finds_a_supplements_cited_sentence_under_the_main_text_file_of_its_name`.
+- **`impact` matches a sentence that records no path by its file's name.** A sentence the
+  toolkit makes records its file's path under `manuscript/`, and is matched by it. A project's
+  own item gives its sentences a `section` and may give no `file`; such a sentence is matched
+  by the name, which a file of the main text and one of the supplement may share.
+  Pinned by `tests/test_checking.py::test_impact_lists_a_supplements_answers_for_the_supplement_and_not_for_its_namesake`.
 - **A project's own `methods` group is read, and no longer built.** A project whose
   `checks/items.json` declared a group `methods` before the toolkit had one has it refused by
   `checker build`, where earlier releases built the page: on purpose, since the page would send the
@@ -661,11 +661,6 @@ a fix".
   authors written alike each get a row counting both's decisions. `checker` refuses such
   namesakes before a round, so this is a record made before the second was added.
   Pinned by `tests/test_checking.py::test_two_authors_of_one_name_each_get_a_recap_row_counting_both`.
-- **A header that repeats a column hides its first cell from the chain.** The chain reads each
-  row as the CSV reader maps it to the header, so a `decisions.csv` whose header names a column
-  twice keeps the last cell of the two, and an edit to the other leaves the head as it was.
-  `checker import` never writes such a header; one made by hand is not refused.
-  To fix. Pinned by `tests/test_checking.py::test_a_header_naming_a_column_twice_hides_the_first_cell_from_the_chain`.
 - **`coauthor-flag-open` is held to the person, not to the item.** A flag stays open until the
   person who gave it answers again about the item as it is now, ok or not sure, or the item
   changes: a co-author's ok on someone else's flag does not close it, and an edit to the sentence closes it whether or

@@ -3,6 +3,15 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`impact` found the answers of the other groups by a file's name, and a header that
+  repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
+  planned them as F17. A cited sentence or a value recorded its file's name alone, so
+  `manuscript/main.md` and `manuscript/supplementary/main.md` listed each other's co-author
+  answers in `impact`; each sentence records its path too, as `file`, outside the item's
+  digest, so no answer already given is asked again. What is left is the entry "`impact`
+  matches a sentence that records no path by its file's name". A `decisions.csv` whose header
+  names a column twice kept the last cell of the two, and an edit to the first left the
+  chain's head as it was; such a record is refused.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

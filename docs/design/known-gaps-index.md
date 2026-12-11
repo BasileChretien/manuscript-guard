@@ -209,7 +209,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A palette's verdict is the check's, at its threshold, on its colours as written.
 - `stage:` is declared, not detected.
 - A coding dictionary's release is read from a file only for MedDRA, and found typed only beside its name.
-- G3's script check passes three readings by their form alone.
+- G3's script check passes six readings by their form alone.
 - G3 checks a number drawn in a figure for set membership, not identity.
 - A figure that estimates is found by the names of the calls it makes.
 - Bars of means are found by the names of the calls that draw them, in a script under `figures/`.

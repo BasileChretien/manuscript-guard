@@ -31670,8 +31670,18 @@ def test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_els
     colour by, R's names in Python, a subscript with arithmetic in it or two numbers, a list
     of one number, after a keyword too (`in [3]`, `return [3]`), a zero compared
     with another name, a status compared with another number, a status assigned as a call's
-    argument, and a column called status (round 1 of #817). G3 reports the second kind's
-    numbers, in the order of the lines, and no other."""
+    argument, and a column called status (round 1 of #817). And the lines of Drug_Japan D9,
+    D12 and D42, each beside its lookalike: a backtick-quoted name in a data frame followed by
+    a geom's size, beside a number of that data frame; a regular expression's pattern of
+    digits, beside a replacement or a string matched that holds a number, and either after
+    an argument passed by name (`gsub(pattern = "x", "5 cases", s)`), in a call R pipes into
+    (`|>`, `%>%`), with a placeholder for the piped value (`.`, `_`), and as the value under a
+    name in stringr's named vector (`c("x" = "5 cases")`, round 1 of #1021); a line type's dash
+    pattern, beside its digits as a title, with an odd count or with words; a data frame's
+    column of layout (`hjust`), beside one of data (`size = c(3, 5)`, `(a + b) / 2`), in a
+    constructor called by its module too (`pd.DataFrame`, `tibble::tibble`), whose typed
+    number is data inside a plotting call (Basile, 2026-12-10). G3
+    reports the second kind's numbers, in the order of the lines, and no other."""
     read = READINGS["figure script numbers"]()
     for suffix, text, said in drawn:
         found = read({"suffix": suffix, "text": text})["findings"]
@@ -31806,6 +31816,117 @@ def _keywords_open_subscripts(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.text import code
 
     patch.setattr(code, "_KEYWORDS", frozenset())
+
+
+def _a_backtick_is_read_a_character_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    """R's backticks quote nothing: the `[` of `` `[` `` opens a bracket that never closes
+    (Drug_Japan D9)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_NAME_QUOTE", {})
+
+
+def _a_regular_expression_s_pattern_is_drawn(patch: pytest.MonkeyPatch) -> None:
+    """The pattern of `grep("[0-9]", x)` read as text the figure draws (Drug_Japan D12)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "pattern", lambda self, arguments, language: False)
+
+
+def _every_argument_of_a_regular_expression_is_its_pattern(patch: pytest.MonkeyPatch) -> None:
+    """The replacement of `sub("x", "5 cases", s)` passed with the pattern."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "pattern", lambda self, arguments, language: any(
+        argument.call in (self.regular_expressions or {}).get(language or "", {})
+        for argument in arguments))  # fmt: skip
+
+
+def _a_place_counts_the_arguments_passed_by_name(patch: pytest.MonkeyPatch) -> None:
+    """An argument's place taken among all its call's arguments' formals: the replacement of
+    `gsub(pattern = "x", "5 cases", s)` read as its pattern."""
+    from manuscript_guard.text import code
+
+    def formal(self: Any, formals: tuple[str, ...]) -> str | None:
+        if self.name is not None:
+            return self.name
+        if self.position is None or self.position >= len(formals):
+            return None
+        return formals[self.position]
+
+    patch.setattr(code.Argument, "formal", formal)
+
+
+def _a_piped_call_counts_from_its_first_formal(patch: pytest.MonkeyPatch) -> None:
+    """`labels |> str_replace("x", "5 cases")` read as if nothing were piped into it: its
+    replacement taken for its pattern (round 1 of #1021)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PIPES", ())
+
+
+def _a_placeholder_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    """`labels %>% str_replace(., "[0-9]", "5 cases")` read as if the piped value came first:
+    its pattern taken for no pattern."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PLACEHOLDERS", frozenset())
+
+
+def _a_named_vector_s_values_are_patterns(patch: pytest.MonkeyPatch) -> None:
+    """`str_replace_all(s, c("x" = "5 cases"))`'s replacement read as a pattern."""
+    from manuscript_guard.gates import figure_source
+
+    patch.setattr(figure_source, "_NAMED_VECTORS", frozenset())
+
+
+def _a_string_names_no_argument(patch: pytest.MonkeyPatch) -> None:
+    """The value of `c("x" = "5 cases")` read as passed under no name."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_keys", lambda tokens, index: False)
+
+
+def _a_dash_pattern_is_drawn(patch: pytest.MonkeyPatch) -> None:
+    """The `"22"` of `linetype = "22"` read as text the figure draws (Drug_Japan D42)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "dash_pattern", lambda self, number, language: False)
+
+
+def _any_line_type_or_value_is_a_dash_pattern(patch: pytest.MonkeyPatch) -> None:
+    """Any string under `linetype =` or among any scale's `values` passed, whatever it
+    holds: `linetype = "222"` and `values = c("22 cases")`."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "dash_pattern", lambda self, number, language: any(
+        argument.name in ("linetype", "values") for argument in number.arguments))  # fmt: skip
+
+
+def _a_layout_column_is_data(patch: pytest.MonkeyPatch) -> None:
+    """`hjust = -0.05` in a data frame read as data typed into it (Drug_Japan D42)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "layout_column", lambda self, arguments: False)
+
+
+def _every_column_is_layout(patch: pytest.MonkeyPatch) -> None:
+    """Every column of a data constructor taken for layout: `size = c(3, 5)` too."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "layout_column", lambda self, arguments: True)
+
+
+def _a_qualified_constructor_is_not_one(patch: pytest.MonkeyPatch) -> None:
+    """`pd.DataFrame(...)` read as no data constructor, as before Basile's answer on Drug_Japan
+    D42 (2026-12-10): its numbers bound to nothing, and inside a plotting call layout."""
+    import dataclasses
+
+    from manuscript_guard.gates import figure_source
+
+    kept = figure_source.load_vocabulary()
+    patch.setattr(figure_source, "load_vocabulary", lambda: dataclasses.replace(
+        kept, qualified_constructors=frozenset()))  # fmt: skip
 
 
 def _a_stylesheet_is_drawn(patch: pytest.MonkeyPatch) -> None:
@@ -42846,6 +42967,25 @@ BROKEN = {
         _a_field_named_by_a_keyword_is_a_keyword,
         test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
     ),
+    **{case: (broken, test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else)
+       for case, broken in (
+           ("a backtick is read a character at a time", _a_backtick_is_read_a_character_at_a_time),
+           ("a regular expression's pattern is drawn", _a_regular_expression_s_pattern_is_drawn),
+           ("every argument of a regular expression is its pattern",
+            _every_argument_of_a_regular_expression_is_its_pattern),
+           ("a place counts the arguments passed by name",
+            _a_place_counts_the_arguments_passed_by_name),
+           ("a piped call counts from its first formal",
+            _a_piped_call_counts_from_its_first_formal),
+           ("a placeholder is not read", _a_placeholder_is_not_read),
+           ("a named vector's values are patterns", _a_named_vector_s_values_are_patterns),
+           ("a string names no argument", _a_string_names_no_argument),
+           ("a dash pattern is drawn", _a_dash_pattern_is_drawn),
+           ("any line type or value is a dash pattern", _any_line_type_or_value_is_a_dash_pattern),
+           ("a layout column is data", _a_layout_column_is_data),
+           ("every column is layout", _every_column_is_layout),
+           ("a qualified constructor is not one", _a_qualified_constructor_is_not_one),
+       )},
     "an SVG's stylesheet is drawn text": (
         _a_stylesheet_is_drawn,
         test_g3_reads_the_text_an_svg_draws_and_nothing_else,

@@ -2142,8 +2142,31 @@ Added by the adversarial review, verified and **not** fixed:
   as a difference, not as the environment: the dictionary is data.
   Pinned by `tests/test_corruption.py::test_a_typed_dictionary_release_fails_and_only_beside_its_name`
   and `tests/test_emit.py::test_a_release_file_that_does_not_open_with_a_version_is_refused`.
-- **G3's script check passes three readings by their form alone.** Pinned by
+- **G3's script check passes six readings by their form alone.** Pinned by
   `tests/test_figures.py::test_a_string_that_is_no_colour_name_is_still_read`.
+  - A regular expression's pattern is known by the name of the call it is passed to, among
+    those `data/plot_params.yaml` lists, and by the place or the whole name it is passed
+    under (Drug_Japan D12). A pattern given to another call (`regmatches()`, stringi's, a
+    compiled pattern's `.sub()`, `re` imported under another name) or under a partial name
+    (`pat =`, which R matches) is read as text the figure draws; and every string inside
+    the pattern passes, a label pasted into it too. A call piped into by `|>` or `%>%` takes
+    the piped value as its first argument, unless a `.` or a `_` stands for it, and in
+    stringr's named vector in the pattern's place (`c("x" = "5 cases")`) only the names are
+    patterns (round 1 of #1021); a call after magrittr's other pipes (`%<>%`, `%T>%`) is read
+    as if nothing were piped, so a replacement written second may be taken for its pattern.
+    Accepted.
+  - A line type's dash pattern is known in R only, passed under `linetype =` or among the
+    `values` of a `scale_linetype_*()` call (Drug_Japan D42): base graphics' `lty = "22"` and
+    `scale_discrete_manual("linetype", values = ...)` are read as text. Accepted.
+  - A column of layout (`hjust`, `vjust`, `angle`, `nudge_x`, `nudge_y`, `lineheight`) is
+    known in a data constructor the vocabulary names (Drug_Japan D42), bare, after R's `::`
+    (`tibble::tibble()`), or called by the module pandas or polars is imported as
+    (`pd.DataFrame()`, `polars.Series()`; Basile, 2026-12-10), where a number in any other
+    column is data, inside a plotting call too. A constructor called by another module name
+    (`import pandas as pds`), and numpy's `np.array()`, which holds ticks and limits as often
+    as data, are no data constructors: their numbers are read by the call around them. A
+    column named by a string in R (`data.frame("hjust" = 0)`) is not read as named.
+    Accepted.
   - A colour is known by its whole name and the script's language only: R's spelling with a
     space (`"grey 50"`, which R reads) and a grey level matplotlib takes as a string
     (`color="0.5"`) are read as drawn numbers, while a label that is, whole, one of R's names

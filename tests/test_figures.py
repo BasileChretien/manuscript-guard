@@ -320,6 +320,34 @@ def test_python_nested_calls_carry_the_outer_argument() -> None:
     assert "xlim" in found["0.5"]
 
 
+def test_an_r_name_in_backticks_is_one_name_and_opens_no_bracket() -> None:
+    """Drug_Japan D9: `` `[` `` is a name, so the call around it closes where it closes and
+    a later number has its own context; a name in backticks names an argument too."""
+    from manuscript_guard.text.code import lex
+
+    assert [t.text for t in lex("vapply(p, `[`, 1)", R)] == ["vapply", "(", "p", ",", "`[`",
+                                                              ",", "1", ")"]  # fmt: skip
+    found = {n.text: n for n in numbers_in(
+        "d <- data.frame(a = vapply(p, `[`, 1))\ng <- geom_point(`size` = 2)\n", R)}  # fmt: skip
+    assert "data.frame" in found["1"].names
+    assert "data.frame" not in found["2"].names and "size" in found["2"].names
+
+
+def test_a_literal_knows_which_argument_of_each_call_it_fills() -> None:
+    """Drug_Japan D12: by the name it is passed under, or by its place among the arguments
+    passed under none, with the names of the others, as R and Python match a formal."""
+    from manuscript_guard.text.code import Argument
+
+    [five] = numbers_in('x <- gsub(pattern = "x", "5 cases", s)\n', R)
+    assert five.arguments == (Argument("gsub", None, 0, frozenset({"pattern"})),)
+    assert five.arguments[0].formal(("pattern", "replacement")) == "replacement"
+    zero, nine = numbers_in('k = re.sub(r"[0-9]", "", s)\n', PYTHON)
+    assert zero.arguments[0].formal(("pattern",)) == "pattern" and zero.arguments == \
+        nine.arguments  # fmt: skip
+    [hjust] = numbers_in('d = DataFrame({"x": at, "hjust": [0.5]})\n', PYTHON)
+    assert [a.name for a in hjust.arguments] == [None, "hjust", None]
+
+
 def test_numbers_inside_strings_are_marked_as_such() -> None:
     found = numbers_in('label = "value 42"\nsize = 3\n', PYTHON)
     by_text = {n.text: n for n in found}

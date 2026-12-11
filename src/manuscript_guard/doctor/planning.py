@@ -3,9 +3,10 @@ lacks (`plan`).
 
 Inside a project a piece is needed when the project uses what it unlocks: pandoc for a
 manuscript in Markdown, LaTeX for one in LaTeX, R for an analysis in R (a Quarto document
-counts only where a chunk of it is R), git for a project kept in a repository; Zotero, its
-two extensions and poppler for every project. A project that keeps its R packages with renv
-has them in a library doctor does not look in, so they are left to renv (`in_project`).
+counts only where Quarto renders it with knitr), git for a project kept in a repository;
+Zotero, its two extensions and poppler for every project. A project that keeps its R
+packages with renv has them in a library doctor does not look in, so they are left to renv
+(`in_project`).
 Outside one, each piece a project may need is said with the condition, and those every
 project needs, Markdown included since `init` starts a paper in it, are the ones `--install`
 takes.
@@ -38,6 +39,7 @@ from manuscript_guard.doctor.pieces import (
     R,
 )
 from manuscript_guard.doctor.probe import FOUND, MISSING, PARTIAL, UNSEEN, Seen
+from manuscript_guard.doctor.quarto import runs_r
 
 NEEDED = "needed"
 #: Outside a project: needed by a project that uses what the piece unlocks.
@@ -49,22 +51,6 @@ APP_INSTALLER = "https://apps.microsoft.com/detail/9nblggh4nns1"
 HOMEBREW = ('/bin/bash -c "$(curl -fsSL '
             'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')  # fmt: skip
 REPOSITORY_FOR_R = "https://cloud.r-project.org"
-#: What in a Quarto document runs through R however it is run: a chunk in R ("```{r}",
-#: "``` {r, echo=FALSE}"), or knitr named as the engine or given options. A chunk written as
-#: `{.r}` or `{{r}}` is shown, not run.
-R_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*r(?=[\s,}])|^engine:[ \t]*knitr\b|^knitr:",
-                     re.IGNORECASE | re.MULTILINE)  # fmt: skip
-#: What runs through R only where knitr runs the document: a chunk in an engine knitr runs from
-#: R ("```{Rcpp}", "```{sql, connection=db}", "```{stan}") ...
-KNITR_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*(?:rcpp|sql|stan)(?=[\s,}])",
-                         re.IGNORECASE | re.MULTILINE)  # fmt: skip
-#: ... and inline R, as knitr writes it, a small r and a space ("`r mean(x)`"), and as Quarto
-#: does ("`{r} mean(x)`").
-INLINE_R = re.compile(r"(?<!`)`(?:r[ \t#]|\{r\}[ \t]*)[^`\n]+`")
-#: What has Quarto run a document with Jupyter rather than knitr: a chunk in Python or Julia,
-#: or a Jupyter kernel named.
-JUPYTER = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*(?:python|julia)(?=[\s,}])|^jupyter:",
-                     re.IGNORECASE | re.MULTILINE)  # fmt: skip
 #: What says a project keeps its R packages with renv.
 RENV = ("renv.lock", "renv/activate.R")
 #: The R emitter, as renv::install() takes it: not on CRAN, so from the repository's folder
@@ -140,15 +126,13 @@ def _languages(analysis: Path) -> set[str]:
 
 
 def _runs_r(document: Path) -> bool:
-    """Whether a Quarto document runs anything through R; one that cannot be read counts, as
-    every Quarto document did before its chunks were read."""
+    """Whether Quarto renders a Quarto document with knitr, which runs R; one that cannot be
+    read counts, as every Quarto document did before its engine was read."""
     try:
         text = document.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return True
-    if R_CHUNK.search(text):
-        return True
-    return not JUPYTER.search(text) and bool(KNITR_CHUNK.search(text) or INLINE_R.search(text))
+    return runs_r(text)
 
 
 def in_project(seen: dict[str, Seen], project: Project) -> dict[str, Seen]:
@@ -191,13 +175,32 @@ def _locked(lock: Path) -> tuple[str, dict]:
     return (READ, packages) if isinstance(packages, dict) else (UNREAD, {})
 
 
+#: Where renv::restore() fetches a package from that is not a repository of packages: the
+#: emitter is in none, so only these give it.
+FETCHED = ("github", "gitlab", "bitbucket", "git", "url")
+
+
 def _restorable(name: str, record: object) -> bool:
     """Whether renv::restore() can fetch `name` as the lock records it: the emitter, which is not
-    on CRAN, only from GitHub."""
+    on CRAN, only from a place in `FETCHED`. A path on this machine (`Local`) is not counted."""
     if name != "manuscriptguard":
         return True
-    return isinstance(record, dict) and "github" in (str(record.get("Source", "")).lower(),
-                                                     str(record.get("RemoteType", "")).lower())
+    return isinstance(record, dict) and _source(record) in FETCHED
+
+
+def _source(record: dict) -> str:
+    """The source renv reads in a lock's record (`renv_record_source` in renv's R/records.R):
+    its `Source`, small, with git2r and xgit as git and cran as repository, but as it stands
+    where it holds a slash or a backslash, which renv takes for a path; with none, a repository
+    where the record names one, and unknown otherwise. `RemoteType` is not read."""
+    source = record.get("Source")
+    if source is None:
+        return "repository" if record.get("Repository") is not None else "unknown"
+    source = str(source)
+    if re.search(r"[/\\]", source):
+        return source
+    source = source.lower()
+    return {"git2r": "git", "xgit": "git", "cran": "repository"}.get(source, source)
 
 
 def _renv_install(lacking: list[str]) -> str:

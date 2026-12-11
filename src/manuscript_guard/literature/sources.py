@@ -364,7 +364,9 @@ def _value_in(text: str, value: str) -> re.Match[str] | None:
     for form in _printed_forms(value):
         plain = _PLAIN_NUMBER.fullmatch(form)
         mark = plain.group("mark") if plain else None
-        before, after = _NOT_BEFORE, r"(?![0-9])"
+        # An ellipsis before a value hides none of it: "...14 per 100 000", as an elided
+        # quote is typed, states 14 (F02 of the Known-gaps triage).
+        before, after = "(?:" + _NOT_BEFORE + r"|(?<=\.\.))", r"(?![0-9])"
         if mark:
             before += _EARLIER_GROUP.format(mark=re.escape(mark))
             after = r"(?![0-9]|" + _FURTHER_GROUP.format(mark=re.escape(mark)) + ")"
@@ -387,6 +389,10 @@ def states_value(quote: str, display: str, calendar: str | None = None) -> bool:
     attribute an ROR of 3.4 to a paper reporting 13.42 — a misquotation of a real source,
     which is worse than an unsourced number because it looks checked. Digits adjacent to
     the match on either side, and a decimal separator or comma before it, now disqualify it.
+
+    An ellipsis before it does not: "…14 per 100 000", as an elided quote is typed, states
+    14. The ellipsis is three full stops once folded, and the stop before the value read as
+    a decimal's.
 
     A number is stated however the source groups its thousands: a display "1,041" by a
     source's "1041", and "1041" by "1 041" (`_printed_forms`), so that the manuscript prints

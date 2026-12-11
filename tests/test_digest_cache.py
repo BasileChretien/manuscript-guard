@@ -228,7 +228,7 @@ def test_check_next_and_the_status_line_ask_for_the_cache_and_a_build_does_not(
 
 @pytest.mark.parametrize("written", [
     "", "{", "[]", "null", '{"schema": "another/1", "files": {}}',
-    '{"schema": "manuscript-guard/digests/1", "version": "0.0.1", "files": {}}',
+    '{"schema": "manuscript-guard/digests/2", "version": "0.0.1", "files": {}}',
 ], ids=["empty", "cut", "a list", "null", "another schema", "another release"])  # fmt: skip
 def test_a_cache_that_does_not_read_or_is_another_release_s_is_as_none(
     project: Path, written: str

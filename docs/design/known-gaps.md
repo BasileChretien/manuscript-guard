@@ -2884,8 +2884,12 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `write()`, so a `setwd()` between the two may digest another file of that name (round 2
   of #409). On Windows a path is recorded in the case it was written in, so one file
   spelt in two cases is two inputs, and a path in another case than the disk's names no
-  file in a clone on Linux. A `.txt` input is digested as its bytes, so a copy checked out
-  with CRLF line ends reads as changed.
+  file in a clone on Linux. A `.txt` input is recorded as its bytes and compared, beside
+  them, with each CR LF as LF and each LF as CR LF, which is what a checkout changes: so one
+  whose only change is line ends made all LF or all CR LF passes. One recorded with the
+  two mixed and checked out with one kind is `input-changed`, and so is one over 64 MiB,
+  which is compared as its bytes only, read with CRLF. The fix planned for the paths (R's
+  working directory, the link, `~name`, the case on Windows) is still to come.
   To fix. Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
   `tests/test_r_emitter.py::test_both_emitters_digest_an_empty_lockfile_alike`,
   `tests/test_r_emitter.py::test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans`,
@@ -2893,8 +2897,9 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `tests/test_emit.py::test_a_path_through_a_link_is_collapsed_as_text`,
   `tests/test_emit.py::test_python_expands_a_tilde_and_a_name_where_r_reads_its_own_home`,
   `tests/test_emit.py::test_one_file_spelt_in_two_cases_is_two_inputs_on_windows`,
-  `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`
-  and `tests/test_input_digests.py::test_a_txt_input_checked_out_with_crlf_reads_as_changed`.
+  `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`,
+  `tests/test_input_digests.py::test_a_txt_input_checked_out_with_other_line_ends_is_the_file_that_was_read`
+  and `tests/test_input_digests.py::test_a_txt_input_over_the_limit_is_compared_as_its_bytes`.
 - **An infinity in a results file.** A fragment holding an infinite value, an open end
   printed as a comparator, carries a bare `Infinity`, as the Python emitter's always did and
   the R emitter's now does: `check` reads it, and a strict JSON reader (R's
@@ -2903,17 +2908,14 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   infinite and whose display is a plain number ("7.02"), taken at `main` before #812, is
   G0 `no-display` at check time: an infinite value takes only a comparator on its side, or
   "100+" above. Accepted.
-- **The Python emitter blames `paper.yaml` for any project it cannot load.** Where the
-  project root holds a `paper.yaml`, `Emitter._classifier` reports whatever `load_project`
-  raises as "paper.yaml could not be read, so its terms and conventions were not applied",
-  and `load_project` parses `authors.yaml` too: with a sound `paper.yaml` holding
-  `terms: [E2a]` and an `authors.yaml` that does not parse, a refused cell says paper.yaml
-  could not be read, followed by the parse error, which names `authors.yaml` (round 1 of
-  #544). The analysis runs on with the shipped classifier either way, and a bad
-  `authors.yaml` costs it the project's terms and conventions, as it did before #544.
-  Closed by saying the project could not be loaded, or by reading the terms and
+- **An authors.yaml the Python emitter cannot read costs it the project's terms.**
+  `Emitter._classifier` takes the project's terms and conventions from `load_project`, which
+  parses `authors.yaml` too: with a sound `paper.yaml` holding `terms: [E2a]` and an
+  `authors.yaml` that does not parse, the analysis runs on with the shipped classifier, and
+  a cell the project's terms would have let through is refused, the refusal saying that the
+  project could not be loaded and why (round 1 of #544). Closed by reading the terms and
   conventions from `paper.yaml` alone.
-  To fix. Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_blamed_on_paper_yaml`.
+  Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_not_blamed_on_paper_yaml`.
 - **Inputs kept by Git LFS or git-annex.** Results written from an analysis run on an
   unfetched pointer read as `input-changed`; a pointer's size written as "²" raises; a
   large input is hashed twice.
@@ -3073,11 +3075,7 @@ Open, recorded as each change landed:
   `tests/test_placement.py::test_words_further_apart_than_the_gap_are_not_read_as_the_quote`,
   `tests/test_placement.py::test_a_quote_its_source_does_not_hold_is_placed`
   and `tests/test_placement.py::test_more_than_two_interruptions_are_counted_not_listed`.
-- **An ellipsis set against a value hides it.** The ellipsis is folded to three full stops
-  and a value is not read with a full stop before it, so a quote holding `…14 per 100 000`
-  does not state 14 and is reported `value-not-in-quote`. With a space after the ellipsis
-  it does.
-  To fix. Pinned by `tests/test_literature.py::test_an_ellipsis_set_against_a_value_hides_it`.
+
 - **Retrieval is not automated.** The skill drives Chrome by hand; there is no DOI-to-PDF
   pipeline, deliberately, because publisher access varies and bulk fetching is not
   something this tool should make easy. Accepted.
@@ -7142,8 +7140,7 @@ Open, recorded as each change landed:
   a transposition rebuilds the template exactly. The emitter refuses a transposed interval
   through one API and renders one through another.
   Pinned by `tests/test_corruption.py::test_a_transposed_interval_composed_into_a_cell_passes`.
-- **A binding in emitted table text is found in its Markdown form only, and a composed
-  template cannot hold a literal brace.** Since #557 `tables.problems_in` refuses a `{{...}}`
+- **A binding in emitted table text is found in its Markdown form only.** Since #557 `tables.problems_in` refuses a `{{...}}`
   in a caption, header or cell as `binding-in-table`, at emit time and in G2, and a caption
   can be composed (`caption=em.cell(...)`). What that leaves (round 1 of #557): Accepted.
   - *A LaTeX binding is not read.* A cell holding `\mg{results.x}`, a LaTeX project's
@@ -7157,33 +7154,6 @@ Open, recorded as each change landed:
     import keeps a paragraph's bindings from a co-author's edit, reads the same text as one
     binding. The two readings disagree (review of #762).
     Pinned by `tests/test_properties.py::test_a_binding_left_in_a_table_s_text_is_found_wherever_the_table_has_text`.
-  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns
-    `{{` into `{`, while `tables.rebuilt` and the R emitter split the template on `{}` and
-    keep `{{` as written. So in Python a template with a doubled brace never rebuilds to its
-    own cell: `em.cell("n ({{a.b}}, {})", 5)` renders "n ({a.b}, 5)", `rebuilt` gives
-    "n ({{a.b}}, 5)", and the table is refused as `composition-does-not-match`, where R keeps
-    `{{a.b}}` and refuses it as `binding-in-table` (found by #557's owner, and finding 4).
-    A composed cell had this before #557; a composed caption, which #557 made possible,
-    has it too. Closed by filling the template the way `rebuilt` splits it, in both
-    emitters.
-    To fix. Pinned by `tests/test_emit.py::test_a_doubled_brace_in_a_template_never_rebuilds_its_own_cell`
-    and `tests/test_r_emitter.py::test_r_refuses_a_binding_left_in_table_text`.
-  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a
-    cell nothing published is a number with no origin", which is false for a binding
-    (finding 2).
-    To fix. Pinned by `tests/test_corruption.py::test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number`.
-  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only:
-    the caption and the headers go through `_cell` with no digits (`emit.py`, and R passes
-    `NULL`), so `Emitter.table(..., caption=3.84, digits=2)` is refused with "Pass `digits=`
-    to table()", advice a caption or a header cannot take (finding 3). `Emitter.table`'s
-    docstring says "The caption and the column headers take what a cell takes", and the
-    results-binding skill as round 1 of #560 read it "A caption and a header take what a
-    cell takes" (round 1 of #563): true of a `Composed`, a string and an int, and not of a
-    bare float. Its example rounds
-    inside `em.cell` with `(x, digits)`, so an agent who copies it is not caught. Closed by
-    the message naming `em.cell(...)` for a caption or a header, or by the sentence saying
-    that the table's `digits=` covers the body only.
-    To fix. Pinned by `tests/test_emit.py::test_a_bare_float_caption_or_header_is_told_to_pass_digits_it_cannot_take`.
 - **A determined fragment editor is not caught by G2, and never could be.** The table check
   catches an *inconsistent* fragment: a cell that its own `composed` entry does not rebuild,
   a number no value published, a claim of composition attached to the wrong cell. Someone
@@ -10234,11 +10204,10 @@ Open, recorded as each change landed:
     too: "There is no evidence that X causes Y", cited to an editorial, gets the note,
     though an editorial can say that much.
     Pinned by `tests/test_corruption.py::test_a_statement_that_evidence_is_lacking_is_noted_on_an_editorial`.
-  - A heading with no blank line after it is read as part of the sentence it runs into, and
-    so is the text of a pipe table's cells: `## Causes of liver injury` over a sentence
-    citing a case report gives the note, a capitalised effect or causation word opening the
-    heading or the cell being read as the first word of that sentence.
-    To fix. Pinned by `tests/test_corruption.py::test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it`.
+  - Of a pipe table's row, only the cells that cite are read: a claim in one cell with its
+    citation in the cell beside it gives no note. And a heading is taken off the sentence
+    under it only where it stands in the same paragraph, as pandoc reads the two.
+    Pinned by `tests/test_corruption.py::test_a_heading_or_another_cell_is_not_read_into_the_sentence_after_it`.
   - A hedge silences the note, whatever it hedges: "X caused Y, which may explain Z" holds
     "may" and is passed over. Only the hedges of `data/claim_strength.yaml` count: "has been
     reported to cause" holds none and is noted.
@@ -11345,26 +11314,16 @@ Open, recorded as each change landed:
   command is gone, and names every LaTeX key `\cite{key}`. A finding about an entry of
   `references.bib`, a duplicate, an identifier or a lookup, still names it `@key`.
   Pinned by `tests/test_corruption.py::test_g7_names_a_cited_work_as_the_manuscript_cites_it`.
-- **From Better BibTeX 8, a key is taken as pinned only where a key of the user's own
-  library can ask for the preferences.** `lookup` reads `resetKeyOnChange` from Better
-  BibTeX's export of one found key, and the export names no library, so it asks with a key
-  the user's own library resolved (see "From Better BibTeX 8, every key is pinned and none
-  is in Extra"). A manuscript that cites only works of a group library has no such key: no
-  preference is read, every key is held to Extra, which Better BibTeX 8 leaves empty, and
-  G7 fails each as `citation-key-unpinned` (round 3 of #540, finding 1: with
-  `FakeBBT([csl("g", False, library=7)], better_bibtex="9.0.77")`, `lookup(("g",)).pinned`
-  is empty, and with one key of the user's library beside it both are pinned). The
-  whole-library fallback, reached only where `item.pandoc_filter` or the condition search
-  is refused, still asks with `min(in_index)` across every library, so there the key can be
-  a group's and the export refused, with the same result (finding 2). The unpinned hint's
-  "where its preferences can be read" reads as the key's preferences, not Better BibTeX's
-  (finding 3). And a timeout in the export raises `ZoteroUnavailable`, as any call's does,
-  and G7's Zotero side is skipped for the run as `zotero-unreadable` (round 2, finding 2).
-  Closed by an export that names the group's library, if `item.export` takes one, or
-  another way to read the preferences; by the fallback taking its key from the user's
-  library; and by naming Better BibTeX in the hint.
-  To fix. Pinned by `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_held_to_extra_under_better_bibtex_8`
-  and `tests/test_zotero.py::test_g7_fails_every_key_of_a_group_library_under_better_bibtex_8`.
+- **From Better BibTeX 8, a timeout reading the preferences skips G7's Zotero side.**
+  `lookup` reads `resetKeyOnChange` from Better BibTeX's export of one found key, asked of
+  the library that holds it (see "From Better BibTeX 8, every key is pinned and none is in
+  Extra"). A timeout in that export raises `ZoteroUnavailable`, as any call's does, and G7's
+  Zotero side is skipped for the run as `zotero-unreadable` (round 2 of #540, finding 2).
+  The export with a library was tried against Better BibTeX 9.0.77 with the user's own
+  library and one it does not know; no group library was at hand, and the tests answer for
+  one as that version's refusal and acceptance say it would.
+  Pinned by `tests/test_zotero.py::test_g7_passes_the_keys_of_a_group_library_under_better_bibtex_8`
+  and `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_pinned_under_better_bibtex_8`.
 - **In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.** In
   `\texttt` a typewriter font prints both as typed, but the reader reads ``` `` ``` there as an
   opening mark already, and a `"` after it as the closing one. Babel's German shorthands other
@@ -11437,6 +11396,27 @@ Open, recorded as each change landed:
   process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
   again. R is the exception: its packages are installed in the same run, from where CRAN's
   installer puts R on Windows. Accepted.
+- **`doctor` reads a Quarto document's engine from the document alone.** It binds the
+  document as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts):
+  to knitr, which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the
+  top or under `execute:`, and otherwise where the first chunk an engine claims is in R and
+  not Julia. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only
+  R is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does
+  a chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
+  language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
+  chunk it is (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
+  - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
+    `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text,
+    where Quarto reads 1.2: `knitr: no` is false here, and Quarto refuses the document.
+    Accepted.
+- **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
+  from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
+  reads it (`renv_record_source`). A lock that records the emitter from a path on this machine
+  (`Local`) or from a repository of packages is told to install it from GitHub, though
+  `renv::restore()` would take it from that path or repository where it is there; the
+  command given installs it either way (2026-12-11). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -15484,6 +15464,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **An exception rests on its signer's word.** G7 holds an entry of
+  `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
+  is there; not to whether the document really cannot be had, whether the secondary work
+  reports the cited one, or whether an excerpt holds the cited words. `check`'s literature
+  line counts the works that rest on such a word. Accepted.
+  - A program or a dataset is told from a text by its entry's type alone: an `@misc` entry
+    for one, as natbib users and Zotero's BibTeX export write it, needs a stored copy or an
+    exception as a text does. Accepted.
+- **A stand-in is drawn as a page only from a PDF.** A secondary work stored as text, or an
+  excerpt typed as text, is shown as its text, the first 6,000 characters of it, and not as a
+  page; a secondary work's passage is outlined only where it is found on a page of its PDF.
+  Pinned by `tests/test_checking.py::test_an_excerpt_typed_by_the_author_stands_in`.
+- **The write hook reads an exception's signer from its `by:` line.** A name given another way
+  YAML reads, an anchor or a block scalar, is not put to the author; G7 still refuses a
+  model's name there, and an empty one. The other way, `by:` written inside a flow
+  mapping's free text, `{note: lost, by: fire}`, is put to the author as a signer, a question
+  where none was needed. Accepted.
+- **A LaTeX manuscript's cited works are held to being gathered with no page to send.** G7
+  reads its citations as `check` does, and says from internal review on that a work has
+  neither a copy nor an exception, while the checker writes no page for a LaTeX manuscript
+  yet. Accepted.
 - **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
   `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
   (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as

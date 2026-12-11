@@ -23,7 +23,7 @@
           "bytes": { "type": "integer", "minimum": 0 },
           "from": {
             "enum": ["zotero", "zotero-text", "folder", "author", "open", "publisher", "abstract", "inbox"],
-            "description": "`zotero`: the attachment's own file. `zotero-text`: Zotero's text of an attachment whose file is not on this computer or is an EPUB, the `.zotero-ft-cache` in the attachment's folder. `folder`: a PDF of the folder named with `--from`, whose name spells the work's DOI. `author`: a file the author saved there, under the work's name or one the ledger names, recorded as it was when the command last found it and never replaced. `open`: an open copy fetched from the web, at the place OpenAlex, PubMed Central or arXiv gives. `publisher`: the PDF the work's DOI link gave this computer, through whatever access its network has. `abstract`: the work's abstract, from a registry, where no full text could be had. `inbox`: a PDF of the folder named with `--inbox`, which showed the work's DOI or title."
+            "description": "`zotero`: the attachment's own file. `zotero-text`: Zotero's text of an attachment whose file is not on this computer or is an EPUB, the `.zotero-ft-cache` in the attachment's folder. `folder`: a PDF of the folder named with `--from`, whose name spells the work's DOI. `author`: a file the author saved there, under the work's name or one the ledger names, recorded as it was when the command last found it and never replaced. `open`: an open copy fetched from the web: at the place OpenAlex, PubMed Central or arXiv gives, at the web address the work's entry gives (its PDF, or the page itself where the work is a web page), or in the Wayback Machine's copy of that address. `publisher`: the PDF the work's DOI link gave this computer, through whatever access its network has. `abstract`: the work's abstract, from a registry, where no full text could be had. `inbox`: a PDF of the folder named with `--inbox`, which showed the work's DOI or title."
           },
           "attachment": {
             "type": "string",
@@ -38,7 +38,7 @@
           "url": {
             "type": "string",
             "pattern": "^https?://\\S+$",
-            "description": "Where a copy fetched from the web was asked for: the open copy's place, the DOI's link at doi.org, or the registry's record of the abstract. Never the URL a redirect ended at, which can carry a publisher's token."
+            "description": "Where a copy fetched from the web was asked for: the open copy's place, the DOI's link at doi.org, the entry's web address, the Wayback Machine's copy of it (`https://web.archive.org/web/<when>id_/<address>`), or the registry's record of the abstract. Never the URL a redirect ended at, which can carry a publisher's token."
           },
           "matched": {
             "enum": ["doi", "title"],

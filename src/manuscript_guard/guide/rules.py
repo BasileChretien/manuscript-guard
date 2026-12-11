@@ -408,7 +408,11 @@ def _optional(state: State) -> list[Action]:
         Action(
             id="optional:review", rule="optional", tier=10, who=AUTHOR,
             title="Have the review panel read the paper", why=WHY["optional"],
-            skill="review-panel", key=(0, "", "", 0),
+            # First until a round is read. After one, at submission, the pack comes first:
+            # the status line named the panel at every session start, after the last round
+            # as before the first (F16 of the Known-gaps triage).
+            skill="review-panel",
+            key=(9 if at_submission and state.rounds_read else 0, "", "", 0),
             choice=Choice("Send the paper to the models paper.yaml's review.models names?", (
                 Option("dry-run", "See what would be sent", "says which files go to which "
                        "provider and how many calls that is, and sends nothing",
@@ -451,7 +455,7 @@ def _optional(state: State) -> list[Action]:
         steps.append(Action(id="optional:submit", rule="optional", tier=10,
                             title="Assemble the submission pack", why=WHY["optional"],
                             skill="submission-pack", argv=argv(state, "submit"),
-                            key=(4, "", "", 0)))  # fmt: skip
+                            key=(0 if state.rounds_read else 4, "", "", 0)))  # fmt: skip
         if not latex:
             steps.append(Action(
                 id="optional:proof", rule="optional", tier=10, who=AUTHOR,
@@ -463,9 +467,34 @@ def _optional(state: State) -> list[Action]:
                            placeholders={"FILE": "the proof: .pdf, .xml, .html or .txt"}),
                 )),
             ))  # fmt: skip
-    # Depositing the package and communicating the paper join here as their commands are
-    # added (Tasks 4 and 5): each is a step an author takes once nothing fails.
+        steps.append(_deposit(state))
+        if state.communication:
+            steps.append(Action(
+                id="optional:communicate", rule="optional", tier=10,
+                title="See which communications of the paper are due", why=WHY["optional"],
+                skill="research-communication", argv=argv(state, "communicate", "status"),
+                key=(8, "", "", 0)))  # fmt: skip
     return steps
+
+
+def _deposit(state: State) -> Action:
+    """Staging a bundle for an archive or a preprint server: the author's, since where a
+    paper is deposited is theirs to say. The dry run writes nothing outside build/."""
+    return Action(
+        id="optional:deposit", rule="optional", tier=10, who=AUTHOR,
+        title="Stage the package or a preprint for an archive", why=WHY["optional"],
+        skill="submission-pack", key=(7, "", "", 0),
+        choice=Choice("What is deposited? Each is a dry run: it lists what the bundle would "
+                      "hold and uploads nothing. `deposit --help` names the other hosts.", (
+            Option("release", "The package, for Zenodo", "the release of the package and how "
+                   "it was checked",
+                   argv(state, "deposit", "--target", "zenodo", "--bundle", "release",
+                        "--dry-run")),
+            Option("preprint", "The preprint, for medRxiv", "the manuscript as a preprint",
+                   argv(state, "deposit", "--target", "medrxiv", "--bundle", "preprint",
+                        "--dry-run")),
+        ), "release"),
+    )  # fmt: skip
 
 
 #: How many works the step names; `checker build` lists them all.
@@ -535,6 +564,35 @@ def _start(state: State) -> list[Action]:
                    choice=Choice(question, tuple(options), recommended))]  # fmt: skip
 
 
+#: Why the programs are named where the other optional steps wait for a paper that passes.
+_PROGRAMS_WHY = (
+    "Rule optional (tier 10): no gate fails for a missing program, but what it unlocks waits "
+    "on it, so it is named at every stage, whatever fails. `doctor` says what each one "
+    "unlocks and gives the one command that installs them, which runs only after a yes typed "
+    "at its prompt, the author's to give."
+)
+
+
+def _programs(state: State) -> list[Action]:
+    """The programs the project needs that this computer lacks, first of the optional steps:
+    only `next` names them unasked (Basile, 2026-12-11), and installing them is the author's."""
+    if state.kind != PROJECT or not state.programs:
+        return []
+    names = [name for _, name in state.programs]
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return [Action(
+        id="optional:programs", rule="optional", tier=10, who=AUTHOR, key=(-1, "", "", 0),
+        title=f"Get what the project needs on this computer: {listed}", why=_PROGRAMS_WHY,
+        choice=Choice("Install what the project needs?", (
+            Option("doctor", "See what is missing", "says what each one unlocks and the "
+                   "command that installs them, and installs nothing", argv(state, "doctor")),
+            Option("install", "Install them" if len(names) > 1 else "Install it",
+                   "runs that command once the author types yes at its prompt; the yes is "
+                   "theirs, not an agent's", argv(state, "doctor", "--install"), who=AUTHOR),
+        ), "doctor"),
+    )]  # fmt: skip
+
+
 @dataclass(frozen=True)
 class Rule:
     id: str
@@ -566,6 +624,7 @@ RULES: tuple[Rule, ...] = (
     Rule("warnings", 8, _is_project, _warnings),
     Rule("questions", 8, _is_project, _questions),
     Rule("advance", 9, _is_project, _advance),
+    Rule("optional", 10, _is_project, _programs),
     Rule("optional", 10, _is_project, _optional),
 )  # fmt: skip
 

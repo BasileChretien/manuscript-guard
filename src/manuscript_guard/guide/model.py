@@ -83,6 +83,10 @@ class State:
     #: The cited works the co-authors' pages name of which no full copy is stored, each with its
     #: DOI's link, "" where it has none. Read at internal review and later, where nothing fails.
     sources_wanted: tuple[tuple[str, str], ...] = ()
+    #: The programs the project needs that this computer lacks or cannot find, each its key and
+    #: its short name, as `doctor` finds them without asking any program: read for `next` alone
+    #: (`reading.with_programs`), never for `check`, a hook or the status line.
+    programs: tuple[tuple[str, str], ...] = ()
     notes: tuple[str, ...] = ()
     target_journal: str | None = None
     english_variant: str | None = None
@@ -97,6 +101,10 @@ class State:
     #: The questions only the authors can answer that are open, each with its finding.
     author_questions: tuple[tuple[Question, Finding], ...] = ()
     englishes: tuple[str, ...] = ENGLISHES
+    #: How many rounds of the review panel hold a reading the gate counts.
+    rounds_read: int = 0
+    #: Whether paper.yaml opts into `communicate` (`communication: {enabled: true}`).
+    communication: bool = False
 
 
 @dataclass(frozen=True)

@@ -252,12 +252,12 @@ def _refused(path: Path, key: str, wanted: dict[str, Work]) -> str | None:
         return f"it could not be read ({exc.strerror or exc})"
     if not raw.startswith(matching.PDF_HEADER):
         return "it is not a PDF (it does not begin with %PDF-)"
-    text, work = matching.first_pages(path), wanted[key]
-    shown = matching.judged(raw, text, work.doi, work.title)
+    text, work, later = matching.first_pages(path), wanted[key], matching.later_of(path)
+    shown = matching.judged(raw, text, work.doi, work.title, later)
     if shown.by is None:
         return shown.why
     several = [other for other, one in wanted.items() if other != key and one.doi != work.doi
-               and matching.judged(raw, text, one.doi, one.title).by is not None]  # fmt: skip
+               and matching.judged(raw, text, one.doi, one.title, later).by]  # fmt: skip
     if several:
         return (f"it shows several cited works ({', '.join([key, *several])}), and which it is is "
                 "not guessed")  # fmt: skip

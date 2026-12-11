@@ -615,3 +615,12 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: pdf evidence
+    why: >-
+      athlete-leakage-study A6 (Basile, 2026-12-11): a title with a margin's stamp or a
+      second column beside its lines, two or more spaces apart, is found as whole pieces of
+      them, and another DOI printed on the first page above the title no longer refuses a PDF
+      whose later pages print the work's DOI. The kinds new in this pull request, "title
+      beside a stamp", "title beside a column", "title beside a stamp under a longer line"
+      and "title under another's doi, doi later", are refused by the base and kept by their
+      title in the working tree

@@ -11626,10 +11626,14 @@ def pdf_first_pages(draw: st.DrawFn) -> list[tuple[str, bool]]:
 #: word `-layout` set against it, beside another on the first page, on the second page
 #: only, in the metadata alone, and there beside another; the title over lines, hyphenated at
 #: a break, with a footnote's mark, and over a reference on the second page that gives
-#: another DOI. Not kept: a longer DOI and a supplement's, each over the title; the title
-#: with another DOI on the first page; another DOI in the metadata over the work's printed;
-#: the title running on in a sentence, with a word after it, with three digits after it, and
-#: below the lines a title is looked for in.
+#: another DOI; the title with a margin's stamp beside a line of it, and with a second
+#: column beside each of its lines; and the title under another DOI, the end of the article
+#: before it, where the work's DOI is printed on a later page (athlete-leakage-study A6). Not
+#: kept: a longer DOI and a supplement's, each over the title; the title with another DOI on
+#: the first page, under it with no DOI of the work's later, and over it; another DOI in the
+#: metadata over the work's printed; the title running on in a sentence, in a column's
+#: sentence, with a word after it, with three digits after it, and below the lines a title is
+#: looked for in.
 PDF_EVIDENCE = {
     "doi": "doi", "doi broken": "doi", "doi glued": "doi", "doi on page two": "doi",
     "doi beside another on page one": "doi", "title beside another on page one": None,
@@ -11637,8 +11641,17 @@ PDF_EVIDENCE = {
     "title hyphenated": "title", "title footnoted": "title", "reference on page two": "title",
     "longer doi": None, "supplement doi": None, "another doi in metadata": None,
     "title in a sentence": None, "title with more": None, "title three digits": None,
-    "title too low": None,
+    "title too low": None, "title beside a stamp": "title", "title beside a column": "title",
+    "title in a column's sentence": None, "title under another's doi, doi later": "title",
+    "title under another's doi": None, "title over another's doi, doi later": None,
+    "title beside a stamp under a longer line": "title",
 }  # fmt: skip
+#: What a page's margin prints beside the first lines, as `pdftotext -layout` sets it on the
+#: title's line: arXiv's identifier, a publisher's notice.
+PDF_STAMPS = (
+    "arXiv:2105.01234v2 [stat.ME] 3 May 2021",
+    "This document is copyrighted by the Society of Examples or one of its allied publishers.",
+)  # fmt: skip
 #: Another work's DOI, as a reference or a PDF's metadata names it.
 PDF_OTHER_DOI = "10.5555/other.2020.9"
 
@@ -11673,10 +11686,41 @@ def _pdf_filler(draw: st.DrawFn, least: int, most: int) -> list[str]:
     return draw(st.lists(line, min_size=least, max_size=most))
 
 
+def _pdf_beside(draw: st.DrawFn, kind: str, lines: list[str]) -> list[str]:
+    """The title's lines with what `pdftotext -layout` sets beside them, two or more spaces
+    apart: a margin's stamp left of the first line, the next lines set under the title, or
+    right of a line; a second column beside each line; or, in place of the title, a sentence
+    of a second column that runs it on."""
+    gap = " " * draw(st.integers(2, 6))
+    if kind == "title beside a stamp under a longer line":
+        # One word of the title on a line of its own, the stamp right of it, so that the
+        # stamp is under the longer line above as well as the line under it.
+        words = " ".join(lines).split()
+        cut = draw(st.integers(2, len(words) - 1))
+        rest = [" ".join(words[cut + 1:])] if words[cut + 1:] else []
+        stamp = draw(st.sampled_from(PDF_STAMPS))
+        return [" ".join(words[:cut]), words[cut] + gap + stamp, *rest]
+    if kind == "title beside a stamp":
+        stamp = draw(st.sampled_from(PDF_STAMPS))
+        if draw(st.booleans()):
+            indent = " " * (len(stamp) + len(gap))
+            return [stamp + gap + lines[0], *(indent + line for line in lines[1:])]
+        at = draw(st.integers(0, len(lines) - 1))
+        return [line + gap + stamp if index == at else line for index, line in enumerate(lines)]
+    if kind == "title beside a column":
+        width = max(len(line) for line in lines)
+        column = _pdf_filler(draw, len(lines), len(lines))
+        return [line.ljust(width) + gap + beside
+                for line, beside in zip(lines, column, strict=True)]
+    left = _pdf_filler(draw, 1, 1)[0]
+    return [left + gap + f"We reviewed {PDF_WORK[1].lower()} with each reader."]
+
+
 @st.composite
-def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
-    """The metadata and the first two pages of a PDF for every kind of `PDF_EVIDENCE`, in an
-    order drawn, each with how `matching.judged` keeps it for `PDF_WORK`."""
+def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str, str | None]]:
+    """The metadata, the first two pages and the pages after them of a PDF for every kind of
+    `PDF_EVIDENCE`, in an order drawn, each with how `matching.judged` keeps it for
+    `PDF_WORK`."""
     doi, title = PDF_WORK
     made = []
     for kind in draw(st.permutations(list(PDF_EVIDENCE))):
@@ -11690,7 +11734,18 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
             named = _pdf_title(draw, kind)
             if kind == "title in a sentence":
                 named = [f"We reviewed {title.lower()} with each reader."]
+            elif kind in ("title beside a stamp", "title beside a column",
+                          "title in a column's sentence",
+                          "title beside a stamp under a longer line"):
+                named = _pdf_beside(draw, kind, named)
             shown = [*journal, *above, *named, *authors]
+            if "another's doi" in kind:
+                other = _pdf_link(draw, PDF_OTHER_DOI)
+                begins = len(journal) + len(above)
+                if kind.startswith("title over"):
+                    shown.insert(draw(st.integers(begins + len(named), len(shown))), other)
+                else:
+                    shown.insert(draw(st.integers(0, begins)), other)
         else:
             shown = [*journal, *authors, *_pdf_filler(draw, 1, 6)]
         link = _pdf_link(draw, doi)
@@ -11721,7 +11776,10 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
         if kind.endswith("beside another on page one"):
             shown.insert(draw(st.integers(0, len(shown))), _pdf_link(draw, PDF_OTHER_DOI))
         text = "\n".join(shown) + "\n\f" + "\n".join(second) + "\n\f"
-        made.append(("%PDF-1.4\n" + meta, text, PDF_EVIDENCE[kind]))
+        later = _pdf_filler(draw, 0, 4)
+        if kind.endswith("doi later"):
+            later.insert(draw(st.integers(0, len(later))), _pdf_link(draw, doi))
+        made.append(("%PDF-1.4\n" + meta, text, "\n".join(later), PDF_EVIDENCE[kind]))
     return made
 
 
@@ -25404,7 +25462,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED),
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
     "pdf evidence": pdf_evidence().map(
-        lambda drawn: [{"meta": meta, "text": text} for meta, text, _by in drawn]
+        lambda drawn: [{"meta": meta, "text": text, "later": later}
+                       for meta, text, later, _by in drawn]
     ),
     "vault named": vault_commands().flatmap(
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])

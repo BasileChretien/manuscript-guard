@@ -9684,11 +9684,14 @@ Open, recorded as each change landed:
   numbers, so long as it prints no DOI of its own; a quote then fails G7 where the versions
   differ, which is how it shows. A preprint copy that prints its own DOI (bioRxiv's
   `10.1101/...`) is refused, and so is a copy that prints the work's DOI where
-  `references.bib` gives the work none: beside another DOI, a title is not evidence. A paper
-  that names another cited work's DOI on its second page only, and no other, is taken for that
-  work where `--inbox` reads it, and so is one that prints a cited work's DOI on its first
-  pages, its metadata naming none. A title set on one line with something else, a running head
-  beside it in a layout pdftotext keeps, is not found, and the work is left as wanted. A head
+  `references.bib` gives the work none: beside another DOI, a title is not evidence, but for
+  one printed above it where the work's DOI comes further on (athlete-leakage-study A6). A
+  paper that names another cited work's DOI on its second page only, and no other, is taken
+  for that work where `--inbox` reads it, and so is one that prints a cited work's DOI on its
+  first pages, its metadata naming none. A title set two or more spaces from what is beside it
+  is read as a piece of its own (A6), so a justified line that sets the work's title off by two
+  spaces on each side, in a sentence, is read as its title; and pypdf, where pdftotext is not
+  installed, runs a running head beside a title into its line, which is then not found. A head
   other than those listed ("Online Appendix", "Data Supplement" further down) is not known. A
   publisher behind a bot check answers this computer with that page, which is not kept, so its
   works are left to the browser. PubMed's abstract is not asked for (`lookup` reaches only its
@@ -9698,7 +9701,8 @@ Open, recorded as each change landed:
   `tests/test_fetch_sources.py::test_a_preprint_printing_its_own_doi_is_not_taken_by_the_title`,
   `tests/test_fetch_sources.py::test_a_title_is_no_evidence_where_the_first_page_gives_another_doi`,
   `tests/test_fetch_sources.py::test_a_paper_that_names_a_cited_work_s_doi_alone_is_filed_as_that_work`,
-  `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_not_known`,
+  `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_found_and_an_unlisted_head_is_not_known`,
+  `tests/test_fetch_sources.py::test_a_title_set_off_by_two_spaces_in_a_sentence_is_read_as_a_title`,
   `tests/test_fetch_sources.py::test_a_paywall_page_is_not_kept_and_the_abstract_is_written`,
   `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_or_a_web_page_alone_is_not_asked_for`
   and `tests/test_fetch_sources.py::test_zotero_not_running_stops_the_run_before_the_web_is_asked`.

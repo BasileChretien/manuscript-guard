@@ -54,6 +54,7 @@ fix changes the test that pins it and moves the item to the closed page.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
+- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
 - What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
   - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
 - What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
@@ -783,6 +784,19 @@ fix changes the test that pins it and moves the item to the closed page.
 - A code made at run time is routed only by its prefix.
 - `next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.
 - A G15 warning only a sign-off closes is offered as `models`.
+- One person-only warning makes its skill's group the author's.
+- That the answers in `design/setup.yaml` are the authors' is the skill's guidance, not a check.
+- The three designs offered are the agent's pick.
+- A blank is read narrowly.
+- A failure part-way through `apply` leaves what was written before it.
+- R is looked for as `verify` looks for it.
+- Another language is declared by declaring no English.
+- A journal's profile is named by the journal's name, folded.
+- `setup` asks nothing of the keywords, a short title, the review panel's models or the AI use.
+- That the guide asks before it runs is the skill's guidance, not a check.
+- Projects made before the guide have no paragraph on conversation.
+- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
+- The status line's "Next:" is the first action's title and no more.
 - At `submission` the status line names an optional step at every session start.
 - That a script writes the output it is declared to is declared, until `verify` runs it.
 - A script `verify` has no runner for is declared for good.

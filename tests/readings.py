@@ -712,6 +712,25 @@ class _Shown:
         self.display = display
 
 
+@reading("main text count")
+def _main_text_count() -> Reading:
+    """What G4 counts of the main text and what it leaves out (`text.sections.measure`): the
+    Abstract's words, the main text's, and each part left out with its group, its title and
+    its words, given the boxes a profile declares, its required statements' patterns and the
+    groups its limit counts (Drug_Japan D40)."""
+    from manuscript_guard.text.boxes import box_rules
+    from manuscript_guard.text.sections import Apart, measure
+
+    def counted(given: dict[str, Any]) -> dict[str, Any]:
+        rules = tuple(box_rules({"boxes": given["boxes"]})[0])
+        apart = Apart(rules, tuple(given["statements"]), frozenset(given["includes"]))
+        counts = measure(given["text"], apart=apart)
+        return {"abstract": counts.abstract_words, "main": counts.main_text_words,
+                "left out": [[one.group, one.title, one.words] for one in counts.left_out]}
+
+    return counted
+
+
 @reading("boxes")
 def _boxes() -> Reading:
     """Each box a journal asks for that a Markdown and a LaTeX manuscript write, with its

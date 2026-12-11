@@ -6714,6 +6714,161 @@ def _last_words(item: str) -> str:
     return item.removeprefix("- ")
 
 
+# ---------------------------------------------------------------- what the main text leaves out
+
+#: The forms of a level-1 heading a section of the main text is written under: ATX, numbered,
+#: in bold, numbered and in bold, and underlined.
+MAIN_HEADINGS = ("# {}", "# 2. {}", "# **{}**", "# 1. **{}**", "{}\n===")
+#: The titles of a statement of the back matter the code names (`names_statement`).
+NAMED_STATEMENTS = (
+    "Funding", "Acknowledgements", "Data availability statement", "Competing interests",
+    "Declaration of generative AI and AI-assisted technologies in the writing process",
+    "Ethics approval and consent to participate", "Funding/Support",
+)  # fmt: skip
+#: A statement's title the code does not name, and the required statement's pattern that
+#: finds it on its heading's line, as a journal's profile writes one.
+PATTERNED_STATEMENTS = ("Author contributions (CRediT)", "Authors' contributions (CRediT roles)")
+STATEMENT_PATTERN = r"(?i)^#+\s*(?:authors?'?\s+contributions|credit)"
+#: The Keywords' titles.
+KEYWORDS_TITLES = ("Keywords", "Key words", "KEYWORDS")
+#: Titles of the body that only open with a statement's or a box's name.
+BODY_LOOKALIKES = ("Funding sources of the included trials", "Highlights of the cohort")
+#: The required statements' patterns of the journals' template (`TEMPLATE.yaml`), which open
+#: the heading alone, and titles of the body that open with the name each finds; none is a
+#: statement (round 1 of #1030).
+PROFILE_PATTERNS = (
+    r"(?i)^#+\s*(ethic(s|al)\b|institutional review|irb\b)",
+    r"(?i)^#+\s*(funding|financial support|grant)",
+    r"(?i)^#+\s*(competing interest|conflict of interest|declaration of interest)",
+    r"(?i)^#+\s*(data availability|availability of data)",
+)
+PATTERN_LOOKALIKES = ("Funding sources of the included trials", "Ethical issues in trial design",
+                      "Data availability and linkage", "Competing interests of the payers")
+
+
+def _heading_words(title: str) -> int:
+    """The words a heading's title counts as printed: its number among them, its marks off."""
+    return sum(1 for token in title.replace("*", " ").split() if any(c.isalnum() for c in token))
+
+
+def main_text_expected(pieces: list[tuple[str, str, int, bool]], includes: frozenset[str],
+                       patterned: bool) -> tuple[int, int, list[list[Any]]]:  # fmt: skip
+    """What G4's count of a paper of `main_text_papers` gives: the Abstract's words, the main
+    text's, and each part left out as [group, words], where the profile counts `includes`
+    back in and gives the statements' patterns where `patterned`. The Keywords and a
+    statement are left out only before the body's first section under no heading or after
+    its last before the References: between two, they are the body's (round 1 of #1030)."""
+    unknown = () if patterned else ("patterned",)
+    ends = [n for n, (kind, *_rest, top) in enumerate(pieces) if top and kind == "references"]
+    body = [n for n, (kind, *_rest, top) in enumerate(pieces[: ends[0] if ends else None])
+            if top and kind in ("body", *unknown)]  # fmt: skip
+    abstract = main = 0
+    left: list[list[Any]] = []
+    for n, (kind, _title, words, _top) in enumerate(pieces):
+        group = {"box": "boxes", "keywords": "keywords", "statement": "statements",
+                 "patterned": "statements" if patterned else None}.get(kind)  # fmt: skip
+        if group in ("keywords", "statements") and body and body[0] < n < body[-1]:
+            group = None
+        if kind == "abstract":
+            abstract += words
+        elif kind == "references":
+            continue
+        elif group is None or group in includes:
+            main += words
+        else:
+            left.append([group, words])
+    return abstract, main, left
+
+
+@st.composite
+def main_text_papers(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, int]]]:
+    """A Markdown main text holding one of every part G4's count of the main text reads
+    (Drug_Japan D40): a preamble before the first heading and an Introduction, the body's; a
+    box the profile declares under a form of heading drawn, at the top, and under a heading
+    of the body; the Keywords; a statement the code names, and one only a required
+    statement's pattern finds; a Declarations section with statements under it, one part; a
+    statement and the Keywords under a heading of the body, and titles that only open with a
+    statement's or a box's name, the body's; an Abstract holding a box and the Keywords, the
+    Abstract's; and a reference list, counted nowhere, with an appendix after it. In three
+    runs, each in an order drawn: before the body, the boxes, the Keywords, a statement and
+    the Abstract; the body, which opens and closes on a title that opens with the name a
+    profile's pattern finds, with the Keywords and a statement of each kind between two of
+    its sections, the body's (round 1 of #1030); after it, the statements, the Declarations
+    and the References, then the appendix. With each part as (kind, title, words, whether
+    no heading encloses it)."""
+
+    def words(least: int = 1, most: int = 5) -> tuple[str, int]:
+        drawn = draw(st.lists(st.sampled_from(FILLER), min_size=least, max_size=most))
+        return " ".join(drawn) + ".", len(drawn)
+
+    def heading(title: str, form: str = "# {}") -> tuple[str, int]:
+        return BOX_HEADINGS_WRITTEN(form, title), _heading_words(form.format(title).split(
+            "\n")[0].lstrip("#"))  # fmt: skip
+
+    def section(title: str, form: str = "# {}") -> tuple[str, int]:
+        written, counted = heading(title, form)
+        body, many = words()
+        return f"{written}\n\n{body}", counted + many
+
+    def part(kind: str, title: str, form: str = "# {}") -> tuple[str, tuple[str, str, int]]:
+        written, counted = section(title, form)
+        return written, (kind, title, counted)
+
+    def under(top: tuple[str, tuple[str, str, int]],
+              *nested: tuple[str, tuple[str, str, int]]) -> tuple[str, list]:  # fmt: skip
+        return "\n\n".join([top[0], *(one[0] for one in nested)]), [(*top[1], True), *(
+            (*one[1], False) for one in nested)]  # fmt: skip
+
+    boxes = [title for titles in BOX_TITLES.values() for title in titles]
+    forms = st.sampled_from(MAIN_HEADINGS)
+    keywords, named = st.sampled_from(KEYWORDS_TITLES), st.sampled_from(NAMED_STATEMENTS)
+    # Inside the Abstract, a box and the Keywords are the Abstract's.
+    opening, counted = words()
+    inside = [section(draw(st.sampled_from(boxes)), "## {}"),
+              section(draw(keywords), "## {}")]  # fmt: skip
+    before = [
+        under(part("box", draw(st.sampled_from(boxes)), draw(forms))),
+        under(part("keywords", draw(keywords), draw(forms))),
+        under(part("statement", draw(named), draw(forms))),
+        ("\n\n".join([f"# Abstract\n\n{opening}", *(w for w, _c in inside)]),
+         [("abstract", "Abstract", counted + sum(c for _w, c in inside), True)]),
+    ]
+    edges = draw(st.permutations(PATTERN_LOOKALIKES))[:2]
+    body = [
+        # Under a heading of the body, a box is still left out, as G4's checks of boxes read it.
+        under(part("body", "Discussion"), part("box", draw(st.sampled_from(boxes)), "## {}")),
+        # Under the Methods, a statement and the Keywords are the body's.
+        under(part("body", "Methods"), part("body", "Ethics approval", "## {}"),
+              part("body", draw(keywords), "## {}")),
+        *(under(part("body", title)) for title in dict.fromkeys((
+            *BODY_LOOKALIKES, *PATTERN_LOOKALIKES, "Introduction")) if title not in edges),
+    ]
+    between = [under(part("keywords", draw(keywords), draw(forms))),
+               under(part("statement", draw(named), draw(forms))),
+               under(part("patterned", draw(st.sampled_from(PATTERNED_STATEMENTS))))]
+    body = list(draw(st.permutations(body)))
+    for one in between:
+        body.insert(draw(st.integers(0, len(body))), one)
+    body = [under(part("body", edges[0])), *body, under(part("body", edges[1]))]
+    # A Declarations section is one statement with what is under it.
+    declarations = under(part("statement", "Declarations"), part("statement", "Funding", "## {}"),
+                         part("statement", "Competing interests", "## {}"))  # fmt: skip
+    after = [
+        under(part("statement", draw(named), draw(forms))),
+        under(part("patterned", draw(st.sampled_from(PATTERNED_STATEMENTS)))),
+        (declarations[0], [("statement", "Declarations", sum(one[2] for one in declarations[1]),
+                            True)]),  # fmt: skip
+        ("# References\n\n1. Roe A. A title. 2020.", [("references", "References", 0, True)]),
+    ]
+    order = [*draw(st.permutations(before)), *body, *draw(st.permutations(after)),
+             under(part("body", "Appendix"))]  # fmt: skip
+    preamble, counted = words()
+    text = preamble + "\n\n" + "\n\n".join(written for written, _pieces in order) + "\n"
+    pieces = [("body", "", counted, False)] + [piece for _written, held in order
+                                               for piece in held]  # fmt: skip
+    return text, pieces
+
+
 @st.composite
 def _latex_box_paper(draw: st.DrawFn) -> tuple[str, list, list[str]]:
     """A LaTeX document holding a box in its environment and three under their headings, an
@@ -26158,6 +26313,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts().map(lambda text: {"text": text}),
     ),
     "boxes": box_papers().map(lambda drawn: drawn[0]),
+    "main text count": st.tuples(
+        main_text_papers(), st.sets(st.sampled_from(("statements", "boxes"))), st.booleans(),
+    ).map(lambda drawn: {"text": drawn[0][0], "boxes": list(BOX_RULES),
+                         "statements": [STATEMENT_PATTERN, *PROFILE_PATTERNS] if drawn[2]
+                         else [],
+                         "includes": sorted(drawn[1])}),  # fmt: skip
     "communicate anchors": st.one_of(
         communication_texts().map(lambda drawn: {"text": drawn[0]}),
         texts().map(lambda text: {"text": text}),

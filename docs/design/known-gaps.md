@@ -3066,11 +3066,7 @@ Open, recorded as each change landed:
   `tests/test_placement.py::test_words_further_apart_than_the_gap_are_not_read_as_the_quote`,
   `tests/test_placement.py::test_a_quote_its_source_does_not_hold_is_placed`
   and `tests/test_placement.py::test_more_than_two_interruptions_are_counted_not_listed`.
-- **An ellipsis set against a value hides it.** The ellipsis is folded to three full stops
-  and a value is not read with a full stop before it, so a quote holding `…14 per 100 000`
-  does not state 14 and is reported `value-not-in-quote`. With a space after the ellipsis
-  it does.
-  To fix. Pinned by `tests/test_literature.py::test_an_ellipsis_set_against_a_value_hides_it`.
+
 - **Retrieval is not automated.** The skill drives Chrome by hand; there is no DOI-to-PDF
   pipeline, deliberately, because publisher access varies and bulk fetching is not
   something this tool should make easy. Accepted.
@@ -10238,11 +10234,10 @@ Open, recorded as each change landed:
     too: "There is no evidence that X causes Y", cited to an editorial, gets the note,
     though an editorial can say that much.
     Pinned by `tests/test_corruption.py::test_a_statement_that_evidence_is_lacking_is_noted_on_an_editorial`.
-  - A heading with no blank line after it is read as part of the sentence it runs into, and
-    so is the text of a pipe table's cells: `## Causes of liver injury` over a sentence
-    citing a case report gives the note, a capitalised effect or causation word opening the
-    heading or the cell being read as the first word of that sentence.
-    To fix. Pinned by `tests/test_corruption.py::test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it`.
+  - Of a pipe table's row, only the cells that cite are read: a claim in one cell with its
+    citation in the cell beside it gives no note. And a heading is taken off the sentence
+    under it only where it stands in the same paragraph, as pandoc reads the two.
+    Pinned by `tests/test_corruption.py::test_a_heading_or_another_cell_is_not_read_into_the_sentence_after_it`.
   - A hedge silences the note, whatever it hedges: "X caused Y, which may explain Z" holds
     "may" and is passed over. Only the hedges of `data/claim_strength.yaml` count: "has been
     reported to cause" holds none and is noted.
@@ -11349,26 +11344,16 @@ Open, recorded as each change landed:
   command is gone, and names every LaTeX key `\cite{key}`. A finding about an entry of
   `references.bib`, a duplicate, an identifier or a lookup, still names it `@key`.
   Pinned by `tests/test_corruption.py::test_g7_names_a_cited_work_as_the_manuscript_cites_it`.
-- **From Better BibTeX 8, a key is taken as pinned only where a key of the user's own
-  library can ask for the preferences.** `lookup` reads `resetKeyOnChange` from Better
-  BibTeX's export of one found key, and the export names no library, so it asks with a key
-  the user's own library resolved (see "From Better BibTeX 8, every key is pinned and none
-  is in Extra"). A manuscript that cites only works of a group library has no such key: no
-  preference is read, every key is held to Extra, which Better BibTeX 8 leaves empty, and
-  G7 fails each as `citation-key-unpinned` (round 3 of #540, finding 1: with
-  `FakeBBT([csl("g", False, library=7)], better_bibtex="9.0.77")`, `lookup(("g",)).pinned`
-  is empty, and with one key of the user's library beside it both are pinned). The
-  whole-library fallback, reached only where `item.pandoc_filter` or the condition search
-  is refused, still asks with `min(in_index)` across every library, so there the key can be
-  a group's and the export refused, with the same result (finding 2). The unpinned hint's
-  "where its preferences can be read" reads as the key's preferences, not Better BibTeX's
-  (finding 3). And a timeout in the export raises `ZoteroUnavailable`, as any call's does,
-  and G7's Zotero side is skipped for the run as `zotero-unreadable` (round 2, finding 2).
-  Closed by an export that names the group's library, if `item.export` takes one, or
-  another way to read the preferences; by the fallback taking its key from the user's
-  library; and by naming Better BibTeX in the hint.
-  To fix. Pinned by `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_held_to_extra_under_better_bibtex_8`
-  and `tests/test_zotero.py::test_g7_fails_every_key_of_a_group_library_under_better_bibtex_8`.
+- **From Better BibTeX 8, a timeout reading the preferences skips G7's Zotero side.**
+  `lookup` reads `resetKeyOnChange` from Better BibTeX's export of one found key, asked of
+  the library that holds it (see "From Better BibTeX 8, every key is pinned and none is in
+  Extra"). A timeout in that export raises `ZoteroUnavailable`, as any call's does, and G7's
+  Zotero side is skipped for the run as `zotero-unreadable` (round 2 of #540, finding 2).
+  The export with a library was tried against Better BibTeX 9.0.77 with the user's own
+  library and one it does not know; no group library was at hand, and the tests answer for
+  one as that version's refusal and acceptance say it would.
+  Pinned by `tests/test_zotero.py::test_g7_passes_the_keys_of_a_group_library_under_better_bibtex_8`
+  and `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_pinned_under_better_bibtex_8`.
 - **In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.** In
   `\texttt` a typewriter font prints both as typed, but the reader reads ``` `` ``` there as an
   opening mark already, and a `"` after it as the closing one. Babel's German shorthands other

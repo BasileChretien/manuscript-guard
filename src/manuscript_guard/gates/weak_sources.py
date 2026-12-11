@@ -207,13 +207,56 @@ def finding(claim: WeakClaim) -> Finding:
     )
 
 
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _headings(body: str) -> tuple[str, ...]:
+    """Each heading of a file as a cited sentence under it would open with it: its line, and
+    a setext heading's underline, on one line; the longest first."""
+    from manuscript_guard.text.blocks import find_headings
+
+    found = set()
+    for heading in find_headings(body):
+        lines = body[heading.start :].split("\n", 2)[: 2 if heading.setext else 1]
+        found.add(_flat(" ".join(lines)))
+    return tuple(sorted(found - {""}, key=len, reverse=True))
+
+
+def _own_words(cited, headings: Sequence[str]):
+    """A cited sentence with the words that are its own. A paragraph is cut into sentences
+    with its lines joined, so a heading with no blank line under it opened the sentence it
+    stands over, and the cells of a pipe table ran into one another: "## Causes of liver
+    injury" over a sentence citing a case report was noted for "causes". The heading is
+    taken off, and of a table's row only the cells that cite are read."""
+    from dataclasses import replace
+
+    text = cited.text
+    if text.startswith("|"):
+        return replace(cited, text=" ".join(cell.strip() for cell in text.split("|")
+                                            if "@" in cell))  # fmt: skip
+    for heading in headings:
+        if text.startswith(heading + " "):
+            return replace(cited, text=text[len(heading) + 1 :])
+    return cited
+
+
+def own_sentences(documents: Sequence) -> list:
+    """The cited sentences of `documents` (`checking.produce.cited_sentences`), each with
+    the words that are its own (`_own_words`)."""
+    from manuscript_guard.checking.produce import cited_sentences
+
+    above = {Path(path): _headings(body) for path, body, _sentences in documents}
+    return [_own_words(cited, above.get(Path(cited.path), ()))
+            for cited in cited_sentences(list(documents))]  # fmt: skip
+
+
 def check_weak_sources(project: Project) -> Report:
     """A note on each cited sentence that claims an effect or a cause, citing only works
     PubMed types as case reports, editorials, letters or comments."""
-    from manuscript_guard.checking.produce import cited_sentences
     from manuscript_guard.gates.passages import citing_documents
 
-    sentences = [cited for cited in cited_sentences(citing_documents(project))
+    sentences = [cited for cited in own_sentences(citing_documents(project))
                  if claimed(cited.text)]  # fmt: skip
     keys = sorted({key for cited in sentences for key in cited.keys})
     if not keys:
@@ -227,4 +270,4 @@ def check_weak_sources(project: Project) -> Report:
 
 
 __all__ = ["CODE", "GENERIC", "RUNGS", "WEAK", "Typed", "WeakClaim", "check_weak_sources",
-           "claimed", "finding", "weak", "weak_claims"]
+           "claimed", "finding", "own_sentences", "weak", "weak_claims"]

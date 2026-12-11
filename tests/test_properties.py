@@ -32522,6 +32522,63 @@ def _no_level_is_stated_of_the_paper_s_intervals(patch: pytest.MonkeyPatch) -> N
         pattern="(?!)"))  # fmt: skip
 
 
+# ---------------------------------------------------------- a table's row in the ledger
+
+from generated import TABLE_ROW_KINDS, table_rows  # noqa: E402
+
+
+def _row_judged(text: str, entry: dict[str, Any]) -> tuple[list[str], int]:
+    """What G7 says of a ledger entry that records a table's row, and how many words it counts
+    as showing what the value is of."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.gates import literature as literature_gate
+
+    value = SimpleNamespace(display=entry["display"], source=Path("literature/ledger.yaml"))
+    detail, quote = entry["detail"], entry["quote"]
+    said = literature_gate._table_row("k", value, detail, quote, text).findings
+    said += literature_gate._stated_once("k", value, detail, quote).findings
+    return sorted(f.code for f in said), len(literature_gate._words_shown(quote,
+                                                                          value.display, detail))
+
+
+@holds(40, table_rows())
+def test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once(
+    drawn: dict[str, Any],
+) -> None:
+    """HTA B3: a table's row, quoted with its label and recorded with `row:` and `column:`,
+    counts its label's and its heading's words toward the four that show what its value is
+    of. Its label is held to the quote, its heading to the source, and a row that states its
+    value twice is said; each kind is in every table drawn."""
+    assert len(TABLE_ROW_KINDS) == len(drawn["entries"]) == 4
+    for entry in drawn["entries"]:
+        assert _row_judged(drawn["text"], entry) == (entry["codes"], entry["words"]), entry
+
+
+def _a_column_s_heading_is_no_word_beside_a_value(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "_words_shown", lambda quote, display, detail:
+                  literature_sources.words_beside(quote, display))  # fmt: skip
+
+
+def _a_table_s_field_is_not_held(field: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.gates import literature as literature_gate
+
+        real = literature_gate._table_row
+        patch.setattr(literature_gate, "_table_row", lambda key, value, detail, quote, text:
+                      real(key, value, {**detail, field: ""}, quote, text))  # fmt: skip
+
+    return change
+
+
+def _a_row_may_state_its_value_twice(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "times_stated", lambda quote, display, calendar=None: 1)
+
+
 # ------------------------------------------------------------ a key in what a finding says
 
 from generated import quoted_keys  # noqa: E402
@@ -33640,6 +33697,22 @@ BROKEN = {
     "a bare quote two paragraphs hold is put on the first": (
         _the_first_of_two_paragraphs_is_taken,
         test_a_comment_stands_on_the_words_of_its_finding_and_changes_no_text,
+    ),
+    "a column's heading is no word beside a value": (
+        _a_column_s_heading_is_no_word_beside_a_value,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row's label need not be in its quote": (
+        _a_table_s_field_is_not_held("row"),
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a column's heading need not be in the source": (
+        _a_table_s_field_is_not_held("column"),
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row may state its value twice": (
+        _a_row_may_state_its_value_twice,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
     ),
     "a quote with no words of its own is listed": (
         _a_quote_with_no_words_is_listed,

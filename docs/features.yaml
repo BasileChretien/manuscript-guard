@@ -542,7 +542,8 @@ features:
       quote has to be in the stored copy of that paper, read as its publisher wrote it: a
       web page in the character set it declares, full-width digits as digits, thousands
       grouped either way, and a Japanese era's year as its Western year where the entry
-      names that calendar.
+      names that calendar. A number from a table is quoted as its row, with the row's label
+      and its column's heading as the source prints them.
     status: works
     gates: [G7]
     skills: [literature-verify]
@@ -550,6 +551,7 @@ features:
       - tests/test_literature.py
       - tests/test_placement.py
       - tests/test_corruption.py::test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified
+      - tests/test_corruption.py::test_a_table_s_row_with_its_label_and_heading_shows_what_its_value_is_of
 
   - id: passages
     stage: cite

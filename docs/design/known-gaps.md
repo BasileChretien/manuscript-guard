@@ -1634,6 +1634,13 @@ a fix".
   case.
   Pinned by `tests/test_citation_fields.py::test_a_field_s_doi_no_entry_has_is_matched_to_an_entry_without_one_by_its_title`
   and `tests/test_citation_fields.py::test_the_entry_with_the_field_s_doi_is_taken_before_a_duplicate_without_one`.
+- **A table's value is not held to the column its heading names.** A ledger entry that
+  records a table's row (`row:`, `column:`, HTA B3) has the row's label held to its quote and
+  the column's heading to the source, and the value to the row; which of the row's cells
+  stands under that heading is not read, since a row copied from a page's text keeps no
+  column. A value from another cell of the row, recorded under the heading of the first,
+  passes. Pinned by
+  `tests/test_corruption.py::test_a_value_from_another_column_than_its_heading_is_not_seen`.
 - **A ledger value is taken out of its quote once.** G7 counts the words beside a quoted
   value with its first match alone taken out (`literature.sources.words_beside`). A number
   quoted again is no word, so it counts as it should; a value with letters quoted again,

@@ -416,6 +416,22 @@ def _words_of(piece: str) -> list[str]:
     return words
 
 
+def times_stated(quote: str, display: str, calendar: str | None = None) -> int:
+    """How many times a quote states a value, each as `states_value` finds it: a table's row
+    that prints the value in two of its columns states it twice, and the row alone does not
+    say which column it is from (HTA B3)."""
+    text = _western_years(normalise(quote), calendar)
+    value = normalise(display)
+    count = 0
+    while value:
+        found = _value_in(text, value)
+        if found is None:
+            break
+        count += 1
+        text = text[: found.start()] + " " + text[found.end() :]
+    return count
+
+
 def words_beside(quote: str, display: str, calendar: str | None = None) -> list[str]:
     """The words of a quote once the value is taken out of it, as `states_value` finds it: a
     word is a run between spaces that holds a letter. "2.6" quoted alone proves only that

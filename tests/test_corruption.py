@@ -24668,6 +24668,94 @@ def test_a_book_in_a_headingless_list_is_listed_apart_and_a_number_in_prose_stil
     assert _strictly(paper, outputs) == 1
 
 
+#: A table as a source's text gives it, laid out: its title, its columns' headings, and rows
+#: that hold a label and numbers (HTA B3).
+_ADVERSE_EVENTS = "\n".join([
+    "Table 2. Adverse events of any grade",
+    "Event         Letrozole (n = 120), n (%)  Placebo (n = 118), n (%)  P",
+    "Hypertension  19 (16)                     17 (15)                   0.48",
+    "Arthralgia    16 (13)                     16 (14)                   0.91",
+]) + "\n"  # fmt: skip
+
+
+def _ledger_row(project: Path, quote: str, display: str, **table: str) -> None:
+    """A third ledger entry, a value of `_ADVERSE_EVENTS`'s, quoted as its row, with what the
+    ledger says of the row and the column; in place of the one an earlier call wrote."""
+    source = project / "literature" / "sources" / "fictionalHepaticCohort2021.txt"
+    text = source.read_text(encoding="utf-8")
+    if _ADVERSE_EVENTS not in text:
+        source.write_text(text + "\n" + _ADVERSE_EVENTS, encoding="utf-8")
+    path = project / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"] = [entry for entry in document["entries"]
+                           if entry.get("key") != "background.hypertension"]  # fmt: skip
+    document["entries"].append({
+        "key": "background.hypertension", "value": float(display), "display": display,
+        "citekey": "fictionalHepaticCohort2021", "depth": "full-text",
+        "source_file": "sources/fictionalHepaticCohort2021.txt", "locator": "Table 2",
+        "quote": quote, **table,
+    })  # fmt: skip
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+
+def _row_said(project: Path) -> list[tuple[str, str]]:
+    report = _literature_report(project)
+    return sorted((f.code, f.severity) for f in report.findings
+                  if "background.hypertension" in f.message)  # fmt: skip
+
+
+HYPERTENSION_ROW = "Hypertension 19 (16) 17 (15) 0.48"
+LETROZOLE_HEADING = "Letrozole (n = 120), n (%)"
+
+
+def test_a_table_s_row_with_its_label_and_heading_shows_what_its_value_is_of(
+    project: Path,
+) -> None:
+    """HTA B3: a quote that is a table's row, a label and its numbers, never held four words
+    beside its value, and the warning stayed whatever was done; adding the table's heading to
+    the quote put a second number in it. The row's label and its column's heading, recorded
+    as `row:` and `column:`, count toward the four."""
+    _ledger_row(project, HYPERTENSION_ROW, "16")
+    assert _row_said(project) == [("quote-too-short", "warn")]
+    _ledger_row(project, HYPERTENSION_ROW, "16", row="Hypertension", column=LETROZOLE_HEADING)
+    assert _row_said(project) == []
+    assert _literature_report(project).counts["literature_verified"] == 3
+
+
+@pytest.mark.parametrize(
+    ("table", "said"),
+    [
+        ({"row": "Hypotension", "column": LETROZOLE_HEADING}, ("row-not-in-quote", "fail")),
+        ({"row": "Hypertension", "column": "Letrozole, n (%)"}, ("column-not-in-source", "fail")),
+    ],
+)
+def test_a_row_s_label_not_in_its_quote_or_a_heading_not_in_the_source_fails(
+    project: Path, table: dict, said: tuple[str, str]
+) -> None:
+    """HTA B3: the label and the heading are the source's words, held as the quote is: the
+    label to the quote, the heading to the source."""
+    _ledger_row(project, HYPERTENSION_ROW, "16", **table)
+    assert _row_said(project) == [said]
+    assert _literature_report(project).counts["literature_failed"] == 1
+
+
+def test_a_value_from_another_column_than_its_heading_is_not_seen(project: Path) -> None:
+    """HTA B3, a limit: the heading is held to the source and the value to the row, not to
+    each other. 15 is the placebo arm's share of the row, recorded under the letrozole arm's
+    heading, and nothing is said."""
+    _ledger_row(project, HYPERTENSION_ROW, "15", row="Hypertension", column=LETROZOLE_HEADING)
+    assert _row_said(project) == []
+    assert _literature_report(project).counts["literature_verified"] == 3
+
+
+def test_a_row_that_states_its_value_twice_is_said(project: Path) -> None:
+    """HTA B3: a row that prints the value in two of its columns does not say which one it is
+    from."""
+    _ledger_row(project, "Arthralgia 16 (13) 16 (14) 0.91", "16", row="Arthralgia",
+                column=LETROZOLE_HEADING)  # fmt: skip
+    assert _row_said(project) == [("value-twice-in-row", "warn")]
+
+
 def _ledger_mean(project: Path, printed: str, declared: dict | None) -> None:
     """A third ledger entry, a mean of answers as the source prints it, with what the
     ledger says it is a mean of."""

@@ -3151,6 +3151,29 @@ def _guideline_claims() -> Reading:
     return claims
 
 
+@reading("table rows")
+def _table_rows() -> Reading:
+    """What G7 says of ledger entries that record a table's row, and the words it counts as
+    showing what each value is of (HTA B3). Absent where G7 reads no row, as before B3."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.gates import literature as literature_gate
+    from manuscript_guard.literature.sources import times_stated  # noqa: F401 - absent before
+
+    def judged(given: dict[str, Any]) -> list[Any]:
+        said = []
+        for entry in given["entries"]:
+            value = SimpleNamespace(display=entry["display"], source=Path("ledger.yaml"))
+            detail, quote = entry["detail"], entry["quote"]
+            found = literature_gate._table_row("k", value, detail, quote, given["text"])
+            found = found.merge(literature_gate._stated_once("k", value, detail, quote))
+            said.append([sorted(f.code for f in found.findings),
+                         literature_gate._words_shown(quote, value.display, detail)])
+        return said
+
+    return judged
+
+
 @reading("passage claims")
 def _passage_claims() -> Reading:
     """How strongly each cited sentence of a Markdown file claims against the passage of

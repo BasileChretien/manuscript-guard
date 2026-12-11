@@ -185,6 +185,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - G4's blanking of comments and fences is close to pandoc's reading, not the same.
 - A data statement is the first of two matching headings at one level.
 - A Word citation field with a DOI no entry has is matched to an entry with no DOI by its title.
+- A table's value is not held to the column its heading names.
 - A ledger value is taken out of its quote once.
 
 ## Added by the adversarial review, verified and not fixed

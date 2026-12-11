@@ -4,8 +4,9 @@ What can be known of `references.bib` without asking anyone: whether a DOI has t
 one, a PMID is digits, a PMCID is "PMC" and digits, an ISBN's check digit is right, an arXiv
 identifier has one of its two forms, and whether an entry has the fields its type needs to be
 printed (an article its journal, a thesis its school), or takes them from the entry its
-`crossref` names. It runs in CI, needs no network and reads the committed file, so it means
-the same on every machine.
+`crossref` names, and whether a title is in Title Case with its words locked in braces, which
+a style in sentence case cannot lower (`literature/title_case.py`). It runs in CI, needs no
+network and reads the committed file, so it means the same on every machine.
 
 Whether a well-formed DOI is registered, names the work the entry describes, or has been
 retracted is another question, for a lookup that records what it found.
@@ -16,8 +17,9 @@ from __future__ import annotations
 import re
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report
 from manuscript_guard.literature.bibfile import read_entries
+from manuscript_guard.literature.title_case import locked_words
 
 GATE = "G7"
 BIB_FILE = "references.bib"
@@ -224,6 +226,23 @@ def undated(
     )]  # fmt: skip
 
 
+def title_locked(key: str, braced: dict[str, str]) -> list[tuple[str, str]]:
+    """An entry whose title is in Title Case with its words locked in braces, read from the
+    fields as written, braces kept: a style in sentence case prints it in Title Case
+    (athlete-leakage-study A7). A `langid` other than English, or BibLaTeX's older
+    `hyphenation`, leaves it as it is, since pandoc lowers no capital of such a title."""
+    language = braced.get("langid", "") or braced.get("hyphenation", "")
+    words = locked_words(braced.get("title", ""), language)
+    if not words:
+        return []
+    shown = ", ".join(f'"{word}"' for word in words[:3]) + (", ..." if len(words) > 3 else "")
+    return [(
+        "reference-title-locked",
+        f"@{key}: the title is in Title Case with its words locked in braces ({shown}), so a "
+        "style that sets titles in sentence case prints it in Title Case",
+    )]  # fmt: skip
+
+
 #: Where an entry's date is written: BibTeX's year, BibLaTeX's date.
 DATED = ("year", "date")
 #: What says an entry has no date yet and why: BibLaTeX's `pubstate`, "inpress" or
@@ -281,20 +300,28 @@ def check_identifiers(project: Project) -> Report:
     if not path.is_file():
         return Report().with_counts(references_read=0)
     entries = read_entries(path)
+    braced = read_entries(path, braces=True)
     report = Report()
     for key, fields in sorted(entries.items()):
         parent = parent_of(fields, entries)
-        for code, message in problems(key, fields, parent) + undated(key, fields, parent):
+        found = problems(key, fields, parent) + undated(key, fields, parent)
+        for code, message in found + title_locked(key, braced.get(key, {})):
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code=code,
                     message=message,
+                    severity=_SEVERITY.get(code, FAIL),
                     path=path,
                     hint=_HINTS[code],
                 )
             )
     return report.with_counts(references_read=len(entries))
+
+
+#: What is not a failure at any stage: how a title is printed, not what the list says
+#: (Basile, 2026-12-11).
+_SEVERITY = {"reference-title-locked": WARN}
 
 
 _HINTS = {
@@ -306,6 +333,9 @@ _HINTS = {
     "published or last updated, a release's year), then `manuscript-guard sync-bib`; for a "
     "work not yet published, write `tex.pubstate: forthcoming` in its Extra field, which "
     "Better BibTeX writes as the entry's pubstate",
+    "reference-title-locked": "store the title in sentence case in Zotero, names and acronyms "
+    "keeping their capitals, then `manuscript-guard sync-bib`: Zotero keeps titles in sentence "
+    "case, and Better BibTeX locks each capital after a title's first word as a name's",
 }
 
 
@@ -321,5 +351,6 @@ __all__ = [
     "parent_of",
     "pmid_of",
     "problems",
+    "title_locked",
     "undated",
 ]

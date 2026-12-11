@@ -7215,6 +7215,107 @@ def _another_doi_on_page_one_refuses_the_work_s_beside_it(patch: pytest.MonkeyPa
     patch.setattr(matching, "judged", judged)
 
 
+# ------------------------------------------------------- titles locked in Title Case (A7)
+
+from generated import BIB_TITLE_KINDS, bib_titles  # noqa: E402
+
+
+@holds(100, bib_titles())
+def test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word(
+    drawn: list[tuple[str, str, bool]],
+) -> None:
+    """A title Better BibTeX wrote from one stored in Title Case, each of its ordinary words
+    after the first locked in braces, singly or in runs, three or more, is locked, in English
+    whatever the `langid` says of it, with a colon or a question mark before a subtitle whose
+    first word is open. Not a title in Title Case left open, or with one word open; with two
+    words locked, or two beside a name in other capitals; one in sentence case with names
+    locked, or a brand; one in italics, a command's braces around it; nor one in another
+    language (athlete-leakage-study A7)."""
+    from manuscript_guard.literature.title_case import locked_words
+
+    assert len(drawn) == len(BIB_TITLE_KINDS)
+    for title, langid, locked in drawn:
+        assert bool(locked_words(title, langid)) is locked, (title, langid)
+
+
+def _bib_any_locked_capital_locks_the_title(patch: pytest.MonkeyPatch) -> None:
+    """A title with one ordinary word locked is locked: a name in a title in sentence case."""
+    from manuscript_guard.literature import title_case
+
+    def locked_words(title: str, langid: str = "") -> tuple[str, ...]:
+        return tuple(word for word, inside, starts in title_case._words(title)
+                     if inside and not starts and word[0].isupper() and word[1:].islower())
+
+    patch.setattr(title_case, "locked_words", locked_words)
+
+
+def _bib_a_title_is_locked_in_any_language(patch: pytest.MonkeyPatch) -> None:
+    """Every `langid` is English, so a German title's capitals are locked Title Case."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "is_english", lambda langid: True)
+
+
+def _bib_a_name_s_capitals_are_an_ordinary_word(patch: pytest.MonkeyPatch) -> None:
+    """A word that begins with a capital is an ordinary one, "WavLM" and "ATP" too."""
+    from manuscript_guard.literature import title_case
+
+    def locked_words(title: str, langid: str = "") -> tuple[str, ...]:
+        if not title_case.is_english(langid):
+            return ()
+        locked = []
+        for word, inside, starts in title_case._words(title):
+            if starts or word.lower() in title_case.SMALL:
+                continue
+            if not inside and (word[0].isupper() or word.islower()):
+                return ()
+            if word[0].isupper():
+                locked.append(word)
+        return tuple(locked) if len(locked) >= title_case.LEAST else ()
+
+    patch.setattr(title_case, "locked_words", locked_words)
+
+
+def _bib_braces_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    """Every word is taken as locked, so a title in Title Case left open is locked."""
+    from manuscript_guard.literature import title_case
+
+    real = title_case._words
+    patch.setattr(title_case, "_words",
+                  lambda title: [(word, True, starts) for word, _inside, starts in real(title)])
+
+
+def _bib_a_command_s_braces_lock(patch: pytest.MonkeyPatch) -> None:
+    """The braces of `\\emph{...}` lock what they hold, as a group of its own would."""
+    import re
+
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_COMMAND", re.compile(r"(?!)"))
+
+
+def _bib_no_stop_opens_a_subtitle(patch: pytest.MonkeyPatch) -> None:
+    """The word after a colon is held to the rule like any other, so a subtitle opened by a
+    capital that is not locked makes a locked title an open one."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_STOPS", "")
+
+
+def _bib_a_small_word_is_sentence_case(patch: pytest.MonkeyPatch) -> None:
+    """No word is small, so "of" or "and" in small letters says a title is in sentence case."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "SMALL", frozenset())
+
+
+def _bib_two_locked_words_lock_a_title(patch: pytest.MonkeyPatch) -> None:
+    """Two locked words are enough, as two names in a title in sentence case would be."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "LEAST", 2)
+
+
 # ------------------------------------------------------------- the vault a command names
 
 
@@ -38407,6 +38508,38 @@ BROKEN = {
     "a journal's SUPPLEMENT ARTICLE is a supplement's head": (
         _a_supplement_article_is_a_supplement,
         test_a_journal_s_label_over_the_title_is_the_work_s_and_a_head_about_it_is_not,
+    ),
+    "a title with one ordinary word locked is locked": (
+        _bib_any_locked_capital_locks_the_title,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a title is locked in any language": (
+        _bib_a_title_is_locked_in_any_language,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a name's capitals make an ordinary word of a title": (
+        _bib_a_name_s_capitals_are_an_ordinary_word,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a title's braces are not read": (
+        _bib_braces_are_not_read,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a command's braces lock a title's words": (
+        _bib_a_command_s_braces_lock,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "no stop opens a title's subtitle": (
+        _bib_no_stop_opens_a_subtitle,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a small word in small letters makes a title sentence case": (
+        _bib_a_small_word_is_sentence_case,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "two locked words lock a title": (
+        _bib_two_locked_words_lock_a_title,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
     ),
     "no head over a PDF's title is read": (
         _no_head_is_read,

@@ -506,7 +506,8 @@ features:
     title: Citations that resolve
     says: >-
       Each citation leads to a reference with well-formed identifiers and the fields it
-      needs, a date among them whatever its type, and no work is cited under two keys. The entries nothing cites are one note
+      needs, a date among them whatever its type, and a title a style in sentence case can
+      lower, and no work is cited under two keys. The entries nothing cites are one note
       for the file where the bibliography prints only the works cited, and a warning each
       where it prints every entry; an entry cited only as typed text in brackets is a note
       of its own.
@@ -515,6 +516,8 @@ features:
     tests:
       - tests/test_corruption.py::test_a_malformed_identifier_fails_from_internal_review
       - tests/test_corruption.py::test_an_entry_of_any_type_with_no_year_or_date_fails_from_internal_review
+      - tests/test_corruption.py::test_a_title_case_title_with_its_words_locked_is_a_warning_at_every_stage
+      - tests/test_title_case.py
       - tests/test_corruption.py::test_an_entry_cited_only_as_typed_text_is_a_note_with_what_sync_bib_would_do
       - tests/test_corruption.py::test_an_entry_nothing_cites_even_as_typed_text_stays_a_warning
       - tests/test_corruption.py::test_the_entries_nothing_cites_are_one_note_where_only_cited_works_print

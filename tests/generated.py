@@ -11950,6 +11950,119 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
     return made
 
 
+# ------------------------------------------------------- titles locked in Title Case (A7)
+
+#: The kinds of `.bib` title, as Better BibTeX writes them, that `literature.title_case`
+#: tells apart, each with whether it is one in Title Case that braces lock
+#: (athlete-leakage-study A7).
+BIB_TITLE_KINDS = {
+    "locked": True, "locked after a stop": True, "locked in english": True,
+    "locked in another language": False, "open": False, "partly locked": False,
+    "two locked": False, "two locked beside a name": False, "names in sentence case": False,
+    "a brand in sentence case": False, "in italics": False,
+}  # fmt: skip
+BIB_TITLE_WORDS = (
+    "effects", "outcomes", "injury", "cohort", "risk", "analysis", "patients", "mortality",
+    "treatment", "exposure", "survival", "accuracy", "feeling", "speech", "processing",
+)  # fmt: skip
+BIB_TITLE_SMALL = ("of", "and", "in", "for", "with", "on", "a", "the", "than")
+#: Names a title in sentence case keeps its capitals for, locked: ordinary words to the rule.
+BIB_TITLE_NAMES = ("Paris", "London", "Japan", "Parkinson's", "Crohn's", "Bayes")
+#: Names and acronyms in other capitals that begin with one, locked as they should be.
+BIB_TITLE_CAPITALS = ("WavLM", "ATP", "COVID", "FastScripts")
+#: Names written in small letters, or beginning with one, locked as they should be.
+BIB_TITLE_BRANDS = (*BIB_TITLE_CAPITALS, "opensmile", "mRNA")
+BIB_ENGLISH = ("", "english", "british", "american", "en", "en-GB")
+BIB_OTHER_LANGUAGES = ("german", "ngerman", "french", "spanish", "de", "fr-FR")
+
+
+def _bib_lock(draw: st.DrawFn, words: list[str]) -> str:
+    """Words locked in braces, each on its own or the run of them in one group."""
+    braces = draw(st.sampled_from(("{{%s}}", "{%s}")))
+    if len(words) > 1 and draw(st.booleans()):
+        return braces % " ".join(words)
+    return " ".join(braces % word for word in words)
+
+
+def _bib_title_case(draw: st.DrawFn, count: int) -> tuple[str, list[list[str]]]:
+    """A title's first word, and `count` words after it in capitals, in runs: the first run
+    after a small word, each later one after a small word or straight after the run before."""
+    words = [word.capitalize() for word in draw(st.lists(st.sampled_from(BIB_TITLE_WORDS),
+                                                          min_size=count + 1,
+                                                          max_size=count + 1))]  # fmt: skip
+    runs: list[list[str]] = [[words[1]]]
+    for word in words[2:]:
+        if draw(st.booleans()):
+            runs[-1].append(word)
+        else:
+            runs.append([word])
+    return words[0], runs
+
+
+def _bib_join(draw: st.DrawFn, first: str, runs: list[str]) -> str:
+    """The first word and the runs, a small word before the first run and between others."""
+    parts = [first, draw(st.sampled_from(BIB_TITLE_SMALL))]
+    for index, run in enumerate(runs):
+        if index and draw(st.booleans()):
+            parts.append(draw(st.sampled_from(BIB_TITLE_SMALL)))
+        parts.append(run)
+    return " ".join(parts)
+
+
+@st.composite
+def bib_titles(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
+    """A `.bib` title of every kind of `BIB_TITLE_KINDS`, in an order drawn, with its `langid`
+    and whether it is in Title Case with its ordinary words locked."""
+    made = []
+    for kind in draw(st.permutations(list(BIB_TITLE_KINDS))):
+        langid = draw(st.sampled_from(BIB_ENGLISH))
+        if kind == "locked in english":
+            langid = draw(st.sampled_from(BIB_ENGLISH[1:]))
+        elif kind == "locked in another language":
+            langid = draw(st.sampled_from(BIB_OTHER_LANGUAGES))
+        if kind.startswith("locked") or kind == "partly locked":
+            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
+            locked = [_bib_lock(draw, run) for run in runs]
+            if kind == "partly locked":
+                # One word left open, not the run's first after a stop: none here.
+                at = draw(st.integers(0, len(runs) - 1))
+                locked[at] = " ".join(runs[at])
+            title = _bib_join(draw, first, locked)
+            if kind == "locked after a stop":
+                opened = draw(st.sampled_from(BIB_TITLE_WORDS)).capitalize()
+                stop = draw(st.sampled_from((": ", "? ", "\N{EM DASH}")))
+                title = title + stop + opened + " " + draw(st.sampled_from(BIB_TITLE_SMALL)) + \
+                    " " + _bib_lock(draw, [draw(st.sampled_from(BIB_TITLE_WORDS)).capitalize()])
+        elif kind == "open":
+            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
+            title = _bib_join(draw, first, [" ".join(run) for run in runs])
+        elif kind.startswith("two locked"):
+            first, runs = _bib_title_case(draw, 2)
+            locked = [_bib_lock(draw, run) for run in runs]
+            if kind == "two locked beside a name":
+                locked.insert(draw(st.integers(0, len(locked))),
+                              _bib_lock(draw, [draw(st.sampled_from(BIB_TITLE_CAPITALS))]))
+            title = _bib_join(draw, first, locked)
+        elif kind == "names in sentence case":
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=2, max_size=4))
+            names = draw(st.lists(st.sampled_from(BIB_TITLE_NAMES), min_size=1, max_size=3))
+            pieces = [*words[1:], *(_bib_lock(draw, [name]) for name in names)]
+            order = draw(st.permutations(pieces))
+            title = _bib_join(draw, words[0].capitalize(), list(order))
+        elif kind == "a brand in sentence case":
+            brand = _bib_lock(draw, [draw(st.sampled_from(BIB_TITLE_BRANDS))])
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=2, max_size=4))
+            title = brand + draw(st.sampled_from((": ", " "))) + " ".join(
+                [words[0], draw(st.sampled_from(BIB_TITLE_SMALL)), *words[1:]])
+        else:  # in italics
+            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
+            command = draw(st.sampled_from(("\\emph", "\\textit", "\\mkbibemph")))
+            inside = _bib_join(draw, "", [" ".join(run) for run in runs]).strip()
+            title = f"{first} {draw(st.sampled_from(BIB_TITLE_SMALL))} {command}{{{inside}}}"
+        made.append((title, langid, BIB_TITLE_KINDS[kind]))
+    return made
+
+
 #: Table cells that state one count, as `{n}` is filled with it; and cells that hold a whole
 #: number and state no count: a decimal, a bound, a label, a range, a share, an interval, a
 #: sign. What the reading of a cell for a count must tell apart.
@@ -25861,6 +25974,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
     "pdf evidence": pdf_evidence().map(
         lambda drawn: [{"meta": meta, "text": text} for meta, text, _by in drawn]
+    ),
+    "bib titles": bib_titles().map(
+        lambda drawn: [{"title": title, "langid": langid} for title, langid, _locked in drawn]
     ),
     "vault named": vault_commands().flatmap(
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])

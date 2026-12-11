@@ -15467,6 +15467,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
   "n.d." on purpose, has to be given one, the year it was read or last updated, or the
   finding stands. The rule reads only whether the field is there, not what the style prints
   for its absence. Accepted.
+- **A `.bib` title is read as locked Title Case by its capitals and its braces alone.** G7
+  warns of a title whose ordinary words after the first, three or more, are all locked in
+  braces and whose other words in small letters are articles, conjunctions or short
+  prepositions (athlete-leakage-study A7), whatever the journal's style: a style in Title
+  Case prints such a title as it should, and is warned of too (Basile, 2026-12-11).
+  Accepted.
+  - A title in sentence case whose words after the first are all names, three or more, each
+    locked, "Cholera in {Paris}, {London} and {Berlin}", cannot be told from one in Title
+    Case, and is warned of. Pinned by
+    `tests/test_title_case.py::test_a_title_of_three_names_locked_in_sentence_case_is_read_as_locked`.
+  - With no `langid`, a title in another language is read as English, as pandoc reads it:
+    one whose nouns are locked is warned of where its words in small letters are all small
+    English ones. Pinned by
+    `tests/test_title_case.py::test_a_title_in_another_language_with_no_langid_is_read_as_english`.
+  - A word written with a TeX accent, `M{\"u}ller`, is read as two, so a locked title
+    holding one may be read as open; Better BibTeX writes accented letters as they are, not
+    as TeX. Pinned by `tests/test_title_case.py::test_a_word_with_a_tex_accent_is_read_in_pieces`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

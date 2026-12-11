@@ -909,3 +909,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
 - A work that truly has no date cannot pass `reference-undated`.
+- A `.bib` title is read as locked Title Case by its capitals and its braces alone.

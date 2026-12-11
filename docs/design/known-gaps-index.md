@@ -20,7 +20,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - Study designs and their plan sections.
 - The emitters.
 - The Python emitter blames `paper.yaml` for any project it cannot load.
-- An ellipsis set against a value hides it.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
@@ -35,8 +34,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
   - The methods review says "no stored copy of @key" of a work whose only copy is its abstract, and its …
 - The custodian's minimum is read in the fragments, not in the figures.
-- An effect claimed on a weak source is read from words and PubMed's types (`effect-claim-weak-source`).
-  - A heading with no blank line after it is read as part of the sentence it runs into, and so is the text of a …
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - The `currency-uncertain` hint, and the literature-currency skill's step 5, say a third reading settles an …
   - Without `--readings`, `--explain` counts a missing work that only a reading names ("1 work a reading names") …
@@ -44,7 +41,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - What round 1 of #367's review recorded and left.
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
 - "After today" is the machine's today.
-- From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
 - Left by round 2 of #452 (2026-10-28), to fix later.
   - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
   - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
@@ -280,7 +276,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - A PDF's reading order is asked for a ledger quote and a related output's quote only.
 - A PDF is read as its reader gives it, less a short table of foldings.
 - What a failed quote is said to nearly be is read by words, not by meaning.
-- An ellipsis set against a value hides it.
 - Retrieval is not automated.
 - A journal profile's quotes prove words are on the stored page, and no more.
 - A page `journal --store` keeps holds what its hidden elements say
@@ -736,7 +731,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - G7 takes a season or a place for an author, and a bare page for a further year.
 - G2 reads no number in a typed reference list up to where the list is taken to end.
 - G7 names a cited work as the manuscript cites it only where it read the citation.
-- From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
+- From Better BibTeX 8, a timeout reading the preferences skips G7's Zotero side.
 - In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.
 - `lines-cited-alone` is not tried anywhere in a LaTeX document that sets out an algorithm or a listing.
 - A comment's line breaks are NUL in the Markdown mask.

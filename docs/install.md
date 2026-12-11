@@ -155,7 +155,9 @@ In a project it lists what that project needs: pandoc for a manuscript in Markdo
 for one in LaTeX; Zotero with Better BibTeX and the Zotero Connector; poppler; R and its
 packages for an analysis in R, or a Quarto document with a chunk in R; git where the project
 is a repository. A project that keeps its R packages with renv has them in renv's library,
-which doctor does not look in: it says to install them there with `renv::install()`. Outside a project it
+which doctor does not look in: it reads `renv.lock` and says what to add there with
+`renv::install()`, the emitter from this repository since it is not on CRAN, or that
+`renv::restore()` installs what the lock records. Outside a project it
 lists what every project needs, and each of the others with the kind of project that needs
 it. It ends with one command for this system's package manager, winget on Windows, Homebrew
 on macOS or apt on Debian and Ubuntu, that installs every missing piece that manager can,
@@ -171,7 +173,7 @@ does it for you. It shows what it will run, asks you to type yes, then runs the 
 manager's command, installs R's packages through R into your own R library, and saves Better
 BibTeX's file from [its latest release](https://github.com/retorquere/zotero-better-bibtex/releases/latest)
 in your Downloads folder (your home folder where there is none), checked against the SHA-256
-GitHub gives for it and beside any file already there. Nothing is installed without that yes,
+GitHub gives for it (it says so where GitHub gives none) and beside any file already there. Nothing is installed without that yes,
 typed at its prompt: where no terminal is attached, or nothing answers, it refuses and leaves
 the commands for you. It cannot tell you from a program that types at a terminal, so an agent
 is not to answer it for you. On Windows, an installer may ask for an administrator's

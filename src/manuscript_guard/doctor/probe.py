@@ -242,7 +242,7 @@ def _set_variable(machine: Machine, name: str, value: str) -> str:
 
 def _poppler(machine: Machine, quick: bool) -> Seen:
     named = machine.env.get(POPPLER, "").strip()
-    if named and not machine.exists(Path(named)):
+    if named and not _runs(machine, named):
         return _named_nothing(machine, named)
     first = named or machine.which("pdftotext")
     if not first:
@@ -267,6 +267,17 @@ def _poppler(machine: Machine, quick: bool) -> Seen:
                     f"{' or '.join(beside)}", path=first)  # fmt: skip
     return Seen("poppler", FOUND, f"poppler's pdftotext, pdftoppm and pdfinfo ({first})",
                 path=first)  # fmt: skip
+
+
+def _runs(machine: Machine, named: str) -> bool:
+    """Whether `named` is a file the system would run: on Windows a name with no extension
+    runs as its ".exe", which Windows adds when it starts a program (round 2 of the review of
+    #1043)."""
+    path = Path(named)
+    if machine.exists(path):
+        return True
+    return (machine.system == WINDOWS and not path.suffix
+            and machine.exists(path.with_name(f"{path.name}.exe")))  # fmt: skip
 
 
 def _named_nothing(machine: Machine, named: str) -> Seen:

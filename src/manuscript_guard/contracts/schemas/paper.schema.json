@@ -248,6 +248,11 @@
                 "enum": ["openai", "anthropic"],
                 "default": "openai",
                 "description": "Which request shape the provider speaks: the chat API OpenAI defined, which most offer, or Anthropic's."
+              },
+              "json_schema": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether the endpoint takes the reply's JSON schema as `response_format: {type: json_schema}`, for the server to hold the reply to it. Off unless said; the chat API only. A reply that does not fit is refused either way."
               }
             }
           }

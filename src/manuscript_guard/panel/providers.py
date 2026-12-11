@@ -1,8 +1,9 @@
 """Where a review can be sent: the built-in providers, and any the author adds by URL.
 
 One client speaks to all of them, because all but one offer the same chat API. A preset is
-therefore four facts and no code: the base URL, the name of the environment variable that
-holds the key, which of the two API shapes it speaks, and how it spells an output cap.
+therefore a few facts and no code: the base URL, the name of the environment variable that
+holds the key, which of the two API shapes it speaks, how it spells an output cap, and
+whether it takes the reply's JSON schema or only asks for a JSON object.
 
 Every preset was read from the vendor's own documentation on 2026-10-02, and
 `tests/test_review_providers.py` holds the table. **No preset names a model.** Model names
@@ -34,6 +35,10 @@ NAME = re.compile(r"[a-z][a-z0-9-]*")
 #: the convention is what stops a key pasted there from being accepted as a variable's name,
 #: committed with paper.yaml, and printed by the message that says the variable is unset.
 KEY_ENV = re.compile(r"[A-Z][A-Z0-9_]*")
+#: How a model a server on this machine passes on is named. Ollama serves its cloud models
+#: through the same local API as the ones it runs, and sends their requests to its own
+#: servers; it names them with a `-cloud` suffix or a `cloud` tag.
+PASSED_ON = ("-cloud", ":cloud")
 #: Visible ASCII and nothing else: what an address or a key is made of.
 PRINTABLE = re.compile("[!-~]+")
 #: A host name as it is connected to: no percent sign, which urllib would decode.
@@ -53,6 +58,10 @@ class Provider:
     api: str = OPENAI
     #: Whether the vendor documents `response_format: {"type": "json_object"}`.
     json_mode: bool = False
+    #: Whether the vendor documents `response_format: {"type": "json_schema", ...}`, which
+    #: sends the reply's schema for the server to hold the reply to (Drug_Japan D43). It is
+    #: sent in place of `json_object`; the reply is validated all the same.
+    json_schema: bool = False
     #: The request field that caps the output, where the vendor documents one.
     max_tokens_field: str | None = "max_tokens"
     builtin: bool = False
@@ -65,7 +74,7 @@ class Provider:
     @property
     def local(self) -> bool:
         """Whether the address is on this machine. A server there may still pass a request
-        on, as Ollama's server does for its cloud models: see `plan.passed_on`."""
+        on, as Ollama's server does for its cloud models: see `passed_on`."""
         return urlsplit(self.base_url).hostname in LOOPBACK
 
 
@@ -80,11 +89,33 @@ class Model:
         return f"{self.provider.name}/{self.name}"
 
 
+def passed_on(model: Model) -> bool:
+    """Whether a model served on this machine is known to be sent on from there.
+
+    The address cannot say: an Ollama cloud model is reached at `localhost:11434` like a
+    model Ollama runs, and the statement said "this machine; nothing leaves it" of a
+    manuscript about to go to Ollama's servers. The name can, for Ollama's cloud models.
+    """
+    return model.provider.local and model.name.lower().endswith(PASSED_ON)
+
+
+def in_context_window(model: Model) -> bool:
+    """Whether a model's reply has the room its context window leaves after the prompt, as
+    Ollama sets the window (`num_ctx`), where no output cap is set: a model the built-in
+    Ollama runs on this machine (Drug_Japan D45). A cloud model it passes on is not one."""
+    provider = model.provider
+    return provider.builtin and provider.name == "ollama" and not passed_on(model)
+
+
 def _preset(name: str, base_url: str, key_env: str | None, **facts) -> Provider:
     return Provider(name=name, base_url=base_url, key_env=key_env, builtin=True, **facts)
 
 
 _MOONSHOT = {"json_mode": True, "max_tokens_field": "max_completion_tokens"}
+#: The reply's JSON schema is sent to the presets whose API takes one (Basile, 2026-12-10,
+#: Drug_Japan D43: two local models each wrote `"ask": "edits"` and the reply was refused).
+#: The rest keep `json_object` where they have it.
+_SCHEMA = {"json_mode": True, "json_schema": True}
 
 PRESETS: dict[str, Provider] = {
     preset.name: preset
@@ -93,30 +124,33 @@ PRESETS: dict[str, Provider] = {
             "openai",
             "https://api.openai.com/v1",
             "OPENAI_API_KEY",
-            json_mode=True,
+            **_SCHEMA,
             max_tokens_field="max_completion_tokens",
         ),
-        _preset("mistral", "https://api.mistral.ai/v1", "MISTRAL_API_KEY", json_mode=True),
+        _preset("mistral", "https://api.mistral.ai/v1", "MISTRAL_API_KEY", **_SCHEMA),
         # Kimi is Moonshot AI's model family. The platform has two hosts with separate
         # accounts and keys: `.ai` outside mainland China and `.cn` inside it.
         _preset("moonshot", "https://api.moonshot.ai/v1", "MOONSHOT_API_KEY", **_MOONSHOT),
         _preset("kimi", "https://api.moonshot.ai/v1", "MOONSHOT_API_KEY", **_MOONSHOT),
         _preset("moonshot-cn", "https://api.moonshot.cn/v1", "MOONSHOT_API_KEY", **_MOONSHOT),
         _preset("deepseek", "https://api.deepseek.com", "DEEPSEEK_API_KEY", json_mode=True),
-        # OpenRouter passes `response_format` on only to the models that take it, so the
-        # prompt alone asks for JSON there.
-        _preset("openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
-        # Google documents neither JSON mode nor an output cap for this endpoint, and says
-        # it ignores what it does not list.
+        # OpenRouter passes a schema on to the models that take one; the prompt describes
+        # the reply to the rest.
+        _preset("openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY",
+                json_schema=True),  # fmt: skip
+        # Google documents a JSON schema in `response_format` for this endpoint, and no output
+        # cap, and says it ignores what it does not list.
         _preset(
             "gemini",
             "https://generativelanguage.googleapis.com/v1beta/openai",
             "GEMINI_API_KEY",
+            json_schema=True,
             max_tokens_field=None,
         ),
         # Ollama on this machine: no key. A model it runs here keeps the manuscript here; its
-        # cloud models, served at the same address, are sent on to Ollama's servers.
-        _preset("ollama", "http://localhost:11434/v1", None, json_mode=True),
+        # cloud models, served at the same address, are sent on to Ollama's servers. Ollama
+        # documents structured outputs from a JSON schema.
+        _preset("ollama", "http://localhost:11434/v1", None, **_SCHEMA),
         _preset("anthropic", "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", api=ANTHROPIC),
     )
 }
@@ -253,7 +287,18 @@ def _custom(name: str, entry: object) -> Provider:
     api = entry.get("api", OPENAI)
     if api not in APIS:
         raise ConfigError(f"review.providers.{name}: api is one of {', '.join(APIS)}")
-    return Provider(name, _checked_url(name, entry.get("base_url")), key_env, api=api)
+    # The author says whether the endpoint takes the reply's JSON schema; off unless said
+    # (Drug_Japan D43). Anthropic's API is asked as it always was.
+    schema = entry.get("json_schema", False)
+    if not isinstance(schema, bool):
+        raise ConfigError(f"review.providers.{name}: json_schema is true or false")
+    if schema and api == ANTHROPIC:
+        raise ConfigError(
+            f"review.providers.{name}: json_schema is for the chat API OpenAI defined; the "
+            "anthropic shape is sent no schema"
+        )
+    return Provider(name, _checked_url(name, entry.get("base_url")), key_env, api=api,
+                    json_schema=schema)  # fmt: skip
 
 
 def known_providers(paper: Mapping) -> dict[str, Provider]:
@@ -343,8 +388,10 @@ __all__ = [
     "Model",
     "Provider",
     "configured_models",
+    "in_context_window",
     "key_is_set",
     "known_providers",
+    "passed_on",
     "read_key",
     "usable_key",
 ]

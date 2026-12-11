@@ -124,6 +124,9 @@ COMMANDS = {
     "import": Zero("a co-author's returned .docx",
                    why="a document it cannot read back is refused (exit 1)"),
     "init": Zero("nothing: it writes a project", why="it makes the files the others read"),
+    "doctor": Zero("this machine's programs, and whether the folder is a project and in what",
+                   why="it is about the machine: it names each program, found or not, inside "
+                   "a project or outside one"),
     "install-skills": Zero("the plugin's skills", why="it refuses when it finds none (exit 2)"),
     "journal": Zero("the journal profiles", why="it lists what there is, none included"),
     "lookup": Zero("the DOIs and PMIDs of the cited references", exits=2,
@@ -309,6 +312,8 @@ LATEX = {
     # Without `--latex` it would put `main.md` beside `main.tex` (step 12).
     "init": ("refuses", ("init", "{project}")),
     "install-skills": ("no manuscript", ("install-skills",)),
+    # It reads whether the manuscript is LaTeX, to say whether pandoc or LaTeX is needed.
+    "doctor": ("reads", ("doctor", "{project}")),
     "journal": ("no manuscript", ("journal",)),
     # They find the citations through the reader's `citation_uses` (step 5).
     "lookup": ("reads", ("lookup", "{project}", "--dry-run")),

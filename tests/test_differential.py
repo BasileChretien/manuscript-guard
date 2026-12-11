@@ -360,6 +360,18 @@ CHANGED = {
         "        offset += len(line)\n",
         "own words",
     ),
+    "a stored page's stylesheet read as its words": (
+        "literature/sources.py",
+        '_UNREAD = frozenset({"script", "style"})\n',
+        '_UNREAD = frozenset({"script"})\n',
+        "stored page",
+    ),
+    "a number printed only as the value prints it": (
+        "literature/sources.py",
+        '    forms = [value] + [sign + mark.join(groups) + decimals for mark in ("", ",", " ")]\n',
+        "    forms = [value]\n",
+        "value as printed",
+    ),
     "a ligature no longer folded": (
         "literature/sources.py",
         '    "\\N{LATIN SMALL LIGATURE FF}": "ff",\n',

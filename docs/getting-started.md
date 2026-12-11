@@ -92,8 +92,9 @@ manuscript-guard next
 
 `init` writes the project: `paper.yaml`, the authors, an analysis plan to fill in, the
 manuscript, the ledger of values quoted from the literature, and an `AGENTS.md` that gives
-any agent working there the rules on one page. `next` says what to do now, with the command to
-run. With the plugin in Claude Code or Codex ([agent tools](agent-tools.md)), you need not run
+any agent working there the rules on one page. The plan is `design/plan.md`, written before
+the analysis, since G12 holds the analysis to it. `next` walks you through it, and says what
+to do now, with the command to run. With the plugin in Claude Code or Codex ([agent tools](agent-tools.md)), you need not run
 `init` yourself: tell the agent to use manuscript-guard for your paper, and it asks you each
 decision the project needs at its start and writes the project from your answers
 ([starting a paper in conversation](setup.md)). Then ask it to work through the paper with

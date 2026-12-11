@@ -55,13 +55,19 @@ def test_the_title_page_declares_the_words_the_build_prints(project: Path) -> No
     """The count the editor reads included the manuscript's front matter, which the build
     strips: the example's title page declared 573 words of main text for 557 printed."""
     from manuscript_guard.build.assemble import strip_front_matter
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.journal import printed_values
     from manuscript_guard.text.sections import measure
 
     printed, _title = strip_front_matter(
         (project / "manuscript" / "main.md").read_text(encoding="utf-8")
     )
-    page = title_page(load_project(project)[0])
-    assert f"main text {measure(printed).main_text_words}." in page
+    loaded = load_project(project)[0]
+    page = title_page(loaded)
+    # Each value counted as the words it prints, as G4 counts it (F12).
+    values = printed_values(load_namespace(loaded)[0])
+    assert f"main text {measure(printed, printed=values).main_text_words}." in page
+    assert measure(printed, printed=values) != measure(printed), "a value prints several words"
 
 
 def test_the_title_page_declares_the_counts_g4_checks(project: Path) -> None:

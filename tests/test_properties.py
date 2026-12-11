@@ -101,6 +101,7 @@ from generated import (
     bindings,
     bold_planted,
     bold_pointers,
+    bound_word_counts,
     built_briefs,
     causal_papers,
     claim_edits,
@@ -13175,6 +13176,23 @@ def test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted(
         text, supplement)
 
 
+from generated import unargued_papers  # noqa: E402
+
+
+@holds(60, unargued_papers())
+def test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue(
+    papers: list[dict[str, Any]],
+) -> None:
+    """A review laid out under headings of its own has no sentence read for its
+    interpretation, and `check` says so (`interpretation-unread`, Drug_Japan D46); the same
+    review with a Results or a Discussion anywhere among its headings, however written, has
+    its sentences there read, and no such note. Each example holds one paper of each."""
+    read = READINGS["interpretation unread"]()(papers)
+    for paper, (headed, argues) in zip(papers, read, strict=True):
+        assert headed, paper["text"]
+        assert argues == paper["argues"], paper["text"]
+
+
 # ------------------------------------------------------------- a result the Discussion gives
 
 from generated import discussion_papers  # noqa: E402
@@ -13982,7 +14000,8 @@ def test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_el
     pandoc's dashes, links and scripts as Word prints them, and pieces in order where words
     are left out, and it holds four words or more, in pieces of two or more, or is a
     heading's whole title, its hashes, its number and a closing stop aside, a year being no
-    number (Basile, 2026-11-07; round 1 of #581). Words of a file not read, a word changed,
+    number (Basile, 2026-11-07; round 1 of #581), or stands in paper.yaml's title or short
+    title, which every reader read (Drug_Japan D41). Words of a file not read, a word changed,
     three words, one word between elisions, the inside of a word, pieces out of order, part
     of a heading, a heading without its year and a bold label do not. A finding that
     quotes nothing is unanchored for a model, who must quote, and in neither list for a
@@ -14990,71 +15009,163 @@ def test_the_sentence_of_a_conflict_is_worded_by_the_order_of_the_entries() -> N
 # ------------------------------------------------------------- an author in a blind document
 
 #: Each way of writing what names an author of `PEOPLE`, with what the build says it names,
-#: and what names nobody. A bar stands where the finding begins, inside a link to the iD.
+#: and what names nobody; then the family name that stands alone in it, with where in
+#: the name it starts, or None. A bar stands where the finding begins, inside a link to the
+#: iD.
 _PEOPLE_WRITTEN = (
-    ("Ada Example", "Ada Example"),
-    ("Ada\nExample", "Ada Example"),
-    ("Ada\N{NO-BREAK SPACE}Example", "Ada Example"),
-    ("A. Example", "Ada Example"),
-    ("A.Example", "Ada Example"),
-    ("Example, A.", "Ada Example"),
-    ("Example, A", "Ada Example"),
-    ("Example,\nAB", "Ada Example"),
-    ("Sean O'Brien", "Sean O'Brien"),
-    ("Sean O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien"),
-    ("S. O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien"),
-    ("Mary Ann van der Berg", "Mary Ann van der Berg"),
-    ("Mary\nAnn van der\tBerg", "Mary Ann van der Berg"),
-    ("M. van der Berg", "Mary Ann van der Berg"),
-    ("van der Berg, M.", "Mary Ann van der Berg"),
-    ("https://orcid.org/|0000-0002-1825-0097", "the ORCID iD 0000-0002-1825-0097"),
-    ("ADA.EXAMPLE@INVALID.EXAMPLE", "the e-mail address ada.example@invalid.example"),
-    ("department of clinical\npharmacology", "Department of Clinical Pharmacology"),
-    ("DEPARTMENT OF CLINICAL PHARMACOLOGY", "Department of Clinical Pharmacology"),
-    ("Ada Examples", None),
-    ("A Example", None),
-    ("Example A", None),
-    ("Example AB", None),
-    ("O\N{RIGHT SINGLE QUOTATION MARK}Brien", None),
-    ("Ada Exampel", None),
-    ("ada example", None),
-    ("Example", None),
-    ("Ada", None),
-    ("van der Berg", None),
-    ("Example University", None),
-    ("Springfield", None),
-    ("Japan", None),
-    ("0000-0002-1825-0098", None),
+    ("Ada Example", "Ada Example", None),
+    ("Ada\nExample", "Ada Example", None),
+    ("Ada\N{NO-BREAK SPACE}Example", "Ada Example", None),
+    ("A. Example", "Ada Example", None),
+    ("A.Example", "Ada Example", None),
+    ("Example, A.", "Ada Example", None),
+    ("Example, A", "Ada Example", None),
+    ("Example,\nAB", "Ada Example", None),
+    ("Sean O'Brien", "Sean O'Brien", None),
+    ("Sean O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien", None),
+    ("S. O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien", None),
+    ("Mary Ann van der Berg", "Mary Ann van der Berg", None),
+    ("Mary\nAnn van der\tBerg", "Mary Ann van der Berg", None),
+    ("M. van der Berg", "Mary Ann van der Berg", None),
+    ("van der Berg, M.", "Mary Ann van der Berg", None),
+    ("https://orcid.org/|0000-0002-1825-0097", "the ORCID iD 0000-0002-1825-0097", None),
+    ("ADA.EXAMPLE@INVALID.EXAMPLE", "the e-mail address ada.example@invalid.example", None),
+    ("department of clinical\npharmacology", "Department of Clinical Pharmacology", None),
+    ("DEPARTMENT OF CLINICAL PHARMACOLOGY", "Department of Clinical Pharmacology", None),
+    ("Ada Examples", None, None),
+    ("A Example", None, ("Example", 2)),
+    ("Example A", None, ("Example", 0)),
+    ("Example AB", None, ("Example", 0)),
+    ("O\N{RIGHT SINGLE QUOTATION MARK}Brien", None, ("O'Brien", 0)),
+    ("Ada Exampel", None, None),
+    ("ada example", None, None),
+    ("Example", None, ("Example", 0)),
+    ("Ada", None, None),
+    ("van der Berg", None, ("van der Berg", 0)),
+    ("Example University", None, ("Example", 0)),
+    ("Springfield", None, None),
+    ("Japan", None, None),
+    ("0000-0002-1825-0098", None, None),
+    ("Example-based", None, None),
+    ("non-Example", None, None),
+    ("EXAMPLE", None, None),
+    ("Ada Example's", "Ada Example", None),
+    ("Example's", None, ("Example", 0)),
 )
 
 
 @st.composite
-def _planted_people(draw: st.DrawFn) -> tuple[str, list[tuple[str, int]]]:
+def _planted_people(
+    draw: st.DrawFn,
+) -> tuple[str, list[tuple[str, int]], list[tuple[str, int]]]:
     """Every way of writing an author above, and every way that names nobody, in an order
-    and among words drawn each time, with what the build should find and where."""
+    and among words drawn each time, with what the build should find and where, and each
+    family name it should warn stands alone."""
     parts: list[str] = []
     found: list[tuple[str, int]] = []
-    for written, what in draw(st.permutations(_PEOPLE_WRITTEN)):
+    alone: list[tuple[str, int]] = []
+    for written, what, family in draw(st.permutations(_PEOPLE_WRITTEN)):
         words = draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4))
         parts.append(" ".join(words) + draw(st.sampled_from((" ", "\n", "; "))))
         before, _bar, name = written.rpartition("|")
         parts.append(before)
         if what is not None:
             found.append((what, len("".join(parts))))
+        if family is not None:
+            alone.append((family[0], len("".join(parts)) + family[1]))
         parts.append(name + draw(st.sampled_from((" ", ". ", "\n", ", "))))
-    return "".join(parts), sorted(found, key=lambda item: (item[1], item[0]))
+    by_place = {"key": lambda item: (item[1], item[0])}
+    return "".join(parts), sorted(found, **by_place), sorted(alone, **by_place)
 
 
 @holds(150, _planted_people())
 def test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else(
-    planted: tuple[str, list[tuple[str, int]]],
+    planted: tuple[str, list[tuple[str, int]], list[tuple[str, int]]],
 ) -> None:
     """A name with any space between its words, a line break or a no-break space among
     them; an initial before the family name or after it; an ORCID iD inside its link; an
     e-mail address and an institution in any case. Not a family name or a given name alone,
     a city, a country, two words of an institution, nor a name a letter away."""
-    text, expected = planted
+    text, expected, _alone = planted
     assert names_in(text, sought(PEOPLE)) == expected, text
+
+
+@holds(150, _planted_people())
+def test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own(
+    planted: tuple[str, list[tuple[str, int]], list[tuple[str, int]]],
+) -> None:
+    """A family name as `authors.yaml` writes it is found standing alone, with either
+    apostrophe and before a possessive: not inside the name in full or an address, which
+    are found as those, in another case, inside a longer word or joined to one by a hyphen
+    (F12 of the Known-gaps triage)."""
+    text, _expected, alone = planted
+    wanted = sought(PEOPLE)
+    assert blinding.families_in(text, blinding.family_names(PEOPLE), wanted) == alone, text
+
+
+from generated import cited_names  # noqa: E402
+
+
+@holds(150, cited_names())
+def test_a_cited_author_s_name_alone_is_found_outside_a_citation_only(
+    drawn: tuple[str, str, str, list[str]],
+) -> None:
+    """The family name of an author the bibliography gives a work to is not found in a
+    citation as a style prints one, before a year or "et al.", and is found anywhere else;
+    a name the bibliography gives no work to is found in a citation too (round 1 of #1014;
+    the author, 2026-12-10)."""
+    text, cited, _uncited, alone = drawn
+    families = blinding.family_names(PEOPLE)
+    found = blinding.families_in(text, families, [], frozenset({cited}))
+    assert [name for name, _start in found] == alone, text
+
+
+def _a_cited_name_is_found_in_a_citation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r"(?!)"))
+
+
+def _any_name_before_a_year_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.families_in
+
+    def loose(text, families, wanted, cited=frozenset()):
+        return real(text, families, wanted, frozenset(one.what for one in families))
+
+    patch.setattr(blinding, "families_in", loose)
+
+
+def _a_cited_name_is_found_nowhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r""))
+
+
+def _a_family_name_is_found_inside_the_name_in_full(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.families_in
+    patch.setattr(blinding, "families_in", lambda text, families, wanted: real(
+        text, families, []))  # fmt: skip
+
+
+def _a_family_name_is_found_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.family_names
+
+    def loose(authors: Any, *, latex: bool = False) -> list[Any]:
+        return [blinding.Sought(one.what, re.compile(one.pattern.pattern, re.IGNORECASE))
+                for one in real(authors, latex=latex)]  # fmt: skip
+
+    patch.setattr(blinding, "family_names", loose)
+
+
+def _a_family_name_is_found_joined_by_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.family_names
+
+    def joined(authors: Any, *, latex: bool = False) -> list[Any]:
+        return [blinding.Sought(one.what, re.compile(one.pattern.pattern.replace("-", "")))
+                for one in real(authors, latex=latex)]  # fmt: skip
+
+    patch.setattr(blinding, "family_names", joined)
+
+
+def _a_family_name_alone_is_not_looked_for(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F12.
+    patch.setattr(blinding, "family_names", lambda authors, *, latex=False: [])
 
 
 # --------------------------------------------- a zero-width character in a word of the source
@@ -21671,6 +21782,97 @@ def test_a_value_is_stated_whole_or_not_at_all(drawn: tuple[str, str]) -> None:
             assert contains(quote, value), (quote, value)
 
 
+from generated import (  # noqa: E402
+    WIDE_POINTED,
+    era_years,
+    grouped,
+    grouped_numbers,
+    stored_pages,
+    wide_quotations,
+)
+
+
+@holds(100, wide_quotations())
+def test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """A Japanese or a Chinese source sets its digits, stops and brackets full-width, and the
+    author types them half-width. Read as other characters, every quotation of such a source
+    was refused, and every value in it (Drug_Japan D24). A number set after a word's comma or
+    stop, "男性，12名", is stated; the digits after a point with no figure before it, ".37",
+    are not (round 1 of #1019). Each number of `WIDE_NUMBERS` and `WIDE_AFTER_A_WORD`, and
+    `WIDE_POINTED`, is in every source drawn; a number with its first figure cut off is still
+    not stated."""
+    source, typed_whole, numbers = drawn
+    assert contains(source, typed_whole), (source, typed_whole)
+    for number in numbers:
+        assert states_value(source, number), (source, number)
+        cut = number[1:]
+        if number[:1].isdigit() and cut[:1].isdigit() and cut not in numbers:
+            assert not states_value(source, cut), (source, cut)
+    assert not states_value(source, WIDE_POINTED[1]), (source, WIDE_POINTED)
+
+
+@holds(100, grouped_numbers())
+def test_a_number_is_stated_however_its_thousands_are_grouped(
+    cases: list[tuple[str, str, str]],
+) -> None:
+    """A source prints 1041 where the journal prints "1,041", or "1 041" with a thin space,
+    and the number is the same: it was refused as not in the quotation (Drug_Japan D25). A
+    point does not group (1.041 is another number in English), and the first groups of a
+    longer number, or its last, are not that number: "1,041" is not stated by "1,041,500",
+    nor "041,500". Each grouping of `GROUPINGS` is in every example."""
+    for quote, digits, decimals in cases:
+        for mark in ("", ",", " "):
+            value = grouped(digits, mark) + decimals
+            assert states_value(quote, value), (quote, value)
+        pointed = grouped(digits, ".") + decimals
+        assert not states_value(quote, pointed), (quote, pointed)
+        if len(digits) > 6:
+            leading = grouped(digits[:-3], ",")
+            assert not states_value(quote, leading), (quote, leading)
+            # Drawn at random, the last groups are seldom the first ones as well, which is
+            # where a space-grouped "999 999" was found in "999 999 999": they are asked
+            # apart.
+            trailing = grouped(digits[-6:], ",")
+            assert not states_value(quote, trailing), (quote, trailing)
+
+
+@holds(100, era_years())
+def test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar(
+    cases: list[tuple[str, int]],
+) -> None:
+    """A Japanese source gives a year by its era, 令和８年 for 2026 and 平成元年 for 1989, and the
+    paper gives it in the Western calendar. An entry that names its calendar has the era's
+    year read as the Western one (Drug_Japan D28); one that names none has it read as it is
+    written. The years either side are not stated. Each era of `ERAS`, in each way of
+    `ERA_FORMS`, is in every example."""
+    for sentence, western in cases:
+        assert states_value(sentence, str(western), "japanese"), (sentence, western)
+        assert not states_value(sentence, str(western)), (sentence, western)
+        for other in (western - 1, western + 1):
+            assert not states_value(sentence, str(other), "japanese"), (sentence, other)
+
+
+@holds(60, stored_pages())
+def test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares(
+    pages: list[dict[str, Any]],
+) -> None:
+    """A stored copy of a source's web page is read in the character set it declares, its
+    entities as the characters they are, an inline element joining the words around it, and
+    nothing of its script or its stylesheet. A Shift_JIS page read as UTF-8 was replacement
+    characters, `&amp;` stayed as it is written, and a word split by `<b>` was two
+    (Drug_Japan D24, D27). A superscript or a subscript beside a digit stays apart from it:
+    `13.4<sup>2</sup>` read as 13.42 verified that misquote (round 1 of #1019), and so does a
+    digit from a digit on the other side of any element or a comment, a raised `<span>` or a
+    link among them (round 2). A page of each declaration of `PAGE_CHARSETS` is in every
+    example, and every way of `PAGE_MARKUP` on every page."""
+    read = READINGS["stored page"]()(pages)
+    for page, text in zip(pages, read, strict=True):
+        assert text == normalise(" ".join(page["words"])), (page["split"], text)
+        assert "scriptword" not in text and "styleword" not in text, text
+
+
 @holds(150, printings())
 def test_a_value_an_earlier_output_printed_is_this_one_however_it_was_printed(
     cases: list[dict[str, Any]],
@@ -23443,6 +23645,36 @@ def test_a_technical_sense_adds_nothing_to_the_vocabulary_rate(text: str) -> Non
 _NUMBER_WORDS = journal_quotes_gate._WORDS
 
 
+@holds(150, bound_word_counts())
+def test_a_binding_counts_the_words_it_prints(drawn: tuple[str, dict[str, str], int]) -> None:
+    """The word count takes a bound pointer for the two words it prints, its number alone
+    for one, and a value for the words of its printed form, one where the count is not
+    given it; an anchor, a block and a binding typed in code count none (F12 of the
+    Known-gaps triage). Measured as a section, the same words are the main text's."""
+    text, printed, expected = drawn
+    assert sections_module.count_words(text, printed) == expected, text
+    measured = sections_module.measure(f"# Results\n\n{text}", printed=printed)
+    assert measured.main_text_words == expected + 1, text
+
+
+def _a_binding_counts_no_word(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F12: the count masked every binding.
+    patch.setattr(sections_module, "_bindings_as_printed", lambda text, printed: text)
+
+
+def _a_value_counts_one_word_whatever_it_prints(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module._bindings_as_printed
+    patch.setattr(sections_module, "_bindings_as_printed", lambda text, printed: real(text, None))
+
+
+def _a_binding_in_code_counts_its_words(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_INLINE_CODE", re.compile(r"(?!)"))
+
+
+#: White space between two cells of a table of limits, which sets no thousands off.
+_CELL_GAPS = ("\t", "\n", "  ", " \t", "\N{NO-BREAK SPACE} ")
+
+
 @st.composite
 def _limits_quoted(draw: st.DrawFn) -> list[tuple[str, int, bool]]:
     """A limit, and its number written into a quote each way a page writes it, and each way
@@ -23476,6 +23708,16 @@ def _limits_quoted(draw: st.DrawFn) -> list[tuple[str, int, bool]]:
         (among(f"{small}{small} {group}"), group, False),
         (among(f"{value + 1000} {group}"), group, True),
         (among(f"{group + 1} {group}"), group, True),
+        # The first group of such a number is its thousands, and no number of its own; one
+        # before a group that is not of three digits is (F12 of the Known-gaps triage).
+        (among(f"{small} {group}"), small, False),
+        (among(f"{small}{small} {group}"), small * 11, False),
+        (among(f"{small} {group}0"), small, True),
+        (among(f"{small} {group // 10}"), small, True),
+        # Nor before white space that is no single space, as a table's cells have between.
+        (among(f"{small}{draw(st.sampled_from(_CELL_GAPS))}{group}"), small, True),
+        # And the number the two would make is read whole there, as it was before.
+        (among(f"{small}{draw(st.sampled_from(_CELL_GAPS))}{group}"), small * 1000 + group, True),
     ]
     return draw(st.permutations(cases))
 
@@ -24438,6 +24680,64 @@ def _a_value_is_some_characters_of_a_number(patch: pytest.MonkeyPatch) -> None:
         "states_value",
         lambda quote, value: normalise(value).lower() in normalise(quote).lower(),
     )
+
+
+def _a_full_width_form_is_not_folded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_WIDE", {})
+
+
+def _a_number_is_printed_one_way(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_printed_forms", lambda value: [value])
+
+
+def _a_group_ends_no_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_FURTHER_GROUP", "(?!)")
+
+
+def _a_group_starts_no_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_EARLIER_GROUP", "")
+
+
+def _no_era_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setitem(literature_sources.CALENDARS, "japanese", {})
+
+
+def _an_era_starts_a_year_late(patch: pytest.MonkeyPatch) -> None:
+    eras = literature_sources.CALENDARS["japanese"]
+    patch.setitem(literature_sources.CALENDARS, "japanese", {e: y + 1 for e, y in eras.items()})
+
+
+def _the_first_year_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_FIRST_YEAR", "初")
+
+
+def _a_stored_page_is_read_as_utf_8(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_decoded", lambda raw: raw.decode("utf-8", "replace"))
+
+
+def _an_inline_element_parts_its_words(patch: pytest.MonkeyPatch) -> None:
+    inline = {"a", "abbr", "b", "em", "i", "span", "strong", "sup"}
+    patch.setattr(journal_quotes_gate, "_BLOCKS", journal_quotes_gate._BLOCKS | inline)
+
+
+def _a_raised_digit_joins_the_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_APART", frozenset())
+
+
+def _an_element_joins_two_digits(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_SEAM", "")
+
+
+def _a_mark_after_a_word_keeps_a_number_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_NOT_BEFORE", r"(?<![0-9.,])")
+
+
+def _a_point_before_a_decimal_lets_it_in(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_NOT_BEFORE", r"(?<![0-9])(?<![0-9][.,])")
+
+
+def _a_stylesheet_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_UNREAD", frozenset({"script"}))
 
 
 def _a_comment_is_read_for_its_stops(patch: pytest.MonkeyPatch) -> None:
@@ -27050,6 +27350,20 @@ def _a_limit_is_read_after_a_space_between_thousands(patch: pytest.MonkeyPatch) 
     patch.setattr(journal_quotes_gate, "_GROUP_BEFORE", re.compile(r"(?!)"))
 
 
+def _a_number_before_its_thousands_is_a_number_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F12: "3 500 words" stated 3.
+    patch.setattr(journal_quotes_gate, "_GROUP_AFTER", re.compile(r"(?!)"))
+
+
+def _any_white_space_sets_thousands_off(patch: pytest.MonkeyPatch) -> None:
+    # As the rule was before round 1 of #1013.
+    patch.setattr(journal_quotes_gate, "_APART", re.compile(r"(?!)"))
+
+
+def _a_number_before_any_three_digits_is_their_thousands(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_GROUP_AFTER", re.compile(r" [0-9]{3}"))
+
+
 def _a_group_of_three_before_a_space_is_a_thousand(patch: pytest.MonkeyPatch) -> None:
     # As the rule was before round 4 of #297: "900 150" a thousand and more, not 150.
     patch.setattr(journal_quotes_gate, "_GROUP_BEFORE",
@@ -27927,6 +28241,18 @@ def _the_discussion_is_not_read_for_its_interpretation(patch: pytest.MonkeyPatch
     patch.setattr(reported_gate.Walk, "_argues", reported_gate.Walk._in_results)
 
 
+def _every_paper_argues_somewhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: True)
+
+
+def _no_paper_argues_anywhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: False)
+
+
+def _only_the_first_line_is_asked_where_the_paper_argues(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: inside(1))
+
+
 def _every_section_is_read_for_its_interpretation(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(reported_gate.Walk, "_argues", lambda self: True)
 
@@ -28612,6 +28938,18 @@ def _a_model_need_not_quote(patch: pytest.MonkeyPatch) -> None:
     sort_quotes = anchoring.sort_quotes
     patch.setattr(anchoring, "sort_quotes", lambda findings, read, *, must_quote: sort_quotes(
         findings, read, must_quote=False))  # fmt: skip
+
+
+def _paper_yaml_s_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "titles_read", lambda paper: {})
+
+
+def _paper_yaml_s_short_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "PAPER_TITLES", {"title": anchoring.PAPER_TITLES["title"]})
 
 
 def _a_blank_quote_quotes_something(patch: pytest.MonkeyPatch) -> None:
@@ -31516,8 +31854,18 @@ def test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_els
     colour by, R's names in Python, a subscript with arithmetic in it or two numbers, a list
     of one number, after a keyword too (`in [3]`, `return [3]`), a zero compared
     with another name, a status compared with another number, a status assigned as a call's
-    argument, and a column called status (round 1 of #817). G3 reports the second kind's
-    numbers, in the order of the lines, and no other."""
+    argument, and a column called status (round 1 of #817). And the lines of Drug_Japan D9,
+    D12 and D42, each beside its lookalike: a backtick-quoted name in a data frame followed by
+    a geom's size, beside a number of that data frame; a regular expression's pattern of
+    digits, beside a replacement or a string matched that holds a number, and either after
+    an argument passed by name (`gsub(pattern = "x", "5 cases", s)`), in a call R pipes into
+    (`|>`, `%>%`), with a placeholder for the piped value (`.`, `_`), and as the value under a
+    name in stringr's named vector (`c("x" = "5 cases")`, round 1 of #1021); a line type's dash
+    pattern, beside its digits as a title, with an odd count or with words; a data frame's
+    column of layout (`hjust`), beside one of data (`size = c(3, 5)`, `(a + b) / 2`), in a
+    constructor called by its module too (`pd.DataFrame`, `tibble::tibble`), whose typed
+    number is data inside a plotting call (Basile, 2026-12-10). G3
+    reports the second kind's numbers, in the order of the lines, and no other."""
     read = READINGS["figure script numbers"]()
     for suffix, text, said in drawn:
         found = read({"suffix": suffix, "text": text})["findings"]
@@ -31652,6 +32000,117 @@ def _keywords_open_subscripts(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.text import code
 
     patch.setattr(code, "_KEYWORDS", frozenset())
+
+
+def _a_backtick_is_read_a_character_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    """R's backticks quote nothing: the `[` of `` `[` `` opens a bracket that never closes
+    (Drug_Japan D9)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_NAME_QUOTE", {})
+
+
+def _a_regular_expression_s_pattern_is_drawn(patch: pytest.MonkeyPatch) -> None:
+    """The pattern of `grep("[0-9]", x)` read as text the figure draws (Drug_Japan D12)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "pattern", lambda self, arguments, language: False)
+
+
+def _every_argument_of_a_regular_expression_is_its_pattern(patch: pytest.MonkeyPatch) -> None:
+    """The replacement of `sub("x", "5 cases", s)` passed with the pattern."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "pattern", lambda self, arguments, language: any(
+        argument.call in (self.regular_expressions or {}).get(language or "", {})
+        for argument in arguments))  # fmt: skip
+
+
+def _a_place_counts_the_arguments_passed_by_name(patch: pytest.MonkeyPatch) -> None:
+    """An argument's place taken among all its call's arguments' formals: the replacement of
+    `gsub(pattern = "x", "5 cases", s)` read as its pattern."""
+    from manuscript_guard.text import code
+
+    def formal(self: Any, formals: tuple[str, ...]) -> str | None:
+        if self.name is not None:
+            return self.name
+        if self.position is None or self.position >= len(formals):
+            return None
+        return formals[self.position]
+
+    patch.setattr(code.Argument, "formal", formal)
+
+
+def _a_piped_call_counts_from_its_first_formal(patch: pytest.MonkeyPatch) -> None:
+    """`labels |> str_replace("x", "5 cases")` read as if nothing were piped into it: its
+    replacement taken for its pattern (round 1 of #1021)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PIPES", ())
+
+
+def _a_placeholder_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    """`labels %>% str_replace(., "[0-9]", "5 cases")` read as if the piped value came first:
+    its pattern taken for no pattern."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PLACEHOLDERS", frozenset())
+
+
+def _a_named_vector_s_values_are_patterns(patch: pytest.MonkeyPatch) -> None:
+    """`str_replace_all(s, c("x" = "5 cases"))`'s replacement read as a pattern."""
+    from manuscript_guard.gates import figure_source
+
+    patch.setattr(figure_source, "_NAMED_VECTORS", frozenset())
+
+
+def _a_string_names_no_argument(patch: pytest.MonkeyPatch) -> None:
+    """The value of `c("x" = "5 cases")` read as passed under no name."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_keys", lambda tokens, index: False)
+
+
+def _a_dash_pattern_is_drawn(patch: pytest.MonkeyPatch) -> None:
+    """The `"22"` of `linetype = "22"` read as text the figure draws (Drug_Japan D42)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "dash_pattern", lambda self, number, language: False)
+
+
+def _any_line_type_or_value_is_a_dash_pattern(patch: pytest.MonkeyPatch) -> None:
+    """Any string under `linetype =` or among any scale's `values` passed, whatever it
+    holds: `linetype = "222"` and `values = c("22 cases")`."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "dash_pattern", lambda self, number, language: any(
+        argument.name in ("linetype", "values") for argument in number.arguments))  # fmt: skip
+
+
+def _a_layout_column_is_data(patch: pytest.MonkeyPatch) -> None:
+    """`hjust = -0.05` in a data frame read as data typed into it (Drug_Japan D42)."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "layout_column", lambda self, arguments: False)
+
+
+def _every_column_is_layout(patch: pytest.MonkeyPatch) -> None:
+    """Every column of a data constructor taken for layout: `size = c(3, 5)` too."""
+    from manuscript_guard.gates.figure_source import PlotVocabulary
+
+    patch.setattr(PlotVocabulary, "layout_column", lambda self, arguments: True)
+
+
+def _a_qualified_constructor_is_not_one(patch: pytest.MonkeyPatch) -> None:
+    """`pd.DataFrame(...)` read as no data constructor, as before Basile's answer on Drug_Japan
+    D42 (2026-12-10): its numbers bound to nothing, and inside a plotting call layout."""
+    import dataclasses
+
+    from manuscript_guard.gates import figure_source
+
+    kept = figure_source.load_vocabulary()
+    patch.setattr(figure_source, "load_vocabulary", lambda: dataclasses.replace(
+        kept, qualified_constructors=frozenset()))  # fmt: skip
 
 
 def _a_stylesheet_is_drawn(patch: pytest.MonkeyPatch) -> None:
@@ -32393,7 +32852,71 @@ def _a_rule_s_word_is_asked_of_what_a_finding_says(patch: pytest.MonkeyPatch) ->
 
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
 #: of these rules has been wrong, or a mutant a review found alive.
+from generated import boxes_set_apart  # noqa: E402
+
+from manuscript_guard.build import apart as apart_module  # noqa: E402
+
+
+@holds(100, boxes_set_apart())
+def test_a_box_set_apart_is_cut_whole_and_nothing_else_is(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """A box the journal takes as a file of its own leaves the manuscript with everything
+    under its heading, a part of its own too, up to the next heading of its level or above
+    or the end of the file; a heading typed in code ends none, and a title that only holds
+    the box's name is no box (F12 of the Known-gaps triage)."""
+    text, kept, cut = drawn
+    rules, _ = boxes_module.box_rules(
+        {"boxes": [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]}
+    )
+    found = apart_module.spans(text, rules)
+    assert len(found) == 4, text
+    manuscript = apart_module._without(text, found)
+    boxes = "".join(text[start:end] for start, end, _rule in found)
+    assert manuscript.count("#") + boxes.count("#") == text.count("#"), text
+    assert [word for word in kept if word not in manuscript] == [], text
+    assert [word for word in cut if word in manuscript] == [], text
+    assert [word for word in cut if word not in boxes] == [], text
+
+
+def _a_box_ends_at_the_next_heading_of_any_level(patch: pytest.MonkeyPatch) -> None:
+    real = apart_module.find_headings
+
+    def flat(text):
+        return [dataclasses.replace(one, level=1) for one in real(text)]
+
+    patch.setattr(apart_module, "find_headings", flat)
+
+
+def _a_box_set_apart_runs_to_the_end_of_its_file(patch: pytest.MonkeyPatch) -> None:
+    real = apart_module.spans
+
+    def spans(text, rules):
+        return [(start, len(text), rule) for start, _end, rule in real(text, rules)][:1]
+
+    patch.setattr(apart_module, "spans", spans)
+
+
+def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPatch) -> None:
+    def box_of(title, rules):
+        return next((rule for rule in rules if "highlights" in title.lower()), None)
+
+    patch.setattr(apart_module, "box_of", box_of)
+
+
 BROKEN = {
+    "a box ends at the next heading of any level": (
+        _a_box_ends_at_the_next_heading_of_any_level,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
+    "a box set apart runs to the end of its file": (
+        _a_box_set_apart_runs_to_the_end_of_its_file,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
+    "a title that holds a box's name is the box set apart": (
+        _a_title_that_holds_a_box_s_name_is_the_box_set_apart,
+        test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
+    ),
     "any words stand between a level and its interval": (
         _any_words_stand_between_a_level_and_its_interval,
         test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,
@@ -33790,6 +34313,14 @@ BROKEN = {
         _a_model_need_not_quote,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
     ),
+    "a quote of paper.yaml's title is looked for in the files alone": (
+        _paper_yaml_s_title_is_not_read,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "paper.yaml's short title is not read with its title": (
+        _paper_yaml_s_short_title_is_not_read,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
     "a quote of white space quotes something": (
         _a_blank_quote_quotes_something,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
@@ -34329,6 +34860,18 @@ BROKEN = {
     "the Discussion is not read for its interpretation": (
         _the_discussion_is_not_read_for_its_interpretation,
         test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted,
+    ),
+    "every paper argues somewhere": (
+        _every_paper_argues_somewhere,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
+    ),
+    "no paper argues anywhere": (
+        _no_paper_argues_anywhere,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
+    ),
+    "only the first line is asked where the paper argues": (
+        _only_the_first_line_is_asked_where_the_paper_argues,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
     ),
     "every section is read for its interpretation": (
         _every_section_is_read_for_its_interpretation,
@@ -39329,6 +39872,30 @@ BROKEN = {
         _a_limit_is_read_after_a_space_between_thousands,
         test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
     ),
+    "a number before its thousands is a number of its own": (
+        _a_number_before_its_thousands_is_a_number_of_its_own,
+        test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
+    ),
+    "any white space sets a number's thousands off": (
+        _any_white_space_sets_thousands_off,
+        test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
+    ),
+    "a number before any three digits is their thousands": (
+        _a_number_before_any_three_digits_is_their_thousands,
+        test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
+    ),
+    "a binding counts no word": (
+        _a_binding_counts_no_word,
+        test_a_binding_counts_the_words_it_prints,
+    ),
+    "a value counts one word whatever it prints": (
+        _a_value_counts_one_word_whatever_it_prints,
+        test_a_binding_counts_the_words_it_prints,
+    ),
+    "a binding typed in code counts its words": (
+        _a_binding_in_code_counts_its_words,
+        test_a_binding_counts_the_words_it_prints,
+    ),
     "a group of three digits before a space is a thousand": (
         _a_group_of_three_before_a_space_is_a_thousand,
         test_a_limit_is_stated_by_its_number_and_by_no_longer_one,
@@ -39624,6 +40191,62 @@ BROKEN = {
     "a ligature is not folded": (
         _a_ligature_is_not_folded,
         test_a_quotation_typed_from_its_source_is_found_and_one_it_does_not_hold_is_not,
+    ),
+    "a full-width form is not folded": (
+        _a_full_width_form_is_not_folded,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a number is printed one way": (
+        _a_number_is_printed_one_way,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "a group ends no number": (
+        _a_group_ends_no_number,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "a group starts no number": (
+        _a_group_starts_no_number,
+        test_a_number_is_stated_however_its_thousands_are_grouped,
+    ),
+    "no era is read": (
+        _no_era_is_read,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "an era starts a year late": (
+        _an_era_starts_a_year_late,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "the first year of an era is not read": (
+        _the_first_year_is_not_read,
+        test_a_year_of_an_era_states_its_western_year_where_the_entry_names_the_calendar,
+    ),
+    "a stored page is read as UTF-8": (
+        _a_stored_page_is_read_as_utf_8,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "an inline element parts its words": (
+        _an_inline_element_parts_its_words,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "a superscript joins the digit beside it": (
+        _a_raised_digit_joins_the_number,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "an element joins the digits on either side of it": (
+        _an_element_joins_two_digits,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "a comma or a stop after a word keeps a number out": (
+        _a_mark_after_a_word_keeps_a_number_out,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a decimal with no figure before its point is a number": (
+        _a_point_before_a_decimal_lets_it_in,
+        test_a_source_set_in_east_asian_type_states_what_a_person_types_of_it,
+    ),
+    "a stored page's stylesheet is read": (
+        _a_stylesheet_is_read,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
     ),
     "a value is some characters of a longer number": (
         _a_value_is_some_characters_of_a_number,
@@ -41119,6 +41742,34 @@ BROKEN = {
         _a_name_is_one_space_apart,
         test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else,
     ),
+    "a cited name is found in a citation": (
+        _a_cited_name_is_found_in_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "any name before a year is a citation": (
+        _any_name_before_a_year_is_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "a cited name is found nowhere": (
+        _a_cited_name_is_found_nowhere,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "a family name is found inside the name in full": (
+        _a_family_name_is_found_inside_the_name_in_full,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name is found in any case": (
+        _a_family_name_is_found_in_any_case,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name is found joined by a hyphen": (
+        _a_family_name_is_found_joined_by_a_hyphen,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name alone is not looked for": (
+        _a_family_name_alone_is_not_looked_for,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
     "an institution is found in its own case only": (
         _an_institution_is_in_its_own_case,
         test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else,
@@ -42528,6 +43179,25 @@ BROKEN = {
         _a_field_named_by_a_keyword_is_a_keyword,
         test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else,
     ),
+    **{case: (broken, test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_else)
+       for case, broken in (
+           ("a backtick is read a character at a time", _a_backtick_is_read_a_character_at_a_time),
+           ("a regular expression's pattern is drawn", _a_regular_expression_s_pattern_is_drawn),
+           ("every argument of a regular expression is its pattern",
+            _every_argument_of_a_regular_expression_is_its_pattern),
+           ("a place counts the arguments passed by name",
+            _a_place_counts_the_arguments_passed_by_name),
+           ("a piped call counts from its first formal",
+            _a_piped_call_counts_from_its_first_formal),
+           ("a placeholder is not read", _a_placeholder_is_not_read),
+           ("a named vector's values are patterns", _a_named_vector_s_values_are_patterns),
+           ("a string names no argument", _a_string_names_no_argument),
+           ("a dash pattern is drawn", _a_dash_pattern_is_drawn),
+           ("any line type or value is a dash pattern", _any_line_type_or_value_is_a_dash_pattern),
+           ("a layout column is data", _a_layout_column_is_data),
+           ("every column is layout", _every_column_is_layout),
+           ("a qualified constructor is not one", _a_qualified_constructor_is_not_one),
+       )},
     "an SVG's stylesheet is drawn text": (
         _a_stylesheet_is_drawn,
         test_g3_reads_the_text_an_svg_draws_and_nothing_else,

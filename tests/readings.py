@@ -604,6 +604,20 @@ def _summary_claims() -> Reading:
     return claimed
 
 
+@reading("interpretation unread")
+def _interpretation_unread() -> Reading:
+    """Whether each of the files given has a heading, and whether a heading over a line of it
+    names its Results or its Discussion: a paper with headings and none such is noted as
+    having had no sentence read (`interpretation-unread`)."""
+    from manuscript_guard.gates.interpretation import _paper_read
+    from manuscript_guard.gates.reported import Walk
+
+    def read(papers: list[dict[str, Any]]) -> list[list[bool]]:
+        return [list(_paper_read(paper["text"], Walk(None))[1:]) for paper in papers]
+
+    return read
+
+
 @reading("interpretation sentences")
 def _interpretation_sentences() -> Reading:
     """Each sentence of a file's Results and Discussion, and of a file of its supplement's,
@@ -3047,11 +3061,17 @@ def _finding_quotes() -> Reading:
     """Which review findings' quotes stand in the files their reading read, as `review --run`
     and `review --seal` find them (`anchoring.sort_quotes`), for a model, who must quote,
     and for a person, who may not: `given` holds the manuscript's `files` by name, the names
-    of those the reading `read`, and the `findings`, each with an id and maybe a quote."""
+    of those the reading `read`, `paper.yaml`'s fields as `paper`, whose title and short
+    title every reading read (`anchoring.titles_read`, Drug_Japan D41), and the `findings`,
+    each with an id and maybe a quote. A source without `titles_read` read no title, and is
+    compared as one that reads none."""
+    from manuscript_guard import anchoring
     from manuscript_guard.anchoring import read_of, sort_quotes
 
     def found(given: dict[str, Any]) -> dict[str, Any]:
-        read = read_of([given["files"][name] for name in given["read"]])
+        titles_read = getattr(anchoring, "titles_read", lambda paper: {})
+        titles = titles_read(given["paper"]).values()
+        read = read_of([*(given["files"][name] for name in given["read"]), *titles])
         return {
             "model": sort_quotes(given["findings"], read, must_quote=True),
             "person": sort_quotes(given["findings"], read, must_quote=False),
@@ -3349,6 +3369,20 @@ def _blind_names() -> Reading:
     return blind_names
 
 
+@reading("blind family names")
+def _blind_family_names() -> Reading:
+    """Each family name of `generated.PEOPLE` standing alone in a text, and where: what the
+    build warns of in a document reviewed blind."""
+    from manuscript_guard.build.blinding import families_in, family_names, sought
+
+    wanted, families = sought(PEOPLE), family_names(PEOPLE)
+
+    def blind_family_names(text: str) -> list[list[Any]]:
+        return [[what, start] for what, start in families_in(text, families, wanted)]
+
+    return blind_family_names
+
+
 # ------------------------------------------------- what a Word document hides from its reader
 
 #: How a run of a generated document looks, by name: the run properties Word reads it with.
@@ -3607,6 +3641,36 @@ def _quotation() -> Reading:
         }
 
     return quotation
+
+
+@reading("stored page")
+def _stored_page() -> Reading:
+    """The text the literature chain reads of a stored copy of a web page (`read_source`),
+    from a generated page's bytes, in the character set the page declares."""
+    from manuscript_guard.literature.sources import read_source
+
+    def found(pages: list[dict[str, Any]]) -> list[str]:
+        read = []
+        with tempfile.TemporaryDirectory() as folder:
+            for at, page in enumerate(pages):
+                stored = Path(folder) / f"page{at}.html"
+                stored.write_bytes(bytes.fromhex(page["bytes"]))
+                read.append(read_source(stored))
+        return read
+
+    return found
+
+
+@reading("value as printed")
+def _value_as_printed() -> Reading:
+    """Whether a quotation states a value, for quotations that print a number otherwise than
+    the value does: grouped in threes, or in the full-width digits of East Asian type."""
+    from manuscript_guard.literature.sources import states_value
+
+    def stated(asked: list[dict[str, str]]) -> list[bool]:
+        return [states_value(each["quote"], each["value"]) for each in asked]
+
+    return stated
 
 
 @reading("pdf figure")

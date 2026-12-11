@@ -26,6 +26,7 @@ from manuscript_guard import (
     cli_build,
     cli_checking,
     cli_data,
+    cli_doctor,
     cli_literature,
     cli_review,
     cli_setup,
@@ -77,6 +78,10 @@ from manuscript_guard.cli_data import (  # noqa: F401
     cmd_vault,
     cmd_verify,
 )
+
+# The parser takes this from this module by name (`cli_doctor.add_doctor`), so it is
+# imported here though nothing below names it.
+from manuscript_guard.cli_doctor import cmd_doctor  # noqa: F401
 
 # The parser takes each of these from this module by name (`cli_literature`'s `add_...`), so
 # they are imported here though nothing below names them.
@@ -1008,8 +1013,8 @@ def _note_stale_skills(start: Path) -> None:
 #: command is in one group, but `hook`: an agent tool calls it and an author never does.
 COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Setup & Guide",
-     ("init", "setup", "next", "set", "stages", "journal", "style", "install-skills",
-      "report-issue")),  # fmt: skip
+     ("init", "setup", "doctor", "next", "set", "stages", "journal", "style",
+      "install-skills", "report-issue")),  # fmt: skip
     (
         "Checking & Audit",
         (
@@ -1083,7 +1088,8 @@ DAILY_COMMANDS: tuple[tuple[str, str], ...] = (
 HOW_TO_START = (
     "To start a paper: `manuscript-guard init` scaffolds the project, "
     "`manuscript-guard setup questions` lists the decisions still open, and "
-    "`manuscript-guard setup apply` writes your answers."
+    "`manuscript-guard setup apply` writes your answers; `manuscript-guard doctor` says "
+    "which programs to install beside it."
 )
 HELP_ALL = "--help-all"
 
@@ -1173,6 +1179,8 @@ def build_parser() -> argparse.ArgumentParser:
     cli_build.add_package(sub)
 
     cli_setup.add_guide(sub)
+
+    cli_doctor.add_doctor(sub)
 
     cli_data.add_palettes(sub)
 
@@ -1416,6 +1424,11 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         raise  # the reader stopped reading (`| head`): not a fault of the tool's
     except Exception as exc:
+        # An error of the toolkit's own that the command let through is still its sentence
+        # about the author's files, and no fault (`crashes.on_purpose`).
+        if crashes.on_purpose(exc):
+            print(f"manuscript-guard: {exc}", file=sys.stderr)
+            return 2
         if crashes.debugging():
             raise
         return _unexpected(args.command, exc)

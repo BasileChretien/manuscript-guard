@@ -35,7 +35,15 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from manuscript_guard import __version__
-from manuscript_guard.panel.providers import ANTHROPIC, LOOPBACK, OPENAI, Model, usable_key
+from manuscript_guard.panel.providers import (
+    ANTHROPIC,
+    LOOPBACK,
+    OPENAI,
+    Model,
+    in_context_window,
+    usable_key,
+)
+from manuscript_guard.panel.reply import SCHEMA, sent_schema
 
 ANTHROPIC_VERSION = "2023-06-01"
 #: Anthropic's API requires a cap. This one leaves room for a long review and is within what
@@ -86,13 +94,26 @@ class CallFailed(Exception):
     """One call produced nothing that can be filed.
 
     `kind` says why, in a word a caller can branch on. `text` is what the model did write,
-    where it wrote anything, so the author can read a reply that was refused.
+    where it wrote anything, so the author can read a reply that was refused. `usage` is the
+    provider's count of the tokens it used, and `reasoning` the length in characters of any
+    reasoning the API returned beside the reply, where a reply came back: they say where a
+    reply stopped (Drug_Japan D45).
     """
 
-    def __init__(self, kind: str, message: str, text: str = "") -> None:
+    def __init__(
+        self,
+        kind: str,
+        message: str,
+        text: str = "",
+        *,
+        usage: dict[str, int] | None = None,
+        reasoning: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.kind = kind
         self.text = text
+        self.usage = usage or {}
+        self.reasoning = reasoning
 
 
 @dataclass(frozen=True)
@@ -116,7 +137,11 @@ def build_body(
     """The request body, as the bytes that are sent. It never holds the key.
 
     Nothing is set that the author did not ask for: no temperature, which some models
-    refuse, and no streaming.
+    refuse, and no streaming. A provider whose API takes a JSON schema is sent the one the
+    reply is validated against, less its `$schema` and `$id` annotations and not strict, for
+    its server to hold the reply to (Drug_Japan D43); one that takes only JSON mode is asked
+    for a JSON object. Either way the reply is
+    validated when it comes back, and refused if it does not fit.
     """
     provider = model.provider
     if provider.api == ANTHROPIC:
@@ -134,7 +159,12 @@ def build_body(
                 {"role": "user", "content": user},
             ],
         }
-        if provider.json_mode:
+        if provider.json_schema:
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": SCHEMA, "schema": sent_schema(), "strict": False},
+            }
+        elif provider.json_mode:
             body["response_format"] = {"type": "json_object"}
         if max_output_tokens and provider.max_tokens_field:
             body[provider.max_tokens_field] = max_output_tokens
@@ -319,6 +349,38 @@ def _count(usage: object, name: str) -> int | None:
     return value if counted else None
 
 
+#: The longest name of a count of a provider's `usage` that is kept with a refused reply.
+_USAGE_NAME = 60
+
+
+def usage_kept(usage: object) -> dict[str, int]:
+    """The counts of a provider's `usage`, by name, one level of nesting written as
+    `completion_tokens_details.reasoning_tokens`: what is kept with a refused reply, for the
+    author to see where it stopped (Drug_Japan D45). Only counts, under names of letters,
+    digits and `_.`, are kept: the rest is the provider's words, and goes into no file."""
+    kept: dict[str, int] = {}
+    if not isinstance(usage, dict):
+        return kept
+    for name, value in usage.items():
+        inner = value.items() if isinstance(value, dict) else ()
+        for full, count in [(name, value), *((f"{name}.{key}", one) for key, one in inner)]:
+            plain = isinstance(full, str) and len(full) <= _USAGE_NAME and all(
+                char.isascii() and (char.isalnum() or char in "_.") for char in full)
+            if plain and isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+                kept[full] = count
+    return kept
+
+
+def _reasoning(document: object, keys: tuple[str, ...]) -> int | None:
+    """How many characters of reasoning a message or a content block holds under `keys`,
+    where it holds any as text."""
+    if not isinstance(document, dict):
+        return None
+    found = [document.get(key) for key in keys]
+    texts = [text for text in found if isinstance(text, str) and text]
+    return sum(map(len, texts)) if texts else None
+
+
 def _text_parts(content: object) -> str | None:
     """A reply's text, whether given as a string or as typed parts. None when it is neither.
 
@@ -340,8 +402,12 @@ def _unreadable(model: Model, why: str) -> CallFailed:
     )
 
 
-def _read_openai(model: Model, document: dict) -> tuple[str, str | None, str | None, object]:
-    """The text, how the reply ended, a refusal if there was one, and the usage."""
+def _read_openai(
+    model: Model, document: dict
+) -> tuple[str, str | None, str | None, object, int | None]:
+    """The text, how the reply ended, a refusal if there was one, the usage, and how many
+    characters of reasoning came beside the text: DeepSeek's `reasoning_content`, and the
+    `reasoning` of Ollama and OpenRouter."""
     choices = document.get("choices")
     choice = choices[0] if isinstance(choices, list) and choices else None
     message = choice.get("message") if isinstance(choice, dict) else None
@@ -358,16 +424,23 @@ def _read_openai(model: Model, document: dict) -> tuple[str, str | None, str | N
         finish if isinstance(finish, str) else None,
         refusal if isinstance(refusal, str) and refusal.strip() else None,
         document.get("usage"),
+        _reasoning(message, ("reasoning_content", "reasoning")),
     )
 
 
-def _read_anthropic(model: Model, document: dict) -> tuple[str, str | None, str | None, object]:
+def _read_anthropic(
+    model: Model, document: dict
+) -> tuple[str, str | None, str | None, object, int | None]:
     content = document.get("content")
     text = _text_parts(content) if isinstance(content, list) else None
     if text is None:
         raise _unreadable(model, "no content blocks")
     stop = document.get("stop_reason")
-    return text, stop if isinstance(stop, str) else None, None, document.get("usage")
+    thought = [_reasoning(block, ("thinking",)) for block in content
+               if isinstance(block, dict) and block.get("type") == "thinking"]  # fmt: skip
+    counted = [count for count in thought if count is not None]
+    reasoning = sum(counted) if counted else None
+    return text, stop if isinstance(stop, str) else None, None, document.get("usage"), reasoning
 
 
 #: How each API says a reply finished, was cut short, or was refused. Anything else (a tool
@@ -383,8 +456,15 @@ _ENDINGS = {
 }
 
 
-def read_reply(model: Model, response: HttpResponse, key: str | None = None) -> Reply:
-    """Turn a 2xx answer into a `Reply`, or say why it is not one."""
+def read_reply(
+    model: Model,
+    response: HttpResponse,
+    key: str | None = None,
+    *,
+    max_output_tokens: int | None = None,
+) -> Reply:
+    """Turn a 2xx answer into a `Reply`, or say why it is not one. `max_output_tokens` is
+    the cap the request set, which says what a reply cut short ran into."""
     if len(response.body) > MAX_BYTES:
         raise _unreadable(model, f"more than {MAX_BYTES} bytes")
     try:
@@ -396,29 +476,28 @@ def read_reply(model: Model, response: HttpResponse, key: str | None = None) -> 
 
     anthropic = model.provider.api == ANTHROPIC
     read = _read_anthropic if anthropic else _read_openai
-    text, finish, refusal, usage = read(model, document)
+    text, finish, refusal, usage, reasoning = read(model, document)
     finished, cut, refused, (tokens_in, tokens_out) = _ENDINGS[ANTHROPIC if anthropic else OPENAI]
+    # Kept with the reply where it is refused, to show where it stopped (Drug_Japan D45).
+    spent = {"usage": usage_kept(usage), "reasoning": reasoning}
 
     who = model.reader
     if refusal or finish in refused:
         said = f": {_scrub(refusal, key)}" if refusal else ""
-        raise CallFailed("refused", f"{who} declined to answer{said}", text)
+        raise CallFailed("refused", f"{who} declined to answer{said}", text, **spent)
     if finish in cut:
-        raise CallFailed(
-            "truncated",
-            f"{who} stopped at its output limit ({finish}); a reply cut short is not filed. "
-            "Raise review.max_output_tokens in paper.yaml, or use a model with more room",
-            text,
-        )
+        raise CallFailed("truncated", _cut_short(model, finish, max_output_tokens,
+                                                 _count(usage, tokens_in)), text, **spent)
     if finish not in finished:
         raise CallFailed(
             "incomplete",
             f"{who} did not finish its reply (it stopped with "
             f"{_scrub(str(finish), key)[:80]!r})",
             text,
+            **spent,
         )
     if not text.strip():
-        raise CallFailed("empty", f"{who} answered with no text")
+        raise CallFailed("empty", f"{who} answered with no text", **spent)
 
     response_id = document.get("id")
     named = document.get("model")
@@ -429,6 +508,26 @@ def read_reply(model: Model, response: HttpResponse, key: str | None = None) -> 
         finish=finish,
         input_tokens=_count(usage, tokens_in),
         output_tokens=_count(usage, tokens_out),
+    )
+
+
+def _cut_short(model: Model, finish: str, cap: int | None, prompt: int | None) -> str:
+    """Why a reply was cut short, and what gives it more room. A model Ollama runs here with
+    no cap set filled its context window, which holds the prompt and the reply together:
+    the advice named review.max_output_tokens, which was not set (Drug_Japan D45)."""
+    who = model.reader
+    if cap is None and in_context_window(model):
+        took = (f"the prompt took {prompt:,} tokens of it" if prompt is not None
+                else "the reply does not say how many tokens the prompt took")  # fmt: skip
+        return (
+            f"{who} stopped at the end of its context window ({finish}): Ollama's num_ctx "
+            f"holds the prompt and the reply together, and {took}, leaving the rest for the "
+            "reply and any reasoning before it. A reply cut short is not filed. Use a model "
+            "with a larger context, or raise num_ctx in the model's Modelfile"
+        )
+    return (
+        f"{who} stopped at its output limit ({finish}); a reply cut short is not filed. "
+        "Raise review.max_output_tokens in paper.yaml, or use a model with more room"
     )
 
 
@@ -444,8 +543,11 @@ def call(
     sleep: Callable[[float], None] = time.sleep,
     retries: int = RETRIES,
     timeout: float = TIMEOUT_SECONDS,
+    max_output_tokens: int | None = None,
 ) -> Reply:
-    """Send one request and return its finished reply, or raise `CallFailed`."""
+    """Send one request and return its finished reply, or raise `CallFailed`.
+    `max_output_tokens` is the cap the body sets, which says what a reply cut short ran
+    into."""
     provider = model.provider
     if provider.key_env and not key:
         # The caller checks this before a run. Here it is the last place to stop a request
@@ -488,7 +590,7 @@ def call(
             )
         if not 200 <= response.status < 300:
             raise _refuse_status(model, response, key)
-        return read_reply(model, response, key)
+        return read_reply(model, response, key, max_output_tokens=max_output_tokens)
     raise AssertionError("unreachable: the loop returns or raises")  # pragma: no cover
 
 
@@ -509,5 +611,6 @@ __all__ = [
     "default_transport",
     "endpoint",
     "read_reply",
+    "usage_kept",
     "without_key",
 ]

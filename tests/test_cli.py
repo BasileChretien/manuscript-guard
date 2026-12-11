@@ -2058,7 +2058,7 @@ def test_every_command_the_start_line_names_can_be_run_as_written() -> None:
     from manuscript_guard.cli import HOW_TO_START
 
     named = re.findall(r"`manuscript-guard ([^`]+)`", HOW_TO_START)
-    assert [words.split()[0] for words in named] == ["init", "setup", "setup"], named
+    assert [words.split()[0] for words in named] == ["init", "setup", "setup", "doctor"], named
     assert len(re.findall(r"`[^`]+`", HOW_TO_START)) == len(named)
     for words in named:
         build_parser().parse_args(words.split())  # a usage error is SystemExit, and fails

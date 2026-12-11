@@ -618,8 +618,17 @@ class _Shown(HTMLParser):
     none`: a guidelines page folds its sections in accordions and tabs, and the author opens
     one and copies a quote from it (DESIGN.md, Known gaps)."""
 
-    def __init__(self) -> None:
+    def __init__(self, unshown: frozenset[str] = _UNSHOWN, *, edged: frozenset[str] = frozenset(),
+                 edge: str = "", seam: str = "") -> None:  # fmt: skip
         super().__init__(convert_charrefs=True)
+        #: What is not read, with all it holds: `_UNSHOWN` for a journal's page.
+        self.unshown = unshown
+        #: The inline elements whose start and end are marked by `edge` in `parts`, and what
+        #: marks the start and end of every other element and a comment, for the caller to
+        #: read: neither for a journal's page.
+        self.edged = edged
+        self.edge = edge
+        self.seam = seam
         self.parts: list[str] = []
         self._skipping: str | None = None
         self._depth = 0
@@ -632,7 +641,7 @@ class _Shown(HTMLParser):
             if tag == self._skipping:
                 self._depth += 1
             return
-        if tag in _UNSHOWN:
+        if tag in self.unshown:
             self._skipping, self._depth = tag, 1
             return
         self._navigation += tag == "nav"
@@ -642,6 +651,7 @@ class _Shown(HTMLParser):
         elif tag == "a" and self._after_link:
             self.parts.append(" ")
             self._after_link = False
+        self.parts.append(self.edge if tag in self.edged else self.seam)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -662,6 +672,11 @@ class _Shown(HTMLParser):
             self._after_link = False
         elif tag == "a" and self._navigation:
             self._after_link = True
+        self.parts.append(self.edge if tag in self.edged else self.seam)
+
+    def handle_comment(self, data: str) -> None:
+        if self._skipping is None:
+            self.parts.append(self.seam)
 
     def handle_data(self, data: str) -> None:
         if self._skipping is None:
@@ -919,6 +934,18 @@ _DIGITS = r"(?<![0-9.,]){}(?![.,]?[0-9])"
 #: are thousands, and do not state 500. "3500 250" and "900 150", a limits table saved as
 #: text, state 250 and 150: no journal's limit runs to 100,000.
 _GROUP_BEFORE = re.compile(r"(?:\A|[^0-9.,])[0-9]{1,2} \Z")
+#: A space and a group of three digits, after a group of one or two: the group before is
+#: the number's thousands, and is no number of its own. "3 500 words" does not state 3 (F12
+#: of the Known-gaps triage; Basile, 2026-12-10). The space is one, as `normalise` leaves
+#: an ordinary, a thin or a no-break one; `_APART` keeps any other white space from it.
+_GROUP_AFTER = re.compile(r" [0-9]{3}(?![0-9])")
+#: White space between two numbers that sets no thousands off: a tab, a line break or
+#: several spaces, as a table of limits copied from a page has between its cells ("6\t150").
+#: `normalise` would make it the one space `_GROUP_AFTER` reads (round 1 of #1013).
+_APART = re.compile(
+    r"(?<=[0-9])(?![ \u00a0\u2009\u202f][0-9])"
+    r"\s+(?=[0-9])"
+)
 #: A number's word, not inside a longer word: "fourteen" and "fourfold" do not state 4.
 _WORD = r"\b{}\b"
 
@@ -978,11 +1005,23 @@ def _states(quote: str, value: int | float) -> bool:
                     return True
         return False
     value = int(value)
+    # The same text with a bar where white space sets no thousands off: each number stands
+    # in both, in the same order.
+    apart = normalise(_APART.sub(" | ", quote)).lower()
     for form in _forms(value):
-        for found in re.finditer(_DIGITS.format(re.escape(form)), text):
+        digits = _DIGITS.format(re.escape(form))
+        # A group of one or two digits holds no space, so it stands in both texts alike;
+        # a form with a space in it ("3 500") stands in the first alone where a bar parts
+        # it, and is read there as it was.
+        leads = len(form) <= 2 and form.isdigit()
+        there = re.finditer(digits, apart) if leads else None
+        for found in re.finditer(digits, text):
             three = len(form) == 3 and form.isdigit()
-            if not (three and _GROUP_BEFORE.search(text[: found.start()])):
-                return True
+            if three and _GROUP_BEFORE.search(text[: found.start()]):
+                continue
+            if there is not None and _GROUP_AFTER.match(apart, next(there).end()):
+                continue
+            return True
     if not 0 <= value < len(_WORDS):
         return False
     return re.search(_WORD.format(_WORDS[value]), text) is not None

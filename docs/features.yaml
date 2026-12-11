@@ -75,6 +75,18 @@ features:
     tests: [tests/test_setup.py]
     docs: docs/setup.md
 
+  - id: programs-to-install
+    stage: start
+    title: Say what to install
+    says: >-
+      Says which programs and extensions this machine has beside the package, what each
+      missing one unlocks, which the project needs, and the one command that installs them,
+      run for you once you type yes.
+    status: works
+    commands: [doctor]
+    tests: [tests/test_doctor.py]
+    docs: docs/install.md
+
   - id: what-next
     stage: start
     title: Say what to do now
@@ -565,11 +577,17 @@ features:
     title: Numbers from other papers
     says: >-
       A number taken from a paper is kept with its sentence, quoted word for word, and the
-      quote has to be in the stored copy of that paper.
+      quote has to be in the stored copy of that paper, read as its publisher wrote it: a
+      web page in the character set it declares, full-width digits as digits, thousands
+      grouped either way, and a Japanese era's year as its Western year where the entry
+      names that calendar.
     status: works
     gates: [G7]
     skills: [literature-verify]
-    tests: [tests/test_literature.py, tests/test_placement.py]
+    tests:
+      - tests/test_literature.py
+      - tests/test_placement.py
+      - tests/test_corruption.py::test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified
 
   - id: passages
     stage: cite
@@ -734,10 +752,17 @@ features:
     title: Claims kept to the results
     says: >-
       The abstract and the conclusions claim no more than the Results they sum up, and an
-      estimate whose interval includes no effect is not stated as one.
+      estimate whose interval includes no effect is not stated as one. The sentences of the
+      Results and the Discussion that claim on neither a result nor a citation are counted
+      for a reader, and a paper with neither section is told that none were read.
     status: works
     gates: [G8]
-    tests: [tests/test_claims.py, tests/test_intervals.py]
+    tests:
+      - tests/test_claims.py
+      - tests/test_intervals.py
+      - tests/test_corruption.py::test_a_sentence_that_claims_on_neither_a_result_nor_a_citation_is_counted
+      - tests/test_corruption.py::test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read
+      - tests/test_corruption.py::test_explain_says_why_it_lists_no_sentence_of_a_paper_whose_headings_argue_nowhere
 
   - id: every-reader
     stage: check

@@ -178,7 +178,14 @@ def transcribe_columns(path: Path, recipe: ColumnRecipe) -> tuple[list[Item], st
         for block in (left, right):
             items.extend(parse_column(block, recipe.min_text_words))
     if not items:
-        raise RecipeError(f"{path.name}: no items found on pages {recipe.pages}")
+        # Xpdf's pdftotext sets one space after an item's number where poppler sets
+        # several, and no line is then an item's: the message says which one is wanted.
+        raise RecipeError(
+            f"{path.name}: no items found on pages {recipe.pages}. A checklist's page is "
+            "read as poppler's pdftotext lays it out; another pdftotext on PATH, such as "
+            "Xpdf's, which Git for Windows installs, sets an item's line otherwise: put "
+            "poppler's first on PATH"
+        )
 
     seen: set[str] = set()
     unique = []

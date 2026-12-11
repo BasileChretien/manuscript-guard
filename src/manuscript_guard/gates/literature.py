@@ -155,7 +155,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
             )
             continue
 
-        if not states_value(quote, value.display):
+        if not states_value(quote, value.display, detail.get("calendar")):
             failed += 1
             report = report.with_findings(
                 Finding(
@@ -181,7 +181,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
         report = report.merge(_whole_number_mean(key, value, detail))
         report = report.merge(_whole_number_sd(key, value, detail))
         report = report.merge(_binary_mean(key, value, detail))
-        beside = words_beside(quote, value.display)
+        beside = words_beside(quote, value.display, detail.get("calendar"))
         if len(beside) < WORDS_BESIDE:
             report = report.with_findings(
                 Finding(

@@ -28,6 +28,7 @@ from manuscript_guard.communicate import Refused, folder, require_enabled
 from manuscript_guard.communicate import drafts as drafts_module
 from manuscript_guard.communicate.status import OUT, publication
 from manuscript_guard.findings import FAIL
+from manuscript_guard.titles import printed_setting
 
 #: Who each channel's text is for, and how it is made: by the tool alone, or with slots.
 AUDIENCES = {
@@ -171,7 +172,7 @@ def _compose(project, channel: str, parts, link: str | None) -> list[tuple[str, 
     if channel == "overview":
         return [(text(d.overview_note(), attached=[OVERVIEW]), {OVERVIEW: "overview"})]
     if channel == "poster":
-        return [(text(d.poster(parts, str(project.paper.get("title") or ""))), {})]
+        return [(text(d.poster(parts, str(printed_setting(project, "title") or ""))), {})]
     if channel == "storyboard":
         return [(text(d.storyboard(parts)), {})]
     if channel == "data-announcement":

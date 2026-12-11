@@ -43,6 +43,7 @@ from manuscript_guard.checking.items import SCHEMA
 from manuscript_guard.checking.methods import GROUP as METHODS_GROUP
 from manuscript_guard.literature.bibfile import read_entries as _records_read_here
 from manuscript_guard.text.placeholders import ANCHOR, PLACEHOLDER, without_anchors
+from manuscript_guard.titles import printed_setting
 
 #: What is asked of each kind, in words needing no instructions.
 GROUPS = (
@@ -1073,7 +1074,7 @@ def produce_with_notes(
     )
     return {
         "schema": SCHEMA,
-        "title": str(project.paper.get("short_title") or project.paper.get("title") or ""),
+        "title": printed_setting(project, "short_title") or printed_setting(project, "title"),
         "groups": [dict(group) for group in GROUPS],
         "items": items,
     }, unread + tuple(f"methods: {why}" for why in unavailable.values()), tuple(notes), unavailable

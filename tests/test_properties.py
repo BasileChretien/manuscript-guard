@@ -4668,6 +4668,29 @@ def _a_glossary_line_with_a_space_for_its_tab_is_no_entry(patch: pytest.MonkeyPa
     patch.setattr(glossary, "_spelt_entry", lambda line, begin: None)
 
 
+from generated import HARD_BROKEN, hard_broken_glossaries  # noqa: E402
+
+
+@holds(30, hard_broken_glossaries())
+def test_a_glossary_s_hard_break_is_no_part_of_its_long_form(text: str) -> None:
+    """A list of abbreviations typed one entry a line, each ended by Markdown's hard break, a
+    backslash, gives each long form without it: spelt out again in the text, in lower case,
+    it is the same meaning, and no form is said to be defined twice (HTA B5). The text's
+    definitions come after the list's, and restate them."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    again = sorted(f.message.split()[0] for f in report.findings
+                   if f.code == "abbreviation-redefined")  # fmt: skip
+    assert again == [], text
+    assert len(HARD_BROKEN) == 5
+
+
+def _a_glossary_s_hard_break_stays_in_its_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import glossary
+
+    patch.setattr(glossary, "_unbroken", lambda line: line)
+
+
 def _the_statistical_list_is_empty(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_statistical", lambda: frozenset())
 
@@ -37090,6 +37113,10 @@ BROKEN = {
     "a glossary line with a space for its tab is no entry": (
         _a_glossary_line_with_a_space_for_its_tab_is_no_entry,
         test_a_word_list_s_spaced_line_defines_where_its_words_spell_it,
+    ),
+    "a glossary's hard break stays in its line": (
+        _a_glossary_s_hard_break_stays_in_its_line,
+        test_a_glossary_s_hard_break_is_no_part_of_its_long_form,
     ),
     "a quote's line of marks is no blank line": (
         _a_quote_s_line_of_marks_is_no_blank_line,

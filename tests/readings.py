@@ -4568,6 +4568,20 @@ def shown(document: Path) -> list[str]:
     return lines
 
 
+@reading("hard-broken glossaries")
+def _hard_broken_glossaries() -> Reading:
+    """G14's findings on a text whose list of abbreviations has an entry a line, each ended by
+    Markdown's hard break (HTA B5)."""
+    from manuscript_guard.gates.language import _judge, _Known, _shipped
+
+    def abbreviations(text: str) -> dict[str, Any]:
+        exact, lowered = _shipped()
+        return _told(_judge([_file(text)], _Known(exact, lowered), Path(".")))
+
+    _file("")
+    return abbreviations
+
+
 @reading("marked up")
 def _marked_up() -> Reading:
     """The marked-up copy of a generated revision: as it shows its changes, and as it reads

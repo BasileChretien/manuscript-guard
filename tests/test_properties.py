@@ -20031,7 +20031,9 @@ def test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not(
     label to `check` and to the audit alike. A count beside a label is a number still
     (review round 1 of #1046): after a comma; before the people it counts, a word of any
     kind between or none; past twenty; before the label word again; out of order; after a
-    singular word and "and"; and before "times" or "x"."""
+    singular word and "and"; and before "times" or "x". After a singular word, a range's
+    end is any higher label and a letter rising after the same number is in order, and a
+    list a word before the label word is one (review round 2 of #1046)."""
     text, labels, counts = drawn
     for classifier in (Classifier.load(), Classifier.load(rendered=True)):
         scan = classifier.scan(text)
@@ -20077,7 +20079,10 @@ _only_a_word_of_letters_stands_between = _a_label_list_s_pattern(
     r"(?:[^\s.;:!?]+\s+)?(?:patient|", r"(?:[a-z]+\s+)?(?:patient|")
 #: The label word after a list counts nothing.
 _a_label_word_after_a_list_counts_nothing = _a_label_list_s_pattern(
-    r"|\s+(?:[^\s.;:!?]+\s+)?(?:phase|grade", r"|(?!)(?:phase|grade")
+    r"|\s+(?:phase|grade", r"|(?!)(?:phase|grade")
+#: A word between a list and the label word ends the list, as it does the people's.
+_a_word_between_a_list_and_a_label_word_ends_it = _a_label_list_s_pattern(
+    r"|\s+(?:phase|grade", r"|\s+(?:[^\s.;:!?]+\s+)?(?:phase|grade")
 #: "Times", "fold" and "x" end no list.
 _times_ends_no_list = _a_label_list_s_pattern(
     "(?:times\\b|[-\N{EN DASH}]?fold\\b|[\N{MULTIPLICATION SIGN}x](?![a-z]))|", "(?!)|")
@@ -20101,7 +20106,12 @@ def _labels_judged_by(name: str, judge: Callable) -> Callable[[pytest.MonkeyPatc
 _labels_in_any_order = _labels_judged_by("labels_in_order", lambda listed: True)
 #: After a singular word, any higher label is the next.
 _a_singular_word_takes_any_higher_label = _labels_judged_by(
-    "_each_the_next", lambda labels: all(b > a for a, b in zip(labels, labels[1:], strict=False)))
+    "_the_next", lambda before, after: after > before)
+#: After a singular word, a range's end is only the next label.
+_a_singular_word_s_range_takes_only_the_next = _labels_judged_by("_RANGE", re.compile("(?!)"))
+#: A label's letter is no part of it: "3a or 3b" is 3 and 3.
+_a_label_s_letter_is_no_part_of_it = _labels_judged_by(
+    "_label_key", lambda label: (int(label[1]), ""))
 #: After a singular word, "and" joins two labels.
 _a_singular_word_s_labels_join_by_and = _labels_judged_by("_JOINED_BY_AND", re.compile("(?!)"))
 #: After a plural, labels in any order are a list.
@@ -40470,6 +40480,18 @@ BROKEN = {
     ),
     "after a singular word and joins two labels": (
         _a_singular_word_s_labels_join_by_and,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a word between a list and a label word ends it": (
+        _a_word_between_a_list_and_a_label_word_ends_it,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word a range takes only the next label": (
+        _a_singular_word_s_range_takes_only_the_next,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label's letter is no part of it": (
+        _a_label_s_letter_is_no_part_of_it,
         test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
     ),
     "after a plural labels in any order are a list": (

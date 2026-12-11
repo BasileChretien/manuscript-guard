@@ -14394,6 +14394,20 @@ def test_a_count_beside_a_label_out_of_order_or_before_what_it_counts_is_a_numbe
     assert "1" not in reported, reported
 
 
+def test_a_singular_word_s_range_or_lettered_labels_are_labels(project: Path) -> None:
+    """HTA B6, review round 2 of #1046 (Basile, 2026-12-11, "Ranges and letters"): after a
+    singular word only the next label was taken, so "grade 3-5" and "grade 1 to 3" left an
+    unbound range and number, "stage 3a or 3b" an unbound 3b, and a list a word before the
+    label word, "grades 3-4 in arm A", was no list. A range's end is any higher label, a
+    letter rising after the same number is in order, and the label word ends a list only
+    right after it."""
+    reported = _reported(project, [
+        "Grade 3-5 events and grade 1 to 3 toxicity were common. Stage 3a or 3b disease was "
+        "treated. Grades 3-4 in arm A were rarer.\n",
+    ])  # fmt: skip
+    assert not {"3-5", "3", "3b", "3-4"} & reported, reported
+
+
 def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(
     project: Path,
 ) -> None:

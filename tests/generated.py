@@ -24132,26 +24132,37 @@ LABEL_WORDS = (("grade", "grades"), ("phase", "phases"), ("stage", "stages"), ("
                ("class", "classes"), ("quartile", "quartiles"))  # fmt: skip
 LABEL_JOINS = (" or ", " and ", " to ", " through ", " & ", "-", "\N{EN DASH}", "/")
 LABEL_JOINS_ONE = (" or ", " to ", " through ", "-", "\N{EN DASH}", "/")
+LABEL_RANGES = (" to ", " through ", "-", "\N{EN DASH}")
+LABEL_LETTERS = "abcd"
 LABEL_COUNTED = ("patients", "women", "cases", "participants", "children", "reports")
 LABEL_COUNTED_MORE = ("volunteers", "adults", "individuals", "respondents", "infants")
 LABEL_MARKED = ("HER2-positive", "newly-diagnosed", "(60%)", "ER+")
+#: The shapes of a list of labels in order (`_listed`), one of each in every text drawn.
+LABEL_SHAPES = ("plural", "next", "range", "letters")
 
 
-def _listed(draw: st.DrawFn, single: str, plural: str) -> tuple[str, str, list[int]]:
-    """A list of labels in order after a label word, and where its labels start: after a
-    singular word each the next one, joined by no "and"; after a plural any higher one."""
-    word = draw(st.sampled_from((single, plural)))
-    size = draw(st.integers(2, 4))
-    if word == single:
-        first = draw(st.integers(0, 21 - size))
-        labels = [str(first + at) for at in range(size)]
-        ends = (" or ", ", or ")
-        joins = LABEL_JOINS_ONE
-    else:
+def _listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
+    """A list of labels in order, and where its atoms start, of one of `LABEL_SHAPES`: after
+    a plural, any higher labels with any join; after a singular word, each the next label,
+    joined by no "and"; a range, its end any higher (review round 2 of #1046); and one
+    number with its letters rising, "3a or 3b"."""
+    size = 2 if shape == "range" else draw(st.integers(2, 4))
+    if shape == "plural":
         drawn = draw(st.sets(st.integers(0, 20), min_size=size, max_size=size))
         labels = [str(label) for label in sorted(drawn)]
-        ends = (" or ", " and ", ", or ", ", and ")
-        joins = LABEL_JOINS
+        ends, joins = (" or ", " and ", ", or ", ", and "), LABEL_JOINS
+    elif shape == "range":
+        low = draw(st.integers(0, 18))
+        labels = [str(low), str(draw(st.integers(low + 2, 20)))]
+        ends, joins = (), LABEL_RANGES
+    elif shape == "next":
+        first = draw(st.integers(0, 21 - size))
+        labels = [str(first + at) for at in range(size)]
+        ends, joins = (" or ", ", or "), LABEL_JOINS_ONE
+    else:
+        number = draw(st.integers(0, 20))
+        labels = [f"{number}{letter}" for letter in LABEL_LETTERS[:size]]
+        ends, joins = (" or ", ", or "), (" or ",)
     if size == 2:
         joined = [draw(st.sampled_from(joins))]
     else:
@@ -24164,14 +24175,16 @@ def _listed(draw: st.DrawFn, single: str, plural: str) -> tuple[str, str, list[i
         listed += joined[at - 1] if at else ""
         starts.append(len(listed))
         listed += label
-    return word, listed, starts
+    return listed, starts
 
 
 @st.composite
 def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
-    """A text of eleven sentences in an order drawn, with where its labels and its counts
-    start (HTA B6; review round 1 of #1046). One names a list of labels in order after a
-    label word (`_listed`). The others each hold a count beside a label: after a comma, the
+    """A text of fifteen sentences in an order drawn, with where its labels and its counts
+    start (HTA B6; review rounds 1 and 2 of #1046). Four name a list of labels in order
+    after a label word, one of each of `LABEL_SHAPES` (`_listed`), and one a plural's list a
+    word before the label word, "in arm A". The others each hold a count beside a label:
+    after a comma, the
     next label's number; after "or", the next label's number before the people it counts, a
     plain word between or none, and before them with a word that is no plain word between;
     past twenty after a plural and "or"; the next label's number after "or" before the label
@@ -24180,12 +24193,16 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
     numbers in order after "levels" before "times", and before "x". Each label of the list is
     a label, and each count is a number."""
     single, plural = draw(st.sampled_from(LABEL_WORDS))
-    word, listed, starts = _listed(draw, single, plural)
-    opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
-    first = opening.format(f"{word} {listed}")
-    first = first[:1].upper() + first[1:]
-    found = [first.index(listed) + at for at in starts]
-    sentences = [(first, found, [])]
+    sentences = []
+    for shape in LABEL_SHAPES:
+        listed, starts = _listed(draw, shape)
+        opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
+        first = opening.format(f"{plural if shape == 'plural' else single} {listed}")
+        first = first[:1].upper() + first[1:]
+        sentences.append((first, [first.index(listed) + at for at in starts], []))
+    listed, starts = _listed(draw, "plural")
+    before_arm = f"Events of {plural} {listed} in arm A were rarer."
+    sentences.append((before_arm, [before_arm.index(listed) + at for at in starts], []))
 
     def counted(sentence: str, *pieces: str) -> None:
         """`sentence`, whose counts start where each piece's last word does."""

@@ -341,6 +341,13 @@ structural:
       - {text: "Events of grade 1 to 2 were mild.", atom: "2"}
       - {text: "Grade 3 or 4 adverse events occurred in 12 patients.", atom: "4"}
       - {text: "Membership in Groups 1 and 3 rose.", atom: "3"}
+      # After a singular word a range's end is any higher label, a letter rising after the
+      # same number is in order, and a word before the label word leaves the list one
+      # (review round 2 of #1046).
+      - {text: "Grade 3-5 events occurred in 12 patients.", atom: "3-5"}
+      - {text: "Grade 1 to 3 toxicity was common.", atom: "3"}
+      - {text: "Stage 3a or 3b disease was treated.", atom: "3b"}
+      - {text: "Grades 3-4 in arm A were rarer.", atom: "3-4"}
       # Known gaps: a count of twenty or less of anything but people or reports, in order
       # after a label and a join, is read as a label.
       - {text: "In groups 2 and 12 hepatic events occurred.", atom: "12"}
@@ -353,6 +360,7 @@ structural:
       - {text: "There were 5 grade 3 and 2 grade 4 events.", atom: "2"}
       - {text: "In grade 3 or 7 events occurred.", atom: "7"}
       - {text: "Groups 5 or 2 were merged.", atom: "2"}
+      - {text: "Stage 3b or 3a disease was treated.", atom: "3a"}
       - {text: "In group 2 and 12 volunteers withdrew.", atom: "12"}
       # The label word again, the people with a word of any kind between, or a multiplier.
       - {text: "There were 7 grade 3 or 4 grade 4 events.", atom: "4"}

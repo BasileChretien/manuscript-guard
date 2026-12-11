@@ -7113,8 +7113,9 @@ Open, recorded as each change landed:
 - **A count in order after a list of labels is a label unless it counts people.** "Grade 3 or
   4" and "grades 3-5" are labels whole (HTA B6): a number of twenty or less joined to a label
   by "or", "to", "through", a dash or a slash, and after a plural by "and" or "&" too, is
-  read as the list's next label where it is the next one after a singular word, or any
-  higher one after a plural; unless "times", "fold" or "x", the label word again, or the
+  read as the list's next label where it is in order: after a singular word the next one,
+  or any higher one at a range's end ("grade 3-5"); after a plural any higher one. It is
+  not read so where "times", "fold", "x" or the label word follows it at once, or the
   people or reports it would count follow it, a word apart at most. "In group 2 and 12
   patients withdrew", "5 grade 3 and 2 grade 4 events" and "levels 3 to 5 times" report
   their counts; "In groups 2 and 12 hepatic events occurred" and "In arm 2 or 3 renal events

@@ -27,9 +27,11 @@ expected:
   - reading: label lists
     why: >-
       every label of a list in order after a label word is a label (HTA B6): "grade 3 or 4",
-      "grades 3-5", "phases 2, 3 or 4" and the like, whose labels after the first, or whose
-      range, the base reports as numbers; the counts beside a label are numbers to both, and
-      so are "levels 3 to 5 times", which the base reads as two numbers too
+      "grades 3-5", "phases 2, 3 or 4", and since review round 2 "grade 3-5", "stage 3a or
+      3b" and a list a word before the label word, "grades 3-4 in arm A", whose labels after
+      the first, or whose range, the base reports as numbers; the counts beside a label are
+      numbers to both, and so are "levels 3 to 5 times", which the base reads as two numbers
+      too
   - reading: finding quotes
     why: >-
       a quote of paper.yaml's title or short title is looked for there, beside the files the

@@ -422,6 +422,135 @@ def test_the_optional_steps_are_those_the_tool_has(tmp_path: Path) -> None:
     assert "optional:checker" not in ids and "optional:proof" not in ids
 
 
+def test_a_program_the_project_lacks_is_one_optional_step_at_every_stage(tmp_path: Path) -> None:
+    """Only `next` names a missing program unasked (Basile, 2026-12-11): one optional step, at
+    drafting as at submission and whatever fails, first of its tier, whose install is the
+    author's yes."""
+    lacking = (("pandoc", "pandoc"), ("zotero", "Zotero"), ("poppler", "poppler"))
+    failing = settled(tmp_path, stage="drafting", programs=lacking,
+                      findings=(at(tmp_path, "G6", "model-artefact", FAIL),))  # fmt: skip
+    (action,) = [a for a in decide(failing) if a.id == "optional:programs"]
+    assert (action.rule, action.tier, action.who) == ("optional", 10, "author")
+    assert action.title.endswith(": pandoc, Zotero and poppler")
+    assert "doctor" in action.why and action.argv is None
+    options = {option.id: option for option in action.choice.options}
+    assert (options["doctor"].argv, options["doctor"].who) == (("doctor",), "agent")
+    assert (options["install"].argv, options["install"].who) == (("doctor", "--install"), "author")
+    assert options["install"].label == "Install them"
+    assert action.choice.recommended == "doctor"
+    one = settled(tmp_path, stage="submission", programs=lacking[:1])
+    ids = [a.id for a in decide(one)]
+    assert ids.index("optional:programs") == ids.index("optional:review") - 1
+    assert [a.title for a in decide(one) if a.id == "optional:programs"][0].endswith(": pandoc")
+    # Elsewhere, where `next` named the project's folder, so do the commands.
+    away = settled(tmp_path, stage="drafting", programs=lacking, cwd=tmp_path / "elsewhere")
+    (action,) = [a for a in decide(away) if a.id == "optional:programs"]
+    assert action.choice.options[1].argv == ("doctor", tmp_path.as_posix(), "--install")
+    assert "optional:programs" not in {a.id for a in decide(settled(tmp_path, stage="drafting"))}
+
+
+def _small_paper(root: Path) -> Path:
+    (root / "manuscript").mkdir(parents=True)
+    (root / "paper.yaml").write_text("title: A paper\nstage: drafting\n", encoding="utf-8")
+    (root / "manuscript" / "main.md").write_text("# Results\n", encoding="utf-8")
+    return root
+
+
+def _empty_machine(home: Path):
+    """A machine with nothing on it, on which no program may be run."""
+    from manuscript_guard.doctor import probe
+
+    def never(*_args, **_kwargs):
+        raise AssertionError("a program was run")
+
+    return probe.Machine(system=probe.LINUX, which=lambda _name: None, run=never, env={},
+                         home=home, exists=lambda _path: False, zotero_ping=lambda: False,
+                         better_bibtex=never, has_module=lambda _name: False)  # fmt: skip
+
+
+def test_next_finds_what_the_project_needs_as_doctor_does_and_runs_no_program(
+    tmp_path: Path,
+) -> None:
+    from manuscript_guard.guide.reading import with_programs
+
+    root = _small_paper(tmp_path / "paper")
+    state = with_programs(settled(root), _empty_machine(tmp_path / "home"))
+    assert state.programs == (("pandoc", "pandoc"), ("zotero", "Zotero"),
+                              ("better-bibtex", "Better BibTeX"), ("poppler", "poppler"))
+    # Only a project is asked about: elsewhere nothing is needed, only listed by `doctor`.
+    for kind in (NO_PROJECT, AUTHORS_ONLY, UNREADABLE):
+        alone = State(kind=kind, root=root, cwd=root)
+        assert with_programs(alone, _empty_machine(tmp_path / "home")) is alone
+
+
+def test_next_leaves_an_renv_project_s_r_packages_to_renv_as_doctor_does(tmp_path: Path) -> None:
+    from manuscript_guard.guide.reading import with_programs
+
+    root = _small_paper(tmp_path / "paper")
+    (root / "analysis").mkdir()
+    (root / "analysis" / "01.R").write_text("x <- 1\n", encoding="utf-8")
+
+    def keys() -> list[str]:
+        machine = _empty_machine(tmp_path / "home")
+        return [key for key, _label in with_programs(settled(root), machine).programs]
+
+    assert "r" in keys() and "r-packages" in keys()
+    (root / "renv.lock").write_text("{}", encoding="utf-8")
+    assert "r" in keys() and "r-packages" not in keys()
+
+
+def test_a_machine_that_cannot_be_read_is_a_note_and_next_still_decides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from manuscript_guard.guide.reading import with_programs
+
+    monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
+
+    def broken(_name):
+        raise OSError("no PATH to read")
+
+    machine = replace(_empty_machine(tmp_path), which=broken)
+    state = with_programs(settled(_small_paper(tmp_path / "paper")), machine)
+    assert state.programs == ()
+    assert any(note.startswith("which programs this computer has could not be read")
+               for note in state.notes)  # fmt: skip
+
+
+def test_next_names_a_missing_program_and_the_suite_keeps_it_from_this_machine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from manuscript_guard.doctor import probe
+    from manuscript_guard.guide.reading import NO_PROGRAMS
+
+    root = _small_paper(tmp_path / "paper")
+    monkeypatch.setattr(probe, "here", lambda: _empty_machine(tmp_path / "home"))
+
+    def said() -> set[str]:
+        assert main(["next", str(root), "--json"]) == 0
+        return {action["id"] for action in json.loads(capsys.readouterr().out)["actions"]}
+
+    assert "optional:programs" not in said()  # the suite sets NO_PROGRAMS
+    monkeypatch.delenv(NO_PROGRAMS)
+    assert "optional:programs" in said()
+
+
+def test_only_next_looks_for_programs() -> None:
+    """`check`, the hooks and the status line decide without them (Basile, 2026-12-11): the
+    one call that reads them is `next`'s."""
+    callers = set()
+    for path in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for call in ast.walk(node):
+                if isinstance(call, ast.Call) and "with_programs" in (
+                        getattr(call.func, "attr", None), getattr(call.func, "id", None)):
+                    callers.add((path.name, node.name))
+    assert callers == {("cli_setup.py", "cmd_next")}
+
+
 def test_next_lists_the_works_with_no_stored_source_before_the_co_author_s_page(
     tmp_path: Path,
 ) -> None:

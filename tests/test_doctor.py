@@ -75,6 +75,8 @@ def test_every_piece_says_what_it_unlocks_and_where_it_comes_from() -> None:
         installable = piece.winget or piece.brew or piece.cask or piece.apt or piece.by_hand
         assert installable or piece.key == "r-packages", piece.key
         assert all(name.count(".") >= 1 for name in piece.winget), piece.key
+        # `next` lists the short names, one after another, in a sentence.
+        assert not any(mark in piece.label for mark in (":", ",", " and ")), piece.key
 
 
 def test_install_md_prints_the_table_of_every_piece() -> None:
@@ -315,6 +317,12 @@ def test_a_latex_project_in_r_needs_latex_perl_and_r_and_not_pandoc(tmp_path) ->
     ("```{sql, connection=db}\nSELECT 1\n```\n", True),
     ("```{stan, output.var='m'}\nparameters {}\n```\n", True),
     ("Call `run()` with `x`.\n", False),
+    ("Pearson's `r = 0.42` here.\n```{python}\nx = 1\n```\n", False),
+    ("`R squared` was high.\n", False),
+    ("The mean was `{r} mean(x)`.\n", True),
+    ("---\njupyter: python3\n---\n```{sql}\nSELECT 1\n```\n", False),
+    ("---\njupyter: python3\n---\nThe mean was `r mean(x)`.\n", False),
+    ("---\nengine: knitr\n---\nText only.\n", True),
 ])  # fmt: skip
 def test_a_quarto_document_needs_r_only_where_it_has_an_r_chunk(tmp_path, chunk, r) -> None:
     """A Quarto document runs Python as well as R (review of #1043): R is needed for one only
@@ -362,6 +370,43 @@ def test_an_renv_project_s_r_packages_are_left_to_renv(tmp_path) -> None:
     assert not plain.renv and planning.in_project(lacking, plain) == lacking
 
 
+#: The emitter as renv.lock records it once installed from GitHub.
+FROM_GITHUB = {"Package": "manuscriptguard", "Source": "GitHub", "RemoteType": "github",
+               "RemoteUsername": "BasileChretien", "RemoteRepo": "manuscript-guard",
+               "RemoteSubdir": "r/manuscriptguard"}  # fmt: skip
+
+
+def test_the_renv_step_says_what_the_lock_holds_and_restores_only_what_it_can_fetch(
+    tmp_path,
+) -> None:
+    """Round 3 of the review of #1043: no lock yet, a lock with a byte-order mark or no
+    packages, and an emitter recorded from somewhere renv::restore() cannot fetch it."""
+    root = _project(tmp_path, analysis="01.R")
+
+    def said() -> str:
+        return planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+
+    (root / "renv").mkdir()
+    (root / "renv" / "activate.R").write_text("source('renv')\n", encoding="utf-8")
+    assert "has no renv.lock yet" in said() and "does not record" not in said()
+    lock = root / "renv.lock"
+    lock.write_bytes(b"\xef\xbb\xbf" + json.dumps({"Packages": {"jsonlite": {}, "digest": {}}})
+                     .encode("utf-8"))  # fmt: skip
+    assert "cannot be read" not in said() and "does not record manuscriptguard:" in said()
+    lock.write_text(json.dumps({"R": {"Version": "4.5.0"}}), encoding="utf-8")
+    assert "does not record jsonlite, digest and manuscriptguard:" in said()
+    for elsewhere in ({"Source": "Repository", "Repository": "CRAN"},
+                      {"Source": "Local", "RemoteType": "local"}, {}):
+        lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {},
+                                                 "manuscriptguard": elsewhere}}), encoding="utf-8")
+        assert "does not record manuscriptguard from GitHub" in said()
+        assert 'renv::install("BasileChretien/manuscript-guard/r/manuscriptguard")' in said()
+        assert "renv::restore()" not in said()
+    for unread in ("[]", "null", '{"Packages": []}'):
+        lock.write_text(unread, encoding="utf-8")
+        assert "cannot be read" in said()
+
+
 def test_an_renv_project_is_told_what_renv_lock_lacks_and_where_the_emitter_comes_from(
     tmp_path,
 ) -> None:
@@ -374,7 +419,7 @@ def test_an_renv_project_is_told_what_renv_lock_lacks_and_where_the_emitter_come
     assert 'renv::install("BasileChretien/manuscript-guard/r/manuscriptguard")' in said
     assert "renv::snapshot()" in said and "jsonlite" not in said.split("does not record")[1]
     lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {},
-                                             "manuscriptguard": {}}}), encoding="utf-8")
+                                             "manuscriptguard": FROM_GITHUB}}), encoding="utf-8")
     said = planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
     assert "renv::restore()" in said and "renv::install" not in said
     lock.write_text("{ not json", encoding="utf-8")
@@ -623,7 +668,8 @@ def test_a_file_github_gives_no_sha256_for_is_checked_as_a_zip_and_that_is_said(
     made = planning.Plan(probe.WINDOWS, "winget", better_bibtex=True)
     installing.install(made, home=tmp_path, terminal=lambda: True, run=_never,
                        ask=lambda _p: "yes", find_rscript=_never, transport=transport)
-    assert "no SHA-256" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "no SHA-256" in out and "a zip file" in out
     assert installing.fetch_better_bibtex(tmp_path, _serving()).checked
 
 

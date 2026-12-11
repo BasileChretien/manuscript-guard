@@ -9298,6 +9298,43 @@ def test_words_that_say_more_than_their_interval_are_found_and_nothing_else(
     assert READINGS["interval words"]()(text) == expected, text
 
 
+# ------------------------------------------------------ one value under two keys, G8
+
+# Imported here, not at the top, to keep clear of the import block other branches edit.
+from generated import repeated_values  # noqa: E402
+
+
+@holds(100, repeated_values())
+def test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning(
+    planted: tuple[dict[str, list[Any]], list[list[Any]]],
+) -> None:
+    """Drug_Japan D10: keys that differ only in their digits, the years, the waves or the
+    models of one series, their digits of any length and anywhere, holding one value written
+    alike are a note; two series in one year, a series beside a key of another and keys with
+    no digit are a warning; one series written two ways is the note it was; a key alone is
+    not said."""
+    given, expected = planted
+    assert READINGS["repeated values"]()(given) == expected, given
+
+
+def _a_series_keeps_its_digits(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "series_of", lambda key: key)
+
+
+def _every_key_is_of_one_series(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "series_of", lambda key: "")
+
+
+def _a_series_is_its_keys_but_the_last_part(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "series_of", lambda key: key.rsplit(".", 1)[0])
+
+
 def _interval_words(patch: pytest.MonkeyPatch, **changed: Any) -> None:
     """The lists of the words beside an interval, some of them changed."""
     from dataclasses import replace
@@ -25468,6 +25505,32 @@ def _a_marker_in_capitals_with_a_roman_numeral_is_a_slot(patch: pytest.MonkeyPat
     _placeholder_rule(patch, "placeholder-capitals", change)
 
 
+#: What may follow a marker's capitals: a colon or a dash, and words up to the bracket in one
+#: paragraph (athlete-leakage-study A3).
+_EXPLAINED = r"(?:[:–—-](?:[^\]\n]|\n(?![ \t]*\n)){0,300})?"
+
+
+def _in_the_capitals_rule(patch: pytest.MonkeyPatch, written: str, broken: str) -> None:
+    def change(pattern: str) -> str:
+        assert written in pattern, "the capitals rule no longer reads this way"
+        return pattern.replace(written, broken, 1)
+
+    _placeholder_rule(patch, "placeholder-capitals", change)
+
+
+def _a_marker_that_explains_itself_is_prose(patch: pytest.MonkeyPatch) -> None:
+    # The rule as it was before athlete-leakage-study A3: capitals up to the bracket.
+    _in_the_capitals_rule(patch, _EXPLAINED, "")
+
+
+def _a_marker_explained_after_a_dash_is_prose(patch: pytest.MonkeyPatch) -> None:
+    _in_the_capitals_rule(patch, "[:–—-]", ":")
+
+
+def _a_marker_explained_ends_at_a_line(patch: pytest.MonkeyPatch) -> None:
+    _in_the_capitals_rule(patch, r"(?:[^\]\n]|\n(?![ \t]*\n))", r"[^\]\n]")
+
+
 def _in_the_template_rule(patch: pytest.MonkeyPatch, written: str, broken: str) -> None:
     def change(pattern: str) -> str:
         assert written in pattern, "the template rule no longer reads this way"
@@ -38385,6 +38448,18 @@ BROKEN = {
         _a_hedge_stands_no_claim_down,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
     ),
+    "a series keeps its digits": (
+        _a_series_keeps_its_digits,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
+    "every key is of one series": (
+        _every_key_is_of_one_series,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
+    "a series is its key but the last part": (
+        _a_series_is_its_keys_but_the_last_part,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
     "a word of doubt stands nothing beside an interval down": (
         _a_word_of_doubt_stands_nothing_down,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
@@ -41094,6 +41169,18 @@ BROKEN = {
     ),
     "a placement marker in capitals with a Roman numeral is a slot": (
         _a_marker_in_capitals_with_a_roman_numeral_is_a_slot,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker in capitals that explains itself is prose": (
+        _a_marker_that_explains_itself_is_prose,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker explained after a dash is prose": (
+        _a_marker_explained_after_a_dash_is_prose,
+        test_every_placeholder_is_found_and_nothing_that_looks_like_one,
+    ),
+    "a marker's explanation ends at the line": (
+        _a_marker_explained_ends_at_a_line,
         test_every_placeholder_is_found_and_nothing_that_looks_like_one,
     ),
     "Word's prompt is read without what it asks for": (

@@ -1010,8 +1010,17 @@ a fix".
   key its value, display, unit and the script that wrote it, and none of these tells one
   quantity under two names from two that agree: one script writes both, and one line of a
   loop writes 0.00 for two subgroups. The cost: one estimate emitted twice by mistake and
-  rounded two ways, 3.84 and 3.8, fails nothing unless declared.
-  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`.
+  rounded two ways, 3.84 and 3.8, fails nothing unless declared. Keys that are equal once
+  their digits are taken out, `arrests.y2019` and `arrests.y2020`, are one series, and their
+  holding one value written alike is a note too, not a warning (Drug_Japan D10, Basile,
+  2026-12-10: a series of yearly shares carried a warning for each year that repeated a
+  rounded value). Any other pair is still a warning, a series beside a key of another
+  among them. The cost: two quantities whose keys differ only in a digit, `ror.ci90_high`
+  beside `ror.ci_high`, or one estimate emitted as `model1.or` and again as `model2.or` by
+  mistake, are said only as a note.
+  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`,
+  `tests/test_corruption.py::test_the_years_of_one_series_that_share_a_value_are_a_note` and
+  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning`.
   - `same_as` ties two displays of one value (the author's decision on #628), in R as in
     Python: ".47" declared the same as "0.47" passes, and G8 notes nothing of the pair. A
     declared pair still holds one value: any difference of value fails
@@ -7238,7 +7247,17 @@ Open, recorded as each change landed:
   number.** There is no separate namespace for design parameters, so they come from the
   analysis or they fail the gate. That is the intended answer — the reported study period
   should be the data's actual range — but it is friction, and the finding's hint now says
-  what to do rather than leaving the author to guess. Accepted.
+  what to do rather than leaving the author to guess. The title is held to it too, and can
+  meet it: `paper.yaml`'s `title` and `short_title` take a value's binding,
+  `{{results.first_year}}–{{results.last_year}}`, which G2 checks as it checks the text's,
+  and which prints as its display wherever the title prints, the documents, the title page,
+  the rest of the submission pack, the co-author's page and the deposits (Drug_Japan D4,
+  Basile, 2026-12-10). A range typed in the title is still a number no source backs. A
+  binding of another kind, a table's or a pointer's, prints nothing there and is reported,
+  and so is any binding in a keyword. The covering letter is the author's own text, and the
+  tool prints no title into it.
+  Pinned by `tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`
+  and `tests/test_corruption.py::test_a_title_s_number_and_binding_are_held_as_the_text_s`.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
   `<w:t>` runs, because the bookmark that identifies the paragraph is discarded by pandoc's
   markdown writer. Only the words the co-author changed are written, so formatting is lost
@@ -9760,7 +9779,7 @@ Open, recorded as each change landed:
   other than those listed ("Online Appendix", "Data Supplement" further down) is not known. A
   publisher behind a bot check answers this computer with that page, which is not kept, so its
   works are left to the browser. PubMed's abstract is not asked for (`lookup` reaches only its
-  summaries, which hold none), nor a cited web page with no DOI. Zotero not running still
+  summaries, which hold none). Zotero not running still
   stops the run before the web is asked, as it did. Round 1 of #565 left these, each not done:
   Pinned by `tests/test_fetch_sources.py::test_a_version_openalex_did_not_label_is_kept_by_its_title`,
   `tests/test_fetch_sources.py::test_a_preprint_printing_its_own_doi_is_not_taken_by_the_title`,
@@ -9768,8 +9787,29 @@ Open, recorded as each change landed:
   `tests/test_fetch_sources.py::test_a_paper_that_names_a_cited_work_s_doi_alone_is_filed_as_that_work`,
   `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_not_known`,
   `tests/test_fetch_sources.py::test_a_paywall_page_is_not_kept_and_the_abstract_is_written`,
-  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_or_a_web_page_alone_is_not_asked_for`
+  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_alone_is_not_asked_for`
   and `tests/test_fetch_sources.py::test_zotero_not_running_stops_the_run_before_the_web_is_asked`.
+  - The page at an entry's web address is kept only where the entry is a web page (`@online`,
+    or `@misc` with no DOI) and the page's `<title>`, first headings or citation metadata give
+    the work's title whole: a page that gives it only in its running text is left wanted, and
+    so is an `@article`'s page, a journal's page for it that shows its title. An address that
+    answers with a page, as a site's home page does where a removed report redirects to it, is
+    not taken to be gone, so the Wayback Machine is not asked.
+    Pinned by `tests/test_fetch_sources.py::test_a_web_page_that_does_not_show_the_works_title_is_not_kept`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_machine`.
+  - A web page whose title gives the work's title is kept as the work, though it be another
+    page under the same title, a news item about the report. Accepted.
+  - The Wayback Machine is asked for its latest copy of an address that answered, and an older
+    one is not looked for where the latest is of another document. Accepted.
+  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host
+    gave no answer at all: an address that answers 403 or 500, as a site that turns scripts
+    away does, is not taken to be gone, and an address refused, one on this computer's
+    network, is never sent to the archive (round 1 of #1053).
+    Pinned by `tests/test_fetch_sources.py::test_a_web_address_refused_is_not_asked_of_the_wayback_machine`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine`.
+  - A page's `<title>` is read in its head alone, and a heading only where it closes within
+    4,096 characters, among the first 24 opened, so that the scan grows with the page: a page
+    that sets the work's title further down is left wanted. Accepted.
   - The preview test needs a page range in `references.bib`: an entry with an article number
     (`pages = {e0245}`) or none keeps a publisher's first-page preview.
     Pinned by `tests/test_fetch_sources.py::test_a_first_page_preview_of_a_work_with_no_page_range_is_kept`
@@ -11374,6 +11414,11 @@ Open, recorded as each change landed:
   person to run, and are installed by `--install` only inside a project that uses them
   (2026-12-11).
   Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
+- **`next` names a missing program from a quick look.** It asks no program anything and
+  Zotero only its ping, so R's packages are left to `doctor`, and so is Better BibTeX while
+  Zotero runs: `next` names neither of them as missing. Nor does it ask a `pdftotext` whose it
+  is, so Git's Xpdf on PATH passes for poppler (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_quick_runs_no_program_and_asks_zotero_only_its_ping`.
 - **A program `--install` has just installed is not seen until a new terminal.** The running
   process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
   again. R is the exception: its packages are installed in the same run, from where CRAN's
@@ -15200,10 +15245,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 - **An author question is closed by any answer in its field.** G4's `author-question-open`
   (`author_questions.py`, built 2026-11-30 for issue #803) reads whether a field is filled, and
-  cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
-  question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
-  skills say not to). Accepted.
-  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+  cannot read whether it is true: an agent that writes `funding: none` or `["None"]` unasked
+  closes the question, as it would close G4's other checks of a record (the hook, AGENTS.md
+  and the skills say not to). Accepted.
+  - None for every author beside a funding statement that names a grant is not said: G4
     holds the statement to the grants on record, and there is none. Accepted.
   - Whom the answer came from is not recorded: there is no date and no name beside a field of
     authors.yaml. Accepted.
@@ -15474,6 +15519,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   Pinned by `tests/test_trace.py::test_a_workbook_s_number_is_read_as_stored_not_as_excel_shows_it`.
 - **`trace` lists the bindings of the text.** A cell of an emitted table, and a number a
   figure draws, has no place to name, and is not listed. Accepted.
+- **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
+  `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
+  (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as
+  "n.d." on purpose, has to be given one, the year it was read or last updated, or the
+  finding stands. The rule reads only whether the field is there, not what the style prints
+  for its absence. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

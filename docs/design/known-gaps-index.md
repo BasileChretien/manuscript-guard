@@ -746,6 +746,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `doctor`'s winget command names every missing package at once.
 - `doctor --install` cannot tell a person's yes from a program's.
 - `doctor --install` installs what the project needs, and outside a project what every project needs.
+- `next` names a missing program from a quick look.
 - A program `--install` has just installed is not seen until a new terminal.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
@@ -914,3 +915,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - A PDF's page is read through its text layer only.
 - A workbook's cell is read as stored, not as Excel shows it.
 - `trace` lists the bindings of the text.
+- A work that truly has no date cannot pass `reference-undated`.

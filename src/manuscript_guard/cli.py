@@ -791,7 +791,10 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     if isinstance(people, str):
         print(f"manuscript-guard: {people}", file=sys.stderr)
         return 2
-    title = args.title or str(project.paper.get("short_title") or project.paper.get("title") or "")
+    from manuscript_guard.titles import printed_setting
+
+    title = (args.title or printed_setting(project, "short_title")
+             or printed_setting(project, "title"))  # fmt: skip
     # Back to the corresponding author unless told otherwise: the one who sent the page.
     to = args.to or " or ".join(name_of(a) for a in authors_of(project) if a.get("corresponding"))
     folder = (args.output or project.root / "checks") if args.every else None

@@ -2233,6 +2233,26 @@ def _interval_words() -> Reading:
     return read
 
 
+@reading("repeated values")
+def _repeated_values() -> Reading:
+    """What G8 says of quoted keys that hold one value, the keys given as `{key: [value,
+    display, unit]}`: each finding's code, severity and keys, in order."""
+    from manuscript_guard.contracts.results import Results
+    from manuscript_guard.contracts.values import Value
+    from manuscript_guard.gates.consistency import check_consistency
+
+    def read(given: dict[str, list[Any]]) -> list[list[Any]]:
+        source = Path("results") / "values.json"
+        values = {key: Value(key=key, value=value, display=display, origin="results",
+                             source=source, unit=unit)
+                  for key, (value, display, unit) in given.items()}  # fmt: skip
+        said = check_consistency(Results(values=values, fragments=())).findings
+        return sorted([one.code, one.severity, one.message.split(": ", 1)[1].split(", ")]
+                      for one in said if one.code in ("duplicate-quantity", "divergent-display"))
+
+    return read
+
+
 @reading("written shares")
 def _written_shares() -> Reading:
     """What `audit` says of a Markdown paper's numbers that do not fit the ones beside them:

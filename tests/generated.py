@@ -24575,10 +24575,12 @@ def _listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
 
 @st.composite
 def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
-    """A text of fifteen sentences in an order drawn, with where its labels and its counts
-    start (HTA B6; review rounds 1 and 2 of #1046). Four name a list of labels in order
+    """A text of sixteen sentences in an order drawn, with where its labels and its counts
+    start (HTA B6; review rounds 1 to 3 of #1046). Four name a list of labels in order
     after a label word, one of each of `LABEL_SHAPES` (`_listed`), and one a plural's list a
-    word before the label word, "in arm A". The others each hold a count beside a label:
+    word before another label word, "in arm A". One holds a count in order after a label and
+    "to", a word before its label word again, "from 30 in arm 1 to 6 in arm 2" (round 3).
+    The others each hold a count beside a label:
     after a comma, the
     next label's number; after "or", the next label's number before the people it counts, a
     plain word between or none, and before them with a word that is no plain word between;
@@ -24596,7 +24598,8 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
         first = first[:1].upper() + first[1:]
         sentences.append((first, [first.index(listed) + at for at in starts], []))
     listed, starts = _listed(draw, "plural")
-    before_arm = f"Events of {plural} {listed} in arm A were rarer."
+    other = "group" if single == "arm" else "arm"
+    before_arm = f"Events of {plural} {listed} in {other} A were rarer."
     sentences.append((before_arm, [before_arm.index(listed) + at for at in starts], []))
 
     def counted(sentence: str, *pieces: str) -> None:
@@ -24608,6 +24611,12 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
         label = draw(st.integers(low, 19))
         return label, label + 1
 
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    at = draw(st.sampled_from(("in", "at", "for")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} "
+            f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
+            f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip
     one, two = next_to()
     counted(f"In {single} {one}, {two} events occurred.", f", {two}")
     one, two = next_to()

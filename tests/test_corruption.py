@@ -14706,6 +14706,19 @@ def test_a_singular_word_s_range_or_lettered_labels_are_labels(project: Path) ->
     assert not {"3-5", "3", "3b", "3-4"} & reported, reported
 
 
+def test_a_count_a_word_before_its_label_word_again_is_a_number(project: Path) -> None:
+    """HTA B6, review round 3 of #1046: once a label word a word after a list no longer ended
+    it (round 2), a count a word before the list's own label word again was read as its last
+    label, "Events fell from 8 in arm 1 to 6 in arm 2", where round 2's base reported the 6.
+    The list's own word again ends it a word apart, as the people it counts do; another
+    label word, "grades 3-4 in arm A", only at once."""
+    reported = _reported(project, [
+        "Events fell from 8 in arm 1 to 6 in arm 2, and scores rose from 3 at grade 1 to 9 at "
+        "grade 2. Grades 3-4 in arm A were rarer.\n",
+    ])  # fmt: skip
+    assert {"6", "9"} <= reported and "3-4" not in reported, reported
+
+
 def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(
     project: Path,
 ) -> None:

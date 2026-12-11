@@ -361,6 +361,10 @@ structural:
       - {text: "In grade 3 or 7 events occurred.", atom: "7"}
       - {text: "Groups 5 or 2 were merged.", atom: "2"}
       - {text: "Stage 3b or 3a disease was treated.", atom: "3a"}
+      # A count a word before the list's own label word again (review round 3 of #1046).
+      - {text: "Events fell from 8 in arm 1 to 6 in arm 2.", atom: "6"}
+      - {text: "Scores rose from 3 at grade 1 to 9 at grade 2.", atom: "9"}
+      - {text: "Rates rose from 4 in groups 1 to 7 in group 2.", atom: "7"}
       - {text: "In group 2 and 12 volunteers withdrew.", atom: "12"}
       # The label word again, the people with a word of any kind between, or a multiplier.
       - {text: "There were 7 grade 3 or 4 grade 4 events.", atom: "4"}

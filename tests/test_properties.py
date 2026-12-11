@@ -20189,7 +20189,8 @@ def test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not(
     kind between or none; past twenty; before the label word again; out of order; after a
     singular word and "and"; and before "times" or "x". After a singular word, a range's
     end is any higher label and a letter rising after the same number is in order, and a
-    list a word before the label word is one (review round 2 of #1046)."""
+    list a word before another label word is one (review round 2 of #1046), and a count a
+    word before its own label word again is a number (round 3)."""
     text, labels, counts = drawn
     for classifier in (Classifier.load(), Classifier.load(rendered=True)):
         scan = classifier.scan(text)
@@ -20236,6 +20237,10 @@ _only_a_word_of_letters_stands_between = _a_label_list_s_pattern(
 #: The label word after a list counts nothing.
 _a_label_word_after_a_list_counts_nothing = _a_label_list_s_pattern(
     r"|\s+(?:phase|grade", r"|(?!)(?:phase|grade")
+#: The list's own label word again, a word apart, ends no list: "from 8 in arm 1 to 6 in
+#: arm 2" is a list of 1 and 6.
+_the_label_word_again_a_word_apart_ends_no_list = _a_label_list_s_pattern(
+    r"|\s+[^\s.;:!?]+\s+(?:(?P=word)", r"|(?!)(?:(?P=word)")
 #: A word between a list and the label word ends the list, as it does the people's.
 _a_word_between_a_list_and_a_label_word_ends_it = _a_label_list_s_pattern(
     r"|\s+(?:phase|grade", r"|\s+(?:[^\s.;:!?]+\s+)?(?:phase|grade")
@@ -41095,6 +41100,10 @@ BROKEN = {
     ),
     "after a singular word and joins two labels": (
         _a_singular_word_s_labels_join_by_and,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "the label word again a word apart ends no list": (
+        _the_label_word_again_a_word_apart_ends_no_list,
         test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
     ),
     "a word between a list and a label word ends it": (

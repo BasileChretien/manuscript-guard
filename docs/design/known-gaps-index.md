@@ -87,6 +87,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The outlined passage is where its letters first stand.
 - A round's page is not written again because poppler has come or gone.
 - A page turned on its side has no outline.
+- A passage whose words stand together only as the page is laid out is not outlined.
 - On the checker page, a file's depth is the ledger's.
 - A methods item's code is read from disk, and only what the step's digest holds.
 - An "ok" given on code edited and not yet run again is about the old code.
@@ -172,6 +173,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - G4's blanking of comments and fences is close to pandoc's reading, not the same.
 - A data statement is the first of two matching headings at one level.
 - A Word citation field with a DOI no entry has is matched to an entry with no DOI by its title.
+- A table's value is not held to the column its heading names.
 - A ledger value is taken out of its quote once.
 
 ## Added by the adversarial review, verified and not fixed
@@ -755,6 +757,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.
 - A change of English or of study type is not asked.
 - Left by round 2 of #452 (2026-10-28), to fix later.
+- What the main text's count leaves out is known by its headings (2026-12-10).
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
 - What `audit` reads of a LaTeX paper, its words and its references (Task 3, PR 1, 2026-10-28).
 - A table's totals are read in English, as partitions, a line at a time
@@ -903,6 +906,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- A file name is one only with an extension of the list.
+- An entry of the ledger is read from its text.
 - An exception rests on its signer's word.
 - A stand-in is drawn as a page only from a PDF.
 - The write hook reads an exception's signer from its `by:` line.

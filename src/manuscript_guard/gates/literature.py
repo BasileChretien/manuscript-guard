@@ -29,9 +29,12 @@ from manuscript_guard.literature.placement import why_not_found
 from manuscript_guard.literature.sources import (
     WORDS_BESIDE,
     UnreadableSource,
+    contains,
+    normalise,
     quote_found,
     read_unfolded,
     states_value,
+    times_stated,
     words_beside,
 )
 from manuscript_guard.stats.granularity import (
@@ -171,6 +174,12 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
             )
             continue
 
+        table = _table_row(key, value, detail, quote, text if here else None)
+        if table.findings:
+            failed += 1
+            report = report.merge(table)
+            continue
+
         if here:
             verified += 1
         else:
@@ -181,7 +190,8 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
         report = report.merge(_whole_number_mean(key, value, detail))
         report = report.merge(_whole_number_sd(key, value, detail))
         report = report.merge(_binary_mean(key, value, detail))
-        beside = words_beside(quote, value.display, detail.get("calendar"))
+        beside = _words_shown(quote, value.display, detail)
+        report = report.merge(_stated_once(key, value, detail, quote))
         if len(beside) < WORDS_BESIDE:
             report = report.with_findings(
                 Finding(
@@ -193,7 +203,9 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                     path=value.source,
                     context=quote[:140],
                     hint="quote the sentence that says what the value is of: the measure, the "
-                    "population and the outcome",
+                    "population and the outcome; where the quote is a table's row, record its "
+                    "label as `row:` and its column's heading as `column:`, as the source "
+                    "prints them",
                 )
             )
         if detail.get("depth") == ABSTRACT_ONLY:
@@ -214,6 +226,66 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
         literature_unverifiable=unverifiable,
         literature_failed=failed,
     )
+
+
+def _table_row(key: str, value, detail: dict, quote: str, text: str | None) -> Report:
+    """A quote recorded as a table's row (`row:`, `column:`): its label is in the quote, and
+    its column's heading in the source, where the source is here to read. A row of a table
+    holds a label and its numbers, and no four words beside one could ever be found in it
+    (HTA B3)."""
+    row, column = str(detail.get("row") or ""), str(detail.get("column") or "")
+    findings = []
+    if row and not contains(quote, row):
+        findings.append(Finding(
+            gate=GATE, code="row-not-in-quote",
+            message=f"{key}: the row's label {row!r} is not in the quote",
+            path=value.source, context=quote[:140],
+            hint="quote the row from its label, or record the label as the source prints it",
+        ))  # fmt: skip
+    if column and text is not None and not contains(text, column):
+        findings.append(Finding(
+            gate=GATE, code="column-not-in-source",
+            message=f"{key}: the column's heading {column!r} is not in the source",
+            path=value.source, context=column[:140],
+            hint="copy the heading from the source, as its text gives it, rather than retyping it",
+        ))  # fmt: skip
+    return Report().with_findings(*findings) if findings else Report()
+
+
+def _words_shown(quote: str, display: str, detail: dict) -> list[str]:
+    """The words that show what a value is of: its quote's beside it, and the heading of its
+    column where the quote is a table's row (HTA B3)."""
+    return (words_beside(quote, display, detail.get("calendar"))
+            + words_beside(str(detail.get("column") or ""), ""))  # fmt: skip
+
+
+def _stated_once(key: str, value, detail: dict, quote: str) -> Report:
+    """A table's row that states its value more than once: which column the value is from,
+    the row alone does not say (HTA B3)."""
+    if not (detail.get("row") or detail.get("column")):
+        return Report()
+    cells = _cells_of(quote, str(detail.get("row") or ""))
+    times = times_stated(cells, value.display, detail.get("calendar"))
+    if times < 2:
+        return Report()
+    return Report().with_findings(Finding(
+        gate=GATE, code="value-twice-in-row", severity=WARN,
+        message=f"{key}: the row quoted states {value.display!r} {times} times, and which "
+        "column the value is from it does not show",
+        path=value.source, context=quote[:140],
+        hint="say which column it is in `column:`, and check the value is the cell under it",
+    ))  # fmt: skip
+
+
+def _cells_of(quote: str, row: str) -> str:
+    """A table's row without its label, whose own number, "Grade 3 neutropenia" or
+    "COVID-19", is no cell of the row (review round 1 of #1057); the quote whole where the
+    label is not in it."""
+    text, label = normalise(quote), normalise(row)
+    found = re.search(re.escape(label), text, re.IGNORECASE) if label else None
+    if found is None:
+        return quote
+    return text[: found.start()] + " " + text[found.end() :]
 
 
 def _tests_in_quote(key: str, value, quote: str) -> Report:

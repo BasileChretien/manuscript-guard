@@ -535,6 +535,12 @@ a fix".
 - **A page turned on its side has no outline.** Its picture is the page as it is read, and its
   words are placed on the page as it is set.
   Pinned by `tests/test_source_pages.py::test_a_page_cropped_is_outlined_where_its_words_are_and_one_turned_is_not`.
+- **A passage whose words stand together only as the page is laid out is not outlined.** G7
+  finds a quote in the PDF's text laid out, which reads a table's row across, as it reads the
+  lines of two columns side by side. Where the words' places and the reading order do not hold it
+  together, the checker page shows the page the laid-out text finds it on, with nothing
+  outlined, and says why (HTA B10). Pinned by
+  `tests/test_corruption.py::test_a_quote_found_as_its_page_is_laid_out_is_shown_on_that_page`.
 - **On the checker page, a file's depth is the ledger's.** A stored file is a cited work's
   abstract where every ledger entry naming it reads it at `depth: abstract-only`, and nothing
   reads the file to see which it is: a full text saved later over that file is still said to
@@ -1127,7 +1133,9 @@ a fix".
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
   import` screen each file first and then go on. A letter, a comment file or a page saved by
   hand is read only where `screen` is run on it, as the skills tell an agent to; and a
-  LaTeX manuscript's PDFs are not read at all. A Word document is read as Word draws text
+  LaTeX manuscript's PDFs are not read at all. An Excel workbook is read only by `screen`
+  and the commands above, none of which is given one as a rule: no stored source of G7 is a
+  workbook (Drug_Japan D47). A Word document is read as Word draws text
   (`hidden.read_hidden`), with these limits: Accepted.
   - A table style's properties, and the formats of its first row or banded columns, are
     not read: text a table style hides, colours or shrinks is not found.
@@ -1202,16 +1210,65 @@ a fix".
     PDF that gives no text, a scanned one among them, is said as not read. An e-mail is
     read as an `.eml`, as far as 16 MB and 500 parts: its subject, and no other header, and
     each part of text or HTML as far as 4 MB; its attachments are named and not read. A text
-    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, a
-    `.doc`, an RTF: `screen` says so and exits 1. Of one file, 500 places are said, words to
+    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, an
+    RTF, a binary workbook (`.xlsb`), an Office file of 97-2003: `screen` says so and exits 1.
+    An Office file of 97-2003 is named by the streams at the root of its compound file, a
+    `.doc`, an `.xls` or a `.ppt`, or an Office file with a password; one whose directory is
+    not read, or holds none of their streams, is said to be of unknown kind (Drug_Japan
+    D47). Of one file, 500 places are said, words to
     a model first, and the rest counted, and a command that screens a file prints 20 lines,
     the parts not read first. Every place is found before the cut, so it bounds what is
     said and not the memory: 4 MB of words with zero-width characters inside them, some
     700,000 places, took 335 MB to read.
     Pinned by `tests/test_screen.py::test_a_pdf_s_text_past_what_is_read_is_named`,
     `tests/test_screen.py::test_an_e_mail_of_more_parts_than_are_read_is_named`,
-    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`
+    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
+    `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
+    and comments on them and its defined names (`hidden.workbook`). A format a condition
+    applies (conditional formatting), a fill of a pattern or a gradient, a number format
+    with a condition in it (`[>100]`), the rows a sheet hides by default (`zeroHeight`), a
+    sheet's drawings, text boxes, charts, headers and footers and checks of what may be
+    typed, and the workbook's properties are not read; a phonetic reading kept with
+    Japanese text (`rPh`) is not taken as the cell's text. A font of automatic colour is
+    black, as Excel 365 reports it over COM on any fill (2026-12-10), and of the colours a
+    number format names, its eight names are read and `[ColorN]` is not. A defined name is
+    said only where it holds a constant (a number, a text in quotes, a truth value, an
+    array), words to a model or a zero-width character (Basile, 2026-12-10, "Only telling
+    ones"); the rest, which refer to cells or hold a formula, are counted in one note, with
+    how many hold `#REF!` and how many are Excel's own (`_xlnm.`). A formula that hides a
+    text in quotes (`IF(A1>0,"...")`) is counted unless its words are words to a model. In
+    the 36 workbooks of the Drug_Japan project, the 1,016 places said, every one a defined
+    name (917 of them `#REF!`, 96 Excel's own), became none and 29 notes. A workbook in the
+    Strict form, which Excel opens, is named as not read. A section of a number format that
+    shows text of its own alone (`" "`, `\-`, `"n/a"`) hides the number it shows in the place
+    of, and is said; a nought it writes as one dash, with a currency beside it or not, is not,
+    as Excel's Accounting format writes one so. The currency is a sign, letters or a code,
+    of at most five characters, each a letter, a currency's sign or a stop (`¥`, `kr`, `kr.`,
+    `zł`, `R$`, `[$USD]`), so a word of five letters or fewer beside the dash spares a nought
+    too. Any other text of its own in a nought's place is said, a figure among them
+    (`0;-0;"412"` shows 412 for a nought, and `"- 412"`), and so are two dashes, nothing and
+    the space a `_` leaves (round 2 of #1024: any text of its own spared a nought; only a
+    dash spares one, Basile, 2026-12-12; round 3: beside a currency in letters too). A note
+    beside a threaded comment is
+    said unless it is the copy
+    Excel writes of the thread for versions that read no threads, which is known by its shape
+    in any language: a heading in brackets, a line that links Microsoft's page
+    (`go.microsoft.com/fwlink/?linkid=870924`), and the thread's texts in order after labels
+    of a word or two. Words in that heading, of at most 80 characters, in that line, of at
+    most 400, or in a label are not said, unless they are words to a model or one holds a
+    digit but the link's; the zero-width characters in them are (round 2 of #1024). A part of
+    notes linked more than once is read once, for the first sheet that links it.
+    Pinned by `tests/test_screen.py::test_what_a_workbook_hides_otherwise_is_not_found`,
+    `tests/test_corruption.py::test_a_note_beside_a_thread_is_said_unless_it_is_excel_s_copy_of_it`,
+    `tests/test_corruption.py::test_a_note_in_the_shape_of_excel_s_copy_with_more_in_it_is_said`,
+    `tests/test_corruption.py::test_a_zero_width_character_in_excel_s_copy_of_a_thread_is_said`,
+    `tests/test_corruption.py::test_a_workbook_that_shows_what_it_holds_is_clean`,
+    `tests/test_screen.py::test_a_workbook_is_read_as_excel_draws_its_cells`,
+    `tests/test_screen.py::test_a_defined_name_is_said_only_where_it_holds_a_constant_or_words`,
+    `tests/test_corruption.py::test_a_defined_name_that_refers_to_cells_is_counted_not_said`
+    and `tests/test_screen.py::test_a_strict_workbook_is_not_read_as_one_that_hides_nothing`.
   - Words to a model are those of `to_a_model` in `data/ai_writing.yaml`, in English. They
     are read a paragraph at a time, so words split across two paragraphs are not found, nor
     words spelt with letters of another script that look the same ("іgnore" with a
@@ -1643,6 +1700,13 @@ a fix".
   case.
   Pinned by `tests/test_citation_fields.py::test_a_field_s_doi_no_entry_has_is_matched_to_an_entry_without_one_by_its_title`
   and `tests/test_citation_fields.py::test_the_entry_with_the_field_s_doi_is_taken_before_a_duplicate_without_one`.
+- **A table's value is not held to the column its heading names.** A ledger entry that
+  records a table's row (`row:`, `column:`, HTA B3) has the row's label held to its quote and
+  the column's heading to the source, and the value to the row; which of the row's cells
+  stands under that heading is not read, since a row copied from a page's text keeps no
+  column. A value from another cell of the row, recorded under the heading of the first,
+  passes. Pinned by
+  `tests/test_corruption.py::test_a_value_from_another_column_than_its_heading_is_not_seen`.
 - **A ledger value is taken out of its quote once.** G7 counts the words beside a quoted
   value with its first match alone taken out (`literature.sources.words_beside`). A number
   quoted again is no word, so it counts as it should; a value with letters quoted again,
@@ -10778,7 +10842,14 @@ Open, recorded as each change landed:
   extract, download, retrieve, query, access, obtain, lock, cut-off, snapshot, freeze, cover
   and span, and until, through and "up to", in the binding's sentence. A sentence that dates
   the data in other words, "as of", "received by", "data cut", is not read, and one that
-  uses those words of something else and binds a typed date is warned of. A year typed into
+  uses those words of something else and binds a typed date is warned of: "which then
+  covered six ingredients", said of a law, made the date the law was widened on the data's
+  (Drug_Japan D38). The warning names the word that read the date as the data's, and a date
+  of an event in the world, the day a law took effect, is declared so where it is emitted,
+  `em.value(..., dates="event")` in Python and `em$value(..., dates = "event")` in R, and is
+  then warned of in no sentence; the list itself is unchanged, so a date not so declared is
+  warned of in such a sentence still, and a date of the data declared an event's is warned
+  of nowhere, since the declaration is the author's word. A year typed into
   the script as a number is never warned of, since it cannot be told from one the analysis
   computed; and a year computed and then made text (`as.character(min(d$year))`) is warned
   of as one typed, since the two cannot be told apart either: the message says the date was
@@ -10787,8 +10858,10 @@ Open, recorded as each change landed:
   cannot be emitted as a number; the rest of the hint is the way out there. The sentence is
   the one `in_sentences` gives the binding, with its limit: a stop typed against a binding
   with no space after it ends no sentence.
-  Pinned by `tests/test_corruption.py::test_a_year_of_the_data_emitted_as_a_string_is_told_to_emit_a_number`
-  and `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`.
+  Pinned by `tests/test_corruption.py::test_a_year_of_the_data_emitted_as_a_string_is_told_to_emit_a_number`,
+  `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`,
+  `tests/test_corruption.py::test_a_date_not_declared_an_event_s_is_warned_of_with_the_word_that_dated_the_data`
+  and `tests/test_corruption.py::test_a_date_of_an_event_declared_so_is_not_taken_for_the_data_s`.
 - **A braced citation key is read as words.** Pandoc's `[@{who-extraction:2020}]` is not
   blanked as a key is, so its "extraction" dates the data, and a typed date beside it is
   warned of (`test_a_braced_citation_key_is_read_as_words`). No rule in the project reads a
@@ -11558,11 +11631,38 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `supplementary.docx` is stale with it. While drafting the two counts agree.
     To fix. Pinned by `tests/test_cli.py::test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_document`.
 
+- **What the main text's count leaves out is known by its headings (2026-12-10).** G4's
+  count leaves out the boxes a profile declares, the Keywords and the statements of the back
+  matter, each by the heading it is under (Drug_Japan D40). Accepted.
+  - A statement or the Keywords is left out only at the top of the text: under another
+    heading it is the body's, so a manuscript written under one heading, `# A study of X` over
+    `## Funding`, has its statements counted. At the top, it is left out only before the
+    body's first section or after its last before the References; between two, "Ethical
+    considerations" between the Methods and the Results, it is the body's (round 1 of #1030).
+    So a statement before a heading the code does not know as one, "Author contributions
+    (CRediT)" with no pattern that finds it, is counted, and so is one before an appendix
+    where no References heading ends the body.
+    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`
+    and `tests/test_corruption.py::test_a_statement_the_body_or_a_pattern_does_not_reach_is_main_text`.
+  - A required statement's pattern makes a heading a statement only where it names the whole
+    title, an aside in brackets or a closing "statement" apart: "Author contributions
+    (CRediT)", not "Funding sources of the included trials", which the template's patterns,
+    opening the heading alone, find (round 1 of #1030). So "Institutional Review Board
+    Statement", which the template's ethics pattern only opens and the code does not name,
+    is counted unless the profile's pattern names it whole.
+    Pinned by `tests/test_corruption.py::test_a_statement_the_body_or_a_pattern_does_not_reach_is_main_text`.
+  - A statement with no heading of its own, a paragraph that opens on its label
+    ("**Funding:** None."), is counted with the section it is in.
+    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`.
+  - A box is left out only where the profile declares it under `boxes:`: the Highlights of a
+    profile with no such block are main text.
+    Pinned by `tests/test_corruption.py::test_a_box_the_profile_does_not_declare_is_main_text`.
+  - What the count left out is said in `over-journal-limit` and `near-journal-limit` only: a
+    main text well under its limit is counted with no word of what was left out.
+    Accepted.
+
 - **The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.**
   Accepted.
-  - A box's words count towards the main text's word limit, as any section's do: a journal
-    that counts its highlights apart is held to a count that includes them.
-    Pinned by `tests/test_journal_boxes.py::test_a_box_s_words_count_towards_the_main_text_s_word_limit`.
   - A box is read in one file: a heading in one file and its items in the next, or a LaTeX
     box's heading over an `\input` that holds its list, is a box of no items.
     Pinned by `tests/test_journal_boxes.py::test_a_box_whose_heading_and_items_are_in_two_files_is_a_box_of_no_items`
@@ -15476,6 +15576,31 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **A file name is one only with an extension of the list.** G2 and the emitter read a name
+  that ends in an extension of a file of data or a document, of the closed list
+  `file-extension` in `data/structural.yaml` (csv, xlsx, rds, parquet, sav, pdf, docx and
+  the rest), as an identifier, in a table cell and in prose: "data_2019.csv" holds no 2019
+  (Drug_Japan D16). A name with another extension, "01_model.py", or with one after the
+  list's, "data_2019.csv.gz", is read as before, a number to bind.
+  Pinned by `tests/test_corruption.py::test_a_file_name_in_the_text_is_no_number_and_a_count_beside_it_is`.
+- **An entry of the ledger is read from its text.** `em.literature(key)` records the digest
+  of the entry's own text (`ledger_entries.py`), and G1 holds the results to it, so another
+  entry added or changed makes nothing stale (Drug_Japan D29), and G2 counts the entry as in
+  use (D36). Its text runs to the next entry, so a comment inside it makes the results stale
+  with nothing read changed; the blank and comment lines after it are taken for the next
+  entry's heading, and count for neither. A ledger written in flow style has
+  no entries to read so, and `literature()` refuses one from it; a ledger declared whole
+  with `add_input`, as a script written before `literature()` declares it, is held whole,
+  and `literature()` refuses the two together. The input's record keeps the whole file's
+  digest beside the entries', for `impact`, `package` and `deposit`, which read files: to
+  them the ledger changed once any entry did. `literature()` reads `ledger.yaml` alone, not
+  `attested.yaml`, so a value the author attests and the analysis reads is warned of as
+  never quoted still.
+  Pinned by `tests/test_corruption.py::test_a_ledger_declared_whole_is_stale_when_any_entry_is_added`,
+  `tests/test_corruption.py::test_the_emitter_refuses_the_ledger_read_whole_and_by_entry`,
+  `tests/test_emit.py::test_an_entry_s_text_holds_its_comments_and_not_the_next_entry_s`,
+  `tests/test_emit.py::test_an_entry_of_a_ledger_in_flow_style_is_refused`
+  and `tests/test_emit.py::test_literature_reads_the_ledger_and_not_the_attested_values`.
 - **An exception rests on its signer's word.** G7 holds an entry of
   `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
   is there; not to whether the document really cannot be had, whether the secondary work

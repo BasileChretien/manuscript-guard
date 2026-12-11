@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from manuscript_guard.literature.jats import is_jats
 from manuscript_guard.literature.sources import (
     _EQUIVALENT,
     _SCRIPT,
@@ -31,6 +32,7 @@ from manuscript_guard.literature.sources import (
     UnreadableSource,
     _read_pdf,
     normalise,
+    read_jats,
 )
 
 #: The most words that may stand between two of the quote's words for it to be read as
@@ -122,8 +124,11 @@ class Placement:
 
 def layout_text(path: Path) -> str:
     """A stored source's text with its lines where they are in the file: a text file as it
-    is, an HTML page with its tags blanked, and a PDF as `read_source` reads it."""
+    is, an HTML page with its tags blanked, and a PDF or a JATS full text as `read_source`
+    reads it."""
     suffix = path.suffix.lower()
+    if suffix == ".xml" and is_jats(path):
+        return read_jats(path)
     if suffix in TEXT_SUFFIXES or suffix == "":
         return path.read_text(encoding="utf-8", errors="replace")
     if suffix in HTML_SUFFIXES:
@@ -398,4 +403,5 @@ def why_not_found(path: Path, quote: str) -> str | None:
     placement = place(text, quote)
     if placement is None:
         return None
-    return said(placement, numbered=path.suffix.lower() not in PDF_SUFFIXES)
+    numbered = path.suffix.lower() not in PDF_SUFFIXES and not is_jats(path)
+    return said(placement, numbered=numbered)

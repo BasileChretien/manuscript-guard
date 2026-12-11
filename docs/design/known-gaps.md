@@ -15461,6 +15461,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
+  `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
+  (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as
+  "n.d." on purpose, has to be given one, the year it was read or last updated, or the
+  finding stands. The rule reads only whether the field is there, not what the style prints
+  for its absence. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

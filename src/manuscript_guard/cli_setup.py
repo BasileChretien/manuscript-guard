@@ -273,8 +273,9 @@ def cmd_next(args: argparse.Namespace) -> int:
     inputs (`digest_cache`), and exits 0 once it has decided, whatever it found: `check` is
     the command whose exit says pass or fail."""
     from manuscript_guard import guide
+    from manuscript_guard.guide.reading import with_programs
 
-    state = guide.inspect(args.path, stage=args.stage)
+    state = with_programs(guide.inspect(args.path, stage=args.stage))
     actions = guide.decide(state)
     if args.json:
         print(guide.to_json(state, actions))

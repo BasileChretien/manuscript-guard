@@ -245,6 +245,13 @@ def grants(author: dict) -> list[str]:
     return [entry for entry in _texts(author.get("funding")) if not is_no_funding(entry)]
 
 
+def says_no_funding(author: dict) -> bool:
+    """Whether an author's `funding` says there was none and lists no grant: `funding: none`,
+    in any case (Drug_Japan D23), or a list whose entries each say so, `["None"]`. An empty
+    list says nothing: it is what a file never filled holds."""
+    return bool(_texts(author.get("funding"))) and not grants(author)
+
+
 def _first(patterns: Iterable[str], text: str) -> bool:
     folded = fold(text)
     return any(_pattern(p).search(folded) for p in patterns)

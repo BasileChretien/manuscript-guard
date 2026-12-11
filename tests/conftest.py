@@ -86,6 +86,10 @@ os.environ["MANUSCRIPT_GUARD_DEBUG"] = "1"
 #: through (`zotero_kept_away`), and a test that fakes the transport lifts it in the test.
 os.environ["MANUSCRIPT_GUARD_NO_ZOTERO"] = "1"
 
+#: Nor does `next` look for the programs of the machine the suite runs on: what it would say
+#: would differ from one machine to the next. A test of that step hands in its own.
+os.environ["MANUSCRIPT_GUARD_NO_PROGRAMS"] = "1"
+
 #: An older copy of the R package `manuscriptguard` on the machine the suite runs on would be a
 #: warning in every project of a test with an R script (`r_package`): no library is looked in. A
 #: test of the search names its own.

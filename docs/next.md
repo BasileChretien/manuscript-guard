@@ -37,7 +37,14 @@ Within a tier, actions go in gate order, upstream first, then by code, file and 
 | 8 | `warnings` | warnings, one action for each skill |
 | 8 | `questions` | the questions to the author still open, G14's on the short forms never defined, one action for each code, with its answer; a question fails nothing and counts nowhere |
 | 9 | `advance` | nothing fails now: see what the stage after the one `paper.yaml` declares asks (`check --stage <next>`), or ask the author to move to it (`set stage <next>`). A view of an earlier stage (`--stage`) offers no move |
-| 10 | `optional` | nothing fails, from `internal-review` on: the review panel, a co-author's page, the build, the package, approvals, and at `submission` the pack and the proof |
+| 10 | `optional` | first, at every stage and whatever fails, the programs the project needs that this computer lacks (`doctor`); then, once nothing fails, from `internal-review` on: the review panel, a co-author's page, the build, the package, approvals, and at `submission` the pack and the proof |
+
+`next` looks for the programs as `doctor` does, but asks no program anything and Zotero only
+its ping: R's packages, and Better BibTeX while Zotero runs, are left to `doctor`. It looks
+only in a project, for what that project uses, and not at all while
+`MANUSCRIPT_GUARD_NO_PROGRAMS` is set. `check`, the hooks and the status line never look. The
+step offers `doctor`, which installs nothing, and `doctor --install`, whose yes only the
+author can type.
 
 A choice is due when a finding asks for it (`journal-profile-missing`,
 `english-variant-undeclared` or `-mismatch`, `reporting-guideline-for-design`), or from

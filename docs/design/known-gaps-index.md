@@ -747,6 +747,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `doctor` looks for LaTeX as latexmk, pdflatex and Perl.
 - With Zotero closed, `doctor` looks for Better BibTeX in Zotero's own profile folder only.
 - `doctor --install` installs what the project needs, and outside a project what every project needs.
+- `next` names a missing program from a quick look.
 - A program `--install` has just installed is not seen until a new terminal.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")

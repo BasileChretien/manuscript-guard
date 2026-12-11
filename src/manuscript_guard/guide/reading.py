@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from dataclasses import replace
 from pathlib import Path
 
 from manuscript_guard.author_questions import open_in
@@ -69,6 +71,33 @@ def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
                               bindable=bindable, checker=checker, sources=False)  # fmt: skip
 
     return read
+
+
+#: Set, `next` looks for no program. The suite sets it, so that no test reads the machine it
+#: runs on; a test of the step hands in its own machine or lifts it.
+NO_PROGRAMS = "MANUSCRIPT_GUARD_NO_PROGRAMS"
+
+
+def with_programs(state: State, machine=None) -> State:
+    """`state` with the programs its project needs that this computer lacks, for `next`: found
+    as `doctor` finds them, but asking no program anything and Zotero only its ping, so that R's
+    packages, and Better BibTeX while Zotero runs, are left to `doctor`. Only a project needs
+    anything; what cannot be read is a note, and `next` decides on the rest."""
+    if state.kind != PROJECT or (machine is None and os.environ.get(NO_PROGRAMS)):
+        return state
+    notes = list(state.notes)
+    lacking = _kept(notes, "which programs this computer has",
+                    lambda: _programs(state.root, machine), ())  # fmt: skip
+    return replace(state, programs=lacking, notes=tuple(notes))
+
+
+def _programs(root: Path, machine) -> tuple[tuple[str, str], ...]:
+    from manuscript_guard import doctor
+    from manuscript_guard.doctor.pieces import BY_KEY
+    from manuscript_guard.doctor.say import lacking
+
+    seen = doctor.look(machine, quick=True)
+    return tuple((key, BY_KEY[key].label) for key in lacking(seen, doctor.read_project(root)))
 
 
 def described(label: str, describes: object) -> str:

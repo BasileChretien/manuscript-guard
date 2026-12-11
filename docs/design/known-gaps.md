@@ -1197,8 +1197,19 @@ a fix".
     text in quotes (`IF(A1>0,"...")`) is counted unless its words are words to a model. In
     the 36 workbooks of the Drug_Japan project, the 1,016 places said, every one a defined
     name (917 of them `#REF!`, 96 Excel's own), became none and 29 notes. A workbook in the
-    Strict form, which Excel opens, is named as not read.
+    Strict form, which Excel opens, is named as not read. A section of a number format that
+    shows text of its own alone (`" "`, `\-`, `"n/a"`) hides the number it shows in the place
+    of, and is said; a nought it writes so is not, as Excel's Accounting format writes one as
+    a dash (round 1 of #1024). A note beside a threaded comment is said unless it is the copy
+    Excel writes of the thread for versions that read no threads, which is known by its shape
+    in any language: a heading in brackets, a line that links Microsoft's page
+    (`go.microsoft.com/fwlink/?linkid=870924`), and the thread's texts in order after labels
+    of a word or two. Words in that heading, that line or a label are not said, unless they
+    are words to a model. A part of notes linked more than once is read once, for the first
+    sheet that links it.
     Pinned by `tests/test_screen.py::test_what_a_workbook_hides_otherwise_is_not_found`,
+    `tests/test_corruption.py::test_a_note_beside_a_thread_is_said_unless_it_is_excel_s_copy_of_it`,
+    `tests/test_corruption.py::test_a_workbook_that_shows_what_it_holds_is_clean`,
     `tests/test_screen.py::test_a_workbook_is_read_as_excel_draws_its_cells`,
     `tests/test_screen.py::test_a_defined_name_is_said_only_where_it_holds_a_constant_or_words`,
     `tests/test_corruption.py::test_a_defined_name_that_refers_to_cells_is_counted_not_said`

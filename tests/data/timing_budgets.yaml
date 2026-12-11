@@ -170,6 +170,29 @@ reads:
       0.1 to 91 ms against 5 s, measured idle and beside a full suite; the first, cold run is
       the slowest. 55x or more.
 
+  - where: tests/test_corruption.py::test_a_sheet_of_columns_hidden_many_times_over_is_read_in_time
+    kind: budget
+    budget: 3
+    why: >-
+      One fixed sheet of 8,000 `<col>` elements, each hiding all 16,384 columns: 300 KB. Each
+      was walked column by column, 9.1 s for 4,000 of them and linear in the copies (round 1
+      of #1024); kept as runs, they cost what the elements do. No ratio is linear in a
+      column's span.
+    headroom: >-
+      0.18 to 0.48 s against 3 s, five runs beside two seed sweeps and a suite (2026-12-11):
+      6x or more. The base took 42.5 s beside the same load.
+
+  - where: tests/test_corruption.py::test_a_part_of_notes_linked_many_times_is_read_once
+    kind: budget
+    budget: 10
+    why: >-
+      One fixed workbook whose sheet links one part of 4,000 notes 400 times. The part was
+      read and its notes said once for each link, 218 s for a 3.2 MB part linked 200 times
+      (round 1 of #1024); it is read once.
+    headroom: >-
+      0.38 to 1.1 s against 10 s, five runs beside two seed sweeps and a suite (2026-12-11):
+      9x or more. The base took 55.5 s beside the same load.
+
   - where: tests/test_robustness.py::test_an_enormous_figure_sibling_is_not_read_whole
     kind: budget
     budget: 20.0

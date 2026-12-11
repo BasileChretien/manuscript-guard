@@ -15171,9 +15171,11 @@ def _unseen_as_excel_shows(look: str, kind: str) -> str | None:
     colours and size read): a number format shows nothing of a value by its section, a
     number by its sign and text by the fourth; the colour a format names, else the font's,
     is drawn on the fill, an automatic font in black; a run of white text in a cell is
-    seen on a dark fill alone."""
+    seen on a dark fill alone. A number under a format of text of its own alone, `" "` or
+    `\\-`, shows that text, and under elapsed hours, `[h]`, a number (2026-12-11)."""
     if (look == "format-hidden" or (look, kind) == ("format-numbers", "number")
-            or (look == "format-positive" and kind != "number")):  # fmt: skip
+            or (look == "format-positive" and kind != "number")
+            or (look in ("format-literal", "format-dash") and kind == "number")):  # fmt: skip
         return HIDDEN
     if look == "format-white":
         return BACKGROUND
@@ -15196,8 +15198,16 @@ def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
     them, are found printed, the word with it found once; in a hidden row, a note and a
     defined name, they are said with the place that hides them. A defined name holding a
     constant is said with it; those that refer to cells, deleted or not, and Excel's own are
-    counted in one note, and none of them is said (Drug_Japan D47, "Only telling ones")."""
+    counted in one note, and none of them is said (Drug_Japan D47, "Only telling ones"). Each
+    comment of a thread is said, and each note beside it but Excel's copy of the thread, in
+    the shape of any language, and each of two notes on one cell (round 1 of #1024)."""
     found = READINGS["hidden workbook"]()(described)
+    shown = SHEET_NAMES[next(sheet["name"] for sheet in described["sheets"]
+                             if not sheet["state"])]  # fmt: skip
+    noted = sorted((f"{shown}!{cell}", text) for cell, text in described["noted"])
+    places = {where for where, _text in noted}
+    assert sorted((where, text) for _kind, where, text, *_rest in found
+                  if where in places) == noted, described  # fmt: skip
     expected = set()
     for sheet in described["sheets"]:
         name = SHEET_NAMES[sheet["name"]]
@@ -15297,6 +15307,35 @@ def _a_defined_name_holding_a_constant_is_counted(patch: pytest.MonkeyPatch) -> 
 
 def _a_defined_name_of_cells_deleted_is_counted_as_any(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(hidden_workbook, "_GONE", "#NAME?")
+
+
+def _a_note_beside_a_thread_is_never_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread))
+
+
+def _excel_s_copy_of_a_thread_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: False)
+
+
+def _a_second_note_on_a_cell_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    unprinted, said = hidden_workbook._unprinted, set()
+
+    def broken(text: str, where: str, how: str, part: str) -> list:
+        if how.startswith("a note") and (part, where) in said:
+            return []
+        said.add((part, where))
+        return unprinted(text, where, how, part)
+
+    patch.setattr(hidden_workbook, "_unprinted", broken)
+
+
+def _a_section_of_text_of_its_own_shows_the_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_shows_nothing", lambda section, kind="number": not re.sub(
+        r'\[[^\]]*\]|_.|""', "", section).strip())
+
+
+def _elapsed_hours_are_text_of_the_format_s_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LITERAL", re.compile(r'"[^"]*"?|\\.|_.|\*.|\[[^\]]*\]'))
 
 
 # ------------------------------------------------------- a response letter quoting a revision
@@ -34018,6 +34057,26 @@ BROKEN = {
     ),
     "a defined name of cells deleted is counted as any other": (
         _a_defined_name_of_cells_deleted_is_counted_as_any,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a note beside a thread is never said": (
+        _a_note_beside_a_thread_is_never_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "excel's copy of a thread is said": (
+        _excel_s_copy_of_a_thread_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a second note on a cell is not said": (
+        _a_second_note_on_a_cell_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a section of text of its own shows the value": (
+        _a_section_of_text_of_its_own_shows_the_value,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "elapsed hours are text of the format's own": (
+        _elapsed_hours_are_text_of_the_format_s_own,
         test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
     ),
     "a facet of a post is placed in characters, not bytes": (

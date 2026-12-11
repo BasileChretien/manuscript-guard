@@ -10568,6 +10568,30 @@ _NAMES_OWN = (("Print_Area", "Data!$A$1:$C$9"), ("_FilterDatabase", "Data!$A$1:$
 _NAMES_REFERRING = ("Data!$A$1", "'Notes 2'!$B$2:$C$3", 'IF(Data!$A$1>0,"yes","no")')
 
 
+#: What a comment of a generated workbook's thread says, and a note's own words: none a word
+#: with a digit, so that none is taken for a cell's word.
+_THREAD_TEXTS = ("Fine.", "Checked against the registry.", "Agreed, thanks.",
+                 "The source is the census table.", "See the second sheet.")  # fmt: skip
+#: The note Excel writes beside a thread for versions that read no threads, in the shape it
+#: has in every language: a heading in brackets, a line that links Microsoft's page, and
+#: each text of the thread after a label. The English is Excel's; the other is the same shape
+#: in other words, as an Excel in another language writes it (round 1 of #1024).
+THREAD_COPIES = (
+    ("[Threaded comment]", "Your version of Excel allows you to read this threaded comment; "
+     "however, any edits to it will get removed if the file is opened in a newer version of "
+     "Excel. Learn more: https://go.microsoft.com/fwlink/?linkid=870924", "Comment:", "Reply:"),
+    ("[スレッド化されたコメント]", "このバージョンの Excel では、スレッド化されたコメントを読む"
+     "ことができます。詳細: https://go.microsoft.com/fwlink/?linkid=870924", "コメント:", "返信:"),
+)  # fmt: skip
+
+
+def thread_copy(form: tuple[str, str, str, str], thread: list[str]) -> str:
+    """The note of `THREAD_COPIES`' `form` that Excel writes beside `thread`."""
+    heading, why, comment, reply = form
+    said = "".join(f"\n{reply if n else comment}\n    {text}" for n, text in enumerate(thread))
+    return f"{heading}\n\n{why}\n{said}"
+
+
 @st.composite
 def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
     """A workbook for `readings.hidden_workbook`. A sheet that shows holds a cell of every
@@ -10581,7 +10605,10 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
     defined name. `planted` names the four rules and the word. Beside that name, one holding
     a constant, and of those counted rather than said, at least one of each kind: one that
     refers to cells deleted (`#REF!`), one of Excel's own (`_xlnm.`) and one that refers to
-    cells, in an order drawn; `counted` says how many of each."""
+    cells, in an order drawn; `counted` says how many of each. On cells of their own, threads
+    and notes: a thread with Excel's copy of it beside it in each form of `THREAD_COPIES`, a
+    thread with a note of its own words beside it, and two notes on one cell; `noted` says
+    what is said there, each [cell, text] (round 1 of #1024)."""
     counted = iter(range(1, 10_000))
     looks = sorted(SHEET_LOOKS)
 
@@ -10641,10 +10668,20 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
         if not state:
             shown_row = next(row for row in numbered if not row[1] and row[2][0][2] != "runs")
             noted = f"{column_letters(shown_row[2][0][0])}{shown_row[0]}"
+            texts = st.sampled_from(_THREAD_TEXTS)
+            copied = [draw(st.lists(texts, min_size=1, max_size=3)) for _form in THREAD_COPIES]
+            beside, own, first, second = (draw(texts) for _ in range(4))
+            threaded = [*([f"M{n + 1}", text] for n, thread in enumerate(copied)
+                          for text in thread), ["M8", beside]]  # fmt: skip
+            notes = [[noted, note], ["M8", own], ["M9", first], ["M9", second],
+                     *([f"M{n + 1}", thread_copy(form, thread)] for n, (form, thread)
+                       in enumerate(zip(THREAD_COPIES, copied, strict=True)))]  # fmt: skip
             sheets.append({"name": sheet_name, "state": state, "rows": numbered,
                            "cols": [[c, h] for c, h in zip(hidden_columns, ("hidden", "no width"),
                                                            strict=True)],
-                           "notes": [[noted, note]]})  # fmt: skip
+                           "notes": draw(st.permutations(notes)),
+                           "threaded": threaded})  # fmt: skip
+            said_noted = [*threaded, ["M8", own], ["M9", first], ["M9", second]]
             continue
         cells = draw(st.integers(1, 4))
         sheets.append({"name": sheet_name, "state": state, "cols": [],
@@ -10657,7 +10694,7 @@ def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
                *([f"gone{n}", text, False] for n, text in enumerate(gone)),
                *([f"_xlnm.{one}", text, True] for one, text in own),
                *([f"cells{n}", text, False] for n, text in enumerate(referring))]  # fmt: skip
-    return {"sheets": sheets, "names": draw(st.permutations(defined)),
+    return {"sheets": sheets, "names": draw(st.permutations(defined)), "noted": said_noted,
             "planted": [rule, row_rule, note_rule, name_rule, planted],
             "counted": [len(gone) + len(own) + len(referring), len(gone), len(own)]}  # fmt: skip
 

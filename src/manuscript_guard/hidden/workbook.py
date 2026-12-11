@@ -40,7 +40,10 @@ from __future__ import annotations
 
 import colorsys
 import re
+from bisect import bisect_right
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from heapq import heappop, heappush
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -120,6 +123,22 @@ _CONSTANT = re.compile(
 _GONE = "#REF!"
 _OWN = "_xlnm."
 _ON = frozenset({"1", "true", "on"})
+#: What a section of a number format writes that is none of the value: text in quotes, a
+#: character after `\\`, `_` (a space the width of the next) or `*` (it repeated to fill the
+#: cell), and in brackets a colour, a condition or a locale, but not elapsed time (`[h]`).
+_LITERAL = re.compile(r'"[^"]*"?|\\.|_.|\*.|\[(?![hms]+\])[^\]]*\]', re.IGNORECASE)
+#: What shows something of a number: a digit's place, General, and the codes of a date and
+#: a time, an era's and a weekday's among them (`ggge`, `aaa`); and of text, `@` or General.
+_OF_A_NUMBER = re.compile(r"[0#?@]|general|[ymdhseagb]", re.IGNORECASE)
+_OF_TEXT = re.compile(r"@|general", re.IGNORECASE)
+#: The page the note Excel writes beside a threaded comment links to, for versions of Excel
+#: that read no threads: "[Threaded comment]", a line of why with this link, then the
+#: thread, each text after a label ("Comment:", "Reply:"), all in the language of the Excel
+#: that wrote it.
+_THREAD_LINK = "go.microsoft.com/fwlink/?linkid=870924"
+_COPY_HEAD = re.compile(r"\s*\[[^\]\n]{1,80}\]\s*\n[^\n]*" + re.escape(_THREAD_LINK)
+                        + r"[^\n]*(?:\n|$)", re.IGNORECASE)  # fmt: skip
+_LABEL = r"[^\s:\uff1a]{1,30}(?: [^\s:\uff1a]{1,30})? ?[:\uff1a]"
 
 
 @dataclass(frozen=True)
@@ -180,6 +199,33 @@ class _Gathered:
         if self.length <= QUOTED:
             self.texts.append(text)
             self.length += len(text) + len(_JOINED)
+
+
+@dataclass
+class _Budget:
+    """What is left of the XML read of one workbook, `READ_AT_MOST` in all, its styles, theme,
+    shared strings, sheets and notes alike; and the parts of notes read, each once however
+    often it is linked."""
+
+    left: int = field(default_factory=lambda: READ_AT_MOST)
+    seen: set[str] = field(default_factory=set)
+
+    def charge(self, archive, name: str, unread: list[str]) -> bool:
+        """Whether the part `name` is within what is left to read, which it is then charged
+        to; one past it is listed in `unread`."""
+        size = archive.getinfo(name).file_size
+        if size > self.left:
+            unread.append(f"{name}: past the {READ_AT_MOST // 1024 // 1024} MB of XML read")
+            return False
+        self.left -= size
+        return True
+
+    def once(self, archive, name: str, unread: list[str]) -> bool:
+        """`charge` for a part not read before, and False for one that was."""
+        if name in self.seen:
+            return False
+        self.seen.add(name)
+        return self.charge(archive, name, unread)
 
 
 def _index(value: str | None) -> int:
@@ -327,11 +373,22 @@ def _section(code: str, value: str, kind: str) -> str | None:
     return sections[0] if number > 0 else sections[1] if number < 0 else sections[2]
 
 
-def _shows_nothing(section: str) -> bool:
-    """Whether a section of a number format prints nothing: nothing in it but brackets,
-    spaces and empty quotes."""
-    bare = re.sub(r"\[[^\]]*\]|_.|\"\"", "", section)
-    return not bare.strip()
+def _shows_nothing(section: str, kind: str = "number") -> bool:
+    """Whether a section of a number format shows nothing of a cell's value: it writes no
+    digit's place, General, or code of a date or a time, nor, for text, `@`: only text of its
+    own, a space, a fill, brackets, or nothing (Excel 365, asked over COM, 2026-12-11: 412
+    under `" "` shows a space, under `\\-` a dash, under `[$-409]` nothing, under `[h]`
+    9888)."""
+    bare = _LITERAL.sub("", section)
+    return not (_OF_TEXT if kind == "text" else _OF_A_NUMBER).search(bare)
+
+
+def _writes_a_zero(section: str, value: str, kind: str) -> bool:
+    """Whether a section shows a number of nought as text of its own: Excel's Accounting
+    format writes it as a dash (`_ * "-"_ `), which hides nothing. A section that prints
+    nothing at all (`;;;`) still hides it."""
+    printed = re.sub(r"\[[^\]]*\]", "", section).strip()
+    return kind == "number" and _decimal(value) == 0 and bool(printed)
 
 
 def _format_colour(section: str | None) -> RGB | None:
@@ -382,8 +439,26 @@ def _value(cell: ET.Element, strings: list[_Rich], look: _Look) -> tuple[str, _R
     return written, (written, ((written, None),)), "number" if kind == "n" else kind
 
 
-def _hidden_columns(root: ET.Element) -> dict[int, str]:
-    hidden: dict[int, str] = {}
+@dataclass(frozen=True)
+class _Columns:
+    """A sheet's hidden columns as runs, each of columns hidden one way: where each run
+    starts, in order, where it ends, and how. Kept as runs, so that reading them costs what
+    the `<col>` elements cost, not the columns they span (round 1 of #1024)."""
+
+    starts: tuple[int, ...] = ()
+    ends: tuple[int, ...] = ()
+    hows: tuple[str, ...] = ()
+
+    def get(self, column: int, default: str | None = None) -> str | None:
+        """How `column` is hidden, or `default` where it is not."""
+        at = bisect_right(self.starts, column) - 1
+        return self.hows[at] if at >= 0 and column <= self.ends[at] else default
+
+
+def _hidden_columns(root: ET.Element) -> _Columns:
+    """The columns a sheet's `<col>` elements hide, the first that names a column saying how
+    where several do."""
+    spans: list[tuple[int, int, str]] = []
     for column in root.iterfind(f"{S}cols/{S}col"):
         low, high = (column.get(end, "").strip() for end in ("min", "max"))
         if not (_NUMBER.fullmatch(low) and _NUMBER.fullmatch(high)):
@@ -394,9 +469,38 @@ def _hidden_columns(root: ET.Element) -> dict[int, str]:
             how = "a column of no width"
         else:
             continue
-        for number in range(int(low), min(int(high), _COLUMNS) + 1):
-            hidden.setdefault(number, how)
-    return hidden
+        if int(low) <= min(int(high), _COLUMNS):
+            spans.append((int(low), min(int(high), _COLUMNS), how))
+    return _runs(spans)
+
+
+def _runs(spans: list[tuple[int, int, str]]) -> _Columns:
+    """`spans` (first, last, how) as runs that do not overlap, the earlier span saying how
+    where two do, and runs side by side hidden alike as one: each point where a span opens
+    or closes is visited once, with the spans open there kept by their order."""
+    opening = sorted(range(len(spans)), key=lambda n: spans[n][0])
+    points = sorted({low for low, _high, _how in spans} | {high + 1 for _low, high, _how in spans})
+    open_: list[int] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    hows: list[str] = []
+    following = 0
+    for at, point in enumerate(points[:-1]):
+        while following < len(opening) and spans[opening[following]][0] <= point:
+            heappush(open_, opening[following])
+            following += 1
+        while open_ and spans[open_[0]][1] < point:
+            heappop(open_)
+        if not open_:
+            continue
+        how, end = spans[open_[0]][2], points[at + 1] - 1
+        if hows and hows[-1] == how and ends[-1] == point - 1:
+            ends[-1] = end
+        else:
+            starts.append(point)
+            ends.append(end)
+            hows.append(how)
+    return _Columns(tuple(starts), tuple(ends), tuple(hows))
 
 
 def _row_hides(row: ET.Element) -> str:
@@ -412,7 +516,8 @@ def _unseen(rich: _Rich, value: str, kind: str, form: _Format) -> list[tuple[int
     alike one span."""
     text, runs = rich
     section = _section(form.code, value, kind)
-    if section is not None and _shows_nothing(section):
+    if (section is not None and _shows_nothing(section, kind)
+            and not _writes_a_zero(section, value, kind)):  # fmt: skip
         return [(0, len(text), HIDDEN, f"hidden by its number format {form.code!r}")]
     named = _format_colour(section)
     behind, called = (form.fill, "its fill") if form.fill is not None else (WHITE, "the sheet")
@@ -478,9 +583,10 @@ def _sheet_items(root: ET.Element, sheet: _Sheet, part: str, look: _Look,
             if len(text) > PARAGRAPH_AT_MOST:
                 unread.append(f"{part}: {where}, more than {PARAGRAPH_AT_MOST} characters")
                 continue
+            column_hides = columns.get(column)
             key = ((f"the sheet {name}", sheet.hides) if sheet.hides
                    else (f"{name}!{row_number}:{row_number}", row_hides) if row_hides
-                   else (f"{name}!{letters}:{letters}", columns[column]) if column in columns
+                   else (f"{name}!{letters}:{letters}", column_hides) if column_hides
                    else None)  # fmt: skip
             if key is None:
                 found += _cell_items(rich, kind, look.format(cell.get("s")), where, part)
@@ -509,17 +615,33 @@ def _unprinted(text: str, where: str, how: str, part: str) -> list[Hidden]:
     ]  # fmt: skip
 
 
+def _excel_s_copy(note: str, thread: Sequence[str]) -> bool:
+    """Whether a note is the copy Excel writes of the thread on its cell, for versions of
+    Excel that read no threads (`_THREAD_LINK`): a heading in brackets, a line that links
+    Microsoft's page, and the thread's texts in its order, each after a label of a word or
+    two, and nothing more; nor any words to a model. The heading and the labels are in the
+    language of the Excel that wrote it, so they are known by their place, not their words
+    (round 1 of #1024: every note on a cell a thread is on was taken for this copy)."""
+    head = _COPY_HEAD.match(note)
+    if not thread or head is None or to_a_model_in(note):
+        return False
+    rest = " ".join(note[head.end() :].split())
+    pattern = " ?".join(f"{_LABEL} ?{re.escape(' '.join(text.split()))}" for text in thread)
+    return re.fullmatch(pattern, rest) is not None
+
+
 def _notes(archive, held: dict[str, str], part: str, name: str, look: _Look,
-           unread: list[str]) -> list[Hidden]:  # fmt: skip
-    """The comments and notes on a sheet's cells: a threaded comment first, and a note
-    at a cell a threaded comment is on not said again (Excel writes one beside each)."""
+           unread: list[str], budget: _Budget) -> list[Hidden]:  # fmt: skip
+    """The comments and notes on a sheet's cells: each threaded comment, and each note but
+    the copy Excel writes beside a thread (`_excel_s_copy`). A part of them is read once,
+    however often this sheet or another links it, and charged to `budget`."""
     found: list[Hidden] = []
-    said: set[str] = set()
+    threads: dict[str, list[str]] = {}
     links = relationships(archive, held, part)
     for wanted in ("threadedComment", "comments"):
         for _id, kind, path in links:
             target = held.get(canonical(path))
-            if kind != wanted or target is None:
+            if kind != wanted or target is None or not budget.once(archive, target, unread):
                 continue
             try:
                 root = read_part(archive, target)
@@ -536,9 +658,10 @@ def _notes(archive, held: dict[str, str], part: str, name: str, look: _Look,
                 how = "a note on the cell, which shows only where the pointer rests on it"
             for reference, text in notes:
                 cell = reference.strip().upper()
-                if wanted == "comments" and cell in said:
+                if wanted == "threadedComment":
+                    threads.setdefault(cell, []).append(text)
+                elif _excel_s_copy(text, threads.get(cell, ())):
                     continue
-                said.add(cell)
                 found += _unprinted(text, f"{name}!{printable(cell)}", how, target)
     return found
 
@@ -606,8 +729,9 @@ def _names(workbook: ET.Element, sheets: list[_Sheet], part: str,
     return found
 
 
-def _optional(archive, name: str | None, unread: list[str]) -> ET.Element | None:
-    if name is None:
+def _optional(archive, name: str | None, unread: list[str],
+              budget: _Budget) -> ET.Element | None:  # fmt: skip
+    if name is None or not budget.charge(archive, name, unread):
         return None
     try:
         return read_part(archive, name)
@@ -642,28 +766,26 @@ def _read(path: Path, archive, held: dict[str, str], main: str, workbook: ET.Ele
     notes: list[str] = []
     links = {rid: (kind, link) for rid, kind, link in relationships(archive, held, main)}
     named = {kind: held.get(canonical(link)) for kind, link in reversed(links.values())}
-    theme = Theme.read(_optional(archive, named.get("theme"), unread), None)
-    look = _look(_optional(archive, named.get("styles"), unread), theme)
+    budget = _Budget()
+    theme = Theme.read(_optional(archive, named.get("theme"), unread, budget), None)
+    look = _look(_optional(archive, named.get("styles"), unread, budget), theme)
     strings_part = named.get("sharedStrings")
-    strings = ([] if strings_part is None else
-               [_rich(item, look) for item in read_part(archive, strings_part).iterfind(f"{S}si")])
+    strings = ([] if strings_part is None or not budget.charge(archive, strings_part, unread)
+               else [_rich(item, look)
+                     for item in read_part(archive, strings_part).iterfind(f"{S}si")])
     sheets = _sheets(workbook, links, held)
     found: list[Hidden] = []
-    budget = READ_AT_MOST
     for sheet in sheets:
         if sheet.part is None:
             if sheet.missing:
                 unread.append(f"the sheet {_named(sheet.name)}: its part, {sheet.missing}, is "
                               "not in it")  # fmt: skip
             continue
-        size = archive.getinfo(sheet.part).file_size
-        if size > budget:
-            unread.append(f"{sheet.part}: past the {READ_AT_MOST // 1024 // 1024} MB of XML read")
+        if not budget.charge(archive, sheet.part, unread):
             continue
-        budget -= size
         root = read_part(archive, sheet.part)
         found += _sheet_items(root, sheet, sheet.part, look, strings, unread)
-        found += _notes(archive, held, sheet.part, _named(sheet.name), look, unread)
+        found += _notes(archive, held, sheet.part, _named(sheet.name), look, unread, budget)
     found += _names(workbook, sheets, main, notes)
     return Reading(path, tuple(found), tuple(printable(why) for why in unread),
                    notes=tuple(printable(note) for note in notes))  # fmt: skip

@@ -3499,6 +3499,13 @@ SHEET_LOOKS = {
     "format-numbers": ("", "", ";;"),
     "format-positive": ("", "", "0;;;"),
     "format-white": ("", "", "[White]General;[White]General;[White]General;[White]@"),
+    # Text of its own alone, which shows instead of a number; a nought written as a dash by
+    # Excel's Accounting format, as Japanese Excel writes it; elapsed hours, which show the
+    # number (Excel 365 over COM, 2026-12-11; round 1 of #1024).
+    "format-literal": ("", "", '" "'),
+    "format-dash": ("", "", "\\-"),
+    "format-accounting": ("", "", '_ * #,##0_ ;_ * \\-#,##0_ ;_ * "-"_ ;_ @_ '),
+    "format-elapsed": ("", "", "[h]"),
 }
 #: The names a generated sheet is drawn from, each with how a reference writes it.
 SHEET_NAMES = {"Data": "Data", "Notes 2": "'Notes 2'", "表3": "表3", "It's": "'It''s'"}
@@ -3514,7 +3521,8 @@ def sheet_styles() -> str:
         else '<fill><patternFill patternType="none"/></fill>'
         for _font, fill, _code in looks
     )  # fmt: skip
-    codes = "".join(f'<numFmt numFmtId="{164 + n}" formatCode="{_xml_text(code)}"/>'
+    codes = "".join(f'<numFmt numFmtId="{164 + n}" '
+                    f'formatCode="{_xml_text(code).replace(chr(34), "&quot;")}"/>'
                     for n, (_font, _fill, code) in enumerate(looks) if code)  # fmt: skip
     formats = "".join(
         f'<xf numFmtId="{164 + n if code else 0}" fontId="{n + 1}" fillId="{n + 2}"/>'
@@ -3635,8 +3643,8 @@ def hidden_workbook(described: dict[str, Any], path: Path) -> Path:
     its hidden `cols`, [column, "hidden" or "no width"], and `rows`, each [row, "", "hidden"
     or "no height", cells]; a cell is [column, look of `SHEET_LOOKS`, kind, what it holds,
     shared]: "text" or "number", or "rich" with a run "x " and one of white text, or "runs",
-    [text, colour] each; and `notes`, [cell, text]. `names`, [name, what it holds as the
-    file writes it, whether it is the first sheet's] each."""
+    [text, colour] each; `notes` and `threaded`, [cell, text] each. `names`, [name, what it
+    holds as the file writes it, whether it is the first sheet's] each."""
     strings: list[str] = []
     looks = list(SHEET_LOOKS)
     sheets = []
@@ -3673,7 +3681,8 @@ def hidden_workbook(described: dict[str, Any], path: Path) -> Path:
         sheets.append({"name": sheet["name"], "state": sheet["state"],
                        "xml": (f"<cols>{cols}</cols>" if cols else "")
                        + f'<sheetData>{"".join(rows)}</sheetData>',
-                       "notes": sheet.get("notes", [])})  # fmt: skip
+                       "notes": sheet.get("notes", []),
+                       "threaded": sheet.get("threaded", [])})  # fmt: skip
     first = ' localSheetId="0"'
     names = "".join(f'<definedName name="{name}"{first if local else ""}>'
                     f"{_xml_text(text)}</definedName>"

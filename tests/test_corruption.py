@@ -48728,6 +48728,52 @@ def test_an_exception_for_a_work_not_cited_is_a_warning(project: Path) -> None:
     assert found.severity == _GATHER_WARN and "@fictionalNeverCited2020" in found.message
 
 
+def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_called_uncited(
+    project: Path,
+) -> None:
+    """Round 1 of #1051: a work the manuscript cites and references.bib lacks was said to be
+    "a work the manuscript does not cite"; G7's citation check says what is wrong with it."""
+    bib = project / "literature" / "references.bib"
+    text = bib.read_text(encoding="utf-8")
+    start = text.rindex("@", 0, text.index(_KEY_EXCEPTED))
+    end = text.index("\n}", start) + 2
+    bib.write_text(text[:start] + text[end:], encoding="utf-8")
+    assert _KEY_EXCEPTED not in bib.read_text(encoding="utf-8")
+    assert not _of(_gathered(project), "source-exception-uncited")
+
+
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
+    """Round 1 of #1051: any text that was not a model's name counted as a person's."""
+    _excepted(project, by=by)
+    (found,) = _of(_gathered(project, "submission"), "source-exception-unsigned")
+    assert found.severity == _GATHER_FAIL
+
+
+@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026"])
+def test_an_exception_signed_on_no_date_is_refused(project: Path, signed_on: str) -> None:
+    _excepted(project, signed_on=signed_on)
+    report = _gathered(project, "submission")
+    assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
+    assert report.counts["sources_excepted"] == 0
+
+
+def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path) -> None:
+    """The supplement is held to the same rules as the paper (DESIGN.md)."""
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{fictionalSupplementOnly2018,\n  title = {A fictional cohort described in "
+        "the supplement alone},\n  year = {2018}\n}\n"), encoding="utf-8")  # fmt: skip
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    cited = "The controls follow a fictional cohort [@fictionalSupplementOnly2018]."
+    supplement.write_text(f"{supplement.read_text(encoding='utf-8')}\n{cited}\n", encoding="utf-8")
+    assert "fictionalSupplementOnly2018" not in main_md(project).read_text(encoding="utf-8")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-not-gathered")
+    assert "@fictionalSupplementOnly2018 (nothing stored)" in found.message, found.message
+    assert report.counts["sources_cited"] == 3
+
+
 def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
     bib = project / "literature" / "references.bib"
     bib.write_text(bib.read_text(encoding="utf-8") + (

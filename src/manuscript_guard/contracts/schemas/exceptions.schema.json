@@ -59,7 +59,7 @@
           "type": ["string", "null"],
           "description": "The person who says the document cannot be had. Empty while the entry waits for them: it then counts as no exception. A model may draft the entry, and name itself in entered_by, but may not sign it."
         },
-        "signed_on": { "type": "string", "format": "date", "description": "The day the person in `by` signed it." },
+        "signed_on": { "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The day the person in `by` signed it, as YYYY-MM-DD." },
         "entered_by": {
           "type": "string",
           "description": "Optional: who typed the entry, and on whose word, where that is not the person in `by`."

@@ -8,7 +8,8 @@ left with neither is never left silently missing:
 
 * `source-not-gathered`: cited works with neither a full copy stored, here or recorded and kept
   out of git, nor an exception that counts;
-* `source-exception-unsigned`: an exception no person signs, or that a model's name signs;
+* `source-exception-unsigned`: an exception no person signs, or that a model's name, or a
+  place held for a name ("TBD"), signs;
 * `source-exception-stand-in-missing`: what an exception says stands in is not there: no
   abstract stored, no copy of the secondary work, or no file at the excerpt's name;
 
@@ -124,7 +125,9 @@ def gathered(project: Project, literature: Literature | None = None,
             continue
         excepted[key] = entry
     moot = tuple(key for key in read.works if key in stored)
-    uncited = tuple(key for key in read.works if key not in known)
+    # Not cited at all: a cited work missing from references.bib, or one that needs no copy,
+    # is no work the manuscript leaves out (round 1 of #1051).
+    uncited = tuple(key for key in read.works if key not in every)
     return Gathered(tuple(known), tuple(stored), excepted, wanted, unsigned, no_stand_in, moot,
                     uncited, away, read.report)  # fmt: skip
 

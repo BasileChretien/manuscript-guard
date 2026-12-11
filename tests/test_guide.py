@@ -435,6 +435,9 @@ def test_next_lists_the_works_with_no_stored_source_before_the_co_author_s_page(
     assert action.title.startswith("Store the sources of 12 cited works")
     assert "@work0 (no DOI)" in action.why and "@work1 (https://doi.org/10.1000/1)" in action.why
     assert "and 2 more" in action.why and "work10" not in action.why
+    # Round 1 of #1051: G7 holds it from internal review, so "none is required" is not said.
+    assert "none is required by a gate" not in action.why
+    assert "fails it at submission" in action.why
     assert "optional:sources" not in {
         a.id for a in decide(settled(tmp_path, stage="internal-review"))}
     failing = settled(tmp_path, stage="internal-review", sources_wanted=wanted,

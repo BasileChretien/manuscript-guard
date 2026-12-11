@@ -782,9 +782,52 @@ def test_build_writes_no_page_while_a_cited_work_has_neither(project: Path, caps
     assert main(["checker", "build", str(project), "--all"]) == 2
     said = capsys.readouterr().err
     assert "no co-author's checker page is written: 1 cited work(s)" in said, said
-    assert f"  @{SIGNAL} (nothing stored): no DOI in literature/references.bib" in said, said
+    assert (f"  @{SIGNAL} (nothing stored; save its PDF as literature/sources/{SIGNAL}.pdf): "
+            "no DOI in literature/references.bib") in said, said  # fmt: skip
     assert "literature/exceptions.yaml" in said and "sync-sources" in said
     assert not _pages(project)
+
+
+def test_the_name_to_save_a_pdf_under_is_the_one_sync_sources_files_it_by(
+    project: Path, capsys
+) -> None:
+    """Round 1 of #1051: the refusal said `<key>.pdf` where main gave the name a file can
+    hold, which differs for a key with a colon."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.literature.sources import filed_name
+
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8").replace(SIGNAL, "class:signal2019"), "utf-8")
+    for path in (project / "manuscript").rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(f"@{SIGNAL}", "@class:signal2019"), encoding="utf-8")
+    (project / "literature" / "exceptions.yaml").unlink()
+    capsys.readouterr()
+    assert main(["checker", "build", str(project), "--all"]) == 2
+    said = capsys.readouterr().err
+    name = filed_name("class:signal2019", ".pdf")
+    assert name != "class:signal2019.pdf"
+    assert f"save its PDF as literature/sources/{name})" in said, said
+
+
+def test_citing_the_toolkit_with_no_entry_for_it_still_builds_the_pages(
+    project: Path, capsys
+) -> None:
+    """Round 1 of #1051: `[@manuscript-guard]` with no entry in references.bib, which the
+    build adds, was a work with nothing stored that no exception could clear."""
+    from manuscript_guard import software
+    from manuscript_guard.cli import main
+
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8") + NEWLINE
+                       + f"The numbers were checked with the toolkit [@{software.KEY}]." + NEWLINE,
+                       encoding="utf-8")  # fmt: skip
+    bib = (project / "literature" / "references.bib").read_text(encoding="utf-8")
+    assert "{" + software.KEY + "," not in bib, "no entry for the toolkit"
+    capsys.readouterr()
+    assert main(["checker", "build", str(project), "--for", "Ada Example"]) == 0, \
+        capsys.readouterr().err  # fmt: skip
+    assert _pages(project)
 
 
 @pytest.mark.parametrize("by", ["", "Claude Code"])
@@ -797,7 +840,7 @@ def test_build_writes_no_page_while_an_exception_is_unsigned(
     capsys.readouterr()
     assert main(["checker", "build", str(project), "--for", "Ada Example"]) == 2
     said = capsys.readouterr().err
-    assert f"@{SIGNAL} (only its abstract; its exception does not count yet)" in said, said
+    assert f"@{SIGNAL} (only its abstract; its exception does not count yet;" in said, said
     assert not _pages(project)
 
 

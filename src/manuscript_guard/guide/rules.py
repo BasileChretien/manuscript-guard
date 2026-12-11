@@ -485,9 +485,12 @@ def _sources(state: State) -> Action:
         id="optional:sources", rule="optional", tier=10, key=(1, "", "", -1),
         title=f"Store the source{'s' if many else ''} of {len(wanted)} cited "
         f"work{'s' if many else ''} the co-authors are asked about",
-        why=f"{WHY['optional']} A co-author's page shows the cited page of a stored PDF; no full "
-        f"copy is stored of {named}. Where one cannot be had, literature/exceptions.yaml says why, "
-        "and `checker build` writes no page while a work has neither.", skill="literature-verify",
+        why="Rule optional (tier 10), shown once nothing fails, though a gate holds it: G7 warns "
+        "of a cited work with neither a stored copy nor an exception from internal review on, "
+        "and fails it at submission. A co-author's page shows the cited page of a stored PDF; "
+        f"no full copy is stored of {named}. Where one cannot be had, literature/exceptions.yaml "
+        "says why, and `checker build` writes no page while a work has neither.",
+        skill="literature-verify",
         argv=argv(state, "sync-sources"),
     )  # fmt: skip
 

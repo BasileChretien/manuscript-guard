@@ -621,7 +621,9 @@ def _unstored(held: Holdings, keys, shown: set[str],
 
     said = []
     for key in dict.fromkeys(keys):
-        if records is not None and key in records and not needs_a_copy(key, records[key]):
+        # The toolkit's own key whether references.bib holds it or not: the build adds its
+        # entry (round 1 of #1051: cited with no entry, it stopped `checker build`).
+        if not needs_a_copy(key, (records or {}).get(key)):
             continue
         found = held(key)
         if found is None:

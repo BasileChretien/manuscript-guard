@@ -23,6 +23,7 @@ exception: it is a program or data, not a text to hold a sentence to (`needs_a_c
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,6 +50,8 @@ EXCERPT = "excerpt"
 NOTHING = "nothing"
 #: The kinds of entry whose work is a program or data, not a text (Basile, 2026-12-11).
 NEEDS_NONE = frozenset({"software", "dataset"})
+#: A place held for a signer's name, not a name: "TBD", "TODO", "<author>", "[name]", "?", "-".
+_PLACE_HELD = re.compile(r"(?i)<[^>]*>|\[[^\]]*\]|tbd|tba|todo|xxx+|n/?a|none|unknown|\?+|-+")
 
 
 @dataclass(frozen=True)
@@ -68,10 +71,12 @@ class Excepted:
 
     @property
     def signed(self) -> bool:
-        """Whether a person signs it: a name, and not a model's."""
+        """Whether a person signs it: a name, and not a model's, nor a place held for one
+        ("TBD", "<author>": round 1 of #1051)."""
         from manuscript_guard.gates.literature import _MODEL_NAME
 
-        return bool(self.by) and not _MODEL_NAME.search(self.by)
+        name = (self.by or "").strip()
+        return bool(name) and not _MODEL_NAME.search(name) and not _PLACE_HELD.fullmatch(name)
 
     def why(self) -> str:
         """The reason in words, then the author's note."""

@@ -426,6 +426,12 @@ CHANGED = {
         "TINY_BELOW = 4\n",
         "hidden content",
     ),
+    "a cell's text of 2 pt no longer too small to read": (
+        "hidden/workbook.py",
+        "TINY_BELOW = 3\n",
+        "TINY_BELOW = 2\n",
+        "hidden workbook",
+    ),
     "a residue read across a blank line": (
         "gates/writing.py",
         "    return [*spans, (start, len(text))]\n",

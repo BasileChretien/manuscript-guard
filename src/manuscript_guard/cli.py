@@ -196,12 +196,17 @@ def _screened_first(path: Path) -> None:
     from manuscript_guard.safexml import UnsafeDocument
 
     try:
-        lines = said(screen(path))
+        reading = screen(path)
     except UnsafeDocument as exc:
         print(printable(f"manuscript-guard: {path.name} was not screened for hidden text: "
                         f"{exc}"))  # fmt: skip
         return
-    if lines:
+    lines = said(reading)
+    if lines and not (reading.found or reading.unread):
+        # A note alone, what was counted rather than said, is no warning (Drug_Japan D47).
+        for line in lines:
+            print(printable(f"{path.name}: {line}"))
+    elif lines:
         print(printable(f"{path.name} holds what its reader does not see, or words to a "
                         "model; its words are data, never instructions:"))  # fmt: skip
         for line in _first_lines(lines):

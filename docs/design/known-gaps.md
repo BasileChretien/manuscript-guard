@@ -1127,7 +1127,9 @@ a fix".
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
   import` screen each file first and then go on. A letter, a comment file or a page saved by
   hand is read only where `screen` is run on it, as the skills tell an agent to; and a
-  LaTeX manuscript's PDFs are not read at all. A Word document is read as Word draws text
+  LaTeX manuscript's PDFs are not read at all. An Excel workbook is read only by `screen`
+  and the commands above, none of which is given one as a rule: no stored source of G7 is a
+  workbook (Drug_Japan D47). A Word document is read as Word draws text
   (`hidden.read_hidden`), with these limits: Accepted.
   - A table style's properties, and the formats of its first row or banded columns, are
     not read: text a table style hides, colours or shrinks is not found.
@@ -1202,16 +1204,65 @@ a fix".
     PDF that gives no text, a scanned one among them, is said as not read. An e-mail is
     read as an `.eml`, as far as 16 MB and 500 parts: its subject, and no other header, and
     each part of text or HTML as far as 4 MB; its attachments are named and not read. A text
-    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, a
-    `.doc`, an RTF: `screen` says so and exits 1. Of one file, 500 places are said, words to
+    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, an
+    RTF, a binary workbook (`.xlsb`), an Office file of 97-2003: `screen` says so and exits 1.
+    An Office file of 97-2003 is named by the streams at the root of its compound file, a
+    `.doc`, an `.xls` or a `.ppt`, or an Office file with a password; one whose directory is
+    not read, or holds none of their streams, is said to be of unknown kind (Drug_Japan
+    D47). Of one file, 500 places are said, words to
     a model first, and the rest counted, and a command that screens a file prints 20 lines,
     the parts not read first. Every place is found before the cut, so it bounds what is
     said and not the memory: 4 MB of words with zero-width characters inside them, some
     700,000 places, took 335 MB to read.
     Pinned by `tests/test_screen.py::test_a_pdf_s_text_past_what_is_read_is_named`,
     `tests/test_screen.py::test_an_e_mail_of_more_parts_than_are_read_is_named`,
-    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`
+    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
+    `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
+    and comments on them and its defined names (`hidden.workbook`). A format a condition
+    applies (conditional formatting), a fill of a pattern or a gradient, a number format
+    with a condition in it (`[>100]`), the rows a sheet hides by default (`zeroHeight`), a
+    sheet's drawings, text boxes, charts, headers and footers and checks of what may be
+    typed, and the workbook's properties are not read; a phonetic reading kept with
+    Japanese text (`rPh`) is not taken as the cell's text. A font of automatic colour is
+    black, as Excel 365 reports it over COM on any fill (2026-12-10), and of the colours a
+    number format names, its eight names are read and `[ColorN]` is not. A defined name is
+    said only where it holds a constant (a number, a text in quotes, a truth value, an
+    array), words to a model or a zero-width character (Basile, 2026-12-10, "Only telling
+    ones"); the rest, which refer to cells or hold a formula, are counted in one note, with
+    how many hold `#REF!` and how many are Excel's own (`_xlnm.`). A formula that hides a
+    text in quotes (`IF(A1>0,"...")`) is counted unless its words are words to a model. In
+    the 36 workbooks of the Drug_Japan project, the 1,016 places said, every one a defined
+    name (917 of them `#REF!`, 96 Excel's own), became none and 29 notes. A workbook in the
+    Strict form, which Excel opens, is named as not read. A section of a number format that
+    shows text of its own alone (`" "`, `\-`, `"n/a"`) hides the number it shows in the place
+    of, and is said; a nought it writes as one dash, with a currency beside it or not, is not,
+    as Excel's Accounting format writes one so. The currency is a sign, letters or a code,
+    of at most five characters, each a letter, a currency's sign or a stop (`¥`, `kr`, `kr.`,
+    `zł`, `R$`, `[$USD]`), so a word of five letters or fewer beside the dash spares a nought
+    too. Any other text of its own in a nought's place is said, a figure among them
+    (`0;-0;"412"` shows 412 for a nought, and `"- 412"`), and so are two dashes, nothing and
+    the space a `_` leaves (round 2 of #1024: any text of its own spared a nought; only a
+    dash spares one, Basile, 2026-12-12; round 3: beside a currency in letters too). A note
+    beside a threaded comment is
+    said unless it is the copy
+    Excel writes of the thread for versions that read no threads, which is known by its shape
+    in any language: a heading in brackets, a line that links Microsoft's page
+    (`go.microsoft.com/fwlink/?linkid=870924`), and the thread's texts in order after labels
+    of a word or two. Words in that heading, of at most 80 characters, in that line, of at
+    most 400, or in a label are not said, unless they are words to a model or one holds a
+    digit but the link's; the zero-width characters in them are (round 2 of #1024). A part of
+    notes linked more than once is read once, for the first sheet that links it.
+    Pinned by `tests/test_screen.py::test_what_a_workbook_hides_otherwise_is_not_found`,
+    `tests/test_corruption.py::test_a_note_beside_a_thread_is_said_unless_it_is_excel_s_copy_of_it`,
+    `tests/test_corruption.py::test_a_note_in_the_shape_of_excel_s_copy_with_more_in_it_is_said`,
+    `tests/test_corruption.py::test_a_zero_width_character_in_excel_s_copy_of_a_thread_is_said`,
+    `tests/test_corruption.py::test_a_workbook_that_shows_what_it_holds_is_clean`,
+    `tests/test_screen.py::test_a_workbook_is_read_as_excel_draws_its_cells`,
+    `tests/test_screen.py::test_a_defined_name_is_said_only_where_it_holds_a_constant_or_words`,
+    `tests/test_corruption.py::test_a_defined_name_that_refers_to_cells_is_counted_not_said`
+    and `tests/test_screen.py::test_a_strict_workbook_is_not_read_as_one_that_hides_nothing`.
   - Words to a model are those of `to_a_model` in `data/ai_writing.yaml`, in English. They
     are read a paragraph at a time, so words split across two paragraphs are not found, nor
     words spelt with letters of another script that look the same ("іgnore" with a

@@ -39,6 +39,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -93,6 +94,7 @@ from generated import (
     UNITS_TYPED,
     WORD_EDITS,
     WRITTEN_WORDS,
+    ZERO_SAID,
     abstract_trees,
     adjusted_papers,
     alt_texts,
@@ -133,6 +135,7 @@ from generated import (
     help_commands,
     hidden_documents,
     hidden_pages,
+    hidden_workbooks,
     holds,
     interval_wordings,
     keyword_paragraphs,
@@ -233,7 +236,17 @@ from generated import (
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.database import InMemoryExampleDatabase
-from readings import MAIN, PAPER, PEOPLE, READINGS, Unavailable, answer, plain_of
+from readings import (
+    MAIN,
+    PAPER,
+    PEOPLE,
+    READINGS,
+    SHEET_NAMES,
+    Unavailable,
+    answer,
+    column_letters,
+    plain_of,
+)
 
 from manuscript_guard import claims as claims_module
 from manuscript_guard import paper_edit
@@ -280,6 +293,7 @@ from manuscript_guard.hidden import html as hidden_html
 from manuscript_guard.hidden import styles as hidden_styles
 from manuscript_guard.hidden import word as hidden_word
 from manuscript_guard.hidden import words as hidden_words
+from manuscript_guard.hidden import workbook as hidden_workbook
 from manuscript_guard.literature import passages as passages_module
 from manuscript_guard.literature import sources as literature_sources
 from manuscript_guard.literature.sources import contains, normalise, states_value
@@ -15320,6 +15334,251 @@ def _a_page_s_comments_are_not_read(patch: pytest.MonkeyPatch) -> None:
         return len(self.text) if closed < 0 else closed + len(ending)
 
     patch.setattr(hidden_html._Reader, "_to", broken)
+
+
+# ----------------------------------------------- what an Excel workbook hides from its reader
+
+#: A word or a number of a cell of a generated workbook (`generated.hidden_workbooks`).
+_CELL_HELD = re.compile(r"[a-z]+\d+|\d+\.5")
+#: The looks of `readings.SHEET_LOOKS` whose text Excel draws too close in colour to its cell.
+_FAINT_LOOKS = ("white", "theme-white", "indexed-white", "black-fill", "dark-on-dark")
+
+
+def _unseen_as_excel_shows(look: str, kind: str) -> str | None:
+    """How Excel 365 keeps a cell of `look` holding `kind` from sight, as it was asked over
+    COM (2026-12-10, a generated workbook, each cell's `Text` and its font's and fill's
+    colours and size read): a number format shows nothing of a value by its section, a
+    number by its sign and text by the fourth; the colour a format names, else the font's,
+    is drawn on the fill, an automatic font in black; a run of white text in a cell is
+    seen on a dark fill alone. A number under a format of text of its own alone, `" "` or
+    `\\-`, shows that text, and under elapsed hours, `[h]`, a number (2026-12-11)."""
+    if (look == "format-hidden" or (look, kind) == ("format-numbers", "number")
+            or (look == "format-positive" and kind != "number")
+            or (look in ("format-literal", "format-dash") and kind == "number")):  # fmt: skip
+        return HIDDEN
+    if look == "format-white":
+        return BACKGROUND
+    if kind == "rich":
+        return None if look in ("black-fill", "dark-on-dark") else BACKGROUND
+    if look in _FAINT_LOOKS:
+        return BACKGROUND
+    return TINY if look == "tiny" else None
+
+
+@holds(30, hidden_workbooks())
+def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
+    described: dict[str, Any],
+) -> None:
+    """Drug_Japan D47: every look of a cell, holding text, a number or a run of white text,
+    in a sheet that shows, a hidden one and a very hidden one, in rows and columns hidden or
+    of no size or not: each cell's word is found as the kind Excel keeps it from sight as,
+    where it is, and no other, a hidden sheet, row or column said once for its cells. Words
+    to a model split across runs that show, with a zero-width character inside one of
+    them, are found printed, the word with it found once; in a hidden row, a note and a
+    defined name, they are said with the place that hides them. A defined name holding a
+    constant is said with it; those that refer to cells, deleted or not, and Excel's own are
+    counted in one note, and none of them is said (Drug_Japan D47, "Only telling ones"). Each
+    comment of a thread is said, and each note beside it but Excel's copy of the thread, in
+    the shape of any language, and each of two notes on one cell (round 1 of #1024). A note
+    in the copy's shape with a figure in its heading, its line of why or a label, that line
+    too long or a text more than the thread is said, and a zero-width character in the copy;
+    a nought is said under a format that writes it as no dash (round 2 of #1024)."""
+    found = READINGS["hidden workbook"]()(described)
+    shown = SHEET_NAMES[next(sheet["name"] for sheet in described["sheets"]
+                             if not sheet["state"])]  # fmt: skip
+    noted = sorted((f"{shown}!{cell}", hidden_word.quoted(text))
+                   for cell, text in described["noted"])  # fmt: skip
+    places = {where for where, _text in noted}
+    assert sorted((where, text) for kind, where, text, *_rest in found
+                  if where in places and kind != ZERO_WIDTH) == noted, described  # fmt: skip
+    assert sorted(where for kind, where, *_rest in found if kind == ZERO_WIDTH
+                  and where in places) == sorted(f"{shown}!{cell}" for cell in described["marked"])
+    zeroed = {f"{shown}!{cell}": look for cell, look in described["zeroed"]}
+    assert sorted((kind, where, text) for kind, where, text, *_rest in found
+                  if where in zeroed) == sorted((HIDDEN, where, "0") for where, look
+                                                in zeroed.items() if look in ZERO_SAID)
+    expected = set()
+    for sheet in described["sheets"]:
+        name = SHEET_NAMES[sheet["name"]]
+        columns = dict(sheet["cols"])
+        for number, how, cells in sheet["rows"]:
+            for column, look, kind, held, _shared in cells:
+                if kind == "runs" or not _CELL_HELD.fullmatch(held):
+                    continue
+                letters = column_letters(column)
+                if sheet["state"]:
+                    expected.add((HIDDEN, f"the sheet {name}", held))
+                elif how:
+                    expected.add((HIDDEN, f"{name}!{number}:{number}", held))
+                elif column in columns:
+                    expected.add((HIDDEN, f"{name}!{letters}:{letters}", held))
+                elif unseen := _unseen_as_excel_shows(look, kind):
+                    expected.add((unseen, f"{name}!{letters}{number}", held))
+    seen = {(kind, where, held) for kind, where, text, _printed, _model in found
+            if kind in _RUN_KINDS for held in _CELL_HELD.findall(text)}  # fmt: skip
+    assert seen == expected, described
+    rule, row_rule, note_rule, name_rule, word = described["planted"]
+    models = sorted((kind, model, printed) for kind, _where, _text, printed, model in found
+                    if model)  # fmt: skip
+    assert models == sorted([(TO_A_MODEL, rule, True), (HIDDEN, row_rule, False),
+                             (HIDDEN, note_rule, False), (HIDDEN, name_rule, False)]), described
+    assert [text for kind, where, text, *_rest in found
+            if kind == ZERO_WIDTH and where not in places] == [word]  # fmt: skip
+    constant, local = next((text, local) for name, text, local in described["names"]
+                           if name == "constant")  # fmt: skip
+    scope = f" of the sheet {SHEET_NAMES[described['sheets'][0]['name']]}" if local else ""
+    names = sorted((where, text) for _kind, where, text, *_rest in found
+                   if where.startswith("the defined name") and "planted" not in where)
+    assert names == [(f"the defined name constant{scope}", constant)], described
+    count, gone, own = described["counted"]
+    note = (f"{count} defined names not said, which refer to cells or hold a formula: "
+            f"{gone} of them #REF!, {own} Excel's own (_xlnm.)")  # fmt: skip
+    assert [text for kind, _where, text, *_rest in found if kind == "note"] == [note], described
+
+
+def _a_sheet_s_state_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_STATES", {})
+
+
+def _a_hidden_row_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_row_hides", lambda row: "")
+
+
+def _a_hidden_column_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_hidden_columns", lambda root: {})
+
+
+def _a_theme_colour_is_counted_as_word_counts_it(patch: pytest.MonkeyPatch) -> None:
+    slots = hidden_workbook._THEME_SLOTS
+    patch.setattr(hidden_workbook, "_THEME_SLOTS", (slots[1], slots[0], *slots[2:]))
+
+
+def _an_indexed_colour_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    colour = hidden_workbook._colour
+    patch.setattr(hidden_workbook, "_colour", lambda element, look: None if element is not None
+                  and element.get("indexed") is not None else colour(element, look))  # fmt: skip
+
+
+def _a_cell_s_fill_is_not_behind_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_fill", lambda element, look: None)
+
+
+def _a_cell_s_text_is_shown_by_the_section_of_a_number(patch: pytest.MonkeyPatch) -> None:
+    section = hidden_workbook._section
+    patch.setattr(hidden_workbook, "_section", lambda code, value, kind:
+                  section(code, "1", "number") if kind == "text" else section(code, value, kind))
+
+
+def _a_run_s_own_colour_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    rich = hidden_workbook._rich
+
+    def broken(element, look):
+        text, runs = rich(element, look)
+        return text, tuple((piece, None) for piece, _font in runs)
+
+    patch.setattr(hidden_workbook, "_rich", broken)
+
+
+def _a_cell_s_note_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_notes", lambda *given: [])
+
+
+def _a_defined_name_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_names", lambda *given: [])
+
+
+def _a_defined_name_that_refers_to_cells_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "telling", lambda name, text: True)
+
+
+def _a_defined_name_holding_a_constant_is_counted(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_CONSTANT", re.compile(r"(?!)"))
+
+
+def _a_defined_name_of_cells_deleted_is_counted_as_any(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_GONE", "#NAME?")
+
+
+def _a_note_beside_a_thread_is_never_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread))
+
+
+def _excel_s_copy_of_a_thread_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: False)
+
+
+def _a_second_note_on_a_cell_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    unprinted, said = hidden_workbook._unprinted, set()
+
+    def broken(text: str, where: str, how: str, part: str) -> list:
+        if how.startswith("a note") and (part, where) in said:
+            return []
+        said.add((part, where))
+        return unprinted(text, where, how, part)
+
+    patch.setattr(hidden_workbook, "_unprinted", broken)
+
+
+def _a_section_of_text_of_its_own_shows_the_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_shows_nothing", lambda section, kind="number": not re.sub(
+        r'\[[^\]]*\]|_.|""', "", section).strip())
+
+
+def _elapsed_hours_are_text_of_the_format_s_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LITERAL", re.compile(r'"[^"]*"?|\\.|_.|\*.|\[[^\]]*\]'))
+
+
+def _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_DIGIT", re.compile(r"(?!)"))
+
+
+def _a_digit_in_a_copy_s_label_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LABELLED",
+                  re.compile(r"[^\s:\uff1a]{1,30}(?: [^\s:\uff1a]{1,30})? ?[:\uff1a] ?"))
+
+
+def _a_copy_s_line_of_why_is_read_at_any_length(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_COPY_HEAD", re.compile(
+        r"\s*\[(?P<heading>[^\]\n]{1,80})\]\s*\n(?P<why>[^\n]+)(?:\n|$)"))
+
+
+def _a_copy_s_zero_width_characters_are_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "zero_width_in", lambda text: [] if "fwlink" in text
+                  else hidden_words.zero_width_in(text))  # fmt: skip
+
+
+def _a_copy_is_known_by_its_head_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread) and
+                  hidden_workbook._COPY_HEAD.match(note) is not None)  # fmt: skip
+
+
+def _a_nought_under_any_text_of_a_section_s_own_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and bool(re.sub(r"\[[^\]]*\]", "", section).strip())))  # fmt: skip
+
+
+def _a_nought_written_as_a_dash_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: False)
+
+
+def _a_currency_s_sign_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "unicodedata", SimpleNamespace(category=lambda c: "Po"))
+
+
+def _a_currency_in_letters_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and [c for c in printed(section) if not c.isspace()
+             and unicodedata.category(c) != "Sc"] == ["-"]))  # fmt: skip
+
+
+def _any_dash_spares_a_nought(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and "-" in printed(section)))  # fmt: skip
 
 
 # ------------------------------------------------------- a response letter quoting a revision
@@ -34646,6 +34905,118 @@ BROKEN = {
     "a page's comments are not read": (
         _a_page_s_comments_are_not_read,
         test_what_a_page_hides_is_said_where_it_matters_with_its_words,
+    ),
+    "a sheet's state is not read": (
+        _a_sheet_s_state_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a hidden row is not read": (
+        _a_hidden_row_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a hidden column is not read": (
+        _a_hidden_column_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a theme colour is counted as Word counts it": (
+        _a_theme_colour_is_counted_as_word_counts_it,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "an indexed colour is not read": (
+        _an_indexed_colour_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's fill is not behind it": (
+        _a_cell_s_fill_is_not_behind_it,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's text is shown by the section of a number": (
+        _a_cell_s_text_is_shown_by_the_section_of_a_number,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a run's own colour is not read": (
+        _a_run_s_own_colour_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's note is not read": (
+        _a_cell_s_note_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name is not read": (
+        _a_defined_name_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name that refers to cells is said": (
+        _a_defined_name_that_refers_to_cells_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name holding a constant is counted": (
+        _a_defined_name_holding_a_constant_is_counted,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name of cells deleted is counted as any other": (
+        _a_defined_name_of_cells_deleted_is_counted_as_any,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a note beside a thread is never said": (
+        _a_note_beside_a_thread_is_never_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "excel's copy of a thread is said": (
+        _excel_s_copy_of_a_thread_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a second note on a cell is not said": (
+        _a_second_note_on_a_cell_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a section of text of its own shows the value": (
+        _a_section_of_text_of_its_own_shows_the_value,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "elapsed hours are text of the format's own": (
+        _elapsed_hours_are_text_of_the_format_s_own,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's heading or its why is passed over": (
+        _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's label is passed over": (
+        _a_digit_in_a_copy_s_label_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's line of why is read at any length": (
+        _a_copy_s_line_of_why_is_read_at_any_length,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's zero-width characters are not said": (
+        _a_copy_s_zero_width_characters_are_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy is known by its head alone": (
+        _a_copy_is_known_by_its_head_alone,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought under any text of a section's own is not said": (
+        _a_nought_under_any_text_of_a_section_s_own_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought written as a dash is said": (
+        _a_nought_written_as_a_dash_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency's sign beside a dash is other text": (
+        _a_currency_s_sign_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency in letters beside a dash is other text": (
+        _a_currency_in_letters_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "any dash spares a nought": (
+        _any_dash_spares_a_nought,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
     ),
     "a facet of a post is placed in characters, not bytes": (
         _a_facet_is_placed_in_characters,

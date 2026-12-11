@@ -319,6 +319,10 @@ R_CHUNK = "```{r}\nx <- 1\n```\n"
     ("> ```{r}\n> 1\n> ```\n", True),
     (TITLED + "Text about {r} and ```{rust}.\n", False),
     (TITLED + "```{.r}\nx\n```\n```{{r}}\nx\n```\n", False),
+    # Options holding a brace: Quarto finds no language and renders with the markdown engine
+    # (`quarto inspect`, Quarto 1.10.18; round 1 of the review of #1062).
+    (TITLED + '```{r, fig.cap="Group {A} by year"}\nx <- 1\n```\n', False),
+    (TITLED + "```{ojs}\n1\n```\n```{mermaid}\ngraph TD\n```\n", False),
     (TITLED + "Call `run()` with `x`.\n", False),
     # Inline code binds no engine: the markdown engine runs none of it.
     (TITLED + "The mean was `r mean(x)`.\n", False),
@@ -341,6 +345,14 @@ R_CHUNK = "```{r}\nx <- 1\n```\n"
     ("---\njupyter: python3\n---\n" + R_CHUNK, False),
     ("---\nengine: jupyter\n---\n" + R_CHUNK, False),
     ("---\nengine: markdown\n---\n" + R_CHUNK, False),
+    ("---\nengine: julia\n---\n" + R_CHUNK, False),
+    ("---\njulia:\n  exeflags: []\n---\n" + R_CHUNK, False),
+    # A date that cannot be is text, as in Quarto, and the rest still reads; front matter
+    # that does not read binds nothing, where Quarto refuses the document (round 1 of the
+    # review of #1062). Each other case is what `quarto inspect` (1.10.18) names.
+    ("---\ntitle: A\ndate: 2024-02-30\n---\n\n" + R_CHUNK, True),
+    ("---\ntitle: A\ndate: 2024-02-30\nengine: knitr\n---\n\nText only.\n", True),
+    ("---\ntitle: A\nn: !!int ''\n---\n\n" + R_CHUNK, True),
     ("---\nengine: knitr\nexecute:\n  engine: jupyter\n---\n" + R_CHUNK, False),
     ("---\njupyter: python3\nknitr: true\n---\n" + PYTHON, True),
     ("\n\n---\nengine: knitr\n---\nText only.\n", True),

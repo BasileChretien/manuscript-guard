@@ -11420,13 +11420,16 @@ Open, recorded as each change landed:
   to knitr, which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the
   top or under `execute:`, and otherwise where the first chunk an engine claims is in R and
   not Julia. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only
-  R is inline goes to the markdown engine, which runs none of it, and needs no R
-  (2026-12-11). Pinned by
+  R is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does
+  a chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
+  language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
+  chunk it is (2026-12-11). Pinned by
   `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
   - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
     `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
-    engine an extension adds. The front matter is read as YAML 1.1, where Quarto reads 1.2,
-    so `knitr: no` binds nothing here and binds knitr in Quarto. Accepted.
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text,
+    where Quarto reads 1.2: `knitr: no` is false here, and Quarto refuses the document.
+    Accepted.
 - **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
   from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
   reads it (`renv_record_source`). A lock that records the emitter from a path on this machine

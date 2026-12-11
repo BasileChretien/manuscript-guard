@@ -4,8 +4,9 @@ lacks (`plan`).
 Inside a project a piece is needed when the project uses what it unlocks: pandoc for a
 manuscript in Markdown, LaTeX for one in LaTeX, R for an analysis in R (a Quarto document
 counts only where Quarto renders it with knitr), git for a project kept in a repository;
-Zotero, its two extensions and poppler for every project. A project that keeps its R packages with renv
-has them in a library doctor does not look in, so they are left to renv (`in_project`).
+Zotero, its two extensions and poppler for every project. A project that keeps its R
+packages with renv has them in a library doctor does not look in, so they are left to renv
+(`in_project`).
 Outside one, each piece a project may need is said with the condition, and those every
 project needs, Markdown included since `init` starts a paper in it, are the ones `--install`
 takes.
@@ -189,8 +190,9 @@ def _restorable(name: str, record: object) -> bool:
 
 def _source(record: dict) -> str:
     """The source renv reads in a lock's record (`renv_record_source` in renv's R/records.R):
-    its `Source`, small, with git2r and xgit as git and cran as repository; with none, a
-    repository where the record names one, and unknown otherwise. `RemoteType` is not read."""
+    its `Source`, small, with git2r and xgit as git and cran as repository, but as it stands
+    where it holds a slash or a backslash, which renv takes for a path; with none, a repository
+    where the record names one, and unknown otherwise. `RemoteType` is not read."""
     source = record.get("Source")
     if source is None:
         return "repository" if record.get("Repository") is not None else "unknown"

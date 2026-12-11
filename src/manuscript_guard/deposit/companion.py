@@ -51,6 +51,7 @@ from urllib.parse import quote
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
+from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, Input, PackageError, settings
 
@@ -238,7 +239,7 @@ def json_ld(project: Project, crate: bool) -> str:
                                      for _key, text in person.affiliations]  # fmt: skip
         authors.append(entity)
     document: dict = {"@context": "https://schema.org", "@type": "ScholarlyArticle",
-                      "headline": str(project.paper.get("title", "")), "author": authors,
+                      "headline": str(printed_setting(project, "title")), "author": authors,
                       "version": str(len(rounds(project)) + 1)}  # fmt: skip
     words = keywords(project)
     if words:
@@ -479,7 +480,7 @@ def companion_html(project: Project, results: Results, entries: list[Entry],
     texts = manuscript_texts(project)
     body = [*overview(page, texts), *evidence(page, texts), *displays_section(page, texts),
             *methods(page), *limitations(page, texts), *verification(page)]  # fmt: skip
-    title = esc(project.paper.get("title", ""))
+    title = esc(printed_setting(project, "title"))
     language = esc(project.paper.get("english_variant") or "en")
     nav = "".join(f'<li><a href="#{key}">{number}. {name}</a></li>'
                   for number, (key, name) in enumerate(SECTIONS, 1))  # fmt: skip

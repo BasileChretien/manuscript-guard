@@ -1,7 +1,9 @@
 # Getting a paywalled work through the user's own browser
 
 `manuscript-guard sync-sources` fetches what it can from this computer: each cited work's open
-copy, then the PDF its DOI link gives here, then its abstract. A CLI cannot use the session
+copy, then the PDF its DOI link gives here, then the PDF at its entry's web address, or the
+page itself for a cited web page (or the Wayback Machine's copy of a gone one), then its
+abstract. A CLI cannot use the session
 the user has in their browser, signed in through their library or on its network. You can,
 where a tool that drives that browser is connected (a browser extension working in the
 user's real browser, with their cookies and their library's sign-in, not a separate headless

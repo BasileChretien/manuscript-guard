@@ -27,6 +27,7 @@ from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, PackageError, Withheld, copied, generated
 
@@ -136,7 +137,7 @@ def _label(project: Project, retrospective: str | None) -> list[str]:
 def _plan_readme(project: Project, entries: list[Entry], retrospective: str | None) -> str:
     from .metadata import people
 
-    title = project.paper.get("title", "")
+    title = printed_setting(project, "title")
     authors = ", ".join(person.name for person in people(project) if person.name)
     lines = [f"# Analysis plan: {title}", "", *([authors, ""] if authors else []),
              *_label(project, retrospective), "", "| File | What it is |", "|---|---|"]  # fmt: skip
@@ -151,7 +152,7 @@ def _plan_citation(project: Project) -> str:
 
     record = yaml.safe_load(citation(project))
     record["message"] = "If you use this plan, cite it as below, and cite the paper it is for."
-    record["title"] = f"Analysis plan for \"{project.paper.get('title', '')}\""
+    record["title"] = f"Analysis plan for \"{printed_setting(project, 'title')}\""
     # A plan is no software; CITATION.cff knows only software and datasets.
     record["type"] = "dataset"
     # `package.doi` is the package's, not the plan's.
@@ -163,7 +164,7 @@ def _plan_zenodo(project: Project, retrospective: bool) -> str:
     from .metadata import zenodo
 
     record = json.loads(zenodo(project))
-    title = project.paper.get("title", "")
+    title = printed_setting(project, "title")
     record["title"] = f"Analysis plan for \"{title}\""
     record["upload_type"], record["publication_type"] = "publication", "other"
     record["description"] = (

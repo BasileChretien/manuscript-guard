@@ -270,7 +270,7 @@ checked like any other.
 | `input-missing` | restore the input, or stop declaring it, then re-run |
 | `input-not-fetched` | a warning: the input is a Git LFS or git-annex pointer that cannot be compared with the results (an MD5 key, an LFS extension, or results written before the emitter recorded `raw_sha256`). Fetch it to check it, or re-run where it is fetched |
 | `results-edited`, `no-digest` | re-run through the emitter; never edit the fragment |
-| `duplicate-quantity` | a warning: two quoted keys hold the same value. One quantity? Publish it once. A coincidence? Nothing to do |
+| `duplicate-quantity` | a warning (a note in one series): two quoted keys hold the same value. One quantity? Publish it once. A coincidence? Nothing to do |
 | `divergent-display` | a note: one value written two ways. A coincidence? Nothing to do. A second display? Declare it `same_as` |
 | `declared-same-but-differs` | two keys declared one quantity with `same_as=` have drifted apart |
 | `comparison-contradicted` | a sign beside the binding ("all Fs <") is false of the value: emit more digits, or type its bound |

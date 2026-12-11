@@ -35,6 +35,7 @@ from manuscript_guard.communicate.status import OUT, publication
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.findings import INFO, WARN, Finding
+from manuscript_guard.titles import printed_setting
 
 SCHEMA = "manuscript-guard/communication-lookup/1"
 LOOKUPS = "lookups"
@@ -123,7 +124,7 @@ def findings(project) -> list[Finding]:
                         "it may lead nowhere", WARN, path,
                         hint="check the DOI in paper.yaml against the publisher's page, and "
                         f"ask again with `manuscript-guard lookup --paper`{later}")]  # fmt: skip
-    title = project.paper.get("title")
+    title = printed_setting(project, "title")
     if isinstance(title, str) and title.strip() and not same_title(title, answer):
         return [Finding(GATE, "comm-doi-title-differs",
                         f"Crossref's title for {doi} is '{answer.get('title', '')}', and "

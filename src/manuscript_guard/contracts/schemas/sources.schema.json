@@ -8,7 +8,21 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "enum": ["manuscript-guard/sources/1", "manuscript-guard/sources/2", "manuscript-guard/sources/3"]
+      "enum": ["manuscript-guard/sources/1", "manuscript-guard/sources/2", "manuscript-guard/sources/3", "manuscript-guard/sources/4"]
+    },
+    "wanted": {
+      "type": "object",
+      "description": "Each cited work the last run found no full text for, by its citation key: what it tried, in the command's words, and the day it first tried that. Shown beside the work's exception in literature/exceptions.yaml, and on a co-author's checker page. The fourth version of the record.",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["tried", "since"],
+        "additionalProperties": false,
+        "properties": {
+          "tried": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "since": { "type": "string", "format": "date" }
+        }
+      }
     },
     "files": {
       "type": "object",

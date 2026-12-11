@@ -486,7 +486,9 @@ def _sources(state: State) -> Action:
         title=f"Store the source{'s' if many else ''} of {len(wanted)} cited "
         f"work{'s' if many else ''} the co-authors are asked about",
         why=f"{WHY['optional']} A co-author's page shows the cited page of a stored PDF; no full "
-        f"copy is stored of {named}.", skill="literature-verify", argv=argv(state, "sync-sources"),
+        f"copy is stored of {named}. Where one cannot be had, literature/exceptions.yaml says why, "
+        "and `checker build` writes no page while a work has neither.", skill="literature-verify",
+        argv=argv(state, "sync-sources"),
     )  # fmt: skip
 
 

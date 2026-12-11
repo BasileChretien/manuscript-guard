@@ -454,6 +454,15 @@ def _wanted(project: Path) -> tuple:
     return _sources_wanted(load_project(project)[0], "markdown", "internal-review", [])
 
 
+def test_a_work_whose_exception_counts_is_not_wanted(project: Path) -> None:
+    """The example's signal is held as its abstract alone, and its exception, signed, says the
+    abstract stands in (Basile, 2026-12-11): it is not asked for again. Without the exception,
+    it is."""
+    assert _wanted(project) == ()
+    (project / "literature" / "exceptions.yaml").unlink()
+    assert _wanted(project) == (("fictionalClassSignal2019", ""),)
+
+
 def test_a_work_whose_copy_is_recorded_on_another_computer_is_not_wanted(project: Path) -> None:
     """Round 1 of #900: a fresh clone was told that no source is stored for any work."""
     import subprocess
@@ -819,7 +828,7 @@ def test_every_person_only_code_is_the_authors() -> None:
               "currency-reply-not-a-person",
               "similar-decision-not-human", "data-source-not-a-person",
               "design-override-unsigned", "figures-not-seen", "journal-manual-unsigned",
-              "approval-missing", "approval-stale",
+              "approval-missing", "approval-stale", "source-exception-unsigned",
               # Round 2: a finding left as it stands records who decided (`overridden_by`).
               "comment-unanswered", "open-major-finding", "design-major-open"}  # fmt: skip
     assert listed == PERSON_ONLY

@@ -96,7 +96,7 @@ def assurance(report: Report, project: Project) -> list[str]:
     lines = ["What was checked, by what (no score: none of this says the paper is right):"]
     recorded = {
         "computational reproducibility": [*_verified(project), *_harvested(project)],
-        "literature": [*_attested(project), *_passages(report, project),
+        "literature": [*_attested(project), *_excepted(report), *_passages(report, project),
                        *_currency(report, project), *_novelty(report)],
         "methodological validity": ["no review of the design", *_similar(report)],
         "review": [*_rounds(project), *_comments(project), *_figures(project)],
@@ -330,6 +330,24 @@ def _attested(project: Project) -> list[str]:
         f"{len(attested)} value{'s' if len(attested) > 1 else ''} attested as read in a source "
         f"that could not be stored, by {', '.join(people)}"
     ]
+
+
+def _excepted(report: Report) -> list[str]:
+    """How many cited works are stored, and how many have an exception a person signed, as G7
+    counted them (`gates/gathered.py`): the second rest on that person's word."""
+    cited = report.counts.get("sources_cited", 0)
+    if not cited:
+        return []
+    stored = report.counts.get("sources_stored", 0)
+    excepted = report.counts.get("sources_excepted", 0)
+    left = report.counts.get("sources_not_gathered", 0)
+    said = f"cited works with a stored copy: {stored} of {cited}"
+    if excepted:
+        said += (f"; {excepted} with an exception a person signed, saying the document cannot be "
+                 "had")  # fmt: skip
+    if left:
+        said += f"; {left} with neither"
+    return [said]
 
 
 def _similar(report: Report) -> list[str]:

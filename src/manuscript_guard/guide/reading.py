@@ -200,7 +200,8 @@ def _checker(project, fmt: str, notes: list[str], read: list) -> Checker | None:
 def _sources_wanted(project, fmt: str, stage: str, read: list) -> tuple[tuple[str, str], ...]:
     """Each cited work the co-authors' pages would name of which no full copy is stored, with its
     DOI's link: from internal review on, where the pages are written. Not one whose copy is
-    recorded, kept out of git and on another computer, as on a fresh clone. The items are those
+    recorded, kept out of git and on another computer, as on a fresh clone, nor one whose
+    exception says its document cannot be had. The items are those
     `_checker` read, where it did, and what reading them prints is its to note."""
     from manuscript_guard.policy import INTERNAL_REVIEW, stage_index
     from manuscript_guard.text.reader import LATEX
@@ -216,7 +217,7 @@ def _sources_wanted(project, fmt: str, stage: str, read: list) -> tuple[tuple[st
     except ItemsError:
         return ()  # nothing to check yet, or an items file the checker commands refuse and say
     return tuple((one.key, one.link) for one in missing_sources(items)
-                 if one.state != KEPT_AWAY)  # fmt: skip
+                 if one.state != KEPT_AWAY and not one.excepted)  # fmt: skip
 
 
 def _journal_english(project, journal: str | None) -> str | None:

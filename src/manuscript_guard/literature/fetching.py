@@ -645,11 +645,22 @@ def still_wanted(project: Project, keys: list[str], fetcher: Fetcher | None) -> 
     return wanted
 
 
-def asked(wanted: list[Wanted], *, zotero: bool = True) -> list[str]:
+def asked(wanted: list[Wanted], *, zotero: bool = True,
+          excepted: dict[str, str] | None = None) -> list[str]:  # fmt: skip
     """What `sync-sources` prints for the works whose full text is still wanted; `zotero`
-    where the copies were asked of Zotero, whose Connector is then a way to give them."""
+    where the copies were asked of Zotero, whose Connector is then a way to give them.
+    `excepted` gives the reason of each work whose exception a person signed: it is looked for
+    again at each run (Basile, 2026-12-11), and listed apart."""
+    from manuscript_guard.literature.exceptions import FILE
+
+    excepted = excepted or {}
+    again = [one for one in wanted if one.key in excepted]
+    wanted = [one for one in wanted if one.key not in excepted]
+    tail = ([f"Looked for again, each with an exception in literature/{FILE}: "
+             + ", ".join(f"@{one.key} ({excepted[one.key]})" for one in again)]
+            if again else [])  # fmt: skip
     if not wanted:
-        return []
+        return tail
     many = len(wanted) != 1
     lines = [
         f"Full text still wanted for {len(wanted)} cited work{'s' if many else ''}. Open "
@@ -670,7 +681,11 @@ def asked(wanted: list[Wanted], *, zotero: bool = True) -> list[str]:
         held = ("; ".join(("only its abstract is stored", *one.why)) if one.abstract
                 else "nothing is stored")  # fmt: skip
         lines.append(f"  @{one.key}: {where} ({held})")
-    return lines
+    lines.append(f"Where a work's document cannot be had at all, write why in literature/{FILE}, "
+                 "with what stands in for it, and have the person who says so sign it: the "
+                 "co-authors' checker pages are not written while a cited work has neither a "
+                 "copy nor an exception.")  # fmt: skip
+    return lines + tail
 
 
 __all__ = [

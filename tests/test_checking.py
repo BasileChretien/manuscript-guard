@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from manuscript_guard.checking import (
     AnswersError,
@@ -589,6 +590,21 @@ def _ledger_names(root: Path, key: str, written: str) -> None:
     ledger.write_text(text.replace(line, f"source_file: {written}"), encoding="utf-8")
 
 
+def _excepted_as(root: Path, instead: str, **fields) -> None:
+    """The signal's exception, in the example's literature/exceptions.yaml, saying `instead`
+    stands in, with `fields`; a field given None is taken out."""
+    path = root / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    (entry,) = [one for one in document["works"] if one["key"] == SIGNAL]
+    entry["instead"] = instead
+    for name, value in fields.items():
+        if value is None:
+            entry.pop(name, None)
+        else:
+            entry[name] = value
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+
 def _all_full_text(root: Path) -> None:
     """The example with its one abstract-only value read from a full text."""
     ledger = root / "literature" / "ledger.yaml"
@@ -709,14 +725,17 @@ def test_build_lists_the_items_whose_work_has_no_copy_by_group_and_key(
     assert "no copy stored" not in capsys.readouterr().out
 
     (_sources(project) / f"{SIGNAL}.txt").unlink()
+    # A work with neither a copy nor an exception that counts keeps every page back (below):
+    # one whose exception says nothing stands in is listed with the pages.
+    _excepted_as(project, "nothing")
     assert main(["checker", "build", str(project), "--for", "Ada Example"]) == 0
     said = capsys.readouterr().out
     assert "cite a work with no copy stored on this computer" in said, said
-    pdf = f"save its PDF as literature/sources/{SIGNAL}.pdf"
-    assert f"Cited statements: @{SIGNAL}, 2 items (nothing stored; {pdf})" in said, said
-    assert f"Numbers from the literature: @{SIGNAL}, 1 item (nothing stored; {pdf})" in said, said
+    shown = "its exception (paywalled) is shown"
+    assert f"Cited statements: @{SIGNAL}, 2 items (nothing stored; {shown})" in said, said
+    assert f"Numbers from the literature: @{SIGNAL}, 1 item (nothing stored; {shown})" in said, said
     assert COHORT not in said.split("cite a work with no copy stored")[1]
-    assert "manuscript-guard sync-sources" in said
+    assert "sync-sources looks again at each run" in said
     assert f"  @{SIGNAL}: no DOI in literature/references.bib" in said.splitlines()
     assert all("link" not in entry
                for entry in _unstored_of(only(produced(project), "claim"), SIGNAL))  # fmt: skip
@@ -726,6 +745,7 @@ def test_build_lists_the_link_of_each_work_with_no_copy_once(project: Path, caps
     from manuscript_guard.cli import main
 
     (_sources(project) / f"{SIGNAL}.txt").unlink()
+    _excepted_as(project, "nothing")
     bib = project / "literature" / "references.bib"
     text = bib.read_text(encoding="utf-8")
     for key in (SIGNAL, COHORT):
@@ -738,6 +758,113 @@ def test_build_lists_the_link_of_each_work_with_no_copy_once(project: Path, caps
     entries = [entry for group in ("claim", "literature")
                for entry in _unstored_of(only(produced(project), group), SIGNAL)]  # fmt: skip
     assert len(entries) == 3 and {entry["link"] for entry in entries} == {link}
+
+
+# Every cited work is gathered before the pages go out (Basile, 2026-12-11): stored, or written
+# in literature/exceptions.yaml with why it cannot be had, what stands in and who says so. The
+# page shows the exception in full beside the work, and `checker build` writes no page while a
+# work the pages ask about has neither.
+
+
+NEWLINE = chr(10)
+
+
+def _pages(root: Path) -> list[Path]:
+    return sorted((root / "checks").glob("check-*.html"))
+
+
+def test_build_writes_no_page_while_a_cited_work_has_neither(project: Path, capsys) -> None:
+    from manuscript_guard.cli import main
+
+    (project / "literature" / "exceptions.yaml").unlink()
+    (_sources(project) / f"{SIGNAL}.txt").unlink()
+    capsys.readouterr()
+    assert main(["checker", "build", str(project), "--all"]) == 2
+    said = capsys.readouterr().err
+    assert "no co-author's checker page is written: 1 cited work(s)" in said, said
+    assert f"  @{SIGNAL} (nothing stored): no DOI in literature/references.bib" in said, said
+    assert "literature/exceptions.yaml" in said and "sync-sources" in said
+    assert not _pages(project)
+
+
+@pytest.mark.parametrize("by", ["", "Claude Code"])
+def test_build_writes_no_page_while_an_exception_is_unsigned(
+    project: Path, capsys, by: str
+) -> None:
+    from manuscript_guard.cli import main
+
+    _excepted_as(project, "abstract", by=by)
+    capsys.readouterr()
+    assert main(["checker", "build", str(project), "--for", "Ada Example"]) == 2
+    said = capsys.readouterr().err
+    assert f"@{SIGNAL} (only its abstract; its exception does not count yet)" in said, said
+    assert not _pages(project)
+
+
+def test_the_exception_is_shown_with_the_work_and_its_abstract(project: Path) -> None:
+    document = produced(project)
+    for group in ("claim", "literature"):
+        entries = _unstored_of(only(document, group), SIGNAL)
+        assert entries
+        for entry in entries:
+            shown = entry["exception"]
+            assert shown["reason"] == "paywalled" and shown["by"] == "Ada Example"
+            assert shown["why"].startswith("No author has access to it. Neither author's")
+            assert shown["instead"] == "Its abstract stands in, below."
+            assert "A signal was detected for the class as a whole" in shown["text"]
+            # The abstract keeps its lines, as the file writes them.
+            assert NEWLINE in shown["text"]
+            assert "why, and what stands in for it, is below" in entry["says"]
+
+
+def test_an_excerpt_typed_by_the_author_stands_in(project: Path) -> None:
+    excerpt = _sources(project) / f"{SIGNAL}.excerpt.txt"
+    typed = NEWLINE.join(["Chapter 13, p. 223:", "A signal was detected."])
+    excerpt.write_text(typed, encoding="utf-8")
+    _excepted_as(project, "excerpt", file=f"sources/{SIGNAL}.excerpt.txt", reason="print-only")
+    (entry, *_) = _unstored_of(only(produced(project), "claim"), SIGNAL)
+    shown = entry["exception"]
+    assert shown["why"].startswith("It exists only in print.")
+    words = f"The author's own copy of the cited words (sources/{SIGNAL}.excerpt.txt)"
+    assert shown["instead"].startswith(words)
+    assert shown["text"] == typed
+
+
+def test_a_secondary_work_and_nothing_are_said_to_stand_in(project: Path) -> None:
+    _excepted_as(project, "secondary", secondary=COHORT, entered_by="Claude Code")
+    (entry, *_) = _unstored_of(only(produced(project), "claim"), SIGNAL)
+    assert entry["exception"]["instead"].startswith(f"@{COHORT}, which reports it, stands in")
+    assert entry["exception"]["entered_by"] == "Claude Code"
+    assert "text" not in entry["exception"]
+    _excepted_as(project, "nothing", secondary=None)
+    (entry, *_) = _unstored_of(only(produced(project), "claim"), SIGNAL)
+    assert entry["exception"]["instead"].startswith("Nothing stands in for it")
+
+
+def test_what_sync_sources_tried_is_shown_beside_the_exception(project: Path) -> None:
+    from manuscript_guard.cli import load_project
+    from manuscript_guard.literature import copies
+
+    loaded = load_project(project)[0]
+    copies.write_record(loaded, copies.read_record(loaded), wanted={
+        SIGNAL: {"tried": ["Zotero: no attachment", "Unpaywall: no open copy"],
+                 "since": "2026-12-01"}})  # fmt: skip
+    (entry, *_) = _unstored_of(only(produced(project), "claim"), SIGNAL)
+    assert entry["exception"]["tried"] == ["Zotero: no attachment", "Unpaywall: no open copy"]
+    assert entry["exception"]["tried_since"] == "2026-12-01"
+
+
+def test_an_exception_does_not_change_what_was_answered(project: Path) -> None:
+    """The exception is outside the digest: an answer given before it was written, or before
+    its note was reworded, still counts."""
+    from manuscript_guard.cli import _checking_items, load_project
+
+    before = {str(item["id"]): digest_of(item)
+              for item in _checking_items(load_project(project)[0], None).items}  # fmt: skip
+    _excepted_as(project, "abstract", note="Reworded: the library cancelled the subscription.")
+    after = {str(item["id"]): digest_of(item)
+             for item in _checking_items(load_project(project)[0], None).items}  # fmt: skip
+    assert before == after
 
 
 def test_a_copy_the_ledger_names_under_a_name_of_its_own_is_held(project: Path) -> None:

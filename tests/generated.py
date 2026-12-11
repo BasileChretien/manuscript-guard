@@ -26306,6 +26306,128 @@ def code_loads_trees(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, Any]]:
     return given, {key: sorted(value, key=json.dumps) for key, value in out.items()}
 
 
+#: Sentences a value is quoted from in a full text, each with its value among its words, and
+#: the inline elements JATS sets a word in (HTA B4).
+JATS_SENTENCES = (
+    "The median progression-free survival was 24.1 months with letrozole",
+    "Recurrence occurred in 112 of 2,370 women given anastrozole",
+    "The hazard ratio for distant recurrence was 0.79 after five years of therapy",
+    "Adherence fell to 61% by the third year in the extended cohort",
+)
+JATS_INLINE = ("italic", "bold", "sc", "underline", "monospace", "named-content",
+               "styled-content")  # fmt: skip
+#: The whole numbers a sentence ends on before a citation's number, none of them a value's
+#: whole part anywhere else in a drawn article: joined with the citation's number they would
+#: be a value of their own (round 1 of #1049).
+JATS_STOPPED = ("27", "46", "58")
+#: What a table's picture may say of itself, which is no reading of its cells (round 2 of #1049).
+JATS_PICTURE_WORDS = ("<alt-text>Table {}</alt-text>", "<caption><p>Table {}</p></caption>",
+                      "<long-desc>Table {} as a picture</long-desc>")  # fmt: skip
+#: What a full text opens with, as each server writes it: a declaration alone; Europe PMC's,
+#: with JATS's document type; PMC's, with a byte-order mark and its set's document type,
+#: around the article.
+JATS_PROLOGS = {
+    "declared": '<?xml version="1.0" encoding="UTF-8"?>',
+    "Europe PMC": (
+        '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE article PUBLIC "-//NLM//DTD JATS '
+        '(Z39.96) Journal Archiving and Interchange DTD v1.3 20210610//EN" '
+        '"JATS-archivearticle1.dtd">'
+    ),
+    "PMC": (
+        '\ufeff<?xml version="1.0"?>\n<!DOCTYPE pmc-articleset PUBLIC "-//NLM//DTD ARTICLE SET '
+        '2.0//EN" "https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd">'
+    ),
+}
+#: A formula as a full text gives it, in TeX and in MathML: the MathML is read.
+JATS_FORMULA = (
+    "<inline-formula><alternatives><tex-math>\\chi^2</tex-math><mml:math><mml:msup>"
+    "<mml:mi>\N{GREEK SMALL LETTER CHI}</mml:mi><mml:mn>2</mml:mn></mml:msup></mml:math>"
+    "</alternatives></inline-formula>"
+)
+
+
+def jats_file(body: str, prolog: str) -> bytes:
+    """A JATS article holding `body`, under `prolog`, as a file stores it: inside PMC's set
+    where the prolog names one."""
+    article = (
+        '<article xmlns:mml="http://www.w3.org/1998/Math/MathML" '
+        'xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">'
+        "<front><article-meta><title-group><article-title>A fictional trial</article-title>"
+        f"</title-group></article-meta></front>{body}</article>"
+    )
+    if "pmc-articleset" in prolog:
+        article = f"<pmc-articleset>{article}</pmc-articleset>"
+    return (prolog + article).encode("utf-8")
+
+
+@st.composite
+def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """The body and back of a JATS article, and the quotes a reader takes from it (HTA B4).
+
+    A paragraph holds a sentence of `JATS_SENTENCES`, each word plain, set whole in an inline
+    element, or cut in two with its second part in one, at least one word set whole and one
+    cut, and a citation's number after its stop; two tables each hold a row of a drug, a value
+    and its interval, a cell of it in an inline element, the second given as its picture and
+    its cells (`<alternatives>`), both in the body or in the floats after the back; a sentence
+    names a test by a formula given in TeX and MathML; one gives 13.4 with an exponent beside
+    it; and two end on a whole number, a citation's number after its stop and after its comma
+    (round 1 of #1049). The quotes are the sentence and each row read across."""
+    words = draw(st.sampled_from(JATS_SENTENCES)).split()
+    cuttable = [at for at, word in enumerate(words)
+                if len(word) > 2 and not any(ch.isdigit() for ch in word)]  # fmt: skip
+    cut = draw(st.sampled_from(cuttable))
+    whole = draw(st.sampled_from([at for at in range(len(words)) if at != cut]))
+    written = []
+    for at, word in enumerate(words):
+        tag = draw(st.sampled_from(JATS_INLINE))
+        kind = "cut" if at == cut else "whole" if at == whole else draw(
+            st.sampled_from(("plain", "whole", "cut") if at in cuttable else ("plain", "whole")))
+        if kind == "cut":
+            split = draw(st.integers(1, len(word) - 1))
+            written.append(f"{word[:split]}<{tag}>{word[split:]}</{tag}>")
+        elif kind == "whole":
+            written.append(f"<{tag}>{word}</{tag}>")
+        else:
+            written.append(word)
+    cited = draw(st.integers(1, 40))
+    paragraph = (f"<p>{' '.join(written)}.<sup><xref ref-type=\"bibr\" rid=\"b{cited}\">"
+                 f"{cited}</xref></sup></p>")  # fmt: skip
+    tables, rows = [], []
+    for number in (1, 2):
+        drug = draw(st.sampled_from(("Letrozole", "Anastrozole", "Exemestane", "Tamoxifen")))
+        value = draw(st.sampled_from(("12.4", "8.0", "31.7", "0.82")))
+        low, high = draw(st.sampled_from((("10.1", "14.5"), ("6.2", "9.9"), ("0.71", "0.95"))))
+        cells = [drug, value, f"({low}\N{EN DASH}{high})"]
+        marked = draw(st.integers(0, 2))
+        tag = draw(st.sampled_from(JATS_INLINE))
+        cells[marked] = f"<{tag}>{cells[marked]}</{tag}>"
+        table = (
+            "<table><thead><tr><th>Drug</th><th>Median</th><th>95% CI</th></tr></thead><tbody>"
+            "<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr></tbody></table>"
+        )
+        if number == 2:
+            said = draw(st.sampled_from(JATS_PICTURE_WORDS)).format(number)
+            table = (f'<alternatives><graphic xlink:href="t{number}.jpg">{said}</graphic>'
+                     f"{table}</alternatives>")  # fmt: skip
+        tables.append(f'<table-wrap id="t{number}"><label>Table {number}</label><caption><p>'
+                      f"Outcomes by drug</p></caption>{table}</table-wrap>")  # fmt: skip
+        rows.append(f"{drug} {value} ({low}-{high})")
+    formula = f"<p>The {JATS_FORMULA} test was used.</p>"
+    exponent = "<p>The rate was 13.4<sup>2</sup> overall.</p>"
+    stops = [
+        f"<p>The incidence was {draw(st.sampled_from(JATS_STOPPED))}{stop}<sup><xref "
+        f'ref-type="bibr" rid="b{cited}">{cited}</xref></sup> {after}</p>'
+        for stop, after in ((".", "Rates fell."), (",", "as before."))
+    ]
+    rest = draw(st.permutations([formula, exponent, *stops]))
+    floated = draw(st.booleans())
+    table = "".join(tables)
+    body = ("<body><sec><title>Results</title>" + paragraph + "".join(rest)
+            + ("" if floated else table) + "</sec></body><back><ref-list><ref id=\"b1\">"
+            "<mixed-citation>A reference.</mixed-citation></ref></ref-list></back>"
+            + (f"<floats-group>{table}</floats-group>" if floated else ""))  # fmt: skip
+    return body, [" ".join(words) + ".", *rows]
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
@@ -26706,6 +26828,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "comparisons beside": texts(BOUND_COMPARISONS),
     "limit stated": st.fixed_dictionaries(
         {"text": texts(QUOTED_LIMITS), "value": st.sampled_from((3500, 4, 14, 35000, 500))}
+    ),
+    "JATS full texts": jats_articles().map(
+        lambda drawn: {"files": [jats_file(drawn[0], prolog).decode("utf-8")
+                                 for prolog in JATS_PROLOGS.values()]}
     ),
     "abbreviations": st.fixed_dictionaries(
         {

@@ -182,3 +182,32 @@ def read_member(archive: zipfile.ZipFile, name: str) -> bytes:
 def read_part(archive: zipfile.ZipFile, name: str, *, what: str | None = None) -> ET.Element:
     """Read one archive member and parse it safely."""
     return parse_xml(read_member(archive, name), what=what or name)
+
+
+#: The document type a paper's full text may open with: its root's name, a JATS `article` as
+#: Europe PMC serves it or PMC's `pmc-articleset` around one, and the address of an external
+#: DTD, nothing between brackets. The parser never fetches the DTD, and with no internal
+#: subset there is no entity to expand, so it is set aside before parsing; a document that
+#: declares anything more is refused (`parse_full_text`).
+_EXTERNAL_DOCTYPE = re.compile(
+    rb'\A((?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*\?>)?\s*)<!DOCTYPE\s+(?:article|pmc-articleset)'
+    rb'(?:\s+PUBLIC\s+"[^"<>\[\]]*"\s+"[^"<>\[\]]*"|\s+SYSTEM\s+"[^"<>\[\]]*")?\s*>'
+)
+
+
+def parse_full_text(data: bytes, *, what: str) -> ET.Element:
+    """A paper's full text as PMC or Europe PMC serves it, parsed safely: size-capped, in
+    UTF-8, and refused if it declares anything but the external document type a full text
+    opens with. The whole document is searched for a declaration: `parse_xml` reads the
+    encoding it is written in, and a declaration after the document type is refused here
+    too (round 1 of #294: one with an entity after a long comment was parsed)."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in data[:1024]:
+        # UTF-16, which a search of the bytes for a declaration does not read.
+        raise UnsafeDocument(f"{what} is not UTF-8, as PMC and Europe PMC serve a full text")
+    data = _EXTERNAL_DOCTYPE.sub(rb"\1", data, count=1)
+    if _DOCTYPE.search(data):
+        raise UnsafeDocument(
+            f"{what} declares a DTD or an entity beyond the document type a full text "
+            "names. Refusing to parse it."
+        )
+    return parse_xml(data, what=what)

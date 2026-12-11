@@ -4661,6 +4661,93 @@ def _a_long_form_of_one_word_defines_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_one_word", lambda short, words: False)
 
 
+from generated import JATS_PROLOGS, jats_articles, jats_file  # noqa: E402
+
+
+@holds(30, jats_articles())
+def test_a_jats_full_text_reads_as_a_page_shows_it(article: tuple[str, list[str]]) -> None:
+    """A JATS full text is read as its words, under each prolog a server writes (HTA B4): each
+    quote a reader takes from it is found, a sentence whose words cross inline elements and a
+    table's row read across; no name or attribute of its markup is read; a formula is read
+    once, as its MathML; a table given as its picture and its cells is read as its cells; and
+    a value is never one number with an exponent beside it, nor with a citation's number after
+    its stop or its comma."""
+    from manuscript_guard.literature.sources import UnreadableSource, contains, read_source
+
+    body, quotes = article
+    with tempfile.TemporaryDirectory() as folder:
+        for at, prolog in enumerate(JATS_PROLOGS.values()):
+            path = Path(folder) / f"full{at}.xml"
+            path.write_bytes(jats_file(body, prolog))
+            try:
+                text = read_source(path)
+            except UnreadableSource as refused:
+                raise AssertionError(f"{prolog[:60]}: {refused}") from refused
+            for quote in quotes:
+                assert contains(text, quote), (prolog[:40], quote, text)
+            assert "<" not in text and "ref-type" not in text and 'rid="' not in text, text
+            assert "chi^2" not in text and "\N{GREEK SMALL LETTER CHI}2 test" in text, text
+            assert "13.4 2 overall" in text and "13.42" not in text, text
+            assert not re.search(r"incidence was \d+[.,]\d", text), text
+
+
+def _a_jats_full_text_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import sources
+
+    patch.setattr(sources, "is_jats", lambda path: False)
+
+
+def _an_inline_element_is_a_block(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "INLINE", frozenset())
+
+
+def _digits_meet_across_an_element_s_edge(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "apart", lambda text: text)
+
+
+def _every_form_of_a_formula_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_read", lambda node: list(node))
+
+
+def _digits_after_a_stop_meet_across_an_edge(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_DIGITS_MEET", re.compile("(?<=[0-9])\x00+(?=[0-9])"))
+
+
+def _of_its_forms_the_first_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    def first(node: Any) -> list[Any]:
+        children = list(node)
+        if jats._local(node.tag) != "alternatives" or not children:
+            return children
+        return [child for child in children if jats._local(child.tag) == "math"][:1] or (
+            children[:1]
+        )
+
+    patch.setattr(jats, "_read", first)
+
+
+def _a_picture_s_words_are_its_table_s_reading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_PICTURES", frozenset())
+
+
+def _only_an_article_s_document_type_is_set_aside(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import safexml
+
+    patch.setattr(safexml, "_EXTERNAL_DOCTYPE", re.compile(
+        rb'\A(\s*(?:<\?xml[^>]*\?>)?\s*)<!DOCTYPE\s+article(?:\s+PUBLIC\s+"[^"]*"\s+"[^"]*")?\s*>'
+    ))  # fmt: skip
+
 from generated import spaced_glossaries  # noqa: E402
 
 
@@ -38423,6 +38510,38 @@ BROKEN = {
     "a long form of one word defines nothing": (
         _a_long_form_of_one_word_defines_nothing,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a JATS full text is read as text": (
+        _a_jats_full_text_is_read_as_text,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "an inline element of a JATS full text is a block": (
+        _an_inline_element_is_a_block,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "digits meet across an element's edge": (
+        _digits_meet_across_an_element_s_edge,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "every form of a formula is read": (
+        _every_form_of_a_formula_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "digits after a stop meet across an element's edge": (
+        _digits_after_a_stop_meet_across_an_edge,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "of a table's forms its first is read": (
+        _of_its_forms_the_first_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "a picture's words are its table's reading": (
+        _a_picture_s_words_are_its_table_s_reading,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "only an article's document type is set aside": (
+        _only_an_article_s_document_type_is_set_aside,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
     ),
     "a glossary line with a space for its tab is no entry": (
         _a_glossary_line_with_a_space_for_its_tab_is_no_entry,

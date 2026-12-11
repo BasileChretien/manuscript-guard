@@ -24003,6 +24003,152 @@ def test_an_attestation_signed_with_an_invisible_character_passes(
         assert _literature_report(project).ok
 
 
+#: What a full text opens with, as each server writes it: a declaration alone; Europe PMC's,
+#: with JATS's document type; PMC's, with a byte-order mark and its set's document type.
+_JATS_PROLOGS = {
+    "declared": '<?xml version="1.0" encoding="UTF-8"?>',
+    "Europe PMC": (
+        '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE article PUBLIC "-//NLM//DTD JATS '
+        '(Z39.96) Journal Archiving and Interchange DTD v1.3 20210610//EN" '
+        '"JATS-archivearticle1.dtd">'
+    ),
+    "PMC": (
+        '\ufeff<?xml version="1.0"?>\n<!DOCTYPE pmc-articleset PUBLIC "-//NLM//DTD ARTICLE SET '
+        '2.0//EN" "https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd">'
+    ),
+}
+
+
+def _jats_source(project: Path, prolog: str, paragraph: str) -> None:
+    """The example's hepatic cohort stored as a JATS full text holding `paragraph`, and the
+    ledger pointed at it."""
+    article = (
+        '<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">'
+        "<front><article-meta><title-group><article-title>A fictional cohort</article-title>"
+        "</title-group></article-meta></front><body><sec><title>Results</title>"
+        f"{paragraph}</sec></body></article>"
+    )
+    if "pmc-articleset" in prolog:
+        article = f"<pmc-articleset>{article}</pmc-articleset>"
+    sources = project / "literature" / "sources"
+    (sources / "fictionalHepaticCohort2021.xml").write_bytes((prolog + article).encode("utf-8"))
+    path = project / "literature" / "ledger.yaml"
+    ledger = path.read_text(encoding="utf-8")
+    path.write_text(
+        ledger.replace("sources/fictionalHepaticCohort2021.txt",
+                       "sources/fictionalHepaticCohort2021.xml"), "utf-8")  # fmt: skip
+
+
+@pytest.mark.parametrize("prolog", _JATS_PROLOGS.values(), ids=_JATS_PROLOGS.keys())
+def test_a_jats_full_text_is_read_as_its_text(project: Path, prolog: str) -> None:
+    """HTA B4: a full text stored as JATS XML was read with its markup, and a quote whose
+    words cross `<italic>` was never found in it. It is read as a page shows it: an inline
+    element's words join the words beside them, even within a word, and a citation's number
+    stays where it stands, after the sentence's stop."""
+    _jats_source(project, prolog, (
+        "<p>The crude incidence of drug-induced <italic>hepatic</italic> in<bold>jury</bold> "
+        "was 14 per 100&#x00A0;000 person-years.<sup><xref ref-type=\"bibr\" rid=\"b3\">3"
+        "</xref></sup> It fell after 2015.</p>"
+    ))  # fmt: skip
+    report = _literature_report(project)
+    assert not [f for f in report.findings if f.gate == "G7" and f.severity == "fail"], (
+        report.render(project)
+    )
+
+
+def test_a_jats_full_text_holds_no_word_of_its_markup(project: Path) -> None:
+    """HTA B4: read as text, an element's name and its attributes were words of the source,
+    and a quote of them was found there."""
+    _jats_source(project, _JATS_PROLOGS["Europe PMC"], (
+        "<p>The crude incidence of drug-induced hepatic injury was 14 per 100 000 "
+        "person-years.</p><p><xref ref-type='bibr' rid='b14'>14</xref></p>"
+    ))  # fmt: skip
+    path = project / "literature" / "ledger.yaml"
+    ledger = path.read_text(encoding="utf-8")
+    quote = "The crude incidence of drug-induced hepatic injury was 14 per 100 000 person-years."
+    path.write_text(ledger.replace(quote, "<xref ref-type='bibr' rid='b14'>14", 1), "utf-8")
+    report = _literature_report(project)
+    found = [f for f in report.findings if f.code == "quote-not-in-source"]
+    assert len(found) == 1, report.render(project)
+
+
+def test_a_value_beside_a_superscript_is_not_one_number_with_it(project: Path) -> None:
+    """HTA B4: `14<sup>3</sup>` is 14 and an exponent or a citation's number. Joined as a
+    page shows it, it would read as 143, and a ledger entry of 143 quoting "was 143 per"
+    would pass: two digits that meet across an element's edge are set apart."""
+    _jats_source(project, _JATS_PROLOGS["declared"], (
+        "<p>The crude incidence of drug-induced hepatic injury was 14<sup>3</sup> per "
+        "100 000 person-years.</p>"
+    ))  # fmt: skip
+    path = project / "literature" / "ledger.yaml"
+    ledger = path.read_text(encoding="utf-8")
+    path.write_text(ledger.replace("injury was 14 per", "injury was 143 per", 1)
+                    .replace('display: "14"', 'display: "143"', 1)
+                    .replace("value: 14.0", "value: 143.0", 1), "utf-8")  # fmt: skip
+    report = _literature_report(project)
+    assert [f.code for f in report.findings if f.gate == "G7" and f.severity == "fail"] == [
+        "quote-not-in-source"
+    ], report.render(project)
+
+
+def test_a_value_before_a_citation_after_its_stop_is_not_one_number_with_it(
+    project: Path,
+) -> None:
+    """HTA B4, round 1 of #1049: `14.<sup>3</sup>`, a value and a citation's number after the
+    sentence's stop, was read as 14.3, and a ledger entry of 14.3 quoting "was 14.3" passed.
+    A digit and the stop or comma after it, and a digit across an element's edge, are set
+    apart as two digits that meet are."""
+    _jats_source(project, _JATS_PROLOGS["declared"], (
+        "<p>The crude incidence of drug-induced hepatic injury was 14.<sup><xref "
+        'ref-type="bibr" rid="b3">3</xref></sup> Rates fell per 100 000 person-years.</p>'
+    ))  # fmt: skip
+    path = project / "literature" / "ledger.yaml"
+    ledger = path.read_text(encoding="utf-8")
+    path.write_text(ledger.replace("injury was 14 per", "injury was 14.3 Rates fell per", 1)
+                    .replace('display: "14"', 'display: "14.3"', 1)
+                    .replace("value: 14.0", "value: 14.3", 1), "utf-8")  # fmt: skip
+    report = _literature_report(project)
+    assert [f.code for f in report.findings if f.gate == "G7" and f.severity == "fail"] == [
+        "quote-not-in-source"
+    ], report.render(project)
+
+
+@pytest.mark.parametrize("picture", [
+    '<graphic xlink:href="t1.jpg"/>',
+    '<graphic xlink:href="t1.jpg"><alt-text>Table 1</alt-text></graphic>',
+    '<graphic xlink:href="t1.jpg"><caption><p>Rates by year</p></caption></graphic>',
+])  # fmt: skip
+def test_a_table_given_as_a_picture_and_as_its_cells_is_read_as_its_cells(
+    project: Path, picture: str
+) -> None:
+    """HTA B4, rounds 1 and 2 of #1049: JATS gives a table in two forms, `<alternatives>` of
+    its picture and its cells, as it gives a formula in TeX and MathML. Of the forms the first
+    was read, the picture, and a quote from a cell was not found; then the first that held
+    words, and a picture with its alternative text or caption was read for the table. The
+    MathML is read, or else the first form that holds words and is no picture."""
+    _jats_source(project, _JATS_PROLOGS["declared"], (
+        f'<p>A cohort.</p><table-wrap id="t1"><alternatives>{picture}'
+        "<table><tr><td>The crude incidence of drug-induced hepatic injury was 14 per "
+        "100 000 person-years.</td></tr></table></alternatives></table-wrap>"
+    ))  # fmt: skip
+    report = _literature_report(project)
+    assert not [f for f in report.findings if f.gate == "G7" and f.severity == "fail"], (
+        report.render(project)
+    )
+
+
+def test_a_jats_full_text_that_declares_an_entity_is_not_read(project: Path) -> None:
+    """HTA B4: a full text is parsed now, and one that declares an entity is refused rather
+    than expanded: the source cannot be read, and G7 says so."""
+    _jats_source(project, '<?xml version="1.0"?><!DOCTYPE article [<!ENTITY e "14">]>', (
+        "<p>The crude incidence of drug-induced hepatic injury was &e; per 100 000 "
+        "person-years.</p>"
+    ))  # fmt: skip
+    report = _literature_report(project)
+    unread = [f for f in report.findings if f.code == "source-unreadable"]
+    assert len(unread) == 1 and "DTD or an entity" in unread[0].message, report.render(project)
+
+
 def _literature_report(root: Path, change=None):
     """G7's two literature checks, run as `check` runs them; `change` edits the loaded
     values first, to reach the gates with what the schema would have refused."""

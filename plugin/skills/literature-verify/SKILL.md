@@ -73,7 +73,8 @@ never to do there: [references/browser-retrieval.md](references/browser-retrieva
 there is no such browser, or the page offers no PDF, give the user the list and ask them for
 the PDFs they can get. Save what you can actually read:
 
-- **Full text** — the PDF, or the article page saved as HTML.
+- **Full text** — the PDF, the article page saved as HTML, or the JATS XML that PubMed
+  Central or Europe PMC serves, saved as `<key>.xml`: it is read as its text.
 - **Abstract only** — when the full text is genuinely unreachable. Save the abstract page.
   This is a legitimate outcome, not a failure; it is recorded as such and never blocks a
   build.

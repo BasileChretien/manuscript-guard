@@ -317,7 +317,8 @@ def _synced(project, args: argparse.Namespace, offered, web) -> int:
     if args.dry_run and not args.no_fetch:
         print("Nothing was looked for on the web (--dry-run). Without it, each work with no "
               "full text is: its open copy, then its PDF through this computer's access, "
-              "else its abstract.")  # fmt: skip
+              "then the PDF at its entry's web address or the Wayback Machine's copy of a "
+              "gone one, else its abstract.")  # fmt: skip
     return 0
 
 
@@ -748,7 +749,7 @@ def add_cite(sub: argparse._SubParsersAction) -> None:
         "sync-sources",
         help="copy each cited work's PDF or saved page from Zotero, or from a folder of PDFs, "
         "and fetch from the web each work with none: its open copy, its PDF through this "
-        "computer's access, else its abstract",
+        "computer's access, the PDF at its entry's web address, else its abstract",
     )
     syncsources.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     syncsources.add_argument(
@@ -774,7 +775,8 @@ def add_cite(sub: argparse._SubParsersAction) -> None:
         "--no-fetch",
         action="store_true",
         help="look nothing up on the web: by default each work with no full text is fetched, "
-        "its open copy, else its PDF through this computer's access, else its abstract",
+        "its open copy, else its PDF through this computer's access, else the PDF at its "
+        "entry's web address or the Wayback Machine's copy of a gone one, else its abstract",
     )
     syncsources.set_defaults(func=_cli().cmd_sync_sources)
 

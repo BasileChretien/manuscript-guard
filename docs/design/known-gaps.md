@@ -1094,14 +1094,24 @@ a fix".
   Pinned by `tests/test_input_digests.py::test_utf16_without_a_bom_is_normalised_as_8_bit_text`.
 - **A blind document is read for the names `authors.yaml` gives, as they are written
   there.** A name written another way is not found: a nickname, a given name of several
-  words reduced to its first, a family name alone, a name in a language's other script, or a
-  user name in Word's author fields. An institution named by its abbreviation or its city is
+  words reduced to its first, a name in a language's other script, or a user name in
+  Word's author fields. A family name alone, as `authors.yaml` writes it and a word of its
+  own, is a warning (`blind-document-family-name`) and no failure, since it may be a word
+  or another person: "Brown" and "a Cox model" warn falsely for an author so named, and
+  `audit --authors` does not look for one. Nor is it a warning in a citation as a style
+  prints one, before a year or "et al.", where `literature/references.bib` gives that
+  author a work (the author, 2026-12-10): "as Example (2019) showed in our earlier work"
+  says nothing. Without that file, as where the citations come from Zotero alone, a
+  citation is known by its shape for every author, so "Sample (2019)" says nothing of an
+  author who wrote no work cited. An institution named by its abbreviation or its city is
   not found, nor is the funder or the ethics committee that would identify the authors as
   surely. A figure is read where it has a text layer; a raster figure, which the document
   most often holds, is read through the SVG or PDF the manuscript places beside it, when
   there is one. A journal that wants self-citations anonymised has its reference list
   unread.
-  To fix. Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`
+  Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`,
+  `tests/test_corruption.py::test_a_family_name_alone_in_a_blind_document_is_a_warning`,
+  `tests/test_corruption.py::test_a_cited_author_s_name_in_a_citation_is_no_family_name_alone`
   and `tests/test_corruption.py::test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
@@ -2132,8 +2142,31 @@ Added by the adversarial review, verified and **not** fixed:
   as a difference, not as the environment: the dictionary is data.
   Pinned by `tests/test_corruption.py::test_a_typed_dictionary_release_fails_and_only_beside_its_name`
   and `tests/test_emit.py::test_a_release_file_that_does_not_open_with_a_version_is_refused`.
-- **G3's script check passes three readings by their form alone.** Pinned by
+- **G3's script check passes six readings by their form alone.** Pinned by
   `tests/test_figures.py::test_a_string_that_is_no_colour_name_is_still_read`.
+  - A regular expression's pattern is known by the name of the call it is passed to, among
+    those `data/plot_params.yaml` lists, and by the place or the whole name it is passed
+    under (Drug_Japan D12). A pattern given to another call (`regmatches()`, stringi's, a
+    compiled pattern's `.sub()`, `re` imported under another name) or under a partial name
+    (`pat =`, which R matches) is read as text the figure draws; and every string inside
+    the pattern passes, a label pasted into it too. A call piped into by `|>` or `%>%` takes
+    the piped value as its first argument, unless a `.` or a `_` stands for it, and in
+    stringr's named vector in the pattern's place (`c("x" = "5 cases")`) only the names are
+    patterns (round 1 of #1021); a call after magrittr's other pipes (`%<>%`, `%T>%`) is read
+    as if nothing were piped, so a replacement written second may be taken for its pattern.
+    Accepted.
+  - A line type's dash pattern is known in R only, passed under `linetype =` or among the
+    `values` of a `scale_linetype_*()` call (Drug_Japan D42): base graphics' `lty = "22"` and
+    `scale_discrete_manual("linetype", values = ...)` are read as text. Accepted.
+  - A column of layout (`hjust`, `vjust`, `angle`, `nudge_x`, `nudge_y`, `lineheight`) is
+    known in a data constructor the vocabulary names (Drug_Japan D42), bare, after R's `::`
+    (`tibble::tibble()`), or called by the module pandas or polars is imported as
+    (`pd.DataFrame()`, `polars.Series()`; Basile, 2026-12-10), where a number in any other
+    column is data, inside a plotting call too. A constructor called by another module name
+    (`import pandas as pds`), and numpy's `np.array()`, which holds ticks and limits as often
+    as data, are no data constructors: their numbers are read by the call around them. A
+    column named by a string in R (`data.frame("hjust" = 0)`) is not read as named.
+    Accepted.
   - A colour is known by its whole name and the script's language only: R's spelling with a
     space (`"grey 50"`, which R reads) and a grey level matplotlib takes as a string
     (`color="0.5"`) are read as drawn numbers, while a label that is, whole, one of R's names
@@ -2953,6 +2986,41 @@ Open, recorded as each change landed:
   `attested_by` made of either passes as a signature that shows nothing. Nobody types one by
   accident, and a name that is there but wrong passes as well.
   Pinned by `tests/test_corruption.py::test_an_attestation_signed_with_an_invisible_character_passes`.
+- **A stored web page is read in the character set it declares, or as UTF-8 or
+  windows-1252.** Its bytes are read as UTF-8 where they are valid, then in the set a `<meta>`
+  or an XML declaration names, then as windows-1252, as a journal's page is (`journal
+  --store`). A page saved in Shift_JIS or EUC-JP with no declaration in it, its set named
+  only in the HTTP header a browser saw, is read as windows-1252, and no Japanese quotation
+  of it is found. What a stylesheet hides is read, and so are the title and `<noscript>`;
+  a script and a stylesheet are not. A superscript or a subscript beside a digit is set
+  apart from it, `13.4<sup>2</sup>` read as "13.4 2" and `H<sub>2</sub>O` as "H 2 O", so a
+  quote typed "H2O" is not found in it; between two letters one joins them, as any inline
+  element does. A digit on each side of any other element's start or end, or of a comment,
+  is set apart from the other, `13.4<span>2</span>` and `13.4<a>2</a>` read as "13.4 2", so
+  a number a page writes with a tag inside it, `1<b>2</b>`, is two numbers. Accepted.
+- **A source's full-width forms are read as ASCII, and nothing else of East Asian type is
+  folded.** The full-width digits, letters, stops and brackets (U+FF01 to U+FF5E) are read
+  as the characters a person types for them, so that "１４．２％" states 14.2%. Half-width
+  katakana are not read as full-width, nor a circled number or a kanji numeral as a digit:
+  a quotation is typed as the source sets those. A comma or a stop after a word is
+  punctuation, and the number after it is stated, 12 by "男性，12名"; after a digit, or a
+  point after anything but a letter (".37"), it keeps the digits after it from being a
+  number of their own. Accepted.
+- **A number is stated however a comma or a space groups its thousands, and only so.** A
+  display "1,041" is stated by a source's "1041" or "1 041" (any width of space), and
+  "1,041" is not stated by "1,041,500" nor "999 999" by "999 999 999". A point does not
+  group and a comma is no decimal point, so a source in a language that writes "1.041" or
+  "0,21" states neither 1,041 nor 0.21, and a number written in words or in 万 is not read.
+  A value of three figures or fewer is still stated by a group of a longer number, "1" by
+  "1,041" and 500 by "1 041 500".
+  Pinned by `tests/test_literature.py::test_a_number_grouped_by_points_or_a_short_first_group_is_read_as_it_is_written`.
+- **An era's year is read only in digits before 年, for an entry that names its calendar.**
+  With `calendar: japanese` on a ledger entry, 令和8年 (full-width digits too) states 2026
+  and 平成元年 1989, in the quote and in the words a value is read beside. A year in kanji
+  numerals, 令和八年, an abbreviation, R8 or 令8, and a date in a calendar other than the
+  Japanese are read as written. A fiscal year, 令和5年度, states the Western year it opens
+  in, 2023, and not the one it closes in.
+  Pinned by `tests/test_literature.py::test_an_era_year_in_kanji_numerals_or_abbreviated_is_not_read`.
 - **A PDF is read as its reader gives it, less a short table of foldings.** Curly quotes,
   the dashes, the hyphens U+2010 and U+2011, the ellipsis and the ligatures fi, fl, ff, ffi
   and ffl are folded before a quote is looked for. Anything else one reader spells out and
@@ -12037,17 +12105,21 @@ What papers converted from Word showed (see "What papers converted from Word sho
   where the file does not name manuscript-guard. An older project's `AGENTS.md` keeps the
   rules it had, and an agent tool that reads `CLAUDE.md` where there is one reads
   `AGENTS.md` only where that file imports it. Accepted.
-- **`init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not
-  git's rules.** `scaffold.git_lines_to_add` counts a line present where one of a few
+- **`init`'s advice on an existing `.gitignore` outside a repository, and on
+  `.gitattributes`, reads spellings, not git's rules.** In a git repository
+  `scaffold.git_lines_to_add` asks git which of the build's files and of the stored copies
+  the repository's rules leave out, for the folders `paths:` in `paper.yaml` names, and
+  `init` prints the lines it finds missing, each with its reason, and writes nothing (#546).
+  Git is asked about three names in each folder (`manuscript.docx`, `a-cited-work.pdf` and
+  their like), so a rule that lets through only files of another name is not seen: one copy
+  committed by its name is the author's choice, and so would be, for instance, every `.epub`.
+  Where the
+  folder is no repository, or git is not there to ask, a line counts where one of a few
   spellings of it is in the file (`build/`, `/build`, `literature/sources/*` and the like),
-  each line read with `strip()`, and `init` prints the lines it finds missing and writes
-  nothing (#546). So a broader pattern that leaves the same paths out (`literature/`,
-  `/build/**`, `**/build/`, `literature/sources/**`, or a `literature/sources/.gitignore`
-  of `*`) is asked for again, a false alarm, and `literature/sources/*` followed by
-  `!literature/sources/*.pdf`, or a later `!build/`, counts as present though git then
-  commits those files, a false pass (round 1 of #546, finding 3). A UTF-8 BOM before the
-  first line leaves that line unread, and a leading space makes ` build/` count, where git
-  does the opposite (finding 4). In `.gitattributes`, `text` and `eol` are read by the last
+  each line read with `strip()`: a broader pattern that leaves the same paths out
+  (`literature/`) is asked for again, a false alarm, a later `!build/` counts as present, a
+  false pass, and a UTF-8 BOM before the first line leaves that line unread.
+  In `.gitattributes`, `text` and `eol` are read by the last
   value each takes over the lines, attribute by attribute, as git reads them (rounds 1 and 2
   of #815), but only for `*`, `*.svg` and each binary line's own pattern, as written, and a
   macro attribute is not read (`[attr]keep -text -diff` with `*.svg keep` is answered with
@@ -12064,16 +12136,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   below it undoes is asked for again, at the end. So `figures/*.svg binary` or
   `*.SVG binary` is answered with `*.svg binary` again, a false alarm, and a later line for
   another pattern that holds SVGs (`figures/* text`) undoes the `*.svg` line unread, a false
-  pass. The folders are `build/` and
-  `literature/sources/*` whatever `paths:` in `paper.yaml` names (finding 2). And the
-  reason printed for `.gitignore` is one sentence that names both lines whichever is
-  missing, so it can say the file does not leave out `build/` when `/build` does, or warn
-  of publishing paywalled copies in a project that set `sources_in_git: true` (finding 1).
-  Closed by asking `git check-ignore`, as `literature/away.py`'s `ignored_by_git` does, by
-  `project.path` for the folders, and by a reason for each missing line.
-  To fix. Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_and_not_git_s_rules`,
-  `tests/test_scaffold.py::test_init_s_reason_for_a_gitignore_names_both_lines_whichever_is_missing`,
-  `tests/test_scaffold.py::test_init_in_a_repository_says_which_git_lines_its_files_lack`
+  pass.
+  Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_where_git_gives_no_answer`,
+  `tests/test_scaffold.py::test_init_s_advice_on_a_gitignore_is_git_s_answer`
   and `tests/test_scaffold.py::test_init_asks_for_svgs_byte_for_byte_where_the_file_has_no_rule_for_them`.
 - **The status line's "Next:" is the first action's title and no more.** Its options, its
   command and who runs it are in `next`; a status line that has to say a choice is due says
@@ -12882,13 +12947,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     move and again after, is two records. One raised deeper, in a module a command calls,
     keeps its fingerprint.
     Pinned by `tests/test_crash_records.py::test_a_fingerprint_leaves_out_line_numbers`.
-  - An error raised on purpose by a command, as a sentence about the author's files, of a
-    class `main` does not catch (`HarvestError`, `PackageError` and their like, where a
-    command lets one through), is recorded as a fault. It is one: such a sentence should reach
-    the author without the words "an error in manuscript-guard itself", and the record is how
-    it is found.
-    To fix. Pinned by `tests/test_crash_records.py::test_an_authors_error_main_does_not_catch_is_said_and_recorded_as_a_fault`
-    and `tests/test_crash_records.py::test_an_error_raised_on_purpose_is_said_and_never_recorded`.
   - The hook's question before an agent's `report-issue --open` reads each invocation's
     words, as the other shell guards do: an `--open` that reaches the tool from another
     invocation, a variable or a splat (`echo --open | xargs manuscript-guard report-issue`,

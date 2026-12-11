@@ -247,6 +247,31 @@ def test_a_letter_one_reader_spells_out_and_another_does_not_is_compared_as_it_c
                     "figure", "the final c\N{LATIN SMALL LIGATURE OE}liac figure")
 
 
+def test_a_number_grouped_by_points_or_a_short_first_group_is_read_as_it_is_written() -> None:
+    """A known gap (DESIGN.md, Known gaps, "A number is stated however a comma or a space groups
+    its thousands, and only so"): a point does not group and a comma is no decimal point, so a
+    Spanish "1.041" states no 1,041 and a German "0,21" no 0.21; and a value of three figures
+    or fewer is stated by a group of a longer number, "1" by "1,041" and 500 by "1 041 500"."""
+    assert not states_value("Se notificaron 1.041 casos.", "1,041")
+    assert not states_value("Der Anteil lag bei 0,21.", "0.21")
+    assert states_value("1,041 medication names", "1")
+    assert states_value("1 041 500 medication names", "500")
+    # The grouping itself is read: the same number by either mark, or by none.
+    assert states_value("1 041 medication names", "1,041")
+    assert not states_value("1,041,500 medication names", "1,041")
+
+
+def test_an_era_year_in_kanji_numerals_or_abbreviated_is_not_read() -> None:
+    """A known gap (DESIGN.md, Known gaps, "An era's year is read only in digits before 年,
+    for an entry that names its calendar"): 令和八年 and R8 state no 2026, and a fiscal year,
+    年度, states the Western year it opens in."""
+    assert states_value("令和8年", "2026", "japanese")
+    assert not states_value("令和八年", "2026", "japanese")
+    assert not states_value("R8に施行", "2026", "japanese")
+    assert states_value("令和5年度の調査", "2023", "japanese")
+    assert not states_value("令和5年度の調査", "2024", "japanese")
+
+
 QUOTE = "the reporting odds ratio for hepatic events was 13.42 (95% CI 9.10 to 19.80)"
 
 

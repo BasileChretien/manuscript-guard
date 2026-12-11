@@ -18,6 +18,21 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   names the library that holds the key, in the whole-library fallback too, and the hint
   names Better BibTeX's preferences. What is left of the last two is open under their
   titles.
+- **An author's error said as the tool's own, and `init`'s reading of a `.gitignore`
+  (2026-12-11).** The 2026-11-09 triage planned them as F06. Under "A record of the tool's
+  own failure holds what the scrub caught out of it, and no more": an error a command raised
+  on purpose, of a class `main` did not name (`HarvestError`, `PackageError`), reached the
+  author as "an error in manuscript-guard itself" and was recorded as a fault; any error
+  class of the toolkit's own is now its sentence, said plainly and recorded nowhere
+  (`crashes.on_purpose`). Under "`init`'s advice on an existing `.gitignore` and
+  `.gitattributes` reads spellings, not git's rules": a `.gitignore` was read by a few
+  spellings of its two lines, so `literature/`, `/build/**` or a nested `.gitignore` was
+  asked for again, and a line a later `!build/` or `!literature/sources/*.pdf` undoes
+  counted as present; the folders were `build/` and `literature/sources/*` whatever
+  `paths:` named; and one sentence gave the reason for both lines whichever was missing. In
+  a repository `init` now asks `git check-ignore`, for the folders paper.yaml names, and
+  says a reason for each missing line. What is left, outside a repository and for
+  `.gitattributes`, is the open entry of that name.
 - **Four of the hooks and of `next` (2026-12-10).** The 2026-11-09 triage planned them as
   F16. Under "The submission guard said nothing about a project it could not read": a folder
   under `manuscript/` named like a source, `notes.md`, made G11 report the system's

@@ -375,11 +375,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G8 notes `interpretation-unread` (Drug_Japan D46; Basile, 2026-12-10, "Say it, document
-      pinning"): a manuscript with headings, none of which names its Results or its
-      Discussion, has no sentence read for the paper's interpretation, and says so, so a
-      report of one such, "# Methods" alone, gains that note and its count. The entry it
-      replaces, of F12, is spent
+      G2 counts the literature entries the analysis reads and the text does not quote
+      (`literature_read_by_analysis`, Drug_Japan D36; Basile, 2026-12-10): every report of
+      `check` gains that count, 0 where the analysis reads none, as it gains
+      `literature_unused`. The entry it replaces, of D46, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

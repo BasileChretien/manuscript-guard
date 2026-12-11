@@ -921,13 +921,16 @@ a fix".
   Results or the Discussion, and counted where they claim; G2 reports a table typed by hand
   already (`hand-authored-table`), and a display placed by its binding is not read. In a
   paper with no Results heading, as a narrative review or a case report has none, only the
-  Discussion is read. The figures that gave the reason are those of an automated
+  Discussion is read, and in one with neither heading nothing is, which a note says
+  (`interpretation-unread`): the sections such a paper argues in are not read under
+  names of their own. The figures that gave the reason are those of an automated
   scientist's reports: the note says nothing of how often a person's interpretation is
   wrong, only where it stands.
   Pinned by `tests/test_corruption.py::test_the_interpretation_is_found_by_the_words_of_the_ladder_and_what_it_rests_on`,
   `tests/test_corruption.py::test_a_placed_display_is_not_read_and_without_results_only_the_discussion_is`,
-  `tests/test_corruption.py::test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends`
-  and `tests/test_corruption.py::test_g8_gives_the_twin_s_citation_typed_against_a_stop_to_the_sentence_before`.
+  `tests/test_corruption.py::test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends`,
+  `tests/test_corruption.py::test_g8_gives_the_twin_s_citation_typed_against_a_stop_to_the_sentence_before`
+  and `tests/test_corruption.py::test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read`.
 - **G8 knows a trial's table of baseline characteristics by what its caption names and a P
   header of its first row.** `baseline-p-values` warns where the `study_type` is one whose
   guidelines include CONSORT (`data/study_types.yaml`), and `audit --design trial` reads a
@@ -4445,12 +4448,9 @@ Open, recorded as each change landed:
   Whether a keyword should be printed as typed, with its asterisks and backslashes, rather
   than read as Markdown, is not decided; it would differ only in the document's properties.
   Still open, and each fails at every stage, so none is a pass. A file a gate reads by
-  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. So does a
-  folder under `manuscript/` named like a source, `notes.md`: the gates that read text name
-  it, but G11 reads bytes for the digest and reports "PermissionError" on Windows
-  ("IsADirectoryError" elsewhere), and `review` stops on it with "stopped on an error
-  from the system it did not expect" and exits 2 (a traceback only under
-  `MANUSCRIPT_GUARD_DEBUG` or on CI), with or without the dry run of a panel. (A results
+  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. (A
+  folder under `manuscript/` named like a source no longer stops G11 or `review`, and a
+  results
   fragment with the mark of UTF-8 in front is read now: see "Closed since".) Two more are of
   the hooks, in a project whose `paper.yaml` parses and is refused for the shape of one
   entry under `paths`, and were found in the review of #134. The write guard does not know
@@ -4460,8 +4460,7 @@ Open, recorded as each change landed:
   exits 2 until the entry is put right, and G1 reports the edit after that. And the note
   after an edit says nothing in such a project, where it named the unbound number. Both
   were known when #134 merged, and neither is closed.
-  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`,
-  `tests/test_hooks.py::test_a_folder_named_like_a_source_fails_g11_and_review`
+  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`
   and `tests/test_hooks.py::test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks`.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails
   it.** The submission guard matches `--submission` anywhere in a shell command, so it holds
@@ -11966,10 +11965,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
   strings, names, conditionals and helpers' tuples; a code built from data (a table of
   codes read elsewhere, a whole f-string) is seen only where a gate reports it on the
   fixtures the test runs, and otherwise goes to its gate's skill with `check`. Accepted.
-- **Tier 10 lists only the commands there are.** Depositing the package and communicating
-  the paper are not among its steps, though `deposit` and `communicate` are commands now,
-  and the co-author checker's fields in `next --json` are those `checker status` reports
-  now. To fix. Pinned by `tests/test_guide.py::test_tier_10_offers_no_deposit_and_no_communication`.
 - **`next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.** A word
   holding a space or one of `& | < > ^ ( )` is put in double quotes, but `cmd.exe` still
   expands `%NAME%` inside them, so a path holding two `%` can be shown as another path. A
@@ -11983,13 +11978,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
   with `models`, the agent's; `sign` is never offered, since the person who signs is the
   statistician the hint names and not an option `next` can fill.
   Pinned by `tests/test_guide.py::test_a_sign_off_warning_is_offered_models_never_sign`.
-- **`binding-in-table` is routed to `bind`, which cannot touch emitted text.** It sits in
-  `guide/routes.py`'s group of codes put right by binding the prose, though a binding left
-  in a caption, header or cell is put right in the script that emitted it, and the comment
-  beside the groups sends such codes to `check` (round 1 of #557, finding 1). So `next`
-  offers `bind` for it, which changes the manuscript and not the fragment. Closed by moving
-  the code to the group routed to `check`.
-  To fix. Pinned by `tests/test_guide.py::test_a_binding_in_a_table_is_sent_to_bind_not_check`.
 - **One person-only warning makes its skill's group the author's.** Warnings go one action
   to a skill, so a person-only code among them (an attestation that is thin, say) makes
   every warning of that skill `who: author`, those an agent may put right among them.
@@ -12091,13 +12079,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
   command and who runs it are in `next`; a status line that has to say a choice is due says
   only its title, "Name the study design", and an agent that acts on the line alone has not
   seen the options. Accepted.
-- **At `submission` the line says "Next: Have the review panel read the paper" every
-  time.** From `internal-review` on, with nothing failing, the review panel is the first of
-  the optional steps (tier 10) whether or not a round has been read, so once a paper is clean
-  at submission the status line names it at every session start, after the last round as
-  before the first. It is `next`'s rule, which offers the optional steps without asking what
-  is already done, and not the status line's.
-  To fix. Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_after_any_round`.
+- **At `submission` the status line names an optional step at every session start.** With
+  nothing failing, `next` offers the optional steps (tier 10) without asking which are done:
+  the review panel first until a round is read, then the submission pack, at every session
+  start, a pack assembled or not.
+  Pinned by `tests/test_hooks.py::test_at_submission_the_panel_comes_first_until_a_round_is_read`.
 
 - **That a script writes the output it is declared to is declared, until `verify` runs
   it.** `harvest` runs nothing; `harvest-declared` says so at every stage, and only a run of

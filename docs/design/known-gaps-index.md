@@ -50,10 +50,7 @@ fix changes the test that pins it and moves the item to the closed page.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
-- Tier 10 lists only the commands there are.
-- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
 - `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
-- At `submission` the line says "Next: Have the review panel read the paper" every time.
 - What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
   - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
 - What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
@@ -780,10 +777,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - The journals offered are only those the project knows.
 - Showing the command and asking is an agent's to keep.
 - A code made at run time is routed only by its prefix.
-- Tier 10 lists only the commands there are.
 - `next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.
 - A G15 warning only a sign-off closes is offered as `models`.
-- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
 - One person-only warning makes its skill's group the author's.
 - That the answers in `design/setup.yaml` are the authors' is the skill's guidance, not a check.
 - The three designs offered are the agent's pick.
@@ -797,7 +792,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Projects made before the guide have no paragraph on conversation.
 - `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
 - The status line's "Next:" is the first action's title and no more.
-- At `submission` the line says "Next: Have the review panel read the paper" every time.
+- At `submission` the status line names an optional step at every session start.
 - That a script writes the output it is declared to is declared, until `verify` runs it.
 - A script `verify` has no runner for is declared for good.
 - `package` carries no `harvest.yaml`, no output and no receipt.

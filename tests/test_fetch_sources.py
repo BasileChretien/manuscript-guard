@@ -1647,12 +1647,16 @@ def test_a_pages_title_is_read_in_its_head_and_not_from_a_drawing_in_its_body() 
     assert fetching.page_titles(bare.encode()).splitlines() == [TITLE, "Fictional Agency"]
 
 
-def test_a_pages_title_is_read_in_linear_time(assert_linear) -> None:
+def test_a_page_of_headings_never_closed_does_not_stall_the_title_reader() -> None:
     """Round 1 of #1053: a lazy `(.*?)</h1>` read from each of a page's opened headings to
-    its end, a scan as long as the square of a page of headings never closed."""
-    assert_linear(lambda count: ("<h2>" + "x" * 40) * count + "<h1>" * count,
-                  lambda body: fetching.page_titles(body.encode()), 200,
-                  "a page's titles, by heading never closed")
+    its end, a scan as long as the square of a page of headings never closed: 16.9 s for
+    this one. The budget and why it is not a ratio: `tests/data/timing_budgets.yaml`."""
+    import time
+
+    hostile = (("<h2>" + "x" * 40) * 1_000 + "<h1>" * 10_000).encode()
+    started = time.perf_counter()
+    assert fetching.page_titles(hostile) == ""
+    assert time.perf_counter() - started < 0.5
 
 
 def test_a_web_page_with_a_short_title_is_not_kept(paper) -> None:

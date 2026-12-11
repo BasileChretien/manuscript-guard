@@ -32,6 +32,7 @@ from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.text.code import (
     PYTHON,
+    Argument,
     CodeNumber,
     R,
     language_of,
@@ -57,6 +58,12 @@ _MACHINERY = re.compile(
     """,
     re.VERBOSE,
 )
+#: The calls that make a vector a regular expression's call may take in its pattern's place,
+#: where a name is a pattern and the value passed under it a replacement: stringr's
+#: `str_replace_all(string, c(pattern = replacement))` (round 1 of #1021).
+_NAMED_VECTORS = frozenset({"c"})
+#: R's line type written as a dash pattern: 2, 4, 6 or 8 hexadecimal digits (`?par`, "lty").
+_DASH = re.compile(r"(?:[0-9A-Fa-f]{2}){1,4}")
 
 
 @dataclass(frozen=True)
@@ -70,6 +77,59 @@ class PlotVocabulary:
     r_colours: frozenset[str] = frozenset()
     #: matplotlib's colours of its cycle, `C0`, `C1`, ...
     python_colours: re.Pattern[str] | None = None
+    #: A data constructor's columns that are layout: `hjust`, `vjust`, ...
+    layout_columns: frozenset[str] = frozenset()
+    #: By language, the calls whose pattern is a regular expression, each with its formals
+    #: up to its pattern's, which is the last.
+    regular_expressions: dict[str, dict[str, tuple[str, ...]]] | None = None
+    #: The parameters an R dash pattern is passed under, and the scales it is a value of.
+    dash_parameters: frozenset[str] = frozenset()
+    dash_scales: re.Pattern[str] | None = None
+    #: The data constructors called by their module, `pd.DataFrame`, `polars.Series`.
+    qualified_constructors: frozenset[str] = frozenset()
+
+    def constructor(self, name: str | None) -> bool:
+        """Whether a call's name is a data constructor's, bare or by its module."""
+        return name in self.data_constructors or name in self.qualified_constructors
+
+    def pattern(self, arguments: tuple[Argument, ...], language: str | None) -> bool:
+        """Whether a literal sits in the pattern of a regular expression's call, at any
+        depth: the `[0-9]` of `grep(paste0("^", key, "[0-9]+$"), x)`, never the replacement
+        of `sub("x", "5 cases", s)`, nor of `str_replace_all(s, c("x" = "5 cases"))`, a value
+        passed under a name in a vector of `_NAMED_VECTORS` in the pattern's place."""
+        calls = (self.regular_expressions or {}).get(language or "", {})
+        for depth, argument in enumerate(arguments):
+            formals = calls.get(argument.call or "")
+            if not formals or argument.formal(formals) != formals[-1]:
+                continue
+            inner = arguments[depth + 1 : depth + 2]
+            if not (inner and inner[0].call in _NAMED_VECTORS
+                    and (inner[0].name is not None or inner[0].keyed)):  # fmt: skip
+                return True
+        return False
+
+    def dash_pattern(self, number: CodeNumber, language: str | None) -> bool:
+        """Whether a string is, whole, an R line type's dash pattern ("22", "4212") passed
+        under `linetype =` or among the `values` of a `scale_linetype_*()` call."""
+        if language != R or number.string is None or not _DASH.fullmatch(number.string):
+            return False
+        return any(
+            argument.name in self.dash_parameters
+            or (argument.name == "values" and self.dash_scales is not None
+                and self.dash_scales.search(argument.call or "") is not None)
+            for argument in number.arguments
+        )  # fmt: skip
+
+    def layout_column(self, arguments: tuple[Argument, ...]) -> bool:
+        """Whether a number in a data constructor is in a column of layout, `hjust = -0.05`
+        of `data.frame(x = at, hjust = -0.05)`: an argument so named between the number and
+        the nearest data constructor around it, that constructor's own included."""
+        for argument in reversed(arguments):
+            if argument.name in self.layout_columns:
+                return True
+            if self.constructor(argument.call):
+                return False
+        return False
 
     def colour(self, string: str | None, language: str | None) -> bool:
         """Whether a string literal is, whole, a colour's name with digits in it, in the
@@ -102,7 +162,7 @@ class PlotVocabulary:
 
     def data_constructor(self, names: tuple[str, ...]) -> str | None:
         for name in names:
-            if name in self.data_constructors:
+            if self.constructor(name):
                 return name
         return None
 
@@ -121,6 +181,18 @@ def load_vocabulary() -> PlotVocabulary:
         tick_label_functions=frozenset(document["tick_label_functions"]),
         r_colours=frozenset(r_colours),
         python_colours=re.compile(colours["python_cycle"]),
+        layout_columns=frozenset(document["layout_columns"]),
+        regular_expressions={
+            language: {call: tuple(formals) for call, formals in calls.items()}
+            for language, calls in document["regular_expressions"].items()
+        },
+        dash_parameters=frozenset(document["dash_patterns"]["parameters"]),
+        dash_scales=re.compile(document["dash_patterns"]["scales"]),
+        qualified_constructors=frozenset(
+            f"{module}.{name}"
+            for module, names in document["qualified_constructors"].items()
+            for name in names
+        ),
     )
 
 
@@ -237,9 +309,12 @@ def check_figure_source(script: Path, classifier: Classifier) -> Report:
             continue
 
         if number.in_string:
-            # A colour named with digits, `colour = "grey50"`, names the colour it draws in.
+            # A colour named with digits, `colour = "grey50"`, names the colour it draws in; a
+            # regular expression's pattern and a line type's dashes draw no text either.
             if (vocabulary.machinery(number.names) or vocabulary.tick_label(number.names)
-                    or vocabulary.colour(number.string, language)):  # fmt: skip
+                    or vocabulary.colour(number.string, language)
+                    or vocabulary.pattern(number.arguments, language)
+                    or vocabulary.dash_pattern(number, language)):  # fmt: skip
                 counts["string_ok"] += 1
                 continue
             verdict = _judge_string_number(number, classifier)
@@ -266,6 +341,11 @@ def check_figure_source(script: Path, classifier: Classifier) -> Report:
             continue
 
         constructor = vocabulary.data_constructor(number.names)
+        # A column of layout, `hjust = -0.05`, is where a label sits, as it is passed to a geom
+        # (Drug_Japan D42); the `2` of `x = (a + b) / 2` is still data.
+        if constructor is not None and vocabulary.layout_column(number.arguments):
+            counts["presentation"] += 1
+            continue
         if constructor is not None:
             report = report.with_findings(
                 Finding(

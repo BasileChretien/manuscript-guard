@@ -157,7 +157,8 @@ packages for an analysis in R, or a Quarto document with a chunk in R; git where
 is a repository. A project that keeps its R packages with renv has them in renv's library,
 which doctor does not look in: it reads `renv.lock` and says what to add there with
 `renv::install()`, the emitter from this repository since it is not on CRAN, or that
-`renv::restore()` installs what the lock records. Outside a project it
+`renv::restore()` installs what the lock records, the emitter only where the lock has it from
+GitHub. Outside a project it
 lists what every project needs, and each of the others with the kind of project that needs
 it. It ends with one command for this system's package manager, winget on Windows, Homebrew
 on macOS or apt on Debian and Ubuntu, that installs every missing piece that manager can,

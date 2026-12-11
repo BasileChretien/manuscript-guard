@@ -18109,6 +18109,9 @@ _READS_LATEX = (
     # It reads each caption: a LaTeX float's through `caption_spans`, a Markdown one's and
     # an emitted table's as they print.
     "check_caption_marks",
+    # It reads the cited keys through `citation_uses`, a LaTeX document's `\cite{}` as
+    # pandoc's (#1051; Known gaps: no page is sent for a LaTeX manuscript yet).
+    "check_gathered",
 )  # fmt: skip
 
 

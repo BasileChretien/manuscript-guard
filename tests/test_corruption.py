@@ -19983,6 +19983,44 @@ def test_g4_counts_no_word_of_a_float_a_formula_or_the_preamble_in_the_twin(
     assert "over-journal-limit" not in _g4(project)
 
 
+def test_a_glossary_line_ended_by_a_hard_break_defines_its_form_once(project: Path) -> None:
+    """HTA B5: a list of abbreviations typed one entry a line, each ended by Markdown's hard
+    break, a backslash, kept the backslash in its long form: "Quarterly Exit Ratio\\" was not
+    the text's "quarterly exit ratio", and the form was said to be defined a second time.
+    The line ended by no backslash was always read right."""
+    main = project / "manuscript" / "main.md"
+    text = main.read_text(encoding="utf-8")
+    main.write_text(
+        text + "\n## Abbreviations\n\nQXR: Quarterly Exit Ratio\\\nWSM: Weekly Score Mean\n"
+        "\n## Note on terms\n\nThe quarterly exit ratio (QXR) and the weekly score mean (WSM) "
+        "were read.\n",
+        encoding="utf-8",
+    )
+    said = [(f.code, f.message) for f in _g14(project)
+            if "QXR" in f.message or "WSM" in f.message]  # fmt: skip
+    assert not [one for one in said if one[0] == "abbreviation-redefined"], said
+    assert not [one for one in said if "\\" in one[1]], said
+
+
+@pytest.mark.parametrize("broken", [1, 2])
+def test_a_table_s_caption_under_a_hard_broken_line_starts_where_it_stands(
+    broken: int,
+) -> None:
+    """HTA B5, round 1 of #1048: the line a hard break ends is read without its backslash,
+    and the caption line below it in the same paragraph was placed from the lines as read,
+    one character early for each: its caption began on the line before and was named by
+    that line. Each line's place is the file's, as `_lines` keeps it."""
+    from manuscript_guard.gates.caption_marks import markdown_captions as captions
+    from manuscript_guard.gates.glossary import markdown_captions
+
+    above = "".join(f"Source {n}: registry data\\\n" for n in range(broken))
+    prose = above + "Table: Rates by group"
+    assert markdown_captions(prose) == [(len(above), len(prose))]
+    (caption,) = captions(prose, Path("main.md"), "main.md")
+    assert caption.line == broken + 1
+    assert caption.typed == "Table: Rates by group"
+
+
 def _g14(root: Path) -> list:
     """G14's findings, its question on the short forms never defined as the warning it holds
     on each (decision 30)."""

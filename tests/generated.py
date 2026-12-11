@@ -3031,6 +3031,36 @@ def defined_elsewhere(draw: st.DrawFn) -> dict[str, Any]:
     }  # fmt: skip
 
 
+#: The entries of a list of abbreviations typed one a line, each in a form an entry is written
+#: in, and each one's long form as the text spells it out again, in lower case (HTA B5).
+HARD_BROKEN = (
+    ("AI: Aromatase Inhibitors", "aromatase inhibitors (AI)"),
+    ("SERM = Selective Oestrogen Receptor Modulators",
+     "selective oestrogen receptor modulators (SERM)"),
+    ("- **SERD**: Selective Oestrogen Receptor Degraders",
+     "selective oestrogen receptor degraders (SERD)"),
+    ("HR \N{EN DASH} Hormone Receptor", "hormone receptor (HR)"),
+    ("CDK: Cyclin-Dependent Kinase", "cyclin-dependent kinase (CDK)"),
+)  # fmt: skip
+
+
+@st.composite
+def hard_broken_glossaries(draw: st.DrawFn) -> str:
+    """A list of abbreviations under a heading drawn among those that name one, every entry of
+    `HARD_BROKEN` a line of it in an order drawn, each line but the last ended by Markdown's
+    hard break, a backslash, and the last with one or not; then a Methods section that spells
+    each long form out again in lower case, in an order drawn. Read without its backslash,
+    each entry gives the text's meaning, and no form is defined twice."""
+    heading = draw(st.sampled_from(("Abbreviations", "List of abbreviations", "Glossary",
+                                    "Acronyms", "LIST OF ACRONYMS")))  # fmt: skip
+    entries = draw(st.permutations([line for line, _again in HARD_BROKEN]))
+    ended = "\\" if draw(st.booleans()) else ""
+    lines = [line + "\\" for line in entries[:-1]] + [entries[-1] + ended]
+    again = draw(st.permutations([sentence for _line, sentence in HARD_BROKEN]))
+    methods = " ".join(f"We studied the {one} closely." for one in again)
+    return f"# {heading}\n\n" + "\n".join(lines) + f"\n\n# Methods\n\n{methods}\n"
+
+
 #: The lines of a list of abbreviations typed in Word, its tab between the short form and its
 #: long form printed as a space (docx-meta-2; Basile, 2026-11-27): with a link's address in
 #: brackets after it, its short form in bold, a link's text after it; and lines that are no
@@ -26219,6 +26249,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
+    "hard-broken glossaries": hard_broken_glossaries(),
     "pdf headings": st.one_of(
         pdf_heading_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         placed_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),

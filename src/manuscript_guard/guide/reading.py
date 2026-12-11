@@ -96,8 +96,9 @@ def _programs(root: Path, machine) -> tuple[tuple[str, str], ...]:
     from manuscript_guard.doctor.pieces import BY_KEY
     from manuscript_guard.doctor.say import lacking
 
-    seen = doctor.look(machine, quick=True)
-    return tuple((key, BY_KEY[key].label) for key in lacking(seen, doctor.read_project(root)))
+    project = doctor.read_project(root)
+    seen = doctor.in_project(doctor.look(machine, quick=True), project)
+    return tuple((key, BY_KEY[key].label) for key in lacking(seen, project))
 
 
 def described(label: str, describes: object) -> str:

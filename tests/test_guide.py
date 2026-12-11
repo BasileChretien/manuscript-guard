@@ -483,6 +483,22 @@ def test_next_finds_what_the_project_needs_as_doctor_does_and_runs_no_program(
         assert with_programs(alone, _empty_machine(tmp_path / "home")) is alone
 
 
+def test_next_leaves_an_renv_project_s_r_packages_to_renv_as_doctor_does(tmp_path: Path) -> None:
+    from manuscript_guard.guide.reading import with_programs
+
+    root = _small_paper(tmp_path / "paper")
+    (root / "analysis").mkdir()
+    (root / "analysis" / "01.R").write_text("x <- 1\n", encoding="utf-8")
+
+    def keys() -> list[str]:
+        machine = _empty_machine(tmp_path / "home")
+        return [key for key, _label in with_programs(settled(root), machine).programs]
+
+    assert "r" in keys() and "r-packages" in keys()
+    (root / "renv.lock").write_text("{}", encoding="utf-8")
+    assert "r" in keys() and "r-packages" not in keys()
+
+
 def test_a_machine_that_cannot_be_read_is_a_note_and_next_still_decides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -322,9 +322,9 @@ def _header(project, supplementary: bool, nocite: tuple[str, ...] = (), *,
     from manuscript_guard.build.blinding import BLIND
     from manuscript_guard.build.document import _yaml_text, document_language, nocite_lines
     from manuscript_guard.gates.journal import blinding
+    from manuscript_guard.titles import printed_setting
 
-    paper = project.paper
-    title = str(paper.get("title", ""))
+    title = printed_setting(project, "title")
     if supplementary:
         title = f"Supplementary material for: {title}"
     lines = ["---", f"title: {_yaml_text(project, 'title', title)}"]

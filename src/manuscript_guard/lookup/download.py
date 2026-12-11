@@ -107,6 +107,16 @@ class Offline(NoAnswer):
     """No request may leave this machine: nothing else is worth asking either."""
 
 
+class Refused(NoAnswer):
+    """A link not followed, to this computer or its network, or off https: nothing was asked
+    of it, so nothing is known of whether it answers (round 1 of #1053)."""
+
+
+class Unreached(NoAnswer):
+    """No answer came: the name does not resolve, no connection was made, or none in the time
+    allowed. Of the ways no answer comes, the one that says a place may be gone."""
+
+
 @dataclass(frozen=True)
 class Fetched:
     """What came back at the end of the redirects: where, its status, its type, its bytes."""
@@ -206,7 +216,7 @@ def get(url: str, transport: Transport, *, accept: str = "*/*", local: bool = Fa
     link was refused."""
     for _hop in range(MAX_HOPS + 1):
         if not allowed(url, local=local):
-            raise NoAnswer(f"refused to follow {why_refused(url)}")
+            raise Refused(f"refused to follow {why_refused(url)}")
         response = transport(Request(url, headers={"User-Agent": AGENT, "Accept": accept}),
                              TIMEOUT_SECONDS)  # fmt: skip
         if response.status not in REDIRECTS:
@@ -259,14 +269,14 @@ def _resolves_outside(host: str, port: int | None, *, proxied: bool) -> tuple[st
     except (socket.gaierror, UnicodeError, OSError):
         if proxied:
             return ()
-        raise NoAnswer(f"no connection to {host}: the name does not resolve") from None
+        raise Unreached(f"no connection to {host}: the name does not resolve") from None
     addresses = tuple(dict.fromkeys(str(entry[4][0]) for entry in found))
     refused = [one for one in addresses if own_network(one)]
     if refused:
         fake = all(_address(one) in _FAKE_IP for one in refused)
-        raise NoAnswer(f"refused to ask {host}, {_REFUSED}{_FAKE_IP_SAID if fake else ''}")
+        raise Refused(f"refused to ask {host}, {_REFUSED}{_FAKE_IP_SAID if fake else ''}")
     if not addresses:
-        raise NoAnswer(f"no connection to {host}: the name does not resolve")
+        raise Unreached(f"no connection to {host}: the name does not resolve")
     return addresses
 
 
@@ -329,7 +339,7 @@ def default_transport(
         raise Offline(f"{NO_NETWORK} is set, so no request leaves this machine")
     url = request.url
     if not allowed(url, local=local):
-        raise NoAnswer(f"refused to ask {why_refused(url)}")
+        raise Refused(f"refused to ask {why_refused(url)}")
     parts, host, port = _parts(url)
     handlers: list = [_NoRedirect, urllib.request.HTTPCookieProcessor(jar)]
     if local:
@@ -359,8 +369,8 @@ def default_transport(
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         if isinstance(reason, TimeoutError) or "timed out" in str(reason):
-            raise NoAnswer(f"no answer from {host} within {timeout:g} s") from None
-        raise NoAnswer(f"no connection to {host}") from None
+            raise Unreached(f"no answer from {host} within {timeout:g} s") from None
+        raise Unreached(f"no connection to {host}") from None
 
 
 def _read(answer) -> bytes:
@@ -385,6 +395,8 @@ __all__ = [
     "NO_NETWORK",
     "Fetched",
     "Offline",
+    "Refused",
+    "Unreached",
     "allowed",
     "default_transport",
     "get",

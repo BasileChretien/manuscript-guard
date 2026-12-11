@@ -14375,10 +14375,34 @@ def test_a_trial_s_name_unbound_is_told_how_to_declare_it(project: Path) -> None
     assert "terms:" not in hints["23"], hints
 
 
-def test_a_count_of_things_after_a_list_of_labels_is_read_as_a_label(project: Path) -> None:
-    """Known gaps: a count of twenty or less after a label and a join, of anything but the
-    people or reports `label-list` names, is read as the list's last label (HTA B6)."""
-    assert "12" not in _reported(project, ["In arm 2 and 12 hepatic events occurred.\n"])
+def test_a_count_beside_a_label_out_of_order_or_before_what_it_counts_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6, review round 1 of #1046: a count joined to a label by "and" or "or" was read as
+    the list's next label wherever the people it counted did not follow it, and a plural
+    made "levels 3 to 5 times" a range of labels. Labels are in order, the next one after a
+    singular word and never joined by "and" there (Basile, 2026-12-11), and a list before
+    "times" or "x", the label word again or the people it counts is no list."""
+    reported = _reported(project, [
+        "Serious events occurred in 8 patients in arm 1 and 6 in arm 2. There were 5 grade 3 "
+        "and 2 grade 4 events, and 12 type 1 and 5 type 2 diabetes patients.\n\n",
+        "ALT levels 3 to 5 times the upper limit were seen, and AST levels 2-3x.\n\n",
+        "In group 2 and 12 volunteers withdrew, in arm 1 and 9 HER2-positive patients, and "
+        "in group 2 or 3 (60%) patients. Membership in Groups 1 and 3 rose.\n",
+    ])  # fmt: skip
+    assert {"6", "2", "5", "3", "2-3x", "12", "9"} <= reported, reported
+    assert "1" not in reported, reported
+
+
+def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(
+    project: Path,
+) -> None:
+    """Known gaps: a count of twenty or less in order after a label and a join, of anything
+    but the people or reports `label-list` names, is read as the list's last label (HTA B6):
+    any higher number after a plural, the next one after a singular word."""
+    reported = _reported(project, ["In groups 2 and 12 hepatic events occurred. In arm 2 or 3 "
+                                   "renal events occurred.\n"])  # fmt: skip
+    assert not {"12", "3"} & reported, reported
 
 
 # ------------------------------------------------- the plan when the results were first known

@@ -77,6 +77,9 @@ class Rule:
     # The same for list numbering: a list cannot interrupt a paragraph either, so "412." that
     # a hard wrap put at the start of a line is prose, and a hand-typed count there passed.
     list_only: bool = False
+    # A rule whose match is a list of labels, taken only where its labels are in order
+    # (`labels_in_order`): a pattern cannot compare the numbers it reads.
+    in_order: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,6 +130,7 @@ def _rules_of(document: dict, section: str, kind: str) -> tuple[Rule, ...]:
             methods_only=bool(item.get("methods_only", False)),
             heading_only=bool(item.get("heading_only", False)),
             list_only=bool(item.get("list_only", False)),
+            in_order=bool(item.get("in_order", False)),
         )
         for item in document[section]
     )
@@ -562,6 +566,40 @@ def _printed(text: str, *, blanked: bool = False) -> tuple[str, list[int] | None
 _BLANK = re.compile("\x00")
 
 
+#: The word a list of labels follows, its labels, and the "and" that joins two of them.
+_LABEL_WORD = re.compile(r"[^\W\d_]+")
+_LABEL_NUMBER = re.compile(r"\d+")
+_JOINED_BY_AND = re.compile(r"(?i)\band\b|&")
+
+
+def labels_in_order(listed: str) -> bool:
+    """Whether a list of labels `label-list` matched is one (HTA B6; Basile, 2026-12-11):
+    each label higher than the one before; after a singular word, "grade 3 or 4", each the
+    next one, and never joined by "and"; after a plural, "groups 1 and 3", any higher one.
+    "5 grade 3 and 2 grade 4 events" and "In arm 1 and 6 in arm 2" count what follows."""
+    word = _LABEL_WORD.match(listed)
+    if word is None:
+        return False
+    labels = [int(label) for label in _LABEL_NUMBER.findall(listed, word.end())]
+    if _plural(word[0]):
+        return _rising(labels)
+    return _each_the_next(labels) and _JOINED_BY_AND.search(listed, word.end()) is None
+
+
+def _plural(word: str) -> bool:
+    """Whether a label word is plural: "grades", "classes", never "class"."""
+    word = word.lower()
+    return word.endswith("s") and word != "class"
+
+
+def _rising(labels: list[int]) -> bool:
+    return all(after > before for before, after in zip(labels, labels[1:], strict=False))
+
+
+def _each_the_next(labels: list[int]) -> bool:
+    return all(after == before + 1 for before, after in zip(labels, labels[1:], strict=False))
+
+
 def _scan(
     rules: Iterable[Rule], text: str, *, lines_are_blocks: bool = False, blanked: bool = False
 ) -> Scan:
@@ -580,6 +618,8 @@ def _scan(
         if rule.heading_only and lines_are_blocks:
             continue
         for match in rule.pattern.finditer(printed):
+            if rule.in_order and not labels_in_order(match[0]):
+                continue
             start, end = match.span()
             if origin is not None:
                 start, end = origin[start], origin[end - 1] + 1 if end > start else origin[start]

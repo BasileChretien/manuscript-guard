@@ -20026,10 +20026,12 @@ def test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not(
     drawn: tuple[str, list[int], list[int]],
 ) -> None:
     """HTA B6: "grade 3 or 4" was a label and a number bound to nothing, and "grades 3-5" an
-    unbound range. Every label of a list, two joined by "or", "and", "to", "through", "&", a
-    dash or a slash, or more with commas and a last "or" or "and", is a label to `check` and
-    to the audit alike; a count after a label and a comma, after a label and a join before
-    the people it counts, and past twenty after a label and a join, is a number still."""
+    unbound range. Every label of a list in order, two joined by "or", "and", "to",
+    "through", "&", a dash or a slash, or more with commas and a last "or" or "and", is a
+    label to `check` and to the audit alike. A count beside a label is a number still
+    (review round 1 of #1046): after a comma; before the people it counts, a word of any
+    kind between or none; past twenty; before the label word again; out of order; after a
+    singular word and "and"; and before "times" or "x"."""
     text, labels, counts = drawn
     for classifier in (Classifier.load(), Classifier.load(rendered=True)):
         scan = classifier.scan(text)
@@ -20065,7 +20067,45 @@ _commas_alone_make_a_list = _a_label_list_s_pattern(
 _a_list_may_count_people = _a_label_list_s_pattern("(?:patient|", "(?!)(?:patient|")
 #: A label is any number.
 _a_label_is_any_number = _a_label_list_s_pattern(
-    r"(?:1\d|20|\d)[A-Za-z]?(?!\d|[.,]\d)", r"\d+[A-Za-z]?")
+    r"(?:1\d|20|\d)(?:(?![xX])[A-Za-z])?(?!\d|[.,]\d)", r"\d+[A-Za-z]?")
+#: Only the six people `label-list` named before review round 1 of #1046 are counted.
+_the_people_a_list_counts_are_six = _a_label_list_s_pattern(
+    "|volunteer|adult|individual|respondent|infant|neonate|newborn|student|resident|member"
+    "|user|worker|mother|father|parent|household|famil(?:y|ie)", "")
+#: Only a word of letters stands between a list and the people it counts.
+_only_a_word_of_letters_stands_between = _a_label_list_s_pattern(
+    r"(?:[^\s.;:!?]+\s+)?(?:patient|", r"(?:[a-z]+\s+)?(?:patient|")
+#: The label word after a list counts nothing.
+_a_label_word_after_a_list_counts_nothing = _a_label_list_s_pattern(
+    r"|\s+(?:[^\s.;:!?]+\s+)?(?:phase|grade", r"|(?!)(?:phase|grade")
+#: "Times", "fold" and "x" end no list.
+_times_ends_no_list = _a_label_list_s_pattern(
+    "(?:times\\b|[-\N{EN DASH}]?fold\\b|[\N{MULTIPLICATION SIGN}x](?![a-z]))|", "(?!)|")
+#: A multiplier's "x" is a label's letter.
+_a_multiplier_s_x_is_a_label_s_letter = _a_label_list_s_pattern(
+    r"(?:(?![xX])[A-Za-z])?", "[A-Za-z]?")
+
+
+def _labels_judged_by(name: str, judge: Callable) -> Callable[[pytest.MonkeyPatch], None]:
+    """A broken rule that replaces `classify`'s `name` with `judge`."""
+
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import classify
+
+        patch.setattr(classify, name, judge)
+
+    return change
+
+
+#: Labels in any order are a list.
+_labels_in_any_order = _labels_judged_by("labels_in_order", lambda listed: True)
+#: After a singular word, any higher label is the next.
+_a_singular_word_takes_any_higher_label = _labels_judged_by(
+    "_each_the_next", lambda labels: all(b > a for a, b in zip(labels, labels[1:], strict=False)))
+#: After a singular word, "and" joins two labels.
+_a_singular_word_s_labels_join_by_and = _labels_judged_by("_JOINED_BY_AND", re.compile("(?!)"))
+#: After a plural, labels in any order are a list.
+_a_plural_s_labels_in_any_order = _labels_judged_by("_rising", lambda labels: True)
 
 
 from generated import RRID_BESIDE, rrid_sentences  # noqa: E402
@@ -40398,6 +40438,42 @@ BROKEN = {
     ),
     "a list of labels is no rule": (
         _a_list_of_labels_is_no_rule,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "the people a list counts are six": (
+        _the_people_a_list_counts_are_six,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "only a word of letters stands between a list and its people": (
+        _only_a_word_of_letters_stands_between,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label word after a list counts nothing": (
+        _a_label_word_after_a_list_counts_nothing,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "times ends no list of labels": (
+        _times_ends_no_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a multiplier's x is a label's letter": (
+        _a_multiplier_s_x_is_a_label_s_letter,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "labels in any order are a list": (
+        _labels_in_any_order,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word any higher label is the next": (
+        _a_singular_word_takes_any_higher_label,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word and joins two labels": (
+        _a_singular_word_s_labels_join_by_and,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a plural labels in any order are a list": (
+        _a_plural_s_labels_in_any_order,
         test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
     ),
     "commas alone make a list of labels": (

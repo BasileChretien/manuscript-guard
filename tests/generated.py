@@ -24123,58 +24123,108 @@ def rrid_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, str], list, 
 
 
 #: The words a label follows, as `categorical-label` and `label-list` read them, each with its
-#: plural; the joins of two labels; and the people a count after a list may count (HTA B6).
+#: plural; the joins of two labels, and of two after a singular word, never "and" (Basile,
+#: 2026-12-11); the people a count after a list may count, those `label-list` learned after
+#: review round 1 of #1046; and words between a count and its people that are no plain word
+#: (HTA B6).
 LABEL_WORDS = (("grade", "grades"), ("phase", "phases"), ("stage", "stages"), ("arm", "arms"),
                ("group", "groups"), ("cohort", "cohorts"), ("level", "levels"),
                ("class", "classes"), ("quartile", "quartiles"))  # fmt: skip
 LABEL_JOINS = (" or ", " and ", " to ", " through ", " & ", "-", "\N{EN DASH}", "/")
+LABEL_JOINS_ONE = (" or ", " to ", " through ", "-", "\N{EN DASH}", "/")
 LABEL_COUNTED = ("patients", "women", "cases", "participants", "children", "reports")
+LABEL_COUNTED_MORE = ("volunteers", "adults", "individuals", "respondents", "infants")
+LABEL_MARKED = ("HER2-positive", "newly-diagnosed", "(60%)", "ER+")
+
+
+def _listed(draw: st.DrawFn, single: str, plural: str) -> tuple[str, str, list[int]]:
+    """A list of labels in order after a label word, and where its labels start: after a
+    singular word each the next one, joined by no "and"; after a plural any higher one."""
+    word = draw(st.sampled_from((single, plural)))
+    size = draw(st.integers(2, 4))
+    if word == single:
+        first = draw(st.integers(0, 21 - size))
+        labels = [str(first + at) for at in range(size)]
+        ends = (" or ", ", or ")
+        joins = LABEL_JOINS_ONE
+    else:
+        drawn = draw(st.sets(st.integers(0, 20), min_size=size, max_size=size))
+        labels = [str(label) for label in sorted(drawn)]
+        ends = (" or ", " and ", ", or ", ", and ")
+        joins = LABEL_JOINS
+    if size == 2:
+        joined = [draw(st.sampled_from(joins))]
+    else:
+        joined = [", "] * (size - 2) + [draw(st.sampled_from(ends))]
+    listed, starts = "", []
+    for at, label in enumerate(labels):
+        if at and joined[at - 1] in ("-", "\N{EN DASH}", "/"):
+            listed += joined[at - 1] + label  # one atom, which starts at the first label
+            continue
+        listed += joined[at - 1] if at else ""
+        starts.append(len(listed))
+        listed += label
+    return word, listed, starts
 
 
 @st.composite
 def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
-    """A text of four sentences in an order drawn, with where its labels and its counts start
-    (HTA B6). One names a list of labels after a label word, singular or plural: two joined
-    by a join of `LABEL_JOINS`, or three or four with commas and a last "or" or "and", a
-    comma before it or not. One has a label, a comma and a count of 1 to 20 events; one a
-    label, "or" or "and", and a count of 1 to 20 before the people it counts, a word between
-    or none; one a label, a join and a count past twenty. Each label of the list is a label,
-    and each count is a number."""
-    number = st.integers(0, 20).map(str)
+    """A text of eleven sentences in an order drawn, with where its labels and its counts
+    start (HTA B6; review round 1 of #1046). One names a list of labels in order after a
+    label word (`_listed`). The others each hold a count beside a label: after a comma, the
+    next label's number; after "or", the next label's number before the people it counts, a
+    plain word between or none, and before them with a word that is no plain word between;
+    past twenty after a plural and "or"; the next label's number after "or" before the label
+    word again; after a singular word and "or" a higher number than the next; after a plural
+    and "or" a lower one; after a singular word and "and" the next label's number; and two
+    numbers in order after "levels" before "times", and before "x". Each label of the list is
+    a label, and each count is a number."""
     single, plural = draw(st.sampled_from(LABEL_WORDS))
-    word = draw(st.sampled_from((single, plural)))
-    labels = draw(st.lists(number, min_size=2, max_size=4))
-    if len(labels) == 2:
-        joins = [draw(st.sampled_from(LABEL_JOINS))]
-    else:
-        last = draw(st.sampled_from((" or ", " and ", ", or ", ", and ")))
-        joins = [", "] * (len(labels) - 2) + [last]
-    listed, starts = "", []
-    for at, label in enumerate(labels):
-        if at and joins[at - 1] in ("-", "\N{EN DASH}", "/"):
-            listed += joins[at - 1] + label  # one atom, which starts at the first label
-            continue
-        listed += joins[at - 1] if at else ""
-        starts.append(len(listed))
-        listed += label
+    word, listed, starts = _listed(draw, single, plural)
     opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
     first = opening.format(f"{word} {listed}")
     first = first[:1].upper() + first[1:]
     found = [first.index(listed) + at for at in starts]
-    one, other, more = draw(number), str(draw(st.integers(1, 20))), str(draw(st.integers(1, 20)))
-    counted = draw(st.sampled_from(LABEL_COUNTED))
+    sentences = [(first, found, [])]
+
+    def counted(sentence: str, *pieces: str) -> None:
+        """`sentence`, whose counts start where each piece's last word does."""
+        sentences.append((sentence, [], [sentence.index(piece) + piece.rindex(" ") + 1
+                                         for piece in pieces]))  # fmt: skip
+
+    def next_to(low: int = 0) -> tuple[int, int]:
+        label = draw(st.integers(low, 19))
+        return label, label + 1
+
+    one, two = next_to()
+    counted(f"In {single} {one}, {two} events occurred.", f", {two}")
+    one, two = next_to()
     between = draw(st.sampled_from(("", "more ", "female ", "older ")))
-    join = draw(st.sampled_from((" or ", " and ")))
-    big = str(draw(st.integers(21, 999)))
-    second = f"In {single} {one}, {other} events occurred."
-    third = f"In {single} {draw(number)}{join}{more} {between}{counted} withdrew."
-    fourth = f"In {single} {draw(number)}{join}{big} events were counted."
-    sentences = [
-        (first, found, []),
-        (second, [], [len(f"In {single} {one}, ")]),
-        (third, [], [third.index(f"{join}{more} ") + len(join)]),
-        (fourth, [], [fourth.index(f"{join}{big} ") + len(join)]),
-    ]
+    counted(f"In {single} {one} or {two} {between}{draw(st.sampled_from(LABEL_COUNTED_MORE))} "
+            "withdrew.", f" or {two}")  # fmt: skip
+    one, two = next_to()
+    counted(f"In {single} {one} or {two} {draw(st.sampled_from(LABEL_MARKED))} "
+            f"{draw(st.sampled_from(LABEL_COUNTED))} withdrew.", f" or {two}")  # fmt: skip
+    big = draw(st.integers(21, 999))
+    counted(f"In {plural} {draw(st.integers(0, 20))} or {big} events were counted.", f" or {big}")
+    one, two = next_to()
+    counted(f"There were 7 {single} {one} or {two} {single} {two} events.", f" or {two}")
+    low = draw(st.integers(0, 18))
+    high = draw(st.integers(low + 2, 20))
+    counted(f"In {single} {low} or {high} hepatic events were seen.", f" or {high}")
+    high = draw(st.integers(1, 20))
+    low = draw(st.integers(0, high - 1))
+    counted(f"In {plural} {high} or {low} hepatic events were seen.", f" or {low}")
+    one, two = next_to()
+    counted(f"In {single} {one} and {two} hepatic events were seen.", f" and {two}")
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"ALT levels {low} to {high} times the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"AST levels {low} to {high}x the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
     text, label_at, count_at = "", [], []
     for sentence, its_labels, its_counts in draw(st.permutations(sentences)):
         text += (" " if text else "")

@@ -230,6 +230,8 @@ BINDS_AT = {
     "figure-review-check-failed": INTERNAL_REVIEW,
     "figure-review-concerns": INTERNAL_REVIEW,
     "figure-review-finding": INTERNAL_REVIEW,
+    # An answer in the author's reply to a figure review that names no finding of it.
+    "figure-review-reply-unmatched": INTERNAL_REVIEW,
     # A figure with no alternative text is a note while drafting and a warning from internal
     # review (`gates/figure_alt.py` reads the stage); it fails only at submission, and only
     # where the journal's profile requires one.

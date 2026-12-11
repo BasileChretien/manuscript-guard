@@ -11812,6 +11812,13 @@ PLACEHOLDERS = (
     # Round 1 of #625: X for a number still to fill, though X is ten in Roman numerals.
     ("[Insert Table X here]", "[Insert Table X here]"),
     ("[INSERT FIGURE XX]", "[INSERT FIGURE XX]"),
+    # A marker in capitals that explains itself after a colon or a dash, over a line too
+    # (athlete-leakage-study A3; Basile, 2026-12-11).
+    ("[TO BE SUPPLIED: publish the deposit, doi:10.5281/zenodo.1234567, and cite it]",
+     "[TO BE SUPPLIED: publish the deposit, doi:10.5281/zenodo.1234567, and cite it]"),
+    ("[TODO - check the dates]", "[TODO - check the dates]"),
+    ("[PENDING\N{EM DASH}the second\ncohort's counts]",
+     "[PENDING\N{EM DASH}the second\ncohort's counts]"),
 )  # fmt: skip
 LOWERED = (("tbd", "tbd"), ("fixme", "fixme"), ("Todo", "Todo"))
 LOOKALIKES = (
@@ -11828,6 +11835,9 @@ LOOKALIKES = (
     # Round 1 of #625: a Roman numeral, no space after "Fig.", a number with a dot in it.
     "[Insert Table IV here]", "[INSERT TABLE XIX]", "[Insert Fig.1 here]",
     "[Insert Table 1.1 here]", "[Insert Figure S1.2 about here]",
+    # Capitals and a colon that are no marker: a label and an abbreviation's value, and a
+    # marker's words as a link's text (athlete-leakage-study A3).
+    "[NOTE: see the appendix]", "[CI: 95%]", "[TO BE CONFIRMED: the dates](https://example.org)",
 )  # fmt: skip
 
 #: Words a paragraph opens with that begin with a chat assistant's opener and are other

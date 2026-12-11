@@ -452,7 +452,9 @@ features:
     status: works
     gates: [G6]
     skills: [manuscript-writing]
-    tests: [tests/test_writing.py]
+    tests:
+      - tests/test_writing.py
+      - tests/test_properties.py::test_every_placeholder_is_found_and_nothing_that_looks_like_one
 
   - id: language
     stage: write

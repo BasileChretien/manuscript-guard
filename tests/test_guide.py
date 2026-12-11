@@ -498,23 +498,28 @@ class _NoFindings:
     findings = ()
 
 
-def test_tier_10_offers_no_deposit_and_no_communication(
+def test_tier_10_offers_a_deposit_and_where_asked_for_the_communications(
     project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Tier 10 lists only the commands there are."):
-    `deposit` and `communicate` are commands, and neither is among the optional steps at
-    submission; the checker's fields in `next --json` are the four numbers of `checker
-    status`. The 2026-11-09 triage planned a fix (F16), which will change this test."""
-    import argparse
-
-    (commands,) = [action.choices for action in build_parser()._actions
-                   if isinstance(action, argparse._SubParsersAction)]  # fmt: skip
-    assert {"deposit", "communicate"} <= set(commands)
+    """At submission the optional steps hold `deposit`, as a dry run of the release for
+    Zenodo or of the preprint for medRxiv, and `communicate status` where paper.yaml opts into
+    communicating, not otherwise; neither before submission (F16 of the Known-gaps triage).
+    The checker's fields in `next --json` are the four numbers of `checker status`."""
     actions = decide(settled(tmp_path, stage="submission"))
     assert {a.id for a in actions} == {
         "optional:review", "optional:checker", "optional:build", "optional:package",
-        "optional:approve", "optional:submit", "optional:proof"}  # fmt: skip
-    assert not [w for w in every_argv(actions) if w[:1] in (("deposit",), ("communicate",))]
+        "optional:approve", "optional:submit", "optional:proof", "optional:deposit"}  # fmt: skip
+    (deposit,) = [a for a in actions if a.id == "optional:deposit"]
+    assert deposit.who == "author"
+    assert [w for w in every_argv(actions) if w[:1] == ("deposit",)] == [
+        ("deposit", "--target", "zenodo", "--bundle", "release", "--dry-run"),
+        ("deposit", "--target", "medrxiv", "--bundle", "preprint", "--dry-run")]
+    assert not [w for w in every_argv(actions) if w[:1] == ("communicate",)]
+    asked = decide(settled(tmp_path, stage="submission", communication=True))
+    assert [w for w in every_argv(asked) if w[:1] == ("communicate",)] == [
+        ("communicate", "status")]
+    earlier = decide(settled(tmp_path, stage="internal-review", communication=True))
+    assert not [w for w in every_argv(earlier) if w[:1] in (("deposit",), ("communicate",))]
     # The checker's fields, beside what `checker status` says of the same round.
     (project / "checks").mkdir()
     (project / "checks" / "decisions.csv").write_text(
@@ -866,19 +871,19 @@ def test_a_sign_off_warning_is_offered_models_never_sign(
     build_parser().parse_args(["sign", "--as", "A", "--finding", "x"])
 
 
-def test_a_binding_in_a_table_is_sent_to_bind_not_check(tmp_path: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`binding-in-table` is routed to `bind`, which
-    cannot touch emitted text."): `next` offers `bind` for it, where a code the results'
-    contract refuses, put right in the script, is offered `check`. The 2026-11-09 triage
-    planned a fix (F16), which will change this test."""
+def test_a_binding_in_a_table_is_sent_to_check_not_bind(tmp_path: Path) -> None:
+    """A binding left in a caption, a header or a cell is put right in the script that
+    emitted it, which `bind` cannot touch: `next` offers `check` for it, as for a code the
+    results' contract refuses, and `bind` for a number typed in the prose (F16 of the
+    Known-gaps triage)."""
     state = settled(tmp_path, findings=(
         at(tmp_path, "G2", "binding-in-table", file="results/a.json", line=None),
-        at(tmp_path, "G0", "duplicate-table", file="results/a.json", line=None)))
-    found = {(a.id, a.skill, a.argv) for a in decide(state) if a.rule != "advance"}
-    assert found == {
-        ("provenance:binding-in-table", "results-binding", ("bind",)),
-        ("failures:duplicate-table", "results-binding", ("check",)),
-    }
+        at(tmp_path, "G0", "duplicate-table", file="results/a.json", line=None),
+        at(tmp_path, "G2", "unquoted-result")))
+    found = {(a.id, a.skill, a.argv[:1]) for a in decide(state) if a.rule != "advance"}
+    assert ("provenance:binding-in-table", "results-binding", ("check",)) in found, found
+    assert ("failures:duplicate-table", "results-binding", ("check",)) in found, found
+    assert [argv for _id, _skill, argv in found if argv == ("bind",)], found
 
 
 def test_a_code_a_skill_says_it_answers_goes_to_that_skill() -> None:

@@ -181,8 +181,8 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
         try:
             fetched = fetch_better_bibtex(folder, transport)
             if not fetched.checked:
-                out("GitHub gives no SHA-256 for Better BibTeX's file, so only its being a "
-                    "plugin file was checked.")
+                out("GitHub gives no SHA-256 for Better BibTeX's file, so only that it is a "
+                    "zip file was checked.")
             out(f"Better BibTeX saved as {fetched.path}. In Zotero, open Tools > Plugins and "
                 "drag that file onto the window.")
         except (NotFetched, OSError) as exc:

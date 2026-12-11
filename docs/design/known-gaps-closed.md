@@ -3,6 +3,19 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Five of the emitters' and the tables' messages and digests (2026-12-11).** The
+  2026-11-09 triage planned them as F07. Under "The emitters": a `.txt` input checked out
+  with CRLF line ends read as `input-changed`; it is compared with its CR LF pairs folded
+  each way too, a CR alone staying content (Basile, 2026-12-11), and what is left is in that
+  entry. "The Python emitter blames `paper.yaml` for any project it cannot load": the
+  refusal says the project could not be loaded; the terms lost with a bad `authors.yaml`
+  are open under "An authors.yaml the Python emitter cannot read costs it the project's
+  terms". Under "A binding in emitted table text is found in its Markdown form only": *A
+  literal brace*, `Composed.render` fills its template as `tables.rebuilt` and the R emitter
+  split it, so `{{a.b}}` in a template is kept and refused as `binding-in-table`; *A hint
+  meant for a typed number*, `binding-in-table` has a hint of its own; *A bare float caption
+  or header* is told to compose it with `em.cell`, and `Emitter.table`'s docstring says the
+  table's `digits=` rounds the body only.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

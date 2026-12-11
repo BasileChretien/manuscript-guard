@@ -19,18 +19,12 @@ fix changes the test that pins it and moves the item to the closed page.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - Study designs and their plan sections.
-- The emitters.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
 - An ellipsis set against a value hides it.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
-  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
-  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
-  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only: the caption and the …
 - G14 reads a name from the code by its shape, and a key or a variable by its spelling.
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key of `glossaries` or …
 - What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
@@ -259,7 +253,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The emitters.
 - An infinity in a results file.
 - A plain display for an infinite value.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
+- An authors.yaml the Python emitter cannot read costs it the project's terms.
 - Inputs kept by Git LFS or git-annex.
 - Assurance and verify.
 - Which interpreter verify runs.

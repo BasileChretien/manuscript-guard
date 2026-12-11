@@ -2870,9 +2870,11 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   spelt in two cases is two inputs, and a path in another case than the disk's names no
   file in a clone on Linux. A `.txt` input is recorded as its bytes and compared, beside
   them, with each CR LF as LF and each LF as CR LF, which is what a checkout changes: so one
-  whose only change is those line ends passes, and one over 64 MiB, which is compared as its
-  bytes only, read with CRLF is `input-changed`.
-  Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
+  whose only change is line ends made all LF or all CR LF passes. One recorded with the
+  two mixed and checked out with one kind is `input-changed`, and so is one over 64 MiB,
+  which is compared as its bytes only, read with CRLF. The fix planned for the paths (R's
+  working directory, the link, `~name`, the case on Windows) is still to come.
+  To fix. Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
   `tests/test_r_emitter.py::test_both_emitters_digest_an_empty_lockfile_alike`,
   `tests/test_r_emitter.py::test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans`,
   `tests/test_r_emitter.py::test_r_reads_a_relative_input_where_it_runs_and_digests_it_at_write`,
@@ -7110,8 +7112,7 @@ Open, recorded as each change landed:
   a transposition rebuilds the template exactly. The emitter refuses a transposed interval
   through one API and renders one through another.
   Pinned by `tests/test_corruption.py::test_a_transposed_interval_composed_into_a_cell_passes`.
-- **A binding in emitted table text is found in its Markdown form only, and a composed
-  template cannot hold a literal brace.** Since #557 `tables.problems_in` refuses a `{{...}}`
+- **A binding in emitted table text is found in its Markdown form only.** Since #557 `tables.problems_in` refuses a `{{...}}`
   in a caption, header or cell as `binding-in-table`, at emit time and in G2, and a caption
   can be composed (`caption=em.cell(...)`). What that leaves (round 1 of #557): Accepted.
   - *A LaTeX binding is not read.* A cell holding `\mg{results.x}`, a LaTeX project's

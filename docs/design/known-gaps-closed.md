@@ -4,10 +4,12 @@ What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. 
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
 - **Five of the emitters' and the tables' messages and digests (2026-12-11).** The
-  2026-11-09 triage planned them as F07. Under "The emitters": a `.txt` input checked out
-  with CRLF line ends read as `input-changed`; it is compared with its CR LF pairs folded
-  each way too, a CR alone staying content (Basile, 2026-12-11), and what is left is in that
-  entry. "The Python emitter blames `paper.yaml` for any project it cannot load": the
+  2026-11-09 triage planned them under F07, and these five are the part of it done. Under
+  "The emitters": a `.txt` input checked out with CRLF line ends read as `input-changed`;
+  it is compared with its CR LF pairs folded each way too, a CR alone staying content
+  (Basile, 2026-12-11). That row alone is closed there: the entry's rows on paths (where
+  R reads a relative input, a path through a link, `~name`, the case of a path and of R's
+  lockfiles on Windows) are open, and it keeps its `To fix.` "The Python emitter blames `paper.yaml` for any project it cannot load": the
   refusal says the project could not be loaded; the terms lost with a bad `authors.yaml`
   are open under "An authors.yaml the Python emitter cannot read costs it the project's
   terms". Under "A binding in emitted table text is found in its Markdown form only": *A

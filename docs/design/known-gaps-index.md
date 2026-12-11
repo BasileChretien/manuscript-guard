@@ -18,6 +18,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - Study designs and their plan sections.
+- The emitters.
 - An ellipsis set against a value hides it.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
@@ -542,7 +543,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Text moved between the paper and its supplement is not applied.
 - A supplement of headings, tables and figures cannot be imported.
 - A transposed interval passes inside a composed table cell.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
+- A binding in emitted table text is found in its Markdown form only.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.

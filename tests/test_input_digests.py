@@ -227,9 +227,11 @@ def _g1_after(tmp_path: Path, name: str, written: bytes, now: bytes) -> set[str]
      ("notes.txt", b"a\nb\n", b"a\r\nc\r\n", {"input-changed"}),
      ("notes.txt", "\ufeffa\n".encode("utf-16"), "\ufeffa\r\n".encode("utf-16"),
       {"input-changed"}),
-     ("notes.dat", b"a\nb\n", b"a\r\nb\r\n", {"input-changed"})],
+     ("notes.dat", b"a\nb\n", b"a\r\nb\r\n", {"input-changed"}),
+     # A known gap ("The emitters"): recorded with the two kinds mixed, made all LF.
+     ("notes.txt", b"a\nb\r\n", b"a\nb\n", {"input-changed"})],
     ids=["lf-to-crlf", "crlf-to-lf", "a-lone-cr-kept", "csv", "a-lone-cr-to-lf", "lf-to-cr",
-         "another-letter", "utf-16", "another-suffix"],
+         "another-letter", "utf-16", "another-suffix", "mixed-made-uniform"],
 )  # fmt: skip
 def test_a_txt_input_checked_out_with_other_line_ends_is_the_file_that_was_read(
     tmp_path: Path, name: str, written: bytes, now: bytes, said: set[str]

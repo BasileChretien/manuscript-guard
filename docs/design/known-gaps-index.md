@@ -58,10 +58,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - `binding-in-table` is routed to `bind`, which cannot touch emitted text.
 - `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
 - At `submission` the line says "Next: Have the review panel read the paper" every time.
-- What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
-  - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
-- What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
-  - The data announcement names each licence by its page on the SPDX list …
 - A record of the tool's own failure holds what the scrub caught out of it, and no more.
   - An error raised on purpose by a command, as a sentence about the author's files, of a class `main` does not …
 

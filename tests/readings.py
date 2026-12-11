@@ -2577,6 +2577,20 @@ def _cited_sentences() -> Reading:
     return read
 
 
+@reading("brief limitations")
+def _brief_limitations() -> Reading:
+    """The sentences `communicate brief` takes as a Markdown paper's limitations
+    (`communicate/brief.py`, `_limitations`), each paper read on its own."""
+    from manuscript_guard.communicate.brief import Document, _limitations, _sentences
+
+    def read(papers: list[str]) -> list[list[str]]:
+        return [[one.quote for one in _limitations(
+            _sentences(Document(text, lambda _at: MAIN.as_posix()), None, 0))]
+                for text in papers]  # fmt: skip
+
+    return read
+
+
 @reading("weak sources")
 def _weak_sources() -> Reading:
     """Each cited sentence of a Markdown file G7 notes as claiming an effect or a cause on

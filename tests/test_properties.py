@@ -165,6 +165,7 @@ from generated import (
     latex_words,
     latex_writing,
     legend_displays,
+    limited_papers,
     lines,
     linked_lines,
     lists_by_author,
@@ -11316,6 +11317,66 @@ def _a_citation_at_a_stop_ends_no_sentence(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import sentences
 
     patch.setattr(sentences.View, "_stop_cuts", lambda self: ())
+
+
+# ----------------------------------------------------- the limitations a brief is given
+
+
+@holds(60, limited_papers())
+def test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph(
+    drawn: list[tuple[str, str, list[str]]],
+) -> None:
+    """`communicate brief` takes a paper's limitations from a section whose heading is of
+    the closed list, each alone or with "of this study" or "of the study", numbered or not,
+    in any case: its first paragraph whose sentences say "limitation". With no such heading,
+    from the first paragraph of the Discussion whose opening sentence says it. A paragraph
+    of the Discussion the word does not open, one of the Introduction, and one under another
+    heading outside the Discussion give none (F13 of the Known-gaps triage). Every example
+    holds one paper of every kind."""
+    found = answer(READINGS["brief limitations"](), [text for _kind, text, _taken in drawn])
+    assert "raised" not in found, found
+    for (kind, text, taken), said in zip(drawn, found["answer"], strict=True):
+        assert said == taken, (kind, text)
+
+
+def _only_the_two_first_headings_are_the_limitations(patch: pytest.MonkeyPatch) -> None:
+    """As before F13: "Limitations" and "Strengths and limitations", and no ending."""
+    from manuscript_guard.communicate import brief
+
+    patch.setattr(brief, "_LIMITS_HEADINGS",
+                  frozenset({"limitations", "strengths and limitations"}))  # fmt: skip
+    patch.setattr(brief, "_OF_THE_STUDY", ())
+
+
+def _no_heading_is_the_limitations(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.communicate import brief
+
+    patch.setattr(brief, "_limits_heading", lambda title: False)
+
+
+def _every_section_is_the_discussion_for_the_limitations(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.communicate import brief
+
+    patch.setattr(brief, "names_discussion", lambda title: True)
+
+
+def _a_limitation_anywhere_in_a_discussion_s_paragraph_is_taken(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.communicate import brief
+
+    real = brief._limitations
+
+    def limitations(read: list) -> list:
+        taken = real(read)
+        if taken:
+            return taken
+        body = [one for one in read if not one.abstract and one.chain
+                and any(brief.names_discussion(title) for title in one.chain)]  # fmt: skip
+        hit = next((one.paragraph for one in body if brief._LIMITATION.search(one.quote)), None)
+        return [one for one in body if one.paragraph == hit]
+
+    patch.setattr(brief, "_limitations", limitations)
 
 
 # ------------------------------------------- an effect claimed on case reports and letters
@@ -32359,6 +32420,22 @@ def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPa
 
 
 BROKEN = {
+    "only the two first headings are the limitations": (
+        _only_the_two_first_headings_are_the_limitations,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
+    "no heading is the limitations": (
+        _no_heading_is_the_limitations,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
+    "every section is the discussion for the limitations": (
+        _every_section_is_the_discussion_for_the_limitations,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
+    "a limitation anywhere in a discussion's paragraph is taken": (
+        _a_limitation_anywhere_in_a_discussion_s_paragraph_is_taken,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
     "a box ends at the next heading of any level": (
         _a_box_ends_at_the_next_heading_of_any_level,
         test_a_box_set_apart_is_cut_whole_and_nothing_else_is,

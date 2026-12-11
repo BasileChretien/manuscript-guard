@@ -78,6 +78,8 @@ class Built:
     passed: list[str] = field(default_factory=list)
     #: Each channel built with the rest and not due, and why: no deposit to announce.
     not_due: list[tuple[str, str]] = field(default_factory=list)
+    #: What is said of a channel that was written: a licence the SPDX list does not hold.
+    noted: list[tuple[str, str]] = field(default_factory=list)
 
 
 def chosen(project, named: list[str] | None) -> list[str]:
@@ -139,6 +141,19 @@ def _package(project) -> tuple[str, list[str]] | str:
     ):
         return "paper.yaml's package.licence is not an SPDX identifier, or a list of them"
     return str(doi), list(licences)
+
+
+def _unlisted(project) -> list[str]:
+    """What to say of each licence of the deposit the SPDX list does not hold: its link is
+    made from the identifier as written, and may lead nowhere."""
+    from manuscript_guard import spdx
+
+    package = _package(project)
+    if isinstance(package, str):
+        return []
+    return [f"the licence {one!r} is not on the SPDX list, so its link is made from it as "
+            f"written and may lead nowhere: read {spdx.page(one)}"
+            for one in package[1] if spdx.listed(one) is None]  # fmt: skip
 
 
 #: An SPDX identifier, as paper.yaml's schema takes one.
@@ -256,6 +271,8 @@ def build(project, channels: list[str] | None = None, *, force: bool = False,
         why = _write_first(channel, ways, path, brief, context, built, force)
         if why:
             built.refused.append((channel, why))
+        elif channel == "data-announcement":
+            built.noted += [(channel, note) for note in _unlisted(project)]
     built.written += write_guides(project)
     built.written.append(write_preview(project, context))
     return built

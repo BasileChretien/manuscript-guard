@@ -184,6 +184,14 @@ before or after the one wanted. `quote-too-short` means fewer than four words st
 the value in its quote, which shows only that the value is in the source: quote the
 sentence that says what it is of, the measure, the population and the outcome.
 
+A value from a table: copy the row as the stored file's text gives it, the PDF laid out, where
+the row stands together on one line, and add `row:` (its label) and `column:` (its column's
+heading) as the source prints them. The quote must hold the label and state the value once
+(`row-not-in-quote`, `value-twice-in-row`), the heading must be in the source
+(`column-not-in-source`), and their words count toward the four. Where no reading holds the
+row together, or the table is a picture, the value goes in `attested.yaml` (section 4): the
+table and the row as its locator, and a statement that the table could not be read as text.
+
 A quotation written into the prose, four words or more in quotation marks in a sentence
 that cites a work, is looked for in that work's stored source: `quotation-not-in-source`
 means it was not found there, and `quotation-unchecked` that no work the sentence cites

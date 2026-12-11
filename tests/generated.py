@@ -22563,6 +22563,67 @@ def table_braces(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, str]]:
     return spec, {place: found for place, (_typed, found) in planted.items() if found}
 
 
+# ------------------------------------------------------------- a table's row in the ledger
+
+#: The labels of a table's rows and the headings of its columns, as a source prints them, each
+#: with the words in it as G7 counts them: a run between spaces that holds a letter (HTA B3).
+TABLE_ROW_LABELS = (("Hypertension", 1), ("Hot flushes", 2), ("Bone fracture or osteoporosis", 4),
+                    ("Fatigue, any grade", 3), ("Severe neutropenia", 2))  # fmt: skip
+TABLE_HEADINGS = (("Letrozole (n = 120), n (%)", 3), ("Placebo group, events (%)", 3),
+                  ("Tamoxifen arm (N = 98) n (%)", 4),
+                  ("Exemestane, patients with event, %", 4))  # fmt: skip
+#: Labels that hold a number, as a grade's, a type's or a stage's does, each with its two
+#: words; the number they hold is the row's value (review round 1 of #1057).
+TABLE_NUMBERED_LABELS = ("Grade {} neutropenia", "Type {} diabetes", "Stage {} disease")
+#: The five ways a ledger entry may record a table's row, one of each in every table drawn:
+#: as it should, as it should with a label that holds the value, with the value stated twice
+#: in the row, with another row's label, and with the heading of a column the table does not
+#: have; and what G7 says of each.
+TABLE_ROW_KINDS = {"once": [], "numbered": [], "twice": ["value-twice-in-row"],
+                   "label": ["row-not-in-quote"], "heading": ["column-not-in-source"]}  # fmt: skip
+
+
+@st.composite
+def table_rows(draw: st.DrawFn) -> dict[str, Any]:
+    """A table as a source's text lays it out: its title, a line of headings, two arms'
+    columns of a count and its share and a column of P, and five rows in an order drawn, the
+    cells set apart by runs of spaces. No label holds a digit but the numbered one, which
+    holds its row's value, and no heading but in its n. Each
+    row is quoted, as an author copies it, for a ledger entry of one kind of
+    `TABLE_ROW_KINDS`: its value is the first arm's share, which the second arm's states
+    again in the row of "twice" alone; the counts are of three digits, so no number of the
+    row holds the value. With each entry, what G7 says of it and how many words show what
+    its value is of: its label's and its heading's."""
+    (first, first_words), (second, _), (absent, absent_words), _ = draw(
+        st.permutations(TABLE_HEADINGS))
+    labels = draw(st.permutations(TABLE_ROW_LABELS))
+    kinds = draw(st.permutations(list(TABLE_ROW_KINDS)))
+
+    def gap() -> str:
+        return " " * draw(st.integers(1, 8))
+
+    lines = ["Table 2. Adverse events", f"Event{gap()}{first}{gap()}{second}{gap()}P"]
+    entries = []
+    unnumbered = iter(labels[:4])
+    for kind in kinds:
+        value, shift = draw(st.integers(1, 99)), draw(st.integers(1, 98))
+        if kind == "numbered":
+            label, words = draw(st.sampled_from(TABLE_NUMBERED_LABELS)).format(value), 2
+        else:
+            label, words = next(unnumbered)
+        again = value if kind == "twice" else (value - 1 + shift) % 99 + 1
+        counts = draw(st.lists(st.integers(100, 400), min_size=2, max_size=2))
+        row = (f"{label}{gap()}{counts[0]} ({value}){gap()}{counts[1]} ({again}){gap()}"
+               f"0.{draw(st.integers(10, 99))}")  # fmt: skip
+        lines.append(row)
+        heading, heading_words = (absent, absent_words) if kind == "heading" else (first,
+                                                                                    first_words)
+        detail = {"row": labels[4][0] if kind == "label" else label, "column": heading}
+        entries.append({"quote": " ".join(row.split()), "display": str(value), "detail": detail,
+                        "codes": TABLE_ROW_KINDS[kind], "words": words + heading_words})
+    return {"text": "\n".join(lines) + "\n", "entries": entries}
+
+
 # ------------------------------------------------------- claims of novelty or absence, G7
 
 #: Where a claim of novelty or absence stands, and what G7's list makes of it
@@ -26266,6 +26327,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "checker methods": method_claims().flatmap(lambda drawn: st.sampled_from(drawn[:3])),
     "prose quotations": texts(QUOTED),
     "passages": passage_files().map(lambda drawn: drawn[0]),
+    "table rows": table_rows(),
     "passage claims": passage_claims().map(lambda drawn: drawn[0]),
     "finding quotes": finding_quotes().map(lambda drawn: drawn[0]),
     "finding places": finding_places().flatmap(lambda drawn: st.sampled_from(drawn[0])),

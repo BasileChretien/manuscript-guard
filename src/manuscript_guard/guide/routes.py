@@ -166,6 +166,9 @@ ROUTES: dict[str, Route] = {
            "value-from-abstract", "no-reference-source", "zotero-unreadable",
            "pinning-unchecked", "no-live-citations", "citations-not-live", "citation-"),
     **_all("literature-verify", ("passages",), "passage-"),
+    # A quote recorded as a table's row: its label, its column's heading, its value once.
+    **_all("literature-verify", None, "row-not-in-quote", "column-not-in-source",
+           "value-twice-in-row"),
     # A recorded copy kept out of git: the command takes again a copy it took; one the author
     # saved by hand comes from whoever saved it, as the finding's hint says.
     **_all("literature-verify", ("sync-sources",), "literature-source-not-here"),

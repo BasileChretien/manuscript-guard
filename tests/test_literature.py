@@ -545,3 +545,45 @@ def test_a_typed_quote_is_found_in_a_pdf_set_with_ligatures(
 def test_normalise_is_idempotent() -> None:
     once = normalise("  a  “b”  –  c  ")
     assert normalise(once) == once
+
+
+def test_a_hyphen_between_letters_is_dropped_from_a_quote_and_its_source_alike(
+    tmp_path: Path,
+) -> None:
+    """Pinned (Known gaps, "A quote is found with the hyphens between its letters dropped"):
+    a word a typesetter broke at a line's end is one word again once its hyphen goes, and so
+    "cooperation" is found where the source writes "co-operation", and the other way about
+    (Drug_Japan D7)."""
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    source = tmp_path / "source.txt"
+    hyphened, joined = "Their co-operation was close.", "Their cooperation was close."
+    for written, quoted in ((hyphened, joined), (joined, hyphened)):
+        source.write_text(written, encoding="utf-8")
+        assert quote_found(source, quoted, read_unfolded(source)), (written, quoted)
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="pdftotext is not installed")
+def test_a_passage_or_a_quotation_is_looked_for_in_a_pdf_as_laid_out(tmp_path: Path) -> None:
+    """Pinned (Known gaps, "A PDF's reading order is asked for a ledger quote and a related
+    output's quote only"): a passage of a cited work and a quotation in the manuscript are
+    looked for in a PDF as `pdftotext -layout` sets it, so a sentence of a page of two columns
+    longer than a line is cut by the other column, as a ledger quote was before Drug_Japan
+    D7."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    from manuscript_guard.gates.quotations import quoted_in, words_in
+    from manuscript_guard.literature.passages import statement_words
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    left = ["One noticeable change that year was that", "cannabis arrests in the prefecture",
+            "outnumbered solvent arrests."]  # fmt: skip
+    right = ["Methamphetamine offenders fell in", "every region that kept records", "of them."]
+    stored = tmp_path / "source.pdf"
+    stored.write_bytes(typeset([*left, *[""] * (60 - len(left)), *right]))
+    sentence = " ".join(left)
+    assert quote_found(stored, sentence, read_unfolded(stored))
+    text = read_source(stored)
+    assert not quoted_in(text, sentence)
+    assert not words_in(text, statement_words(sentence))

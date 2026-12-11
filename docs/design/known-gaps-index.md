@@ -13,7 +13,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - `impact` finds the answers of the other groups by a file's name.
 - A header that repeats a column hides its first cell from the chain.
 - The figure-caption style reads one convention and nothing else.
-- A blind document is read for the names `authors.yaml` gives, as they are written there.
 - The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
 - Review panels and their records.
 - The year of a citation typed as text is read in the author-year forms only.

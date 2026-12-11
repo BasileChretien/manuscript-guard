@@ -14882,71 +14882,163 @@ def test_the_sentence_of_a_conflict_is_worded_by_the_order_of_the_entries() -> N
 # ------------------------------------------------------------- an author in a blind document
 
 #: Each way of writing what names an author of `PEOPLE`, with what the build says it names,
-#: and what names nobody. A bar stands where the finding begins, inside a link to the iD.
+#: and what names nobody; then the family name that stands alone in it, with where in
+#: the name it starts, or None. A bar stands where the finding begins, inside a link to the
+#: iD.
 _PEOPLE_WRITTEN = (
-    ("Ada Example", "Ada Example"),
-    ("Ada\nExample", "Ada Example"),
-    ("Ada\N{NO-BREAK SPACE}Example", "Ada Example"),
-    ("A. Example", "Ada Example"),
-    ("A.Example", "Ada Example"),
-    ("Example, A.", "Ada Example"),
-    ("Example, A", "Ada Example"),
-    ("Example,\nAB", "Ada Example"),
-    ("Sean O'Brien", "Sean O'Brien"),
-    ("Sean O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien"),
-    ("S. O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien"),
-    ("Mary Ann van der Berg", "Mary Ann van der Berg"),
-    ("Mary\nAnn van der\tBerg", "Mary Ann van der Berg"),
-    ("M. van der Berg", "Mary Ann van der Berg"),
-    ("van der Berg, M.", "Mary Ann van der Berg"),
-    ("https://orcid.org/|0000-0002-1825-0097", "the ORCID iD 0000-0002-1825-0097"),
-    ("ADA.EXAMPLE@INVALID.EXAMPLE", "the e-mail address ada.example@invalid.example"),
-    ("department of clinical\npharmacology", "Department of Clinical Pharmacology"),
-    ("DEPARTMENT OF CLINICAL PHARMACOLOGY", "Department of Clinical Pharmacology"),
-    ("Ada Examples", None),
-    ("A Example", None),
-    ("Example A", None),
-    ("Example AB", None),
-    ("O\N{RIGHT SINGLE QUOTATION MARK}Brien", None),
-    ("Ada Exampel", None),
-    ("ada example", None),
-    ("Example", None),
-    ("Ada", None),
-    ("van der Berg", None),
-    ("Example University", None),
-    ("Springfield", None),
-    ("Japan", None),
-    ("0000-0002-1825-0098", None),
+    ("Ada Example", "Ada Example", None),
+    ("Ada\nExample", "Ada Example", None),
+    ("Ada\N{NO-BREAK SPACE}Example", "Ada Example", None),
+    ("A. Example", "Ada Example", None),
+    ("A.Example", "Ada Example", None),
+    ("Example, A.", "Ada Example", None),
+    ("Example, A", "Ada Example", None),
+    ("Example,\nAB", "Ada Example", None),
+    ("Sean O'Brien", "Sean O'Brien", None),
+    ("Sean O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien", None),
+    ("S. O\N{RIGHT SINGLE QUOTATION MARK}Brien", "Sean O'Brien", None),
+    ("Mary Ann van der Berg", "Mary Ann van der Berg", None),
+    ("Mary\nAnn van der\tBerg", "Mary Ann van der Berg", None),
+    ("M. van der Berg", "Mary Ann van der Berg", None),
+    ("van der Berg, M.", "Mary Ann van der Berg", None),
+    ("https://orcid.org/|0000-0002-1825-0097", "the ORCID iD 0000-0002-1825-0097", None),
+    ("ADA.EXAMPLE@INVALID.EXAMPLE", "the e-mail address ada.example@invalid.example", None),
+    ("department of clinical\npharmacology", "Department of Clinical Pharmacology", None),
+    ("DEPARTMENT OF CLINICAL PHARMACOLOGY", "Department of Clinical Pharmacology", None),
+    ("Ada Examples", None, None),
+    ("A Example", None, ("Example", 2)),
+    ("Example A", None, ("Example", 0)),
+    ("Example AB", None, ("Example", 0)),
+    ("O\N{RIGHT SINGLE QUOTATION MARK}Brien", None, ("O'Brien", 0)),
+    ("Ada Exampel", None, None),
+    ("ada example", None, None),
+    ("Example", None, ("Example", 0)),
+    ("Ada", None, None),
+    ("van der Berg", None, ("van der Berg", 0)),
+    ("Example University", None, ("Example", 0)),
+    ("Springfield", None, None),
+    ("Japan", None, None),
+    ("0000-0002-1825-0098", None, None),
+    ("Example-based", None, None),
+    ("non-Example", None, None),
+    ("EXAMPLE", None, None),
+    ("Ada Example's", "Ada Example", None),
+    ("Example's", None, ("Example", 0)),
 )
 
 
 @st.composite
-def _planted_people(draw: st.DrawFn) -> tuple[str, list[tuple[str, int]]]:
+def _planted_people(
+    draw: st.DrawFn,
+) -> tuple[str, list[tuple[str, int]], list[tuple[str, int]]]:
     """Every way of writing an author above, and every way that names nobody, in an order
-    and among words drawn each time, with what the build should find and where."""
+    and among words drawn each time, with what the build should find and where, and each
+    family name it should warn stands alone."""
     parts: list[str] = []
     found: list[tuple[str, int]] = []
-    for written, what in draw(st.permutations(_PEOPLE_WRITTEN)):
+    alone: list[tuple[str, int]] = []
+    for written, what, family in draw(st.permutations(_PEOPLE_WRITTEN)):
         words = draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4))
         parts.append(" ".join(words) + draw(st.sampled_from((" ", "\n", "; "))))
         before, _bar, name = written.rpartition("|")
         parts.append(before)
         if what is not None:
             found.append((what, len("".join(parts))))
+        if family is not None:
+            alone.append((family[0], len("".join(parts)) + family[1]))
         parts.append(name + draw(st.sampled_from((" ", ". ", "\n", ", "))))
-    return "".join(parts), sorted(found, key=lambda item: (item[1], item[0]))
+    by_place = {"key": lambda item: (item[1], item[0])}
+    return "".join(parts), sorted(found, **by_place), sorted(alone, **by_place)
 
 
 @holds(150, _planted_people())
 def test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else(
-    planted: tuple[str, list[tuple[str, int]]],
+    planted: tuple[str, list[tuple[str, int]], list[tuple[str, int]]],
 ) -> None:
     """A name with any space between its words, a line break or a no-break space among
     them; an initial before the family name or after it; an ORCID iD inside its link; an
     e-mail address and an institution in any case. Not a family name or a given name alone,
     a city, a country, two words of an institution, nor a name a letter away."""
-    text, expected = planted
+    text, expected, _alone = planted
     assert names_in(text, sought(PEOPLE)) == expected, text
+
+
+@holds(150, _planted_people())
+def test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own(
+    planted: tuple[str, list[tuple[str, int]], list[tuple[str, int]]],
+) -> None:
+    """A family name as `authors.yaml` writes it is found standing alone, with either
+    apostrophe and before a possessive: not inside the name in full or an address, which
+    are found as those, in another case, inside a longer word or joined to one by a hyphen
+    (F12 of the Known-gaps triage)."""
+    text, _expected, alone = planted
+    wanted = sought(PEOPLE)
+    assert blinding.families_in(text, blinding.family_names(PEOPLE), wanted) == alone, text
+
+
+from generated import cited_names  # noqa: E402
+
+
+@holds(150, cited_names())
+def test_a_cited_author_s_name_alone_is_found_outside_a_citation_only(
+    drawn: tuple[str, str, str, list[str]],
+) -> None:
+    """The family name of an author the bibliography gives a work to is not found in a
+    citation as a style prints one, before a year or "et al.", and is found anywhere else;
+    a name the bibliography gives no work to is found in a citation too (round 1 of #1014;
+    the author, 2026-12-10)."""
+    text, cited, _uncited, alone = drawn
+    families = blinding.family_names(PEOPLE)
+    found = blinding.families_in(text, families, [], frozenset({cited}))
+    assert [name for name, _start in found] == alone, text
+
+
+def _a_cited_name_is_found_in_a_citation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r"(?!)"))
+
+
+def _any_name_before_a_year_is_a_citation(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.families_in
+
+    def loose(text, families, wanted, cited=frozenset()):
+        return real(text, families, wanted, frozenset(one.what for one in families))
+
+    patch.setattr(blinding, "families_in", loose)
+
+
+def _a_cited_name_is_found_nowhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(blinding, "_IN_CITATION", re.compile(r""))
+
+
+def _a_family_name_is_found_inside_the_name_in_full(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.families_in
+    patch.setattr(blinding, "families_in", lambda text, families, wanted: real(
+        text, families, []))  # fmt: skip
+
+
+def _a_family_name_is_found_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.family_names
+
+    def loose(authors: Any, *, latex: bool = False) -> list[Any]:
+        return [blinding.Sought(one.what, re.compile(one.pattern.pattern, re.IGNORECASE))
+                for one in real(authors, latex=latex)]  # fmt: skip
+
+    patch.setattr(blinding, "family_names", loose)
+
+
+def _a_family_name_is_found_joined_by_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    real = blinding.family_names
+
+    def joined(authors: Any, *, latex: bool = False) -> list[Any]:
+        return [blinding.Sought(one.what, re.compile(one.pattern.pattern.replace("-", "")))
+                for one in real(authors, latex=latex)]  # fmt: skip
+
+    patch.setattr(blinding, "family_names", joined)
+
+
+def _a_family_name_alone_is_not_looked_for(patch: pytest.MonkeyPatch) -> None:
+    # The rule until F12.
+    patch.setattr(blinding, "family_names", lambda authors, *, latex=False: [])
 
 
 # --------------------------------------------- a zero-width character in a word of the source
@@ -41111,6 +41203,34 @@ BROKEN = {
     "a name's words are one space apart": (
         _a_name_is_one_space_apart,
         test_an_author_is_found_in_a_blind_document_however_written_and_no_one_else,
+    ),
+    "a cited name is found in a citation": (
+        _a_cited_name_is_found_in_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "any name before a year is a citation": (
+        _any_name_before_a_year_is_a_citation,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "a cited name is found nowhere": (
+        _a_cited_name_is_found_nowhere,
+        test_a_cited_author_s_name_alone_is_found_outside_a_citation_only,
+    ),
+    "a family name is found inside the name in full": (
+        _a_family_name_is_found_inside_the_name_in_full,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name is found in any case": (
+        _a_family_name_is_found_in_any_case,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name is found joined by a hyphen": (
+        _a_family_name_is_found_joined_by_a_hyphen,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
+    ),
+    "a family name alone is not looked for": (
+        _a_family_name_alone_is_not_looked_for,
+        test_a_family_name_alone_is_found_where_it_is_a_word_of_its_own,
     ),
     "an institution is found in its own case only": (
         _an_institution_is_in_its_own_case,

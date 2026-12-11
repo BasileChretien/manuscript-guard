@@ -3354,6 +3354,20 @@ def _blind_names() -> Reading:
     return blind_names
 
 
+@reading("blind family names")
+def _blind_family_names() -> Reading:
+    """Each family name of `generated.PEOPLE` standing alone in a text, and where: what the
+    build warns of in a document reviewed blind."""
+    from manuscript_guard.build.blinding import families_in, family_names, sought
+
+    wanted, families = sought(PEOPLE), family_names(PEOPLE)
+
+    def blind_family_names(text: str) -> list[list[Any]]:
+        return [[what, start] for what, start in families_in(text, families, wanted)]
+
+    return blind_family_names
+
+
 # ------------------------------------------------- what a Word document hides from its reader
 
 #: How a run of a generated document looks, by name: the run properties Word reads it with.

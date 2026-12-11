@@ -25562,6 +25562,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "authors cited": lines(),
     "same family name": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "blind names": texts(NAMED),
+    "blind family names": texts((*NAMED, "Example", "Example-based", "van der Berg", "O'Brien")),
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
     "saved journal page": saved_pages(),
@@ -25691,6 +25692,42 @@ def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         parts += [draw(st.sampled_from(KEY_PLACES[kind])), draw(words)]
     line = draw(st.sampled_from(("; ", ", ", " "))).join(p for p in parts if p).strip()
     return line, [made[kind] for kind in kinds], kinds
+
+
+#: A cited author's family name as a style prints a citation, one of each in every example
+#: (`build/blinding.py`, `families_in`), each `{}` the name.
+CITATION_FORMS = (
+    "as shown ({} {year})",
+    "by {} et al. [3]",
+    "({other} and {} {year})",
+    "{} and {other} ({year}) found",
+    "{}, {other}, and Third {year}",
+    "in {}’s ({year}) cohort",
+)
+#: The same name where it is no citation: a warning stays.
+NOT_CITATIONS = ("{} drew the figure", "the {} cohort of {year}", "written by {}.",
+                 "{} et alia wrote")  # fmt: skip
+
+
+@st.composite
+def cited_names(draw: st.DrawFn) -> tuple[str, str, str, list[str]]:
+    """A text citing a work of one author's in each of `CITATION_FORMS`, naming that author
+    outside a citation, and citing another author the bibliography gives no work to: the
+    text, the cited name, the other, and the names that stand alone, in their order."""
+    cited, uncited = draw(st.permutations(("Example", "O'Brien")))[:2]
+    year = draw(st.sampled_from(("1998", "2019", "2021a")))
+    # A co-author's name of several words, with a particle or a capital that is not ASCII's
+    # (round 2 of #1014), as often as a plain one.
+    other = draw(st.sampled_from(("Other", "De-Marco", "van der Meer", "\u00d6zdemir",
+                                  "Le Roux", "de Souza")))  # fmt: skip
+    parts: list[tuple[str, str | None]] = [
+        (form.format(cited, year=year, other=other), None) for form in CITATION_FORMS]
+    parts.append((draw(st.sampled_from(NOT_CITATIONS)).format(cited, year=year), cited))
+    parts.append((draw(st.sampled_from(CITATION_FORMS)).format(uncited, year=year, other=other),
+                  uncited))  # fmt: skip
+    parts = draw(st.permutations(parts))
+    text = "; ".join(part for part, _alone in parts) + "."
+    return text, cited, uncited, [alone for _part, alone in parts if alone]
 
 
 #: The ways a box set apart may stand in a file, one of each in every example

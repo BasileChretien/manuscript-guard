@@ -18,7 +18,7 @@ import textwrap
 import traceback
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from manuscript_guard import (
     __version__,
@@ -817,7 +817,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     standing = status(project.root, items)
     asked = items.outstanding
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
-    as_it_was = unwritten = 0
+    as_it_was = unwritten = replaced = 0
     sources = SourcePages(project, say=print)
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
@@ -834,10 +834,14 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
             continue
         if written is None:
             return 2
-        if written == 0:
+        if written.size == 0:
             as_it_was += 1
             continue
-        print(f"wrote {out} ({written // 1024} kB)")
+        print(f"wrote {out} ({written.size // 1024} kB)")
+        if written.why:
+            # Which page it replaces, and why (HTA B7).
+            replaced += 1
+            print(f"  It replaces the page built before: {'; '.join(written.why)}.")
         # From the record as well as from the items file. "0 already checked by someone" was
         # printed after a whole round had come back and been imported, because this counted
         # only the `already` field a project may write. Then "10 item(s) to check, 10 already
@@ -857,6 +861,10 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         return 0
     if as_it_was:
         print(f"{as_it_was} other page{' is' if as_it_was == 1 else 's are'} as before.")
+    if replaced:
+        print("The answers to a page replaced still import, its row being kept in "
+              f"{REGISTER}; an answer about an item whose words or evidence have changed since "
+              "is written down, counts for nothing, and the item is asked again.")
     if standing.already:
         print(f"{standing.already} more on the page are marked as checked before this round.")
     # Said where the pages are made, which is where a copy can still be stored before they go.
@@ -931,11 +939,20 @@ def _pages_git_takes(project, written: list[Path]) -> list[str]:
     return [] if ignored is None else [named(path) for path in inside if path not in ignored]
 
 
+class _Written(NamedTuple):
+    """A page written: its size, 0 where the page it replaces asks what it would and nothing
+    is written, and what it changes of that page (`bundle.why_replaced`)."""
+
+    size: int
+    why: tuple[str, ...] = ()
+
+
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,
                 to: str, chosen: tuple[str, ...] = (), replaces: Path | None = None,
-                sources=None) -> int | None:  # fmt: skip
-    """Write one page and its row, and return its size; None, said, where either fails. Nothing
-    is written, and 0 returned, where the page it `replaces` asks what it would.
+                sources=None) -> _Written | None:  # fmt: skip
+    """Write one page and its row, and return its size and what it changes of the page it
+    `replaces`; None, said, where either fails. Nothing is written, and a size of 0 returned,
+    where the page it `replaces` asks what it would.
 
     The page is written under another name first, recorded, and only then given its own: a page
     whose row could not be written (the register open in a spreadsheet) is not left to be sent.
@@ -944,10 +961,11 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
 
     from manuscript_guard.checking import BundleError, build_page
     from manuscript_guard.checking import register as registered
-    from manuscript_guard.checking.bundle import same_page
+    from manuscript_guard.checking.bundle import same_page, why_replaced
     from manuscript_guard.checking.register import REGISTER, Row, token_sha256
 
     part = out.with_name(out.name + ".part")
+    why: tuple[str, ...] = ()
     try:
         part.unlink(missing_ok=True)
         if replaces is not None:
@@ -955,7 +973,8 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
             build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
                        shown=shown, chosen=chosen, sources=sources, drawn=False)  # fmt: skip
             if same_page(replaces, part):
-                return 0
+                return _Written(0)
+            why = tuple(why_replaced(replaces, part))
         built = build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
                            shown=shown, chosen=chosen, sources=sources)  # fmt: skip
         registered.append_row(project.root, Row(
@@ -965,7 +984,7 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
         ))  # fmt: skip
         # Once the row is written it stays, if this fails: no answers match a page never sent.
         os.replace(part, out)
-        return built.size
+        return _Written(built.size, why)
     except BundleError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return None

@@ -9294,6 +9294,117 @@ def test_a_methods_sentence_edited_after_a_co_authors_ok_is_current_no_more(
     assert f"Ada Example on {item['title']}" in said and "Ada Example: 1 ok" not in said, said
 
 
+def _ada_s_page(project: Path) -> dict:
+    page = (project / "checks" / "check-ada-example.html").read_text(encoding="utf-8")
+    start = page.index("const BUNDLE = ") + len("const BUNDLE = ")
+    return json.loads(page[start : page.index(chr(10), start)].rstrip().rstrip(";"))
+
+
+def test_a_page_written_again_says_what_it_changes_and_its_answers_still_import(
+    project: Path, capsys, monkeypatch
+) -> None:
+    """HTA B7: `build` wrote every co-author's page again and said of each only that it wrote
+    it: not what had changed, nor whether the answers to the pages sent still counted. Each
+    page written again says what it changes, and once that the answers to a page replaced
+    still import, one about an item changed since counting for nothing; and so they do."""
+    from manuscript_guard import cli
+    from manuscript_guard.cli import main
+    from manuscript_guard.contracts import load_project
+
+    monkeypatch.delenv("CI", raising=False)
+    cli._round_pages(load_project(project)[0])
+    bundle = _ada_s_page(project)
+    item = next(one for one in bundle["items"]
+                if one["group"] == "methods" and one["title"].startswith("signal:"))  # fmt: skip
+    answers = project / "answers-ada-example.json"
+    answers.write_text(json.dumps({
+        "schema": "manuscript-guard/checking-answers/2", "bundle": bundle["bundle"],
+        "by": "Ada Example", "orcid": bundle["person"]["orcid"], "token": bundle["token"],
+        "answers": [{"id": item["id"], "digest": item["digest"], "title": item["title"],
+                     "status": "ok"}],
+    }), encoding="utf-8")  # fmt: skip
+    main_md = project / "manuscript" / "main.md"
+    text = main_md.read_text(encoding="utf-8")
+    main_md.write_text(text.replace("at least\n", "at least ten, or\n"), encoding="utf-8")
+    capsys.readouterr()
+    cli._round_pages(load_project(project)[0])
+    said = capsys.readouterr().out
+    written = sorted((project / "checks").glob("check-*.html"))
+    replaces = "It replaces the page built before: 1 item asked of other words or evidence."
+    assert said.count(replaces) == len(written) > 1, said
+    assert said.count("The answers to a page replaced still import") == 1, said
+    # Its one answer is about an item changed since: written down, counting for nothing.
+    assert main(["checker", "import", str(project), "--answers", str(answers)]) == 1
+    assert "recorded, counting for nothing: signal:" in capsys.readouterr().out
+    assert main(["checker", "status", str(project)]) == 0
+    assert "1 answer(s) are about text that has changed since" in capsys.readouterr().out
+
+
+def test_a_page_written_again_by_another_release_says_so(
+    project: Path, capsys, monkeypatch
+) -> None:
+    """HTA B7: a page that asks what it asked, round which this release makes another page, is
+    written again, and says that is all that changed."""
+    from manuscript_guard import cli
+    from manuscript_guard.contracts import load_project
+
+    monkeypatch.delenv("CI", raising=False)
+    cli._round_pages(load_project(project)[0])
+    written = sorted((project / "checks").glob("check-*.html"))
+    for page in written:
+        page.write_text(page.read_text(encoding="utf-8") + "<!-- an earlier release -->\n",
+                        encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    cli._round_pages(load_project(project)[0])
+    said = capsys.readouterr().out
+    assert said.count("It replaces the page built before: the page around its items is not "
+                      "the one this release of manuscript-guard makes.") == len(written), said
+
+
+def test_a_quote_found_as_its_page_is_laid_out_is_shown_on_that_page(
+    project: Path, monkeypatch
+) -> None:
+    """HTA B10: G7 finds a quote in the PDF's text laid out, where a table's row is read across;
+    `checker build` looked for it among the words' places, where the row's cells stand apart,
+    and showed the PDF's first page with "the words quoted were not found together". Two
+    columns side by side are read across as a row is: the page the quote stands on is shown,
+    and says why nothing on it is outlined."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import knows_word_places, typeset
+
+    from manuscript_guard import cli
+    from manuscript_guard.checking import pages as source_pages
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.literature.sources import contains, read_source
+
+    if not knows_word_places() or source_pages.renderer() is None:
+        pytest.skip("poppler, which gives each word's place and draws a page, is not here")
+    monkeypatch.delenv("CI", raising=False)
+    key = "fictionalHepaticCohort2021"
+    first = [f"Line {number} of the first page says something else." for number in range(60)]
+    left = [f"Left line {number} of the second page." for number in range(30)]
+    right = [f"Right line {number} of the second page." for number in range(30)]
+    left[10] = "The crude incidence of drug-induced"
+    right[10] = "hepatic injury was 14 per 100 000 person-years."
+    pdf = project / "literature" / "sources" / f"{key}.pdf"
+    pdf.write_bytes(typeset(first + left + right, columns=2, per_column=30))
+    ledger = project / "literature" / "ledger.yaml"
+    ledger.write_text(ledger.read_text(encoding="utf-8").replace(f"{key}.txt", f"{key}.pdf"),
+                      encoding="utf-8")  # fmt: skip
+    quote = "The crude incidence of drug-induced hepatic injury was 14 per 100 000 person-years."
+    assert contains(read_source(pdf), quote)
+    cli._round_pages(load_project(project)[0])
+    shown = [block for item in _ada_s_page(project)["items"]
+             for block in item.get("evidence") or ()
+             if block["kind"] == "page" and f"@{key}" in block["caption"]]  # fmt: skip
+    assert shown, "the quote's page is shown"
+    assert {block["caption"].rsplit(", ", 1)[1] for block in shown} == {"page 2 of the PDF"}, shown
+    assert all("only as the page is laid out" in block["note"] for block in shown), shown
+    assert not [block for block in shown if block["boxes"]], shown
+
+
 # ------------------------------------------------- the recap of a round, and the pack's copy
 
 

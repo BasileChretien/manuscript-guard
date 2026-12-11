@@ -104,6 +104,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The outlined passage is where its letters first stand.
 - A round's page is not written again because poppler has come or gone.
 - A page turned on its side has no outline.
+- A passage whose words stand together only as the page is laid out is not outlined.
 - On the checker page, a file's depth is the ledger's.
 - A methods item's code is read from disk, and only what the step's digest holds.
 - An "ok" given on code edited and not yet run again is about the old code.

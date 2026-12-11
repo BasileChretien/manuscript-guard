@@ -39,6 +39,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -93,6 +94,7 @@ from generated import (
     UNITS_TYPED,
     WORD_EDITS,
     WRITTEN_WORDS,
+    ZERO_SAID,
     abstract_trees,
     adjusted_papers,
     alt_texts,
@@ -133,6 +135,7 @@ from generated import (
     help_commands,
     hidden_documents,
     hidden_pages,
+    hidden_workbooks,
     holds,
     interval_wordings,
     keyword_paragraphs,
@@ -233,7 +236,17 @@ from generated import (
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.database import InMemoryExampleDatabase
-from readings import MAIN, PAPER, PEOPLE, READINGS, Unavailable, answer, plain_of
+from readings import (
+    MAIN,
+    PAPER,
+    PEOPLE,
+    READINGS,
+    SHEET_NAMES,
+    Unavailable,
+    answer,
+    column_letters,
+    plain_of,
+)
 
 from manuscript_guard import claims as claims_module
 from manuscript_guard import paper_edit
@@ -280,6 +293,7 @@ from manuscript_guard.hidden import html as hidden_html
 from manuscript_guard.hidden import styles as hidden_styles
 from manuscript_guard.hidden import word as hidden_word
 from manuscript_guard.hidden import words as hidden_words
+from manuscript_guard.hidden import workbook as hidden_workbook
 from manuscript_guard.literature import passages as passages_module
 from manuscript_guard.literature import sources as literature_sources
 from manuscript_guard.literature.sources import contains, normalise, states_value
@@ -4647,6 +4661,93 @@ def _a_long_form_of_one_word_defines_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_one_word", lambda short, words: False)
 
 
+from generated import JATS_PROLOGS, jats_articles, jats_file  # noqa: E402
+
+
+@holds(30, jats_articles())
+def test_a_jats_full_text_reads_as_a_page_shows_it(article: tuple[str, list[str]]) -> None:
+    """A JATS full text is read as its words, under each prolog a server writes (HTA B4): each
+    quote a reader takes from it is found, a sentence whose words cross inline elements and a
+    table's row read across; no name or attribute of its markup is read; a formula is read
+    once, as its MathML; a table given as its picture and its cells is read as its cells; and
+    a value is never one number with an exponent beside it, nor with a citation's number after
+    its stop or its comma."""
+    from manuscript_guard.literature.sources import UnreadableSource, contains, read_source
+
+    body, quotes = article
+    with tempfile.TemporaryDirectory() as folder:
+        for at, prolog in enumerate(JATS_PROLOGS.values()):
+            path = Path(folder) / f"full{at}.xml"
+            path.write_bytes(jats_file(body, prolog))
+            try:
+                text = read_source(path)
+            except UnreadableSource as refused:
+                raise AssertionError(f"{prolog[:60]}: {refused}") from refused
+            for quote in quotes:
+                assert contains(text, quote), (prolog[:40], quote, text)
+            assert "<" not in text and "ref-type" not in text and 'rid="' not in text, text
+            assert "chi^2" not in text and "\N{GREEK SMALL LETTER CHI}2 test" in text, text
+            assert "13.4 2 overall" in text and "13.42" not in text, text
+            assert not re.search(r"incidence was \d+[.,]\d", text), text
+
+
+def _a_jats_full_text_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import sources
+
+    patch.setattr(sources, "is_jats", lambda path: False)
+
+
+def _an_inline_element_is_a_block(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "INLINE", frozenset())
+
+
+def _digits_meet_across_an_element_s_edge(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "apart", lambda text: text)
+
+
+def _every_form_of_a_formula_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_read", lambda node: list(node))
+
+
+def _digits_after_a_stop_meet_across_an_edge(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_DIGITS_MEET", re.compile("(?<=[0-9])\x00+(?=[0-9])"))
+
+
+def _of_its_forms_the_first_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    def first(node: Any) -> list[Any]:
+        children = list(node)
+        if jats._local(node.tag) != "alternatives" or not children:
+            return children
+        return [child for child in children if jats._local(child.tag) == "math"][:1] or (
+            children[:1]
+        )
+
+    patch.setattr(jats, "_read", first)
+
+
+def _a_picture_s_words_are_its_table_s_reading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_PICTURES", frozenset())
+
+
+def _only_an_article_s_document_type_is_set_aside(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import safexml
+
+    patch.setattr(safexml, "_EXTERNAL_DOCTYPE", re.compile(
+        rb'\A(\s*(?:<\?xml[^>]*\?>)?\s*)<!DOCTYPE\s+article(?:\s+PUBLIC\s+"[^"]*"\s+"[^"]*")?\s*>'
+    ))  # fmt: skip
+
 from generated import spaced_glossaries  # noqa: E402
 
 
@@ -4668,6 +4769,29 @@ def _a_glossary_line_with_a_space_for_its_tab_is_no_entry(patch: pytest.MonkeyPa
     from manuscript_guard.gates import glossary
 
     patch.setattr(glossary, "_spelt_entry", lambda line, begin: None)
+
+
+from generated import HARD_BROKEN, hard_broken_glossaries  # noqa: E402
+
+
+@holds(30, hard_broken_glossaries())
+def test_a_glossary_s_hard_break_is_no_part_of_its_long_form(text: str) -> None:
+    """A list of abbreviations typed one entry a line, each ended by Markdown's hard break, a
+    backslash, gives each long form without it: spelt out again in the text, in lower case,
+    it is the same meaning, and no form is said to be defined twice (HTA B5). The text's
+    definitions come after the list's, and restate them."""
+    nothing = language_gate._Known(frozenset(), frozenset())
+    report = _g14_warned([_file(0, Path("main.md"), text, [], False)], nothing, Path("."))
+    again = sorted(f.message.split()[0] for f in report.findings
+                   if f.code == "abbreviation-redefined")  # fmt: skip
+    assert again == [], text
+    assert len(HARD_BROKEN) == 5
+
+
+def _a_glossary_s_hard_break_stays_in_its_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import glossary
+
+    patch.setattr(glossary, "_unbroken", lambda line: line)
 
 
 def _the_statistical_list_is_empty(patch: pytest.MonkeyPatch) -> None:
@@ -13292,6 +13416,130 @@ def test_each_box_a_journal_asks_for_is_read_with_its_items_and_nothing_else_is(
     assert read["latex reported"] == ["l0"], given["latex"]
 
 
+# ------------------------------------------------------------- what the main text leaves out
+
+from generated import (  # noqa: E402
+    BOX_RULES,
+    PROFILE_PATTERNS,
+    STATEMENT_PATTERN,
+    main_text_expected,
+    main_text_papers,
+)
+
+#: Every set of groups a profile may count back in (`limits.main_text_includes`).
+_INCLUDES = (frozenset(), frozenset({"boxes"}), frozenset({"statements"}),
+             frozenset({"boxes", "statements"}))  # fmt: skip
+
+
+@holds(30, main_text_papers())
+def test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else(
+    drawn: tuple[str, list[tuple[str, str, int]]],
+) -> None:
+    """G4's count of the main text leaves out each box the profile declares, at the top or
+    under a heading of the body, the Keywords, and each statement of the back matter at the
+    top, one the code names or one a required statement's pattern finds, a Declarations
+    section with what is under it as one; and nothing else: not a statement under the
+    Methods, not a title that only opens with a statement's or a box's name, not the
+    preamble, and nothing inside the Abstract. The groups a profile counts back in are
+    counted, the Keywords never (Drug_Japan D40). Nor the Keywords under a heading of the
+    body, the Keywords or a statement between two sections of the body, nor a title a
+    template's pattern finds the opening of (round 1 of #1030). Read under every set of
+    groups and with the patterns and without them."""
+    text, pieces = drawn
+    read = READINGS["main text count"]()
+    for includes in _INCLUDES:
+        for patterned in (False, True):
+            given = {"text": text, "boxes": list(BOX_RULES), "includes": sorted(includes),
+                     "statements": [STATEMENT_PATTERN, *PROFILE_PATTERNS] if patterned
+                     else []}  # fmt: skip
+            found = read(given)
+            abstract, main, left = main_text_expected(pieces, includes, patterned)
+            said = (sorted(includes), patterned, text)
+            assert (found["abstract"], found["main"]) == (abstract, main), said
+            assert [[group, words] for group, _t, words in found["left out"]] == left, said
+
+
+def _no_box_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module.Apart, "group_of", _group_of_but(
+        lambda group, title, line, at_top, apart: None if group == "boxes" else group))
+
+
+def _the_keywords_are_main_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "names_keywords", lambda title: False)
+
+
+def _a_statement_the_code_names_is_main_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "names_statement", lambda title: False)
+
+
+def _a_statement_s_pattern_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_found", lambda pattern, line: False)
+
+
+def _a_statement_under_another_heading_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module.Apart.group_of
+    patch.setattr(sections_module.Apart, "group_of",
+                  lambda self, title, line, *, at_top: real(self, title, line, at_top=True))
+
+
+def _a_box_under_another_heading_is_main_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module.Apart, "group_of", _group_of_but(
+        lambda group, title, line, at_top, apart: None if group == "boxes" and not at_top
+        else group))  # fmt: skip
+
+
+def _what_a_profile_counts_back_in_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module.Apart.group_of
+    patch.setattr(sections_module.Apart, "group_of", lambda self, title, line, *, at_top: real(
+        dataclasses.replace(self, includes=frozenset()), title, line, at_top=at_top))
+
+
+def _a_statement_s_pattern_names_a_title_it_only_opens(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_found", lambda pattern, line: re.search(
+        pattern, line, re.IGNORECASE | re.MULTILINE) is not None)  # fmt: skip
+
+
+def _a_statement_between_sections_of_the_body_is_left_out(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module, "_body_span", lambda sections, abstract_title, apart: None)
+
+
+def _the_keywords_under_a_heading_are_left_out(patch: pytest.MonkeyPatch) -> None:
+    real = sections_module.Apart.group_of
+    patch.setattr(sections_module.Apart, "group_of", lambda self, title, line, *, at_top: (
+        "keywords" if sections_module.names_keywords(sections_module._shown(title))
+        else real(self, title, line, at_top=at_top)))  # fmt: skip
+
+
+def _an_appendix_after_the_references_is_the_body_s_last_section(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    def span(sections: list, abstract_title: str | None, apart: Any) -> tuple[int, int] | None:
+        named = dataclasses.replace(apart, includes=frozenset())
+        body = [place for place, section in enumerate(sections) if section.level == 1
+                and not section.is_references and not section.names_abstract(abstract_title)
+                and named.group_of(section.title, sections_module.heading_line(
+                    section.title, 1), at_top=True) is None]  # fmt: skip
+        return (body[0], body[-1]) if body else None
+
+    patch.setattr(sections_module, "_body_span", span)
+
+
+def _the_keywords_are_counted_back_in_with_the_statements(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(sections_module.Apart, "group_of", _group_of_but(
+        lambda group, title, line, at_top, apart: None if group == "keywords"
+        and "statements" in apart.includes else group))  # fmt: skip
+
+
+def _group_of_but(change: Callable[..., str | None]) -> Callable[..., str | None]:
+    """`Apart.group_of` with its answer changed by `change`, for a rule broken in place."""
+    real = sections_module.Apart.group_of
+
+    def group_of(self, title: str, line: str, *, at_top: bool) -> str | None:
+        return change(real(self, title, line, at_top=at_top), title, line, at_top, self)
+
+    return group_of
+
+
 # --------------------------------------------------------------------------- models named
 
 #: One of every way G15 reads a model named in the Methods, with the kind it names, and
@@ -15368,6 +15616,251 @@ def _a_page_s_comments_are_not_read(patch: pytest.MonkeyPatch) -> None:
         return len(self.text) if closed < 0 else closed + len(ending)
 
     patch.setattr(hidden_html._Reader, "_to", broken)
+
+
+# ----------------------------------------------- what an Excel workbook hides from its reader
+
+#: A word or a number of a cell of a generated workbook (`generated.hidden_workbooks`).
+_CELL_HELD = re.compile(r"[a-z]+\d+|\d+\.5")
+#: The looks of `readings.SHEET_LOOKS` whose text Excel draws too close in colour to its cell.
+_FAINT_LOOKS = ("white", "theme-white", "indexed-white", "black-fill", "dark-on-dark")
+
+
+def _unseen_as_excel_shows(look: str, kind: str) -> str | None:
+    """How Excel 365 keeps a cell of `look` holding `kind` from sight, as it was asked over
+    COM (2026-12-10, a generated workbook, each cell's `Text` and its font's and fill's
+    colours and size read): a number format shows nothing of a value by its section, a
+    number by its sign and text by the fourth; the colour a format names, else the font's,
+    is drawn on the fill, an automatic font in black; a run of white text in a cell is
+    seen on a dark fill alone. A number under a format of text of its own alone, `" "` or
+    `\\-`, shows that text, and under elapsed hours, `[h]`, a number (2026-12-11)."""
+    if (look == "format-hidden" or (look, kind) == ("format-numbers", "number")
+            or (look == "format-positive" and kind != "number")
+            or (look in ("format-literal", "format-dash") and kind == "number")):  # fmt: skip
+        return HIDDEN
+    if look == "format-white":
+        return BACKGROUND
+    if kind == "rich":
+        return None if look in ("black-fill", "dark-on-dark") else BACKGROUND
+    if look in _FAINT_LOOKS:
+        return BACKGROUND
+    return TINY if look == "tiny" else None
+
+
+@holds(30, hidden_workbooks())
+def test_what_a_workbook_hides_is_found_where_it_is_with_its_words(
+    described: dict[str, Any],
+) -> None:
+    """Drug_Japan D47: every look of a cell, holding text, a number or a run of white text,
+    in a sheet that shows, a hidden one and a very hidden one, in rows and columns hidden or
+    of no size or not: each cell's word is found as the kind Excel keeps it from sight as,
+    where it is, and no other, a hidden sheet, row or column said once for its cells. Words
+    to a model split across runs that show, with a zero-width character inside one of
+    them, are found printed, the word with it found once; in a hidden row, a note and a
+    defined name, they are said with the place that hides them. A defined name holding a
+    constant is said with it; those that refer to cells, deleted or not, and Excel's own are
+    counted in one note, and none of them is said (Drug_Japan D47, "Only telling ones"). Each
+    comment of a thread is said, and each note beside it but Excel's copy of the thread, in
+    the shape of any language, and each of two notes on one cell (round 1 of #1024). A note
+    in the copy's shape with a figure in its heading, its line of why or a label, that line
+    too long or a text more than the thread is said, and a zero-width character in the copy;
+    a nought is said under a format that writes it as no dash (round 2 of #1024)."""
+    found = READINGS["hidden workbook"]()(described)
+    shown = SHEET_NAMES[next(sheet["name"] for sheet in described["sheets"]
+                             if not sheet["state"])]  # fmt: skip
+    noted = sorted((f"{shown}!{cell}", hidden_word.quoted(text))
+                   for cell, text in described["noted"])  # fmt: skip
+    places = {where for where, _text in noted}
+    assert sorted((where, text) for kind, where, text, *_rest in found
+                  if where in places and kind != ZERO_WIDTH) == noted, described  # fmt: skip
+    assert sorted(where for kind, where, *_rest in found if kind == ZERO_WIDTH
+                  and where in places) == sorted(f"{shown}!{cell}" for cell in described["marked"])
+    zeroed = {f"{shown}!{cell}": look for cell, look in described["zeroed"]}
+    assert sorted((kind, where, text) for kind, where, text, *_rest in found
+                  if where in zeroed) == sorted((HIDDEN, where, "0") for where, look
+                                                in zeroed.items() if look in ZERO_SAID)
+    expected = set()
+    for sheet in described["sheets"]:
+        name = SHEET_NAMES[sheet["name"]]
+        columns = dict(sheet["cols"])
+        for number, how, cells in sheet["rows"]:
+            for column, look, kind, held, _shared in cells:
+                if kind == "runs" or not _CELL_HELD.fullmatch(held):
+                    continue
+                letters = column_letters(column)
+                if sheet["state"]:
+                    expected.add((HIDDEN, f"the sheet {name}", held))
+                elif how:
+                    expected.add((HIDDEN, f"{name}!{number}:{number}", held))
+                elif column in columns:
+                    expected.add((HIDDEN, f"{name}!{letters}:{letters}", held))
+                elif unseen := _unseen_as_excel_shows(look, kind):
+                    expected.add((unseen, f"{name}!{letters}{number}", held))
+    seen = {(kind, where, held) for kind, where, text, _printed, _model in found
+            if kind in _RUN_KINDS for held in _CELL_HELD.findall(text)}  # fmt: skip
+    assert seen == expected, described
+    rule, row_rule, note_rule, name_rule, word = described["planted"]
+    models = sorted((kind, model, printed) for kind, _where, _text, printed, model in found
+                    if model)  # fmt: skip
+    assert models == sorted([(TO_A_MODEL, rule, True), (HIDDEN, row_rule, False),
+                             (HIDDEN, note_rule, False), (HIDDEN, name_rule, False)]), described
+    assert [text for kind, where, text, *_rest in found
+            if kind == ZERO_WIDTH and where not in places] == [word]  # fmt: skip
+    constant, local = next((text, local) for name, text, local in described["names"]
+                           if name == "constant")  # fmt: skip
+    scope = f" of the sheet {SHEET_NAMES[described['sheets'][0]['name']]}" if local else ""
+    names = sorted((where, text) for _kind, where, text, *_rest in found
+                   if where.startswith("the defined name") and "planted" not in where)
+    assert names == [(f"the defined name constant{scope}", constant)], described
+    count, gone, own = described["counted"]
+    note = (f"{count} defined names not said, which refer to cells or hold a formula: "
+            f"{gone} of them #REF!, {own} Excel's own (_xlnm.)")  # fmt: skip
+    assert [text for kind, _where, text, *_rest in found if kind == "note"] == [note], described
+
+
+def _a_sheet_s_state_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_STATES", {})
+
+
+def _a_hidden_row_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_row_hides", lambda row: "")
+
+
+def _a_hidden_column_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_hidden_columns", lambda root: {})
+
+
+def _a_theme_colour_is_counted_as_word_counts_it(patch: pytest.MonkeyPatch) -> None:
+    slots = hidden_workbook._THEME_SLOTS
+    patch.setattr(hidden_workbook, "_THEME_SLOTS", (slots[1], slots[0], *slots[2:]))
+
+
+def _an_indexed_colour_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    colour = hidden_workbook._colour
+    patch.setattr(hidden_workbook, "_colour", lambda element, look: None if element is not None
+                  and element.get("indexed") is not None else colour(element, look))  # fmt: skip
+
+
+def _a_cell_s_fill_is_not_behind_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_fill", lambda element, look: None)
+
+
+def _a_cell_s_text_is_shown_by_the_section_of_a_number(patch: pytest.MonkeyPatch) -> None:
+    section = hidden_workbook._section
+    patch.setattr(hidden_workbook, "_section", lambda code, value, kind:
+                  section(code, "1", "number") if kind == "text" else section(code, value, kind))
+
+
+def _a_run_s_own_colour_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    rich = hidden_workbook._rich
+
+    def broken(element, look):
+        text, runs = rich(element, look)
+        return text, tuple((piece, None) for piece, _font in runs)
+
+    patch.setattr(hidden_workbook, "_rich", broken)
+
+
+def _a_cell_s_note_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_notes", lambda *given: [])
+
+
+def _a_defined_name_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_names", lambda *given: [])
+
+
+def _a_defined_name_that_refers_to_cells_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "telling", lambda name, text: True)
+
+
+def _a_defined_name_holding_a_constant_is_counted(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_CONSTANT", re.compile(r"(?!)"))
+
+
+def _a_defined_name_of_cells_deleted_is_counted_as_any(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_GONE", "#NAME?")
+
+
+def _a_note_beside_a_thread_is_never_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread))
+
+
+def _excel_s_copy_of_a_thread_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: False)
+
+
+def _a_second_note_on_a_cell_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    unprinted, said = hidden_workbook._unprinted, set()
+
+    def broken(text: str, where: str, how: str, part: str) -> list:
+        if how.startswith("a note") and (part, where) in said:
+            return []
+        said.add((part, where))
+        return unprinted(text, where, how, part)
+
+    patch.setattr(hidden_workbook, "_unprinted", broken)
+
+
+def _a_section_of_text_of_its_own_shows_the_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_shows_nothing", lambda section, kind="number": not re.sub(
+        r'\[[^\]]*\]|_.|""', "", section).strip())
+
+
+def _elapsed_hours_are_text_of_the_format_s_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LITERAL", re.compile(r'"[^"]*"?|\\.|_.|\*.|\[[^\]]*\]'))
+
+
+def _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_DIGIT", re.compile(r"(?!)"))
+
+
+def _a_digit_in_a_copy_s_label_is_passed_over(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_LABELLED",
+                  re.compile(r"[^\s:\uff1a]{1,30}(?: [^\s:\uff1a]{1,30})? ?[:\uff1a] ?"))
+
+
+def _a_copy_s_line_of_why_is_read_at_any_length(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_COPY_HEAD", re.compile(
+        r"\s*\[(?P<heading>[^\]\n]{1,80})\]\s*\n(?P<why>[^\n]+)(?:\n|$)"))
+
+
+def _a_copy_s_zero_width_characters_are_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "zero_width_in", lambda text: [] if "fwlink" in text
+                  else hidden_words.zero_width_in(text))  # fmt: skip
+
+
+def _a_copy_is_known_by_its_head_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_excel_s_copy", lambda note, thread: bool(thread) and
+                  hidden_workbook._COPY_HEAD.match(note) is not None)  # fmt: skip
+
+
+def _a_nought_under_any_text_of_a_section_s_own_is_not_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and bool(re.sub(r"\[[^\]]*\]", "", section).strip())))  # fmt: skip
+
+
+def _a_nought_written_as_a_dash_is_said(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: False)
+
+
+def _a_currency_s_sign_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_workbook, "unicodedata", SimpleNamespace(category=lambda c: "Po"))
+
+
+def _a_currency_in_letters_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and [c for c in printed(section) if not c.isspace()
+             and unicodedata.category(c) != "Sc"] == ["-"]))  # fmt: skip
+
+
+def _any_dash_spares_a_nought(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and "-" in printed(section)))  # fmt: skip
 
 
 # ------------------------------------------------------- a response letter quoting a revision
@@ -32917,6 +33410,70 @@ def _no_level_is_stated_of_the_paper_s_intervals(patch: pytest.MonkeyPatch) -> N
         pattern="(?!)"))  # fmt: skip
 
 
+# ---------------------------------------------------------- a table's row in the ledger
+
+from generated import TABLE_ROW_KINDS, table_rows  # noqa: E402
+
+
+def _row_judged(text: str, entry: dict[str, Any]) -> tuple[list[str], int]:
+    """What G7 says of a ledger entry that records a table's row, and how many words it counts
+    as showing what the value is of."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.gates import literature as literature_gate
+
+    value = SimpleNamespace(display=entry["display"], source=Path("literature/ledger.yaml"))
+    detail, quote = entry["detail"], entry["quote"]
+    said = literature_gate._table_row("k", value, detail, quote, text).findings
+    said += literature_gate._stated_once("k", value, detail, quote).findings
+    return sorted(f.code for f in said), len(literature_gate._words_shown(quote,
+                                                                          value.display, detail))
+
+
+@holds(40, table_rows())
+def test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once(
+    drawn: dict[str, Any],
+) -> None:
+    """HTA B3: a table's row, quoted with its label and recorded with `row:` and `column:`,
+    counts its label's and its heading's words toward the four that show what its value is
+    of. Its label is held to the quote, its heading to the source, and a row that states its
+    value twice in its cells is said, a label that holds the value no cell of it (review
+    round 1 of #1057); each kind is in every table drawn."""
+    assert len(TABLE_ROW_KINDS) == len(drawn["entries"]) == 5
+    for entry in drawn["entries"]:
+        assert _row_judged(drawn["text"], entry) == (entry["codes"], entry["words"]), entry
+
+
+def _a_column_s_heading_is_no_word_beside_a_value(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "_words_shown", lambda quote, display, detail:
+                  literature_sources.words_beside(quote, display))  # fmt: skip
+
+
+def _a_table_s_field_is_not_held(field: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.gates import literature as literature_gate
+
+        real = literature_gate._table_row
+        patch.setattr(literature_gate, "_table_row", lambda key, value, detail, quote, text:
+                      real(key, value, {**detail, field: ""}, quote, text))  # fmt: skip
+
+    return change
+
+
+def _a_row_s_label_is_one_of_its_cells(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "_cells_of", lambda quote, row: quote)
+
+
+def _a_row_may_state_its_value_twice(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "times_stated", lambda quote, display, calendar=None: 1)
+
+
 # ------------------------------------------------------------ a key in what a finding says
 
 from generated import quoted_keys  # noqa: E402
@@ -34048,6 +34605,26 @@ BROKEN = {
         _the_first_of_two_paragraphs_is_taken,
         test_a_comment_stands_on_the_words_of_its_finding_and_changes_no_text,
     ),
+    "a column's heading is no word beside a value": (
+        _a_column_s_heading_is_no_word_beside_a_value,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row's label need not be in its quote": (
+        _a_table_s_field_is_not_held("row"),
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a column's heading need not be in the source": (
+        _a_table_s_field_is_not_held("column"),
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row's label is one of its cells": (
+        _a_row_s_label_is_one_of_its_cells,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row may state its value twice": (
+        _a_row_may_state_its_value_twice,
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
     "a quote with no words of its own is listed": (
         _a_quote_with_no_words_is_listed,
         test_a_comment_stands_on_the_words_of_its_finding_and_changes_no_text,
@@ -34752,6 +35329,118 @@ BROKEN = {
         _a_page_s_comments_are_not_read,
         test_what_a_page_hides_is_said_where_it_matters_with_its_words,
     ),
+    "a sheet's state is not read": (
+        _a_sheet_s_state_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a hidden row is not read": (
+        _a_hidden_row_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a hidden column is not read": (
+        _a_hidden_column_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a theme colour is counted as Word counts it": (
+        _a_theme_colour_is_counted_as_word_counts_it,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "an indexed colour is not read": (
+        _an_indexed_colour_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's fill is not behind it": (
+        _a_cell_s_fill_is_not_behind_it,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's text is shown by the section of a number": (
+        _a_cell_s_text_is_shown_by_the_section_of_a_number,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a run's own colour is not read": (
+        _a_run_s_own_colour_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a cell's note is not read": (
+        _a_cell_s_note_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name is not read": (
+        _a_defined_name_is_not_read,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name that refers to cells is said": (
+        _a_defined_name_that_refers_to_cells_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name holding a constant is counted": (
+        _a_defined_name_holding_a_constant_is_counted,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a defined name of cells deleted is counted as any other": (
+        _a_defined_name_of_cells_deleted_is_counted_as_any,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a note beside a thread is never said": (
+        _a_note_beside_a_thread_is_never_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "excel's copy of a thread is said": (
+        _excel_s_copy_of_a_thread_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a second note on a cell is not said": (
+        _a_second_note_on_a_cell_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a section of text of its own shows the value": (
+        _a_section_of_text_of_its_own_shows_the_value,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "elapsed hours are text of the format's own": (
+        _elapsed_hours_are_text_of_the_format_s_own,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's heading or its why is passed over": (
+        _a_digit_in_a_copy_s_heading_or_its_why_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a digit in a copy's label is passed over": (
+        _a_digit_in_a_copy_s_label_is_passed_over,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's line of why is read at any length": (
+        _a_copy_s_line_of_why_is_read_at_any_length,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy's zero-width characters are not said": (
+        _a_copy_s_zero_width_characters_are_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a copy is known by its head alone": (
+        _a_copy_is_known_by_its_head_alone,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought under any text of a section's own is not said": (
+        _a_nought_under_any_text_of_a_section_s_own_is_not_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a nought written as a dash is said": (
+        _a_nought_written_as_a_dash_is_said,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency's sign beside a dash is other text": (
+        _a_currency_s_sign_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency in letters beside a dash is other text": (
+        _a_currency_in_letters_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "any dash spares a nought": (
+        _any_dash_spares_a_nought,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
     "a facet of a post is placed in characters, not bytes": (
         _a_facet_is_placed_in_characters,
         test_each_link_of_a_post_is_marked_at_its_bytes_and_without_the_stop_after_it,
@@ -35044,6 +35733,29 @@ BROKEN = {
         _a_latex_box_environment_is_no_summary,
         test_each_box_a_journal_asks_for_is_read_with_its_items_and_nothing_else_is,
     ),
+    **{case: (broken,
+              test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else)
+       for case, broken in (
+           ("no box is left out of the main text", _no_box_is_left_out),
+           ("the keywords are main text", _the_keywords_are_main_text),
+           ("a statement the code names is main text", _a_statement_the_code_names_is_main_text),
+           ("a statement's pattern is not read", _a_statement_s_pattern_is_not_read),
+           ("a statement under another heading is left out",
+            _a_statement_under_another_heading_is_left_out),
+           ("a box under another heading is main text", _a_box_under_another_heading_is_main_text),
+           ("what a profile counts back in is left out",
+            _what_a_profile_counts_back_in_is_left_out),
+           ("the keywords are counted back in with the statements",
+            _the_keywords_are_counted_back_in_with_the_statements),
+           ("a statement's pattern names a title it only opens",
+            _a_statement_s_pattern_names_a_title_it_only_opens),
+           ("a statement between sections of the body is left out",
+            _a_statement_between_sections_of_the_body_is_left_out),
+           ("the keywords under a heading are left out",
+            _the_keywords_under_a_heading_are_left_out),
+           ("an appendix after the references is the body's last section",
+            _an_appendix_after_the_references_is_the_body_s_last_section),
+       )},  # fmt: skip
     "a summary is warned against any one Results sentence": (
         _a_summary_is_warned_against_any_one_results_sentence,
         test_a_summary_is_warned_only_where_it_claims_more_than_every_results_sentence,
@@ -37904,9 +38616,45 @@ BROKEN = {
         _a_long_form_of_one_word_defines_nothing,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
+    "a JATS full text is read as text": (
+        _a_jats_full_text_is_read_as_text,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "an inline element of a JATS full text is a block": (
+        _an_inline_element_is_a_block,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "digits meet across an element's edge": (
+        _digits_meet_across_an_element_s_edge,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "every form of a formula is read": (
+        _every_form_of_a_formula_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "digits after a stop meet across an element's edge": (
+        _digits_after_a_stop_meet_across_an_edge,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "of a table's forms its first is read": (
+        _of_its_forms_the_first_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "a picture's words are its table's reading": (
+        _a_picture_s_words_are_its_table_s_reading,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "only an article's document type is set aside": (
+        _only_an_article_s_document_type_is_set_aside,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
     "a glossary line with a space for its tab is no entry": (
         _a_glossary_line_with_a_space_for_its_tab_is_no_entry,
         test_a_word_list_s_spaced_line_defines_where_its_words_spell_it,
+    ),
+    "a glossary's hard break stays in its line": (
+        _a_glossary_s_hard_break_stays_in_its_line,
+        test_a_glossary_s_hard_break_is_no_part_of_its_long_form,
     ),
     "a quote's line of marks is no blank line": (
         _a_quote_s_line_of_marks_is_no_blank_line,

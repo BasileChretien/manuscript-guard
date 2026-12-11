@@ -42,6 +42,9 @@ From the internal-review stage on, `manuscript-guard build` writes the pages wit
 `set stage internal-review` writes them at once: each where what it asks has changed, the answers
 already filed kept. Run `checker build` yourself for a page for somebody who is no author, for a
 title or an address of its own, or after an unchecked build, which writes none.
+Each page written again says what it changes: items new, gone or reworded, or a page this release
+makes otherwise. Tell the author which pages to send again: answers to a replaced page still
+import, but one about an item changed since counts for nothing and the item is asked again.
 
 `checker build` writes **one file**: a page carrying every item, the sentences each value appears in, and
 the evidence rendered into the file itself — images as data URIs, tables and text excerpts as

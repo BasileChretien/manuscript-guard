@@ -56,6 +56,16 @@
           "enum": ["japanese"],
           "description": "The calendar the quote gives years in, where it is not the Western one: japanese reads an era's year (令和8年, 平成元年) as its Western year (2026, 1989) when the value is looked for in the quote. Absent, years are read as written."
         },
+        "row": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Where the quote is one row of a table: the row's label, as the source prints it, e.g. 'Hypertension'. The quote must hold it, and state the value once."
+        },
+        "column": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Where the quote is one row of a table: the heading of the column the value stands in, as the source prints it, e.g. 'Letrozole (n = 1551), n (%)'. G7 looks for it in the source, and its words count with the quote's toward the four that show what the value is of."
+        },
         "verified_on": { "type": "string", "format": "date" },
         "note": { "type": "string" },
         "mean_of_whole_numbers": {

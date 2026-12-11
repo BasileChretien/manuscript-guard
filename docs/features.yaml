@@ -594,7 +594,8 @@ features:
       web page in the character set it declares, full-width digits as digits, thousands
       grouped either way, and a Japanese era's year as its Western year where the entry
       names that calendar. A PDF is read as laid out and in reading order, and a word broken
-      at a line's end with a hyphen is one word.
+      at a line's end with a hyphen is one word. A number from a table is quoted as its row,
+      with the row's label and its column's heading as the source prints them.
     status: works
     gates: [G7]
     skills: [literature-verify]
@@ -604,6 +605,7 @@ features:
       - tests/test_corruption.py::test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified
       - tests/test_corruption.py::test_a_quote_across_the_lines_of_a_column_is_found_in_the_page_s_reading_order
       - tests/test_corruption.py::test_a_word_broken_by_a_hyphen_is_one_word_and_two_words_stay_two
+      - tests/test_corruption.py::test_a_table_s_row_with_its_label_and_heading_shows_what_its_value_is_of
 
   - id: passages
     stage: cite
@@ -712,13 +714,16 @@ features:
     says: >-
       Keeps the target journal's instructions for authors, each rule quoted from its page,
       and holds the word counts, sections, figures and the format of the main document to
-      them.
+      them. The main text's count leaves out the boxes, the Keywords and the statements of
+      the back matter unless the profile says the limit counts them, and says what it left
+      out.
     status: works
     commands: [journal, style]
     gates: [G4]
     skills: [journal-profile]
     tests: [tests/test_compliance.py, tests/test_journal_boxes.py, tests/test_style.py,
-      tests/test_submission.py, tests/test_journal_saved_page.py]
+      tests/test_submission.py, tests/test_journal_saved_page.py,
+      tests/test_properties.py::test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else]
     docs: docs/journal-profiles.md
 
   - id: declarations
@@ -920,7 +925,10 @@ features:
       reader and the words in it that tell a model what to do.
     status: works
     commands: [screen]
-    tests: [tests/test_screen.py, tests/test_hidden.py]
+    tests:
+      - tests/test_screen.py
+      - tests/test_hidden.py
+      - tests/test_corruption.py::test_what_a_workbook_hides_is_said_where_it_is
 
   # ----------------------------------------------------------------------------- submit
   - id: submission-pack

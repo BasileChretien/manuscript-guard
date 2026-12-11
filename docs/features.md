@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 85 entries, 80 work, 3 work in part, and 2 are planned.
+Of the 86 entries, 80 work, 4 work in part, and 2 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 80 work, 3 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 80 work, 4 work in part and 2 are planned.">
 </picture>
 
 ## Start
@@ -55,6 +55,7 @@ Run the analysis so that each result is kept with what made it.
 | Feature | What it does | Status | Done by | Proved by |
 |---|---|---|---|---|
 | **Results from Python or R** | The analysis publishes each result through a small library for Python or R, which keeps the script and the inputs it came from, each entry of the literature ledger it read among them. | works | skill [`results-binding`](agent-tools.md) | [`test_emit.py`](../tests/test_emit.py)<br>[`test_r_emitter.py`](../tests/test_r_emitter.py)<br>[`test_corruption.py::test_a_ledger_entry_the_analysis_reads_is_in_use_and_one_nothing_reads_is_not`](../tests/test_corruption.py) |
+| **[Each number to its place](commands.md)** | Lists every number the paper prints with the row, line, page or cell of the input the analysis read it at, checks that the place prints it, and writes the list as a CSV or an Excel workbook. *A value computed from its rows, a share or a sum, is listed as computed and not computed again (Drug_Japan D30).* | works in part | [`trace`](commands.md#analysis--data) | [`test_trace.py`](../tests/test_trace.py)<br>[`test_emit.py::test_a_value_names_its_places_in_the_inputs_it_read`](../tests/test_emit.py)<br>[`test_r_emitter.py::test_r_and_python_record_a_value_s_places_alike`](../tests/test_r_emitter.py)<br>[`test_corruption.py::test_a_place_that_does_not_hold_its_number_is_a_mismatch_for_each_kind`](../tests/test_corruption.py)<br>[`test_properties.py::test_a_number_is_found_at_its_place_and_at_no_other`](../tests/test_properties.py) |
 | **[Results a script writes](harvest.md)** | Takes in a table or a value that a script writes on its own, as CSV, TSV or JSON, as results like the others. | works | [`harvest`](commands.md#analysis--data) | [`test_harvest.py`](../tests/test_harvest.py) |
 | **Results still current** | Fails when a result was edited by hand, or when its script or an input changed after it was written. | works | [G1](gates.md) | [`test_corruption.py::test_hand_edited_results_file_is_caught`](../tests/test_corruption.py)<br>[`test_corruption.py::test_modified_analysis_script_is_caught`](../tests/test_corruption.py)<br>[`test_corruption.py::test_changed_input_data_is_caught`](../tests/test_corruption.py)<br>[`test_corruption.py::test_a_ledger_entry_the_analysis_read_changed_makes_its_results_stale`](../tests/test_corruption.py)<br>[`test_corruption.py::test_a_ledger_entry_the_analysis_does_not_read_makes_nothing_stale`](../tests/test_corruption.py)<br>[`test_input_digests.py`](../tests/test_input_digests.py)<br>[`test_digest_cache.py`](../tests/test_digest_cache.py)<br>[`test_r_package.py`](../tests/test_r_package.py) |
 | **Run it all again** | Runs the analysis again, with the R the author names, and checks that it gives the recorded results, value by value, saying which R or Python ran each script; given a package, runs it from the package alone and says which scripts its withheld data stop, after asking the person before an agent runs a package the project did not write. | works | [`verify`](commands.md#analysis--data), hook `guard-submission` | [`test_verify.py`](../tests/test_verify.py)<br>[`test_package_alone.py`](../tests/test_package_alone.py)<br>[`test_hooks.py::test_running_a_package_this_project_did_not_write_is_put_to_the_person`](../tests/test_hooks.py) |

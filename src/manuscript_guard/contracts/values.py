@@ -11,7 +11,7 @@ import math
 import numbers
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.dates import display_problem, parse_iso
@@ -190,6 +190,10 @@ class Value:
     # of the data (`EVENT`): G2 does not take it for the data's date, whatever its sentence
     # says (Drug_Japan D38).
     dates: str | None = None
+    # Where in the inputs the value was read, each place as the fragment records it
+    # (`places.py`): what `trace` lists and checks. No gate reads it (Drug_Japan D30). Left
+    # out of the hash, since a place is a mapping, so a value is hashed as it was before.
+    at: tuple[dict, ...] = field(default=(), hash=False)
 
     @property
     def namespace(self) -> str:

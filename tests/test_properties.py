@@ -218,6 +218,7 @@ from generated import (
     text_languages,
     texts,
     title_pairs,
+    trace_places,
     typed,
     typed_reference_lists,
     vault_commands,
@@ -233,7 +234,7 @@ from hypothesis.database import InMemoryExampleDatabase
 from readings import MAIN, PAPER, PEOPLE, READINGS, Unavailable, answer, plain_of
 
 from manuscript_guard import claims as claims_module
-from manuscript_guard import paper_edit
+from manuscript_guard import paper_edit, tracing
 from manuscript_guard import reworded as reworded_module
 from manuscript_guard.build import blinding, latex_values
 from manuscript_guard.build.blinding import names_in, sought
@@ -7281,6 +7282,84 @@ def test_a_command_names_the_vault_however_it_writes_the_folder_and_no_path_besi
     lines, expected = drawn
     read = READINGS["vault named"]()
     assert [read({"command": line}) for line in lines] == expected, lines
+
+
+# ------------------------------------------------------- a value's place in its input (D30)
+
+
+@holds(20, trace_places())
+def test_a_number_is_found_at_its_place_and_at_no_other(drawn: dict) -> None:
+    """A value read at a place is checked there and at no place beside it (Drug_Japan D30):
+    a CSV's and a TSV's data row counted from the first after the header, narrowed to the
+    column named, a TSV's cells parted by tabs; a text file's line, a line ended by LF, CRLF
+    or CR; a PDF's page alone; a workbook's cell in the sheet named, in quotes or not. A
+    count is held in its printed form or its digits however grouped, a decimal in its
+    printed form, and a number with a digit before or after it holds neither
+    (`tracing.state_of`)."""
+    try:
+        read = READINGS["trace places"]()
+    except Unavailable as why:
+        pytest.skip(str(why))
+    said = read(drawn)
+    expected = [tracing.CHECKED if held else tracing.MISMATCH for _at, _p, held in drawn["places"]]
+    assert said == expected, [(place, s) for (_a, place, _h), s, e
+                              in zip(drawn["places"], said, expected, strict=True) if s != e]
+
+
+def _a_data_row_is_counted_with_the_header(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._csv_row
+    patch.setattr(tracing, "_csv_row", lambda path, row, column: real(path, row - 1, column)
+                  if row > 1 else ",".join(real(path, 1, None).split(" | ")))  # fmt: skip
+
+
+def _a_column_does_not_narrow_its_row(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._csv_row
+    patch.setattr(tracing, "_csv_row", lambda path, row, column: real(path, row, None))
+
+
+def _a_tsv_is_read_as_a_csv(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_delimiter", lambda path: ",")
+
+
+def _a_line_ends_at_lf_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_lines", lambda text: text.split("\n"))
+
+
+def _a_line_is_counted_from_0(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._line
+    patch.setattr(tracing, "_line", lambda path, line: real(path, line + 1))
+
+
+def _a_page_is_read_with_the_whole_document(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing.pdf_layout import program
+
+    patch.setattr(tracing, "_page", lambda path, page: tracing._pdftotext(
+        program(), path, [], page, 120))  # fmt: skip
+
+
+def _a_cell_is_read_from_the_first_sheet(patch: pytest.MonkeyPatch) -> None:
+    from generated import TRACE_OTHER_SHEET
+
+    real = tracing._cell
+    patch.setattr(tracing, "_cell", lambda path, cell: real(
+        path, f"{TRACE_OTHER_SHEET}!{cell.rpartition('!')[2]}"))  # fmt: skip
+
+
+def _a_sheet_s_quotes_are_kept(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "sheet_and_cell", lambda cell: cell.rpartition("!")[::2])
+
+
+def _a_number_is_matched_as_characters(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_stated", lambda text, form: form in text)
+
+
+def _a_value_s_digits_are_not_tried(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "forms", lambda printed, value: [printed])
+
+
+def _a_printed_form_is_not_tried(patch: pytest.MonkeyPatch) -> None:
+    real = tracing.forms
+    patch.setattr(tracing, "forms", lambda printed, value: real(printed, value)[1:])
 
 
 # ------------------------------------------------- a submission asked only for its help
@@ -42613,6 +42692,20 @@ BROKEN = {
             _the_standard_library_is_looked_for_at_the_root),
            ("src is not looked in", _src_is_not_looked_in),
            ("R Markdown is read from the root first", _r_markdown_is_read_from_the_root_first),
+       )},
+    **{case: (broken, test_a_number_is_found_at_its_place_and_at_no_other)
+       for case, broken in (
+           ("a data row is counted with the header", _a_data_row_is_counted_with_the_header),
+           ("a column does not narrow its row", _a_column_does_not_narrow_its_row),
+           ("a tsv is read as a csv", _a_tsv_is_read_as_a_csv),
+           ("a line ends at lf alone", _a_line_ends_at_lf_alone),
+           ("a line is counted from 0", _a_line_is_counted_from_0),
+           ("a page is read with the whole document", _a_page_is_read_with_the_whole_document),
+           ("a cell is read from the first sheet", _a_cell_is_read_from_the_first_sheet),
+           ("a sheet's quotes are kept", _a_sheet_s_quotes_are_kept),
+           ("a number at a place is matched as characters", _a_number_is_matched_as_characters),
+           ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
+           ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
        )},
 }
 

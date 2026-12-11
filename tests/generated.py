@@ -25111,7 +25111,100 @@ def ledger_text(drawn: dict[str, Any], *, changed: int | None = None,
     return drawn["eol"].join(line + pad if line else line for line in lines) + drawn["eol"]
 
 
+# ------------------------------------------------------- a value's place in its input (D30)
+
+#: The sheet a value is read from: each name one Excel writes in quotes, `'My sheet'!B4`.
+TRACE_SHEETS = ("My sheet", "Arrests 2019", "Wada's counts", "Q1 & Q2")
+#: The sheet before it, written unquoted, which holds the same cells with other numbers.
+TRACE_OTHER_SHEET = "Summary"
+#: The lines of the text file before its table, one ended by each of LF, CRLF and CR.
+TRACE_PREAMBLE = ("Counts of the reports", "read from the registry", "as the agency kept them")
+TRACE_ENDINGS = ("\n", "\r\n", "\r")
+TRACE_FILES = {"csv": "data/table.csv", "tsv": "data/table.tsv", "line": "data/table.txt",
+               "page": "data/table.pdf", "cell": "data/table.xlsx"}  # fmt: skip
+
+
+def _trace_grouped(digits: str, mark: str) -> str:
+    groups = [digits[max(0, end - 3) : end] for end in range(len(digits), 0, -3)][::-1]
+    return mark.join(groups)
+
+
+@st.composite
+def trace_places(draw: st.DrawFn) -> dict[str, Any]:
+    """A table of counts written five ways, a CSV, a TSV, a text file, a PDF of a page a row
+    and an .xlsx workbook, and two values in it, each with the places that hold it and the
+    places beside them that do not (Drug_Japan D30). JSON all through, for the differential.
+
+    The first value is a count printed with commas and held with spaces, with no mark or, in
+    the workbook, as a number; the second a decimal printed rounded to two places and held
+    as printed, its value with a digit more. The other cells of each value's column hold it
+    with a digit before or after, which a match of characters takes for it; the rest hold
+    other counts. Every example names each kind of place: a CSV's and a TSV's row with its
+    column, without it, and with the next column; the row beside it; the line and the lines
+    beside it, after lines ended by LF, CRLF and CR; the page and the next; the cell, the
+    same cell of the sheet before, and the cell beside it."""
+    columns, rows = draw(st.integers(2, 4)), draw(st.integers(3, 6))
+    header = [f"count_{'abcd'[i]}" for i in range(columns)]
+    first_row, second_row = draw(st.permutations(range(1, rows + 1)))[:2]
+    first_column, second_column = draw(st.permutations(range(columns)))[:2]
+    count = draw(st.integers(1000, 99_999_999))
+    held_as = draw(st.sampled_from(("", " ")))
+    whole, hundredths = draw(st.integers(1, 999)), draw(st.integers(0, 99))
+    printed_second = f"{whole}.{hundredths:02d}"
+    second = float(printed_second + draw(st.sampled_from("1234")))
+    values = [
+        {"value": count, "printed": _trace_grouped(str(count), ","), "row": first_row,
+         "column": first_column, "held": _trace_grouped(str(count), held_as),
+         "near": [draw(st.sampled_from("123456789")) + _trace_grouped(str(count), held_as),
+                  _trace_grouped(str(count), held_as) + draw(st.sampled_from("0123456789"))]},
+        {"value": second, "printed": printed_second, "row": second_row,
+         "column": second_column, "held": printed_second,
+         "near": [draw(st.sampled_from("123456789")) + printed_second,
+                  printed_second + draw(st.sampled_from("56789"))]},
+    ]  # fmt: skip
+    grid = [[str(draw(st.integers(10, 999))) for _ in range(columns)] for _ in range(rows)]
+    other = [list(cells) for cells in grid]
+    for one in values:
+        for row in range(1, rows + 1):
+            near = one["near"][row % 2]
+            grid[row - 1][one["column"]] = one["held"] if row == one["row"] else near
+            other[row - 1][one["column"]] = near
+    sheet = draw(st.sampled_from(TRACE_SHEETS))
+    endings = [*draw(st.permutations(TRACE_ENDINGS)),
+               *draw(st.lists(st.sampled_from(TRACE_ENDINGS), min_size=rows + 1,
+                              max_size=rows + 1))]  # fmt: skip
+    places: list[list[Any]] = []
+    for at, one in enumerate(values):
+        row, column = one["row"], one["column"]
+        beside = row + 1 if row < rows else row - 1
+        next_column = (column + 1) % columns
+        line = len(TRACE_PREAMBLE) + 1 + row
+        reference = f"{'ABCD'[column]}{row + 1}"
+        quoted = "'" + sheet.replace("'", "''") + "'"
+        for kind in ("csv", "tsv"):
+            path = TRACE_FILES[kind]
+            places += [[at, {"path": path, "row": row, "column": header[column]}, True],
+                       [at, {"path": path, "row": row}, True],
+                       [at, {"path": path, "row": row, "column": header[next_column]}, False],
+                       [at, {"path": path, "row": beside, "column": header[column]}, False]]
+        places += [[at, {"path": TRACE_FILES["line"], "line": line}, True],
+                   [at, {"path": TRACE_FILES["line"], "line": line - 1}, False],
+                   [at, {"path": TRACE_FILES["line"], "line": line + beside - row}, False],
+                   [at, {"path": TRACE_FILES["page"], "page": row + 1}, True],
+                   [at, {"path": TRACE_FILES["page"], "page": beside + 1}, False],
+                   [at, {"path": TRACE_FILES["cell"], "cell": f"{quoted}!{reference}"}, True],
+                   [at, {"path": TRACE_FILES["cell"],
+                         "cell": f"{TRACE_OTHER_SHEET}!{reference}"}, False],
+                   [at, {"path": TRACE_FILES["cell"],
+                         "cell": f"{quoted}!{'ABCD'[column]}{beside + 1}"}, False]]  # fmt: skip
+    return {
+        "header": header, "grid": grid, "other": other, "sheet": sheet, "endings": endings,
+        "number": draw(st.booleans()), "values": values, "places": places,
+    }  # fmt: skip
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "trace places": trace_places(),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),

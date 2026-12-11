@@ -2102,3 +2102,81 @@ def test_literature_reads_the_ledger_and_not_the_attested_values(scratch: Path) 
     assert record["path"] == "sources/ledger.yaml"
     assert record["sha256"] == input_digest(ledger) and record["raw_sha256"] == sha256_of(ledger)
     assert list(record["entries"]) == ["b.two"]
+
+
+def test_a_value_names_its_places_in_the_inputs_it_read(scratch: Path) -> None:
+    """Drug_Japan D30: `at` names where in an input a value was read, one place or several,
+    each a path and a row (with a column), a line, a page or a cell, or none for the whole
+    file; `computed=True` says it was computed from its place. The places are recorded in one
+    order of fields, the path as the input is recorded, the fragment is one the results
+    schema takes and the loader reads back, and a place that is not one is refused when the
+    value is given."""
+    from manuscript_guard.contracts import load_results
+
+    data = scratch / "data"
+    data.mkdir()
+    for name in ("x.csv", "notes.txt", "r.pdf", "b.xlsx"):
+        (data / name).write_bytes(b"1\n")
+    em = Emitter(scratch / "analysis" / "run.py", root=scratch,
+                 inputs=["data/x.csv", "data/notes.txt", "data/r.pdf", "data/b.xlsx"])  # fmt: skip
+    em.value("a.row", 4, at={"column": "n", "row": 468, "path": "data/x.csv"})
+    em.value("a.many", 4, at=[{"path": "data/notes.txt", "line": 2},
+                              {"path": data / "r.pdf", "page": 3},
+                              {"path": "data/b.xlsx", "cell": "'My sheet'!B4"}])  # fmt: skip
+    em.value("a.share", 4, at={"path": "data/x.csv", "row": 2, "computed": True})
+    em.value("a.whole", 4, at={"path": "data/x.csv", "computed": False})
+    em.value("a.none", 4)
+    values = em.document()["values"]
+    assert values["a.row"]["at"] == [{"path": "data/x.csv", "row": 468, "column": "n"}]
+    assert list(values["a.row"]["at"][0]) == ["path", "row", "column"]
+    assert values["a.many"]["at"] == [{"path": "data/notes.txt", "line": 2},
+                                      {"path": "data/r.pdf", "page": 3},
+                                      {"path": "data/b.xlsx", "cell": "'My sheet'!B4"}]  # fmt: skip
+    assert values["a.share"]["at"] == [{"path": "data/x.csv", "row": 2, "computed": True}]
+    assert values["a.whole"]["at"] == [{"path": "data/x.csv"}]
+    assert "at" not in values["a.none"]
+    write(em)
+    results, report = load_results(scratch / "results")
+    assert report.ok, report.render()
+    assert results.values["a.many"].at[2] == {"path": "data/b.xlsx", "cell": "'My sheet'!B4"}
+    for wrong, said in [
+        ({"path": "data/x.csv", "row": 0}, "whole number from 1"),
+        ({"path": "data/x.csv", "row": True}, "whole number from 1"),
+        ({"path": "data/x.csv", "row": 2.0}, "whole number from 1"),
+        ({"path": "data/x.csv", "row": 2, "line": 3}, "not both"),
+        ({"path": "data/x.csv", "column": "n"}, "narrows a row"),
+        ({"path": "data/x.csv", "sheet": "A"}, "has no sheet"),
+        ({"path": "data/b.xlsx", "cell": "B4"}, "as Excel writes one"),
+        ({"path": "data/b.xlsx", "cell": "S!b4"}, "as Excel writes one"),
+        ({"path": " "}, "with `path`"),
+        ({"row": 2}, "with `path`"),
+        ({"path": "data/x.csv", "computed": "yes"}, "True or False"),
+        ([], "or a list of places"),
+        ("data/x.csv", "or a list of places"),
+        (["data/x.csv"], "a mapping"),
+    ]:
+        with pytest.raises(ValueError, match=re.escape(said)):
+            em.value("a.wrong", 4, at=wrong)
+
+
+def test_the_results_schema_refuses_a_place_that_is_not_one(scratch: Path) -> None:
+    """A fragment written by hand, or by another emitter, is held to the place `value()`
+    records: two kinds at once, a column with no row, a row of 0, a cell not as Excel
+    writes it, and `computed: false`, which is never written."""
+    from manuscript_guard.contracts._schema import validate
+
+    em = emitter(scratch)
+    em.value("a", 4)
+    document = em.document()
+    path = scratch / "results" / "probe.json"
+    assert validate(document, "results", path).ok
+    document["values"]["a"]["at"] = [{"path": "x.csv", "row": 2, "column": "n"}]
+    assert validate(document, "results", path).ok
+    for wrong in ({"path": "x.csv", "row": 2, "page": 1}, {"path": "x.csv", "column": "n"},
+                  {"path": "x.csv", "row": 0}, {"path": "x.xlsx", "cell": "B4"},
+                  {"path": "x.csv", "computed": False}, {"row": 2},
+                  {"path": "x.csv", "sheet": "A"}):  # fmt: skip
+        document["values"]["a"]["at"] = [wrong]
+        assert not validate(document, "results", path).ok, wrong
+    document["values"]["a"]["at"] = []
+    assert not validate(document, "results", path).ok

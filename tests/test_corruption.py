@@ -45731,6 +45731,93 @@ def test_explain_says_a_declared_threshold_is_typed(
     assert row.startswith("FAIL") and "typed: write {{results.param.alpha}}" in row, row
 
 
+# ------------------------------------------------------- a value's place in its input (D30)
+
+
+def _trace_states(project: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict]:
+    from manuscript_guard.cli import main
+
+    capsys.readouterr()
+    code = main(["trace", str(project), "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    return code, {row["binding"]: row for row in rows if row["binding"].startswith("results.n.")}
+
+
+@pytest.mark.parametrize("kind", ["row", "tsv", "line", "page", "cell"])
+def test_a_place_that_does_not_hold_its_number_is_a_mismatch_for_each_kind(
+    project: Path, kind: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D30: a number could not be traced past the script to the row, the line,
+    the page or the cell it came from. A value names its place with `at`, and `trace` reads
+    it: a place that does not hold the number, another row, line, page or sheet holding
+    another, is a mismatch and `trace` exits 1; the place that holds it is checked, and
+    `trace` exits 0 once no place is wrong."""
+    from trace_files import DISPLAY, ELSEWHERE, HOLDS, VALUE, bind, emit, write_sources
+
+    from manuscript_guard.auditing.pdf_layout import program
+
+    if kind == "page" and program() is None:
+        pytest.skip("no pdftotext to read a PDF's page")
+    write_sources(project)
+    emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS[kind]}),
+                   ("n.other", VALUE, {"display": DISPLAY, "at": ELSEWHERE[kind]})])  # fmt: skip
+    bind(project, ["n.held", "n.other"])
+    code, rows = _trace_states(project, capsys)
+    assert code == 1
+    assert rows["results.n.other"]["state"] == "mismatch", rows["results.n.other"]
+    assert rows["results.n.held"]["state"] == "checked", rows["results.n.held"]
+    emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS[kind]}),
+                   ("n.other", VALUE, {"display": DISPLAY})])  # fmt: skip
+    code, rows = _trace_states(project, capsys)
+    assert code == 0, rows
+    assert rows["results.n.held"]["state"] == "checked"
+    assert rows["results.n.other"]["state"] == "no place given"
+
+
+def test_a_value_from_several_places_or_computed_is_not_checked(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A value computed from its places, several of them or one marked `computed`, is not
+    printed at any one: it is listed as computed, not checked, and no mismatch, however its
+    places read; a place that is a whole file is not checked either (Drug_Japan D30)."""
+    from trace_files import DISPLAY, ELSEWHERE, HOLDS, VALUE, bind, emit, write_sources
+
+    write_sources(project)
+    emit(project, [
+        ("n.several", 2, {"at": [ELSEWHERE["row"], ELSEWHERE["line"]]}),
+        ("n.computed", 51.6, {"digits": 1, "at": {**HOLDS["row"], "computed": True}}),
+        ("n.whole", VALUE, {"display": DISPLAY, "at": {"path": "data/rows.csv"}}),
+    ])  # fmt: skip
+    bind(project, ["n.several", "n.computed", "n.whole"])
+    code, rows = _trace_states(project, capsys)
+    assert code == 0
+    assert {key: row["state"] for key, row in rows.items()} == {
+        "results.n.several": "computed, not checked",
+        "results.n.computed": "computed, not checked",
+        "results.n.whole": "not checked",
+    }
+
+
+def test_the_emitter_refuses_a_place_in_a_file_it_did_not_read(tmp_path: Path) -> None:
+    """A place's path is one of the script's inputs, or the ledger it reads entry by entry:
+    a place in another file names a source nothing records the analysis read (Drug_Japan
+    D30). R refuses it as well (`tests/test_r_emitter.py`)."""
+    from trace_files import write_sources
+
+    from manuscript_guard.emit import Emitter
+
+    (tmp_path / "paper.yaml").write_text("schema: manuscript-guard/paper/1\ntitle: T\n",
+                                         encoding="utf-8")  # fmt: skip
+    write_sources(tmp_path)
+    (tmp_path / "s.py").write_text("# the analysis\n", encoding="utf-8")
+    em = Emitter(tmp_path / "s.py", root=tmp_path, inputs=["data/rows.csv"])
+    em.value("n", 1200, at={"path": "data/notes.txt", "line": 1})
+    with pytest.raises(ValueError, match="its place data/notes.txt is no input of"):
+        em.document()
+    em.add_input("data/notes.txt")
+    assert em.document()["values"]["n"]["at"] == [{"path": "data/notes.txt", "line": 1}]
+
+
 # --------------------------------------------------------------------------------------
 # Models: the example's adjusted model is the model its variables call for.
 # --------------------------------------------------------------------------------------

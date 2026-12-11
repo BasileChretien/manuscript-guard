@@ -148,6 +148,11 @@ COMMANDS = {
     "render": Zero("the manuscript", why="it says how many files it rendered, 0 included"),
     "values": Zero("the results, for a LaTeX manuscript's values file", exits=2,
                    argv=("values", "{project}")),
+    # A mismatch at a place is what fails it; a manuscript that binds nothing has none.
+    "trace": Zero("each results and literature value the manuscript binds, and the place in "
+                  "an input each names",
+                  why="it says the manuscript binds no value, so nothing is traced "
+                  "(tests/test_trace.py, `test_an_empty_project_has_nothing_to_trace`)"),
     "respond": Zero("the rounds of revision", exits=1, argv=("respond", "{project}")),
     "review": Zero("the review panels", why="it says there are none, and G11 says `no-review`"),
     "reworded": Zero("the manuscript now and as it was",
@@ -345,6 +350,8 @@ LATEX = {
     "sync-sources": ("reads", ("sync-sources", "{project}")),
     "transcribe": ("no manuscript", ("transcribe",)),
     "values": ("reads", ("values", "{project}")),
+    # It lists the bindings BOUND.md lists, of a LaTeX manuscript too (`deposit/bound.py`).
+    "trace": ("reads", ("trace", "{project}")),
     "verify": ("no manuscript", ("verify", "{project}")),
     "harvest": ("no manuscript", ("harvest", "--path", "{project}")),
     "vault": ("no manuscript", ("vault", "check", "--path", "{project}")),

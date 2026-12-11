@@ -904,3 +904,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - G1 reads the scripts git tracks, as text.
 - A file name is one only with an extension of the list.
 - An entry of the ledger is read from its text.
+- `trace` computes no value again from its places.
+- A CSV's row is counted as Python's csv reader counts rows.
+- A PDF's page is read through its text layer only.
+- A workbook's cell is read as stored, not as Excel shows it.
+- `trace` lists the bindings of the text.

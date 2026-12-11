@@ -15299,6 +15299,30 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `tests/test_emit.py::test_an_entry_s_text_holds_its_comments_and_not_the_next_entry_s`,
   `tests/test_emit.py::test_an_entry_of_a_ledger_in_flow_style_is_refused`
   and `tests/test_emit.py::test_literature_reads_the_ledger_and_not_the_attested_values`.
+- **`trace` computes no value again from its places.** A value read at one place is checked
+  there; one computed from several places, or from one marked `computed`, a share or a sum,
+  is listed as computed and not checked, and a place that is a whole file is not checked
+  (Drug_Japan D30). Computing such a value again from its rows is a later piece of work.
+  Pinned by `tests/test_corruption.py::test_a_value_from_several_places_or_computed_is_not_checked`.
+- **A CSV's row is counted as Python's csv reader counts rows.** Row 1 is the first after
+  the header, and a quoted cell that holds a line break is one row of two lines, so a row
+  number taken from an editor's line numbers is another row below such a cell. A file whose
+  first line is no header has its first row taken for one. A file is read as a TSV where its
+  name ends in `.tsv` or `.tab`, and with commas otherwise, as UTF-8.
+  Pinned by `tests/test_trace.py::test_a_csv_row_is_counted_as_the_csv_reader_counts_it`.
+- **A PDF's page is read through its text layer only.** pdftotext reads the page laid out,
+  as G7 reads a PDF, so a scanned page is a mismatch that says it has no text layer, and a
+  number the layout breaks over two lines is not found on it. With no pdftotext, the place
+  is listed as not checked.
+  Pinned by `tests/test_trace.py::test_a_page_with_no_pdftotext_is_not_checked`.
+- **A workbook's cell is read as stored, not as Excel shows it.** A number is read as the
+  file writes it, and in Python's shortest form, never through the cell's format: a share
+  stored as 0.516 and shown as 51.6% does not hold 51.6. A formula's cell is read by the
+  value saved with it, and a workbook saved with none has it empty. Only an .xlsx is read,
+  not an .xls.
+  Pinned by `tests/test_trace.py::test_a_workbook_s_number_is_read_as_stored_not_as_excel_shows_it`.
+- **`trace` lists the bindings of the text.** A cell of an emitted table, and a number a
+  figure draws, has no place to name, and is not listed. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

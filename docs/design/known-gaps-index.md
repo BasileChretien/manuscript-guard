@@ -19,15 +19,10 @@ fix changes the test that pins it and moves the item to the closed page.
 - Figure estimates.
 - Study designs and their plan sections.
 - The emitters.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
 - A range between two nums covers what the build numbers between them.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
-  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
-  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
-  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only: the caption and the …
 - The custodian's minimum is read in the fragments, not in the figures.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - The `currency-uncertain` hint, and the literature-currency skill's step 5, say a third reading settles an …
@@ -241,7 +236,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The emitters.
 - An infinity in a results file.
 - A plain display for an infinite value.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
+- An authors.yaml the Python emitter cannot read costs it the project's terms.
 - Inputs kept by Git LFS or git-annex.
 - Assurance and verify.
 - Which interpreter verify runs.
@@ -538,7 +533,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Text moved between the paper and its supplement is not applied.
 - A supplement of headings, tables and figures cannot be imported.
 - A transposed interval passes inside a composed table cell.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
+- A binding in emitted table text is found in its Markdown form only.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.

@@ -71,6 +71,16 @@ _DATA_SUFFIXES = frozenset(
 
 _TEXT_SUFFIXES = _SOURCE_SUFFIXES | _DATA_SUFFIXES
 
+# A `.txt` input is recorded as its bytes, for the reason given above, and compared with one
+# thing more: what git's checkout does to it. A checkout turns each LF into CR LF, or each
+# CR LF into LF, and touches no CR that stands alone, so a file that differs from its record
+# by those pairs only is the file that was read (F07 of the Known-gaps triage; Basile,
+# 2026-12-11). A CR alone is still content: 'x\ry' and 'x\ny' are two files.
+_PAIRED_SUFFIXES = frozenset({".txt"})
+#: In bytes. A larger `.txt` is compared as its bytes only, read in blocks: its pairs would
+#: need it whole in memory, twice over.
+PAIRED_LIMIT = 64 * 1024 * 1024
+
 
 # A UTF-16 byte stream is not safe to normalise: 0x0D and 0x0A occur as the low or high byte
 # of ordinary characters, so rewriting them corrupts text rather than reformatting it.
@@ -104,6 +114,8 @@ def _spellings(path: Path, suffixes: frozenset[str]) -> Iterator[str]:
     """
     if path.suffix.lower() not in suffixes:
         yield sha256_of(path)
+        if _paired(path, suffixes):
+            yield from _pairs(path)
         return
     data = path.read_bytes()
     if _is_utf16(data):
@@ -115,6 +127,29 @@ def _spellings(path: Path, suffixes: frozenset[str]) -> Iterator[str]:
     del data
     yield _sha256(as_lf.replace(b"\n", b"\r\n"))
     yield _sha256(as_lf.replace(b"\n", b"\r"))
+
+
+def _paired(path: Path, suffixes: frozenset[str]) -> bool:
+    """Whether this file, read as an input, is compared with its CR LF pairs folded too."""
+    return suffixes is _TEXT_SUFFIXES and path.suffix.lower() in _PAIRED_SUFFIXES
+
+
+def _pairs(path: Path) -> Iterator[str]:
+    """The digests of a `.txt` input as a checkout may have rewritten it: each CR LF as LF,
+    then each LF as CR LF. A CR that stands alone is kept in both. Nothing for a file in
+    UTF-16, whose bytes 0x0D and 0x0A are other characters', nor for one over
+    `PAIRED_LIMIT`."""
+    if path.stat().st_size > PAIRED_LIMIT:
+        return
+    data = path.read_bytes()
+    if _is_utf16(data):
+        return
+    as_lf = data.replace(b"\r\n", b"\n")
+    if as_lf != data:
+        yield _sha256(as_lf)
+    as_crlf = as_lf.replace(b"\n", b"\r\n")
+    if as_crlf != data:
+        yield _sha256(as_crlf)
 
 
 @dataclass
@@ -193,7 +228,8 @@ def _taken(path: Path, suffixes: frozenset[str]) -> tuple[str, ...] | None:
     # read as a script, whose digest says what the code is and is never answered from it
     # (round 1 of #882). Otherwise the one reading is both's.
     as_input = run.kept is not None and suffixes is _TEXT_SUFFIXES
-    key = (os.path.normcase(os.path.abspath(path)), path.suffix.lower() in suffixes, as_input,
+    read_as = "pairs" if _paired(path, suffixes) else path.suffix.lower() in suffixes
+    key = (os.path.normcase(os.path.abspath(path)), read_as, as_input,
            stat.st_size, stat.st_mtime_ns)  # fmt: skip
     if key not in run.taken:
         kept = run.kept if as_input and stat.st_size >= SMALLEST else None

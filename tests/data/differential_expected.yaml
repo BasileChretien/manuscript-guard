@@ -634,6 +634,12 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: hard-broken glossaries
+    why: >-
+      a list of abbreviations typed one entry a line, each line ended by Markdown's hard
+      break, gives its long forms without the backslash (HTA B5): the base read the
+      backslash into each long form, which then differed from the text's, and said each form
+      the text spells out again was defined a second time; the working tree says nothing
   - reading: stored page
     why: >-
       a stored copy of a source's web page is read as a browser shows it (Drug_Japan D24,

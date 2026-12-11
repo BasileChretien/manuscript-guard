@@ -73,7 +73,8 @@ never to do there: [references/browser-retrieval.md](references/browser-retrieva
 there is no such browser, or the page offers no PDF, give the user the list and ask them for
 the PDFs they can get. Save what you can actually read:
 
-- **Full text** — the PDF, or the article page saved as HTML.
+- **Full text** — the PDF, the article page saved as HTML, or the JATS XML that PubMed
+  Central or Europe PMC serves, saved as `<key>.xml`: it is read as its text.
 - **Abstract only** — when the full text is genuinely unreachable. Save the abstract page.
   This is a legitimate outcome, not a failure; it is recorded as such and never blocks a
   build.
@@ -183,6 +184,14 @@ actually state the number it is offered as evidence for — usually the quote is
 before or after the one wanted. `quote-too-short` means fewer than four words stand beside
 the value in its quote, which shows only that the value is in the source: quote the
 sentence that says what it is of, the measure, the population and the outcome.
+
+A value from a table: copy the row as the stored file's text gives it, the PDF laid out, where
+the row stands together on one line, and add `row:` (its label) and `column:` (its column's
+heading) as the source prints them. The quote must hold the label and state the value once
+(`row-not-in-quote`, `value-twice-in-row`), the heading must be in the source
+(`column-not-in-source`), and their words count toward the four. Where no reading holds the
+row together, or the table is a picture, the value goes in `attested.yaml` (section 4): the
+table and the row as its locator, and a statement that the table could not be read as text.
 
 A quotation written into the prose, four words or more in quotation marks in a sentence
 that cites a work, is looked for in that work's stored source: `quotation-not-in-source`

@@ -319,9 +319,19 @@ def _paragraph(
 def _lines(prose: str, start: int, end: int) -> list[tuple[int, str]]:
     lines, at = [], start
     for line in prose[start:end].split("\n"):
-        lines.append((at, line))
+        lines.append((at, _unbroken(line)))
         at += len(line) + 1
     return lines
+
+
+def _unbroken(line: str) -> str:
+    """A line without the backslash that ends it as Markdown's hard line break, as a list of
+    abbreviations typed one entry a line is written (`AI: Aromatase Inhibitors\\`): it was
+    read into the long form, which then differed from the text's and was said to define the
+    form a second time (HTA B5). Two at its end are Markdown's way to type one, `\\\\`, and
+    are kept; three are one typed and a break."""
+    trailing = len(line) - len(line.rstrip("\\"))
+    return line[:-1] if trailing % 2 else line
 
 
 def _entry(line: str, at: int, raw: str, following: str) -> tuple[int, str, str] | None:
@@ -436,15 +446,14 @@ def _table_captions(prose: str, start: int, end: int) -> list[tuple[int, int]]:
     """The caption line of a table in the paragraph from `start` to `end`, to the paragraph's
     end: `Table:` anywhere, and `:` where a table's line is next to it, in the paragraph or
     across the blank line above or below it."""
-    lines = [line for _at, line in _lines(prose, start, end)]
-    at = start
-    for index, line in enumerate(lines):
+    placed = _lines(prose, start, end)
+    lines = [line for _at, line in placed]
+    for index, (at, line) in enumerate(placed):
         caption = _TABLE_CAPTION.match(line)
         if caption is not None and (
             caption["table"] != ":" or _beside_a_table(prose, lines, index, start, end)
         ):
             return [(at, end)]
-        at += len(line) + 1
     return []
 
 

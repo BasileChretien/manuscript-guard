@@ -247,6 +247,31 @@ def test_a_letter_one_reader_spells_out_and_another_does_not_is_compared_as_it_c
                     "figure", "the final c\N{LATIN SMALL LIGATURE OE}liac figure")
 
 
+def test_a_number_grouped_by_points_or_a_short_first_group_is_read_as_it_is_written() -> None:
+    """A known gap (DESIGN.md, Known gaps, "A number is stated however a comma or a space groups
+    its thousands, and only so"): a point does not group and a comma is no decimal point, so a
+    Spanish "1.041" states no 1,041 and a German "0,21" no 0.21; and a value of three figures
+    or fewer is stated by a group of a longer number, "1" by "1,041" and 500 by "1 041 500"."""
+    assert not states_value("Se notificaron 1.041 casos.", "1,041")
+    assert not states_value("Der Anteil lag bei 0,21.", "0.21")
+    assert states_value("1,041 medication names", "1")
+    assert states_value("1 041 500 medication names", "500")
+    # The grouping itself is read: the same number by either mark, or by none.
+    assert states_value("1 041 medication names", "1,041")
+    assert not states_value("1,041,500 medication names", "1,041")
+
+
+def test_an_era_year_in_kanji_numerals_or_abbreviated_is_not_read() -> None:
+    """A known gap (DESIGN.md, Known gaps, "An era's year is read only in digits before 年,
+    for an entry that names its calendar"): 令和八年 and R8 state no 2026, and a fiscal year,
+    年度, states the Western year it opens in."""
+    assert states_value("令和8年", "2026", "japanese")
+    assert not states_value("令和八年", "2026", "japanese")
+    assert not states_value("R8に施行", "2026", "japanese")
+    assert states_value("令和5年度の調査", "2023", "japanese")
+    assert not states_value("令和5年度の調査", "2024", "japanese")
+
+
 QUOTE = "the reporting odds ratio for hepatic events was 13.42 (95% CI 9.10 to 19.80)"
 
 
@@ -520,3 +545,45 @@ def test_a_typed_quote_is_found_in_a_pdf_set_with_ligatures(
 def test_normalise_is_idempotent() -> None:
     once = normalise("  a  “b”  –  c  ")
     assert normalise(once) == once
+
+
+def test_a_hyphen_between_letters_is_dropped_from_a_quote_and_its_source_alike(
+    tmp_path: Path,
+) -> None:
+    """Pinned (Known gaps, "A quote is found with the hyphens between its letters dropped"):
+    a word a typesetter broke at a line's end is one word again once its hyphen goes, and so
+    "cooperation" is found where the source writes "co-operation", and the other way about
+    (Drug_Japan D7)."""
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    source = tmp_path / "source.txt"
+    hyphened, joined = "Their co-operation was close.", "Their cooperation was close."
+    for written, quoted in ((hyphened, joined), (joined, hyphened)):
+        source.write_text(written, encoding="utf-8")
+        assert quote_found(source, quoted, read_unfolded(source)), (written, quoted)
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="pdftotext is not installed")
+def test_a_passage_or_a_quotation_is_looked_for_in_a_pdf_as_laid_out(tmp_path: Path) -> None:
+    """Pinned (Known gaps, "A PDF's reading order is asked for a ledger quote and a related
+    output's quote only"): a passage of a cited work and a quotation in the manuscript are
+    looked for in a PDF as `pdftotext -layout` sets it, so a sentence of a page of two columns
+    longer than a line is cut by the other column, as a ledger quote was before Drug_Japan
+    D7."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    from manuscript_guard.gates.quotations import quoted_in, words_in
+    from manuscript_guard.literature.passages import statement_words
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    left = ["One noticeable change that year was that", "cannabis arrests in the prefecture",
+            "outnumbered solvent arrests."]  # fmt: skip
+    right = ["Methamphetamine offenders fell in", "every region that kept records", "of them."]
+    stored = tmp_path / "source.pdf"
+    stored.write_bytes(typeset([*left, *[""] * (60 - len(left)), *right]))
+    sentence = " ".join(left)
+    assert quote_found(stored, sentence, read_unfolded(stored))
+    text = read_source(stored)
+    assert not quoted_in(text, sentence)
+    assert not words_in(text, statement_words(sentence))

@@ -87,8 +87,11 @@ rules name kinds, not spellings:
   cuts it;
 - a thing to be supplied, "[Repository]", "[DOI/accession]", "[citation needed]";
 - capitals in brackets that say something is still to come, "[TO BE COMPLETED]", "[CLAIM
-  NEEDS EVIDENCE]". Capitals alone say nothing of the kind: an abbreviation nested in
-  parentheses, "[SJS/TEN]", is in brackets and capitals;
+  NEEDS EVIDENCE]", and the same with a colon or a dash and words of any case up to the
+  bracket, "[TO BE SUPPLIED: publish the deposit and cite it]", "[TODO - check the dates]"
+  (athlete-leakage-study A3). Capitals alone say nothing of the kind: an abbreviation nested
+  in parentheses, "[SJS/TEN]", is in brackets and capitals, and a label before a colon,
+  "[NOTE: see the appendix]", says nothing is to come;
 - filler, and instructions left for the writer: "lorem ipsum", "fill in later.", "this
   section is a template";
 - the words that mark a gap: TODO, TBD, FIXME, a doubled TKTK, a run of three X or more, a

@@ -20,7 +20,11 @@ A name is looked for as one is written: the given and the family name, the initi
 stop before the family name ("A. Example"), and after it behind a comma ("Example, A."), any
 space between the words and either apostrophe, since pandoc prints a typed one curly. A bare
 initial is not read: "A Cross-sectional study" does not name Anna Cross, nor "Ward A" Alice
-Ward. The family name alone is not, because many are ordinary words; an institution is the
+Ward. The family name alone, as `authors.yaml` writes it and a word of its own, is a warning
+(`blind-document-family-name`) that stops neither the build nor `submit`, because many are
+ordinary words or another person's name (F12 of the Known-gaps triage; Basile, 2026-12-10):
+not inside a longer word or joined to one by a hyphen, not in another case, and not in an
+address, which holds many words that are no name. An institution is the
 part of an affiliation between its commas that has three words or more, in any case, because
 a city or a country names many other things. So an institution of two words ("Example
 Institute") is not looked for, and an initial with its stop before a word that is a family

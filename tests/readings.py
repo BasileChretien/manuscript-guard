@@ -2218,6 +2218,26 @@ def _interval_words() -> Reading:
     return read
 
 
+@reading("repeated values")
+def _repeated_values() -> Reading:
+    """What G8 says of quoted keys that hold one value, the keys given as `{key: [value,
+    display, unit]}`: each finding's code, severity and keys, in order."""
+    from manuscript_guard.contracts.results import Results
+    from manuscript_guard.contracts.values import Value
+    from manuscript_guard.gates.consistency import check_consistency
+
+    def read(given: dict[str, list[Any]]) -> list[list[Any]]:
+        source = Path("results") / "values.json"
+        values = {key: Value(key=key, value=value, display=display, origin="results",
+                             source=source, unit=unit)
+                  for key, (value, display, unit) in given.items()}  # fmt: skip
+        said = check_consistency(Results(values=values, fragments=())).findings
+        return sorted([one.code, one.severity, one.message.split(": ", 1)[1].split(", ")]
+                      for one in said if one.code in ("duplicate-quantity", "divergent-display"))
+
+    return read
+
+
 @reading("written shares")
 def _written_shares() -> Reading:
     """What `audit` says of a Markdown paper's numbers that do not fit the ones beside them:
@@ -3679,6 +3699,42 @@ def _value_as_printed() -> Reading:
         return [states_value(each["quote"], each["value"]) for each in asked]
 
     return stated
+
+
+@reading("hyphen joined")
+def _hyphen_joined() -> Reading:
+    """Whether G7 finds a quote in a stored source whose lines end inside the quote's words,
+    with a hyphen or without (`quote_found`), each source written as a text file."""
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    def found(cases: list[dict[str, Any]]) -> list[bool]:
+        answers = []
+        with tempfile.TemporaryDirectory() as folder:
+            for at, case in enumerate(cases):
+                stored = Path(folder) / f"source{at}.txt"
+                stored.write_bytes(case["source"].encode("utf-8"))
+                answers.append(quote_found(stored, case["quote"], read_unfolded(stored)))
+        return answers
+
+    return found
+
+
+@reading("column page")
+def _column_page() -> Reading:
+    """Whether G7 finds a quote of a page's left column in a stored PDF of two columns, the
+    page set by `proof_pdf.typeset` and read by the pdftotext found."""
+    from proof_pdf import typeset
+
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    def found(page: dict[str, Any]) -> bool:
+        with tempfile.TemporaryDirectory() as folder:
+            stored = Path(folder) / "page.pdf"
+            left, right = page["left"], page["right"]
+            stored.write_bytes(typeset([*left, *[""] * (60 - len(left)), *right]))
+            return quote_found(stored, page["quote"], read_unfolded(stored))
+
+    return found
 
 
 @reading("pdf figure")

@@ -53,13 +53,10 @@ fix changes the test that pins it and moves the item to the closed page.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
-- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
 - What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
   - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
 - What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
   - The data announcement names each licence by its page on the SPDX list …
-- A record of the tool's own failure holds what the scrub caught out of it, and no more.
-  - An error raised on purpose by a command, as a sentence about the author's files, of a class `main` does not …
 
 ## From the start
 
@@ -280,6 +277,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A source's full-width forms are read as ASCII, and nothing else of East Asian type is folded.
 - A number is stated however a comma or a space groups its thousands, and only so.
 - An era's year is read only in digits before 年, for an entry that names its calendar.
+- A quote is found with the hyphens between its letters dropped.
+- A PDF's reading order is asked for a ledger quote and a related output's quote only.
 - A PDF is read as its reader gives it, less a short table of foldings.
 - What a failed quote is said to nearly be is read by words, not by meaning.
 - An ellipsis set against a value hides it.
@@ -742,6 +741,16 @@ fix changes the test that pins it and moves the item to the closed page.
 - In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.
 - `lines-cited-alone` is not tried anywhere in a LaTeX document that sets out an algorithm or a listing.
 - A comment's line breaks are NUL in the Markdown mask.
+- `doctor` cannot see the Zotero Connector.
+- `doctor`'s package names were read on one day.
+- On Linux, `doctor` gives commands for apt only.
+- `doctor` looks for LaTeX as latexmk, pdflatex and Perl.
+- With Zotero closed, `doctor` looks for Zotero where its installers and packages put it, and for Better BibTeX in Zotero's own profile folders only.
+- `doctor`'s winget command names every missing package at once.
+- `doctor --install` cannot tell a person's yes from a program's.
+- `doctor --install` installs what the project needs, and outside a project what every project needs.
+- `next` names a missing program from a quick look.
+- A program `--install` has just installed is not seen until a new terminal.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -799,7 +808,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `setup` asks nothing of the keywords, a short title, the review panel's models or the AI use.
 - That the guide asks before it runs is the skill's guidance, not a check.
 - Projects made before the guide have no paragraph on conversation.
-- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
+- `init`'s advice on an existing `.gitignore` outside a repository, and on `.gitattributes`, reads spellings, not git's rules.
 - The status line's "Next:" is the first action's title and no more.
 - At `submission` the status line names an optional step at every session start.
 - That a script writes the output it is declared to is declared, until `verify` runs it.
@@ -902,3 +911,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- A work that truly has no date cannot pass `reference-undated`.

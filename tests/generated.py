@@ -7911,6 +7911,97 @@ def printed_values(draw: st.DrawFn) -> list[dict[str, str]]:
     return asked
 
 
+# ------------------------------------------------------------- words a typesetter broke
+
+#: Words a source prints with a hyphen of their own.
+COMPOUND_WORDS = (
+    "drug-induced", "cannabis-related", "solvent-related", "follow-up", "self-reported",
+)  # fmt: skip
+#: Words with no hyphen, long enough for a typesetter to break.
+LONG_WORDS = ("incidence", "outnumbered", "methamphetamine", "prefecture", "designation",
+              "pharmacology", "registry")  # fmt: skip
+#: Words around them, none a part of another.
+SHORT_WORDS = ("the", "of", "in", "was", "and", "rose", "that", "each", "year", "fell")
+#: How a source's line ends inside a long word, and whether a quote that types the word
+#: whole is found across it (Drug_Japan D7): a hyphen and a line's end, with spaces about it,
+#: as a typesetter's hyphen or a soft one, or a Windows line end, is no break in the word; a
+#: space for the hyphen, or a blank line after it, is.
+LINE_BREAKS = (
+    ("a word broken", "-\n", True),
+    ("spaces about the line's end", "-  \n   ", True),
+    ("a typesetter's hyphen", "\N{HYPHEN}\n", True),
+    ("a soft hyphen", "\N{SOFT HYPHEN}\n", True),
+    ("a Windows line end", "-\r\n", True),
+    ("a space for the hyphen", " \n", False),
+    ("a blank line after the hyphen", "-\n\n", False),
+)
+#: Kinds of a compound word or a word with a digit: broken at its own hyphen, which is found;
+#: kept whole, which is found; a digit beside the hyphen, quoted without it, which is not.
+HYPHEN_KINDS = ("broken at its own hyphen", "a hyphen kept", "a digit beside the hyphen")
+
+
+@st.composite
+def broken_words(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """Stored sources, each with a sentence and a word of it set across a line's end or with
+    a hyphen, and the sentence as a person quotes it, typing each word whole: one of each way
+    of `LINE_BREAKS` and of `HYPHEN_KINDS` in every example, in a drawn order, each with
+    whether G7 finds the quote."""
+    kinds = draw(st.permutations([kind for kind, _end, _found in LINE_BREAKS] + list(HYPHEN_KINDS)))
+    ends = {kind: (end, found) for kind, end, found in LINE_BREAKS}
+    cases = []
+    for kind in kinds:
+        around = draw(st.lists(st.sampled_from(SHORT_WORDS), min_size=4, max_size=8))
+        at = draw(st.integers(0, len(around)))
+        if kind in ends:
+            whole = draw(st.sampled_from(LONG_WORDS))
+            cut = draw(st.integers(1, len(whole) - 1))
+            end, found = ends[kind]
+            typed, set_as = whole, whole[:cut] + end + whole[cut:]
+        elif kind == "broken at its own hyphen":
+            typed = draw(st.sampled_from(COMPOUND_WORDS))
+            set_as, found = typed.replace("-", "-\n", 1), True
+        elif kind == "a hyphen kept":
+            typed = set_as = draw(st.sampled_from(COMPOUND_WORDS))
+            found = True
+        else:
+            letters = draw(st.sampled_from(("COVID", "IL", "CYP", "type")))
+            digits = draw(st.sampled_from(("19", "6", "2", "1")))
+            typed, set_as, found = letters + digits, f"{letters}-{digits}", False
+        quote = " ".join([*around[:at], typed, *around[at:]])
+        line = " ".join([*around[:at], set_as, *around[at:]])
+        before = " ".join(draw(st.lists(st.sampled_from(SHORT_WORDS), min_size=2, max_size=5)))
+        cases.append({"kind": kind, "source": f"Results\n{before}.\n{line}.\nEnd.\n",
+                      "quote": quote, "found": found})  # fmt: skip
+    return cases
+
+
+#: Words a page of two columns is set in: those of its left column, and others of its right,
+#: so that a quote of the one holds no word of the other.
+LEFT_COLUMN_WORDS = ("arrests", "cannabis", "outnumbered", "solvent", "change", "noticeable",
+                     "reported", "prefecture", "rose", "year")  # fmt: skip
+RIGHT_COLUMN_WORDS = ("methamphetamine", "offenders", "region", "records", "survey", "share",
+                      "first", "kept", "time", "fell")  # fmt: skip
+
+
+@st.composite
+def column_pages(draw: st.DrawFn) -> dict[str, Any]:
+    """A page of two columns as a journal sets it, the lines of its left column beside as many
+    of its right, and a quote of the left column that runs over two of its lines or more:
+    laid out, every line of the right column stands inside it (Drug_Japan D7)."""
+    rows = draw(st.integers(2, 5))
+
+    def line(words: tuple[str, ...]) -> str:
+        return " ".join(draw(st.lists(st.sampled_from(words), min_size=3, max_size=5)))
+
+    left = [line(LEFT_COLUMN_WORDS) for _ in range(rows)]
+    right = [line(RIGHT_COLUMN_WORDS) for _ in range(rows)]
+    first, last = left[0].split(), left[-1].split()
+    start = draw(st.integers(0, len(first) - 1))
+    end = draw(st.integers(1, len(last)))
+    quote = " ".join([*first[start:], *(" ".join(left[1:-1]).split()), *last[:end]])
+    return {"left": left, "right": right, "quote": quote}
+
+
 # ------------------------------------------------------- what a review finding quotes
 
 #: Each way a review finding quotes the manuscript, and where it is filed (item 1 of the plan
@@ -12037,6 +12128,13 @@ PLACEHOLDERS = (
     # Round 1 of #625: X for a number still to fill, though X is ten in Roman numerals.
     ("[Insert Table X here]", "[Insert Table X here]"),
     ("[INSERT FIGURE XX]", "[INSERT FIGURE XX]"),
+    # A marker in capitals that explains itself after a colon or a dash, over a line too
+    # (athlete-leakage-study A3; Basile, 2026-12-11).
+    ("[TO BE SUPPLIED: publish the deposit, doi:10.5281/zenodo.1234567, and cite it]",
+     "[TO BE SUPPLIED: publish the deposit, doi:10.5281/zenodo.1234567, and cite it]"),
+    ("[TODO - check the dates]", "[TODO - check the dates]"),
+    ("[PENDING\N{EM DASH}the second\ncohort's counts]",
+     "[PENDING\N{EM DASH}the second\ncohort's counts]"),
 )  # fmt: skip
 LOWERED = (("tbd", "tbd"), ("fixme", "fixme"), ("Todo", "Todo"))
 LOOKALIKES = (
@@ -12053,6 +12151,9 @@ LOOKALIKES = (
     # Round 1 of #625: a Roman numeral, no space after "Fig.", a number with a dot in it.
     "[Insert Table IV here]", "[INSERT TABLE XIX]", "[Insert Fig.1 here]",
     "[Insert Table 1.1 here]", "[Insert Figure S1.2 about here]",
+    # Capitals and a colon that are no marker: a label and an abbreviation's value, and a
+    # marker's words as a link's text (athlete-leakage-study A3).
+    "[NOTE: see the appendix]", "[CI: 95%]", "[TO BE CONFIRMED: the dates](https://example.org)",
 )  # fmt: skip
 
 #: Words a paragraph opens with that begin with a chat assistant's opener and are other
@@ -12901,6 +13002,65 @@ def interval_wordings(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
                      for code, starts, words, far in found]  # fmt: skip
         parts.append(text + draw(st.sampled_from((" ", "\n", "\n\n"))))
     return "".join(parts), expected
+
+
+# --------------------------------------------------------------- one value under two keys, G8
+
+#: What a series counts, each a word of a key's name.
+SERIES_NAMES = ("arrests", "solvents", "cases", "deaths", "admissions", "visits", "reports",
+                "users", "prescriptions", "seizures", "referrals", "claims", "doses", "events")
+#: What a key with no digit says of what it counts.
+SERIES_STATISTICS = ("total", "mean", "median", "share", "rate")
+#: The kinds of keys that hold one value: the years, the waves and the models of one series,
+#: their digits of any length and anywhere in the key, which G8 says as a note; two series in
+#: one year, a series beside a key of another, and keys with no digit, which it warns of; one
+#: series written two ways, a note of another code; and a key alone, of which it says nothing
+#: (Drug_Japan D10).
+REPEATED_KINDS = ("years", "waves", "models", "two series", "series and another",
+                  "no digits", "written two ways", "alone")  # fmt: skip
+#: What G8 says of each kind: the code and the severity, or nothing.
+REPEATED_SAID = {
+    "years": ("duplicate-quantity", "info"), "waves": ("duplicate-quantity", "info"),
+    "models": ("duplicate-quantity", "info"), "two series": ("duplicate-quantity", "warn"),
+    "series and another": ("duplicate-quantity", "warn"),
+    "no digits": ("duplicate-quantity", "warn"), "written two ways": ("divergent-display", "info"),
+}  # fmt: skip
+
+
+@st.composite
+def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[Any]]]:
+    """Keys of every kind above, in an order drawn, each kind's holding a value no other
+    kind's holds, as `{key: [value, display, unit]}`; and what G8 says of them: each
+    finding's code, severity and keys, in order."""
+    names = iter(draw(st.permutations(SERIES_NAMES)))
+    given: dict[str, list[Any]] = {}
+    expected: list[list[Any]] = []
+    for at, kind in enumerate(draw(st.permutations(REPEATED_KINDS))):
+        value, unit, name = 10.5 + 3 * at, draw(st.sampled_from(("%", None, "years"))), next(names)
+        years = draw(st.lists(st.integers(1990, 2030), min_size=2, max_size=4, unique=True))
+        numbers = draw(st.lists(st.integers(1, 120), min_size=2, max_size=4, unique=True))
+        if kind in ("years", "written two ways", "series and another"):
+            keys = [f"{name}.y{year}" for year in years]
+            if kind == "series and another":
+                keys.append(f"{next(names)}.y{years[0]}")
+        elif kind == "waves":
+            keys = [f"wave{number}.{name}" for number in numbers]
+        elif kind == "models":
+            keys = [f"{name}.model{number}_or" for number in numbers]
+        elif kind == "two series":
+            keys = [f"{name}.y{years[0]}", f"{next(names)}.y{years[0]}"]
+        elif kind == "no digits":
+            words = draw(st.lists(st.sampled_from(SERIES_STATISTICS), min_size=2, max_size=3,
+                                  unique=True))  # fmt: skip
+            keys = [f"{name}.{word}" for word in words]
+        else:
+            keys = [f"{name}.y{years[0]}"]
+        for index, key in enumerate(keys):
+            shown = f"{value:.2f}" if kind == "written two ways" and index == 0 else f"{value:.1f}"
+            given[key] = [value, shown, unit]
+        if kind in REPEATED_SAID:
+            expected.append([*REPEATED_SAID[kind], sorted(keys)])
+    return given, sorted(expected)
 
 
 # ------------------------------------------------------------------------ a table's shares
@@ -25893,6 +26053,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "reported intervals": texts(ESTIMATES),
     "interval words": st.one_of(interval_wordings().map(lambda drawn: drawn[0]),
                                 texts(ESTIMATES)),
+    "repeated values": repeated_values().map(lambda drawn: drawn[0]),
     "table shares": share_tables().map(lambda drawn: drawn[0]),
     "written shares": commented_prose_share_papers().map(lambda drawn: drawn[0]),
     "table margins": margin_tables().map(lambda drawn: drawn[0]),
@@ -26017,6 +26178,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "saved journal page": saved_pages(),
     "stored page": stored_pages(),
     "value as printed": printed_values(),
+    "hyphen joined": broken_words(),
+    "column page": column_pages(),
     "quotation": st.tuples(
         quotations(),
         st.sampled_from(("as it stands", "typed", "typed", "misquoted")),

@@ -16,6 +16,7 @@ import yaml
 from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Fragment, Results
+from manuscript_guard.titles import printed_setting
 
 from .helpers import WHY
 from .plan import Entry, Input, generated, settings
@@ -82,7 +83,7 @@ def citation(project: Project) -> str:
         "cff-version": "1.2.0",
         "message": "If you use this package, cite it as below, and cite the paper it supports.",
         "type": "software",
-        "title": f"Code and results for \"{project.paper.get('title', '')}\"",
+        "title": f"Code and results for \"{printed_setting(project, 'title')}\"",
         "authors": people or [{"name": "The authors of the paper"}],
     }
     found = licences(project)

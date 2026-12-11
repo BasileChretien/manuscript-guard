@@ -2971,12 +2971,35 @@ Open, recorded as each change landed:
   rendering stacks, only re-stamped after re-rendering. Accepted.
 - **Raster figures cannot be inspected for numeric text.** Reported as a warning. No longer
   silent when a vector export sits beside them: the pairing has to be recorded by
-  `render.record()`, and an unrecorded one is `figure-render-unproven`.
+  `render.record()` in Python or `mg_record()` in R, and an unrecorded one is
+  `figure-render-unproven`.
   Pinned by `tests/test_figures.py::test_a_raster_is_only_skipped_when_the_pairing_is_recorded`.
 - **G10 verifies that a review happened, not that it was right.** A review recorded without
   looking is worse than none, because it makes an unexamined figure look examined. Accepted.
 - **Changing the digest algorithm invalidates every stored review.** There is no version
-  field on `content_sha256` yet. Accepted.
+  field on `content_sha256` yet. When a PDF's digest came to leave out its dates (Drug_Japan
+  D18), a review holding the digest of the file's bytes was kept current by comparing it with
+  that digest too, until the figure is drawn again; a further change needs the same. Accepted.
+- **A PDF figure's digest leaves out its stamps only where they are written as text.** The
+  dates of the information dictionary and the `/ID` are left out outside the streams and in
+  an object stream compressed by Flate alone, as cairo writes one; the XMP dates only in a
+  metadata stream that is not compressed. A date in a stream compressed otherwise, XMP's own
+  identifiers (`xmpMM:InstanceID`), and a date of another length, which moves the offsets of
+  the cross-reference table after it and an object stream's `/Length`, still give a figure
+  drawn again another digest, and its review reads as stale. Two renders by one device on
+  one machine write dates of one length. That is a false alarm, never a figure passed:
+  what is drawn is digested as it is written. Accepted.
+- **An answer to a figure review is looked for anywhere in the manuscript.** The author's
+  reply (`<name>.reply.yaml`) quotes where the manuscript meets a finding, and G10 checks that
+  the words are in the manuscript as built, four of them or more, not that they stand in the
+  figure's caption or say what the finding asks: a sentence quoted from elsewhere answers it
+  as well. As with the review itself, the gate holds that an answer was given and points at
+  real text, not that it is right. Accepted.
+- **A figure's number is compared with five dashes read as the hyphen, and no others.** The
+  minus sign, Unicode's hyphen and non-breaking hyphen, the figure dash and the en dash are
+  the hyphen in a figure's text and in a sidecar's entry (Drug_Japan D37). The em dash is not,
+  since it sets off a clause, nor are the small and full-width hyphen-minus signs: a range
+  drawn with one of those is declared as the text layer spells it. Accepted.
 - **The supplementary files are joined into one document.** Every Markdown source under
   `manuscript/supplementary/` is built into one `supplementary.docx`, apart from the paper.
   A journal that asks for each additional file on its own gets them as one.

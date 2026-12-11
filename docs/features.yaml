@@ -448,10 +448,14 @@ features:
     title: Figures from the results
     says: >-
       The numbers a figure draws, in its file and in the script that drew it, come from the
-      results.
+      results. A raster beside a vector figure is let through on its strength only where the
+      script, in Python or R, recorded that it drew both in one run.
     status: works
     gates: [G3]
-    tests: [tests/test_figures.py, tests/test_placed_figures.py]
+    tests:
+      - tests/test_figures.py
+      - tests/test_placed_figures.py
+      - tests/test_r_emitter.py::test_r_records_a_render_as_python_does_byte_for_byte
 
   - id: figure-access
     stage: write
@@ -851,11 +855,16 @@ features:
     title: Figures looked at
     says: >-
       Each figure has a current review by someone who looked at it, recorded beside the
-      figure.
+      figure. Drawing an unchanged figure again keeps its review current, and the author
+      answers a finding of it by quoting where the manuscript now meets it.
     status: works
     gates: [G10]
     skills: [figure-review]
-    tests: [tests/test_figures.py, tests/test_record.py]
+    tests:
+      - tests/test_figures.py
+      - tests/test_record.py
+      - tests/test_corruption.py::test_a_pdf_figure_rendered_again_unchanged_keeps_its_review
+      - tests/test_corruption.py::test_a_figure_review_finding_the_manuscript_answers_is_a_note
 
   - id: word-roundtrip
     stage: review

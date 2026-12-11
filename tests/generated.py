@@ -9229,33 +9229,51 @@ def pdf_document(
 #: The signs a figure's negative number is drawn with and a sidecar or a display types it
 #: with: the hyphen, and the minus sign matplotlib draws (`axes.unicode_minus`).
 MINUS_SIGNS = ("-", "\N{MINUS SIGN}")
+#: Every character G3 reads as the hyphen in a figure's number (`gates/figures.py`,
+#: `_DASHES`): the hyphen, the minus sign, Unicode's hyphen and non-breaking hyphen, the
+#: figure dash and the en dash of a range (Drug_Japan D37).
+DASH_SIGNS = (*MINUS_SIGNS, "\N{HYPHEN}", "\N{NON-BREAKING HYPHEN}", "\N{FIGURE DASH}",
+              "\N{EN DASH}")  # fmt: skip
 
 
 @st.composite
 def signed_ticks(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
     """A figure's text, a number to a line, with the displays of the results and the entries
     of its sidecar beside it; and the numbers of the text neither allows. Every kind in each
-    example, in an order drawn: a negative number drawn with either sign and allowed by an
-    entry or a display typed with the other or the same, one allowed by nothing, one with
-    separators of thousands allowed without them, and a number allowed only with the
-    opposite sign, which is another number."""
-    values = draw(st.lists(st.integers(100, 99999), min_size=11, max_size=11, unique=True))
+    example, in an order drawn: a negative number drawn with each sign of `DASH_SIGNS` and
+    allowed by an entry or a display typed with another or the same, a range ("20–29") drawn
+    with each and allowed by an entry typed with another or the same, one allowed by nothing,
+    one with separators of thousands allowed without them, a number allowed only with the
+    opposite sign, which is another number, a range whose second number differs, and a number
+    drawn with an em dash, which is no sign, allowed by an entry with a hyphen."""
+    values = draw(st.lists(st.integers(100, 99999), min_size=30, max_size=30, unique=True))
     numbers = iter(f"{value / 100:.2f}" for value in values)
+    bands = iter(draw(st.lists(st.integers(1, 89), min_size=8, max_size=8, unique=True)))
 
     def sign() -> str:
-        return draw(st.sampled_from(MINUS_SIGNS))
+        return draw(st.sampled_from(DASH_SIGNS))
 
-    other = {"-": MINUS_SIGNS[1], MINUS_SIGNS[1]: "-"}
     drawn: list[str] = []
     displays: list[str] = []
     ticks: list[str] = []
     unbound: list[str] = []
     for kind in ("tick", "display"):
-        for written in MINUS_SIGNS:
+        for written in DASH_SIGNS:
             number = next(numbers)
             drawn.append(written + number)
-            typed = draw(st.sampled_from((other[written], written))) + number
-            (ticks if kind == "tick" else displays).append(typed)
+            (ticks if kind == "tick" else displays).append(sign() + number)
+    for written in DASH_SIGNS:
+        low = next(bands)
+        drawn.append(f"{low}{written}{low + 9}")
+        ticks.append(f"{low}{sign()}{low + 9}")
+    low = next(bands)
+    drawn.append(f"{low}{sign()}{low + 9}")
+    ticks.append(f"{low}{sign()}{low + 8}")
+    unbound.append(drawn[-1])
+    em = "\N{EM DASH}" + next(numbers)
+    drawn.append(em)
+    ticks.append("-" + em[1:])
+    unbound.append(em)
     for _ in range(2):
         number = sign() + next(numbers)
         drawn.append(number)
@@ -9269,7 +9287,7 @@ def signed_ticks(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]
     unbound.append(positive)
     negative = sign() + next(numbers)
     drawn.append(negative)
-    displays.append(negative.lstrip("".join(MINUS_SIGNS)))
+    displays.append(negative.lstrip("".join(DASH_SIGNS)))
     unbound.append(negative)
     order = draw(st.permutations(range(len(drawn))))
     return "\n".join(drawn[at] for at in order), displays, ticks, unbound
@@ -9349,6 +9367,130 @@ def pdf_figures(draw: st.DrawFn) -> tuple[bytes, list[float], list[float]]:
     document = pdf_document(content, forms={"X1": (form_drawn, written(form_matrix).decode())},
                             split=True)  # fmt: skip
     return document, sorted(texts + form_texts), sorted(lines + form_lines)
+
+
+# ------------------------------------------------------------ a PDF figure rendered again
+
+#: What a renderer stamps on a PDF on every run (`gates/figures.py`, `_pdf_content`), each
+#: in every rendering `pdf_renders` draws: the dates of the information dictionary, one
+#: written as a literal string and one in hexadecimal, its `/ID`, the dates of uncompressed
+#: XMP metadata, as elements and as an attribute, and the dates of an information dictionary
+#: packed in an object stream compressed by Flate, as cairo writes one (Drug_Japan D18).
+PDF_STAMPS = ("literal date", "hexadecimal date", "identifier", "xmp element", "xmp attribute",
+              "object stream")  # fmt: skip
+#: What a PDF draws that looks like a stamp and is no stamp, each changed in one rendering
+#: of `pdf_renders`: a label's number, a date typed as text in the page's content stream,
+#: in the shape of the dictionary's, and XMP's element typed there too.
+PDF_DRAWN = ("label", "drawn date", "drawn xmp")
+
+
+@st.composite
+def pdf_renders(draw: st.DrawFn) -> dict[str, Any]:
+    """A PDF figure rendered twice, `first` and `again`, which differ in every stamp of
+    `PDF_STAMPS` and in nothing drawn; and, under `otherwise`, a rendering for each kind of
+    `PDF_DRAWN` that differs from `first` in that alone, its stamps as `first` has them. A
+    date has the same shape in all of them, as one renderer writes it: a date of another
+    length moves the offsets after it (Known gaps)."""
+    import zlib
+
+    zone = draw(st.sampled_from(("", "Z", "+09'00'", "-05'00'")))
+    dates = draw(st.lists(st.integers(10**13, 10**14 - 1), min_size=2, max_size=2, unique=True))
+    identifiers = draw(st.lists(st.text("0123456789abcdef", min_size=32, max_size=32),
+                                min_size=2, max_size=2, unique=True))  # fmt: skip
+    label, drawn_year = draw(st.integers(100, 999)), draw(st.integers(1990, 2030))
+    shown = draw(st.sampled_from(("CreationDate", "ModDate")))
+
+    def rendered(stamp: int, drawn: str | None) -> bytes:
+        when = f"D:{dates[stamp]}{zone}".encode()
+        number = label + (drawn == "label")
+        year = drawn_year + (drawn == "drawn date")
+        xmp_year = drawn_year + (drawn == "drawn xmp")
+        content = (b"BT /F1 12 Tf 10 10 Td (%d.5) Tj ET\n" % number
+                   + b"BT 10 30 Td (/%s (D:%d0101)) Tj ET\n" % (shown.encode(), year)
+                   + b"BT 10 50 Td (<xmp:CreateDate>%d</xmp:CreateDate>) Tj ET" % xmp_year)
+        body = pdf_document(content, compress=False)[: -len(b"%%EOF\n")]
+        iso = f"{str(dates[stamp])[:4]}-{str(dates[stamp])[4:6]}-01T00:00:{stamp:02d}"
+        xml = (f'<x:xmpmeta><rdf:Description xmp:MetadataDate="{iso}">'
+               f"<xmp:CreateDate>{iso}</xmp:CreateDate><xmp:ModifyDate>{iso}</xmp:ModifyDate>"
+               "</rdf:Description></x:xmpmeta>").encode()  # fmt: skip
+        packed = b"60 0 << /Producer (cairo) /CreationDate (%s) /ModDate (%s) >>" % (when, when)
+        packed = zlib.compress(b"60 0\n" + packed, 0)
+        body += (b"50 0 obj\n<< /Producer (R) /CreationDate (%s) /ModDate <%s> >>\nendobj\n"
+                 % (when, when.hex().encode())
+                 + b"51 0 obj\n<< /Type /Metadata /Subtype /XML /Length %d >>\nstream\n"
+                 % len(xml) + xml + b"\nendstream\nendobj\n"
+                 + b"52 0 obj\n<< /Type /ObjStm /N 1 /First 5 /Length %d /Filter /FlateDecode"
+                 b" >>\nstream\n" % len(packed) + packed + b"\nendstream\nendobj\n"
+                 + b"trailer\n<< /Root 1 0 R /Info 50 0 R /ID [<%s> <%s>] >>\n%%%%EOF\n"
+                 % (identifiers[stamp].encode(), identifiers[stamp].encode()))  # fmt: skip
+        return body
+
+    return {"first": rendered(0, None), "again": rendered(1, None),
+            "otherwise": {kind: rendered(0, kind) for kind in PDF_DRAWN}}  # fmt: skip
+
+
+# ------------------------------------------------- the author's reply to a figure review
+
+#: How an answer in the reply to a figure review quotes the manuscript (`gates/figure_review.py`,
+#: `answered`), and whether the quote is found there, each in every example of
+#: `figure_reply_quotes`: a sentence copied, one the manuscript wraps over lines, one with
+#: straight quotation marks there and curly ones in the quote, one with emphasis there, one
+#: holding a binding, quoted with its value as the build prints it and quoted with the
+#: binding as written, and a figure's caption; and not found, a sentence with a word changed,
+#: three words of one, which any paper holds, and words the manuscript does not have.
+REPLY_QUOTES = (
+    ("copied", True), ("wrapped", True), ("curly", True), ("emphasis", True),
+    ("binding printed", True), ("binding written", True), ("caption", True),
+    ("a word changed", False), ("too short", False), ("elsewhere", False),
+)  # fmt: skip
+_REPLY_WORDS = ("legend", "series", "marker", "squares", "circles", "dashed", "interval",
+                "primary", "sensitivity", "analysis", "estimate", "shaded", "band", "axis",
+                "scale", "logarithmic", "label", "panel", "cohort", "reports", "drawn",
+                "ratio", "line", "grey", "black", "filled", "open", "point", "upper",
+                "lower")  # fmt: skip
+#: Words the manuscripts of `figure_reply_quotes` never hold.
+_REPLY_ABSENT = ("zebra", "violin", "harbour", "lantern", "quartz", "meadow", "copper")
+
+
+@st.composite
+def figure_reply_quotes(draw: st.DrawFn) -> tuple[str, dict[str, str], list[tuple[str, bool]]]:
+    """A Markdown manuscript, the displays of the results its bindings print, and an answer's
+    quote for every kind of `REPLY_QUOTES`, in an order drawn, each with whether it is found
+    in the manuscript as built."""
+    words = iter(draw(st.permutations(_REPLY_WORDS)))
+    value = f"{draw(st.integers(1, 9))}.{draw(st.integers(10, 99))}"
+    shown = {"results.estimate.point": value}
+    paragraphs, quotes = ["# Results\n"], []
+    for index in draw(st.permutations(range(len(REPLY_QUOTES)))):
+        kind, found = REPLY_QUOTES[index]
+        said = [next(words) for _ in range(3)]
+        sentence = " ".join(said).capitalize()
+        if kind in ("binding printed", "binding written"):
+            written = f"{sentence} {{{{results.estimate.point}}}} overall."
+            quote = (f"{sentence} {value} overall" if kind == "binding printed"
+                     else f"{sentence} {{{{results.estimate.point}}}} overall")  # fmt: skip
+        elif kind == "curly":
+            written = f'{sentence} "{said[0]}" as drawn.'
+            quote = f"{sentence} \N{LEFT DOUBLE QUOTATION MARK}{said[0]}" \
+                    f"\N{RIGHT DOUBLE QUOTATION MARK} as drawn"
+        elif kind == "emphasis":
+            written = f"{sentence} *as* drawn here."
+            quote = f"{sentence} as drawn here"
+        elif kind == "wrapped":
+            written = f"{said[0].capitalize()} {said[1]}\n{said[2]} as drawn\nhere."
+            quote = f"{sentence} as drawn here"
+        elif kind == "caption":
+            written = f"Figure {draw(st.integers(1, 9))}. {sentence} as drawn."
+            quote = f"{sentence} as drawn"
+        else:
+            written = f"{sentence} as drawn today."
+            quote = {"copied": f"{sentence} as drawn today",
+                     "a word changed": f"{sentence} as {_REPLY_ABSENT[0]} today",
+                     "too short": " ".join(said),
+                     "elsewhere": " ".join(_REPLY_ABSENT[1:6])}[kind]  # fmt: skip
+        paragraphs.append(written)
+        quotes.append((quote, found))
+    return "\n\n".join(paragraphs) + "\n", shown, quotes
 
 
 # ------------------------------------------------------------------- a publisher's proof
@@ -25964,6 +26106,14 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                       "files": list(GRAPHICS_FILES)}),  # fmt: skip
     # As text, a byte a character, so that the bytes pass to a reader as they are.
     "pdf figure": pdf_figures().map(lambda drawn: drawn[0].decode("latin-1")),
+    "pdf figure digest": st.one_of(
+        pdf_renders().flatmap(lambda drawn: st.sampled_from(
+            [drawn["first"], drawn["again"], *drawn["otherwise"].values()])),
+        pdf_figures().map(lambda drawn: drawn[0]),
+    ).map(lambda document: document.decode("latin-1")),
+    "figure review answer": figure_reply_quotes().map(
+        lambda drawn: {"text": drawn[0], "shown": drawn[1],
+                       "quotes": [quote for quote, _found in drawn[2]]}),
     "quote words": st.fixed_dictionaries(
         {
             "quote": texts(UNSPACED_SAID),

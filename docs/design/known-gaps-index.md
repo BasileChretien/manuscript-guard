@@ -902,4 +902,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- An exception rests on its signer's word.
+- A stand-in is drawn as a page only from a PDF.
+- The write hook reads an exception's signer from its `by:` line.
+- A LaTeX manuscript's cited works are held to being gathered with no page to send.
 - A work that truly has no date cannot pass `reference-undated`.

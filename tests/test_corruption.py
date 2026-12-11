@@ -18407,6 +18407,9 @@ _READS_LATEX = (
     # It reads each caption: a LaTeX float's through `caption_spans`, a Markdown one's and
     # an emitted table's as they print.
     "check_caption_marks",
+    # It reads the cited keys through `citation_uses`, a LaTeX document's `\cite{}` as
+    # pandoc's (#1051; Known gaps: no page is sent for a LaTeX manuscript yet).
+    "check_gathered",
 )  # fmt: skip
 
 
@@ -49318,3 +49321,262 @@ def test_a_required_statement_or_section_takes_the_article_its_name_does(project
         "the journal requires an 'Overview' section",
         "the journal requires an acknowledgements statement",
     ]  # fmt: skip
+
+
+# ----------------------------------------------- every cited work gathered for the checker
+# Basile, 2026-12-11: every cited work's document is stored, by `sync-sources` where it can be
+# and by the author's hand where not, or literature/exceptions.yaml says why it cannot be, what
+# stands in for it, and who says so. A work with neither is a note while drafting, a warning at
+# internal review and a failure at submission. The example cites two works: the cohort, stored
+# in full, and the signal, of which only the abstract is held and whose exception says so.
+
+_KEY_EXCEPTED, _KEY_STORED = "fictionalClassSignal2019", "fictionalHepaticCohort2021"
+_GATHER_FAIL, _GATHER_WARN, _GATHER_INFO = "fail", "warn", "info"
+
+
+def _gathered(root: Path, stage: str | None = "drafting"):
+    from manuscript_guard.gates.gathered import check_gathered
+
+    project, _ = load_project(root)
+    _namespace, _results, literature, _report = load_namespace(project)
+    return check_gathered(project, literature, stage)
+
+
+def _excepted(root: Path, **changes) -> None:
+    """The signal's exception with `changes`; a change to None takes that field out."""
+    path = root / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    (entry,) = [one for one in document["works"] if one["key"] == _KEY_EXCEPTED]
+    for name, value in changes.items():
+        if value is None:
+            entry.pop(name, None)
+        else:
+            entry[name] = value
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+
+def _of(report, code: str) -> list:
+    return [f for f in report.findings if f.code == code]
+
+
+def test_the_example_s_works_are_each_stored_or_excepted(project: Path) -> None:
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert {name: report.counts[name] for name in ("sources_cited", "sources_stored",
+            "sources_excepted", "sources_not_gathered")} == {  # fmt: skip
+        "sources_cited": 2, "sources_stored": 1, "sources_excepted": 1, "sources_not_gathered": 0}
+
+
+@pytest.mark.parametrize(("stage", "severity"), [
+    ("drafting", "INFO"), ("internal-review", "WARN"), ("submission", "FAIL")])  # fmt: skip
+def test_a_cited_work_with_neither_a_copy_nor_an_exception_is_caught(
+    project: Path, stage: str, severity: str
+) -> None:
+    from manuscript_guard import findings
+
+    severity = getattr(findings, severity)
+    (project / "literature" / "exceptions.yaml").unlink()
+    report = _gathered(project, stage)
+    (found,) = _of(report, "source-not-gathered")
+    assert found.severity == severity and found.gate == "G7"
+    assert f"@{_KEY_EXCEPTED} (only its abstract)" in found.message
+    assert _KEY_STORED not in found.message
+    assert "literature/exceptions.yaml" in found.hint and "sync-sources" in found.hint
+    assert report.counts["sources_not_gathered"] == 1
+    assert (found in report.failures) == (stage == "submission")
+
+
+def test_a_cited_work_with_nothing_stored_is_caught(project: Path) -> None:
+    (project / "literature" / "exceptions.yaml").unlink()
+    (project / "literature" / "sources" / f"{_KEY_STORED}.txt").unlink()
+    (found,) = _of(_gathered(project), "source-not-gathered")
+    assert f"@{_KEY_STORED} (nothing stored)" in found.message, found.message
+
+
+def test_check_reports_a_work_not_gathered_at_submission(project: Path) -> None:
+    from manuscript_guard.running import run_all
+
+    (project / "literature" / "exceptions.yaml").unlink()
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
+    assert "source-not-gathered" in {f.code for f in report.failures}
+
+
+@pytest.mark.parametrize("by", ["", "Claude Code", "GPT-5"])
+def test_an_exception_no_person_signed_counts_for_none(project: Path, by: str) -> None:
+    _excepted(project, by=by, entered_by="Claude Code, on the author's word")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-unsigned")
+    assert found.subject == _KEY_EXCEPTED and found.severity == _GATHER_FAIL, found
+    assert "may not sign it" in found.hint
+    # Said once, as an exception that does not count, and not again as a work with none.
+    assert not _of(report, "source-not-gathered")
+    assert report.counts["sources_not_gathered"] == 1 and report.counts["sources_excepted"] == 0
+
+
+def test_a_model_may_write_the_entry_a_person_signs(project: Path) -> None:
+    _excepted(project, entered_by="Claude Code, on Ada Example's word")
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_excepted"] == 1, report.render(project)
+
+
+@pytest.mark.parametrize(("changes", "said"), [
+    # The abstract it says stands in is gone.
+    ({}, "none is stored"),
+    ({"instead": "secondary", "secondary": _KEY_EXCEPTED}, "names the work itself"),
+    ({"instead": "secondary", "secondary": "fictionalNotStored2020"},
+     "no full copy of @fictionalNotStored2020"),
+    ({"instead": "excerpt", "file": f"sources/{_KEY_EXCEPTED}.excerpt.txt"}, "is not there"),
+    ({"instead": "excerpt", "file": "../paper.yaml"}, "outside literature/"),
+])  # fmt: skip
+def test_an_exception_whose_stand_in_is_not_there_counts_for_none(
+    project: Path, changes: dict, said: str
+) -> None:
+    if not changes:
+        (project / "literature" / "sources" / f"{_KEY_EXCEPTED}.txt").unlink()
+    _excepted(project, **changes)
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-stand-in-missing")
+    assert found.subject == _KEY_EXCEPTED and said in found.message, found.message
+    assert found.severity == _GATHER_FAIL and not _of(report, "source-not-gathered")
+    assert report.counts["sources_excepted"] == 0
+
+
+@pytest.mark.parametrize("instead", ["secondary", "excerpt", "nothing"])
+def test_an_exception_whose_stand_in_is_there_counts(project: Path, instead: str) -> None:
+    changes: dict = {"instead": instead}
+    if instead == "secondary":
+        changes.update(secondary=_KEY_STORED, passage="the crude incidence")
+    elif instead == "excerpt":
+        changes["file"] = f"sources/{_KEY_EXCEPTED}.excerpt.txt"
+        (project / "literature" / "sources" / f"{_KEY_EXCEPTED}.excerpt.txt").write_text(
+            "A signal was detected for the class as a whole.", encoding="utf-8")
+    _excepted(project, **changes)
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert report.counts["sources_excepted"] == 1
+
+
+def test_an_excerpt_kept_out_of_git_counts_where_the_copies_are_kept_out(project: Path) -> None:
+    """On a fresh clone the author's excerpt is no more here than a stored copy is: where git
+    ignores its path, the exception counts; where the copies are kept in git, it does not."""
+    from kept_away import a_repository
+
+    a_repository(project)
+    _excepted(project, instead="excerpt", file=f"sources/{_KEY_EXCEPTED}.excerpt.txt")
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_excepted"] == 1, report.render(project)
+
+    paper = project / "paper.yaml"
+    document = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    document["literature"] = {"sources_in_git": True}
+    paper.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert _of(_gathered(project, "submission"), "source-exception-stand-in-missing")
+
+
+def test_a_copy_kept_out_of_git_is_gathered(project: Path) -> None:
+    from kept_away import keep_away
+
+    keep_away(project, f"{_KEY_STORED}.txt", _KEY_STORED)
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_stored"] == 1, report.render(project)
+
+
+def test_an_exception_for_a_work_stored_in_full_is_a_note(project: Path) -> None:
+    ledger = project / "literature" / "ledger.yaml"
+    text = ledger.read_text(encoding="utf-8")
+    ledger.write_text(text.replace("depth: abstract-only", "depth: full-text"), encoding="utf-8")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-stored")
+    assert found.severity == _GATHER_INFO and f"@{_KEY_EXCEPTED}" in found.message
+    assert report.ok and report.counts["sources_stored"] == 2
+
+
+def test_an_exception_for_a_work_not_cited_is_a_warning(project: Path) -> None:
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"].append({**document["works"][0], "key": "fictionalNeverCited2020"})
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    (found,) = _of(_gathered(project), "source-exception-uncited")
+    assert found.severity == _GATHER_WARN and "@fictionalNeverCited2020" in found.message
+
+
+def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_called_uncited(
+    project: Path,
+) -> None:
+    """Round 1 of #1051: a work the manuscript cites and references.bib lacks was said to be
+    "a work the manuscript does not cite"; G7's citation check says what is wrong with it."""
+    bib = project / "literature" / "references.bib"
+    text = bib.read_text(encoding="utf-8")
+    start = text.rindex("@", 0, text.index(_KEY_EXCEPTED))
+    end = text.index("\n}", start) + 2
+    bib.write_text(text[:start] + text[end:], encoding="utf-8")
+    assert _KEY_EXCEPTED not in bib.read_text(encoding="utf-8")
+    assert not _of(_gathered(project), "source-exception-uncited")
+
+
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
+    """Round 1 of #1051: any text that was not a model's name counted as a person's."""
+    _excepted(project, by=by)
+    (found,) = _of(_gathered(project, "submission"), "source-exception-unsigned")
+    assert found.severity == _GATHER_FAIL
+
+
+@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026"])
+def test_an_exception_signed_on_no_date_is_refused(project: Path, signed_on: str) -> None:
+    _excepted(project, signed_on=signed_on)
+    report = _gathered(project, "submission")
+    assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
+    assert report.counts["sources_excepted"] == 0
+
+
+def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path) -> None:
+    """The supplement is held to the same rules as the paper (DESIGN.md)."""
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{fictionalSupplementOnly2018,\n  title = {A fictional cohort described in "
+        "the supplement alone},\n  year = {2018}\n}\n"), encoding="utf-8")  # fmt: skip
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    cited = "The controls follow a fictional cohort [@fictionalSupplementOnly2018]."
+    supplement.write_text(f"{supplement.read_text(encoding='utf-8')}\n{cited}\n", encoding="utf-8")
+    assert "fictionalSupplementOnly2018" not in main_md(project).read_text(encoding="utf-8")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-not-gathered")
+    assert "@fictionalSupplementOnly2018 (nothing stored)" in found.message, found.message
+    assert report.counts["sources_cited"] == 3
+
+
+def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@software{fictionalTool2024,\n  title = {A fictional tool},\n  year = {2024}\n}\n"
+        "\n@dataset{fictionalData2024,\n  title = {A fictional dataset},\n  year = {2024}\n}\n"
+    ), encoding="utf-8")  # fmt: skip
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe analysis used a fictional tool "
+                    "[@fictionalTool2024] on fictional data [@fictionalData2024].\n",
+                    encoding="utf-8")  # fmt: skip
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert report.counts["sources_cited"] == 2
+
+
+def test_a_second_exception_for_one_work_is_said_and_the_first_counts(project: Path) -> None:
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"].append({**document["works"][0], "by": ""})
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = _gathered(project, "submission")
+    assert [f.gate for f in _of(report, "duplicate-key")] == ["G0"]
+    assert report.counts["sources_excepted"] == 1 and not _of(report, "source-exception-unsigned")
+
+
+@pytest.mark.parametrize("broken", [
+    "works: [\n", "schema: manuscript-guard/exceptions/1\nworks:\n  - key: x\n"])  # fmt: skip
+def test_an_exceptions_file_that_cannot_be_read_counts_for_none(
+    project: Path, broken: str
+) -> None:
+    (project / "literature" / "exceptions.yaml").write_text(broken, encoding="utf-8")
+    report = _gathered(project, "submission")
+    assert {f.gate for f in report.failures} >= {"G0"}, report.render(project)
+    assert _of(report, "source-not-gathered")

@@ -15457,6 +15457,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **An exception rests on its signer's word.** G7 holds an entry of
+  `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
+  is there; not to whether the document really cannot be had, whether the secondary work
+  reports the cited one, or whether an excerpt holds the cited words. `check`'s literature
+  line counts the works that rest on such a word. Accepted.
+  - A program or a dataset is told from a text by its entry's type alone: an `@misc` entry
+    for one, as natbib users and Zotero's BibTeX export write it, needs a stored copy or an
+    exception as a text does. Accepted.
+- **A stand-in is drawn as a page only from a PDF.** A secondary work stored as text, or an
+  excerpt typed as text, is shown as its text, the first 6,000 characters of it, and not as a
+  page; a secondary work's passage is outlined only where it is found on a page of its PDF.
+  Pinned by `tests/test_checking.py::test_an_excerpt_typed_by_the_author_stands_in`.
+- **The write hook reads an exception's signer from its `by:` line.** A name given another way
+  YAML reads, an anchor or a block scalar, is not put to the author; G7 still refuses a
+  model's name there, and an empty one. The other way, `by:` written inside a flow
+  mapping's free text, `{note: lost, by: fire}`, is put to the author as a signer, a question
+  where none was needed. Accepted.
+- **A LaTeX manuscript's cited works are held to being gathered with no page to send.** G7
+  reads its citations as `check` does, and says from internal review on that a work has
+  neither a copy nor an exception, while the checker writes no page for a LaTeX manuscript
+  yet. Accepted.
 - **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
   `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
   (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as

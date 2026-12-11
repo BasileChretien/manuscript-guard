@@ -414,10 +414,10 @@ expected:
       and not to the one of the sentence before (step 8, G7)
   - reading: quote words
     why: >-
-      a run of Han, Hiragana or Katakana in a ledger quote is a word for every two letters
-      in a row, one of Thai, Lao, Khmer or Myanmar for every four, rounded down, and a Latin
-      word glued to such a run is a word of its own, where the whole run between spaces was
-      one word; the inputs now hold Japanese, Chinese and Thai pieces (G7, quote-too-short)
+      a quote's full-width forms are read as the ASCII a person types (Drug_Japan D24), so
+      the words beside a value in a quote set in East Asian type are given as typed: a
+      full-width comma before a Latin letter is a comma, where the base kept it as set. The
+      entry it replaces is spent
   - reading: hidden
     why: >-
       a link's definition prints nothing, and G14's view hides it whole (Basile, 2026-11-28,
@@ -615,3 +615,17 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: stored page
+    why: >-
+      a stored copy of a source's web page is read as a browser shows it (Drug_Japan D24,
+      D27): in the character set it declares (Shift_JIS, EUC-JP, windows-1252) where the
+      base read every page as UTF-8, its entities as the characters they are where the base
+      left them as written, and an inline element joining the words around it where the
+      base set a space in its place
+  - reading: value as printed
+    why: >-
+      a value is stated however a comma or a space groups its thousands (Drug_Japan D25;
+      Basile, 2026-12-10, "Same digits, grouped"), "1,041" by "1041" and "1 041", and by a
+      source's full-width digits (D24), where the base refused each; and the first or the
+      last groups of a longer number no longer state a value, "1,041" by "1,041,500" and
+      "999 999" by "999 999 999", where the base said they did

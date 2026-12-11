@@ -23313,6 +23313,156 @@ def test_every_literature_value_ends_in_one_verdict(
         assert code in codes(report), report.render(project)
 
 
+
+def _stored_as(root: Path, suffix: str, data: bytes, quote: str, display: str,
+               calendar: str | None = None) -> None:
+    """The first ledger entry quoting a copy stored as its publisher wrote it: the bytes as
+    given, under the name the work's copy has, the quote, and the display, with the calendar
+    its years are given in where one is named."""
+    sources = root / "literature" / "sources"
+    for old in sources.glob("fictionalHepaticCohort2021.*"):
+        old.unlink()
+    (sources / f"fictionalHepaticCohort2021{suffix}").write_bytes(data)
+    path = root / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    entry = document["entries"][0]
+    entry.update(source_file=f"sources/fictionalHepaticCohort2021{suffix}", quote=quote,
+                 display=display, value=float(display.replace(",", "")))  # fmt: skip
+    entry.pop("unit", None)
+    if calendar is not None:
+        entry["calendar"] = calendar
+    path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), "utf-8")
+
+
+_SHIFT_JIS_PAGE = (
+    '<html><head><meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS">'
+    "</head><body><p>平成26年3月時点で全国に215店舗存在した危険ドラッグ販売店は、"
+    "平成27年7月に全滅しました。</p></body></html>"
+).encode("shift_jis")
+_ENTITY_PAGE = (
+    "<html><body><p>&Delta;9-THC&nbsp;の含有量が<strong>○本施行</strong>により"
+    "規制された製品は 14 品目であった。</p></body></html>"
+).encode()
+
+#: A stored copy as its publisher wrote it and a true quote of what it shows, with the value
+#: the quote states as the manuscript prints it (Drug_Japan D24, D25, D27, D28).
+_TRUE_AS_PRINTED = {
+    "a page in Shift_JIS": (".html", _SHIFT_JIS_PAGE,
+                            "全国に215店舗存在した危険ドラッグ販売店は、平成27年7月に全滅しました。",
+                            "215", None),
+    "entities and an inline tag": (".html", _ENTITY_PAGE,
+                                   "Δ9-THC の含有量が○本施行により"
+                                   "規制された製品は 14 品目であった。", "14", None),
+    "full-width digits": (".txt", "大麻所持：５年以下の懲役→ ７年以下の懲役。".encode(),
+                          "大麻所持：５年以下の懲役→ ７年以下の懲役。", "7", None),
+    "thousands not grouped": (".txt", b"Among these 237 posts, 1041 medication names were found.",
+                              "Among these 237 posts, 1041 medication names were found.",
+                              "1,041", None),
+    "an era's year": (".txt", "改正法は令和８年５月１日から施行される。".encode(),
+                      "改正法は令和８年５月１日から施行される。", "2026", "japanese"),
+    # Round 1 of #1019: a number after a word's full-width comma or stop.
+    "a number after a full-width comma": (
+        ".txt", "調査対象は男性，12名と女性８名であった。".encode(),
+        "調査対象は男性，12名と女性８名であった。", "12", None),
+    "a number after a full-width stop": (
+        ".txt", "報告は２件であった．65歳以上の患者であった。".encode(),
+        "報告は２件であった．65歳以上の患者であった。", "65", None),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(_TRUE_AS_PRINTED))
+def test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified(project: Path, kind: str) -> None:
+    """A Japanese government's page in Shift_JIS read as UTF-8 held no Japanese sentence, an
+    entity (&Delta;) was left as typed and a tag set a space inside a sentence; a full-width
+    digit stated no number; a display that groups its thousands as the journal does was not
+    stated by a source that does not; and a year given in the Japanese calendar stated no
+    Western year. Each refused a true quote (Drug_Japan D24, D27, D28, D25)."""
+    _stored_as(project, *_TRUE_AS_PRINTED[kind])
+    report = _literature_report(project)
+    assert report.counts["literature_failed"] == 0, report.render(project)
+    assert report.counts["literature_verified"] == 2, report.render(project)
+
+
+#: The same copies, each with a quote or a value it does not hold: what the reading of them
+#: must still refuse, as the code G7 fails it with.
+_FALSE_AS_PRINTED = {
+    "a sentence the page does not hold": (
+        (".html", _SHIFT_JIS_PAGE,
+         "全国に216店舗存在した危険ドラッグ販売店は、平成27年7月に全滅しました。", "216", None),
+        "quote-not-in-source"),
+    "a word the tag does not split": (
+        (".html", _ENTITY_PAGE,
+         "Δ9-THC の含有量が○本 施行により規制された製品は 14 品目であった。", "14", None),
+        "quote-not-in-source"),
+    "the digit of a longer number": (
+        (".txt", "大麻所持：１５年以下の懲役。".encode(), "大麻所持：１５年以下の懲役。", "5",
+         None),
+        "value-not-in-quote"),
+    "a decimal point for a comma": (
+        (".txt", b"Among these posts, 1.041 medication names were found.",
+         "Among these posts, 1.041 medication names were found.", "1,041", None),
+        "value-not-in-quote"),
+    "the first group of a longer number": (
+        (".txt", b"Among these posts, 1,041,500 medication names were found.",
+         "Among these posts, 1,041,500 medication names were found.", "1,041", None),
+        "value-not-in-quote"),
+    "another year of the era": (
+        (".txt", "改正法は令和８年５月１日から施行される。".encode(),
+         "改正法は令和８年５月１日から施行される。", "2025", "japanese"), "value-not-in-quote"),
+    "an era's year with no calendar named": (
+        (".txt", "改正法は令和８年５月１日から施行される。".encode(),
+         "改正法は令和８年５月１日から施行される。", "2026", None), "value-not-in-quote"),
+    # Round 1 of #1019: a superscript beside a digit is no part of the number, and the digits
+    # after a point with no figure before it are no number of their own.
+    "a superscript after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<sup>2</sup> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    # Round 2 of #1019: the same mark in other markup, which main read apart as it read every
+    # tag: a raised span (Google Docs' export of a superscript), a link and an italic.
+    "a raised span after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<span style=\"vertical-align:super\">2</span>"
+                  b" for hepatic events in these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "a linked reference mark after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<a href=\"#r2\">2</a> for hepatic events in "
+                  b"these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an italic digit after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<i>2</i> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an exponent after a number": (
+        (".html", b"<html><body><p>Each well of the plate held 10<sup>5</sup> cells in the "
+                  b"culture medium.</p></body></html>",
+         "Each well of the plate held 105 cells in the culture medium.", "105", None),
+        "quote-not-in-source"),
+    "a decimal with no figure before its point": (
+        (".txt", b"The odds ratio for hepatic events was .37 in these reports.",
+         "The odds ratio for hepatic events was .37 in these reports.", "37", None),
+        "value-not-in-quote"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(_FALSE_AS_PRINTED))
+def test_a_copy_read_as_its_publisher_wrote_it_still_refuses_a_misquote(
+    project: Path, kind: str
+) -> None:
+    """Reading a copy in its own character set, with its entities and markup read as a browser
+    shows them, its full-width digits as digits, a number's thousands grouped either way and
+    an era's year as its Western one, finds a true quote; each of these still finds no false
+    one (Drug_Japan D24, D25, D27, D28)."""
+    stored, code = _FALSE_AS_PRINTED[kind]
+    _stored_as(project, *stored)
+    report = _literature_report(project)
+    assert code in {f.code for f in report.failures}, report.render(project)
+    assert report.counts["literature_failed"] == 1, report.render(project)
+
+
 # ------------------------------------------- a recorded source that is not on this computer
 # New projects keep literature/sources/ out of git, and literature/sources.yaml in it (Basile,
 # 2026-10-20, confirmed 2026-11-05). On a fresh clone or in CI a source the record lists is

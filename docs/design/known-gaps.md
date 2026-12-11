@@ -2963,6 +2963,41 @@ Open, recorded as each change landed:
   `attested_by` made of either passes as a signature that shows nothing. Nobody types one by
   accident, and a name that is there but wrong passes as well.
   Pinned by `tests/test_corruption.py::test_an_attestation_signed_with_an_invisible_character_passes`.
+- **A stored web page is read in the character set it declares, or as UTF-8 or
+  windows-1252.** Its bytes are read as UTF-8 where they are valid, then in the set a `<meta>`
+  or an XML declaration names, then as windows-1252, as a journal's page is (`journal
+  --store`). A page saved in Shift_JIS or EUC-JP with no declaration in it, its set named
+  only in the HTTP header a browser saw, is read as windows-1252, and no Japanese quotation
+  of it is found. What a stylesheet hides is read, and so are the title and `<noscript>`;
+  a script and a stylesheet are not. A superscript or a subscript beside a digit is set
+  apart from it, `13.4<sup>2</sup>` read as "13.4 2" and `H<sub>2</sub>O` as "H 2 O", so a
+  quote typed "H2O" is not found in it; between two letters one joins them, as any inline
+  element does. A digit on each side of any other element's start or end, or of a comment,
+  is set apart from the other, `13.4<span>2</span>` and `13.4<a>2</a>` read as "13.4 2", so
+  a number a page writes with a tag inside it, `1<b>2</b>`, is two numbers. Accepted.
+- **A source's full-width forms are read as ASCII, and nothing else of East Asian type is
+  folded.** The full-width digits, letters, stops and brackets (U+FF01 to U+FF5E) are read
+  as the characters a person types for them, so that "１４．２％" states 14.2%. Half-width
+  katakana are not read as full-width, nor a circled number or a kanji numeral as a digit:
+  a quotation is typed as the source sets those. A comma or a stop after a word is
+  punctuation, and the number after it is stated, 12 by "男性，12名"; after a digit, or a
+  point after anything but a letter (".37"), it keeps the digits after it from being a
+  number of their own. Accepted.
+- **A number is stated however a comma or a space groups its thousands, and only so.** A
+  display "1,041" is stated by a source's "1041" or "1 041" (any width of space), and
+  "1,041" is not stated by "1,041,500" nor "999 999" by "999 999 999". A point does not
+  group and a comma is no decimal point, so a source in a language that writes "1.041" or
+  "0,21" states neither 1,041 nor 0.21, and a number written in words or in 万 is not read.
+  A value of three figures or fewer is still stated by a group of a longer number, "1" by
+  "1,041" and 500 by "1 041 500".
+  Pinned by `tests/test_literature.py::test_a_number_grouped_by_points_or_a_short_first_group_is_read_as_it_is_written`.
+- **An era's year is read only in digits before 年, for an entry that names its calendar.**
+  With `calendar: japanese` on a ledger entry, 令和8年 (full-width digits too) states 2026
+  and 平成元年 1989, in the quote and in the words a value is read beside. A year in kanji
+  numerals, 令和八年, an abbreviation, R8 or 令8, and a date in a calendar other than the
+  Japanese are read as written. A fiscal year, 令和5年度, states the Western year it opens
+  in, 2023, and not the one it closes in.
+  Pinned by `tests/test_literature.py::test_an_era_year_in_kanji_numerals_or_abbreviated_is_not_read`.
 - **A PDF is read as its reader gives it, less a short table of foldings.** Curly quotes,
   the dashes, the hyphens U+2010 and U+2011, the ellipsis and the ligatures fi, fl, ff, ffi
   and ffl are folded before a quote is looked for. Anything else one reader spells out and

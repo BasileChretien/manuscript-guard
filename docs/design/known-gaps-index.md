@@ -275,6 +275,10 @@ fix changes the test that pins it and moves the item to the closed page.
 - Nothing checks that a stored source is the work the citekey names.
 - A locator is checked for being there, not for being right.
 - A field the literature schemas call blank is one of white space only.
+- A stored web page is read in the character set it declares, or as UTF-8 or windows-1252.
+- A source's full-width forms are read as ASCII, and nothing else of East Asian type is folded.
+- A number is stated however a comma or a space groups its thousands, and only so.
+- An era's year is read only in digits before 年, for an entry that names its calendar.
 - A PDF is read as its reader gives it, less a short table of foldings.
 - What a failed quote is said to nearly be is read by words, not by meaning.
 - An ellipsis set against a value hides it.

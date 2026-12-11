@@ -191,8 +191,8 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 "you. With Better BibTeX before 8, put the line `Citation Key: "
                 f"{citekey}` at the top of the item's Extra field, or update Better BibTeX: "
                 "from 8 it keeps every key in Zotero's own Citation Key field. From 8, a key "
-                "is taken as pinned where its preferences can be read and the one to update "
-                "a key when the item changes is off",
+                "is taken as pinned where Better BibTeX's preferences can be read and its "
+                "setting that gives an item a new key when the item changes is off",
             )
         )
 

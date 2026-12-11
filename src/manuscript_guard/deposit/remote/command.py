@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.titles import printed_setting
 
 from . import osf, receipts, zenodo
 from .http import Client, RemoteError, Transport, default_transport
@@ -219,7 +220,7 @@ def _stage(args: argparse.Namespace, api: Client, receipt: dict | None) -> int:
     project, staged, digest = built
     files = _files(staged)
     if args.target == "osf":
-        title = f"{project.paper.get('title') or 'Deposit'} ({args.bundle})"
+        title = f"{printed_setting(project, 'title') or 'Deposit'} ({args.bundle})"
         # Recorded before its answer is judged: the project exists either way, and a run
         # again must not make a second one.
         receipt = _record(project, {"target": args.target, "bundle": args.bundle,

@@ -1,0 +1,726 @@
+"""`manuscript-guard doctor`: what it finds, what it says the project needs, the one command it
+gives for each system, and what `--install` does once, and only once, the person types yes.
+
+Every test hands in its own machine (`probe.Machine`): its PATH, the programs on it and what
+each prints, Zotero's answers and the files that exist. Nothing here runs a real program,
+opens a connection or installs anything.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+from jsonschema import Draft202012Validator
+
+from manuscript_guard import doctor
+from manuscript_guard.cli import main
+from manuscript_guard.contracts._schema import load_schema
+from manuscript_guard.doctor import install as installing
+from manuscript_guard.doctor import pieces, planning, probe, say
+from manuscript_guard.lookup.http import Response
+from manuscript_guard.zotero import client
+
+ROOT = Path(__file__).resolve().parent.parent
+POPPLER_SAYS = "pdftotext version 26.09.0\nCopyright 2005-2026 The Poppler Developers\n"
+XPDF_SAYS = "pdftotext version 4.00\nCopyright 1996-2017 Glyph & Cog, LLC\n"
+
+
+class Ran:
+    """A `subprocess.run` that answers from a table and records every call."""
+
+    def __init__(self, answers: dict[str, str] | None = None, *, code: int = 0):
+        self.answers = answers or {}
+        self.code = code
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv, **kwargs):
+        assert "timeout" in kwargs, f"{argv[0]} was run without a time limit"
+        self.calls.append(list(argv))
+        said = next((text for key, text in self.answers.items() if key in argv[0]), "")
+        return subprocess.CompletedProcess(argv, self.code, stdout=said, stderr="")
+
+
+def _machine(tmp_path: Path, *, system: str = probe.LINUX, programs: dict | None = None,
+             answers: dict | None = None, env: dict | None = None, files=(),
+             ping: bool = False, bbt: str = client.READY, modules=(), run=None) -> probe.Machine:
+    programs = dict(programs or {})
+    files = {Path(path) for path in files}
+
+    def exists(path: Path) -> bool:
+        return Path(path) in files or (str(path).startswith(str(tmp_path)) and path.exists())
+
+    return probe.Machine(
+        system=system, which=programs.get, run=run or Ran(answers), env=dict(env or {}),
+        home=tmp_path / "home", exists=exists, zotero_ping=lambda: ping,
+        better_bibtex=lambda: bbt, has_module=lambda name: name in modules,
+    )
+
+
+def _never(*_args, **_kwargs):
+    raise AssertionError("a program was run")
+
+
+# ---------------------------------------------------------------------------- the pieces
+
+
+def test_every_piece_says_what_it_unlocks_and_where_it_comes_from() -> None:
+    for piece in pieces.PIECES:
+        assert piece.unlocks and piece.without and piece.page.startswith("https://"), piece.key
+        assert piece.when in pieces.CONDITIONS, piece.key
+        installable = piece.winget or piece.brew or piece.cask or piece.apt or piece.by_hand
+        assert installable or piece.key == "r-packages", piece.key
+        assert all(name.count(".") >= 1 for name in piece.winget), piece.key
+        # `next` lists the short names, one after another, in a sentence.
+        assert not any(mark in piece.label for mark in (":", ",", " and ")), piece.key
+
+
+def test_install_md_prints_the_table_of_every_piece() -> None:
+    """The commands per system are the tool's own list, so the page cannot drift from it."""
+    page = (ROOT / "docs" / "install.md").read_text(encoding="utf-8")
+    assert pieces.markdown_table() in page, (
+        "docs/install.md must hold manuscript_guard.doctor.pieces.markdown_table() as it is; "
+        "paste it again:\n" + pieces.markdown_table())
+
+
+def test_the_readme_says_to_run_doctor_after_installing() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    install = readme.split("## Install", 1)[1].split("\n## ", 1)[0]
+    assert "manuscript-guard doctor" in install
+
+
+# ---------------------------------------------------------------------------- finding
+
+
+def test_pandoc_is_found_with_its_version_and_missing_without_it(tmp_path) -> None:
+    found = probe._which(_machine(tmp_path, programs={"pandoc": "/bin/pandoc"},
+                                  answers={"pandoc": "pandoc 3.14\nFeatures: +lua\n"}),
+                         "pandoc", "pandoc", quick=False)  # fmt: skip
+    assert (found.state, found.said) == (probe.FOUND, "pandoc 3.14 at /bin/pandoc")
+    assert probe._which(_machine(tmp_path), "pandoc", "pandoc", False).state == probe.MISSING
+
+
+def test_latex_wants_latexmk_and_pdflatex(tmp_path) -> None:
+    partial = probe._latex(_machine(tmp_path, programs={"pdflatex": "/tex/pdflatex"}))
+    assert partial.state == probe.PARTIAL and "latexmk" in partial.said
+    both = probe._latex(_machine(tmp_path, programs={"pdflatex": "/p", "latexmk": "/l"}))
+    assert both.state == probe.FOUND
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    (client.READY, probe.FOUND), (client.KEYS_MISSING, probe.FOUND),
+    (client.BUSY, probe.FOUND), (client.NO_BETTER_BIBTEX, probe.MISSING),
+])  # fmt: skip
+def test_a_running_zotero_is_asked_whether_better_bibtex_answers(tmp_path, state, expected):
+    zotero, bbt = probe._zotero(_machine(tmp_path, ping=True, bbt=state))
+    assert zotero.state == probe.FOUND and bbt.state == expected
+
+
+def test_a_closed_zotero_is_found_where_it_is_installed_and_better_bibtex_in_its_profile(
+        tmp_path) -> None:  # fmt: skip
+    programs = tmp_path / "Program Files"
+    roaming = tmp_path / "Roaming"
+    extension = roaming / "Zotero" / "Zotero" / "Profiles" / "ab12.default" / "extensions"
+    extension.mkdir(parents=True)
+    (extension / f"{probe.BETTER_BIBTEX_ID}.xpi").write_bytes(b"PK\x03\x04")
+    machine = _machine(tmp_path, system=probe.WINDOWS,
+                       env={"PROGRAMFILES": str(programs), "APPDATA": str(roaming)},
+                       files=[programs / "Zotero" / "zotero.exe"])  # fmt: skip
+    zotero, bbt = probe._zotero(machine)
+    assert zotero.state == probe.FOUND and "not running" in zotero.said
+    assert bbt.state == probe.FOUND
+    (extension / f"{probe.BETTER_BIBTEX_ID}.xpi").unlink()
+    assert probe._zotero(machine)[1].state == probe.MISSING
+
+
+def test_a_flatpak_zotero_s_profile_is_looked_in_too(tmp_path) -> None:
+    profiles = tmp_path / "home" / ".var" / "app" / "org.zotero.Zotero" / ".zotero" / "zotero"
+    extension = profiles / "ab12.default" / "extensions"
+    extension.mkdir(parents=True)
+    (extension / f"{probe.BETTER_BIBTEX_ID}.xpi").write_bytes(b"PK\x03\x04")
+    machine = _machine(tmp_path, files=[Path("/var/lib/flatpak/app/org.zotero.Zotero")])
+    zotero, bbt = probe._zotero(machine)
+    assert zotero.state == bbt.state == probe.FOUND
+    (extension / f"{probe.BETTER_BIBTEX_ID}.xpi").unlink()
+    assert ".var" in probe._zotero(machine)[1].said
+
+
+def test_no_zotero_anywhere_is_missing_with_better_bibtex(tmp_path) -> None:
+    zotero, bbt = probe._zotero(_machine(tmp_path))
+    assert (zotero.state, bbt.state) == (probe.MISSING, probe.MISSING)
+    assert "Zotero first" in bbt.said
+
+
+def test_xpdf_first_on_path_points_at_the_poppler_after_it(tmp_path) -> None:
+    """Git for Windows puts Xpdf's pdftotext first in its shell; a poppler later on PATH is
+    named, with the command that makes the tool use it."""
+    xpdf, poppler = tmp_path / "git" / "pdftotext.exe", tmp_path / "miktex" / "pdftotext.exe"
+    machine = _machine(
+        tmp_path, system=probe.WINDOWS, programs={"pdftotext": str(xpdf)},
+        answers={str(xpdf): XPDF_SAYS, str(poppler): POPPLER_SAYS},
+        env={"PATH": os.pathsep.join([str(xpdf.parent), str(poppler.parent)])},
+        files=[xpdf, poppler],
+    )
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.PARTIAL and seen.path == str(poppler)
+    assert seen.fix == f'setx {probe.POPPLER} "{poppler}"'
+
+
+def test_xpdf_alone_is_partly_there_and_poppler_is_installed(tmp_path) -> None:
+    machine = _machine(tmp_path, programs={"pdftotext": "/usr/bin/pdftotext"},
+                       answers={"pdftotext": XPDF_SAYS}, env={"PATH": "/usr/bin"})  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.PARTIAL and seen.fix is None
+    assert planning._lacking(seen)
+
+
+def test_poppler_wants_pdftoppm_and_pdfinfo_beside_pdftotext(tmp_path) -> None:
+    alone = _machine(tmp_path, programs={"pdftotext": "/bin/pdftotext"},
+                     answers={"pdftotext": POPPLER_SAYS})  # fmt: skip
+    assert probe._poppler(alone, quick=False).state == probe.PARTIAL
+    whole = _machine(tmp_path, programs={"pdftotext": "/bin/pdftotext", "pdftoppm": "/bin/a",
+                                         "pdfinfo": "/bin/b"}, answers={"pdftotext": POPPLER_SAYS})
+    assert probe._poppler(whole, quick=False).state == probe.FOUND
+
+
+def test_the_variable_names_a_poppler_whose_neighbours_are_looked_for_beside_it(tmp_path):
+    named = tmp_path / "poppler" / "bin" / "pdftotext"
+    machine = _machine(tmp_path, env={probe.POPPLER: str(named)},
+                       answers={"pdftotext": POPPLER_SAYS},
+                       files=[named, named.parent / "pdftoppm", named.parent / "pdfinfo"])
+    assert probe._poppler(machine, quick=False).state == probe.FOUND
+
+
+def test_a_variable_naming_no_file_is_put_right_not_overridden_by_an_install(tmp_path):
+    """Installing poppler would not help while MANUSCRIPT_GUARD_POPPLER names a file that is not
+    there, since the variable wins (review of #1043): the variable is what to put right."""
+    named = str(tmp_path / "gone" / "pdftotext")
+    on_path = _machine(tmp_path, env={probe.POPPLER: named},
+                       programs={"pdftotext": "/usr/bin/pdftotext"}, run=_never)  # fmt: skip
+    seen = probe._poppler(on_path, quick=False)
+    assert seen.state == probe.PARTIAL and named in seen.fix and probe.POPPLER in seen.fix
+    assert not planning._lacking(seen)
+    seen = probe._poppler(_machine(tmp_path, env={probe.POPPLER: named}, run=_never), quick=True)
+    assert seen.state == probe.MISSING and named in seen.fix
+    made = planning.plan({**_seen(), "poppler": seen}, planning.Project(), probe.LINUX,
+                         {"apt-get": "a"}.get)  # fmt: skip
+    assert made.installs == ("poppler",) and made.fixes == (("poppler", seen.fix),)
+
+
+def test_on_windows_a_variable_without_exe_names_the_program_windows_runs(tmp_path) -> None:
+    """Windows runs `...\\pdftotext` as `pdftotext.exe`, and so does the tool (round 2 of the
+    review of #1043): the variable names a program that is there."""
+    folder = tmp_path / "poppler" / "bin"
+    named = str(folder / "pdftotext")
+    files = [folder / "pdftotext.exe", folder / "pdftoppm.exe", folder / "pdfinfo.exe"]
+    machine = _machine(tmp_path, system=probe.WINDOWS, env={probe.POPPLER: named},
+                       answers={"pdftotext": POPPLER_SAYS}, files=files)  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.FOUND and seen.fix is None
+    # Elsewhere a program's name is its file's whole name.
+    linux = _machine(tmp_path, env={probe.POPPLER: named}, files=files, run=_never)
+    assert probe._poppler(linux, quick=True).fix
+
+
+def test_r_off_path_on_windows_is_found_where_cran_installs_it_the_newest_first(tmp_path):
+    base = tmp_path / "pf" / "R"
+    for version in ("R-4.9.1", "R-4.10.0"):
+        (base / version / "bin").mkdir(parents=True)
+        (base / version / "bin" / "Rscript.exe").write_bytes(b"")
+    newest = base / "R-4.10.0" / "bin" / "Rscript.exe"
+    machine = _machine(tmp_path, system=probe.WINDOWS, env={"PROGRAMFILES": str(tmp_path / "pf")},
+                       answers={"Rscript": "4 10.0 TRUE TRUE FALSE"})  # fmt: skip
+    r, packages = probe._r(machine, quick=False)
+    assert r.state == probe.PARTIAL and r.path == str(newest)
+    assert r.fix == f'setx MANUSCRIPT_GUARD_RSCRIPT "{newest}"'
+    assert packages.state == probe.MISSING and packages.lacks == ("manuscriptguard",)
+
+
+def test_r_that_does_not_answer_is_said_so(tmp_path) -> None:
+    def slow(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    r, packages = probe._r(_machine(tmp_path, programs={"Rscript": "/bin/Rscript"}, run=slow),
+                           quick=False)  # fmt: skip
+    assert r.state == probe.PARTIAL and "did not answer" in r.said
+    assert packages.state == probe.UNSEEN
+
+
+def test_quick_runs_no_program_and_asks_zotero_only_its_ping(tmp_path) -> None:
+    asked = []
+    machine = _machine(tmp_path, programs={"pandoc": "/p", "pdftotext": "/t", "Rscript": "/r"},
+                       ping=True, run=_never)  # fmt: skip
+    machine = probe.Machine(**{**machine.__dict__,
+                               "better_bibtex": lambda: asked.append(1) or client.READY})
+    seen = probe.look(machine, quick=True)
+    assert not asked
+    assert seen["pandoc"].state == seen["poppler"].state == seen["r"].state == probe.FOUND
+    assert seen["better-bibtex"].state == seen["r-packages"].state == probe.UNSEEN
+
+
+def test_the_connector_is_always_unseen(tmp_path) -> None:
+    """A browser extension cannot be read from outside the browser (Known gaps)."""
+    for ping in (True, False):
+        seen = probe.look(_machine(tmp_path, ping=ping, programs={"pandoc": "/p"}))
+        assert seen["connector"].state == probe.UNSEEN
+
+
+def test_a_providers_key_is_named_and_its_value_never_said(tmp_path) -> None:
+    seen = probe._model(_machine(tmp_path, env={"OPENAI_API_KEY": "sk-secret"}))
+    assert seen.state == probe.FOUND and "OPENAI_API_KEY" in seen.said
+    assert "sk-secret" not in seen.said
+
+
+# ---------------------------------------------------------------------------- needing
+
+
+def _project(tmp_path: Path, *, latex: bool = False, analysis: str = "") -> Path:
+    root = tmp_path / "paper"
+    (root / "manuscript").mkdir(parents=True)
+    (root / "paper.yaml").write_text("title: A paper\nstage: drafting\n", encoding="utf-8")
+    if latex:
+        (root / "manuscript" / "main.tex").write_text("\\documentclass{article}\n", "utf-8")
+    else:
+        (root / "manuscript" / "main.md").write_text("# Results\n", encoding="utf-8")
+    if analysis:
+        (root / "analysis").mkdir()
+        (root / "analysis" / analysis).write_text("x <- 1\n", encoding="utf-8")
+    return root
+
+
+def test_a_markdown_project_in_python_needs_pandoc_and_not_latex_or_r(tmp_path) -> None:
+    project = planning.read_project(_project(tmp_path, analysis="01.py") / "manuscript")
+    needs = {piece.key: planning.need(piece, project) for piece in pieces.PIECES}
+    assert needs["pandoc"] == needs["zotero"] == needs["poppler"] == planning.NEEDED
+    assert needs["latex"] == needs["r"] == needs["quarto"] == planning.NOT_NEEDED
+    assert needs["pypdf"] == pieces.OPTIONAL
+
+
+def test_a_latex_project_in_r_needs_latex_perl_and_r_and_not_pandoc(tmp_path) -> None:
+    project = planning.read_project(_project(tmp_path, latex=True, analysis="01.R"))
+    needs = {piece.key: planning.need(piece, project) for piece in pieces.PIECES}
+    assert needs["latex"] == needs["perl"] == needs["r"] == needs["r-packages"] == planning.NEEDED
+    assert needs["pandoc"] == planning.NOT_NEEDED
+
+
+@pytest.mark.parametrize(("chunk", "r"), [
+    ("```{python}\nx = 1\n```\n", False),
+    ("```{r}\nx <- 1\n```\n", True),
+    ("``` {r, echo=FALSE}\n1\n```\n", True),
+    ("Text about {r} and ```{rust}.\n", False),
+    ("The mean was `r mean(x)`.\n", True),
+    ("```{Rcpp}\nint f() { return 1; }\n```\n", True),
+    ("```{sql, connection=db}\nSELECT 1\n```\n", True),
+    ("```{stan, output.var='m'}\nparameters {}\n```\n", True),
+    ("Call `run()` with `x`.\n", False),
+    ("Pearson's `r = 0.42` here.\n```{python}\nx = 1\n```\n", False),
+    ("`R squared` was high.\n", False),
+    ("The mean was `{r} mean(x)`.\n", True),
+    ("---\njupyter: python3\n---\n```{sql}\nSELECT 1\n```\n", False),
+    ("---\njupyter: python3\n---\nThe mean was `r mean(x)`.\n", False),
+    ("---\nengine: knitr\n---\nText only.\n", True),
+])  # fmt: skip
+def test_a_quarto_document_needs_r_only_where_it_has_an_r_chunk(tmp_path, chunk, r) -> None:
+    """A Quarto document runs Python as well as R (review of #1043): R is needed for one only
+    where a chunk of it is R."""
+    root = _project(tmp_path, analysis="01.py")
+    (root / "analysis" / "report.qmd").write_text(f"---\ntitle: A\n---\n\n{chunk}", "utf-8")
+    project = planning.read_project(root)
+    assert project.quarto and ("r" in project.languages) is r
+
+
+def test_a_quarto_document_that_cannot_be_read_counts_as_r_as_its_suffix_did(
+    tmp_path, monkeypatch
+) -> None:
+    root = _project(tmp_path, analysis="01.py")
+    report = root / "analysis" / "report.qmd"
+    report.write_text("```{python}\n1\n```\n", encoding="utf-8")
+    real = Path.read_text
+
+    def locked(self, *args, **kwargs):
+        if self == report:
+            raise PermissionError(13, "locked", str(self))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    assert "r" in planning.read_project(root).languages
+
+
+def test_an_renv_project_s_r_packages_are_left_to_renv(tmp_path) -> None:
+    """renv keeps a project's R packages in a library of its own, which doctor does not look in:
+    installed in the user's, they would be said found and still be missing there (review of
+    #1043)."""
+    root = _project(tmp_path, analysis="01.R")
+    (root / "renv.lock").write_text("{}", encoding="utf-8")
+    project = planning.read_project(root)
+    assert project.renv
+    found = {**_seen(), "r-packages": probe.Seen("r-packages", probe.FOUND, "jsonlite, digest")}
+    here = planning.in_project(found, project)
+    assert here["r-packages"].state == probe.UNSEEN and "renv::install" in here["r-packages"].said
+    lacking = {**_seen(), "r-packages": probe.Seen("r-packages", probe.MISSING, "said",
+                                                   lacks=("digest",))}  # fmt: skip
+    made = planning.plan(planning.in_project(lacking, project), project, probe.LINUX,
+                         {"apt-get": "a"}.get)  # fmt: skip
+    assert made.r_code is None
+    plain = planning.read_project(_project(tmp_path / "plain", analysis="01.R"))
+    assert not plain.renv and planning.in_project(lacking, plain) == lacking
+
+
+#: The emitter as renv.lock records it once installed from GitHub.
+FROM_GITHUB = {"Package": "manuscriptguard", "Source": "GitHub", "RemoteType": "github",
+               "RemoteUsername": "BasileChretien", "RemoteRepo": "manuscript-guard",
+               "RemoteSubdir": "r/manuscriptguard"}  # fmt: skip
+
+
+def test_the_renv_step_says_what_the_lock_holds_and_restores_only_what_it_can_fetch(
+    tmp_path,
+) -> None:
+    """Round 3 of the review of #1043: no lock yet, a lock with a byte-order mark or no
+    packages, and an emitter recorded from somewhere renv::restore() cannot fetch it."""
+    root = _project(tmp_path, analysis="01.R")
+
+    def said() -> str:
+        return planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+
+    (root / "renv").mkdir()
+    (root / "renv" / "activate.R").write_text("source('renv')\n", encoding="utf-8")
+    assert "has no renv.lock yet" in said() and "does not record" not in said()
+    lock = root / "renv.lock"
+    lock.write_bytes(b"\xef\xbb\xbf" + json.dumps({"Packages": {"jsonlite": {}, "digest": {}}})
+                     .encode("utf-8"))  # fmt: skip
+    assert "cannot be read" not in said() and "does not record manuscriptguard:" in said()
+    lock.write_text(json.dumps({"R": {"Version": "4.5.0"}}), encoding="utf-8")
+    assert "does not record jsonlite, digest and manuscriptguard:" in said()
+    for elsewhere in ({"Source": "Repository", "Repository": "CRAN"},
+                      {"Source": "Local", "RemoteType": "local"}, {}):
+        lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {},
+                                                 "manuscriptguard": elsewhere}}), encoding="utf-8")
+        assert "does not record manuscriptguard from GitHub" in said()
+        assert 'renv::install("BasileChretien/manuscript-guard/r/manuscriptguard")' in said()
+        assert "renv::restore()" not in said()
+    for unread in ("[]", "null", '{"Packages": []}'):
+        lock.write_text(unread, encoding="utf-8")
+        assert "cannot be read" in said()
+
+
+def test_an_renv_project_is_told_what_renv_lock_lacks_and_where_the_emitter_comes_from(
+    tmp_path,
+) -> None:
+    """manuscriptguard is not on CRAN, so `renv::install("manuscriptguard")` would fail; and
+    where renv.lock records all three, nothing is to be installed (round 2 of the review)."""
+    root = _project(tmp_path, analysis="01.R")
+    lock = root / "renv.lock"
+    lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {}}}), encoding="utf-8")
+    said = planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+    assert 'renv::install("BasileChretien/manuscript-guard/r/manuscriptguard")' in said
+    assert "renv::snapshot()" in said and "jsonlite" not in said.split("does not record")[1]
+    lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {},
+                                             "manuscriptguard": FROM_GITHUB}}), encoding="utf-8")
+    said = planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+    assert "renv::restore()" in said and "renv::install" not in said
+    lock.write_text("{ not json", encoding="utf-8")
+    said = planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+    assert "renv::install(c(\"jsonlite\", \"digest\"))" in said
+
+
+def test_outside_a_project_each_piece_some_projects_need_is_said_with_its_condition(tmp_path):
+    project = planning.read_project(tmp_path)
+    assert project.root is None
+    needs = {piece.key: planning.need(piece, project) for piece in pieces.PIECES}
+    assert needs["pandoc"] == needs["zotero"] == planning.NEEDED
+    assert needs["latex"] == needs["r"] == needs["git"] == planning.IF
+
+
+def test_a_project_is_told_what_it_does_not_need_and_how_to_add_the_rest(tmp_path) -> None:
+    project = planning.read_project(_project(tmp_path, analysis="01.py"))
+    seen = _seen(**{"r": probe.MISSING, "r-packages": probe.MISSING, "pypdf": probe.MISSING})
+    made = planning.plan(seen, project, probe.LINUX, {"apt-get": "a"}.get)
+    out = say.text(seen, project, made)
+    assert "Not needed by this project:" in out and "R packages" in out.split("Not needed")[1]
+    assert "to add it: `pip install pypdf`" not in out
+    assert "to add it: python -m pip install pypdf" in out
+    # R and pypdf are not needed here, and the Connector cannot be seen.
+    assert "Everything needed here that doctor can see is installed." in out
+
+
+# ---------------------------------------------------------------------------- the plan
+
+
+def _seen(**states) -> dict[str, probe.Seen]:
+    """Every piece found, but those named, which are in the state given."""
+    return {piece.key: probe.Seen(piece.key, states.get(piece.key, probe.FOUND), "said")
+            for piece in pieces.PIECES}  # fmt: skip
+
+
+def test_one_winget_command_installs_every_missing_piece_needed(tmp_path) -> None:
+    seen = _seen(pandoc=probe.MISSING, zotero=probe.MISSING, poppler=probe.MISSING,
+                 r=probe.MISSING)  # fmt: skip
+    made = planning.plan(seen, planning.Project(), probe.WINDOWS, {"winget": "w"}.get)
+    assert made.commands == (("winget", "install", "--exact", "--source", "winget",
+                              "--accept-package-agreements", "--accept-source-agreements",
+                              "JohnMacFarlane.Pandoc", "DigitalScholar.Zotero",
+                              "oschwartz10612.Poppler"),)  # fmt: skip
+    assert "RProject.R" not in made.line, "R is not needed outside a project"
+
+
+def test_homebrew_installs_formulae_then_casks_and_apt_updates_first() -> None:
+    seen = _seen(pandoc=probe.MISSING, zotero=probe.MISSING)
+    brew = planning.plan(seen, planning.Project(), probe.MACOS, {"brew": "b"}.get)
+    assert brew.commands == (("brew", "install", "pandoc"),
+                             ("brew", "install", "--cask", "zotero"))  # fmt: skip
+    assert brew.line == "brew install pandoc && brew install --cask zotero"
+    apt = planning.plan(seen, planning.Project(), probe.LINUX, {"apt-get": "a"}.get)
+    assert apt.commands == (("sudo", "apt-get", "update"),
+                            ("sudo", "apt-get", "install", "-y", "pandoc"))  # fmt: skip
+    assert any("zotero.org" in said for key, said in apt.by_hand if key == "zotero")
+
+
+def test_without_a_package_manager_each_piece_gets_its_page() -> None:
+    made = planning.plan(_seen(pandoc=probe.MISSING), planning.Project(), probe.WINDOWS, {}.get)
+    assert made.commands == () and "App Installer" in made.no_manager
+    assert ("pandoc", "pandoc: https://pandoc.org/installing.html") in made.by_hand
+
+
+def test_better_bibtex_and_the_connector_are_steps_for_the_person() -> None:
+    made = planning.plan(_seen(**{"better-bibtex": probe.MISSING}), planning.Project(), probe.MACOS,
+                     {"brew": "b"}.get)  # fmt: skip
+    assert made.better_bibtex and made.commands == ()
+    connector = [said for key, said in made.by_hand if key == "connector"]
+    assert any(said.startswith("Safari") for said in connector)
+    assert any(pieces.CHROME_CONNECTOR in said for said in connector)
+
+
+def test_r_packages_are_installed_by_r_into_the_users_library(tmp_path) -> None:
+    project = planning.read_project(_project(tmp_path, analysis="01.R"))
+    seen = _seen()
+    seen["r-packages"] = probe.Seen("r-packages", probe.MISSING, "said",
+                                    lacks=("digest", "manuscriptguard"))  # fmt: skip
+    made = planning.plan(seen, project, probe.LINUX, {"apt-get": "a"}.get)
+    assert "R_LIBS_USER" in made.r_code and "install.packages(c('digest')" in made.r_code
+    assert "jsonlite" not in made.r_code
+    assert 'subdir = "r/manuscriptguard"' in made.r_code
+
+
+def test_a_program_there_but_not_on_path_is_put_right_with_a_variable_not_installed() -> None:
+    seen = _seen()
+    seen["poppler"] = probe.Seen("poppler", probe.PARTIAL, "said", fix='setx X "y"')
+    made = planning.plan(seen, planning.Project(), probe.WINDOWS, {"winget": "w"}.get)
+    assert made.commands == () and made.fixes == (("poppler", 'setx X "y"'),)
+
+
+def test_with_all_but_the_connector_there_it_says_so_and_gives_the_connector_s_step() -> None:
+    """The Connector cannot be seen, so it is a step every time; that is no reason never to say
+    that everything else is there (review of #1043)."""
+    seen = {**_seen(), "connector": probe.Seen("connector", probe.UNSEEN, "cannot be seen")}
+    made = planning.plan(seen, planning.Project(), probe.WINDOWS, {"winget": "w"}.get)
+    said = say.text(seen, planning.Project(), made)
+    assert "Everything needed here that doctor can see is installed." in said
+    assert "Zotero Connector" in said.split("Everything needed here", 1)[1]
+    missing = {**seen, "pandoc": probe.Seen("pandoc", probe.MISSING, "not on PATH")}
+    made = planning.plan(missing, planning.Project(), probe.WINDOWS, {"winget": "w"}.get)
+    assert "Everything needed here" not in say.text(missing, planning.Project(), made)
+
+
+# ---------------------------------------------------------------------------- installing
+
+
+def _plan(**kwargs) -> planning.Plan:
+    return planning.Plan(probe.WINDOWS, "winget", commands=(("winget", "install", "A.B"),),
+                     **kwargs)  # fmt: skip
+
+
+def test_no_terminal_installs_nothing(tmp_path, capsys) -> None:
+    code = installing.install(_plan(), home=tmp_path, terminal=lambda: False, run=_never,
+                              ask=_never, find_rscript=_never)  # fmt: skip
+    assert code == 2 and "type yes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("answer", ["", "n", "no", "yes please", "install"])
+def test_anything_but_yes_installs_nothing(tmp_path, answer) -> None:
+    code = installing.install(_plan(), home=tmp_path, terminal=lambda: True, run=_never,
+                              ask=lambda _prompt: answer, find_rscript=_never)  # fmt: skip
+    assert code == 1
+
+
+@pytest.mark.parametrize("stop", [EOFError, KeyboardInterrupt])
+def test_nothing_to_answer_the_question_installs_nothing(tmp_path, capsys, stop) -> None:
+    """Windows calls NUL a terminal, and the question then meets the end of the input (review of
+    #1043): a refusal, as where no terminal is attached, and not a traceback."""
+
+    def ask(_prompt):
+        raise stop
+
+    code = installing.install(_plan(), home=tmp_path, terminal=lambda: True, run=_never,
+                              ask=ask, find_rscript=_never)  # fmt: skip
+    assert code == 2 and "Nothing was installed" in capsys.readouterr().out
+
+
+def test_yes_runs_the_commands_with_a_limit_then_r_finds_its_rscript(tmp_path) -> None:
+    ran = Ran()
+    made = _plan(r_code="install.packages('digest')")
+    code = installing.install(made, home=tmp_path, terminal=lambda: True, run=ran,
+                              ask=lambda _prompt: "Yes", find_rscript=lambda: "/r/Rscript")
+    assert code == 0
+    assert ran.calls == [
+        ["winget", "install", "A.B"],
+        ["/r/Rscript", "--vanilla", "-e", "install.packages('digest')"],
+    ]
+
+
+def test_a_command_that_fails_or_r_not_found_yet_says_so(tmp_path, capsys) -> None:
+    code = installing.install(_plan(r_code="x"), home=tmp_path, terminal=lambda: True,
+                              run=Ran(code=3), ask=lambda _p: "y", find_rscript=lambda: None)
+    out = capsys.readouterr().out
+    assert code == 1 and "winget exited 3" in out and "R is not found yet" in out
+
+
+def _release(assets: list[dict]) -> Response:
+    return Response(200, {"Content-Type": "application/json"},
+                    json.dumps({"assets": assets}).encode())  # fmt: skip
+
+
+XPI_URL = f"{installing.RELEASE_FOLDER}v9.0.77/zotero-better-bibtex-9.0.77.xpi"
+
+
+XPI_NAME = "zotero-better-bibtex-9.0.77.xpi"
+PLUGIN = b"PK\x03\x04 the plugin"
+
+
+def _serving(body: bytes = PLUGIN, digest: str | None = None, asked: list | None = None):
+    """GitHub's description of the release, and its .xpi, with `digest` as GitHub gives it."""
+    asset = {"name": XPI_NAME, "browser_download_url": XPI_URL,
+             "digest": digest or f"sha256:{hashlib.sha256(body).hexdigest()}"}
+
+    def transport(request, _timeout):
+        if asked is not None:
+            asked.append(request.base)
+        if request.base == installing.RELEASE_API:
+            return _release([asset, {"name": "notes.txt", "browser_download_url": XPI_URL}])
+        return Response(200, {}, body)
+
+    return transport
+
+
+def test_better_bibtex_is_fetched_to_the_downloads_folder(tmp_path, capsys) -> None:
+    asked = []
+    transport = _serving(asked=asked)
+
+    (tmp_path / "Downloads").mkdir()
+    made = planning.Plan(probe.WINDOWS, "winget", better_bibtex=True)
+    code = installing.install(made, home=tmp_path, terminal=lambda: True, run=_never,
+                              ask=lambda _p: "yes", find_rscript=_never, transport=transport)
+    saved = tmp_path / "Downloads" / "zotero-better-bibtex-9.0.77.xpi"
+    assert code == 0 and saved.read_bytes().startswith(b"PK")
+    assert asked == [installing.RELEASE_API, XPI_URL]
+    assert "Tools > Plugins" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("assets", "body"), [
+    ([{"name": "zotero-better-bibtex-9.0.77.xpi",
+       "browser_download_url": "https://elsewhere.test/zotero-better-bibtex-9.0.77.xpi"}],
+     b"PK\x03\x04"),
+    ([{"name": "zotero-better-bibtex-9.0.77.xpi", "browser_download_url": XPI_URL}],
+     b"<html>not a plugin</html>"),
+    ([], b"PK\x03\x04"),
+    ([{"name": "zotero-better-bibtex-9.0.77.xpi", "browser_download_url": XPI_URL,
+       "digest": f"sha256:{'0' * 64}"}], b"PK\x03\x04 another file"),
+])  # fmt: skip
+def test_a_file_from_elsewhere_or_not_a_plugin_is_not_kept(tmp_path, assets, body) -> None:
+    def transport(request, _timeout):
+        return _release(assets) if request.base == installing.RELEASE_API else Response(
+            200, {}, body)
+
+    with pytest.raises(installing.NotFetched):
+        installing.fetch_better_bibtex(tmp_path, transport)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_file_already_there_is_kept_and_another_of_that_name_is_not_replaced(tmp_path):
+    there = tmp_path / XPI_NAME
+    there.write_bytes(PLUGIN)
+    assert installing.fetch_better_bibtex(tmp_path, _serving()).path == there
+    there.write_bytes(b"PK\x03\x04 an older download")
+    saved = installing.fetch_better_bibtex(tmp_path, _serving()).path
+    assert saved == tmp_path / "zotero-better-bibtex-9.0.77 (1).xpi"
+    assert saved.read_bytes() == PLUGIN
+    assert there.read_bytes() == b"PK\x03\x04 an older download"
+
+
+@pytest.mark.parametrize("digest", ["", "md5:0123", None])
+def test_a_file_github_gives_no_sha256_for_is_checked_as_a_zip_and_that_is_said(
+    tmp_path, capsys, digest
+) -> None:
+    def transport(request, _timeout):
+        asset = {"name": XPI_NAME, "browser_download_url": XPI_URL}
+        if digest is not None:
+            asset["digest"] = digest
+        if request.base == installing.RELEASE_API:
+            return _release([asset])
+        return Response(200, {}, PLUGIN)
+
+    fetched = installing.fetch_better_bibtex(tmp_path, transport)
+    assert fetched.path.read_bytes() == PLUGIN and not fetched.checked
+    (tmp_path / "Downloads").mkdir()
+    made = planning.Plan(probe.WINDOWS, "winget", better_bibtex=True)
+    installing.install(made, home=tmp_path, terminal=lambda: True, run=_never,
+                       ask=lambda _p: "yes", find_rscript=_never, transport=transport)
+    out = capsys.readouterr().out
+    assert "no SHA-256" in out and "a zip file" in out
+    assert installing.fetch_better_bibtex(tmp_path, _serving()).checked
+
+
+def test_without_a_downloads_folder_the_file_goes_home_and_that_is_said(tmp_path, capsys):
+    made = planning.Plan(probe.WINDOWS, "winget", better_bibtex=True)
+    code = installing.install(made, home=tmp_path, terminal=lambda: True, run=_never,
+                              ask=lambda _p: "yes", find_rscript=_never, transport=_serving())
+    assert code == 0 and (tmp_path / XPI_NAME).read_bytes() == PLUGIN
+    assert "no Downloads folder" in capsys.readouterr().out
+
+
+def test_an_empty_plan_asks_nothing(tmp_path) -> None:
+    made = planning.Plan(probe.LINUX, "apt")
+    assert installing.install(made, home=tmp_path, terminal=_never, run=_never, ask=_never,
+                              find_rscript=_never) == 0  # fmt: skip
+
+
+# ---------------------------------------------------------------------------- the command
+
+
+@pytest.fixture
+def this_machine(tmp_path, monkeypatch):
+    """`doctor.here()` as a machine with pandoc only."""
+    fake = _machine(tmp_path, programs={"pandoc": "/bin/pandoc", "winget": "w"},
+                    system=probe.WINDOWS, answers={"pandoc": "pandoc 3.14"})  # fmt: skip
+    monkeypatch.setattr(doctor, "here", lambda: fake)
+    return fake
+
+
+def test_json_follows_its_schema_and_the_exit_says_something_is_missing(
+        this_machine, tmp_path, capsys) -> None:  # fmt: skip
+    assert main(["doctor", str(tmp_path), "--json"]) == 1
+    said = json.loads(capsys.readouterr().out)
+    Draft202012Validator(load_schema("doctor")).validate(said)
+    assert said["project"] is None and "zotero" in said["lacking"]
+    assert "DigitalScholar.Zotero" in said["plan"]["line"]
+
+
+def test_text_names_what_is_missing_and_the_command(this_machine, tmp_path, capsys) -> None:
+    assert main(["doctor", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert "MISSING  Zotero" in out and "winget install" in out
+    assert "manuscript-guard doctor --install" in out
+
+
+def test_install_and_json_together_are_refused(this_machine, tmp_path) -> None:
+    assert main(["doctor", str(tmp_path), "--install", "--json"]) == 2
+
+
+def test_install_under_a_test_runner_has_no_terminal_and_installs_nothing(
+        this_machine, tmp_path, monkeypatch) -> None:  # fmt: skip
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
+    monkeypatch.setattr(subprocess, "run", _never)
+    assert main(["doctor", str(tmp_path), "--install"]) == 2

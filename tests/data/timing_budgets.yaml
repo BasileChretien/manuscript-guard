@@ -229,6 +229,17 @@ reads:
       text is timed as a ratio by `test_lining_up_a_proof_takes_time_in_proportion_to_its_length`.
     headroom: 1.75 s against 20 s, about 11x, 2026-10-21 beside other suites.
 
+  - where: tests/test_fetch_sources.py::test_a_page_of_headings_never_closed_does_not_stall_the_title_reader
+    kind: budget
+    budget: 0.5
+    why: >-
+      One fixed page of 84,000 characters, a thousand headings never closed and ten thousand
+      opened. The regression was quadratic: a lazy `(.*?)</h1>` read from each opening to the
+      page's end, 16.9 s here. A ratio cannot time the bounded scan that replaced it: it stops
+      after 24 openings, so no page under the 2 MB read takes the 20 ms `check_linear`
+      starts from (round 1 of #1053, Ubuntu on Python 3.10).
+    headroom: 8.7 ms against 0.5 s, about 57x, 2026-12-11, the worst of five.
+
   - where: tests/test_corruption.py::test_modified_analysis_script_is_caught
     kind: timestamp
     why: Sets a script's modification time ten seconds ahead. Times nothing.

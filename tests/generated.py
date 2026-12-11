@@ -7716,6 +7716,231 @@ def quotations(draw: st.DrawFn) -> tuple[str, str]:
     return source, " ".join(words[first : last + 1])
 
 
+# ----------------------------------------- a source set as its publisher set it (Drug_Japan)
+
+#: Digits and the stops beside them as East Asian type sets them, full-width, against what a
+#: person types (Drug_Japan D28).
+WIDE = str.maketrans("0123456789.,%()", "０１２３４５６７８９．，％（）")
+#: The numbers a source set in East Asian type states: whole, with a point, a share in
+#: brackets, grouped by a comma.
+WIDE_NUMBERS = ("14", "13.42", "(95%", "0.21,", "412", "1,041")
+#: Words of such a source with a number set right after a word's full-width comma or stop,
+#: each with that number: stated, as the base's edge refused them (round 1 of #1019).
+WIDE_AFTER_A_WORD = (("男性,12名", "12"), ("であった.65歳", "65"))
+#: A decimal with no figure before its point, and the digits after the point: never stated.
+WIDE_POINTED = ("(.37)", "37")
+
+
+@st.composite
+def wide_quotations(draw: st.DrawFn) -> tuple[str, str, list[str]]:
+    """A source set in East Asian type, its digits and stops full-width, with each number of
+    `WIDE_NUMBERS` among its words in an order drawn, and each word of `WIDE_AFTER_A_WORD` and
+    `WIDE_POINTED`; the whole of it as a person types it; and the numbers it states, as typed.
+    Every number in every example, so that no seed draws a source with none."""
+    words = [w for w in draw(st.lists(st.sampled_from(SOURCE_WORDS), max_size=8))
+             if not any(ch.isdigit() for ch in w)]  # fmt: skip
+    glued = [word for word, _number in WIDE_AFTER_A_WORD]
+    words = draw(st.permutations(words + list(WIDE_NUMBERS) + glued + [WIDE_POINTED[0]]))
+    source = " ".join(word.translate(WIDE) for word in words)
+    stated = list(WIDE_NUMBERS) + [number for _word, number in WIDE_AFTER_A_WORD]
+    return source, typed(" ".join(words)), stated
+
+
+#: How a source groups a number's thousands: not at all, by a comma, and by a space of each
+#: width a page or a PDF sets one in (Drug_Japan D25).
+GROUPINGS = ("", ",", " ", "\N{NO-BREAK SPACE}", "\N{THIN SPACE}", "\N{NARROW NO-BREAK SPACE}")
+#: The words around a number in a quotation: letters only, so that no digit of them is taken
+#: for a part of the number.
+_AROUND_A_NUMBER = ("the", "reporting", "odds", "ratio", "of", "hepatic", "events", "was",
+                    "patients", "names", "found", "among", "posts")  # fmt: skip
+
+
+def grouped(digits: str, mark: str) -> str:
+    """`digits` grouped in threes from the right by `mark`: "1041500" by "," is "1,041,500"."""
+    groups = [digits[max(0, end - 3) : end] for end in range(len(digits), 0, -3)][::-1]
+    return mark.join(groups)
+
+
+@st.composite
+def grouped_numbers(draw: st.DrawFn) -> list[tuple[str, str, str]]:
+    """For each way of `GROUPINGS`, two quotations, one stating a number of four to six digits
+    before its point and one of seven to nine, grouped that way, with decimals where drawn;
+    each as the quotation, the number's digits and its decimals ("" or ".5"). Every grouping
+    in every example."""
+    cases = []
+    for mark in GROUPINGS:
+        for low, high in ((1000, 999_999), (1_000_000, 999_999_999)):
+            digits = str(draw(st.integers(low, high)))
+            decimals = draw(st.sampled_from(("", ".5", ".25")))
+            before, after = (" ".join(draw(st.lists(st.sampled_from(_AROUND_A_NUMBER),
+                                                    min_size=1, max_size=4)))
+                             for _ in range(2))  # fmt: skip
+            cases.append((f"{before} {grouped(digits, mark)}{decimals} {after}", digits,
+                          decimals))  # fmt: skip
+    return cases
+
+
+#: The eras of the Japanese calendar, each as its first Western year and its last year of the
+#: era (Reiwa's last as far as a source of today may give it), and the ways a year of one is
+#: written: in digits, in full-width digits, as 元年 (its first year), and as a fiscal year,
+#: 年度 (Drug_Japan D28).
+ERAS = {"明治": (1868, 45), "大正": (1912, 15), "昭和": (1926, 64), "平成": (1989, 31),
+        "令和": (2019, 30)}  # fmt: skip
+ERA_FORMS = ("digits", "full-width digits", "first year", "fiscal year")
+
+
+@st.composite
+def era_years(draw: st.DrawFn) -> list[tuple[str, int]]:
+    """A sentence giving a year of each era of `ERAS` in each form of `ERA_FORMS`, every pair
+    in every example, with a month after it and a space drawn on either side of the year; each
+    as the sentence and the Western year it gives."""
+    cases = []
+    for era, (first, last) in ERAS.items():
+        for form in ERA_FORMS:
+            year = 1 if form == "first year" else draw(st.integers(1, last))
+            written = "元" if form == "first year" else str(year)
+            if form == "full-width digits":
+                written = written.translate(WIDE)
+            gap, after = (draw(st.sampled_from(("", " "))) for _ in range(2))
+            ends = "年度" if form == "fiscal year" else "年"
+            month = draw(st.integers(1, 12))
+            cases.append((f"改正法は{era}{gap}{written}{after}{ends}{month}月から施行された。",
+                          first + year - 1))  # fmt: skip
+    return cases
+
+
+#: The words of a stored page: Latin, typeset, Japanese, and those that hold a character
+#: markup must write as an entity (`&`, `<`). A page holds those its character set encodes.
+PAGE_WORDS = (
+    "the", "reporting", "odds", "ratio", "e\N{LATIN SMALL LIGATURE FF}ect", "14", "R&D", "a<b",
+    "\N{LEFT DOUBLE QUOTATION MARK}serious\N{RIGHT DOUBLE QUOTATION MARK}", "Δ9-THC",
+    "危険ドラッグ", "販売店は", "平成27年", "全滅しました", "大麻等の", "施用", "cases",
+    "reports",
+)  # fmt: skip
+#: How a page declares the character set it is written in, and that set: not at all (in
+#: UTF-8), in `<meta charset>`, in `<meta http-equiv>`, and in an XML declaration.
+PAGE_CHARSETS = (
+    ("", "utf-8"), ('<meta charset="utf-8">', "utf-8"),
+    ('<meta charset="Shift_JIS">', "shift_jis"),
+    ('<meta http-equiv="Content-Type" content="text/html; charset=EUC-JP">', "euc_jp"),
+    ('<?xml version="1.0" encoding="windows-1252"?>', "cp1252"),
+)  # fmt: skip
+#: How a word of a page is written in its markup: as it is; with a character as a named, a
+#: numbered or a hexadecimal entity; inside an inline element, or split by one; and with a
+#: block's end, or a no-break space written as an entity, after it (Drug_Japan D24, D27);
+#: and with a superscript or a subscript of a digit after it, which a digit keeps apart
+#: (round 1 of #1019); and after it a number, then a digit in any other element or after a
+#: comment, which a digit on each side of the element's edge keeps apart (round 2 of #1019).
+PAGE_MARKUP = ("plain", "named entity", "numbered entity", "hex entity", "inline around",
+               "inline inside", "block after", "space entity after",
+               "digit raised after", "digit marked after")  # fmt: skip
+#: The inline elements a digit beside them keeps apart, as the reading has them.
+PAGE_APART = ("<sup>{}</sup>", "<sub>{}</sub>")
+#: Other markup a reference mark or an exponent is set in: a raised `<span>` (as Google Docs
+#: exports a superscript), a link, an italic, a bold, and a comment before it.
+PAGE_MARKED = ("<span style='vertical-align:super'>{}</span>", "<a href='#r2'>{}</a>",
+               "<i>{}</i>", "<b>{}</b>", "<!-- note -->{}")  # fmt: skip
+
+
+def _escaped(text: str) -> str:
+    """`text` as markup writes it: `&`, `<` and `>` as entities."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _page_word_written(draw: st.DrawFn, word: str, markup: str) -> tuple[str, str, str]:
+    """`word` as a page's markup writes it in the way `markup` names, what follows it, and
+    what a browser's reading of it gives: the word, or for a superscript or a subscript beside
+    a digit, or any element between two digits, its two sides apart."""
+    import html.entities
+
+    gap = draw(st.sampled_from((" ", "\n", "  ")))
+    if markup == "named entity":
+        at = next(n for n, ch in enumerate(word) if ord(ch) in html.entities.codepoint2name)
+        name = html.entities.codepoint2name[ord(word[at])]
+        return _escaped(word[:at]) + f"&{name};" + _escaped(word[at + 1 :]), gap, word
+    if markup in ("numbered entity", "hex entity"):
+        at = draw(st.integers(0, len(word) - 1))
+        code = f"&#{ord(word[at])};" if markup == "numbered entity" else f"&#x{ord(word[at]):x};"
+        return _escaped(word[:at]) + code + _escaped(word[at + 1 :]), gap, word
+    if markup == "inline around":
+        return draw(st.sampled_from(SAVED_INLINE)).format(_escaped(word)), gap, word
+    if markup == "inline inside":
+        cut = draw(st.integers(1, len(word) - 1))
+        element = draw(st.sampled_from(SAVED_INLINE))
+        digits = word[cut - 1].isdigit(), word[cut].isdigit()
+        apart = all(digits) or (element in PAGE_APART and any(digits))
+        read = word[:cut] + " " + word[cut:] if apart else word
+        return element.format(_escaped(word[:cut])) + _escaped(word[cut:]), gap, read
+    if markup == "block after":
+        return _escaped(word), "</p>\n<p>", word
+    if markup == "space entity after":
+        return _escaped(word), "&nbsp;", word
+    if markup == "digit raised after":
+        digit = str(draw(st.integers(0, 9)))
+        return _escaped(word) + draw(st.sampled_from(PAGE_APART)).format(digit), gap, (
+            word + " " + digit)
+    if markup == "digit marked after":
+        digit = str(draw(st.integers(0, 9)))
+        marked = draw(st.sampled_from(PAGE_MARKED)).format(digit)
+        return _escaped(word) + " 13.4" + marked, gap, f"{word} 13.4 {digit}"
+    return _escaped(word), gap, word
+
+
+@st.composite
+def stored_pages(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """A stored copy of a web page for each declaration of `PAGE_CHARSETS`, written in the set
+    it declares, of the words of `PAGE_WORDS` it encodes in an order drawn, each written in a
+    way of `PAGE_MARKUP`, every way on every page, the first word with a character of a named
+    entity written as one; with a script and a stylesheet whose words are not the page's. Each
+    as its bytes in hexadecimal, its words as a browser's reading gives them, and the word
+    split by an inline element."""
+    import html.entities
+
+    pages = []
+    for declared, charset in PAGE_CHARSETS:
+        words = [w for w in PAGE_WORDS if w == w.encode(charset, "ignore").decode(charset)]
+        words = list(draw(st.permutations(words)))
+        named = next(w for w in words if any(ord(ch) in html.entities.codepoint2name
+                                             for ch in w))  # fmt: skip
+        words.remove(named)
+        words.insert(0, named)
+        ways = ["named entity", *draw(st.permutations([m for m in PAGE_MARKUP
+                                                       if m != "named entity"]))]  # fmt: skip
+        ways += draw(st.lists(st.sampled_from([m for m in PAGE_MARKUP if m != "named entity"]),
+                              min_size=len(words) - len(ways), max_size=len(words) - len(ways)))
+        body, split, read = "", "", []
+        for word, way in zip(words, ways, strict=True):
+            written, after, shown = _page_word_written(draw, word, way)
+            body += written + after
+            read.append(shown)
+            split = split or (word if way == "inline inside" else "")
+        head = "<script>var unread = 'scriptword';</script><style>p { x: styleword; }</style>"
+        if declared.startswith("<?xml"):
+            page = f"{declared}<html><head>{head}</head><body><p>{body}</p></body></html>"
+        else:
+            page = (f"<!DOCTYPE html><html><head>{declared}{head}</head><body><p>{body}</p>"
+                    "</body></html>")  # fmt: skip
+        pages.append({"bytes": page.encode(charset).hex(), "words": read, "split": split})
+    return pages
+
+
+@st.composite
+def printed_values(draw: st.DrawFn) -> list[dict[str, str]]:
+    """Quotations and the values asked of them, for `readings.value_as_printed`: each number
+    of `grouped_numbers` asked grouped each way, by a point as well, and its leading groups;
+    and each number of a source of `wide_quotations` asked as typed, and with its first
+    character cut off."""
+    asked = []
+    for quote, digits, decimals in draw(grouped_numbers()):
+        for mark in ("", ",", " ", "."):
+            asked.append({"quote": quote, "value": grouped(digits, mark) + decimals})
+        asked.append({"quote": quote, "value": grouped(digits[:-3], ",")})
+    source, _typed, numbers = draw(wide_quotations())
+    for number in numbers:
+        asked += [{"quote": source, "value": number}, {"quote": source, "value": number[1:]}]
+    return asked
+
+
 # ------------------------------------------------------- what a review finding quotes
 
 #: Each way a review finding quotes the manuscript, and where it is filed (item 1 of the plan
@@ -24856,13 +25081,16 @@ _LABEL_GREYS = ("grey", "gray", "Grey")
 #: each line its own.
 _SCRIPT_NAMES = ("edges", "fits", "counts", "rows", "cells", "levels", "breaks_at", "pieces",
                  "shown", "kept", "drawn", "made", "held", "found", "taken", "given", "seen",
-                 "read", "left", "used", "named", "built")  # fmt: skip
+                 "read", "left", "used", "named", "built", "picked", "chosen", "placed",
+                 "marked", "joined", "split_up")  # fmt: skip
 
 
 def _script_line(draw: st.DrawFn, kind: str, r: bool, names: list[str]) -> tuple[str, list[str]]:
     """One line of a generated figure script of the `kind` drawn, and the numbers G3 reports
     in it, in order. `names` hands out a name no other line of the script has."""
     name = names.pop()
+    if kind in _CALL_KINDS:
+        return _call_line(draw, kind, r, name)
     n = str(draw(st.integers(1, 9)))
     if kind == "colour":
         if r:
@@ -24965,13 +25193,172 @@ def _script_line(draw: st.DrawFn, kind: str, r: bool, names: list[str]) -> tuple
     return form.format(x=name, n=n), said
 
 
+#: R's names a backtick quotes, each holding a bracket that a lexer reading a character at a
+#: time took for one it opened (Drug_Japan D9).
+_BACKTICKED = ("[", "[[", "(", "{", "[<-", "[.data.frame")
+#: Where a generated script passes a regular expression's pattern, in R and in Python, each a
+#: pattern of digits the prose rules report (Drug_Japan D12): first positional, under
+#: `pattern =`, second after a named first argument, at strsplit's and stringr's second
+#: place, and inside paste0() in the pattern.
+_R_PATTERNS = ('grep("^[0-9]+$", {x}_all, value = TRUE)', 'grepl(pattern = "_[1-{n}]$", {x}_all)',
+               'sub("[0-9]+", "", {x}_all)', 'gsub(x = {x}_all, "[{n}-9]", "")',
+               'regexpr("[0-9]", {x}_all)', 'strsplit({x}_all, "[0-9]")',
+               'strsplit(split = "[1-{n}]", {x}_all)', 'stringr::str_detect({x}_all, "^v[0-9]")',
+               'str_replace({x}_all, pattern = "[0-9]+", "")',
+               'grep(paste0("^", {x}_prefix, "\\\\.[0-9]+$"), names({x}_all), value = TRUE)')
+_PY_PATTERNS = ('re.compile(r"[0-9]+")', 're.sub(r"_[1-{n}]", "", {x}_all)',
+                're.findall(pattern=r"[0-9]", string={x}_all)', 're.split(r"[0-9]", {x}_all)',
+                're.search("v[0-9]$", {x}_all)')  # fmt: skip
+#: A regular expression's call whose other argument holds a number the figure draws: a
+#: replacement, positional or after a named pattern, and the string matched.
+_R_REPLACEMENTS = ('sub("^x", "{n} cases", {x}_all)', 'gsub(pattern = "x", "{n} cases", {x}_all)',
+                   'str_replace({x}_all, "x", "{n} cases")', 'grepl("x", "{n} cases")',
+                   'strsplit("{n} cases", "x")')  # fmt: skip
+_PY_REPLACEMENTS = ('re.sub(r"x", "{n} cases", {x}_all)',
+                    're.sub(pattern="x", repl="{n} cases", string={x}_all)',
+                    're.search("x", "{n} cases")')  # fmt: skip
+#: A regular expression's argument after one passed by name, found by its place among the
+#: formals not named, and what G3 reports of it: a pattern after a named string, a
+#: replacement after a named pattern.
+_R_AFTER_NAMED = (('str_detect(string = {x}_all, "[0-9]")', False),
+                  ('str_replace(string = {x}_all, "[0-9]+", "")', False),
+                  ('gsub(pattern = "x", "{n} cases", {x}_all)', True),
+                  ('sub(pattern = "^x", "{n} cases", {x}_all)', True))  # fmt: skip
+_PY_AFTER_NAMED = (('re.split(string={x}_all, pattern=r"[0-9]")', False),
+                   ('re.sub(pattern="x", repl="{n} cases", string={x}_all)', True))  # fmt: skip
+#: A regular expression's call R pipes a value into (round 1 of #1021), by `|>` and by
+#: `%>%`, each on a line of its own, and whether G3 reports the number in it: the first
+#: argument written is the pattern, and a replacement after it holds a number the figure draws.
+_R_PIPED = (('{x}_all |> str_replace("x", "{n} cases")', True),
+            ('{x}_all |> str_detect("^v[0-9]")', False),
+            ('{x}_all |> stringr::str_replace_all("[0-9]+", "")', False))  # fmt: skip
+_R_MAGRITTR = (('{x}_all %>% str_replace("x", "{n} cases")', True),
+               ('{x}_all %>% str_remove("_[1-{n}]$")', False),
+               ('{x}_all %>% stringr::str_split("[0-9]")', False))  # fmt: skip
+#: The same with a placeholder that takes the piped value where it stands, magrittr's `.` and
+#: R's `_`, so that the pattern is the second argument written; its replacement is reported.
+_R_PLACEHOLDERS = ('{x}_all %>% str_replace(., "[0-9]", "{n} cases")',
+                   '{x}_all |> str_replace(string = _, "[0-9]", "{n} cases")')  # fmt: skip
+#: stringr's named vector in a pattern's place (round 1 of #1021): a name is a pattern, the
+#: value passed under it a replacement, named by a string and by a name; both reported.
+_R_NAMED_VECTORS = ('str_replace_all({x}_all, c("[0-9]+" = "{n} cases", y = "{m} cases"))',
+                    '{x}_all |> str_replace_all(c("_[1-9]$" = "{n} cases", y = "{m} cases"))')
+#: A column of layout in a data constructor, and what only looks like one: a column of data,
+#: `size` among them, and the divisor of a midpoint beside a column of layout (Drug_Japan D42).
+_R_LAYOUT = ("data.frame(x = {x}_at, hjust = -0.{n}, vjust = 1.{m})",
+             "tibble(label = {x}_text, angle = {n}0)", "data.frame(nudge_x = c(0.{n}, -0.{m}))",
+             "data.frame(x = {x}_at, lineheight = 0.{n}, nudge_y = list(0.{m}))")  # fmt: skip
+_PY_LAYOUT = ("DataFrame(dict(x={x}_at, hjust=[-0.{n}]))",
+              'DataFrame({{"x": {x}_at, "vjust": [1.{n}], "angle": [{m}0]}})')  # fmt: skip
+_R_DATA = (("data.frame(x = {x}_at, size = c({n}, {m}))", 2),
+           ("data.frame(x = ({x}_a + {x}_b) / {n}, hjust = -0.{m})", 1),
+           ("tibble(angle_of = {n}, vjust = 1.{m})", 1))  # fmt: skip
+_PY_DATA = (("DataFrame(dict(x={x}_at, size=[{n}, {m}]))", 2),
+            ('DataFrame({{"size": [{n}], "hjust": [0.{m}]}})', 1))  # fmt: skip
+#: A data constructor called by its module (Basile, 2026-12-10, on Drug_Japan D42): a column
+#: of layout in one passes, and a number typed into one inside a plotting call is data.
+_PY_QUALIFIED = ('{x} = {m}.DataFrame({{"x": {x}_at, "hjust": [0.{n}]}})',
+                 "{x} = {m}.DataFrame(dict(x={x}_at, vjust=[1.{n}]))",
+                 "{x} = {m}.Series([{x}_at])")  # fmt: skip
+_PY_QUALIFIED_DATA = ("ax.plot({x}.x, {m}.Series([{n}]))",
+                      'ax.bar({m}.DataFrame({{"y": [{n}]}}).y, 1)')  # fmt: skip
+_R_QUALIFIED = ("{x} <- tibble::tibble(x = {x}_at, vjust = 1.{n})",
+                "{x} <- data.table::data.table(x = {x}_at, angle = {n}0)")  # fmt: skip
+_R_QUALIFIED_DATA = ("p <- p + geom_point(data = data.table::data.table(y = {n}))",
+                     "p <- p + geom_text(data = tibble::tibble(y = {n}), label = {x}_text)")
+#: The kinds `_call_line` writes: each rule of Drug_Japan D9, D12 and D42, and beside each
+#: what G3 still reports.
+_CALL_KINDS = ("a backtick name in data", "data beside a backtick name",
+               "a regular expression's pattern", "a replacement holding a number",
+               "an argument after one passed by name", "a piped call",
+               "a placeholder in a piped call", "a named vector of replacements",
+               "a dash pattern", "a label like a dash pattern", "a layout column",
+               "a data column", "a qualified constructor")  # fmt: skip
+
+
+def _call_line(draw: st.DrawFn, kind: str, r: bool, name: str) -> tuple[str, list[str]]:
+    """One line of a generated figure script of a kind of `_CALL_KINDS`, named by `name`, and
+    the numbers G3 reports in it, in order."""
+    n, m = (str(draw(st.integers(1, 9))) for _ in range(2))
+    arrow = " <- " if r else " = "
+    if kind in ("a backtick name in data", "data beside a backtick name"):
+        # The backticked name sits in a data constructor, which is what made every later
+        # number data where its bracket stayed open; the geom's size after it is layout.
+        op = draw(st.sampled_from(_BACKTICKED))
+        if kind == "a backtick name in data":
+            made = (f'{name} <- data.frame(a = vapply({name}_all, `{op}`, ""))\n'
+                    f"p <- p + geom_point(size = {n})" if r else
+                    f'{name} = DataFrame(dict(a=[s.split("{op}") for s in {name}_all]))\n'
+                    f"ax.plot(x, y, linewidth={n})")  # fmt: skip
+            return made, []
+        made = (f'{name} <- data.frame(a = vapply({name}_all, `{op}`, "", {n}))' if r else
+                f'{name} = DataFrame(dict(a=list("{op}"), b=[{n}]))')  # fmt: skip
+        return made, [n]
+    if kind == "a regular expression's pattern":
+        form = draw(st.sampled_from(_R_PATTERNS if r else _PY_PATTERNS))
+        return name + arrow + form.format(x=name, n=n), []
+    if kind == "a replacement holding a number":
+        form = draw(st.sampled_from(_R_REPLACEMENTS if r else _PY_REPLACEMENTS))
+        return name + arrow + form.format(x=name, n=n), [n]
+    if kind == "an argument after one passed by name":
+        form, drawn = draw(st.sampled_from(_R_AFTER_NAMED if r else _PY_AFTER_NAMED))
+        return name + arrow + form.format(x=name, n=n), [n] if drawn else []
+    if kind in ("a piped call", "a placeholder in a piped call", "a named vector of replacements"):
+        if not r:
+            # Python pipes nothing: a replacement holding a number, as above.
+            form = draw(st.sampled_from(_PY_REPLACEMENTS))
+            return name + arrow + form.format(x=name, n=n), [n]
+        if kind == "a piped call":
+            lines = [draw(st.sampled_from(_R_PIPED)), draw(st.sampled_from(_R_MAGRITTR))]
+            return "\n".join(name + arrow + form.format(x=name, n=n) for form, _ in lines), [
+                n for _, drawn in lines if drawn]
+        forms = _R_PLACEHOLDERS if kind == "a placeholder in a piped call" else _R_NAMED_VECTORS
+        said = [n] if kind == "a placeholder in a piped call" else [n, m]
+        return "\n".join(name + arrow + form.format(x=name, n=n, m=m)
+                         for form in draw(st.permutations(forms))), said * 2
+    dash = "".join(str(draw(st.integers(1, 9))) for _ in range(2 * draw(st.integers(1, 4))))
+    if kind == "a dash pattern":
+        if not r:
+            return f"ax.plot(x, y, linestyle=(0, ({n}, {m})))", []
+        form = draw(st.sampled_from(['p <- p + geom_line(linetype = "{d}")',
+                                     'p <- p + scale_linetype_manual(values = c("solid", "{d}"))',
+                                     'p <- p + scale_linetype_manual(values = c(a = "{d}"))',
+                                     'p <- p + geom_line(aes(x, y), linetype = c("{d}"))']))
+        return form.format(d=dash), []
+    if kind == "a label like a dash pattern":
+        # A dash pattern's digits as a title, under linetype with an odd number of digits or
+        # with words, and among the values of a scale of colours.
+        drawn, form = draw(st.sampled_from([
+            (dash, 'p <- p + labs(title = "{d}")'),
+            (dash + n, 'p <- p + geom_line(linetype = "{d}")'),
+            (dash, 'p <- p + scale_linetype_manual(values = c("{d} cases"))'),
+            (dash, 'p <- p + scale_colour_manual(values = c("{d}"))')]))  # fmt: skip
+        if not r:
+            return f'ax.set_title("{drawn}")', [drawn]
+        return form.format(d=drawn), [drawn]
+    if kind == "a qualified constructor":
+        # One line holds a layout column or a list of names, the next a number typed into
+        # one inside a plotting call, which is data.
+        module = draw(st.sampled_from(["pd", "pandas", "pl", "polars"]))
+        kept, typed = (draw(st.sampled_from(_R_QUALIFIED if r else _PY_QUALIFIED)),
+                       draw(st.sampled_from(_R_QUALIFIED_DATA if r else _PY_QUALIFIED_DATA)))
+        lines = (kept.format(x=name, n=n, m=module), typed.format(x=name, n=m, m=module))
+        return "\n".join(lines), [m]
+    if kind == "a layout column":
+        form = draw(st.sampled_from(_R_LAYOUT if r else _PY_LAYOUT))
+        return name + arrow + form.format(x=name, n=n, m=m), []
+    form, reported = draw(st.sampled_from(_R_DATA if r else _PY_DATA))
+    return name + arrow + form.format(x=name, n=n, m=m), [n, m][:reported]
+
+
 #: The kinds of line a generated figure script holds: three that name a colour, an index or
 #: an exit status by a number, and beside each what only looks like it; and a status and a
 #: lookalike written as round 1 of #817 found them, each a kind of its own, so that every
-#: example holds one.
+#: example holds one; and the kinds of `_CALL_KINDS`.
 FIGURE_SCRIPT_KINDS = ("colour", "not a colour", "subscript", "not a subscript", "status",
                        "not a status", "status in a body",
-                       "a column or a keyword's list", "a field or type's subscript")  # fmt: skip
+                       "a column or a keyword's list", "a field or type's subscript",
+                       *_CALL_KINDS)  # fmt: skip
 
 
 @st.composite
@@ -25593,9 +25980,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "authors cited": lines(),
     "same family name": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "blind names": texts(NAMED),
+    "blind family names": texts((*NAMED, "Example", "Example-based", "van der Berg", "O'Brien")),
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
     "saved journal page": saved_pages(),
+    "stored page": stored_pages(),
+    "value as printed": printed_values(),
     "quotation": st.tuples(
         quotations(),
         st.sampled_from(("as it stands", "typed", "typed", "misquoted")),
@@ -25722,6 +26112,42 @@ def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         parts += [draw(st.sampled_from(KEY_PLACES[kind])), draw(words)]
     line = draw(st.sampled_from(("; ", ", ", " "))).join(p for p in parts if p).strip()
     return line, [made[kind] for kind in kinds], kinds
+
+
+#: A cited author's family name as a style prints a citation, one of each in every example
+#: (`build/blinding.py`, `families_in`), each `{}` the name.
+CITATION_FORMS = (
+    "as shown ({} {year})",
+    "by {} et al. [3]",
+    "({other} and {} {year})",
+    "{} and {other} ({year}) found",
+    "{}, {other}, and Third {year}",
+    "in {}’s ({year}) cohort",
+)
+#: The same name where it is no citation: a warning stays.
+NOT_CITATIONS = ("{} drew the figure", "the {} cohort of {year}", "written by {}.",
+                 "{} et alia wrote")  # fmt: skip
+
+
+@st.composite
+def cited_names(draw: st.DrawFn) -> tuple[str, str, str, list[str]]:
+    """A text citing a work of one author's in each of `CITATION_FORMS`, naming that author
+    outside a citation, and citing another author the bibliography gives no work to: the
+    text, the cited name, the other, and the names that stand alone, in their order."""
+    cited, uncited = draw(st.permutations(("Example", "O'Brien")))[:2]
+    year = draw(st.sampled_from(("1998", "2019", "2021a")))
+    # A co-author's name of several words, with a particle or a capital that is not ASCII's
+    # (round 2 of #1014), as often as a plain one.
+    other = draw(st.sampled_from(("Other", "De-Marco", "van der Meer", "\u00d6zdemir",
+                                  "Le Roux", "de Souza")))  # fmt: skip
+    parts: list[tuple[str, str | None]] = [
+        (form.format(cited, year=year, other=other), None) for form in CITATION_FORMS]
+    parts.append((draw(st.sampled_from(NOT_CITATIONS)).format(cited, year=year), cited))
+    parts.append((draw(st.sampled_from(CITATION_FORMS)).format(uncited, year=year, other=other),
+                  uncited))  # fmt: skip
+    parts = draw(st.permutations(parts))
+    text = "; ".join(part for part, _alone in parts) + "."
+    return text, cited, uncited, [alone for _part, alone in parts if alone]
 
 
 #: The ways a box set apart may stand in a file, one of each in every example

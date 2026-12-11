@@ -890,6 +890,82 @@ def test_an_escaped_comparison_in_a_figure_script_is_read_as_the_threshold(
     assert found == ["'7'"]
 
 
+_D9 = """parts <- strsplit(names(results), ".", fixed = TRUE)
+df <- data.frame(
+  a = vapply(parts, `[`, "", 1),
+  value = vapply(results, function(r) r$value, 0)
+)
+p <- ggplot(df, aes(a, value)) + geom_line(linewidth = 0.7) +
+  scale_y_continuous(limits = c(0, 60), breaks = seq(0, 60, by = 10))
+pdf("figures/d9.pdf", width = 7, height = 4.2)
+"""
+_D42 = """a <- results$a$value
+marks <- data.frame(x = (a + b) / 2, hjust = -0.05, vjust = 1.3)
+p <- ggplot(df, aes(x, y, linetype = g)) + geom_line() +
+  scale_linetype_manual(values = c("solid", "22", "52", "4212"))
+"""
+
+
+@pytest.mark.parametrize(
+    ("suffix", "script", "said"),
+    [
+        # Drug_Japan D9: the `[` a backtick quotes opens no call, so the numbers after the
+        # data frame are layout; the two typed into it are still data.
+        (".R", _D9, [("hardcoded-data", "1"), ("hardcoded-data", "0")]),
+        # Drug_Japan D12: a regular expression's pattern, inside paste0() in it.
+        (".R", 'keys <- grep(paste0("^", prefix, "\\\\.[0-9]+$"), names(results))\n', []),
+        # Drug_Japan D42: dash patterns and a layout column pass; the divisor is still data.
+        (".R", _D42, [("hardcoded-data", "2")]),
+        # What is still reported: a number in a replacement, in R and in Python, and the
+        # replacement after a pattern passed by name.
+        (".R", 'x <- sub("[0-9]", "5 cases", s)\n', [("text-number", "5")]),
+        (".R", 'x <- gsub(pattern = "x", "6 cases", s)\n', [("text-number", "6")]),
+        (".py", 'x = re.sub(r"[0-9]", "7 cases", s)\n', [("text-number", "7")]),
+        # A column of data beside one of layout, and the digits of a dash pattern as a title,
+        # under linetype with an odd count, or among a scale of colours' values.
+        (".R", "m <- data.frame(x = at, size = c(3, 5), hjust = 0.5)\n",
+         [("hardcoded-data", "3"), ("hardcoded-data", "5")]),
+        (".R", 'p <- p + labs(title = "22") + geom_line(linetype = "222")\n'
+               'p <- p + scale_colour_manual(values = c("44"))\n',
+         [("text-number", "22"), ("text-number", "222"), ("text-number", "44")]),
+        # A constructor called by its module is one (Basile, 2026-12-10): its layout column
+        # passes, and a number typed into one is data inside a plotting call too.
+        (".py", 'd = pd.DataFrame({"x": at, "hjust": [0.5]})\n', []),
+        (".py", "ax.plot(x, pd.Series([3, 5]))\n",
+         [("hardcoded-data", "3"), ("hardcoded-data", "5")]),
+        (".R", "m <- tibble::tibble(x = at, vjust = 1.3, y = 4)\n", [("hardcoded-data", "4")]),
+        # Round 1 of #1021: a call piped into takes the piped value first, so its replacement
+        # is no pattern, nor is the value under a name in stringr's named vector; a pattern
+        # piped into passes, and a placeholder puts the piped value where it stands.
+        (".R", 'lab <- labels |> str_replace("x", "5 cases")\n', [("text-number", "5")]),
+        (".R", 'lab <- labels %>% str_replace("x", "5 cases")\n', [("text-number", "5")]),
+        (".R", 'x <- str_replace_all(s, c("x" = "5 cases"))\n', [("text-number", "5")]),
+        (".R", 'lab <- labels |> str_detect("^v[0-9]")\n', []),
+        (".R", 'lab <- labels %>% str_replace(., "[0-9]", "6 cases")\n', [("text-number", "6")]),
+    ],
+    ids=["D9", "D12", "D42", "a replacement", "after a named pattern", "Python's replacement",
+         "a data column", "not a dash pattern", "pandas layout", "pandas data in a plot",
+         "tibble::tibble", "piped by |>", "piped by %>%", "a named vector of replacements",
+         "a pattern piped into", "a placeholder"],  # fmt: skip
+)
+def test_a_figure_script_s_machinery_passes_and_its_text_and_data_are_still_reported(
+    tmp_path: Path, suffix: str, script: str, said: list[tuple[str, str]]
+) -> None:
+    """A name R's backticks quote, a regular expression's pattern, a line type's dash pattern
+    and a data frame's column of layout are neither drawn nor data (Drug_Japan D9, D12,
+    D42); a number in a replacement, in a column of data, or in a string of digits that is no
+    dash pattern where it stands, is reported as before."""
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.gates.figure_source import check_figure_source
+
+    path = tmp_path / f"figure{suffix}"
+    path.write_bytes(script.encode("utf-8"))
+    found = [(f.code.removeprefix("figure-source-"), f.message.split("'")[1])
+             for f in check_figure_source(path, Classifier.load()).findings
+             if f.code.startswith("figure-source-")]  # fmt: skip
+    assert found == said
+
+
 def _estimates_said(project: Path) -> list[str]:
     return [
         f.message.split("(")[0]
@@ -23351,6 +23427,156 @@ def test_every_literature_value_ends_in_one_verdict(
         assert code in codes(report), report.render(project)
 
 
+
+def _stored_as(root: Path, suffix: str, data: bytes, quote: str, display: str,
+               calendar: str | None = None) -> None:
+    """The first ledger entry quoting a copy stored as its publisher wrote it: the bytes as
+    given, under the name the work's copy has, the quote, and the display, with the calendar
+    its years are given in where one is named."""
+    sources = root / "literature" / "sources"
+    for old in sources.glob("fictionalHepaticCohort2021.*"):
+        old.unlink()
+    (sources / f"fictionalHepaticCohort2021{suffix}").write_bytes(data)
+    path = root / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    entry = document["entries"][0]
+    entry.update(source_file=f"sources/fictionalHepaticCohort2021{suffix}", quote=quote,
+                 display=display, value=float(display.replace(",", "")))  # fmt: skip
+    entry.pop("unit", None)
+    if calendar is not None:
+        entry["calendar"] = calendar
+    path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), "utf-8")
+
+
+_SHIFT_JIS_PAGE = (
+    '<html><head><meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS">'
+    "</head><body><p>平成26年3月時点で全国に215店舗存在した危険ドラッグ販売店は、"
+    "平成27年7月に全滅しました。</p></body></html>"
+).encode("shift_jis")
+_ENTITY_PAGE = (
+    "<html><body><p>&Delta;9-THC&nbsp;の含有量が<strong>○本施行</strong>により"
+    "規制された製品は 14 品目であった。</p></body></html>"
+).encode()
+
+#: A stored copy as its publisher wrote it and a true quote of what it shows, with the value
+#: the quote states as the manuscript prints it (Drug_Japan D24, D25, D27, D28).
+_TRUE_AS_PRINTED = {
+    "a page in Shift_JIS": (".html", _SHIFT_JIS_PAGE,
+                            "全国に215店舗存在した危険ドラッグ販売店は、平成27年7月に全滅しました。",
+                            "215", None),
+    "entities and an inline tag": (".html", _ENTITY_PAGE,
+                                   "Δ9-THC の含有量が○本施行により"
+                                   "規制された製品は 14 品目であった。", "14", None),
+    "full-width digits": (".txt", "大麻所持：５年以下の懲役→ ７年以下の懲役。".encode(),
+                          "大麻所持：５年以下の懲役→ ７年以下の懲役。", "7", None),
+    "thousands not grouped": (".txt", b"Among these 237 posts, 1041 medication names were found.",
+                              "Among these 237 posts, 1041 medication names were found.",
+                              "1,041", None),
+    "an era's year": (".txt", "改正法は令和８年５月１日から施行される。".encode(),
+                      "改正法は令和８年５月１日から施行される。", "2026", "japanese"),
+    # Round 1 of #1019: a number after a word's full-width comma or stop.
+    "a number after a full-width comma": (
+        ".txt", "調査対象は男性，12名と女性８名であった。".encode(),
+        "調査対象は男性，12名と女性８名であった。", "12", None),
+    "a number after a full-width stop": (
+        ".txt", "報告は２件であった．65歳以上の患者であった。".encode(),
+        "報告は２件であった．65歳以上の患者であった。", "65", None),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(_TRUE_AS_PRINTED))
+def test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified(project: Path, kind: str) -> None:
+    """A Japanese government's page in Shift_JIS read as UTF-8 held no Japanese sentence, an
+    entity (&Delta;) was left as typed and a tag set a space inside a sentence; a full-width
+    digit stated no number; a display that groups its thousands as the journal does was not
+    stated by a source that does not; and a year given in the Japanese calendar stated no
+    Western year. Each refused a true quote (Drug_Japan D24, D27, D28, D25)."""
+    _stored_as(project, *_TRUE_AS_PRINTED[kind])
+    report = _literature_report(project)
+    assert report.counts["literature_failed"] == 0, report.render(project)
+    assert report.counts["literature_verified"] == 2, report.render(project)
+
+
+#: The same copies, each with a quote or a value it does not hold: what the reading of them
+#: must still refuse, as the code G7 fails it with.
+_FALSE_AS_PRINTED = {
+    "a sentence the page does not hold": (
+        (".html", _SHIFT_JIS_PAGE,
+         "全国に216店舗存在した危険ドラッグ販売店は、平成27年7月に全滅しました。", "216", None),
+        "quote-not-in-source"),
+    "a word the tag does not split": (
+        (".html", _ENTITY_PAGE,
+         "Δ9-THC の含有量が○本 施行により規制された製品は 14 品目であった。", "14", None),
+        "quote-not-in-source"),
+    "the digit of a longer number": (
+        (".txt", "大麻所持：１５年以下の懲役。".encode(), "大麻所持：１５年以下の懲役。", "5",
+         None),
+        "value-not-in-quote"),
+    "a decimal point for a comma": (
+        (".txt", b"Among these posts, 1.041 medication names were found.",
+         "Among these posts, 1.041 medication names were found.", "1,041", None),
+        "value-not-in-quote"),
+    "the first group of a longer number": (
+        (".txt", b"Among these posts, 1,041,500 medication names were found.",
+         "Among these posts, 1,041,500 medication names were found.", "1,041", None),
+        "value-not-in-quote"),
+    "another year of the era": (
+        (".txt", "改正法は令和８年５月１日から施行される。".encode(),
+         "改正法は令和８年５月１日から施行される。", "2025", "japanese"), "value-not-in-quote"),
+    "an era's year with no calendar named": (
+        (".txt", "改正法は令和８年５月１日から施行される。".encode(),
+         "改正法は令和８年５月１日から施行される。", "2026", None), "value-not-in-quote"),
+    # Round 1 of #1019: a superscript beside a digit is no part of the number, and the digits
+    # after a point with no figure before it are no number of their own.
+    "a superscript after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<sup>2</sup> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    # Round 2 of #1019: the same mark in other markup, which main read apart as it read every
+    # tag: a raised span (Google Docs' export of a superscript), a link and an italic.
+    "a raised span after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<span style=\"vertical-align:super\">2</span>"
+                  b" for hepatic events in these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "a linked reference mark after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<a href=\"#r2\">2</a> for hepatic events in "
+                  b"these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an italic digit after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<i>2</i> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an exponent after a number": (
+        (".html", b"<html><body><p>Each well of the plate held 10<sup>5</sup> cells in the "
+                  b"culture medium.</p></body></html>",
+         "Each well of the plate held 105 cells in the culture medium.", "105", None),
+        "quote-not-in-source"),
+    "a decimal with no figure before its point": (
+        (".txt", b"The odds ratio for hepatic events was .37 in these reports.",
+         "The odds ratio for hepatic events was .37 in these reports.", "37", None),
+        "value-not-in-quote"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(_FALSE_AS_PRINTED))
+def test_a_copy_read_as_its_publisher_wrote_it_still_refuses_a_misquote(
+    project: Path, kind: str
+) -> None:
+    """Reading a copy in its own character set, with its entities and markup read as a browser
+    shows them, its full-width digits as digits, a number's thousands grouped either way and
+    an era's year as its Western one, finds a true quote; each of these still finds no false
+    one (Drug_Japan D24, D25, D27, D28)."""
+    stored, code = _FALSE_AS_PRINTED[kind]
+    _stored_as(project, *stored)
+    report = _literature_report(project)
+    assert code in {f.code for f in report.failures}, report.render(project)
+    assert report.counts["literature_failed"] == 1, report.render(project)
+
+
 # ------------------------------------------- a recorded source that is not on this computer
 # New projects keep literature/sources/ out of git, and literature/sources.yaml in it (Basile,
 # 2026-10-20, confirmed 2026-11-05). On a fresh clone or in CI a source the record lists is
@@ -31045,13 +31271,176 @@ def _named(root: Path, document: Path) -> list[tuple[str, str]]:
     from manuscript_guard.build.blinding import check_blinded
 
     project, _ = load_project(root)
-    found = check_blinded(project, document).findings
-    assert all(f.code == "blind-document-names-author" and f.severity == "fail" for f in found)
+    report = check_blinded(project, document)
+    found = report.failures
+    assert all(f.code == "blind-document-names-author" for f in found)
+    assert all(f.code == "blind-document-family-name" for f in report.warnings)
+    assert len(found) + len(report.warnings) == len(report.findings)
     return sorted(
         (re.match(r"(['\"])(.*?)\1 is in ", f.message)[2],
          re.search(r" is in (.*) of ", f.message)[1])
         for f in found
     )
+
+
+def _alone(root: Path, document: Path) -> list[tuple[str, str]]:
+    """Each family name the blind check warns stands alone in `document`, and where."""
+    from manuscript_guard.build.blinding import check_blinded
+
+    project, _ = load_project(root)
+    return sorted(
+        (re.match(r"(['\"])(.*?)\1, an author's family name, stands alone in ", f.message)[2],
+         re.search(r" stands alone in (.*) of ", f.message)[1])
+        for f in check_blinded(project, document).warnings
+    )
+
+
+def test_a_family_name_alone_in_a_blind_document_is_a_warning(
+    project: Path, tmp_path: Path
+) -> None:
+    """An author's family name standing alone in a document reviewed blind is a warning,
+    once for each place, and no failure: "Example and Sample wrote the protocol" (F12 of the
+    Known-gaps triage; Basile, 2026-12-10). Not inside the name in full, which fails as it
+    did; not in another case, inside a longer word or joined by a hyphen; not in the
+    reference list, an address, or a review that is not blind."""
+    from manuscript_guard.build.blinding import check_blinded
+
+    _blind(project)
+
+    def paragraph(text: str) -> str:
+        return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+    alone = _word(tmp_path / "a.docx", paragraph("Example and Sample wrote the protocol, and "
+                                                 "Example drew the figure."))  # fmt: skip
+    assert _alone(project, alone) == [("Example", "the text"), ("Sample", "the text")]
+    assert _named(project, alone) == []
+    report = check_blinded(load_project(project)[0], alone)
+    assert report.ok and "third person" in report.warnings[0].hint
+    # The other side of each.
+    none = (
+        paragraph("As Ada Example and B. Sample showed, and Example, A. after them.")
+        + paragraph("An example, the Examples, an Example-based rule and a non-Sample one.")
+        + "<w:p><w:pPr><w:pStyle w:val='Bibliography'/></w:pPr><w:r><w:t>Example A, Sample B. "
+        "A study. 2019.</w:t></w:r></w:p>"
+        + "<w:p><w:r><w:fldChar w:fldCharType='begin'/></w:r><w:r><w:instrText> HYPERLINK "
+        "\"https://files.invalid/Example/Sample\" </w:instrText></w:r><w:r><w:fldChar "
+        "w:fldCharType='end'/></w:r></w:p>"
+    )
+    full = _word(tmp_path / "b.docx", none)
+    assert _alone(project, full) == []
+    assert _named(project, full) == [("Ada Example", "the text"), ("Blaise Sample", "the text")]
+    # In Word's author field, where a user name is often the family name.
+    core = (f"<cp:coreProperties {_CORE_NS}><dc:creator>Example</dc:creator>"
+            "</cp:coreProperties>")  # fmt: skip
+    assert _alone(project, _word(tmp_path / "c.docx", docProps__core_xml=core)) == [
+        ("Example", "the document's author (dc:creator)")]
+    _blind(project, "single")
+    assert _alone(project, alone) == []
+
+
+def test_a_cited_author_s_name_in_a_citation_is_no_family_name_alone(
+    project: Path, tmp_path: Path
+) -> None:
+    """A work of the authors' own cited in the third person is what a blind review asks
+    for: the family name of an author the bibliography gives a work to is not warned of in a
+    citation as a style prints it, before a year or "et al." (the author, 2026-12-10; round
+    1 of #1014). It is warned of anywhere else, and so is a name the bibliography gives no
+    work to, in a citation or not."""
+    from manuscript_guard.build.blinding import cited_families, family_names
+
+    _blind(project)
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + "\n@article{own2019,\n  author = "
+                   "{Example, Ada and {Other}, Ben},\n  title = {A Sample of reports},\n"
+                   "  year = {2019}\n}\n", encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    assert cited_families(loaded, family_names(loaded.authors)) == {"Example"}
+
+    def paragraph(text: str) -> str:
+        return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+    cited = _word(tmp_path / "a.docx", paragraph(
+        "As shown before (Example 2019; Other and Example 2019), by Example et al. [3], by "
+        "Example and Other (2019) and in Example, Other, and Third 2020; and with co-authors "
+        "of other names (Example and van der Meer 2019; Example and \u00d6zdemir 2019; Example "
+        "and Le Roux 2019; Example, de Souza, and Third 2019)."))
+    assert _alone(project, cited) == []
+    elsewhere = _word(tmp_path / "b.docx", paragraph(
+        "Example drew the figure, and the Example cohort is described by Sample (2019)."))
+    assert _alone(project, elsewhere) == [("Example", "the text"), ("Sample", "the text")]
+    # A name as a Better BibTeX export writes it, in TeX, is the one authors.yaml writes.
+    chretien = family_names({"authors": [{"given": "B", "family": "Chr\u00e9tien"},
+                                         {"given": "S", "family": "Sal\u00edtez"},
+                                         {"given": "N", "family": "Nobody"}]})  # fmt: skip
+    bib.write_text("@article{a,\n  author = {Chr{\\'e}tien, Basile and Sal{\\'\\i}tez, Ana},\n"
+                   "  year = {2019}\n}\n", encoding="utf-8")  # fmt: skip
+    assert cited_families(loaded, chretien) == {"Chr\u00e9tien", "Sal\u00edtez"}
+    # With no bibliography to read, as where the citations come from Zotero alone, a citation
+    # is known by its shape, for every author.
+    bib.unlink()
+    assert cited_families(loaded, chretien) == {"Chr\u00e9tien", "Sal\u00edtez", "Nobody"}
+    assert _alone(project, cited) == []
+    assert _alone(project, elsewhere) == [("Example", "the text")]
+
+
+def test_a_family_name_alone_is_said_with_its_place_s_hint_and_printed_by_submit(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """Round 1 of #1014. A family name alone in Word's author field is told how to clear
+    the field, not to write in the third person; and `submit --document` prints the
+    warning, which it printed only with a failure, and assembles the pack."""
+    from manuscript_guard.build.blinding import check_blinded
+    from manuscript_guard.cli import main
+
+    _blind(project)
+    core = (f"<cp:coreProperties {_CORE_NS}><dc:creator>Example</dc:creator>"
+            "</cp:coreProperties>")  # fmt: skip
+    field = _word(tmp_path / "c.docx", "<w:p><w:r><w:t>Example drew it.</w:t></w:r></w:p>",
+                  docProps__core_xml=core)  # fmt: skip
+    hints = {f.message.split(" in ")[1].split(" of ")[0]: f.hint
+             for f in check_blinded(load_project(project)[0], field).warnings}  # fmt: skip
+    assert "third person" in hints["the text"]
+    assert "Inspect Document" in hints["the document's author (dc:creator)"]
+    assert "third person" not in hints["the document's author (dc:creator)"]
+    if shutil.which("pandoc") is None:
+        return
+    main_text = project / "manuscript" / "main.md"
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + "\nExample drew the figure.\n", encoding="utf-8")  # fmt: skip
+    assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
+    capsys.readouterr()
+    document = str(project / "build" / "manuscript.docx")
+    assert main(["submit", str(project), "--document", document, "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    assert "'Example', an author's family name, stands alone in the text" in said, said
+    assert "The pack is not assembled" not in said
+
+
+def test_a_family_name_alone_in_a_blind_latex_folder_is_a_warning(
+    project: Path, tmp_path: Path
+) -> None:
+    """The LaTeX submission folder is read for a family name alone as the Word document
+    is, the name as LaTeX types it too, and not its `thebibliography`."""
+    from manuscript_guard.build.blinding import check_blinded_latex
+
+    _blind(project)
+    authors = project / "authors.yaml"
+    authors.write_text(authors.read_text(encoding="utf-8").replace(
+        "family: Sample", "family: S\N{LATIN SMALL LETTER A WITH ACUTE}mple"),
+        encoding="utf-8")  # fmt: skip
+    main = tmp_path / "main.tex"
+    main.write_text(
+        "\\documentclass{article}\n\\begin{document}\n"
+        "Example and S\\'{a}mple wrote the protocol.\n"
+        "\\begin{thebibliography}{9}\n\\bibitem{a} Example A. A study. 2019.\n"
+        "\\end{thebibliography}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    report = check_blinded_latex(load_project(project)[0], [main])
+    assert report.ok
+    assert sorted(f.message.split(",")[0] for f in report.warnings) == [
+        "'Example'", "'S\N{LATIN SMALL LETTER A WITH ACUTE}mple'"]
+    assert {f.code for f in report.findings} == {"blind-document-family-name"}
 
 
 _CORE_NS = (
@@ -31248,10 +31637,11 @@ def test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A blind document is read for the names
     `authors.yaml` gives, as they are written there"): a nickname, a given name of several
-    words cut to its first, a family name alone, a name in another script, a user name in
-    Word's author fields, an institution's abbreviation or city, a funder and an ethics
-    committee are not found; a raster figure is not read, and the SVG the manuscript places
-    beside it is. The 2026-11-09 triage planned a fix (F12), which will change this test."""
+    words cut to its first, a name in another script, a user name in Word's author fields,
+    an institution's abbreviation or city, a funder and an ethics committee are not found; a
+    raster figure is not read, and the SVG the manuscript places beside it is. A family name
+    alone is a warning, here in each paragraph that holds one, and is all that is said of
+    "Addy Example" or of the funder."""
     _blind(project)
     authors = project / "authors.yaml"
     authors.write_text(authors.read_text(encoding="utf-8").replace(
@@ -31288,6 +31678,7 @@ def test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind
     with zipfile.ZipFile(document, "a") as archive:
         archive.writestr("word/media/image1.png", raster)
     assert _named(project, document) == []
+    assert _alone(project, document) == [("Example", "the text"), ("Sample", "the text")]
     # The other side of each: the name as `authors.yaml` writes it is found in the text and
     # in Word's author field, and a figure is read through the SVG placed beside it.
     (project / "figures" / "forest.svg").write_text(
@@ -31309,7 +31700,8 @@ def test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list(
 ) -> None:
     """A self-citation prints the authors' names in the reference list, which the journals
     ask for in the third person rather than taken out, and a localised Word may give the
-    list's style another identifier. A family name alone, a name with a letter more, a city
+    list's style another identifier. A family name alone is a warning and no failure; a
+    name with a letter more, a city
     and a country name nobody, nor does an article before the family name or a letter after
     it (round 1 of #273: "A Cross-sectional study" named Anna Cross); and a review that is
     not blind is not read."""

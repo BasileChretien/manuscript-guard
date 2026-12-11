@@ -23,6 +23,11 @@ Better BibTeX and tracks its behaviour, so a pinned copy would go stale.
 After a live build the document is reopened and its Zotero fields counted, because the
 filter fails quietly when Zotero is closed — the result looks fine until someone clicks
 Refresh in Word and every citation vanishes.
+The count is said with what a reader of that document sees: until Zotero refreshes the
+fields in Word, placeholders for the citations and for the reference list. The build says to
+build with `--offline` for anyone without Zotero (athlete-leakage-study A8: a live build went
+to a co-author and showed "{Bibliography: in Word, open the Zotero tab and click Refresh}").
+It writes no second copy: the author chooses which one to send.
 
 CI installs the pandoc version pinned as `MANUSCRIPT_GUARD_REQUIRE_PANDOC` in
 `.github/workflows/ci.yml`, and with that variable set the test suite refuses to start

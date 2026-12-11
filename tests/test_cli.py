@@ -841,6 +841,43 @@ def test_an_offline_build_says_its_citations_are_text_and_check_notes_it(
     assert "citations-not-live" not in {f.code for f in _findings(project)}
 
 
+@needs_pandoc
+def test_a_live_build_says_its_citations_show_only_once_zotero_refreshes_them(
+    project: Path, capsys, monkeypatch
+) -> None:
+    """athlete-leakage-study A8: a live build was sent to a co-author, who saw placeholders and
+    "{Bibliography: in Word, open the Zotero tab and click Refresh}", and the build had said
+    nothing of it. The build is made offline here and reported as live, with two fields."""
+    import dataclasses
+
+    from manuscript_guard import cli
+    from manuscript_guard.build.document import OFFLINE
+    from manuscript_guard.findings import Report
+
+    real = cli.build_document
+
+    def as_if_live(project, assembled, *, mode, **kwargs):
+        built = real(project, assembled, mode=OFFLINE, **kwargs)
+        return dataclasses.replace(built, mode=mode, report=Report(counts={"zotero_fields": 2}))
+
+    monkeypatch.setattr(cli, "build_document", as_if_live)
+    assert run("build", str(project)) == 0
+    out = capsys.readouterr().out
+    assert "2 live Zotero citation fields\n" in out
+    assert "a reader sees placeholders for these citations and for the reference list" in out
+    assert "For anyone without Zotero, build it with --offline." in out
+
+
+def test_a_live_build_with_no_field_says_nothing_of_them(capsys) -> None:
+    from manuscript_guard.cli_build import _said_live_citations
+
+    for fields in (None, 0):
+        _said_live_citations(fields)
+    assert capsys.readouterr().out == ""
+    _said_live_citations(1)
+    assert capsys.readouterr().out.startswith("1 live Zotero citation field\n")
+
+
 def test_an_offline_build_does_not_say_a_live_one_would_fail_when_zotero_was_slow(
     capsys, monkeypatch
 ) -> None:

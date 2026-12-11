@@ -23250,6 +23250,33 @@ def test_an_unsigned_attestation_fails_once_and_its_bindings_resolve(
     assert "attested.yaml" in about[0][1]
 
 
+@pytest.mark.parametrize("unsigned", [None, "", "  "])
+def test_an_unsigned_attestation_is_marked_a_defect_in_the_annotated_copy(
+    project: Path, unsigned: str | None
+) -> None:
+    """HTA B1, round 1 of #1042: an unsigned entry of attested.yaml is read now, and before
+    drafting its failure is a note, so the annotated copy is built. It marked the value
+    green, "traced to a results value or a stored source", with no name absent or empty,
+    and cyan, "a named person's written word", with a name of spaces. Nobody has signed it:
+    it is marked red, and its note says so."""
+    from manuscript_guard.annotate import DEFECT, annotate
+    from manuscript_guard.classify import Classifier
+
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if unsigned is None:
+        del document["entries"][0]["attested_by"]
+    else:
+        document["entries"][0]["attested_by"] = unsigned
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    namespace = load_namespace(load_project(project)[0])[0]
+    _text, marks = annotate("Some {{lit.agency.withdrawn_estimate}} patients.\n", namespace,
+                            Classifier.load([], []), counter=[0])  # fmt: skip
+    (mark,) = marks
+    assert mark.tier == DEFECT, mark
+    assert "nobody has signed" in mark.detail, mark
+
+
 def test_an_entry_the_schema_refuses_leaves_the_rest_of_its_file(project: Path) -> None:
     """HTA B1: one ledger entry refused left every key of the ledger unknown. The entry is left
     out alone, the binding to it says that its entry is refused and where, with no guess at

@@ -127,7 +127,16 @@ class Composed:
     def render(self, where: str) -> tuple[str, list[str]]:
         shown = [_emitted_display(where, value, display, digits)
                  for value, digits, display in self.parts]  # fmt: skip
-        return self.template.format(*shown), shown
+        # Filled the way `tables.rebuilt` and the R emitter split it, on `{}` alone, so a
+        # doubled brace stays as written and the cell rebuilds to itself: `str.format`
+        # printed `{{a.b}}` as `{a.b}`, which no template rebuilt (F07 of the Known-gaps
+        # triage). A template whose `{}` are not as many as its parts is left to
+        # `str.format`, as before.
+        pieces = self.template.split("{}")
+        if len(pieces) != len(shown) + 1:
+            return self.template.format(*shown), shown
+        filled = (piece + part for piece, part in zip(pieces, [*shown, ""], strict=True))
+        return "".join(filled), shown
 
 
 def _emitted_display(key: str, value: object, display: str | None, digits: int | None) -> str:
@@ -238,6 +247,13 @@ def _cell(
         except MissingValueError:
             raise
         except DisplayError as exc:
+            if row in (CAPTION_ROW, HEADER_ROW):
+                # The table's `digits=` rounds the body's cells only, so it is no advice
+                # for a caption or a header (F07 of the Known-gaps triage).
+                raise DisplayError(
+                    f"{exc}. The table's `digits=` rounds the cells of its body only: "
+                    f'compose this one, as em.cell("{{}}", (value, digits))'
+                ) from exc
             raise DisplayError(
                 f"{exc}. Pass `digits=` to table() — an int for every column, or a "
                 f"{{column: digits}} mapping"
@@ -1579,7 +1595,9 @@ class Emitter:
         (labels, group names, "n/a") are unaffected.
 
         The caption and the column headers take what a cell takes, so a count goes into
-        either as `em.cell("Reports by group, of {} in all.", n)`. A `{{...}}` binding in any
+        either as `em.cell("Reports by group, of {} in all.", n)`; the table's `digits=`
+        rounds the body only, so a float goes into either through `em.cell` with its own
+        digits. A `{{...}}` binding in any
         of them is refused: bindings are resolved in the prose, not in emitted text, and one
         left in a caption would print as braces.
         """
@@ -2122,8 +2140,8 @@ class Emitter:
         except Exception as exc:  # noqa: BLE001 - a half-configured project must not stop an analysis
             if self.root is None or not (Path(self.root) / "paper.yaml").is_file():
                 return Classifier.load(), ""
-            unread = (f"paper.yaml could not be read, so its terms and conventions were not "
-                      f"applied: {exc}")  # fmt: skip
+            unread = (f"the project could not be loaded, so paper.yaml's terms and "
+                      f"conventions were not applied: {exc}")  # fmt: skip
             print(f"manuscript-guard: {unread}", file=sys.stderr)
             return Classifier.load(), unread
 

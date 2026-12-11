@@ -29,8 +29,8 @@ from manuscript_guard.literature.placement import why_not_found
 from manuscript_guard.literature.sources import (
     WORDS_BESIDE,
     UnreadableSource,
-    contains,
-    read_source,
+    quote_found,
+    read_unfolded,
     states_value,
     words_beside,
 )
@@ -121,7 +121,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
             continue
 
         try:
-            text = read_source(path) if here else ""
+            text = read_unfolded(path) if here else ""
         except UnreadableSource as exc:
             unverifiable += 1
             report = report.with_findings(
@@ -136,7 +136,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
             )
             continue
 
-        if here and not contains(text, quote):
+        if here and not quote_found(path, quote, text):
             failed += 1
             # What the source holds of the quote, and what stands in the way: said, and
             # deciding nothing (`literature/placement.py`).

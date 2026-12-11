@@ -821,11 +821,18 @@ def _emitted_tables(results: Results, classifier: Classifier) -> Report:
                     code=problem.code,
                     message=f"{problem.where}: {problem.message}",
                     path=table.source,
-                    hint="emit the table from the analysis rather than editing the fragment; "
-                    "a cell nothing published is a number with no origin",
+                    hint=_BINDING_HINT if problem.code == "binding-in-table" else _TABLE_HINT,
                 )
             )
     return report
+
+
+_TABLE_HINT = ("emit the table from the analysis rather than editing the fragment; "
+               "a cell nothing published is a number with no origin")  # fmt: skip
+#: A binding left in emitted text is no typed number: what it needs is said apart.
+_BINDING_HINT = ("in the analysis, emit the value the binding stands for and compose the text "
+                 "with it, or move the sentence into the manuscript's prose, where a binding "
+                 "is resolved")  # fmt: skip
 
 
 def _harvested(results: Results, source) -> bool:

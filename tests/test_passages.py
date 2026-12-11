@@ -822,10 +822,12 @@ def test_the_authors_judgement_is_not_shown_to_a_co_author(project: Path) -> Non
     """Shown, it would tell them the answer before they read; and its digest would refuse
     their answer for a judgement recorded after it."""
     before = first(claim_items(project))["digest"]
-    write(project, judged("supports"))
+    # A judge named nowhere else in the example: Ada Example signs the cited work's exception,
+    # which the page shows in full (#1051).
+    write(project, judged("supports", by="Grace Judgement"))
     item = first(claim_items(project))
     assert item["digest"] == before
-    assert "Ada Example" not in json.dumps(item)
+    assert "Grace Judgement" not in json.dumps(item) and "judged" not in json.dumps(item)
 
 
 def test_a_passages_file_the_checker_cannot_use_is_said(project: Path) -> None:

@@ -12794,6 +12794,12 @@ def test_none_is_a_correction_with_its_reason(project: Path) -> None:
         # with X or XX for its number is a slot, though X is ten in Roman numerals.
         "[Insert Table X here]",
         "[INSERT FIGURE XX]",
+        # athlete-leakage-study A3: a marker that explains itself after a colon or a dash,
+        # as the tool's own documents write them, passed at every stage.
+        "[TO BE SUPPLIED: publish the reserved deposit, doi:10.5281/zenodo.1234567, and cite it]",
+        "[TO BE CONFIRMED: the dates of the second wave]",
+        "[TODO - check the dates]",
+        "[TBD: ask the\nregistry]",
     ],
 )
 def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None:
@@ -12802,6 +12808,17 @@ def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None
     _with_paragraph(project, f"The cohort was {slot} as planned.")
     said = _placeholders(_g6(project))
     assert [severity for severity, _ in said] == ["fail"], said
+
+
+def test_a_marker_that_explains_itself_fails_in_the_supplement_too(project: Path) -> None:
+    """athlete-leakage-study A3, in the supplement, which is checked as the main text is."""
+    supplement = project / "manuscript" / "supplementary" / "S3_deposit.md"
+    supplement.parent.mkdir(parents=True, exist_ok=True)
+    supplement.write_text("# Deposit\n\nThe code is deposited [TO BE SUPPLIED: publish the "
+                          "deposit, then give its DOI].\n", encoding="utf-8")  # fmt: skip
+    found = [f for f in _g6(project).findings if f.code == "model-artefact"]
+    assert [(Path(f.path).name, f.line, f.severity) for f in found] == [
+        ("S3_deposit.md", 3, "fail")]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -12862,6 +12879,9 @@ def test_a_placeholder_in_the_manuscript_fails(project: Path, slot: str) -> None
         # All in capitals with a Roman numeral, which the capitals rule read as a slot.
         "[INSERT TABLE XIV]",
         "[INSERT FIGURE IV ABOUT HERE]",
+        # A label before a colon, and an abbreviation with its value (athlete-leakage-study A3).
+        "[NOTE: the appendix lists each site.]",
+        "the interval [CI: 95%] was wide",
     ],
 )
 def test_what_looks_like_a_placeholder_and_is_prose_passes(project: Path, prose: str) -> None:

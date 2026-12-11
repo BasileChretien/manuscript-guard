@@ -1,6 +1,6 @@
 ---
 name: literature-verify
-description: Retrieve a source, extract a value with its verbatim quote, and record it so the chain from manuscript to published sentence can be verified; and record the passage of a cited work that supports a sentence citing it. Use when adding a number from the literature, when check reports literature-source-missing, quote-not-in-source, passage-not-in-source, passage-stale, passage-claim-stronger, passage-claim-moved or statements-without-passage, or when a citation needs a stored source or a supporting passage.
+description: Retrieve a source, extract a value with its verbatim quote, and record it so the chain from manuscript to published sentence can be verified; and record the passage of a cited work that supports a sentence citing it. Use when adding a number from the literature, when check reports literature-source-missing, quote-not-in-source, passage-not-in-source, passage-stale, passage-claim-stronger, passage-claim-moved, statements-without-passage, source-not-gathered, source-exception-unsigned or source-exception-stand-in-missing, or when a citation needs a stored source or a supporting passage.
 ---
 
 # Recording a number from the literature
@@ -73,7 +73,8 @@ never to do there: [references/browser-retrieval.md](references/browser-retrieva
 there is no such browser, or the page offers no PDF, give the user the list and ask them for
 the PDFs they can get. Save what you can actually read:
 
-- **Full text** — the PDF, or the article page saved as HTML.
+- **Full text** — the PDF, the article page saved as HTML, or the JATS XML that PubMed
+  Central or Europe PMC serves, saved as `<key>.xml`: it is read as its text.
 - **Abstract only** — when the full text is genuinely unreachable. Save the abstract page.
   This is a legitimate outcome, not a failure; it is recorded as such and never blocks a
   build.
@@ -94,6 +95,36 @@ needs; do not sweep a publisher's site.
 
 **When you cannot get it at all**, stop and tell the user which source you could not
 reach and why. Do not guess the value, and do not write an attestation yourself — see §4.
+
+### A cited work whose document cannot be had
+
+Every cited work is gathered before the co-authors' pages go out. `check` reports one with no
+stored copy (`source-not-gathered`: a note while drafting, a warning at internal review, a
+failure at submission), and `checker build` writes no page while one is left. A book's cited
+pages, scanned, are a copy: save them as `literature/sources/<key>.pdf`. Where the document
+itself cannot be had, the author says why in `literature/exceptions.yaml`. Draft the entry,
+name yourself in `entered_by`, and leave `by` for the author, as for an attestation (§4):
+
+```yaml
+schema: manuscript-guard/exceptions/1
+works:
+  - key: strom2019pharmacoepidemiology
+    reason: print-only   # paywalled, print-only, gone, restricted, personal-communication, other
+    note: Read in the hospital library's printed copy; chapter 13, pages 223-225.
+    instead: excerpt     # abstract, secondary (+ secondary: <key>), excerpt (+ file:), nothing
+    file: sources/strom2019pharmacoepidemiology.excerpt.pdf
+    by: ""               # the author signs
+    entered_by: the agent that drafted it
+    signed_on: 2026-12-11
+```
+
+What stands in has to be there: the stored abstract for `abstract` (`sync-sources` fetches
+it), a full copy of the secondary work for `secondary`, the file for `excerpt`. An entry
+nobody signed, or one a model's name signs, counts for none (`source-exception-unsigned`), and
+so does one whose stand-in is missing (`source-exception-stand-in-missing`). The co-author's
+page shows the entry in full beside the work. `sync-sources` keeps looking for an excepted
+work at each run; once it stores a copy, `check` says the entry can go. A `@software` or
+`@dataset` entry needs neither a copy nor an exception.
 
 ## 2. Extract the value
 
@@ -153,6 +184,14 @@ actually state the number it is offered as evidence for — usually the quote is
 before or after the one wanted. `quote-too-short` means fewer than four words stand beside
 the value in its quote, which shows only that the value is in the source: quote the
 sentence that says what it is of, the measure, the population and the outcome.
+
+A value from a table: copy the row as the stored file's text gives it, the PDF laid out, where
+the row stands together on one line, and add `row:` (its label) and `column:` (its column's
+heading) as the source prints them. The quote must hold the label and state the value once
+(`row-not-in-quote`, `value-twice-in-row`), the heading must be in the source
+(`column-not-in-source`), and their words count toward the four. Where no reading holds the
+row together, or the table is a picture, the value goes in `attested.yaml` (section 4): the
+table and the row as its locator, and a statement that the table could not be read as text.
 
 A quotation written into the prose, four words or more in quotation marks in a sentence
 that cites a work, is looked for in that work's stored source: `quotation-not-in-source`

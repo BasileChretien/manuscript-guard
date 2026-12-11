@@ -1917,6 +1917,44 @@ def test_an_attester_named_in_a_codex_patch_is_refused(project: Path, capsys) ->
     assert "Bo Example" in reason(result) and "makes it themselves" in reason(result)
 
 
+def _exceptions(project: Path) -> Path:
+    return project / "literature" / "exceptions.yaml"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "asked"),
+    [
+        # Who says the document cannot be had: the author's statement.
+        ("    by: Ada Example", "    by: Bo Example", True),
+        ("    signed_on: 2026-08-03", "    signed_on: 2026-08-03\n  - {key: x, by: Cy}", True),
+        # The rest of the entry, the date and an empty signer, are not.
+        ("    instead: abstract", "    instead: nothing", False),
+        ("    signed_on: 2026-08-03", "    signed_on: 2026-08-04", False),
+        ("    by: Ada Example", '    by: ""', False),
+        # Who wrote it down is not who signs it.
+        ("    signed_on: 2026-08-03", "    signed_on: 2026-08-03\n    entered_by: Claude Code",
+         False),
+    ],
+)  # fmt: skip
+def test_an_exception_edit_is_put_to_the_author_only_where_it_names_a_signer(
+    in_claude_code: Path, old: str, new: str, asked: bool, capsys
+) -> None:
+    path = _exceptions(in_claude_code)
+    assert path.read_text(encoding="utf-8").count(old) == 1
+    payload = _writes(in_claude_code, "Edit", file_path=str(path), old_string=old,
+                      new_string=new)  # fmt: skip
+    result = run("guard-write", payload, capsys)
+    assert decision(result) == ("ask" if asked else None)
+    if asked:
+        assert "cannot be had" in reason(result) and "Ada Example" not in reason(result)
+
+
+def test_a_file_named_exceptions_elsewhere_is_no_exception(in_claude_code: Path, capsys) -> None:
+    other = in_claude_code / "notes" / "exceptions.yaml"
+    payload = _writes(in_claude_code, file_path=str(other), content="by: Bo Example\n")
+    assert decision(run("guard-write", payload, capsys)) is None
+
+
 def test_an_unreadable_or_curly_quoted_attester_is_not_asked(
     in_claude_code: Path, monkeypatch, capsys
 ) -> None:

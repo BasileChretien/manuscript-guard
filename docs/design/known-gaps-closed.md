@@ -3,6 +3,21 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Five of the emitters' and the tables' messages and digests (2026-12-11).** The
+  2026-11-09 triage planned them under F07, and these five are the part of it done. Under
+  "The emitters": a `.txt` input checked out with CRLF line ends read as `input-changed`;
+  it is compared with its CR LF pairs folded each way too, a CR alone staying content
+  (Basile, 2026-12-11). That row alone is closed there: the entry's rows on paths (where
+  R reads a relative input, a path through a link, `~name`, the case of a path and of R's
+  lockfiles on Windows) are open, and it keeps its `To fix.` "The Python emitter blames `paper.yaml` for any project it cannot load": the
+  refusal says the project could not be loaded; the terms lost with a bad `authors.yaml`
+  are open under "An authors.yaml the Python emitter cannot read costs it the project's
+  terms". Under "A binding in emitted table text is found in its Markdown form only": *A
+  literal brace*, `Composed.render` fills its template as `tables.rebuilt` and the R emitter
+  split it, so `{{a.b}}` in a template is kept and refused as `binding-in-table`; *A hint
+  meant for a typed number*, `binding-in-table` has a hint of its own; *A bare float caption
+  or header* is told to compose it with `em.cell`, and `Emitter.table`'s docstring says the
+  table's `digits=` rounds the body only.
 - **A quote's ellipsis, a heading over a cited sentence, and a group library's keys
   (2026-12-11).** The 2026-11-09 triage planned them as F02. "An ellipsis set against a
   value hides it": `…14 per 100 000` did not state 14, the folded ellipsis's last stop
@@ -33,6 +48,17 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   a repository `init` now asks `git check-ignore`, for the folders paper.yaml names, and
   says a reason for each missing line. What is left, outside a repository and for
   `.gitattributes`, is the open entry of that name.
+- **A box's words counted towards the main text's word limit (2026-12-10).** It stood under
+  "The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read": every
+  section but the Abstract and the References was main text, so a journal that counts its
+  Highlights apart held the paper to a count that included them, and its Keywords and
+  declarations with them. A review of 8,105 words of body was reported at 8,351 against a
+  limit of 8,000 (Drug_Japan D40). G4's count now leaves out each box the profile declares,
+  the Keywords and the statements of the back matter, counts the boxes or the statements back
+  in where the profile says the journal's limit does (`limits.main_text_includes`), and names
+  what it left out in the finding that gives the count (`text.sections.measure`). What it
+  still misses is an open entry, "What the main text's count leaves out is known by its
+  headings".
 - **Four of the hooks and of `next` (2026-12-10).** The 2026-11-09 triage planned them as
   F16. Under "The submission guard said nothing about a project it could not read": a folder
   under `manuscript/` named like a source, `notes.md`, made G11 report the system's

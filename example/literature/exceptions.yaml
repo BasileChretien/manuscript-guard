@@ -1,0 +1,14 @@
+schema: manuscript-guard/exceptions/1
+
+# Each cited work whose document cannot be stored under literature/sources/: why, what stands
+# in for it, and the person who says so. `check` reports a cited work with neither a copy nor
+# an entry here, and `checker build` writes no page while one is left.
+works:
+  - key: fictionalClassSignal2019
+    reason: paywalled
+    note: >-
+      Neither author's library subscribes to the journal, and the publisher's page gives the
+      abstract alone.
+    instead: abstract
+    by: Ada Example
+    signed_on: 2026-08-03

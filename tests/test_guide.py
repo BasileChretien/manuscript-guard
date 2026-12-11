@@ -564,6 +564,9 @@ def test_next_lists_the_works_with_no_stored_source_before_the_co_author_s_page(
     assert action.title.startswith("Store the sources of 12 cited works")
     assert "@work0 (no DOI)" in action.why and "@work1 (https://doi.org/10.1000/1)" in action.why
     assert "and 2 more" in action.why and "work10" not in action.why
+    # Round 1 of #1051: G7 holds it from internal review, so "none is required" is not said.
+    assert "none is required by a gate" not in action.why
+    assert "fails it at submission" in action.why
     assert "optional:sources" not in {
         a.id for a in decide(settled(tmp_path, stage="internal-review"))}
     failing = settled(tmp_path, stage="internal-review", sources_wanted=wanted,
@@ -581,6 +584,15 @@ def _wanted(project: Path) -> tuple:
     from manuscript_guard.guide.reading import _sources_wanted
 
     return _sources_wanted(load_project(project)[0], "markdown", "internal-review", [])
+
+
+def test_a_work_whose_exception_counts_is_not_wanted(project: Path) -> None:
+    """The example's signal is held as its abstract alone, and its exception, signed, says the
+    abstract stands in (Basile, 2026-12-11): it is not asked for again. Without the exception,
+    it is."""
+    assert _wanted(project) == ()
+    (project / "literature" / "exceptions.yaml").unlink()
+    assert _wanted(project) == (("fictionalClassSignal2019", ""),)
 
 
 def test_a_work_whose_copy_is_recorded_on_another_computer_is_not_wanted(project: Path) -> None:
@@ -954,7 +966,7 @@ def test_every_person_only_code_is_the_authors() -> None:
               "currency-reply-not-a-person",
               "similar-decision-not-human", "data-source-not-a-person",
               "design-override-unsigned", "figures-not-seen", "journal-manual-unsigned",
-              "approval-missing", "approval-stale",
+              "approval-missing", "approval-stale", "source-exception-unsigned",
               # Round 2: a finding left as it stands records who decided (`overridden_by`).
               "comment-unanswered", "open-major-finding", "design-major-open"}  # fmt: skip
     assert listed == PERSON_ONLY

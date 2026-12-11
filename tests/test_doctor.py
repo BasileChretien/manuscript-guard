@@ -307,28 +307,67 @@ def test_a_latex_project_in_r_needs_latex_perl_and_r_and_not_pandoc(tmp_path) ->
     assert needs["pandoc"] == planning.NOT_NEEDED
 
 
-@pytest.mark.parametrize(("chunk", "r"), [
-    ("```{python}\nx = 1\n```\n", False),
-    ("```{r}\nx <- 1\n```\n", True),
-    ("``` {r, echo=FALSE}\n1\n```\n", True),
-    ("Text about {r} and ```{rust}.\n", False),
-    ("The mean was `r mean(x)`.\n", True),
-    ("```{Rcpp}\nint f() { return 1; }\n```\n", True),
-    ("```{sql, connection=db}\nSELECT 1\n```\n", True),
-    ("```{stan, output.var='m'}\nparameters {}\n```\n", True),
-    ("Call `run()` with `x`.\n", False),
-    ("Pearson's `r = 0.42` here.\n```{python}\nx = 1\n```\n", False),
-    ("`R squared` was high.\n", False),
-    ("The mean was `{r} mean(x)`.\n", True),
-    ("---\njupyter: python3\n---\n```{sql}\nSELECT 1\n```\n", False),
-    ("---\njupyter: python3\n---\nThe mean was `r mean(x)`.\n", False),
+TITLED = "---\ntitle: A\n---\n\n"
+PYTHON = "```{python}\nx = 1\n```\n"
+R_CHUNK = "```{r}\nx <- 1\n```\n"
+
+
+@pytest.mark.parametrize(("document", "r"), [
+    (TITLED + PYTHON, False),
+    (TITLED + R_CHUNK, True),
+    (TITLED + "``` {r, echo=FALSE}\n1\n```\n", True),
+    ("> ```{r}\n> 1\n> ```\n", True),
+    (TITLED + "Text about {r} and ```{rust}.\n", False),
+    (TITLED + "```{.r}\nx\n```\n```{{r}}\nx\n```\n", False),
+    # Options holding a brace: Quarto finds no language and renders with the markdown engine
+    # (`quarto inspect`, Quarto 1.10.18; round 1 of the review of #1062).
+    (TITLED + '```{r, fig.cap="Group {A} by year"}\nx <- 1\n```\n', False),
+    (TITLED + "```{ojs}\n1\n```\n```{mermaid}\ngraph TD\n```\n", False),
+    (TITLED + "Call `run()` with `x`.\n", False),
+    # Inline code binds no engine: the markdown engine runs none of it.
+    (TITLED + "The mean was `r mean(x)`.\n", False),
+    (TITLED + "The mean was `{r} mean(x)`.\n", False),
+    # knitr claims R alone, so a chunk in an engine knitr runs from R binds Jupyter.
+    (TITLED + "```{Rcpp}\nint f() { return 1; }\n```\n", False),
+    (TITLED + "```{sql, connection=db}\nSELECT 1\n```\n", False),
+    (TITLED + "```{stan, output.var='m'}\nparameters {}\n```\n", False),
+    # The first chunk an engine claims decides; Jupyter claims Julia, none claims Python.
+    (TITLED + PYTHON + R_CHUNK, True),
+    (TITLED + "```{julia}\n1\n```\n" + R_CHUNK, False),
+    (TITLED + R_CHUNK + "```{julia}\n1\n```\n", True),
+    # The front matter decides before any chunk, knitr asked about first.
     ("---\nengine: knitr\n---\nText only.\n", True),
+    ('---\nengine: "knitr"\n---\n' + PYTHON + "The mean was `r mean(x)`.\n", True),
+    ("---\nexecute:\n  engine: knitr\n---\n" + PYTHON, True),
+    ("---\nknitr:\n  opts_chunk:\n    echo: false\n---\n" + PYTHON, True),
+    ("---\nknitr: {}\n---\n" + PYTHON, True),
+    ("---\nknitr: false\n---\n" + PYTHON, False),
+    ("---\njupyter: python3\n---\n" + R_CHUNK, False),
+    ("---\nengine: jupyter\n---\n" + R_CHUNK, False),
+    ("---\nengine: markdown\n---\n" + R_CHUNK, False),
+    ("---\nengine: julia\n---\n" + R_CHUNK, False),
+    ("---\njulia:\n  exeflags: []\n---\n" + R_CHUNK, False),
+    # A date that cannot be is text, as in Quarto, and the rest still reads; front matter
+    # that does not read binds nothing, where Quarto refuses the document (round 1 of the
+    # review of #1062). Each other case is what `quarto inspect` (1.10.18) names.
+    ("---\ntitle: A\ndate: 2024-02-30\n---\n\n" + R_CHUNK, True),
+    ("---\ntitle: A\ndate: 2024-02-30\nengine: knitr\n---\n\nText only.\n", True),
+    ("---\ntitle: A\nn: !!int ''\n---\n\n" + R_CHUNK, True),
+    ("---\nengine: knitr\nexecute:\n  engine: jupyter\n---\n" + R_CHUNK, False),
+    ("---\njupyter: python3\nknitr: true\n---\n" + PYTHON, True),
+    ("\n\n---\nengine: knitr\n---\nText only.\n", True),
+    # Only the front matter is read: a later block, or one after a blank line, is not.
+    (TITLED + "---\nengine: knitr\n---\nText only.\n", False),
+    ("---\n\nengine: knitr\n---\nText only.\n", False),
 ])  # fmt: skip
-def test_a_quarto_document_needs_r_only_where_it_has_an_r_chunk(tmp_path, chunk, r) -> None:
+def test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr(
+    tmp_path, document, r
+) -> None:
     """A Quarto document runs Python as well as R (review of #1043): R is needed for one only
-    where a chunk of it is R."""
+    where Quarto binds it to knitr, as quarto-cli's `markdownExecutionEngine` does (review of
+    #1056)."""
     root = _project(tmp_path, analysis="01.py")
-    (root / "analysis" / "report.qmd").write_text(f"---\ntitle: A\n---\n\n{chunk}", "utf-8")
+    (root / "analysis" / "report.qmd").write_text(document, "utf-8")
     project = planning.read_project(root)
     assert project.quarto and ("r" in project.languages) is r
 
@@ -374,6 +413,7 @@ def test_an_renv_project_s_r_packages_are_left_to_renv(tmp_path) -> None:
 FROM_GITHUB = {"Package": "manuscriptguard", "Source": "GitHub", "RemoteType": "github",
                "RemoteUsername": "BasileChretien", "RemoteRepo": "manuscript-guard",
                "RemoteSubdir": "r/manuscriptguard"}  # fmt: skip
+REPO = "https://github.com/BasileChretien/manuscript-guard.git"
 
 
 def test_the_renv_step_says_what_the_lock_holds_and_restores_only_what_it_can_fetch(
@@ -396,12 +436,22 @@ def test_the_renv_step_says_what_the_lock_holds_and_restores_only_what_it_can_fe
     lock.write_text(json.dumps({"R": {"Version": "4.5.0"}}), encoding="utf-8")
     assert "does not record jsonlite, digest and manuscriptguard:" in said()
     for elsewhere in ({"Source": "Repository", "Repository": "CRAN"},
-                      {"Source": "Local", "RemoteType": "local"}, {}):
+                      {"Source": "Local", "RemoteType": "local"}, {}, {"Repository": "CRAN"},
+                      {"RemoteType": "github"}, {"Source": "CRAN"}):  # fmt: skip
         lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {},
                                                  "manuscriptguard": elsewhere}}), encoding="utf-8")
         assert "does not record manuscriptguard from GitHub" in said()
         assert 'renv::install("BasileChretien/manuscript-guard/r/manuscriptguard")' in said()
         assert "renv::restore()" not in said()
+    # Where renv reads a source it fetches from (review of #1056): through git, GitLab,
+    # Bitbucket or a URL as well as GitHub, `git2r` and `xgit` being git.
+    for fetched in (FROM_GITHUB, {"Source": "git", "RemoteType": "git2r", "RemoteUrl": REPO},
+                    {"Source": "git", "RemoteType": "xgit", "RemoteUrl": REPO},
+                    {"Source": "git2r", "RemoteUrl": REPO}, {"Source": "GitLab"},
+                    {"Source": "Bitbucket"}, {"Source": "URL", "RemoteUrl": REPO}):  # fmt: skip
+        lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {},
+                                                 "manuscriptguard": fetched}}), encoding="utf-8")
+        assert "renv::restore()" in said() and "renv::install" not in said(), fetched
     for unread in ("[]", "null", '{"Packages": []}'):
         lock.write_text(unread, encoding="utf-8")
         assert "cannot be read" in said()

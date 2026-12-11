@@ -191,6 +191,15 @@ BINDS_AT = {
     "citation-unresolved": DRAFTING,
     # Model artefacts are never acceptable in text anyone will read.
     "model-artefact": DRAFTING,
+    # A cited work with neither a stored copy nor an exception that counts, an exception no
+    # person signs, or one whose stand-in is not there: G7 notes it while the paper is drafted,
+    # warns at internal review, when the co-authors' pages go out, and fails at submission
+    # (Basile, 2026-12-11).
+    **dict.fromkeys(
+        ("source-not-gathered", "source-exception-unsigned",
+         "source-exception-stand-in-missing"),
+        SUBMISSION,
+    ),  # fmt: skip
     # A cited work that was retracted is not evidence, whatever stage the draft is at,
     # and a record edited by hand may be hiding one.
     "reference-retracted": DRAFTING,
@@ -223,6 +232,8 @@ BINDS_AT = {
     "figure-review-check-failed": INTERNAL_REVIEW,
     "figure-review-concerns": INTERNAL_REVIEW,
     "figure-review-finding": INTERNAL_REVIEW,
+    # An answer in the author's reply to a figure review that names no finding of it.
+    "figure-review-reply-unmatched": INTERNAL_REVIEW,
     # A figure with no alternative text is a note while drafting and a warning from internal
     # review (`gates/figure_alt.py` reads the stage); it fails only at submission, and only
     # where the journal's profile requires one.

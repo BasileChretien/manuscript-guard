@@ -11324,6 +11324,52 @@ Open, recorded as each change landed:
   counts lines in the masked text under a comment of several lines, rather than in the file,
   counts short. The front matter's and a listing's line breaks are kept. Accepted.
 
+- **`doctor` cannot see the Zotero Connector.** A browser extension is the browser's, and
+  nothing outside the browser can read which are installed, so `doctor` lists it as unseen
+  every time, with its store links, whether it is there or not (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_the_connector_is_always_unseen`.
+- **`doctor`'s package names were read on one day.** winget's ids, Homebrew's formulae and
+  casks and Ubuntu's packages are those their catalogues gave on 2026-12-11. A package renamed
+  since (Homebrew's cask for R was `r` before it was `r-app`) makes the command fail with the
+  package manager's own message, until the name is changed in `doctor/pieces.py`, whose table
+  docs/install.md prints. Accepted.
+- **On Linux, `doctor` gives commands for apt only.** On Fedora, Arch, openSUSE and the others
+  it gives each piece's page instead, and Zotero, Quarto and Ollama, of which apt has no
+  package, are pages on Debian and Ubuntu too. Debian's and Ubuntu's pandoc and R are older
+  than the vendors' latest (Ubuntu 24.04: pandoc 3.1.3, R 4.3.3), and docs/install.md says
+  where newer ones come from (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_without_a_package_manager_each_piece_gets_its_page`.
+- **`doctor` looks for LaTeX as latexmk, pdflatex and Perl.** It does not ask whether the
+  distribution holds the classes and packages a journal's template loads, nor look for the
+  engine a build given `--engine xelatex` or `lualatex` runs; apt's
+  `texlive-latex-recommended` lacks both. The build says what is missing when it runs.
+  Accepted.
+- **With Zotero closed, `doctor` looks for Zotero where its installers and packages put it,
+  and for Better BibTeX in Zotero's own profile folders only.** Flathub's Zotero is looked
+  for, its profiles under `~/.var/app` included. A Zotero unpacked from its tarball into a
+  folder of the person's choosing is said to be missing until it runs, and a profile kept
+  elsewhere (`-profile`) is not looked in, so its Better BibTeX is said to be missing until
+  Zotero runs and answers. Accepted.
+- **`doctor`'s winget command names every missing package at once.** winget 1.30 takes several
+  in one call; an older App Installer that takes one refuses the command, with winget's own
+  message. Updating App Installer from the Microsoft Store, or running the command once for
+  each id, puts it right (2026-12-11). Accepted.
+- **`doctor --install` cannot tell a person's yes from a program's.** It refuses where no
+  terminal is attached and where nothing answers its prompt, an input that ends as NUL does on
+  Windows or Ctrl-C included, but a program that types at a terminal, as an agent tool with a
+  pseudo-terminal can, could give the yes. `next` gives the step to the author and the docs
+  tell an agent not to answer it; nothing stops one that does (2026-12-11). Accepted.
+- **`doctor --install` installs what the project needs, and outside a project what every
+  project needs.** That includes pandoc, since `init` starts a manuscript in Markdown. R,
+  LaTeX, Quarto and git are listed outside a project with the command that adds each, for the
+  person to run, and are installed by `--install` only inside a project that uses them
+  (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
+- **A program `--install` has just installed is not seen until a new terminal.** The running
+  process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
+  again. R is the exception: its packages are installed in the same run, from where CRAN's
+  installer puts R on Windows. Accepted.
+
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
 - **A reference list is known by its title in eight languages.** English, and Spanish,

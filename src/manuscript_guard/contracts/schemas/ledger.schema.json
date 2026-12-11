@@ -52,6 +52,10 @@
           "pattern": "\\S",
           "description": "Verbatim text containing the value. This is the evidence; a ledger entry without it is an assertion."
         },
+        "calendar": {
+          "enum": ["japanese"],
+          "description": "The calendar the quote gives years in, where it is not the Western one: japanese reads an era's year (令和8年, 平成元年) as its Western year (2026, 1989) when the value is looked for in the quote. Absent, years are read as written."
+        },
         "verified_on": { "type": "string", "format": "date" },
         "note": { "type": "string" },
         "mean_of_whole_numbers": {

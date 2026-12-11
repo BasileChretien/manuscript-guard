@@ -29181,6 +29181,31 @@ def test_the_other_rendered_keys_of_a_front_matter_are_warned_of_and_printed_by_
     assert front_matter_unprinted("# Title" + chr(10) + chr(10) + "subtitle: none here.") == []
 
 
+def test_a_supplement_s_keywords_and_short_title_are_not_sent_to_paper_yaml(
+    project: Path, capsys
+) -> None:
+    """Round 2 of #1032: the build gives a supplementary document no keywords and no short
+    title (`build/document.py`), so a supplementary file's `keywords` or `short_title`
+    put in paper.yaml would be printed in the paper and never in the supplement. Its hint
+    says so and sends the words into the supplement's text; the main text's hint still
+    names paper.yaml's key."""
+    from manuscript_guard.cli import main
+
+    keys = "---\nkeywords: [code lists, coding]\nshort_title: Code lists\nsubtitle: Lists\n---\n\n"
+    supplement = project / "manuscript" / "supplementary" / "S1_code_lists.md"
+    supplement.write_text(keys + supplement.read_text(encoding="utf-8"), encoding="utf-8")
+    main(["check", str(project), "--json"])
+    findings = json.loads(capsys.readouterr().out)["findings"]
+    hints = {f["message"].split("`")[1]: f["hint"]
+             for f in findings if f["code"] == "front-matter-unprinted"}  # fmt: skip
+    assert set(hints) == {"keywords", "short_title", "subtitle"}, hints
+    for key in ("keywords", "short_title"):
+        assert "paper.yaml's `" not in hints[key] and "put " not in hints[key], hints
+        assert "a supplement prints no" in hints[key], hints
+        assert "into the supplement's text" in hints[key], hints
+    assert "paper.yaml has no key" in hints["subtitle"], hints
+
+
 #: A header whose root has two merge keys. Under the first, `a` merges `m2` and then `y`,
 #: and `m2` merges the list `l`, which the second key names as well. Pandoc takes the
 #: abstract of the list's member, since `m2` stands before `y`. A search that goes through

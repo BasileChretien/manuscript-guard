@@ -251,14 +251,15 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
     to type there and is not meant to be the paper's, so making the two agree is advice
     nobody should take; what the author needs to hear is that the title is printed nowhere.
     """
-    unprinted = _unprinted(path, text)
+    supplementary = is_supplementary(project.path("manuscript"), path)
+    unprinted = _unprinted(path, text, supplementary=supplementary)
     found = front_matter_title(text)
     if found is None:
         return unprinted
     line, declared = found
     if declared == folded(str(project.paper.get("title", ""))):
         return unprinted
-    if is_supplementary(project.path("manuscript"), path):
+    if supplementary:
         hint = (
             "nothing prints this title: the supplement's is made from paper.yaml's; "
             "delete the title from its header"
@@ -304,12 +305,24 @@ _UNPRINTED_HINTS = {
     "short_title": _SHORT_TITLE,
     "running_title": _SHORT_TITLE,
 }
+#: The same keys in a supplementary file. The short title and the keywords belong to
+#: the paper, and a supplementary document is given neither (`build/document.py`):
+#: put in paper.yaml they would be printed in the paper and never here (round 2 of
+#: #1032).
+_UNPRINTED_IN_SUPPLEMENT = (
+    _UNPRINTED_OPENING + "a supplement prints no keywords and no short title, and "
+    "paper.yaml's are the paper's, so move the words into the supplement's text if "
+    "they are wanted there, or delete the key"
+)
 
 
-def _unprinted(path: Path, text: str) -> tuple[Finding, ...]:
+def _unprinted(path: Path, text: str, *, supplementary: bool) -> tuple[Finding, ...]:
     """A warning for each key of a file's header that pandoc could print and the build
     prints from nowhere (`front_matter_unprinted`): a subtitle or keywords typed there were
-    dropped from the document without a word."""
+    dropped from the document without a word. The hint of a key paper.yaml prints is
+    another one in a `supplementary` file, whose document is given no such line."""
+    hints = dict.fromkeys(_UNPRINTED_HINTS, _UNPRINTED_IN_SUPPLEMENT) if supplementary \
+        else _UNPRINTED_HINTS
     return tuple(
         Finding(
             gate=GATE,
@@ -319,7 +332,7 @@ def _unprinted(path: Path, text: str) -> tuple[Finding, ...]:
             "not print",
             path=path,
             line=line,
-            hint=_UNPRINTED_HINTS.get(key, _UNPRINTED_ELSEWHERE),
+            hint=hints.get(key, _UNPRINTED_ELSEWHERE),
         )
         for line, key in front_matter_unprinted(text)
     )

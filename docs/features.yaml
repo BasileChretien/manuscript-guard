@@ -140,7 +140,7 @@ features:
       it is typed, and says where the paper stands when a session starts and a turn ends.
     status: works
     hooks: [guard-write, after-edit, session-start, stop]
-    tests: [tests/test_hooks.py]
+    tests: [tests/test_hooks.py, tests/test_text_cache.py]
     docs: docs/agent-tools.md
 
   - id: github-action

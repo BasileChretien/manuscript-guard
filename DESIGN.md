@@ -118,6 +118,7 @@ comment or a test, is to the page of that title below.
 - [What a data custodian forbids is declared](docs/design/what-a-data-custodian-forbids-is-declared.md)
 - [An input can stay out of the repository](docs/design/an-input-can-stay-out-of-the-repository.md)
 - [A large input that has not changed is not read again before submission (#809)](docs/design/a-large-input-that-has-not-changed-is-not-read-again-before.md)
+- [A source's text is read once, and the last check is kept for the hooks (athlete-leakage-study A9)](docs/design/a-source-s-text-is-read-once-and-the-last-check-is-kept-for.md)
 - [The R package has a version of its own, raised when it changes (#807)](docs/design/the-r-package-has-a-version-of-its-own-raised-when-it.md)
 - [Outputs a script writes are harvested, and a site's run is a receipt (Task 3, PR 4)](docs/design/outputs-a-script-writes-are-harvested-and-a-site-s-run-is-a.md)
 - [A package to deposit, with what the custodian keeps left out](docs/design/a-package-to-deposit-with-what-the-custodian-keeps-left-out.md)

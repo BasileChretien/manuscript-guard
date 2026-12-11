@@ -147,6 +147,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
 - A large input rewritten with its size and its time kept is found at submission.
+- A stored PDF's text kept between runs is trusted until submission.
 - An older copy of the R package is found where R usually keeps one.
 - The AI-use statement is in English, and says what is recorded.
 - One pandoc version is tested.

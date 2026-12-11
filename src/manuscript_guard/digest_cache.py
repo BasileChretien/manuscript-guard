@@ -159,6 +159,11 @@ class DigestCache:
 def wanted(*, at_submission: bool) -> bool:
     """Whether a run may answer from the cache: not at submission, nor in CI, where `build/`
     may be restored from another run."""
+    return not at_submission and not in_ci()
+
+
+def in_ci() -> bool:
+    """Whether this runs in CI, by the variable every runner sets."""
     # Whatever a runner sets it to: GitHub's is `true`, Woodpecker's its own name.
     ci = os.environ.get("CI", "").strip().lower()
-    return not at_submission and ci in ("", "0", "false", "no", "off")
+    return ci not in ("", "0", "false", "no", "off")

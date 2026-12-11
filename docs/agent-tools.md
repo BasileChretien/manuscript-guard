@@ -100,8 +100,10 @@ A project file that cannot be used, because it does not parse or is not UTF-8, i
 unexpected: `check` names it in a sentence, and the submission guard and the session start
 pass that sentence on. A manuscript file that is not UTF-8 is a failing finding of the check
 like any other, and the guard blocks on it. The session start and the end of a turn wait 45
-seconds for the check, and then say that it did not finish, rather than be cut off by the
-agent tool at 60 and say nothing. Outside a project they say nothing, with one
+seconds for the check, and then say that it did not finish and where the last check that
+finished left the project, rather than be cut off by the agent tool at 60 and say nothing.
+A check before submission reads each stored PDF's text once and keeps it in `build/.cache/`
+until the PDF changes. Outside a project they say nothing, with one
 exception: the submission guard holds a command to a project the command names by a path,
 as `cd paper && manuscript-guard submit` does when it is sent from the folder above.
 

@@ -295,18 +295,23 @@ def test_a_value_the_quote_really_states_still_passes(display: str) -> None:
 
 @pytest.mark.parametrize(
     ("elided", "stated"),
-    [("was \N{HORIZONTAL ELLIPSIS}14 per 100 000 person-years.", False),
-     ("was \N{HORIZONTAL ELLIPSIS} 14 per 100 000 person-years.", True)],
-    ids=["glued", "spaced"],
+    [("was \N{HORIZONTAL ELLIPSIS}14 per 100 000 person-years.", True),
+     ("was \N{HORIZONTAL ELLIPSIS} 14 per 100 000 person-years.", True),
+     ("was ...14 per 100 000 person-years.", True),
+     # The other side: a stop before the value is still a decimal's, and digits beside it
+     # another number's, an ellipsis before them or not.
+     ("was 0.14 per 100 000 person-years.", False),
+     ("was \N{HORIZONTAL ELLIPSIS}114 per 100 000 person-years.", False),
+     ("was \N{HORIZONTAL ELLIPSIS}0.14 per 100 000 person-years.", False)],
+    ids=["glued", "spaced", "three stops", "a decimal", "a longer number", "an elided decimal"],
 )  # fmt: skip
-def test_an_ellipsis_set_against_a_value_hides_it(
+def test_an_ellipsis_set_against_a_value_does_not_hide_it(
     project: Path, elided: str, stated: bool
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "An ellipsis set against a value hides it"): the
-    ellipsis is folded to three full stops, and a value with a full stop before it is not
-    read, so `…14 per 100 000` does not state 14 and fails `value-not-in-quote`; with a
-    space after the ellipsis it does. The 2026-11-09 triage planned a fix (F02), which will
-    change this test."""
+    """F02 of the Known-gaps triage: the ellipsis is folded to three full stops, and a
+    value with a full stop before it was not read, so `…14 per 100 000` did not state 14 and
+    failed `value-not-in-quote`. It states it, as with a space after the ellipsis; a decimal
+    and a longer number still do not."""
     quote = f"The crude incidence of drug-induced hepatic injury {elided}"
     source = project / "literature" / "sources" / "fictionalHepaticCohort2021.txt"
     source.write_text(source.read_text(encoding="utf-8") + f"\n{quote}\n", encoding="utf-8")
@@ -545,3 +550,45 @@ def test_a_typed_quote_is_found_in_a_pdf_set_with_ligatures(
 def test_normalise_is_idempotent() -> None:
     once = normalise("  a  “b”  –  c  ")
     assert normalise(once) == once
+
+
+def test_a_hyphen_between_letters_is_dropped_from_a_quote_and_its_source_alike(
+    tmp_path: Path,
+) -> None:
+    """Pinned (Known gaps, "A quote is found with the hyphens between its letters dropped"):
+    a word a typesetter broke at a line's end is one word again once its hyphen goes, and so
+    "cooperation" is found where the source writes "co-operation", and the other way about
+    (Drug_Japan D7)."""
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    source = tmp_path / "source.txt"
+    hyphened, joined = "Their co-operation was close.", "Their cooperation was close."
+    for written, quoted in ((hyphened, joined), (joined, hyphened)):
+        source.write_text(written, encoding="utf-8")
+        assert quote_found(source, quoted, read_unfolded(source)), (written, quoted)
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="pdftotext is not installed")
+def test_a_passage_or_a_quotation_is_looked_for_in_a_pdf_as_laid_out(tmp_path: Path) -> None:
+    """Pinned (Known gaps, "A PDF's reading order is asked for a ledger quote and a related
+    output's quote only"): a passage of a cited work and a quotation in the manuscript are
+    looked for in a PDF as `pdftotext -layout` sets it, so a sentence of a page of two columns
+    longer than a line is cut by the other column, as a ledger quote was before Drug_Japan
+    D7."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    from manuscript_guard.gates.quotations import quoted_in, words_in
+    from manuscript_guard.literature.passages import statement_words
+    from manuscript_guard.literature.sources import quote_found, read_unfolded
+
+    left = ["One noticeable change that year was that", "cannabis arrests in the prefecture",
+            "outnumbered solvent arrests."]  # fmt: skip
+    right = ["Methamphetamine offenders fell in", "every region that kept records", "of them."]
+    stored = tmp_path / "source.pdf"
+    stored.write_bytes(typeset([*left, *[""] * (60 - len(left)), *right]))
+    sentence = " ".join(left)
+    assert quote_found(stored, sentence, read_unfolded(stored))
+    text = read_source(stored)
+    assert not quoted_in(text, sentence)
+    assert not words_in(text, statement_words(sentence))

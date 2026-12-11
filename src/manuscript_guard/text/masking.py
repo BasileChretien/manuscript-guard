@@ -281,7 +281,8 @@ def front_matter_title(text: str) -> tuple[int, str] | None:
 
 
 #: The keys pandoc can print from a header that the build prints from nowhere: it strips
-#: the block and writes its own from paper.yaml, which has a title and no other of these.
+#: the block and writes its own from paper.yaml, whose `keywords` and `short_title` are
+#: printed from there and not from this block, and which has no other of these.
 #: The abstract is refused and the title compared, each by a rule of its own.
 UNPRINTED_KEYS = ("subtitle", "summary", "keywords", "short_title", "running_title")
 

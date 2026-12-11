@@ -13678,6 +13678,22 @@ def test_a_range_between_two_nums_takes_in_what_is_placed_between_them(project: 
     assert _range_notes(project) == []
 
 
+def test_a_range_s_note_prints_its_ends_as_the_supplement_numbers_them(project: Path) -> None:
+    """Round 1 of #1032: in a supplement `num` prints "S1" and "S3", and the note said the
+    range "prints 1 to 3". It says what the document prints, at both ends."""
+    _emit_copy(project, "baseline", "extra")
+    supplement = project / "manuscript" / "supplementary" / "S1_code_lists.md"
+    _rewrite(
+        project,
+        ("{{table.outcome_codes}}", "{{table.outcome_codes}}\n\n{{table.extra}}\n\nSee Tables "
+         "{{num.table.outcome_codes}}-{{num.table.model_adjusted}}."),
+        file=supplement,
+    )  # fmt: skip
+    assert _range_notes(project) == [
+        ("info", "the range {{num.table.outcome_codes}} to {{num.table.model_adjusted}} prints "
+                 "S1 to S3, and so takes in Table S2 (extra)")]  # fmt: skip
+
+
 @pytest.mark.parametrize(
     ("written", "read_as"),
     [
@@ -28914,6 +28930,17 @@ def test_the_other_rendered_keys_of_a_front_matter_are_warned_of_and_printed_by_
     warned = sorted((f["line"], f["severity"], f["message"].split("`")[1])
                     for f in findings if f["code"] == "front-matter-unprinted")  # fmt: skip
     assert warned == [(line, "warn", key) for line, key in enumerate(_OTHER_RENDERED, 2)]
+    # paper.yaml prints the keywords and the short title: the hint names its key, and
+    # sends into the text only what paper.yaml has no key for (round 1 of #1032).
+    hints = {f["message"].split("`")[1]: f["hint"]
+             for f in findings if f["code"] == "front-matter-unprinted"}  # fmt: skip
+    assert "paper.yaml's `keywords`" in hints["keywords"], hints
+    assert "into the text" not in hints["keywords"], hints
+    for key in ("short_title", "running_title"):
+        assert "paper.yaml's `short_title`" in hints[key], hints
+        assert "into the text" not in hints[key], hints
+    for key in ("subtitle", "summary"):
+        assert "into the " in hints[key] and "paper.yaml has no key" in hints[key], hints
     assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
     told = capsys.readouterr().out.count("in its front matter, which the build does not print")
     assert told == len(_OTHER_RENDERED)

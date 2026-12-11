@@ -43,7 +43,15 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.crossref import NUM, NUMBER, Display, Numbers, Refused, project_forms
+from manuscript_guard.crossref import (
+    NUM,
+    NUMBER,
+    Display,
+    Numbers,
+    Refused,
+    number_of,
+    project_forms,
+)
 from manuscript_guard.findings import INFO, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.keys import subject
@@ -542,8 +550,10 @@ def _ranges(text: str, shown: str, path: Path, numbers: Numbers) -> list[Finding
                 gate=GATE,
                 code="num-range-covers",
                 severity=INFO,
-                message=f"the range {first.raw} to {last.raw} prints {low.number} to "
-                f"{high.number}, and so takes in {covered}",
+                # As `num` prints each end: "S1 to S3" in a supplement (round 1 of #1032).
+                message=f"the range {first.raw} to {last.raw} prints "
+                f"{number_of(form, low.number)} to {number_of(form, high.number)}, and so "
+                f"takes in {covered}",
                 path=path,
                 line=first.line,
                 col=first.col,

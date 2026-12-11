@@ -283,6 +283,29 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
     )
 
 
+#: What to do with a key of a file's header the build does not print. The build writes
+#: the document's header from paper.yaml, which prints `keywords` and `short_title`
+#: (`build/document.py`): words moved into the text as well would be printed twice
+#: (round 1 of #1032).
+_UNPRINTED_OPENING = (
+    "the build writes the document's header from paper.yaml and leaves this block out: "
+)
+_UNPRINTED_ELSEWHERE = (
+    _UNPRINTED_OPENING + "paper.yaml has no key for these words, so move them into the "
+    "text where the journal asks for them, or delete the key"
+)
+_SHORT_TITLE = (
+    _UNPRINTED_OPENING + "the short title it prints is paper.yaml's `short_title`, so "
+    "put the words there and delete the key"
+)
+_UNPRINTED_HINTS = {
+    "keywords": _UNPRINTED_OPENING + "the keywords it prints are paper.yaml's `keywords`, "
+    "so put them there and delete the key",
+    "short_title": _SHORT_TITLE,
+    "running_title": _SHORT_TITLE,
+}
+
+
 def _unprinted(path: Path, text: str) -> tuple[Finding, ...]:
     """A warning for each key of a file's header that pandoc could print and the build
     prints from nowhere (`front_matter_unprinted`): a subtitle or keywords typed there were
@@ -296,10 +319,7 @@ def _unprinted(path: Path, text: str) -> tuple[Finding, ...]:
             "not print",
             path=path,
             line=line,
-            hint="the build writes the document's header from paper.yaml and leaves this "
-            "block out: move the words into the text where the journal asks for them "
-            "(keywords under the abstract, a running title on the title page), or delete "
-            "the key",
+            hint=_UNPRINTED_HINTS.get(key, _UNPRINTED_ELSEWHERE),
         )
         for line, key in front_matter_unprinted(text)
     )

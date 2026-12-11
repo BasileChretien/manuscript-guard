@@ -12926,13 +12926,18 @@ SERIES_STATISTICS = ("total", "mean", "median", "share", "rate")
 #: series written two ways, a note of another code; and a key alone, of which it says nothing
 #: (Drug_Japan D10).
 REPEATED_KINDS = ("years", "waves", "models", "two series", "series and another",
-                  "no digits", "written two ways", "alone")  # fmt: skip
+                  "no digits", "written two ways", "alone", "small whole",
+                  "large whole")  # fmt: skip
+#: The whole numbers two keys share by chance (`consistency.SMALL_WHOLE`, HTA B8): a small one
+#: is a note, a large one a warning, as a decimal is.
+SMALL_WHOLE = 100
 #: What G8 says of each kind: the code and the severity, or nothing.
 REPEATED_SAID = {
     "years": ("duplicate-quantity", "info"), "waves": ("duplicate-quantity", "info"),
     "models": ("duplicate-quantity", "info"), "two series": ("duplicate-quantity", "warn"),
     "series and another": ("duplicate-quantity", "warn"),
     "no digits": ("duplicate-quantity", "warn"), "written two ways": ("divergent-display", "info"),
+    "small whole": ("duplicate-quantity", "info"), "large whole": ("duplicate-quantity", "warn"),
 }  # fmt: skip
 
 
@@ -12956,7 +12961,7 @@ def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[An
             keys = [f"wave{number}.{name}" for number in numbers]
         elif kind == "models":
             keys = [f"{name}.model{number}_or" for number in numbers]
-        elif kind == "two series":
+        elif kind in ("two series", "small whole", "large whole"):
             keys = [f"{name}.y{years[0]}", f"{next(names)}.y{years[0]}"]
         elif kind == "no digits":
             words = draw(st.lists(st.sampled_from(SERIES_STATISTICS), min_size=2, max_size=3,
@@ -12964,9 +12969,12 @@ def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[An
             keys = [f"{name}.{word}" for word in words]
         else:
             keys = [f"{name}.y{years[0]}"]
+        if kind.endswith("whole"):
+            low, high = (0, SMALL_WHOLE - 1) if kind == "small whole" else (SMALL_WHOLE, 10**5)
+            value = draw(st.integers(low, high)) * draw(st.sampled_from((1, -1)))
         for index, key in enumerate(keys):
             shown = f"{value:.2f}" if kind == "written two ways" and index == 0 else f"{value:.1f}"
-            given[key] = [value, shown, unit]
+            given[key] = [value, str(value) if kind.endswith("whole") else shown, unit]
         if kind in REPEATED_SAID:
             expected.append([*REPEATED_SAID[kind], sorted(keys)])
     return given, sorted(expected)

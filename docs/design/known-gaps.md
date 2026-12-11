@@ -1017,10 +1017,13 @@ a fix".
   rounded value). Any other pair is still a warning, a series beside a key of another
   among them. The cost: two quantities whose keys differ only in a digit, `ror.ci90_high`
   beside `ror.ci_high`, or one estimate emitted as `model1.or` and again as `model2.or` by
-  mistake, are said only as a note.
+  mistake, are said only as a note. So is a whole number under 100, written whole, that any
+  two keys hold (HTA B8, Basile, 2026-12-11: the counts of a paper's tables shared small
+  numbers by chance, each a warning): one count emitted twice under two names is a note too.
   Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`,
   `tests/test_corruption.py::test_the_years_of_one_series_that_share_a_value_are_a_note` and
-  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning`.
+  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning` and
+  `tests/test_corruption.py::test_a_small_whole_number_two_keys_share_is_a_note`.
   - `same_as` ties two displays of one value (the author's decision on #628), in R as in
     Python: ".47" declared the same as "0.47" passes, and G8 notes nothing of the pair. A
     declared pair still holds one value: any difference of value fails

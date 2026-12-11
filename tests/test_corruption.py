@@ -1481,6 +1481,27 @@ def test_keys_of_two_series_that_share_a_value_are_still_a_warning(project: Path
     }
 
 
+def test_a_small_whole_number_two_keys_share_is_a_note(project: Path) -> None:
+    """HTA B8: two counts of 12, of events and of sites, were a warning, as was every small
+    whole number a paper's tables shared. A whole number under 100, written whole, is a note
+    (Basile, 2026-12-11); 120, and 12 written "12.0", are a warning as before."""
+    def counts(*keys: str, value: float, display: str) -> dict[str, dict]:
+        return {key: {"value": value, "display": display} for key in keys}
+
+    _add_keys(project, {**counts("events.n_grade3", "sites.n_open", value=12, display="12"),
+                        **counts("events.n_any", "sites.n_screened", value=120, display="120"),
+                        **counts("events.mean_age", "sites.mean_beds", value=12.0,
+                                 display="12.0")})  # fmt: skip
+    assert _repeated(project, "events.", "sites.") == {
+        "events.n_grade3, sites.n_open": "info",
+        "events.n_any, sites.n_screened": "warn",
+        "events.mean_age, sites.mean_beds": "warn",
+    }
+    hint = next(f.hint for f in gate_report(project).findings
+                if f.code == "duplicate-quantity" and "events.n_grade3" in f.message)  # fmt: skip
+    assert hint.startswith("a note: a whole number under 100"), hint
+
+
 def test_one_correlation_in_apa_form_beside_its_interval_fails_nothing(project: Path) -> None:
     """PsyArXiv d8hkq_v1, an APA paper rebuilt with the R emitter: a correlation printed
     ".47" in the text and "0.47" beside its interval "[0.21, 0.72]", emitted under two keys

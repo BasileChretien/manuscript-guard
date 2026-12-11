@@ -25143,6 +25143,10 @@ JATS_SENTENCES = (
 )
 JATS_INLINE = ("italic", "bold", "sc", "underline", "monospace", "named-content",
                "styled-content")  # fmt: skip
+#: The whole numbers a sentence ends on before a citation's number, none of them a value's
+#: whole part anywhere else in a drawn article: joined with the citation's number they would
+#: be a value of their own (round 1 of #1049).
+JATS_STOPPED = ("27", "46", "58")
 #: What a full text opens with, as each server writes it: a declaration alone; Europe PMC's,
 #: with JATS's document type; PMC's, with a byte-order mark and its set's document type,
 #: around the article.
@@ -25186,10 +25190,12 @@ def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
 
     A paragraph holds a sentence of `JATS_SENTENCES`, each word plain, set whole in an inline
     element, or cut in two with its second part in one, at least one word set whole and one
-    cut, and a citation's number after its stop; a table's row holds a drug, a value and its
-    interval, a cell of it in an inline element, the table in the body or in the floats after
-    the back; a sentence names a test by a formula given in TeX and MathML; and one gives 13.4
-    with an exponent beside it. The quotes are the sentence and the row read across."""
+    cut, and a citation's number after its stop; two tables each hold a row of a drug, a value
+    and its interval, a cell of it in an inline element, the second given as its picture and
+    its cells (`<alternatives>`), both in the body or in the floats after the back; a sentence
+    names a test by a formula given in TeX and MathML; one gives 13.4 with an exponent beside
+    it; and two end on a whole number, a citation's number after its stop and after its comma
+    (round 1 of #1049). The quotes are the sentence and each row read across."""
     words = draw(st.sampled_from(JATS_SENTENCES)).split()
     cuttable = [at for at, word in enumerate(words)
                 if len(word) > 2 and not any(ch.isdigit() for ch in word)]  # fmt: skip
@@ -25210,28 +25216,40 @@ def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
     cited = draw(st.integers(1, 40))
     paragraph = (f"<p>{' '.join(written)}.<sup><xref ref-type=\"bibr\" rid=\"b{cited}\">"
                  f"{cited}</xref></sup></p>")  # fmt: skip
-    drug = draw(st.sampled_from(("Letrozole", "Anastrozole", "Exemestane", "Tamoxifen")))
-    value = draw(st.sampled_from(("12.4", "8.0", "31.7", "0.82")))
-    low, high = draw(st.sampled_from((("10.1", "14.5"), ("6.2", "9.9"), ("0.71", "0.95"))))
-    cells = [drug, value, f"({low}\N{EN DASH}{high})"]
-    marked = draw(st.integers(0, 2))
-    tag = draw(st.sampled_from(JATS_INLINE))
-    cells[marked] = f"<{tag}>{cells[marked]}</{tag}>"
-    table = (
-        '<table-wrap id="t1"><label>Table 1</label><caption><p>Outcomes by drug</p></caption>'
-        "<table><thead><tr><th>Drug</th><th>Median</th><th>95% CI</th></tr></thead><tbody><tr>"
-        + "".join(f"<td>{cell}</td>" for cell in cells)
-        + "</tr></tbody></table></table-wrap>"
-    )
+    tables, rows = [], []
+    for number in (1, 2):
+        drug = draw(st.sampled_from(("Letrozole", "Anastrozole", "Exemestane", "Tamoxifen")))
+        value = draw(st.sampled_from(("12.4", "8.0", "31.7", "0.82")))
+        low, high = draw(st.sampled_from((("10.1", "14.5"), ("6.2", "9.9"), ("0.71", "0.95"))))
+        cells = [drug, value, f"({low}\N{EN DASH}{high})"]
+        marked = draw(st.integers(0, 2))
+        tag = draw(st.sampled_from(JATS_INLINE))
+        cells[marked] = f"<{tag}>{cells[marked]}</{tag}>"
+        table = (
+            "<table><thead><tr><th>Drug</th><th>Median</th><th>95% CI</th></tr></thead><tbody>"
+            "<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr></tbody></table>"
+        )
+        if number == 2:
+            table = (f'<alternatives><graphic xlink:href="t{number}.jpg"/>{table}'
+                     "</alternatives>")  # fmt: skip
+        tables.append(f'<table-wrap id="t{number}"><label>Table {number}</label><caption><p>'
+                      f"Outcomes by drug</p></caption>{table}</table-wrap>")  # fmt: skip
+        rows.append(f"{drug} {value} ({low}-{high})")
     formula = f"<p>The {JATS_FORMULA} test was used.</p>"
     exponent = "<p>The rate was 13.4<sup>2</sup> overall.</p>"
-    rest = draw(st.permutations([formula, exponent]))
+    stops = [
+        f"<p>The incidence was {draw(st.sampled_from(JATS_STOPPED))}{stop}<sup><xref "
+        f'ref-type="bibr" rid="b{cited}">{cited}</xref></sup> {after}</p>'
+        for stop, after in ((".", "Rates fell."), (",", "as before."))
+    ]
+    rest = draw(st.permutations([formula, exponent, *stops]))
     floated = draw(st.booleans())
+    table = "".join(tables)
     body = ("<body><sec><title>Results</title>" + paragraph + "".join(rest)
             + ("" if floated else table) + "</sec></body><back><ref-list><ref id=\"b1\">"
             "<mixed-citation>A reference.</mixed-citation></ref></ref-list></back>"
             + (f"<floats-group>{table}</floats-group>" if floated else ""))  # fmt: skip
-    return body, [" ".join(words) + ".", f"{drug} {value} ({low}-{high})"]
+    return body, [" ".join(words) + ".", *rows]
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],

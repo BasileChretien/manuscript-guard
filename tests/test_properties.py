@@ -4653,7 +4653,9 @@ def test_a_jats_full_text_reads_as_a_page_shows_it(article: tuple[str, list[str]
     """A JATS full text is read as its words, under each prolog a server writes (HTA B4): each
     quote a reader takes from it is found, a sentence whose words cross inline elements and a
     table's row read across; no name or attribute of its markup is read; a formula is read
-    once, as its MathML; and a value is never one number with an exponent beside it."""
+    once, as its MathML; a table given as its picture and its cells is read as its cells; and
+    a value is never one number with an exponent beside it, nor with a citation's number after
+    its stop or its comma."""
     from manuscript_guard.literature.sources import UnreadableSource, contains, read_source
 
     body, quotes = article
@@ -4670,6 +4672,7 @@ def test_a_jats_full_text_reads_as_a_page_shows_it(article: tuple[str, list[str]
             assert "<" not in text and "ref-type" not in text and 'rid="' not in text, text
             assert "chi^2" not in text and "\N{GREEK SMALL LETTER CHI}2 test" in text, text
             assert "13.4 2 overall" in text and "13.42" not in text, text
+            assert not re.search(r"incidence was \d+[.,]\d", text), text
 
 
 def _a_jats_full_text_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
@@ -4694,6 +4697,26 @@ def _every_form_of_a_formula_is_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.literature import jats
 
     patch.setattr(jats, "_read", lambda node: list(node))
+
+
+def _digits_after_a_stop_meet_across_an_edge(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_DIGITS_MEET", re.compile("(?<=[0-9])\x00+(?=[0-9])"))
+
+
+def _of_its_forms_the_first_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    def first(node: Any) -> list[Any]:
+        children = list(node)
+        if jats._local(node.tag) != "alternatives" or not children:
+            return children
+        return [child for child in children if jats._local(child.tag) == "math"][:1] or (
+            children[:1]
+        )
+
+    patch.setattr(jats, "_read", first)
 
 
 def _only_an_article_s_document_type_is_set_aside(patch: pytest.MonkeyPatch) -> None:
@@ -37159,6 +37182,14 @@ BROKEN = {
     ),
     "every form of a formula is read": (
         _every_form_of_a_formula_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "digits after a stop meet across an element's edge": (
+        _digits_after_a_stop_meet_across_an_edge,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "of a table's forms its first is read": (
+        _of_its_forms_the_first_is_read,
         test_a_jats_full_text_reads_as_a_page_shows_it,
     ),
     "only an article's document type is set aside": (

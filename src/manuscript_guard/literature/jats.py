@@ -8,9 +8,13 @@ So a stored `.xml` whose root is a JATS `<article>`, or PMC's `<pmc-articleset>`
 is read as its text: every element a block of its own, apart from the words beside it,
 except those set inside a line (`INLINE`) and MathML's, whose words join the words they
 stand among as a browser shows them. Where two digits would meet across an element's edge
-they are set apart: `13.4<sup>2</sup>` is 13.4 and an exponent, and a value followed by a
-citation's number is the value, never 13.42; `HbA<sub>1c</sub>` is HbA1c. Of a formula given
-in several forms (`<alternatives>`), its MathML is read, or else its first. The whole article
+they are set apart, as are a digit with its stop or comma before the edge and a digit
+after it: `13.4<sup>2</sup>` is 13.4 and an exponent, and a value followed by a citation's
+number, after the sentence's stop or not, is the value, never 13.42 or 14.3;
+`HbA<sub>1c</sub>` is HbA1c. Of
+what is given in several forms (`<alternatives>`), a formula in TeX and MathML or a table as
+its picture and its cells, the MathML is read, or else the first form that holds words, never
+a picture's empty element (round 1 of #1049). The whole article
 is read, its title, abstract, body, tables, captions and back matter, wherever a quote may be
 taken from. Any other `.xml` is read as before, as text.
 """
@@ -47,8 +51,9 @@ MATHML = "{http://www.w3.org/1998/Math/MathML}"
 #: Where an inline element opens or closes, until the text is put together: a NUL, which no
 #: article's text holds.
 EDGE = "\x00"
-#: Two digits that meet across an element's edge, the edge between them.
-_DIGITS_MEET = re.compile(r"(?<=\d)\x00+(?=\d)")
+#: Two digits that meet across an element's edge, or a digit and its stop or comma before
+#: the edge and a digit after it: `14.<sup>3</sup>` is 14 and a citation's number, not 14.3.
+_DIGITS_MEET = re.compile(r"(?<=\d)\x00+(?=\d)|(?<=\d[.,])\x00+(?=\d)")
 _LINES = re.compile(r"[ \t]*\n\s*")
 
 
@@ -71,7 +76,8 @@ def jats_text(path: Path) -> str:
 
 
 def apart(text: str) -> str:
-    """The text with a space where two digits meet across an element's edge."""
+    """The text with a space where two digits meet across an element's edge, or a digit and
+    its stop or comma and a digit."""
     return _DIGITS_MEET.sub(" ", text)
 
 
@@ -86,12 +92,14 @@ def _edge(node: ET.Element) -> str:
 
 
 def _read(node: ET.Element) -> list[ET.Element]:
-    """The children whose text is read: of `<alternatives>`, its MathML, or else its first."""
+    """The children whose text is read: of `<alternatives>`, its MathML, or else the first
+    that holds words, or else its first."""
     children = list(node)
     if _local(node.tag) != "alternatives" or not children:
         return children
     mathml = [child for child in children if _local(child.tag) == "math"]
-    return mathml[:1] or children[:1]
+    worded = [child for child in children if "".join(child.itertext()).strip()]
+    return mathml[:1] or worded[:1] or children[:1]
 
 
 def _parts(root: ET.Element) -> list[str]:

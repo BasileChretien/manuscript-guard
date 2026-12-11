@@ -23313,6 +23313,46 @@ def test_a_value_beside_a_superscript_is_not_one_number_with_it(project: Path) -
     ], report.render(project)
 
 
+def test_a_value_before_a_citation_after_its_stop_is_not_one_number_with_it(
+    project: Path,
+) -> None:
+    """HTA B4, round 1 of #1049: `14.<sup>3</sup>`, a value and a citation's number after the
+    sentence's stop, was read as 14.3, and a ledger entry of 14.3 quoting "was 14.3" passed.
+    A digit and the stop or comma after it, and a digit across an element's edge, are set
+    apart as two digits that meet are."""
+    _jats_source(project, _JATS_PROLOGS["declared"], (
+        "<p>The crude incidence of drug-induced hepatic injury was 14.<sup><xref "
+        'ref-type="bibr" rid="b3">3</xref></sup> Rates fell per 100 000 person-years.</p>'
+    ))  # fmt: skip
+    path = project / "literature" / "ledger.yaml"
+    ledger = path.read_text(encoding="utf-8")
+    path.write_text(ledger.replace("injury was 14 per", "injury was 14.3 Rates fell per", 1)
+                    .replace('display: "14"', 'display: "14.3"', 1)
+                    .replace("value: 14.0", "value: 14.3", 1), "utf-8")  # fmt: skip
+    report = _literature_report(project)
+    assert [f.code for f in report.findings if f.gate == "G7" and f.severity == "fail"] == [
+        "quote-not-in-source"
+    ], report.render(project)
+
+
+def test_a_table_given_as_a_picture_and_as_its_cells_is_read_as_its_cells(
+    project: Path,
+) -> None:
+    """HTA B4, round 1 of #1049: JATS gives a table in two forms, `<alternatives>` of its
+    picture and its cells, as it gives a formula in TeX and MathML. Of the forms the first
+    was read, the picture, which holds no word, and a quote from a cell was not found. The
+    MathML is read, or else the first form that holds words."""
+    _jats_source(project, _JATS_PROLOGS["declared"], (
+        '<p>A cohort.</p><table-wrap id="t1"><alternatives><graphic xlink:href="t1.jpg"/>'
+        "<table><tr><td>The crude incidence of drug-induced hepatic injury was 14 per "
+        "100 000 person-years.</td></tr></table></alternatives></table-wrap>"
+    ))  # fmt: skip
+    report = _literature_report(project)
+    assert not [f for f in report.findings if f.gate == "G7" and f.severity == "fail"], (
+        report.render(project)
+    )
+
+
 def test_a_jats_full_text_that_declares_an_entity_is_not_read(project: Path) -> None:
     """HTA B4: a full text is parsed now, and one that declares an entity is refused rather
     than expanded: the source cannot be read, and G7 says so."""

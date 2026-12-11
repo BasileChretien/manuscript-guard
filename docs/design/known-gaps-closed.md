@@ -3,6 +3,21 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A quote's ellipsis, a heading over a cited sentence, and a group library's keys
+  (2026-12-11).** The 2026-11-09 triage planned them as F02. "An ellipsis set against a
+  value hides it": `…14 per 100 000` did not state 14, the folded ellipsis's last stop
+  reading as a decimal's, and failed `value-not-in-quote`; a value straight after two stops
+  is now read (`literature.sources.states_value`). Under "An effect claimed on a weak source
+  is read from words and PubMed's types": a heading with no blank line under it, and a pipe
+  table's other cells, were read as words of the sentence they ran into, so "## Causes of
+  liver injury" over a sentence citing a case report gave the note; the heading is taken off
+  and only the cells that cite are read (`gates.weak_sources.own_sentences`). "From Better
+  BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for
+  the preferences": a paper citing only a group library's works failed every key as
+  `citation-key-unpinned`, the export that reads the preferences naming no library; it now
+  names the library that holds the key, in the whole-library fallback too, and the hint
+  names Better BibTeX's preferences. What is left of the last two is open under their
+  titles.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

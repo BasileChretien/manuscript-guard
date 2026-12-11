@@ -196,6 +196,10 @@ def states_value(quote: str, display: str) -> bool:
     attribute an ROR of 3.4 to a paper reporting 13.42 — a misquotation of a real source,
     which is worse than an unsourced number because it looks checked. Digits adjacent to
     the match on either side, and a decimal separator or comma before it, now disqualify it.
+
+    An ellipsis before it does not: "…14 per 100 000", as an elided quote is typed, states
+    14. The ellipsis is three full stops once folded, and the stop before the value read as
+    a decimal's.
     """
     text = normalise(quote).lower()
     value = normalise(display).lower()
@@ -203,7 +207,7 @@ def states_value(quote: str, display: str) -> bool:
         return False
     if not any(ch.isdigit() for ch in value):
         return value in text
-    edged = re.compile(r"(?<![0-9.,])" + re.escape(value) + r"(?![0-9])")
+    edged = re.compile(r"(?:(?<![0-9.,])|(?<=\.\.))" + re.escape(value) + r"(?![0-9])")
     return edged.search(text) is not None
 
 

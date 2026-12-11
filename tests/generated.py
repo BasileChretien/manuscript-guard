@@ -14759,12 +14759,16 @@ QUIET_CLAIMS = ("{s} was associated with {o}", "A case of {o} after {s} was repo
 #: give the note: an effect, a cause and a negated claim on weak works only, a claim on weak
 #: works whose types include generic ones; and a hedged claim on weak works, a claim on weak
 #: works beside a study, beside a work whose types are not known, on works of generic types
-#: only, and a sentence with no word of the two rungs, which give nothing.
+#: only, and a sentence with no word of the two rungs, which give nothing; nor does such a
+#: sentence under a heading that holds a word of a rung, with no blank line between them, or
+#: in a pipe table whose other cell holds one (F02 of the Known-gaps triage).
 WEAK_SOURCE_KINDS = {
     "effect": True, "cause": True, "negated": True, "weak beside generic": True,
     "hedged": False, "some weak": False, "unknown": False, "generic only": False,
-    "quiet": False,
+    "quiet": False, "under a heading": False, "beside a cell": False,
 }  # fmt: skip
+#: A heading, or a table's cell, that opens with a word of the causation rung.
+CAUSAL_TITLES = ("Causes of {o}", "Causes and course of {o}")
 
 
 @st.composite
@@ -14812,7 +14816,7 @@ def weak_source_papers(
             words = [[word, rung]]
         elif kind == "hedged":
             template, words = draw(st.sampled_from(HEDGED_CLAIMS)), []
-        elif kind == "quiet":
+        elif kind in ("quiet", "under a heading", "beside a cell"):
             template, words = draw(st.sampled_from(QUIET_CLAIMS)), []
         else:
             pool = draw(st.sampled_from((EFFECT_CLAIMS, CAUSE_CLAIMS)))
@@ -14842,7 +14846,13 @@ def weak_source_papers(
         before = draw(st.sampled_from(("", "Reports were few. ")))
         after = draw(st.sampled_from(("", " The rate was stable.")))
         paragraph = before + sentence + after
-        if draw(st.booleans()):
+        title = draw(st.sampled_from(CAUSAL_TITLES)).format(o=o)
+        if kind == "under a heading":
+            form = draw(st.sampled_from(("## {t}\n{p}", "{t}\n" + "-" * len(title) + "\n{p}")))
+            paragraph = form.format(t=title, p=sentence + after)
+        elif kind == "beside a cell":
+            paragraph = f"| {title} |\n|---|\n| {sentence} |"
+        elif draw(st.booleans()):
             paragraph = paragraph.replace(" ", "\n", 1)
         if WEAK_SOURCE_KINDS[kind]:
             noted.append([len(lines) + 1, words, sorted(keys)])

@@ -2569,11 +2569,11 @@ def _weak_sources() -> Reading:
     case reports, editorials, letters or comments only, given each work's PubMed publication
     types and the day they were looked up, or None where they are not known: its line, its
     words, the words of the two rungs, each work with its types, and what the note says."""
-    from manuscript_guard.checking.produce import cited_sentences, citing_document
-    from manuscript_guard.gates.weak_sources import Typed, finding, weak_claims
+    from manuscript_guard.checking.produce import citing_document
+    from manuscript_guard.gates.weak_sources import Typed, finding, own_sentences, weak_claims
 
     def read(given: dict[str, Any]) -> list[list[Any]]:
-        sentences = cited_sentences([citing_document(MAIN, given["text"])])
+        sentences = own_sentences([citing_document(MAIN, given["text"])])
         typed = {key: None if work is None else Typed(tuple(work["types"]), work["on"])
                  for key, work in given["works"].items()}  # fmt: skip
         return [[claim.line, claim.sentence, [list(word) for word in claim.words],

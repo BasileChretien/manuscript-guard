@@ -11345,6 +11345,33 @@ def test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted(
             assert f"@{key} ({', '.join(types)}; looked up on {work['on']})" in row[4], row[4]
 
 
+def _a_heading_or_another_cell_is_read_into_a_cited_sentence(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """F02 of the Known-gaps triage: the heading over a sentence, and a table's other cell,
+    read as its words."""
+    from manuscript_guard.gates import weak_sources
+
+    patch.setattr(weak_sources, "_own_words", lambda cited, headings: cited)
+
+
+def _a_table_s_cells_are_read_as_one_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import weak_sources
+
+    real = weak_sources._own_words
+
+    def own_words(cited, headings):
+        return cited if cited.text.startswith("|") else real(cited, headings)
+
+    patch.setattr(weak_sources, "_own_words", own_words)
+
+
+def _a_heading_is_read_into_the_sentence_under_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import weak_sources
+
+    patch.setattr(weak_sources, "_headings", lambda body: ())
+
+
 def _a_hedge_does_not_silence_a_weak_source(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import weak_sources
 
@@ -32330,6 +32357,18 @@ def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPa
 
 
 BROKEN = {
+    "a heading or another cell is read into a cited sentence": (
+        _a_heading_or_another_cell_is_read_into_a_cited_sentence,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
+    "a table's cells are read as one sentence": (
+        _a_table_s_cells_are_read_as_one_sentence,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
+    "a heading is read into the sentence under it": (
+        _a_heading_is_read_into_the_sentence_under_it,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
     "a box ends at the next heading of any level": (
         _a_box_ends_at_the_next_heading_of_any_level,
         test_a_box_set_apart_is_cut_whole_and_nothing_else_is,

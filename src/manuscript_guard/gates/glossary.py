@@ -446,15 +446,14 @@ def _table_captions(prose: str, start: int, end: int) -> list[tuple[int, int]]:
     """The caption line of a table in the paragraph from `start` to `end`, to the paragraph's
     end: `Table:` anywhere, and `:` where a table's line is next to it, in the paragraph or
     across the blank line above or below it."""
-    lines = [line for _at, line in _lines(prose, start, end)]
-    at = start
-    for index, line in enumerate(lines):
+    placed = _lines(prose, start, end)
+    lines = [line for _at, line in placed]
+    for index, (at, line) in enumerate(placed):
         caption = _TABLE_CAPTION.match(line)
         if caption is not None and (
             caption["table"] != ":" or _beside_a_table(prose, lines, index, start, end)
         ):
             return [(at, end)]
-        at += len(line) + 1
     return []
 
 

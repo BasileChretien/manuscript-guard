@@ -3030,6 +3030,22 @@ Open, recorded as each change landed:
   Japanese are read as written. A fiscal year, 令和5年度, states the Western year it opens
   in, 2023, and not the one it closes in.
   Pinned by `tests/test_literature.py::test_an_era_year_in_kanji_numerals_or_abbreviated_is_not_read`.
+- **A quote is found with the hyphens between its letters dropped.** A ledger quote and a
+  related output's quote not found as written are looked for once more with each hyphen
+  between two letters dropped, from the quote and from the source alike, and with it the
+  line's end after a hyphen that ends a line before a letter (Drug_Japan D7): a word a
+  typesetter broke there is one word again. So a quote that writes "cooperation" is found
+  where the source writes "co-operation", and the other way about. A hyphen beside a digit,
+  "COVID-19", stays, and so does one before a blank line or a space.
+  Pinned by `tests/test_literature.py::test_a_hyphen_between_letters_is_dropped_from_a_quote_and_its_source_alike`.
+- **A PDF's reading order is asked for a ledger quote and a related output's quote only.** A
+  ledger quote and a related output's quote not found in a PDF as `pdftotext -layout` sets
+  it are looked for in the order a reader reads its pages, one column after the other
+  (Drug_Japan D7). A passage of a cited work (`passage-not-in-source`) and a quotation in
+  the manuscript (`quotation-not-in-source`) are looked for as laid out only, where a
+  sentence of a page of two columns longer than a line is cut by every line of the other
+  column, and with their hyphens as written.
+  Pinned by `tests/test_literature.py::test_a_passage_or_a_quotation_is_looked_for_in_a_pdf_as_laid_out`.
 - **A PDF is read as its reader gives it, less a short table of foldings.** Curly quotes,
   the dashes, the hyphens U+2010 and U+2011, the ellipsis and the ligatures fi, fl, ff, ffi
   and ffl are folded before a quote is looked for. Anything else one reader spells out and

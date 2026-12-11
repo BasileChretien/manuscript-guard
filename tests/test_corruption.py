@@ -25974,7 +25974,10 @@ def test_an_n_percent_held_to_nothing_is_not_listed(tmp_path: Path, written: str
     [
         ("drug-induced hepatic\n12\ninjury",
          "the source has '12' between 'hepatic' and 'injury' (line 13): numbers"),
-        ("drug-induced hepa-\ntic injury", "'hepa' and 'tic' are one word, split by a hyphen"),
+        # A word split by a hyphen alone is found (Drug_Japan D7); with a line number after
+        # it the quote fails, and the split is said with the number.
+        ("drug-induced hepa-\ntic\n12\ninjury",
+         "'hepa' and 'tic' are one word, split by a hyphen"),
         ("hepatic injury", "the source has 'drug-induced' between 'of' and 'hepatic' (line 12)"),
         ("drug-induced liver injury",
          "after 'induced' the quote has 'hepatic', where the source has 'liver injury was'"),
@@ -26004,6 +26007,94 @@ def test_a_quote_not_in_its_source_says_what_stands_in_the_way(
     assert len(found) == 1 and found[0].severity == "fail", report.render(project)
     assert said in found[0].message, found[0].message
     assert report.counts["literature_failed"] == 1
+
+
+#: The sentence of the example's ledger quote, as a journal of two columns sets it: across
+#: four lines of the left column, beside four of the right (Drug_Japan D7).
+COLUMN_LEFT = (
+    "The crude incidence of drug-induced",
+    "hepatic injury was 14 per 100 000",
+    "person-years. Incidence rose with age",
+    "and did not differ meaningfully by sex.",
+)
+COLUMN_RIGHT = (
+    "Hepatic injury was defined as a",
+    "hospital discharge diagnosis of toxic",
+    "liver disease, confirmed by a raised",
+    "alanine aminotransferase in 30 days.",
+)
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="pdftotext is not installed")
+@pytest.mark.parametrize(
+    ("quote", "found"),
+    [
+        ("The crude incidence of drug-induced hepatic injury was 14 per 100 000 person-years.",
+         True),
+        # A word the page does not hold: still not found, read either way.
+        ("The crude incidence of drug-induced liver injury was 14 per 100 000 person-years.",
+         False),
+    ],
+)  # fmt: skip
+def test_a_quote_across_the_lines_of_a_column_is_found_in_the_page_s_reading_order(
+    project: Path, quote: str, found: bool
+) -> None:
+    """Drug_Japan D7: G7 read a stored PDF as `pdftotext -layout` sets it, where each line
+    of a page of two columns holds a line of each, so a quote longer than a line of the left
+    column was cut by every line of the right and failed. It is looked for in the page's
+    reading order too, where one column is read after the other; a quote the page does not
+    hold still fails."""
+    from proof_pdf import typeset
+
+    sources = project / "literature" / "sources"
+    lines = [*COLUMN_LEFT, *[""] * (60 - len(COLUMN_LEFT)), *COLUMN_RIGHT]
+    (sources / "fictionalHepaticCohort2021.pdf").write_bytes(typeset(lines))
+    (sources / "fictionalHepaticCohort2021.txt").unlink()
+    path = project / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    entry = next(e for e in document["entries"] if e["key"] == "background.reported_incidence")
+    entry["source_file"] = "sources/fictionalHepaticCohort2021.pdf"
+    entry["quote"] = quote
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = _literature_report(project)
+    failed = [f for f in report.findings if f.code == "quote-not-in-source"]
+    assert len(failed) == (0 if found else 1), report.render(project)
+
+
+@pytest.mark.parametrize(
+    ("written", "found"),
+    [
+        # A word a typesetter broke at a line's end, and one broken at its own hyphen.
+        ("drug-induced hepa-\ntic injury", True),
+        ("drug-\ninduced hepatic injury", True),
+        ("drug-  \n  induced hepatic injury", True),
+        # Its hyphen as a typesetter sets it, a soft hyphen at a line's end.
+        ("drug\N{HYPHEN}induced hepa\N{SOFT HYPHEN}\ntic injury", True),
+        # Two words, not one: a space between them is no hyphen.
+        ("drug induced hepatic injury", False),
+        ("drug-induced hepa tic injury", False),
+        # A hyphen beside a digit stays: "100-000" is not "100 000".
+        ("drug-induced hepatic injury was 14 per 100-\n000", False),
+        # A hyphen at a line's end before a blank line ends a paragraph, not a word.
+        ("drug-induced hepa-\n\ntic injury", False),
+    ],
+)  # fmt: skip
+def test_a_word_broken_by_a_hyphen_is_one_word_and_two_words_stay_two(
+    project: Path, written: str, found: bool
+) -> None:
+    """Drug_Japan D7: a word a typesetter broke at a line's end with a hyphen was two words
+    to G7, in a stored copy read by any reader, and a quote of it failed. With its hyphens
+    dropped from the quote and the source alike it is one word again. A space, a digit or a
+    blank line beside the hyphen keeps it."""
+    source = project / "literature" / "sources" / "fictionalHepaticCohort2021.txt"
+    text = source.read_text(encoding="utf-8")
+    plain = "drug-induced hepatic injury"
+    if "per 100" in written:
+        plain = "drug-induced hepatic injury was 14 per 100 000"
+    source.write_text(text.replace(plain, written, 1), encoding="utf-8")
+    report = _literature_report(project)
+    failed = [f for f in report.findings if f.code == "quote-not-in-source"]
+    assert len(failed) == (0 if found else 1), report.render(project)
 
 
 @pytest.mark.parametrize(

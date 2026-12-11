@@ -13,7 +13,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - `impact` finds the answers of the other groups by a file's name.
 - A header that repeats a column hides its first cell from the chain.
 - The figure-caption style reads one convention and nothing else.
-- A blind document is read for the names `authors.yaml` gives, as they are written there.
 - The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
 - Review panels and their records.
 - The year of a citation typed as text is read in the author-year forms only.
@@ -54,16 +53,10 @@ fix changes the test that pins it and moves the item to the closed page.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
-- Tier 10 lists only the commands there are.
-- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
-- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
-- At `submission` the line says "Next: Have the review panel read the paper" every time.
 - What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
   - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
 - What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
   - The data announcement names each licence by its page on the SPDX list …
-- A record of the tool's own failure holds what the scrub caught out of it, and no more.
-  - An error raised on purpose by a command, as a sentence about the author's files, of a class `main` does not …
 
 ## From the start
 
@@ -213,7 +206,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A palette's verdict is the check's, at its threshold, on its colours as written.
 - `stage:` is declared, not detected.
 - A coding dictionary's release is read from a file only for MedDRA, and found typed only beside its name.
-- G3's script check passes three readings by their form alone.
+- G3's script check passes six readings by their form alone.
 - G3 checks a number drawn in a figure for set membership, not identity.
 - A figure that estimates is found by the names of the calls it makes.
 - Bars of means are found by the names of the calls that draw them, in a script under `figures/`.
@@ -279,6 +272,10 @@ fix changes the test that pins it and moves the item to the closed page.
 - Nothing checks that a stored source is the work the citekey names.
 - A locator is checked for being there, not for being right.
 - A field the literature schemas call blank is one of white space only.
+- A stored web page is read in the character set it declares, or as UTF-8 or windows-1252.
+- A source's full-width forms are read as ASCII, and nothing else of East Asian type is folded.
+- A number is stated however a comma or a space groups its thousands, and only so.
+- An era's year is read only in digits before 年, for an entry that names its calendar.
 - A PDF is read as its reader gives it, less a short table of foldings.
 - What a failed quote is said to nearly be is read by words, not by meaning.
 - An ellipsis set against a value hides it.
@@ -741,6 +738,15 @@ fix changes the test that pins it and moves the item to the closed page.
 - In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.
 - `lines-cited-alone` is not tried anywhere in a LaTeX document that sets out an algorithm or a listing.
 - A comment's line breaks are NUL in the Markdown mask.
+- `doctor` cannot see the Zotero Connector.
+- `doctor`'s package names were read on one day.
+- On Linux, `doctor` gives commands for apt only.
+- `doctor` looks for LaTeX as latexmk, pdflatex and Perl.
+- With Zotero closed, `doctor` looks for Zotero where its installers and packages put it, and for Better BibTeX in Zotero's own profile folders only.
+- `doctor`'s winget command names every missing package at once.
+- `doctor --install` cannot tell a person's yes from a program's.
+- `doctor --install` installs what the project needs, and outside a project what every project needs.
+- A program `--install` has just installed is not seen until a new terminal.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -785,10 +791,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - The journals offered are only those the project knows.
 - Showing the command and asking is an agent's to keep.
 - A code made at run time is routed only by its prefix.
-- Tier 10 lists only the commands there are.
 - `next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.
 - A G15 warning only a sign-off closes is offered as `models`.
-- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
 - One person-only warning makes its skill's group the author's.
 - That the answers in `design/setup.yaml` are the authors' is the skill's guidance, not a check.
 - The three designs offered are the agent's pick.
@@ -800,9 +804,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - `setup` asks nothing of the keywords, a short title, the review panel's models or the AI use.
 - That the guide asks before it runs is the skill's guidance, not a check.
 - Projects made before the guide have no paragraph on conversation.
-- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
+- `init`'s advice on an existing `.gitignore` outside a repository, and on `.gitattributes`, reads spellings, not git's rules.
 - The status line's "Next:" is the first action's title and no more.
-- At `submission` the line says "Next: Have the review panel read the paper" every time.
+- At `submission` the status line names an optional step at every session start.
 - That a script writes the output it is declared to is declared, until `verify` runs it.
 - A script `verify` has no runner for is declared for good.
 - `package` carries no `harvest.yaml`, no output and no receipt.

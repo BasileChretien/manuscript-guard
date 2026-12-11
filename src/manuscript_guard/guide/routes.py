@@ -112,7 +112,6 @@ ROUTES: dict[str, Route] = {
            "estimate-outside-interval", "interval-",
            "threshold-undeclared", "prose-as-value", "quoted-alone",
            "project-exemption", "code-list-does-not-match", "composition-does-not-match",
-           "binding-in-table",
            "unemitted-table-number", "relation-", "flow-broken", "declared-same-",
            "same-as-unresolved", "family-uncorrected", "p-against-interval",
            "ratio-interval-asymmetric", "spread-label-differs", "quality-not-run",
@@ -125,7 +124,8 @@ ROUTES: dict[str, Route] = {
     # What the results' contract refuses is put right in the script that emits it, so `bind`
     # does nothing for it. The literature's own `duplicate-key` and `no-display` are told
     # apart by the file they name (`route_for`).
-    **_all("results-binding", ("check",), "duplicate-key", "duplicate-table", "duplicate-step",
+    **_all("results-binding", ("check",), "binding-in-table",
+           "duplicate-key", "duplicate-table", "duplicate-step",
            "step-file-outside",
            "duplicate-model", "no-display", "variable-declared-twice", "bound-dangling",
            "bound-duplicated", "bound-uncheckable"),
@@ -246,7 +246,8 @@ ROUTES: dict[str, Route] = {
     # The DOI is put right in paper.yaml, as the receipt has it: not by writing the package
     # again, which `package-` would offer.
     **_all("submission-pack", None, "package-doi-test-prefix", "deposit-doi-differs"),
-    **_all("submission-pack", ("build",), "blind-document-names-author"),
+    **_all("submission-pack", ("build",), "blind-document-names-author",
+           "blind-document-family-name"),
     # The pack's main document in a format the journal does not take: the skill says which
     # route makes the one it does (`submit --latex`, or the .docx saved as PDF from Word).
     **_all("submission-pack", None, "main-document-format"),

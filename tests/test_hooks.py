@@ -2376,13 +2376,13 @@ def test_the_status_line_says_what_next_puts_first_from_one_run_of_the_gates(
     assert "0 failing" in text, "the counts come first, as they did"
 
 
-def test_at_submission_the_panel_comes_first_after_any_round(
+def test_at_submission_the_panel_comes_first_until_a_round_is_read(
     project: Path, monkeypatch, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "At `submission` the line says \"Next: Have the
-    review panel read the paper\" every time."): in the example, whose review rounds are
-    read, made clean at submission, the status line names the review panel at every session
-    start. The 2026-11-09 triage planned a fix (F16), which will change this test."""
+    """In the example made clean at submission, the status line names the review panel
+    while no round has been read, and the submission pack once one has: it named the panel
+    at every session start, after the last round as before the first (F16 of the Known-gaps
+    triage)."""
     import dataclasses
 
     from manuscript_guard import running
@@ -2409,13 +2409,14 @@ def test_at_submission_the_panel_comes_first_after_any_round(
     monkeypatch.setattr(running, "gate_run", clean)
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)  # no notice after the line
     panel = "Next: Have the review panel read the paper (`manuscript-guard next`)."
+    pack = "Next: Assemble the submission pack (`manuscript-guard next`)."
     for read in (True, False):  # after the last round, then with no round at all
         if not read:
             shutil.rmtree(project / "review")
         for source in ("startup", "resume"):
             said = context(run("session-start", {"cwd": str(project), "source": source}, capsys))
             assert "stage 'submission'" in said and "0 failing, 0 warning(s)." in said, said
-            assert said.endswith(panel), said
+            assert said.endswith(pack if read else panel), said
     # The other side: a stage before submission, where moving on comes first.
     declared("internal-review")
     said = context(run("session-start", {"cwd": str(project)}, capsys))
@@ -3082,15 +3083,14 @@ def test_a_gate_s_own_file_keeps_the_older_wording(project: Path) -> None:
     assert "UnicodeDecodeError" not in said["G11"] and "panel-1.yaml" in said["G11"], said
 
 
-def test_a_folder_named_like_a_source_fails_g11_and_review(
+def test_a_folder_named_like_a_source_stops_neither_g11_nor_review(
     project: Path, monkeypatch, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The submission guard said nothing about a project
-    it could not read."): a folder `manuscript/notes.md` is named by the gates that read text,
-    and G11, which reads bytes for the digest, reports the error the system raises; `review`
-    stops on it in one sentence of an error it did not expect and exits 2, a traceback only
-    under `MANUSCRIPT_GUARD_DEBUG` or on CI, with or without the dry run of a panel. The 2026-11-09
-    triage planned a fix (F16), which will change this test."""
+    """A folder `manuscript/notes.md` is named by the gates that read text, and fails
+    there. G11, which reads bytes for the digest, gave the error the system raises as its
+    own, and `review` stopped on it as on an error it did not expect, with or without the dry
+    run of a panel: both run now, under the suite's `MANUSCRIPT_GUARD_DEBUG` and as an author
+    runs them (F16 of the Known-gaps triage)."""
     from manuscript_guard.cli import main as cli
     from manuscript_guard.running import run_all
 
@@ -3098,30 +3098,24 @@ def test_a_folder_named_like_a_source_fails_g11_and_review(
     findings = run_all(project, stage="submission")[0].findings
     unreadable = [f for f in findings if f.code == "manuscript-unreadable"]
     assert [Path(f.path).name for f in unreadable] == ["notes.md"]
-    raised = PermissionError if sys.platform == "win32" else IsADirectoryError
-    (g11,) = [f for f in findings if f.code == "gate-errored" and f.gate == "G11"]
-    assert g11.message.startswith(f"G11 could not run: {raised.__name__}:"), g11.message
+    assert [f for f in findings if f.code == "gate-errored"] == []
+    assert [f.gate for f in findings if f.gate == "G11"], "the review gate ran"
     _with_models(project)
     shutil.rmtree(project / "review")
     runs = (["review", str(project)], ["review", str(project), "--run", "--dry-run"])
-    for argv in runs:
-        with pytest.raises(raised):  # the suite runs with MANUSCRIPT_GUARD_DEBUG set
-            cli(argv)
-    capsys.readouterr()
-    # Off the suite, as an author runs it: one sentence, and exit 2.
-    monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
-    monkeypatch.delenv("CI", raising=False)
-    for argv in runs:
-        assert cli(argv) == 2, argv
-        said = capsys.readouterr().err
-        assert ("manuscript-guard: review stopped on an error from the system it did not "
-                f"expect: {raised.__name__}:") in said, said  # fmt: skip
-        assert "notes.md" in said and "Traceback" not in said, said
-    # On CI: the traceback, then the same sentence, and exit 2.
-    monkeypatch.setenv("CI", "1")
-    assert cli(runs[0]) == 2
-    said = capsys.readouterr().err
-    assert "Traceback" in said and "review stopped on an error from the system" in said, said
+    for debug in (True, False):
+        if not debug:
+            monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
+            monkeypatch.delenv("CI", raising=False)
+        for argv in runs:
+            capsys.readouterr()
+            code = cli(argv)
+            said = capsys.readouterr()
+            assert "did not expect" not in said.err and "Traceback" not in said.err, said.err
+            if "--run" in argv:  # nothing to send of a folder: refused, by its name
+                assert code != 0 and "manuscript/notes.md is a folder" in said.err, said.err
+            else:
+                assert code == 0 and "review_rounds=" in said.out, (code, said.out)
 
 
 def test_a_pattern_the_compiler_refuses_is_a_failing_check_and_not_silence(

@@ -134,19 +134,17 @@ def test_an_error_raised_on_purpose_is_said_and_never_recorded(kept, monkeypatch
 
 
 @pytest.mark.parametrize("raised", ["HarvestError", "PackageError"])
-def test_an_authors_error_main_does_not_catch_is_said_and_recorded_as_a_fault(
+def test_an_authors_error_a_command_lets_through_is_said_as_its_sentence(
     kept: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], raised: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A record of the tool's own failure holds what
-    the scrub caught out of it, and no more."): an error a command raises on purpose, as a
-    sentence about the author's files, of a class `main` does not catch reaches the author
-    as an error in manuscript-guard itself and is recorded as a fault. The 2026-11-09
-    triage planned a fix (F06), catching them in `main`, which will change this test."""
+    """F06 of the Known-gaps triage: an error a command raises on purpose, as a sentence
+    about the author's files, of a class `main` did not name reached the author as "an error
+    in manuscript-guard itself" and was recorded as a fault. Any error class of the
+    toolkit's own is its sentence, said plainly, and nothing is recorded."""
     from manuscript_guard.deposit.plan import PackageError
     from manuscript_guard.harvest import HarvestError
 
-    error, where = {"HarvestError": (HarvestError, "manuscript_guard.harvest.config"),
-                    "PackageError": (PackageError, "manuscript_guard.deposit.plan")}[raised]
+    error = {"HarvestError": HarvestError, "PackageError": PackageError}[raised]
 
     def refused(_args) -> int:
         raise error("harvest.yaml names no output to harvest")
@@ -154,12 +152,28 @@ def test_an_authors_error_main_does_not_catch_is_said_and_recorded_as_a_fault(
     monkeypatch.setattr(cli, "cmd_stages", refused)
     assert cli.main(["stages"]) == 2
     said = capsys.readouterr().err
-    assert said.startswith("manuscript-guard: stages stopped on an error in manuscript-guard "
-                           f"itself, not in your files: {raised}: harvest.yaml names no "
-                           "output to harvest\n")  # fmt: skip
-    assert not crashes.on_purpose(error("x"))
+    assert said == "manuscript-guard: harvest.yaml names no output to harvest\n"
+    assert crashes.on_purpose(error("x"))
+    assert not kept.exists()
+
+
+def test_an_answer_of_the_toolkit_s_own_that_reaches_main_is_still_a_fault(
+    kept: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The other side: a class the toolkit defines and does not name an error carries an
+    answer between two of its own functions (`lookup.http.NoAnswer`). One that reaches
+    `main` is a fault, said so and recorded, as an error of Python's own is."""
+    from manuscript_guard.lookup.http import NoAnswer
+
+    def lost(_args) -> int:
+        raise NoAnswer("no answer")
+
+    monkeypatch.setattr(cli, "cmd_stages", lost)
+    assert cli.main(["stages"]) == 2
+    assert "stopped on an error in manuscript-guard itself" in capsys.readouterr().err
+    assert not crashes.on_purpose(NoAnswer("x")) and not crashes.on_purpose(ValueError("x"))
     (found,) = _records(kept)
-    assert found["kind"] == "command" and found["exception"] == f"{where}.{raised}"
+    assert found["exception"] == "manuscript_guard.lookup.http.NoAnswer"
 
 
 def test_a_gate_that_fails_is_still_a_finding_and_is_recorded(kept) -> None:

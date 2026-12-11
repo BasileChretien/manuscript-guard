@@ -408,7 +408,11 @@ def _optional(state: State) -> list[Action]:
         Action(
             id="optional:review", rule="optional", tier=10, who=AUTHOR,
             title="Have the review panel read the paper", why=WHY["optional"],
-            skill="review-panel", key=(0, "", "", 0),
+            # First until a round is read. After one, at submission, the pack comes first:
+            # the status line named the panel at every session start, after the last round
+            # as before the first (F16 of the Known-gaps triage).
+            skill="review-panel",
+            key=(9 if at_submission and state.rounds_read else 0, "", "", 0),
             choice=Choice("Send the paper to the models paper.yaml's review.models names?", (
                 Option("dry-run", "See what would be sent", "says which files go to which "
                        "provider and how many calls that is, and sends nothing",
@@ -451,7 +455,7 @@ def _optional(state: State) -> list[Action]:
         steps.append(Action(id="optional:submit", rule="optional", tier=10,
                             title="Assemble the submission pack", why=WHY["optional"],
                             skill="submission-pack", argv=argv(state, "submit"),
-                            key=(4, "", "", 0)))  # fmt: skip
+                            key=(0 if state.rounds_read else 4, "", "", 0)))  # fmt: skip
         if not latex:
             steps.append(Action(
                 id="optional:proof", rule="optional", tier=10, who=AUTHOR,
@@ -463,9 +467,34 @@ def _optional(state: State) -> list[Action]:
                            placeholders={"FILE": "the proof: .pdf, .xml, .html or .txt"}),
                 )),
             ))  # fmt: skip
-    # Depositing the package and communicating the paper join here as their commands are
-    # added (Tasks 4 and 5): each is a step an author takes once nothing fails.
+        steps.append(_deposit(state))
+        if state.communication:
+            steps.append(Action(
+                id="optional:communicate", rule="optional", tier=10,
+                title="See which communications of the paper are due", why=WHY["optional"],
+                skill="research-communication", argv=argv(state, "communicate", "status"),
+                key=(8, "", "", 0)))  # fmt: skip
     return steps
+
+
+def _deposit(state: State) -> Action:
+    """Staging a bundle for an archive or a preprint server: the author's, since where a
+    paper is deposited is theirs to say. The dry run writes nothing outside build/."""
+    return Action(
+        id="optional:deposit", rule="optional", tier=10, who=AUTHOR,
+        title="Stage the package or a preprint for an archive", why=WHY["optional"],
+        skill="submission-pack", key=(7, "", "", 0),
+        choice=Choice("What is deposited? Each is a dry run: it lists what the bundle would "
+                      "hold and uploads nothing. `deposit --help` names the other hosts.", (
+            Option("release", "The package, for Zenodo", "the release of the package and how "
+                   "it was checked",
+                   argv(state, "deposit", "--target", "zenodo", "--bundle", "release",
+                        "--dry-run")),
+            Option("preprint", "The preprint, for medRxiv", "the manuscript as a preprint",
+                   argv(state, "deposit", "--target", "medrxiv", "--bundle", "preprint",
+                        "--dry-run")),
+        ), "release"),
+    )  # fmt: skip
 
 
 #: How many works the step names; `checker build` lists them all.

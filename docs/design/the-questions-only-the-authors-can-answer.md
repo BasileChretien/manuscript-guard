@@ -45,7 +45,10 @@ what a file never filled holds.
   too. Such an entry is no
   grant: G4 does not look for it in the statement and does not read a statement of none as
   denying it, and `submit`'s declarations say the paper had none only where every author says
-  so (an empty list is still "No funding is recorded.").
+  so (an empty list is still "No funding is recorded.", and the pack says after it how to
+  record none). `funding: none`, a word and not a list, in any case, says the same
+  (Drug_Japan D23, Basile, 2026-12-10); any other word where a list is expected is refused,
+  as before.
 - **`next`** puts them first as one action, `ask-authors` (tier 1), with each question in its
   exact words (`asked`), for an agent's question tool; the session's line counts and names
   them; and AGENTS.md and the skills say to ask them in those words and never to fill one from

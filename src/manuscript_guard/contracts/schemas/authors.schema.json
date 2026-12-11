@@ -150,7 +150,13 @@
             ]
           }
         },
-        "funding": { "type": "array", "items": { "type": "string" } },
+        "funding": {
+          "description": "The grants, each with its funder and number; or `none`, in any case, or [\"None\"], where the work had none. Empty is not the same as none and is treated as unfilled.",
+          "anyOf": [
+            { "type": "array", "items": { "type": "string" } },
+            { "type": "string", "pattern": "^[Nn][Oo][Nn][Ee]$" }
+          ]
+        },
         "competing_interests": {
           "type": "string",
           "description": "Free text, or the project's declared none-statement. Empty is not the same as 'none' and is treated as unfilled."

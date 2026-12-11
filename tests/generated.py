@@ -12903,6 +12903,65 @@ def interval_wordings(draw: st.DrawFn) -> tuple[str, list[list[Any]]]:
     return "".join(parts), expected
 
 
+# --------------------------------------------------------------- one value under two keys, G8
+
+#: What a series counts, each a word of a key's name.
+SERIES_NAMES = ("arrests", "solvents", "cases", "deaths", "admissions", "visits", "reports",
+                "users", "prescriptions", "seizures", "referrals", "claims", "doses", "events")
+#: What a key with no digit says of what it counts.
+SERIES_STATISTICS = ("total", "mean", "median", "share", "rate")
+#: The kinds of keys that hold one value: the years, the waves and the models of one series,
+#: their digits of any length and anywhere in the key, which G8 says as a note; two series in
+#: one year, a series beside a key of another, and keys with no digit, which it warns of; one
+#: series written two ways, a note of another code; and a key alone, of which it says nothing
+#: (Drug_Japan D10).
+REPEATED_KINDS = ("years", "waves", "models", "two series", "series and another",
+                  "no digits", "written two ways", "alone")  # fmt: skip
+#: What G8 says of each kind: the code and the severity, or nothing.
+REPEATED_SAID = {
+    "years": ("duplicate-quantity", "info"), "waves": ("duplicate-quantity", "info"),
+    "models": ("duplicate-quantity", "info"), "two series": ("duplicate-quantity", "warn"),
+    "series and another": ("duplicate-quantity", "warn"),
+    "no digits": ("duplicate-quantity", "warn"), "written two ways": ("divergent-display", "info"),
+}  # fmt: skip
+
+
+@st.composite
+def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[Any]]]:
+    """Keys of every kind above, in an order drawn, each kind's holding a value no other
+    kind's holds, as `{key: [value, display, unit]}`; and what G8 says of them: each
+    finding's code, severity and keys, in order."""
+    names = iter(draw(st.permutations(SERIES_NAMES)))
+    given: dict[str, list[Any]] = {}
+    expected: list[list[Any]] = []
+    for at, kind in enumerate(draw(st.permutations(REPEATED_KINDS))):
+        value, unit, name = 10.5 + 3 * at, draw(st.sampled_from(("%", None, "years"))), next(names)
+        years = draw(st.lists(st.integers(1990, 2030), min_size=2, max_size=4, unique=True))
+        numbers = draw(st.lists(st.integers(1, 120), min_size=2, max_size=4, unique=True))
+        if kind in ("years", "written two ways", "series and another"):
+            keys = [f"{name}.y{year}" for year in years]
+            if kind == "series and another":
+                keys.append(f"{next(names)}.y{years[0]}")
+        elif kind == "waves":
+            keys = [f"wave{number}.{name}" for number in numbers]
+        elif kind == "models":
+            keys = [f"{name}.model{number}_or" for number in numbers]
+        elif kind == "two series":
+            keys = [f"{name}.y{years[0]}", f"{next(names)}.y{years[0]}"]
+        elif kind == "no digits":
+            words = draw(st.lists(st.sampled_from(SERIES_STATISTICS), min_size=2, max_size=3,
+                                  unique=True))  # fmt: skip
+            keys = [f"{name}.{word}" for word in words]
+        else:
+            keys = [f"{name}.y{years[0]}"]
+        for index, key in enumerate(keys):
+            shown = f"{value:.2f}" if kind == "written two ways" and index == 0 else f"{value:.1f}"
+            given[key] = [value, shown, unit]
+        if kind in REPEATED_SAID:
+            expected.append([*REPEATED_SAID[kind], sorted(keys)])
+    return given, sorted(expected)
+
+
 # ------------------------------------------------------------------------ a table's shares
 
 #: What the rows of a table of shares are about. None names a statistic, a note or an n.
@@ -25831,6 +25890,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "reported intervals": texts(ESTIMATES),
     "interval words": st.one_of(interval_wordings().map(lambda drawn: drawn[0]),
                                 texts(ESTIMATES)),
+    "repeated values": repeated_values().map(lambda drawn: drawn[0]),
     "table shares": share_tables().map(lambda drawn: drawn[0]),
     "written shares": commented_prose_share_papers().map(lambda drawn: drawn[0]),
     "table margins": margin_tables().map(lambda drawn: drawn[0]),

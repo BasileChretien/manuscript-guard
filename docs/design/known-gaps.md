@@ -1010,8 +1010,17 @@ a fix".
   key its value, display, unit and the script that wrote it, and none of these tells one
   quantity under two names from two that agree: one script writes both, and one line of a
   loop writes 0.00 for two subgroups. The cost: one estimate emitted twice by mistake and
-  rounded two ways, 3.84 and 3.8, fails nothing unless declared.
-  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`.
+  rounded two ways, 3.84 and 3.8, fails nothing unless declared. Keys that are equal once
+  their digits are taken out, `arrests.y2019` and `arrests.y2020`, are one series, and their
+  holding one value written alike is a note too, not a warning (Drug_Japan D10, Basile,
+  2026-12-10: a series of yearly shares carried a warning for each year that repeated a
+  rounded value). Any other pair is still a warning, a series beside a key of another
+  among them. The cost: two quantities whose keys differ only in a digit, `ror.ci90_high`
+  beside `ror.ci_high`, or one estimate emitted as `model1.or` and again as `model2.or` by
+  mistake, are said only as a note.
+  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`,
+  `tests/test_corruption.py::test_the_years_of_one_series_that_share_a_value_are_a_note` and
+  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning`.
   - `same_as` ties two displays of one value (the author's decision on #628), in R as in
     Python: ".47" declared the same as "0.47" passes, and G8 notes nothing of the pair. A
     declared pair still holds one value: any difference of value fails
@@ -7238,7 +7247,17 @@ Open, recorded as each change landed:
   number.** There is no separate namespace for design parameters, so they come from the
   analysis or they fail the gate. That is the intended answer — the reported study period
   should be the data's actual range — but it is friction, and the finding's hint now says
-  what to do rather than leaving the author to guess. Accepted.
+  what to do rather than leaving the author to guess. The title is held to it too, and can
+  meet it: `paper.yaml`'s `title` and `short_title` take a value's binding,
+  `{{results.first_year}}–{{results.last_year}}`, which G2 checks as it checks the text's,
+  and which prints as its display wherever the title prints, the documents, the title page,
+  the rest of the submission pack, the co-author's page and the deposits (Drug_Japan D4,
+  Basile, 2026-12-10). A range typed in the title is still a number no source backs. A
+  binding of another kind, a table's or a pointer's, prints nothing there and is reported,
+  and so is any binding in a keyword. The covering letter is the author's own text, and the
+  tool prints no title into it.
+  Pinned by `tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`
+  and `tests/test_corruption.py::test_a_title_s_number_and_binding_are_held_as_the_text_s`.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
   `<w:t>` runs, because the bookmark that identifies the paragraph is discarded by pandoc's
   markdown writer. Only the words the co-author changed are written, so formatting is lost
@@ -15191,10 +15210,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 - **An author question is closed by any answer in its field.** G4's `author-question-open`
   (`author_questions.py`, built 2026-11-30 for issue #803) reads whether a field is filled, and
-  cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
-  question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
-  skills say not to). Accepted.
-  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+  cannot read whether it is true: an agent that writes `funding: none` or `["None"]` unasked
+  closes the question, as it would close G4's other checks of a record (the hook, AGENTS.md
+  and the skills say not to). Accepted.
+  - None for every author beside a funding statement that names a grant is not said: G4
     holds the statement to the grants on record, and there is none. Accepted.
   - Whom the answer came from is not recorded: there is no date and no name beside a field of
     authors.yaml. Accepted.

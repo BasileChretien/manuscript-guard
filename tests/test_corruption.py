@@ -10205,14 +10205,12 @@ def test_a_binding_left_in_a_fragment_table_is_caught(project: Path, where: str)
     assert binding in said[0].message
 
 
-def test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number(
+def test_a_binding_left_in_a_fragment_table_gets_a_hint_of_its_own(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A binding in emitted table text is found in its
-    Markdown form only", *A hint meant for a typed number*): every finding of
-    `tables.problems_in` gets G2's one hint, so a binding left in a cell is told that a cell
-    nothing published is a number with no origin, as a number typed there is. The
-    2026-11-09 triage planned a fix (F07), which will change this test."""
+    """F07 of the Known-gaps triage: every finding of `tables.problems_in` got G2's one
+    hint, so a binding left in a cell was told that a cell nothing published is a number
+    with no origin. It is told what a binding needs; a number typed there keeps the hint."""
     import json
 
     from manuscript_guard.digests import write_digest
@@ -10234,7 +10232,9 @@ def test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number(
     hints = {f.code: f.hint for f in gate_report(project).failures}
     hint = ("emit the table from the analysis rather than editing the fragment; a cell "
             "nothing published is a number with no origin")  # fmt: skip
-    assert hints["binding-in-table"] == hint
+    assert hints["binding-in-table"] == (
+        "in the analysis, emit the value the binding stands for and compose the text with it, "
+        "or move the sentence into the manuscript's prose, where a binding is resolved")
     assert hints["unemitted-table-number"] == hint
 
 

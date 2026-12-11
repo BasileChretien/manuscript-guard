@@ -2877,8 +2877,12 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `write()`, so a `setwd()` between the two may digest another file of that name (round 2
   of #409). On Windows a path is recorded in the case it was written in, so one file
   spelt in two cases is two inputs, and a path in another case than the disk's names no
-  file in a clone on Linux. A `.txt` input is digested as its bytes, so a copy checked out
-  with CRLF line ends reads as changed.
+  file in a clone on Linux. A `.txt` input is recorded as its bytes and compared, beside
+  them, with each CR LF as LF and each LF as CR LF, which is what a checkout changes: so one
+  whose only change is line ends made all LF or all CR LF passes. One recorded with the
+  two mixed and checked out with one kind is `input-changed`, and so is one over 64 MiB,
+  which is compared as its bytes only, read with CRLF. The fix planned for the paths (R's
+  working directory, the link, `~name`, the case on Windows) is still to come.
   To fix. Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
   `tests/test_r_emitter.py::test_both_emitters_digest_an_empty_lockfile_alike`,
   `tests/test_r_emitter.py::test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans`,
@@ -2886,8 +2890,9 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `tests/test_emit.py::test_a_path_through_a_link_is_collapsed_as_text`,
   `tests/test_emit.py::test_python_expands_a_tilde_and_a_name_where_r_reads_its_own_home`,
   `tests/test_emit.py::test_one_file_spelt_in_two_cases_is_two_inputs_on_windows`,
-  `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`
-  and `tests/test_input_digests.py::test_a_txt_input_checked_out_with_crlf_reads_as_changed`.
+  `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`,
+  `tests/test_input_digests.py::test_a_txt_input_checked_out_with_other_line_ends_is_the_file_that_was_read`
+  and `tests/test_input_digests.py::test_a_txt_input_over_the_limit_is_compared_as_its_bytes`.
 - **An infinity in a results file.** A fragment holding an infinite value, an open end
   printed as a comparator, carries a bare `Infinity`, as the Python emitter's always did and
   the R emitter's now does: `check` reads it, and a strict JSON reader (R's
@@ -2896,17 +2901,14 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   infinite and whose display is a plain number ("7.02"), taken at `main` before #812, is
   G0 `no-display` at check time: an infinite value takes only a comparator on its side, or
   "100+" above. Accepted.
-- **The Python emitter blames `paper.yaml` for any project it cannot load.** Where the
-  project root holds a `paper.yaml`, `Emitter._classifier` reports whatever `load_project`
-  raises as "paper.yaml could not be read, so its terms and conventions were not applied",
-  and `load_project` parses `authors.yaml` too: with a sound `paper.yaml` holding
-  `terms: [E2a]` and an `authors.yaml` that does not parse, a refused cell says paper.yaml
-  could not be read, followed by the parse error, which names `authors.yaml` (round 1 of
-  #544). The analysis runs on with the shipped classifier either way, and a bad
-  `authors.yaml` costs it the project's terms and conventions, as it did before #544.
-  Closed by saying the project could not be loaded, or by reading the terms and
+- **An authors.yaml the Python emitter cannot read costs it the project's terms.**
+  `Emitter._classifier` takes the project's terms and conventions from `load_project`, which
+  parses `authors.yaml` too: with a sound `paper.yaml` holding `terms: [E2a]` and an
+  `authors.yaml` that does not parse, the analysis runs on with the shipped classifier, and
+  a cell the project's terms would have let through is refused, the refusal saying that the
+  project could not be loaded and why (round 1 of #544). Closed by reading the terms and
   conventions from `paper.yaml` alone.
-  To fix. Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_blamed_on_paper_yaml`.
+  Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_not_blamed_on_paper_yaml`.
 - **Inputs kept by Git LFS or git-annex.** Results written from an analysis run on an
   unfetched pointer read as `input-changed`; a pointer's size written as "²" raises; a
   large input is hashed twice.
@@ -7131,8 +7133,7 @@ Open, recorded as each change landed:
   a transposition rebuilds the template exactly. The emitter refuses a transposed interval
   through one API and renders one through another.
   Pinned by `tests/test_corruption.py::test_a_transposed_interval_composed_into_a_cell_passes`.
-- **A binding in emitted table text is found in its Markdown form only, and a composed
-  template cannot hold a literal brace.** Since #557 `tables.problems_in` refuses a `{{...}}`
+- **A binding in emitted table text is found in its Markdown form only.** Since #557 `tables.problems_in` refuses a `{{...}}`
   in a caption, header or cell as `binding-in-table`, at emit time and in G2, and a caption
   can be composed (`caption=em.cell(...)`). What that leaves (round 1 of #557): Accepted.
   - *A LaTeX binding is not read.* A cell holding `\mg{results.x}`, a LaTeX project's
@@ -7146,33 +7147,6 @@ Open, recorded as each change landed:
     import keeps a paragraph's bindings from a co-author's edit, reads the same text as one
     binding. The two readings disagree (review of #762).
     Pinned by `tests/test_properties.py::test_a_binding_left_in_a_table_s_text_is_found_wherever_the_table_has_text`.
-  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns
-    `{{` into `{`, while `tables.rebuilt` and the R emitter split the template on `{}` and
-    keep `{{` as written. So in Python a template with a doubled brace never rebuilds to its
-    own cell: `em.cell("n ({{a.b}}, {})", 5)` renders "n ({a.b}, 5)", `rebuilt` gives
-    "n ({{a.b}}, 5)", and the table is refused as `composition-does-not-match`, where R keeps
-    `{{a.b}}` and refuses it as `binding-in-table` (found by #557's owner, and finding 4).
-    A composed cell had this before #557; a composed caption, which #557 made possible,
-    has it too. Closed by filling the template the way `rebuilt` splits it, in both
-    emitters.
-    To fix. Pinned by `tests/test_emit.py::test_a_doubled_brace_in_a_template_never_rebuilds_its_own_cell`
-    and `tests/test_r_emitter.py::test_r_refuses_a_binding_left_in_table_text`.
-  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a
-    cell nothing published is a number with no origin", which is false for a binding
-    (finding 2).
-    To fix. Pinned by `tests/test_corruption.py::test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number`.
-  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only:
-    the caption and the headers go through `_cell` with no digits (`emit.py`, and R passes
-    `NULL`), so `Emitter.table(..., caption=3.84, digits=2)` is refused with "Pass `digits=`
-    to table()", advice a caption or a header cannot take (finding 3). `Emitter.table`'s
-    docstring says "The caption and the column headers take what a cell takes", and the
-    results-binding skill as round 1 of #560 read it "A caption and a header take what a
-    cell takes" (round 1 of #563): true of a `Composed`, a string and an int, and not of a
-    bare float. Its example rounds
-    inside `em.cell` with `(x, digits)`, so an agent who copies it is not caught. Closed by
-    the message naming `em.cell(...)` for a caption or a header, or by the sentence saying
-    that the table's `digits=` covers the body only.
-    To fix. Pinned by `tests/test_emit.py::test_a_bare_float_caption_or_header_is_told_to_pass_digits_it_cannot_take`.
 - **A determined fragment editor is not caught by G2, and never could be.** The table check
   catches an *inconsistent* fragment: a cell that its own `composed` entry does not rebuild,
   a number no value published, a claim of composition attached to the wrong cell. Someone

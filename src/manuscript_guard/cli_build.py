@@ -672,9 +672,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         _superseded_unchecked(project)
     if result.report.findings:
         print(result.report.render(project.root))
-    fields = result.report.counts.get("zotero_fields")
-    if fields:
-        print(f"{fields} live Zotero citation field{'' if fields == 1 else 's'}")
+    _said_live_citations(result.report.counts.get("zotero_fields"))
 
     try:
         supplement = _cli()._build_supplement(project, assembled, mode=mode, csl=style)
@@ -742,6 +740,19 @@ def cmd_build(args: argparse.Namespace) -> int:
     if report.ok and not (named or hidden) and _cli()._round_begun(project, stage):
         _cli()._round_pages(project)
     return 1 if named or hidden else 0
+
+
+def _said_live_citations(fields: int | None) -> None:
+    """How many live Zotero citation fields the document holds, and that its reader sees them,
+    and its reference list, only once Zotero refreshes them in Word. Sent on as it was built,
+    a co-author's copy showed placeholders and "{Bibliography: in Word, open the Zotero tab and
+    click Refresh}" (athlete-leakage-study A8; Basile, 2026-12-11)."""
+    if not fields:
+        return
+    print(f"{fields} live Zotero citation field{'' if fields == 1 else 's'}")
+    print("  Until Zotero refreshes them in Word (its Zotero tab, Refresh), a reader sees "
+          "placeholders for these citations and for the reference list. For anyone without "
+          "Zotero, build it with --offline.")  # fmt: skip
 
 
 def _said_build_error(exc: BuildError, offline: bool) -> None:

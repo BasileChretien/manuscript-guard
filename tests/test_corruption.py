@@ -3010,6 +3010,21 @@ def test_a_study_period_bound_in_the_title_passes_and_prints_its_values(project:
                 if f.code == "two-titles"]
 
 
+def test_a_review_panel_is_sent_the_title_as_it_prints(project: Path) -> None:
+    """Round 1 of #1025: the panel's request gave the title and the short title as written, so
+    a reviewer read `{{results.cohort.period_start}}` where the paper prints 2015. A round of
+    the manuscript and a round of the design are each sent them as the build prints them."""
+    from manuscript_guard.panel.prompt import gather, gather_design
+
+    _paper_settings(project, title=f"Hepatic injury with example-drug, {PERIOD}",
+                    short_title=f"Hepatic injury, {PERIOD}")  # fmt: skip
+    for material in (gather(load_project(project)[0]), gather_design(load_project(project)[0])):
+        about = material.user.split("# The paper", 1)[1][:400]
+        assert "{{" not in about, about
+        assert "Title: Hepatic injury with example-drug, 2015–2024" in about, about
+        assert "Short title: Hepatic injury, 2015–2024" in about, about
+
+
 def test_a_result_quoted_only_in_the_title_is_quoted(project: Path) -> None:
     """Drug_Japan D4: a key the title binds is quoted, as one the text binds is, and one
     nothing binds is still `unquoted-result`."""

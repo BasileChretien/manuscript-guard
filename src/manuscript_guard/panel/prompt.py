@@ -53,6 +53,7 @@ from manuscript_guard.gates.reporting import checklist_path
 from manuscript_guard.paths import SHIPPED
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.placeholders import parse
+from manuscript_guard.titles import printed_setting
 
 FROM_PAPER = "title, short title, keywords, target journal, reporting guideline, English variant"
 
@@ -348,11 +349,14 @@ def _listed(value: object) -> list[str]:
     return [str(item) for item in value] if isinstance(value, (list, tuple)) else []
 
 
-def _about(project: Project) -> str:
+def _about(project: Project, namespace: dict) -> str:
+    """What `paper.yaml` says of the paper, the title and the short title as the build prints
+    them, each value's binding as its display: a reviewer sent `{{results.cohort.period_start}}`
+    cannot check the year it stands for (round 1 of #1025)."""
     paper = project.paper
     facts = [
-        ("Title", paper.get("title")),
-        ("Short title", paper.get("short_title")),
+        ("Title", printed_setting(project, "title", namespace)),
+        ("Short title", printed_setting(project, "short_title", namespace)),
         ("Keywords", ", ".join(_listed(paper.get("keywords")))),
         ("Target journal", project.target_journal),
         ("Reporting guideline", ", ".join(_listed(paper.get("reporting_guideline")))),
@@ -475,7 +479,7 @@ def gather(project: Project) -> Material:
         raise PromptError(f"there is no manuscript to review under {manuscript_dir.name}/")
 
     namespace, results, _literature, _report = load_namespace(project)
-    parts = ["# The paper", _about(project)]
+    parts = ["# The paper", _about(project, namespace)]
     sent: list[Sent] = []
 
     found = _profile(
@@ -610,7 +614,8 @@ def gather_design(project: Project) -> Material:
     tables = SimpleNamespace(tables={})
     data, text = _read(plan, label)
     shown, unrendered = _as_read(text, printable, tables)
-    parts = ["# The paper", _about(project), "# The analysis plan", _block(label, shown)]
+    parts = ["# The paper", _about(project, namespace), "# The analysis plan",
+             _block(label, shown)]
     sent = [Sent(label, "without its front matter and comments, its feasibility results "
                          "printed into it")]
     if counted:

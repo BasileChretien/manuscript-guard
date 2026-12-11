@@ -47537,6 +47537,43 @@ def test_a_value_from_several_places_or_computed_is_not_checked(
     }
 
 
+@pytest.mark.parametrize("kind", ["line", "page"])
+def test_a_count_held_with_spaces_after_a_number_is_found_in_its_column(
+    tmp_path: Path, kind: str
+) -> None:
+    """A table written as text, a line's columns or a page's laid out, parted by a tab or two
+    spaces or more: a count held with spaces after another number of its row is checked there
+    (Drug_Japan D30), where G7, which folds the spaces, reads "1.005  1 278 354" as one number
+    grouped by spaces. A row whose columns one space parts is read as G7 reads it, and the
+    count is a mismatch."""
+    from proof_pdf import Piece, pdf
+
+    from manuscript_guard import tracing
+    from manuscript_guard.auditing.pdf_layout import program
+
+    if kind == "page" and program() is None:
+        pytest.skip("no pdftotext to read a PDF's page")
+    cells = ["2019", "1.005", "1 278 354", "415"]
+    data = tmp_path / "data"
+    data.mkdir()
+    if kind == "line":
+        (data / "rows.txt").write_bytes("\n".join(["  ".join(cells), "\t".join(cells),
+                                                    " ".join(cells)]).encode("utf-8") + b"\n")
+        parted = [{"path": "data/rows.txt", "line": 1}, {"path": "data/rows.txt", "line": 2}]
+        joined = {"path": "data/rows.txt", "line": 3}
+    else:
+        (data / "rows.pdf").write_bytes(pdf([
+            [Piece(72 + 120 * at, 700, cell) for at, cell in enumerate(cells)],
+            [Piece(72, 700, " ".join(cells))],
+        ]))  # fmt: skip
+        parted = [{"path": "data/rows.pdf", "page": 1}]
+        joined = {"path": "data/rows.pdf", "page": 2}
+    for place in parted:
+        assert tracing.state_of(tmp_path, [place], "1,278,354", 1278354)[0] == tracing.CHECKED
+    state, why = tracing.state_of(tmp_path, [joined], "1,278,354", 1278354)
+    assert state == tracing.MISMATCH, why
+
+
 def test_the_emitter_refuses_a_place_in_a_file_it_did_not_read(tmp_path: Path) -> None:
     """A place's path is one of the script's inputs, or the ledger it reads entry by entry:
     a place in another file names a source nothing records the analysis read (Drug_Japan

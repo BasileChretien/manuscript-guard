@@ -26410,9 +26410,11 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     and an .xlsx workbook, and two values in it, each with the places that hold it and the
     places beside them that do not (Drug_Japan D30). JSON all through, for the differential.
 
-    The first value is a count printed with commas and held with spaces, with no mark or, in
-    the workbook, as a number; the second a decimal printed rounded to two places and held
-    as printed, its value with a digit more. The other cells of each value's column hold it
+    The first value is a count of a million or more printed in millions, rounded to two
+    places, a form G7 cannot read the digits of (since #1019 it finds a count printed with
+    commas grouped by spaces of itself), and held as its digits, grouped by spaces, with no
+    mark or, in the workbook, as a number; the second a decimal printed rounded to two places
+    and held as printed, its value with a digit more. The other cells of each value's column hold it
     with a digit before or after, which a match of characters takes for it; the rest hold
     other counts. Every example names each kind of place: a CSV's and a TSV's row with its
     column, without it, and with the next column; the row beside it; the line and the lines
@@ -26422,13 +26424,13 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     header = [f"count_{'abcd'[i]}" for i in range(columns)]
     first_row, second_row = draw(st.permutations(range(1, rows + 1)))[:2]
     first_column, second_column = draw(st.permutations(range(columns)))[:2]
-    count = draw(st.integers(1000, 99_999_999))
+    count = draw(st.integers(1_000_000, 99_999_999))
     held_as = draw(st.sampled_from(("", " ")))
     whole, hundredths = draw(st.integers(1, 999)), draw(st.integers(0, 99))
     printed_second = f"{whole}.{hundredths:02d}"
     second = float(printed_second + draw(st.sampled_from("1234")))
     values = [
-        {"value": count, "printed": _trace_grouped(str(count), ","), "row": first_row,
+        {"value": count, "printed": f"{count / 1_000_000:.2f} million", "row": first_row,
          "column": first_column, "held": _trace_grouped(str(count), held_as),
          "near": [draw(st.sampled_from("123456789")) + _trace_grouped(str(count), held_as),
                   _trace_grouped(str(count), held_as) + draw(st.sampled_from("0123456789"))]},

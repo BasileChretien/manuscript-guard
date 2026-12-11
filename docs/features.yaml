@@ -279,6 +279,7 @@ features:
       - tests/test_emit.py::test_a_value_names_its_places_in_the_inputs_it_read
       - tests/test_r_emitter.py::test_r_and_python_record_a_value_s_places_alike
       - tests/test_corruption.py::test_a_place_that_does_not_hold_its_number_is_a_mismatch_for_each_kind
+      - tests/test_corruption.py::test_a_count_held_with_spaces_after_a_number_is_found_in_its_column
       - tests/test_properties.py::test_a_number_is_found_at_its_place_and_at_no_other
     docs: docs/commands.md
     limits: >-

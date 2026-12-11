@@ -7421,8 +7421,9 @@ def test_a_number_is_found_at_its_place_and_at_no_other(drawn: dict) -> None:
     column named, a TSV's cells parted by tabs; a text file's line, a line ended by LF, CRLF
     or CR; a PDF's page alone; a workbook's cell in the sheet named, in quotes or not. A
     count is held in its printed form or its digits however grouped, a decimal in its
-    printed form, and a number with a digit before or after it holds neither
-    (`tracing.state_of`)."""
+    printed form, and a number with a digit before or after it holds neither; a line's and
+    a page's columns, two spaces and more apart, are read apart, so a count held with spaces
+    after another number is found in its column (`tracing.state_of`)."""
     try:
         read = READINGS["trace places"]()
     except Unavailable as why:
@@ -7478,6 +7479,10 @@ def _a_sheet_s_quotes_are_kept(patch: pytest.MonkeyPatch) -> None:
 
 def _a_number_is_matched_as_characters(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(tracing, "_stated", lambda text, form: form in text)
+
+
+def _a_column_gap_does_not_part_a_row(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_COLUMN_GAP", re.compile(r"(?!)"))
 
 
 def _a_value_s_digits_are_not_tried(patch: pytest.MonkeyPatch) -> None:
@@ -44520,6 +44525,7 @@ BROKEN = {
            ("a cell is read from the first sheet", _a_cell_is_read_from_the_first_sheet),
            ("a sheet's quotes are kept", _a_sheet_s_quotes_are_kept),
            ("a number at a place is matched as characters", _a_number_is_matched_as_characters),
+           ("a column gap does not part a row", _a_column_gap_does_not_part_a_row),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
        )},

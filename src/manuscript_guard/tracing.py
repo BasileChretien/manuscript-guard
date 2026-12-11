@@ -60,6 +60,10 @@ CELLS_APART = " | "
 QUOTED_AT_MOST = 160
 #: A plain number as `repr` and `str` write one: its sign, its whole part and its decimals.
 _PLAIN = re.compile(r"(?P<sign>-?)(?P<whole>\d+)(?P<decimals>\.\d+)?")
+#: A gap between the columns of a table written as text, a line's or a page laid out: a tab,
+#: or two spaces or more. G7 folds the spaces, and reads "1.005  1 278 354" as one number
+#: grouped by spaces (`holds`).
+_COLUMN_GAP = re.compile(r"[ \t]*\t[ \t]*| {2,}")
 
 
 class Unread(Exception):
@@ -167,8 +171,13 @@ def _not_held(place: Mapping, texts: list[str], printed: str) -> str:
 
 def holds(texts: list[str], printed: str, value: object) -> bool:
     """Whether a place's text states the value: its printed form, or its digits however they
-    are grouped (`forms`), as G7 reads a number in a quote."""
-    return any(_stated(text, form) for text in texts for form in forms(printed, value))
+    are grouped (`forms`), as G7 reads a number in a quote. The text is read as it is and
+    with its columns parted where a tab or two spaces or more part them (`_COLUMN_GAP`), so
+    that a count held with spaces after another number of its row, "1.005  1 278 354", is
+    found in its column, where G7 would read the two as one number."""
+    parted = [_COLUMN_GAP.sub(CELLS_APART, text) for text in texts]
+    read = list(dict.fromkeys([*texts, *parted]))
+    return any(_stated(text, form) for text in read for form in forms(printed, value))
 
 
 def _stated(text: str, form: str) -> bool:

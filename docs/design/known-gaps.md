@@ -15621,6 +15621,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   number the layout breaks over two lines is not found on it. With no pdftotext, the place
   is listed as not checked.
   Pinned by `tests/test_trace.py::test_a_page_with_no_pdftotext_is_not_checked`.
+- **A line or a page is parted into columns at a tab or two spaces or more.** A value is
+  looked for at its place as G7 reads a number in a quote, and G7 folds the spaces, so a
+  count held with spaces after another number, "1.005 1 278 354", is read as one number
+  grouped by spaces. A line or a page laid out is read with its columns parted where a tab
+  or two spaces or more part them, and the count is found in its column; a row whose
+  columns one space parts is read as G7 reads it, and the count there is a mismatch.
+  Pinned by `tests/test_corruption.py::test_a_count_held_with_spaces_after_a_number_is_found_in_its_column`.
 - **A workbook's cell is read as stored, not as Excel shows it.** A number is read as the
   file writes it, and in Python's shortest form, never through the cell's format: a share
   stored as 0.516 and shown as 51.6% does not hold 51.6. A formula's cell is read by the

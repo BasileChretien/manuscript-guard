@@ -197,6 +197,9 @@ def test_a_workbook_s_number_is_read_as_stored_not_as_excel_shows_it(tmp_path: P
         ("52.1%", 52.1, "share 52.1", True),
         ("3.4", 3.4, "ROR 3.42", False),
         ("met", "met", "the signal was met", True),
+        ("1,278,354", 1278354, "2019  1.005  1 278 354  415", True),
+        ("1,278,354", 1278354, "2019\t1.005\t1 278 354\t415", True),
+        ("1,278,354", 1278354, "2019 1.005 1 278 354 415", False),
     ],
 )
 def test_a_number_is_held_as_g7_reads_one(printed, value, text, held) -> None:

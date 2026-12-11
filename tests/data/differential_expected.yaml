@@ -76,6 +76,14 @@ expected:
       prints that nowhere, cites nothing (Basile, 2026-12-02), where the base reads each as a
       citation: a display no sentence cites passed as cited, and a file named past the legends
       pointed at nothing
+  - reading: pdf figure digest
+    why: >-
+      the digest a figure review is held to leaves out a PDF's dates, `/CreationDate` and
+      `/ModDate`, its generated `/ID` and the dates of uncompressed XMP metadata, outside its
+      content streams and in a Flate object stream (Drug_Japan D18; Basile, 2026-12-10,
+      "Accept old digest too"): a PDF that holds any of them has another digest than the
+      base's, which digests its bytes; one that holds none has the base's digest. The
+      reading is new, and its inputs too
   - reading: labelled pictures
     why: >-
       a picture whose alt text is nothing but its label and the legend of that label in the

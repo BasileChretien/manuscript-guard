@@ -258,6 +258,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - Raster figures cannot be inspected for numeric text.
 - G10 verifies that a review happened, not that it was right.
 - Changing the digest algorithm invalidates every stored review.
+- A PDF figure's digest leaves out its stamps only where they are written as text.
+- An answer to a figure review is looked for anywhere in the manuscript.
+- A figure's number is compared with five dashes read as the hyphen, and no others.
 - The supplementary files are joined into one document.
 - A verified quote does not mean the value was read correctly.
 - Nothing checks that a stored source is the work the citekey names.

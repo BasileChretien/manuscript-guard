@@ -3080,6 +3080,75 @@ def test_r_writes_an_infinity_as_python_writes_it(tmp_path: Path) -> None:
     fragment = root / "results" / "round.json"
     assert read_digest(fragment) == sha256_of(fragment)
 
+# ----------------------------------------------------------- what a figure script rendered
+
+RENDER_R = REPO / "r" / "manuscriptguard" / "R" / "render.R"
+
+RECORD_R = """
+if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
+  cat("MISSING_DEPS\\n"); quit(status = 3)
+}
+source("%(emit)s")
+source("%(render)s")
+setwd("%(root)s")
+mg_record(%(arguments)s)
+"""
+
+
+def _recorded_by_r(tmp_path: Path, root: Path, arguments: str) -> subprocess.CompletedProcess:
+    runner = tmp_path / "record.R"
+    runner.write_text(RECORD_R % {"emit": EMIT_R.as_posix(), "render": RENDER_R.as_posix(),
+                                  "root": root.as_posix(), "arguments": arguments},
+                      encoding="utf-8")  # fmt: skip
+    return _run_r(runner, root)
+
+
+@pytest.mark.parametrize("stem", ["forest", "for\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}t's.plot"])
+def test_r_records_a_render_as_python_does_byte_for_byte(tmp_path: Path, stem: str) -> None:
+    """Drug_Japan D8: an R figure script had no way to record that its PDF and its PNG came
+    out of one run, so G3 reported the PNG `figure-render-unproven`. `mg_record()` writes
+    the manifest Python's `render.record` writes, byte for byte: its script's digest with
+    its line endings left out, its outputs sorted by name, a name with a point or a letter
+    outside ASCII as it is; and G3 takes it as the proof it is."""
+    from manuscript_guard.render import manifest_path, record, same_render
+
+    root = tmp_path / "paper"
+    figures = root / "figures"
+    figures.mkdir(parents=True)
+    script = figures / f"{stem}.R"
+    script.write_bytes(b'pdf("x.pdf")\r\nplot(1:10)\r\ndev.off()\r\n')
+    outputs = [figures / f"{stem}.{suffix}" for suffix in ("png", "pdf", "svg")]
+    for at, path in enumerate(outputs):
+        path.write_bytes(b"%d" % at * 40)
+    arguments = ", ".join(f'"{p.relative_to(root).as_posix()}"' for p in [script, *outputs])
+    out = _recorded_by_r(tmp_path, root, arguments)
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    manifest = manifest_path(outputs[0])
+    written_by_r = manifest.read_bytes()
+    manifest.unlink()
+    assert record(script, *outputs) == manifest
+    assert written_by_r == manifest.read_bytes()
+    manifest.write_bytes(written_by_r)
+    assert same_render(outputs[0], outputs[1])
+
+
+def test_r_refuses_to_record_outputs_of_two_figures(tmp_path: Path) -> None:
+    """One manifest describes one figure, in R as in Python: outputs of two stems, or one
+    not written yet, are refused, and nothing is written."""
+    root = tmp_path / "paper"
+    (root / "figures").mkdir(parents=True)
+    (root / "figures" / "a.R").write_text("plot(1)\n", encoding="utf-8")
+    (root / "figures" / "a.pdf").write_bytes(b"1")
+    (root / "figures" / "b.png").write_bytes(b"2")
+    for arguments, said in (
+        ('"figures/a.R", "figures/a.pdf", "figures/b.png"', "different stems: a, b"),
+        ('"figures/a.R", "figures/a.pdf", "figures/a.png"', "not written yet: a.png"),
+    ):
+        out = _recorded_by_r(tmp_path, root, arguments)
+        assert out.returncode != 0 and said in out.stderr, out.stderr
+        assert not list((root / "figures").glob("*.render.json"))
+
+
 
 def test_r_refuses_an_interval_whose_key_is_already_emitted_before_writing_any(
     tmp_path: Path,

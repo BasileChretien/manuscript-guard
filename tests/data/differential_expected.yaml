@@ -24,6 +24,11 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: label lists
+    why: >-
+      every label of a list after a label word is a label (HTA B6): "grade 3 or 4", "grades
+      3-5", "phases 2, 3 or 4" and the like, whose labels after the first, or whose range,
+      the base reports as numbers; the counts beside a label are numbers to both
   - reading: finding quotes
     why: >-
       a quote of paper.yaml's title or short title is looked for there, beside the files the

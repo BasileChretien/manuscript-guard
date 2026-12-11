@@ -20018,6 +20018,56 @@ def _an_rrid_is_a_number(patch: pytest.MonkeyPatch) -> None:
         rule for rule in rules if rule.id != "rrid"))  # fmt: skip
 
 
+from generated import label_lists  # noqa: E402
+
+
+@holds(40, label_lists())
+def test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not(
+    drawn: tuple[str, list[int], list[int]],
+) -> None:
+    """HTA B6: "grade 3 or 4" was a label and a number bound to nothing, and "grades 3-5" an
+    unbound range. Every label of a list, two joined by "or", "and", "to", "through", "&", a
+    dash or a slash, or more with commas and a last "or" or "and", is a label to `check` and
+    to the audit alike; a count after a label and a comma, after a label and a join before
+    the people it counts, and past twenty after a label and a join, is a number still."""
+    text, labels, counts = drawn
+    for classifier in (Classifier.load(), Classifier.load(rendered=True)):
+        scan = classifier.scan(text)
+        kinds = {atom.start: classifier.classify(atom, None, scan).kind
+                 for atom in find_atoms(text, mask(text))}  # fmt: skip
+        assert {at: kinds.get(at) for at in labels} == dict.fromkeys(labels, STRUCTURAL), text
+        assert {at: kinds.get(at) for at in counts} == dict.fromkeys(counts, UNCLASSIFIED), text
+
+
+def _a_list_of_labels_is_no_rule(patch: pytest.MonkeyPatch) -> None:
+    _shipped_with(patch, structural=lambda rules: tuple(
+        rule for rule in rules if rule.id != "label-list"))  # fmt: skip
+
+
+def _a_label_list_s_pattern(old: str, new: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def change(patch: pytest.MonkeyPatch) -> None:
+        def changed(rules: tuple) -> tuple:
+            return tuple(
+                dataclasses.replace(rule, pattern=re.compile(rule.pattern.pattern.replace(
+                    old, new))) if rule.id == "label-list" else rule
+                for rule in rules
+            )  # fmt: skip
+
+        _shipped_with(patch, structural=changed)
+
+    return change
+
+
+#: Commas alone join labels: "(?:or|and)" may be left out after a comma.
+_commas_alone_make_a_list = _a_label_list_s_pattern(
+    r"(?:(?:or|and)(?=\s)|&)", r"(?:(?:or|and)(?=\s)|&)?")
+#: A list may be followed by the people it would count.
+_a_list_may_count_people = _a_label_list_s_pattern("(?:patient|", "(?!)(?:patient|")
+#: A label is any number.
+_a_label_is_any_number = _a_label_list_s_pattern(
+    r"(?:1\d|20|\d)[A-Za-z]?(?!\d|[.,]\d)", r"\d+[A-Za-z]?")
+
+
 from generated import RRID_BESIDE, rrid_sentences  # noqa: E402
 
 
@@ -40345,6 +40395,22 @@ BROKEN = {
     "an e-mail address is a number": (
         _an_email_address_is_a_number,
         test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
+    ),
+    "a list of labels is no rule": (
+        _a_list_of_labels_is_no_rule,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "commas alone make a list of labels": (
+        _commas_alone_make_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a list of labels may count people": (
+        _a_list_may_count_people,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label of a list is any number": (
+        _a_label_is_any_number,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
     ),
     "an RRID is a number": (
         _an_rrid_is_a_number,

@@ -330,6 +330,31 @@ structural:
       # A paragraph break ends the phrase.
       - {text: "Doses were assigned by group\n\n12 patients withdrew.", atom: "12"}
 
+  label-list:
+    accepts:
+      - {text: "Hypertension of grade 3 or 4 was reported in 12 patients.", atom: "4"}
+      - {text: "Grade 3-4 hypertension was rare.", atom: "3-4"}
+      - {text: "Events of grades 3-5 were counted.", atom: "3-5"}
+      - {text: "Grade 3/4 diarrhoea occurred.", atom: "3/4"}
+      - {text: "Patients in groups 1, 2 and 3 were followed.", atom: "3"}
+      - {text: "Patients in phases 2, 3, or 4 were followed.", atom: "4"}
+      - {text: "Events of grade 1 to 2 were mild.", atom: "2"}
+      - {text: "Grade 3 or 4 adverse events occurred in 12 patients.", atom: "4"}
+      # Known gaps: a count of twenty or less of anything but people or reports, after a
+      # label and a join, is read as a label.
+      - {text: "In arm 2 and 12 hepatic events occurred.", atom: "12"}
+    rejects:
+      # A comma alone ends the label: a count follows it.
+      - {text: "In grade 3, 12 patients had events.", atom: "12"}
+      # A list followed by the people it would count is a label and a count.
+      - {text: "In group 2 and 12 patients withdrew.", atom: "12"}
+      - {text: "In cohort 1 or 15 more women were seen.", atom: "15"}
+      # Past twenty, or with a decimal, it is no label.
+      - {text: "In grade 3 and 45 events were counted.", atom: "45"}
+      - {text: "In arm 1 or 4.5 mg doses were given.", atom: "4.5"}
+      # A paragraph break ends the list.
+      - {text: "Grade 3 or\n\n4 patients were excluded.", atom: "4"}
+
   time-label:
     accepts:
       - {text: "At day 30 after exposure.", atom: "30"}

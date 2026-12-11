@@ -652,10 +652,14 @@ def _note_on(path: Path) -> str | None:
 
     listed = "; ".join(f"line {line}: {text!r}" for line, text in loose[:6])
     more = f" (+{len(loose) - 6} more)" if len(loose) > 6 else ""
+    # A trial's name, "MA.17R", is no number and no writing convention (HTA B6).
+    named = next((text for _line, text in loose if text[:1].isalpha()), None)
+    name = (f" If {named!r} is a name, a trial's or a gene's, declare it under `terms:` "
+            "instead." if named else "")  # fmt: skip
     return (
         f"{relative} has {len(loose)} number(s) bound to nothing — {listed}{more}. "
         f"Bind each with {{{{results.<key>}}}} or {{{{lit.<key>}}}}, or add it to "
-        f"`conventions:` in paper.yaml with a reason."
+        f"`conventions:` in paper.yaml with a reason.{name}"
     )
 
 

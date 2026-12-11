@@ -14345,6 +14345,42 @@ def test_a_list_of_tables_is_one_pointer(project: Path) -> None:
     assert _pointer_findings(project) == []
 
 
+def test_every_label_of_a_list_is_a_label_and_a_count_after_one_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6: "grade 3 or 4" took its 3 as a label and left its 4 bound to nothing, and so
+    did "grades 3-5" its range and "phases 2, 3 or 4" all but its first. A count after a
+    label and a comma, or after a label and "and" before the people it counts, is still
+    bound to nothing."""
+    reported = _reported(project, [
+        "Hypertension of grade 3 or 4 was rare, and events of grades 3-5 were counted in "
+        "phases 2, 3 or 4.\n\n",
+        "In grade 3, 17 events occurred. In group 2 and 19 patients withdrew.\n",
+    ])  # fmt: skip
+    assert {"4", "3-5", "2", "3"} & reported == set(), reported
+    assert {"17", "19"} <= reported, reported
+
+
+def test_a_trial_s_name_unbound_is_told_how_to_declare_it(project: Path) -> None:
+    """HTA B6: "MA.17R" and "MAP.3", trials' names, were each bound to nothing with the hint
+    of a number, which says to bind it or to add a writing convention. A name with digits is
+    told how to declare it as a term; a number is told what it was."""
+    _add_to_results(project, "As in the MA.17R trial, 23 women stopped.")
+    hints = {
+        f.message.split("'")[1]: f.hint
+        for f in gate_report(project).failures
+        if f.code == "unclassified-number"
+    }
+    assert "`terms: [MA.17R]`" in hints["MA.17R"], hints
+    assert "terms:" not in hints["23"], hints
+
+
+def test_a_count_of_things_after_a_list_of_labels_is_read_as_a_label(project: Path) -> None:
+    """Known gaps: a count of twenty or less after a label and a join, of anything but the
+    people or reports `label-list` names, is read as the list's last label (HTA B6)."""
+    assert "12" not in _reported(project, ["In arm 2 and 12 hepatic events occurred.\n"])
+
+
 # ------------------------------------------------- the plan when the results were first known
 
 

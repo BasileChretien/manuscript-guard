@@ -73,6 +73,22 @@ def _how_to_declare(atom) -> str:
     )
 
 
+def _how_to_declare_a_name(atom) -> str:
+    """What to say first of an unbound atom that opens with a letter, holds a digit and no
+    sign: a trial's name, "MA.17R", or a gene's, which is declared as it is written. Told
+    only to bind it or to add a writing convention, an author had no word of `terms:`
+    (HTA B6). Empty where the atom reads as anything else."""
+    text = atom.text
+    if not (text[:1].isalpha() and _PLAIN_NAME.fullmatch(text)):
+        return ""
+    if not any(ch.isdigit() for ch in text):
+        return ""
+    return (
+        "if this is a name and not a number, a trial's or a gene's, declare it in paper.yaml "
+        f"as it is written, `terms: [{text}]`; otherwise "
+    )
+
+
 def _hint_for(atom, works: Works | None = None, *, latex: bool = False) -> str:
     """A hint that names the thing the author is looking at.
 
@@ -94,6 +110,9 @@ def _hint_for(atom, works: Works | None = None, *, latex: bool = False) -> str:
     declare = _how_to_declare(atom)
     if declare:
         return declare + _GENERIC_HINT
+    named = _how_to_declare_a_name(atom)
+    if named:
+        return named + _GENERIC_HINT
     window = atom.window
     if _DATE.search(window):
         return (

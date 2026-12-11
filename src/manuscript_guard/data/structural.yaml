@@ -64,6 +64,19 @@ structural:
     # 0-20. There is no grade 47 and no arm 3841; past twenty it is a count, not a class.
     pattern: '(?i)\b(?:phase|grade|stage|type|class|line|round|wave|tier|level|version|arm|group|cohort|model|scenario|quartile|quintile|tertile|decile)[^\S\n]*(?:\n[^\S\n]*)?(?:[≥≤<>][^\S\n]*(?:\n[^\S\n]*)?)?(?:\d|1\d|20)[A-Za-z]?\b'
 
+  - id: label-list
+    why: Several ordinal categories named at once, "grade 3 or 4", "grades 3-5", "phases 2, 3 or 4".
+    # `categorical-label` took the first label of a list and left the rest: "grade 3 or 4"
+    # was a 4 bound to nothing, and "grades 3-5" an unbound range (HTA B6). Each label of
+    # the list is held to 0-20, as `categorical-label` holds one, with no decimal after it.
+    # Two labels are joined by a range's "to", "through", dash or slash, or by "or", "and" or
+    # "&", which a series of labels and commas may precede. Commas alone make no list: "In
+    # grade 3, 12 patients" is a label and a count. Nor does a list followed by the people
+    # or reports it would count, a word apart at most: "In group 2 and 12 patients
+    # withdrew". A count of other things after a label and a join is read as a label
+    # (Known gaps).
+    pattern: '(?i)\b(?:(?:phase|grade|stage|type|line|round|wave|tier|level|version|arm|group|cohort|model|scenario|quartile|quintile|tertile|decile)s?|class(?:es)?)[^\S\n]*(?:\n[^\S\n]*)?(?:[≥≤<>][^\S\n]*(?:\n[^\S\n]*)?)?(?:1\d|20|\d)[A-Za-z]?(?!\d|[.,]\d)(?:[^\S\n]*(?:\n[^\S\n]*)?,[^\S\n]*(?:\n[^\S\n]*)?(?:1\d|20|\d)[A-Za-z]?(?!\d|[.,]\d))*(?:[^\S\n]*(?:\n[^\S\n]*)?(?:,[^\S\n]*(?:\n[^\S\n]*)?)?(?:(?:or|and)(?=\s)|&)[^\S\n]*(?:\n[^\S\n]*)?|[^\S\n]*(?:\n[^\S\n]*)?(?:(?:to|through)(?=\s)|[-–/])[^\S\n]*(?:\n[^\S\n]*)?)(?:1\d|20|\d)[A-Za-z]?(?!\d|[.,]\d)\b(?!\s+(?:[a-z]+\s+)?(?:patient|participant|subject|case|woman|women|man|men|child|children|person|people|control|report)s?\b)'
+
   - id: time-label
     why: A named timepoint or window, e.g. day 30, 30-day, week 12.
     # Up to three digits: day 365 is a real window, year 1204 is not. Four digits would also

@@ -7110,6 +7110,13 @@ Open, recorded as each change landed:
   numbers. The trade is that a rule may now match a span longer than 160 characters; every
   shipped pattern is bounded well below that, and where it matters the rule is written not
   to span at all. Accepted.
+- **A count after a list of labels is a label unless people follow it.** "Grade 3 or 4" and
+  "grades 3-5" are labels whole (HTA B6): a number of twenty or less joined to a label by
+  "or", "and", "to", "through", "&", a dash or a slash is read as the list's next label,
+  unless the people or reports it would count follow it, a word apart at most. "In group 2
+  and 12 patients withdrew" reports its 12, and "In arm 2 and 12 hepatic events occurred"
+  does not. Pinned by
+  `tests/test_corruption.py::test_a_count_of_things_after_a_list_of_labels_is_read_as_a_label`.
 - **An atom cut at a bracket keeps what the trimming leaves.** `@key [p. 3]/9.99` is read as
   the locator 3 and the atom `/9.99`, reported with its slash; a `-4.2` cut the same way
   keeps its sign, which may have been a dash, while `+1.5` and `<0.05` lose theirs as any

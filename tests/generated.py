@@ -24119,6 +24119,71 @@ def rrid_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, str], list, 
     return markdown, latex, read_md, read_tex
 
 
+# ------------------------------------------------------------- lists of labels
+
+
+#: The words a label follows, as `categorical-label` and `label-list` read them, each with its
+#: plural; the joins of two labels; and the people a count after a list may count (HTA B6).
+LABEL_WORDS = (("grade", "grades"), ("phase", "phases"), ("stage", "stages"), ("arm", "arms"),
+               ("group", "groups"), ("cohort", "cohorts"), ("level", "levels"),
+               ("class", "classes"), ("quartile", "quartiles"))  # fmt: skip
+LABEL_JOINS = (" or ", " and ", " to ", " through ", " & ", "-", "\N{EN DASH}", "/")
+LABEL_COUNTED = ("patients", "women", "cases", "participants", "children", "reports")
+
+
+@st.composite
+def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
+    """A text of four sentences in an order drawn, with where its labels and its counts start
+    (HTA B6). One names a list of labels after a label word, singular or plural: two joined
+    by a join of `LABEL_JOINS`, or three or four with commas and a last "or" or "and", a
+    comma before it or not. One has a label, a comma and a count of 1 to 20 events; one a
+    label, "or" or "and", and a count of 1 to 20 before the people it counts, a word between
+    or none; one a label, a join and a count past twenty. Each label of the list is a label,
+    and each count is a number."""
+    number = st.integers(0, 20).map(str)
+    single, plural = draw(st.sampled_from(LABEL_WORDS))
+    word = draw(st.sampled_from((single, plural)))
+    labels = draw(st.lists(number, min_size=2, max_size=4))
+    if len(labels) == 2:
+        joins = [draw(st.sampled_from(LABEL_JOINS))]
+    else:
+        last = draw(st.sampled_from((" or ", " and ", ", or ", ", and ")))
+        joins = [", "] * (len(labels) - 2) + [last]
+    listed, starts = "", []
+    for at, label in enumerate(labels):
+        if at and joins[at - 1] in ("-", "\N{EN DASH}", "/"):
+            listed += joins[at - 1] + label  # one atom, which starts at the first label
+            continue
+        listed += joins[at - 1] if at else ""
+        starts.append(len(listed))
+        listed += label
+    opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
+    first = opening.format(f"{word} {listed}")
+    first = first[:1].upper() + first[1:]
+    found = [first.index(listed) + at for at in starts]
+    one, other, more = draw(number), str(draw(st.integers(1, 20))), str(draw(st.integers(1, 20)))
+    counted = draw(st.sampled_from(LABEL_COUNTED))
+    between = draw(st.sampled_from(("", "more ", "female ", "older ")))
+    join = draw(st.sampled_from((" or ", " and ")))
+    big = str(draw(st.integers(21, 999)))
+    second = f"In {single} {one}, {other} events occurred."
+    third = f"In {single} {draw(number)}{join}{more} {between}{counted} withdrew."
+    fourth = f"In {single} {draw(number)}{join}{big} events were counted."
+    sentences = [
+        (first, found, []),
+        (second, [], [len(f"In {single} {one}, ")]),
+        (third, [], [third.index(f"{join}{more} ") + len(join)]),
+        (fourth, [], [fourth.index(f"{join}{big} ") + len(join)]),
+    ]
+    text, label_at, count_at = "", [], []
+    for sentence, its_labels, its_counts in draw(st.permutations(sentences)):
+        text += (" " if text else "")
+        label_at += [len(text) + at for at in its_labels]
+        count_at += [len(text) + at for at in its_counts]
+        text += sentence
+    return text, label_at, count_at
+
+
 # ------------------------------------------------------------- RRIDs as G14 reads them
 
 #: An accession for each way G14's reading of an RRID joins its parts (`gates/language.py`,
@@ -25134,6 +25199,7 @@ def code_loads_trees(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),

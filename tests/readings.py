@@ -4590,6 +4590,25 @@ def _marked_up() -> Reading:
     return marked_up
 
 
+@reading("label lists")
+def _label_lists() -> Reading:
+    """What `check` and the audit read each number of a text naming labels as, a label alone
+    or several in a list, and a count beside one (HTA B6)."""
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    def kinds(given: dict[str, Any]) -> list[list[str]]:
+        text, read = given["text"], []
+        for classifier in (Classifier.load(), Classifier.load(rendered=True)):
+            scan = classifier.scan(text)
+            read.append([f"{atom.text}: {classifier.classify(atom, None, scan).kind}"
+                         for atom in find_atoms(text, mask(text))])  # fmt: skip
+        return read
+
+    return kinds
+
+
 @reading("word blocks")
 def _word_blocks() -> Reading:
     """The blocks `import` reads in a generated document, as sent and after the paragraphs

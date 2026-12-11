@@ -279,7 +279,10 @@ def _for_design(project: Project, declared: set[str], wanted: list | None = None
     a cohort study is reported with STROBE, or an extension of it such as RECORD, and a
     paper that declares a design and no guideline for it is checked against none of them.
     A guideline counts by its name, or the name an extension or a version adds to
-    (STROBE-ME, TRIPOD+AI).
+    (STROBE-ME, TRIPOD+AI). The guideline of the design's protocol counts too, by its name
+    or its name with a version after it (SPIRIT 2025, PRISMA-P): the paper is the protocol.
+    A checklist for abstracts (PRISMA-Abstracts, CONSORT for Abstracts) is not the paper's
+    guideline, and does not count (F14 of the Known-gaps triage).
     """
     from manuscript_guard.gates.design import study_types
 
@@ -288,7 +291,12 @@ def _for_design(project: Project, declared: set[str], wanted: list | None = None
     if design is None or design not in types:
         return Report()
     names = [str(name).upper() for name in types[design]["guidelines"]]
-    if any(given.startswith(name) for given in declared for name in names):
+    protocols = [str(name).upper() for name in types[design].get("protocol") or ()]
+    if any(_is_protocol_s(given, name) for given in declared for name in protocols):
+        return Report()
+    if any(given.startswith(name) and not _for_abstracts(given) and not
+           any(_extends(given, other) for other in protocols if len(other) > len(name))
+           for given in declared for name in names):  # fmt: skip
         return Report()
     named = [str(name) for name in wanted] if wanted else sorted(declared)
     said = ", ".join(sorted(named, key=str.upper)) if named else "none"
@@ -305,6 +313,23 @@ def _for_design(project: Project, declared: set[str], wanted: list | None = None
             ),
         )
     )
+
+
+_ABSTRACTS = re.compile(r"\bABSTRACTS?\b")
+
+
+def _for_abstracts(given: str) -> bool:
+    """Whether a guideline, in capitals, is a checklist for abstracts."""
+    return _ABSTRACTS.search(given) is not None
+
+
+def _extends(given: str, name: str) -> bool:
+    """Whether `given` is `name` or `name` with something that is no letter after it."""
+    return given.startswith(name) and not given[len(name) : len(name) + 1].isalpha()
+
+
+def _is_protocol_s(given: str, name: str) -> bool:
+    return _extends(given, name) and not _for_abstracts(given)
 
 
 def _one_space(said: str) -> str:

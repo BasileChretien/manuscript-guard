@@ -2415,8 +2415,9 @@ Added by the adversarial review, verified and **not** fixed:
   and "Design of the topic guide" for its design, false passes a plan of `other` meets on
   main (round 1 of #857). The self-controlled designs have no reporting guideline, and
   their sections come from the methods literature. G5 holds the paper's guidelines to the
-  design, and not the protocol's (SPIRIT, PRISMA-P). A guideline is matched by the start of
-  its name, so a name that begins as another does ("STROBE-anything").
+  design's or to its protocol's (SPIRIT, PRISMA-P), and cannot tell a protocol paper from a
+  report of the study that declares the protocol's guideline alone. A guideline is matched
+  by the start of its name, so a name that begins as another does ("STROBE-anything").
   Pinned by `tests/test_corruption.py::test_a_design_s_section_is_found_by_a_word_of_any_heading`,
   `tests/test_corruption.py::test_the_table_s_designs_are_named_and_another_is_other`,
   `tests/test_corruption.py::test_a_cross_sectional_section_is_found_by_the_headings_a_survey_uses`,
@@ -2440,7 +2441,7 @@ Added by the adversarial review, verified and **not** fixed:
   `tests/test_guide.py::test_a_design_none_of_the_table_s_is_offered_last_and_settles_the_choice`,
   `tests/test_corruption.py::test_a_design_none_of_the_table_s_is_still_asked_for_the_seven`,
   `tests/test_corruption.py::test_a_paper_whose_design_has_none_of_its_guidelines_is_told`
-  and `tests/test_corruption.py::test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone`.
+  and `tests/test_corruption.py::test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not`.
 - **Which blocks are paragraphs is decided by pattern, not by pandoc.** `tag` runs where
   pandoc may be absent, so it reproduces pandoc's rules — two spaces after "C." before it is
   a list, the inline HTML tags a paragraph may open with, what can interrupt a paragraph —
@@ -2730,11 +2731,11 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   "Risk interval", "Events of interest", "Definition of cases", "Case-finding",
   "Comparison", "Reference database", "Control group", "Background population", "Signal
   definition", "Cases/controls" (which finds controls and not cases) and "Case/control
-  selection" are not found. A guideline counts by its name's start, so PRISMA-P or an
-  abstracts checklist counts for PRISMA, and a trial protocol that declares SPIRIT 2025 is
-  told to declare CONSORT.
+  selection" are not found. A guideline counts by its name's start, so "STROBE-anything"
+  counts for a cohort; the guideline of the design's protocol counts as itself, and a
+  checklist for abstracts does not count.
   To fix. Pinned by `tests/test_corruption.py::test_a_design_s_section_is_found_by_some_headings_and_not_others`
-  and `tests/test_corruption.py::test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone`.
+  and `tests/test_corruption.py::test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not`.
 - **Planned results.** A nested subsection also titled "Planned results" is read twice, a
   dotted code span (`data.table`, `table1.csv`) is taken for a key, and a key copied with
   its braces is skipped. At the analysis stage every planned key not yet emitted warns, by
@@ -6108,9 +6109,8 @@ Open, recorded as each change landed:
   writes a result then freezes the plan as it is. A copy an earlier release kept at a feasibility script's write
   (before #808) stays the one the plan is held to. A plan that is not UTF-8 text, or that holds
   a NUL, is not frozen until it is put right; one saved in UTF-16 with no byte-order mark
-  decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
-  `plan-not-frozen` hint, that the emitter keeps it on the next write of a result, is not true
-  of it.
+  decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8; the
+  `plan-not-frozen` hint says to save it as UTF-8.
   To fix. Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
   and `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
 - **A count named as the data's is taken at its word.** What a key under `feasibility.` or
@@ -9782,8 +9782,8 @@ Open, recorded as each change landed:
   `package.doi`, and left this out. Accepted.
 - **The custodian's minimum is read in the fragments, not in the figures.** A figure drawn
   from a small count shows it in the package as it does in the paper. A table cell is read for
-  a count only where it states one in a shape `count_in_cell` knows: "3", "3/412", "3 (0.7%)",
-  "3/412 [0.7%]", "3 (<1%)", "3 (0.7%)*", "3ᵃ"; "3 of 412", "3 (0.7% to 1.2%)", a count
+  a count only where it states one in a shape `count_in_cell` knows: "3", "3/412", "3 of
+  412", "3 (0.7%)", "3/412 [0.7%]", "3 (<1%)", "3 (0.7%)*", "3ᵃ"; "3 of the 412", "3 (0.7% to 1.2%)", a count
   with thousands separators, a footnote mark other than `*†‡§¶`, ᵃ to ᵉ, the superscript
   digits and Markdown's `^…^`, and a cell in the first column, which names the rows, are not;
   a power written "10³" or "10^3^" is read as the count 10. A decimal comma
@@ -10725,10 +10725,6 @@ Open, recorded as each change landed:
   record lists it as a candidate and chooses it (round 1 of #418). A name is not matched on
   its first part, which would let any name that begins with a chosen id pass.
   Pinned by `tests/test_corruption.py::test_a_second_dataset_of_the_chosen_source_is_warned_of_until_chosen`.
-- **"After today" is the machine's today.** An extraction dated today in one timezone may be
-  tomorrow on the machine that runs the analysis, and is refused there.
-  To fix. Pinned by `tests/test_datasets.py::test_after_today_is_the_machine_s_today`.
-
 - **What filing a co-author's comments does not do.** Each is non-blocking under the bar,
   and none is reached by a document Word 16 saves from a build: Accepted.
   - *A comment saved by a Word that writes no durable id, then by one that does, is filed

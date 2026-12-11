@@ -3,6 +3,18 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A protocol's guideline, "3 of 412", an extraction dated tomorrow, and the hint of a plan
+  not kept (2026-12-11).** The 2026-11-09 triage planned them as F14. Under "Study designs and
+  their plan sections": a trial protocol that declares SPIRIT 2025 was told to declare
+  CONSORT, and PRISMA-P or an abstracts checklist counted as PRISMA; the guideline of the
+  design's protocol counts as itself and a checklist for abstracts does not count. Under "The
+  custodian's minimum is read in the fragments, not in the figures": a count written "3 of
+  412" was not read, and is. "'After today' is the machine's today": an extraction dated
+  today in a timezone ahead of the machine's was refused there; both emitters give a day of
+  grace, and refuse a date more than a day after today. Under "A frozen plan holds the plan
+  of the first run, whenever that was": the `plan-not-frozen` hint told a plan that holds a
+  NUL or is not UTF-8 that the emitter keeps it on the next write, and says to save it as
+  UTF-8. What is left of the first, second and fourth is open under their titles.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

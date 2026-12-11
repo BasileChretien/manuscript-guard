@@ -16,11 +16,14 @@ records no more of a key than its value, display, unit and the script that wrote
 of these tells one quantity under two names from two that agree: a count of 2 beside a
 median ratio of 2.00, or one line of a loop writing 0.00 for two subgroups. So a value held
 by two keys is a warning where they are written alike and a note where they are written two
-ways; only a pair the author declared one quantity (`same_as`) fails when it disagrees.
+ways, or where the keys differ only in their digits, as the years of one series do
+(`series_of`); only a pair the author declared one quantity (`same_as`) fails when it
+disagrees.
 """
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Callable
 
@@ -85,11 +88,16 @@ def check_consistency(results: Results) -> Report:
             continue
         displays = {results.values[k].display for k in keys}
         same_display = len(displays) == 1
+        # Keys that differ only in their digits are one series, its years or waves, and a
+        # series repeats a rounded value by chance: 5.0% of reports in 2020 and in 2022 was a
+        # warning on every coincidence of a 71-value fragment (Drug_Japan D10). A note, then;
+        # a pair of any other keys is still a warning.
+        series = len({series_of(k) for k in keys}) == 1
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="duplicate-quantity" if same_display else "divergent-display",
-                severity=WARN if same_display else INFO,
+                severity=WARN if same_display and not series else INFO,
                 message=(
                     f"{len(keys)} quoted keys hold the value {literal}"
                     + (f", written {kind}" if kind else "") + ": " + ", ".join(sorted(keys))
@@ -97,8 +105,12 @@ def check_consistency(results: Results) -> Report:
                 path=results.values[keys[0]].source,
                 context="displays: " + ", ".join(sorted(displays)),
                 hint=(
-                    "if these are the same quantity, emit it once and reference the one key; "
-                    "if they are genuinely different quantities that happen to coincide, "
+                    "a note: these keys differ only in their digits, as the years or waves of "
+                    "one series do, and a series repeats a value by chance; if two of them are "
+                    "one quantity, emit it once and reference the one key"
+                    if same_display and series
+                    else "if these are the same quantity, emit it once and reference the one "
+                    "key; if they are genuinely different quantities that happen to coincide, "
                     "nothing needs to change"
                     if same_display
                     else "a note: two keys holding one value are not shown by that to be one "
@@ -266,6 +278,18 @@ def _within(shown: Shown, number: object) -> float:
     """How far a number may lie from what a display states and still be rounded to it: half
     a unit in its last place, with the slack `_check_display_matches` gives."""
     return shown.half_unit + abs(float(number)) * 1e-9
+
+
+#: A digit of a key, ASCII only, as a key is written.
+_DIGIT = re.compile(r"[0-9]")
+
+
+def series_of(key: str) -> str:
+    """The series a key belongs to: the key with its digits taken out. `arrests.y2019` and
+    `arrests.y2020` are of one, `arrests.y2019` and `deaths.y2019` are not. `ror.ci90_high`
+    and `ror.ci_high`, the bounds of two intervals, are of one too: the names alone do not
+    tell them apart, and the two holding one value is a note."""
+    return _DIGIT.sub("", key)
 
 
 def _kind(display: str) -> str:

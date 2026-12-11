@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/figure-review-reply/1",
+  "title": "manuscript-guard reply to a figure review",
+  "description": "<name>.reply.yaml, beside the figure's <name>.review.yaml: the author's answers to the review's findings, one by one. The review is the reviewer's signed record and is never edited to say a finding was met; the reply says where the manuscript meets it, by quoting the caption or the sentence. G10 looks for each quote in the manuscript as the build prints it: a warning whose answer is found there is said as a note, one whose answer is not found stays a warning and says so. A failure is not answered by a reply: it is cleared by a fresh review.",
+  "type": "object",
+  "required": ["schema", "answers"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/figure-review-reply/1" },
+    "figure": {
+      "type": "string",
+      "description": "File name of the reviewed figure, as the review names it, e.g. forest.svg."
+    },
+    "answers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["finding", "quote"],
+        "additionalProperties": false,
+        "properties": {
+          "finding": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The finding answered: its `message`, copied from the review as it stands. Its lines may be wrapped otherwise."
+          },
+          "quote": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Where the manuscript meets the finding: four words or more of the caption or the sentence, copied as the paper prints it, with its bindings as written or the values the build prints."
+          },
+          "note": {
+            "type": "string",
+            "description": "What was changed, for whoever reads the reply. Not read by the gate."
+          }
+        }
+      }
+    }
+  }
+}

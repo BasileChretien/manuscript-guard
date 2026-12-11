@@ -68,15 +68,19 @@ class FakeBBT:
             zotero = "9.0.6" if not self.better_bibtex.startswith(("6.", "7.")) else "6.0.30"
             return {"zotero": zotero, "betterbibtex": self.better_bibtex}
         if method == "item.export" and params[1] == "BetterBibTeX JSON":
-            # Asked of the user's library, as an export with no library is.
-            mine = {i["citation-key"] for i in self.items if i["library"] == 1}
+            # Asked of the user's library, as an export with no library is, or of the one
+            # it names; an item may say its library by name, as Zotero's do.
+            asked = params[2] if len(params) > 2 else 1
+            mine = {i["citation-key"] for i in self.items
+                    if i["library"] in (asked, f"Group {asked}")}  # fmt: skip
             if not set(params[0]) <= mine:
                 raise ZoteroRefused("Better BibTeX refused item.export: key not found")
             preferences = {"citekeyFormat": "auth.lower + shorttitle(3, 3) + year",
                            "resetKeyOnChange": self.reset_key_on_change}  # fmt: skip
             return json.dumps({"config": {"preferences": preferences}, "items": []})
         if method == "user.groups":
-            ids = sorted({1} | {i["library"] for i in self.items})
+            ids = sorted({1} | {int(str(i["library"]).removeprefix("Group "))
+                                for i in self.items})  # fmt: skip
             return [{"id": i, "name": "My Library" if i == 1 else f"Group {i}"} for i in ids]
         if method == "item.pandoc_filter":
             keys = params[0]
@@ -241,29 +245,46 @@ def test_the_preferences_are_read_by_a_key_of_the_users_library(monkeypatch) -> 
     assert ("item.export", [["mineKey2019"], "BetterBibTeX JSON"]) in fake.calls
 
 
-def test_keys_of_a_group_library_alone_are_held_to_extra_under_better_bibtex_8(
+def test_keys_of_a_group_library_alone_are_pinned_under_better_bibtex_8(
     monkeypatch,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "From Better BibTeX 8, a key is taken as pinned
-    only where a key of the user's own library can ask for the preferences"): a group's key
-    alone reads no preference and is held to Extra, and one of the user's library beside it
-    pins both; the whole-library fallback asks with the first key of every library, a
-    group's here, and holds both to Extra. The 2026-11-09 triage planned a fix (F02), which
-    will change this test."""
-    monkeypatch.setattr(client, "rpc", FakeBBT([csl("g", False, library=7)],
-                                               better_bibtex="9.0.77"))  # fmt: skip
-    assert lookup(("g",)).pinned == frozenset()
+    """F02 of the Known-gaps triage: the preferences were read by an export that names no
+    library, so a group's key alone read none and was held to Extra, which Better BibTeX 8
+    leaves empty. The export is asked of the library that holds the key (9.0.77 takes it as
+    a third parameter): a group's key alone is pinned, a key of the user's library is still
+    the one asked where there is one, and the whole-library fallback asks with a key of the
+    user's library, or of a group with its number, whether an item says its library by
+    number or by name."""
+    alone = FakeBBT([csl("g", False, library=7)], better_bibtex="9.0.77")
+    monkeypatch.setattr(client, "rpc", alone)
+    assert lookup(("g",)).pinned == {"g"}
+    assert ("item.export", [["g"], "BetterBibTeX JSON", 7]) in alone.calls
     reset_cache()
-    monkeypatch.setattr(client, "rpc", FakeBBT([csl("g", False, library=7), csl("m", False)],
-                                               better_bibtex="9.0.77"))  # fmt: skip
+    both = FakeBBT([csl("g", False, library=7), csl("m", False)], better_bibtex="9.0.77")
+    monkeypatch.setattr(client, "rpc", both)
     assert lookup(("g", "m")).pinned == {"g", "m"}
+    assert ("item.export", [["m"], "BetterBibTeX JSON"]) in both.calls
     reset_cache()
     fallback = FakeBBT([csl("aGroup", False, library=7), csl("zMine", False)],
                        better_bibtex="9.0.77", refuse={"item.pandoc_filter"})  # fmt: skip
     monkeypatch.setattr(client, "rpc", fallback)
     result = lookup(("aGroup", "zMine"))
-    assert result.found == {"aGroup", "zMine"} and result.pinned == frozenset()
-    assert ("item.export", [["aGroup"], "BetterBibTeX JSON"]) in fallback.calls
+    assert result.found == {"aGroup", "zMine"} and result.pinned == {"aGroup", "zMine"}
+    assert ("item.export", [["zMine"], "BetterBibTeX JSON"]) in fallback.calls
+    reset_cache()
+    # A group alone in the fallback, its items naming their library as Zotero's do.
+    named = FakeBBT([dict(csl("aGroup", False, library=7), library="Group 7")],
+                    better_bibtex="9.0.77", refuse={"item.pandoc_filter"})  # fmt: skip
+    monkeypatch.setattr(client, "rpc", named)
+    assert lookup(("aGroup",)).pinned == {"aGroup"}
+    assert ("item.export", [["aGroup"], "BetterBibTeX JSON", 7]) in named.calls
+    reset_cache()
+    # The other side: set to give a key anew when its item changes, a group's key is held
+    # to Extra, as one of the user's library is.
+    resetting = FakeBBT([csl("g", False, library=7)], better_bibtex="9.0.77",
+                        reset_key_on_change=True)  # fmt: skip
+    monkeypatch.setattr(client, "rpc", resetting)
+    assert lookup(("g",)).pinned == frozenset()
 
 
 def test_an_export_given_as_a_list_is_read(monkeypatch) -> None:
@@ -368,21 +389,23 @@ def test_a_zotero_that_cannot_be_read_is_not_called_absent(project: Path, monkey
     assert "not running" not in messages
 
 
-def test_g7_fails_every_key_of_a_group_library_under_better_bibtex_8(
+def test_g7_passes_the_keys_of_a_group_library_under_better_bibtex_8(
     project: Path, monkeypatch
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "From Better BibTeX 8, a key is taken as pinned
-    only where a key of the user's own library can ask for the preferences"): a manuscript
-    citing only a group library's works fails each as `citation-key-unpinned`, its hint
-    saying "where its preferences can be read"; and a timeout in the export skips G7's
-    Zotero side as `zotero-unreadable`. The 2026-11-09 triage planned a fix (F02), which
-    will change this test."""
+    """F02 of the Known-gaps triage: a manuscript citing only a group library's works
+    failed each as `citation-key-unpinned`; it passes. Where a key is unpinned, the hint
+    names Better BibTeX's preferences, which read as the key's. A known gap still (DESIGN.md,
+    Known gaps, "From Better BibTeX 8, a timeout reading the preferences skips G7's Zotero
+    side"): a timeout in the export skips it as `zotero-unreadable`."""
     group = [csl(HEPATIC, False, library=7), csl(CLASS, False, library=7)]
     online(monkeypatch, FakeBBT(group, better_bibtex="9.0.77"))
+    assert "citation-key-unpinned" not in all_codes(g7(project))
+    reset_cache()
+    online(monkeypatch, FakeBBT(group, better_bibtex="9.0.77", reset_key_on_change=True))
     unpinned = [f for f in g7(project).failures if f.code == "citation-key-unpinned"]
     assert sorted(f.message for f in unpinned) == [
         f"@{CLASS} is not pinned in Zotero", f"@{HEPATIC} is not pinned in Zotero"]
-    assert all("is taken as pinned where its preferences can be read" in f.hint
+    assert all("is taken as pinned where Better BibTeX's preferences can be read" in f.hint
                for f in unpinned)  # fmt: skip
     reset_cache()
 

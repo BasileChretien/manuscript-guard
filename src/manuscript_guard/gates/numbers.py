@@ -47,6 +47,7 @@ from manuscript_guard.gates.numbers_said import (
     _nearest_hint,
     _statement_hint,
 )
+from manuscript_guard.gates.numbers_settings import setting_bindings
 from manuscript_guard.gates.numbers_typed import (
     _typed_finding,
     _undeclared_threshold,
@@ -70,6 +71,7 @@ from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.reference_lists import reference_lists
 from manuscript_guard.text.sections import chain_at, chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms
+from manuscript_guard.titles import BOUND_SETTINGS
 
 SOURCE_GLOB = "*.md"
 
@@ -347,6 +349,9 @@ def check_numbers(
     report = report.merge(data_dates(sentenced, namespace))
     report = report.merge(dates_in_english(namespace, project.english_variant))
     report = report.merge(_paper_yaml_prose(project, classifier))
+    in_settings, quoted_there = setting_bindings(project, namespace)
+    report = report.merge(in_settings)
+    referenced |= quoted_there
     report = report.merge(_replies(project, classifier, namespace))
     report = report.merge(_emitted_tables(results, classifier))
     report = report.merge(_declared_intervals(namespace))
@@ -649,7 +654,8 @@ def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
     `short_title` of "A 9.99-fold excess in 41 200 reports" arrived as a Subtitle-styled
     paragraph at the top of the .docx with `check` reporting nothing at all.
 
-    The same classifier as prose, because that is what it becomes.
+    The same classifier as prose, because that is what it becomes. The title and the short
+    title may bind a number instead, as the text does (`numbers_settings`; Drug_Japan D4).
     """
     report = Report()
     for key in PAPER_PROSE:
@@ -669,8 +675,10 @@ def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
                         path=project.root / "paper.yaml",
                         context=text[:160],
                         hint=_how_to_declare(atom)
-                        + "bind it or reword the title: the build writes this into the "
-                        "document's front matter, where pandoc renders it",
+                        + ("bind it, {{results.<key>}} as in the text, or reword it: the "
+                           if key in BOUND_SETTINGS else "reword the keyword: the ")
+                        + "build writes this into the document's front matter, where pandoc "
+                        "renders it",
                         # The setting's value is its sentence (`keys`).
                         subject=statistic(atom.text), at=atom.start,
                         sentence=digest(MAIN, f"{key}: {text}"),
@@ -813,11 +821,18 @@ def _emitted_tables(results: Results, classifier: Classifier) -> Report:
                     code=problem.code,
                     message=f"{problem.where}: {problem.message}",
                     path=table.source,
-                    hint="emit the table from the analysis rather than editing the fragment; "
-                    "a cell nothing published is a number with no origin",
+                    hint=_BINDING_HINT if problem.code == "binding-in-table" else _TABLE_HINT,
                 )
             )
     return report
+
+
+_TABLE_HINT = ("emit the table from the analysis rather than editing the fragment; "
+               "a cell nothing published is a number with no origin")  # fmt: skip
+#: A binding left in emitted text is no typed number: what it needs is said apart.
+_BINDING_HINT = ("in the analysis, emit the value the binding stands for and compose the text "
+                 "with it, or move the sentence into the manuscript's prose, where a binding "
+                 "is resolved")  # fmt: skip
 
 
 def _harvested(results: Results, source) -> bool:
@@ -860,7 +875,19 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
             )
         )
 
-    unused = sorted(k for k in literature.values if f"lit.{k}" not in referenced)
+    read = _read_by_analysis(results)
+    unquoted_lit = sorted(k for k in literature.values if f"lit.{k}" not in referenced)
+    unused = [key for key in unquoted_lit if key not in read]
+    for key in (key for key in unquoted_lit if key in read):
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="literature-read-by-analysis",
+                severity=INFO,
+                message=f"literature key {key!r} is quoted nowhere, and {read[key]} reads it",
+                path=literature.values[key].source,
+            )
+        )
     for key in unused:
         value = literature.values[key]
         report = report.with_findings(
@@ -870,7 +897,9 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
                 severity=WARN,
                 message=f"literature key {key!r} is never quoted",
                 path=value.source,
-                hint="remove the entry, or quote it",
+                hint="remove the entry, or quote it; where the analysis reads it, read it with "
+                f'em.literature("{key}") in Python or em$literature("{key}") in R, which '
+                "counts it as in use",
             )
         )
 
@@ -879,6 +908,21 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
         results_uncovered=len(unquoted),
         tables_unplaced=len(unplaced),
         literature_unused=len(unused),
+        literature_read_by_analysis=len(unquoted_lit) - len(unused),
     )
+
+
+def _read_by_analysis(results: Results) -> dict[str, str]:
+    """Each entry of the ledger an analysis read (`Emitter.literature`), with the first
+    script that read it. An entry an analysis reads to check its own output is in use,
+    though the text quotes it nowhere, and the warning that it is never quoted said to remove
+    it, which would stop the analysis (Drug_Japan D36)."""
+    read: dict[str, str] = {}
+    for fragment in results.fragments:
+        for record in fragment.inputs:
+            entries = record.get("entries") if isinstance(record, dict) else None
+            for key in entries if isinstance(entries, dict) else ():
+                read.setdefault(key, fragment.generated_by)
+    return read
 
 

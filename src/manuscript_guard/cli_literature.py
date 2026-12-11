@@ -287,6 +287,27 @@ def cmd_sync_sources(args: argparse.Namespace) -> int:
         return 2
 
 
+def _needing_a_copy(project, wanted: list) -> list:
+    """The works still wanted that need a copy: not an `@software` or `@dataset` entry."""
+    from manuscript_guard.checking.produce import _bib_records
+    from manuscript_guard.literature.exceptions import needs_a_copy
+
+    records = _bib_records(project)
+    return [one for one in wanted if needs_a_copy(one.key, records.get(one.key))]
+
+
+def _excepted_reasons(project) -> dict[str, str]:
+    """The reason of each work whose exception a person signed, by key. One the file cannot
+    give is `check`'s to say."""
+    from manuscript_guard.literature.exceptions import read_exceptions
+
+    try:
+        works = read_exceptions(project).works
+    except ContractError:
+        return {}
+    return {key: entry.reason for key, entry in works.items() if entry.signed}
+
+
 def _synced(project, args: argparse.Namespace, offered, web) -> int:
     from manuscript_guard.literature import copies, fetching
     from manuscript_guard.zotero import ZoteroUnavailable
@@ -305,7 +326,8 @@ def _synced(project, args: argparse.Namespace, offered, web) -> int:
     inbox_only = offered is not None and offered.inbox and not args.dry_run
     if web is not None or inbox_only:
         wanted = fetching.still_wanted(project, copies.wanted_keys(project), web)
-        asked = fetching.asked(wanted, zotero=offered is None)
+        asked = fetching.asked(_needing_a_copy(project, wanted), zotero=offered is None,
+                               excepted=_excepted_reasons(project))  # fmt: skip
     for line in copies.report(outcomes, dry_run=args.dry_run, offered=offered, asked=asked):
         print(line)
     # Each page stored now, read for what it hides before an agent reads it.
@@ -317,7 +339,9 @@ def _synced(project, args: argparse.Namespace, offered, web) -> int:
     if args.dry_run and not args.no_fetch:
         print("Nothing was looked for on the web (--dry-run). Without it, each work with no "
               "full text is: its open copy, then its PDF through this computer's access, "
-              "else its abstract.")  # fmt: skip
+              "then the PDF at its entry's web address (the page itself where the work is a "
+              "web page) or the Wayback Machine's copy of a gone one, else its "
+              "abstract.")  # fmt: skip
     return 0
 
 
@@ -748,7 +772,8 @@ def add_cite(sub: argparse._SubParsersAction) -> None:
         "sync-sources",
         help="copy each cited work's PDF or saved page from Zotero, or from a folder of PDFs, "
         "and fetch from the web each work with none: its open copy, its PDF through this "
-        "computer's access, else its abstract",
+        "computer's access, the PDF at its entry's web address (the page itself for a web "
+        "page), else its abstract",
     )
     syncsources.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     syncsources.add_argument(
@@ -774,7 +799,9 @@ def add_cite(sub: argparse._SubParsersAction) -> None:
         "--no-fetch",
         action="store_true",
         help="look nothing up on the web: by default each work with no full text is fetched, "
-        "its open copy, else its PDF through this computer's access, else its abstract",
+        "its open copy, else its PDF through this computer's access, else the PDF at its "
+        "entry's web address (the page itself for a web page) or the Wayback Machine's copy of "
+        "a gone one, else its abstract",
     )
     syncsources.set_defaults(func=_cli().cmd_sync_sources)
 

@@ -93,6 +93,7 @@ if TYPE_CHECKING:
     from manuscript_guard.gates.figure_alt import check_figure_alt
     from manuscript_guard.gates.figure_colours import check_figure_colours
     from manuscript_guard.gates.formats import check_format, not_read_in_latex
+    from manuscript_guard.gates.gathered import check_gathered
     from manuscript_guard.gates.held_out import check_held_out, check_held_out_reads
     from manuscript_guard.gates.methods_review import check_method_passages, check_methods_review
     from manuscript_guard.gates.placed_figures import check_placed
@@ -173,6 +174,7 @@ else:
             "manuscript_guard.gates.figure_alt": ("check_figure_alt",),
             "manuscript_guard.gates.figure_colours": ("check_figure_colours",),
             "manuscript_guard.gates.formats": ("check_format", "not_read_in_latex"),
+            "manuscript_guard.gates.gathered": ("check_gathered",),
             "manuscript_guard.gates.held_out": ("check_held_out", "check_held_out_reads"),
             "manuscript_guard.gates.methods_review": (
                 "check_method_passages",
@@ -272,6 +274,8 @@ def gate_run(
             ("G3", lambda: check_caption_marks(project, results)),
             ("G10", lambda: check_figure_reviews(project, content_digest)),
             ("G7", lambda: check_citations(project, literature)),
+            # Every cited work stored, or excepted with why (Basile, 2026-12-11).
+            ("G7", lambda: check_gathered(project, literature, chosen)),
             ("G7", lambda: check_literature_chain(project, literature)),
             ("G7", lambda: check_prose_quotations(project)),
             ("G7", lambda: check_passages(project, chosen)),

@@ -24,3 +24,21 @@ route to the same mistake. It reads the main text as one string joined from ever
 only the first file's block was at the top, and a later file's closing `---` underlined its
 last YAML line into a heading: `title: Methods of the online appendix` satisfied a required
 Methods section. The title page declares the count G4 checks, from the same text.
+
+The main text is the article's body. Besides the Abstract and the References, its count leaves
+out what a journal asks for apart from the body: each box the profile declares, read as G4's
+checks of the boxes read one; a Keywords section; and the statements of the back matter, a
+section at the top of the text whose heading the code names as a statement
+(`section_names.names_statement`) or whose whole title a required statement's pattern names.
+The Keywords and a statement are left out only before the body's first section or after its
+last before the References: under another heading or between two sections of the body they
+are the body's, "Ethics approval" under the Methods and "Ethical considerations" between the
+Methods and the Results among them. A pattern that only opens a title, the template's
+funding pattern in "Funding sources of the included trials", makes no statement of it
+(round 1 of #1030). A profile counts the statements or the boxes back in where the journal's wording
+says its limit does (`limits.main_text_includes`); the Keywords never. The finding that gives
+the count names what it left out, so that an author whose own count is larger sees why, and
+`measure` gives one count to G4, the audit and the title page alike. Until 2026-12-10 every
+section but the Abstract and the References was main text: a review of 8,105 words was
+reported at 8,351 against a limit of 8,000, 246 of them its Highlights, Keywords and
+declarations (Drug_Japan D40).

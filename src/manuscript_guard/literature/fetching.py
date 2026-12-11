@@ -24,7 +24,17 @@ with no full text stored:
    through their library: the works left are listed with their DOI links, for the user, or an
    agent driving that browser, to save, and `sync-sources --inbox <folder>` files what was
    saved (`literature/inbox.py`).
-3. **Its abstract,** where no full text could be had: Crossref's, which the publisher
+3. **The PDF at the web address its entry gives** (`url`), or the one that page names by its
+   `citation_pdf_url`, where neither of the above gave the work or it has no identifier, as a
+   report on an agency's site has none. Where that address is gone (HTTP 404 or 410) or
+   answers nothing, the Wayback Machine is asked for its latest copy of it, taken as it was
+   captured (`id_`), without the archive's frame (Basile, 2026-12-11). A copy from either is
+   refused where it is shorter than half the pages the entry gives, as a publisher's is. An
+   address that is the work's DOI link is not asked twice. Where the work is a web page (an
+   `@online` entry, or an `@misc` one with no DOI), the page itself is kept, as
+   `<key>.html`, where its `<title>`, first headings or citation metadata give the work's
+   title whole (`page_titles`); a journal's page for an article is never the article.
+4. **Its abstract,** where no full text could be had: Crossref's, which the publisher
    deposited, then OpenAlex's, rebuilt from its index of the abstract's words. Written as
    `<key>.abstract.txt`, the name G7 and the checker page read an abstract by, and the work
    is still listed as one to ask the user for.
@@ -35,7 +45,8 @@ at least half the pages `references.bib` gives the work, since a first-page prev
 other two tests. A publisher's landing page, a preview, or another paper under the key would be
 worse than no copy: G7 would hold quotes to it, and a co-author would read it as the work.
 
-What leaves this computer: the DOI, PMCID or arXiv identifier asked about, and a User-Agent
+What leaves this computer: the DOI, PMCID or arXiv identifier asked about, the web address an
+entry gives (to its own host, and to the Wayback Machine where it is gone), and a User-Agent
 naming the toolkit. No e-mail address goes to any of these services, the contact address
 `lookup` sends Crossref and NCBI included; OpenAlex's key goes where the environment sets one,
 as `lookup` sends it.
@@ -81,6 +92,35 @@ _META = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
 _ATTRIBUTE = re.compile(r"""([a-zA-Z_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 _TAG = re.compile(r"<[^>]+>")
 _PAGES = re.compile(r"^\s*(\d{1,5})\s*[-–]{1,2}\s*(\d{1,5})\s*$")
+#: A web address an entry's `url` gives: one link, and nothing else in the field.
+_WEB_ADDRESS = re.compile(r"https?://[^\s{}]+", re.IGNORECASE)
+#: How the Wayback Machine dates a capture.
+_CAPTURED = re.compile(r"(\d{4})(\d{2})(\d{2})\d{6}")
+#: What a web address that is gone answers: it is then asked of the Wayback Machine.
+GONE = frozenset({404, 410})
+#: The entry types of a web page (`www` and `electronic` are biblatex's other names for
+#: `online`); `@misc` with no DOI is one too (`Work.web_page`).
+WEB_PAGE_ENTRIES = frozenset({"online", "electronic", "www", "webpage"})
+#: The hosts of a DOI's link: an entry's `url` there is the link its DOI gives, asked already.
+_DOI_HOSTS = frozenset({"doi.org", "dx.doi.org", "www.doi.org"})
+#: How much of an answer is read to tell a web page from something else.
+_SNIFFED = 2048
+#: The metadata that gives a page's title, as citation managers and link previews read it.
+_TITLE_META = frozenset({"citation_title", "dc.title", "dcterms.title", "og:title",
+                         "twitter:title"})  # fmt: skip
+#: A page's `<title>`, read in its head alone (an inline drawing's `<title>` is no title
+#: of the page), and its first headings, each read to its closing tag within
+#: `_TITLE_SPAN` characters, `_TITLE_TRIES` openings at most: a scan that grows with the
+#: page, not with its square (round 1 of #1053: a lazy `(.*?)</\1>` over a page of tags
+#: opened and never closed did).
+_OPENED = re.compile(r"<(title|h1|h2)\b[^<>]*>", re.IGNORECASE)
+_CLOSED = {kind: re.compile(rf"</{kind}\s*>", re.IGNORECASE) for kind in ("title", "h1", "h2")}
+_HEAD_END = re.compile(r"</head\s*>|<body\b", re.IGNORECASE)
+_TITLE_SPAN = 4096
+_TITLE_TRIES = 24
+_HEADINGS = 6
+#: What sets a site's name apart in a `<title>`: a bar, or a dash between spaces.
+_SITE_NAME = re.compile("\\s+[|\u2013\u2014-]\\s+|\\s*\\|\\s*")
 #: A PDF first, a page to find its PDF link on second.
 ACCEPT = "application/pdf,text/html;q=0.8,*/*;q=0.5"
 #: What OpenAlex calls the versions of a copy, as the record keeps them.
@@ -97,6 +137,9 @@ class Places:
     europepmc: str = "https://europepmc.org/backend/ptpmcrender.fcgi"
     arxiv: str = "https://arxiv.org/pdf/"
     resolver: str = "https://doi.org/"
+    #: The Wayback Machine: whether it holds a copy of a web address, and the copy itself.
+    wayback: str = "https://archive.org/wayback/available"
+    archive: str = "https://web.archive.org/web/"
 
 
 @dataclass(frozen=True)
@@ -110,19 +153,40 @@ class Work:
     title: str | None = None
     #: The pages its entry gives it, "101--109" being 9; None where it gives no range.
     pages: int | None = None
+    #: The web address its entry gives (`url`), where it is one.
+    url: str | None = None
+    #: The entry's type, `article` or `online`, as `references.bib` writes it.
+    entry: str | None = None
 
     @property
     def link(self) -> str | None:
-        return f"https://doi.org/{self.doi}" if self.doi else None
+        """Its DOI's link, else its web address, for the list of works still wanted."""
+        return f"https://doi.org/{self.doi}" if self.doi else self.url
+
+    @property
+    def web_page(self) -> bool:
+        """Whether the work is a web page, whose page at its web address may be kept: an
+        `@online` entry, or an `@misc` one with no DOI (Basile, 2026-12-11). A journal's
+        page for an article is never the article."""
+        kind = (self.entry or "").lower()
+        return kind in WEB_PAGE_ENTRIES or (kind == "misc" and not self.doi)
 
 
 @dataclass(frozen=True)
 class Place:
-    """A URL a copy may be at, what it is said to be, and how it is described."""
+    """A URL a copy may be at, what it is said to be, and how it is described: `where` names
+    the place in what is said, and `about` the copy kept, where the host alone would not."""
 
     url: str
     kind: str
     version: str | None = None
+    where: str | None = None
+    #: Where the copy kept was, as its description says it: "at its web address (host)".
+    about: str | None = None
+    #: The entry's web address or the Wayback Machine's copy of it: nobody vouches for it as
+    #: an open copy's place, so a first-page preview is refused there, as at the publisher's;
+    #: and the page there may be kept, where the work is a web page.
+    address: bool = False
 
 
 def works_of(project: Project, keys: list[str]) -> dict[str, Work]:
@@ -147,7 +211,18 @@ def work_of(key: str, fields: dict[str, str]) -> Work:
         arxiv=arxiv if _ARXIV.fullmatch(arxiv) else None,
         title=fields.get("title") or None,
         pages=_page_range(fields.get("pages", "")),
+        url=_web_address(fields.get("url", "")),
+        entry=fields.get("type") or None,
     )
+
+
+def _web_address(value: str) -> str | None:
+    """The entry's web address, where its `url` is one link: `http://` asked as `https://`,
+    since nothing is fetched over plain http."""
+    value = value.strip()
+    if not _WEB_ADDRESS.fullmatch(value):
+        return None
+    return "https://" + value[7:] if value[:7].lower() == "http://" else value
 
 
 def _page_range(pages: str) -> int | None:
@@ -323,9 +398,18 @@ class Fetcher:
     def _full_text(self, work: Work, said: list[str]) -> Candidate | None:
         if self.offline:
             return None
-        if not (work.doi or work.pmcid or work.arxiv):
-            said.append("no DOI, PMCID or arXiv identifier to look for a copy by")
+        if not (work.doi or work.pmcid or work.arxiv or work.url):
+            said.append("no DOI, PMCID, arXiv identifier or web address to look for a copy by")
             return None
+        found = self._by_identifier(work, said) if (work.doi or work.pmcid or work.arxiv) \
+            else None  # fmt: skip
+        if found is not None or self.offline or not work.url:
+            return found
+        return self._at_address(work, work.url, said)
+
+    def _by_identifier(self, work: Work, said: list[str]) -> Candidate | None:
+        """Its open copy, at the places OpenAlex, its PMCID and its arXiv identifier give; else
+        the PDF its DOI's link gives this computer."""
         record = self._openalex(work, said) if work.doi else None
         if self.offline:
             return None
@@ -375,31 +459,126 @@ class Fetcher:
                 refused.setdefault(download.why_refused(place.url))
         return list(kept.values()), list(refused)
 
+    def _at_address(self, work: Work, url: str, said: list[str]) -> Candidate | None:
+        """The PDF at the web address the entry gives, or on the page there by its
+        `citation_pdf_url`; where the address is gone (HTTP 404 or 410) or its host answers
+        nothing (`download.Unreached`), the Wayback Machine's copy of it. Either is held to
+        being the work as any copy is. An address refused, or one no URL parser reads, is
+        never sent to the archive (round 1 of #1053: one whose name resolves to this network
+        was)."""
+        if not download.allowed(url):
+            # Before anything reads its parts: `https://[x/a.pdf` raised out of the run.
+            said.append(f"its web address is {download.why_refused(url)}")
+            return None
+        host = (urlsplit(url).hostname or "?").lower()
+        if work.doi and host in _DOI_HOSTS:
+            return None  # its DOI's link, asked already
+        place = Place(url, FROM_OPEN, where=f"its web address ({host})",
+                      about=f"at its web address ({host})", address=True)  # fmt: skip
+        try:
+            fetched = download.get(url, self._paced, accept=ACCEPT)
+        except download.Offline as exc:
+            self.offline = str(exc)
+            return None
+        except download.Unreached as exc:
+            said.append(f"{_where(place)}: {exc}")
+            return self._archived(work, url, said)
+        except NoAnswer as exc:
+            said.append(f"{_where(place)}: {exc}")
+            return None
+        except ValueError:
+            said.append(f"{_where(place)}: a link given for it cannot be read as a URL")
+            return None
+        if fetched.status not in GONE:
+            return self._read(work, place, fetched, said)
+        said.append(f"{_where(place)} answered HTTP {fetched.status}")
+        return self._archived(work, url, said)
+
+    def _archived(self, work: Work, url: str, said: list[str]) -> Candidate | None:
+        """The Wayback Machine's latest copy of a web address, asked for as it was captured
+        (`id_`), without the archive's frame or its rewritten links."""
+        name = "the Wayback Machine"
+        data = self._api(f"{self.places.wayback}?url={quote(url, safe='')}", {}, said, name,
+                         unknown="holds no copy of its web address")  # fmt: skip
+        if data is None:
+            return None
+        snapshots = data.get("archived_snapshots") if isinstance(data, dict) else None
+        if not isinstance(snapshots, dict):
+            said.append(f"{name} answered in a shape it does not document")
+            return None
+        closest = snapshots.get("closest")
+        stamp = closest.get("timestamp") if isinstance(closest, dict) else None
+        day = _CAPTURED.fullmatch(stamp) if isinstance(stamp, str) else None
+        if day is None or closest.get("available") is not True \
+                or str(closest.get("status")) != "200":  # fmt: skip
+            said.append(f"{name} holds no copy of its web address")
+            return None
+        captured = "-".join(day.groups())
+        place = Place(f"{self.places.archive}{stamp}id_/{url}", FROM_OPEN, where=name,
+                      about=f"in {name}'s copy of its web address, captured {captured}",
+                      address=True)  # fmt: skip
+        return self._try(work, place, said)
+
     def _try(self, work: Work, place: Place, said: list[str]) -> Candidate | None:
         """The PDF at a place, or on the page there by its `citation_pdf_url`, where it is the
         work's; None, with the reason said, where it is not."""
-        host = urlsplit(place.url).hostname or "?"
-        where = "the publisher's site, asked from this computer" if place.kind == FROM_PUBLISHER \
-            else host  # fmt: skip
-        fetched = self._get(place.url, said, where)
+        fetched = self._get(place.url, said, _where(place))
         if fetched is None:
             return None
+        return self._read(work, place, fetched, said)
+
+    def _read(self, work: Work, place: Place, fetched: download.Fetched, said: list[str]
+              ) -> Candidate | None:  # fmt: skip
+        """The work's PDF in what a place answered, or on the page it gave; or, where the
+        work is a web page and the place its web address, the page itself."""
+        where = _where(place)
         if fetched.status != 200:
             said.append(f"{where} answered HTTP {fetched.status}")
             return None
-        if not fetched.body.startswith(matching.PDF_HEADER):
-            link = citation_pdf_url(fetched.body, fetched.url)
-            if link is None:
-                said.append(f"{where} gave a page, not the PDF, and the page names no PDF")
-                return None
-            fetched = self._get(link, said, where)
-            if fetched is None:
-                return None
-            if fetched.status != 200 or not fetched.body.startswith(matching.PDF_HEADER):
-                status = f"HTTP {fetched.status}" if fetched.status != 200 else "a page"
-                said.append(f"{where} named a PDF on its page, and gave {status} for it")
-                return None
-        return self._kept(work, place, fetched, said, where)
+        if fetched.body.startswith(matching.PDF_HEADER):
+            return self._kept(work, place, fetched, said, where)
+        named = self._named(fetched, said, where)
+        found = self._kept(work, place, named, said, where) if named is not None else None
+        if found is None and not self.offline and place.address and work.web_page:
+            return self._page(work, place, fetched, said, where)
+        return found
+
+    def _named(self, page: download.Fetched, said: list[str], where: str
+               ) -> download.Fetched | None:  # fmt: skip
+        """The PDF a page names by its `citation_pdf_url`, or None with the reason said."""
+        link = citation_pdf_url(page.body, page.url)
+        if link is None:
+            said.append(f"{where} gave a page, not the PDF, and the page names no PDF")
+            return None
+        fetched = self._get(link, said, where)
+        if fetched is None:
+            return None
+        if fetched.status != 200 or not fetched.body.startswith(matching.PDF_HEADER):
+            status = f"HTTP {fetched.status}" if fetched.status != 200 else "a page"
+            said.append(f"{where} named a PDF on its page, and gave {status} for it")
+            return None
+        return fetched
+
+    def _page(self, work: Work, place: Place, fetched: download.Fetched, said: list[str],
+              where: str) -> Candidate | None:  # fmt: skip
+        """The page itself, kept as `<key>.html` where it is a web page whose title, heading
+        or citation metadata gives the work's title whole."""
+        head = fetched.body[:_SNIFFED].decode("utf-8", errors="replace").lower()
+        if "html" not in fetched.content_type.lower() and "<html" not in head:
+            said.append(f"{where} gave neither a PDF nor a web page")
+            return None
+        wanted = matching.title_key(work.title)
+        if wanted is None:
+            said.append("its title is too short to show that a page is the work")
+            return None
+        if matching.title_at([page_titles(fetched.body)], wanted) is None:
+            said.append(f"the page {where} gave does not show the work's title")
+            return None
+        staged = self._stage(work.key, ".html", fetched.body)
+        sha, size = digest(staged)
+        return Candidate(filed_name(work.key, ".html"), staged, place.kind, None, sha, size,
+                         about=f"the page {place.about}, matched by its title", doi=work.doi,
+                         url=place.url, matched="title")  # fmt: skip
 
     def _kept(self, work: Work, place: Place, fetched: download.Fetched, said: list[str],
               where: str) -> Candidate | None:  # fmt: skip
@@ -408,14 +587,16 @@ class Fetcher:
         if shown.by is None:
             said.append(f"the PDF {where} gave is not shown to be the work: {shown.why}")
             return None
-        if place.kind == FROM_PUBLISHER:
+        if place.kind == FROM_PUBLISHER or place.address:
             short = matching.preview(staged, work.pages)
             if short:
                 said.append(f"the PDF {where} gave {short}")
                 return None
         sha, size = digest(staged)
         version = VERSIONS.get(place.version or "") if place.kind == FROM_OPEN else None
-        if place.kind == FROM_PUBLISHER:
+        if place.about:
+            about = f"the PDF {place.about}, matched by its {shown.by}"
+        elif place.kind == FROM_PUBLISHER:
             about = ("the publisher's PDF, through this computer's access, matched by its "
                      f"{shown.by}")
         else:
@@ -428,8 +609,10 @@ class Fetcher:
 
     # ---------------------------------------------------------------- the registries
 
-    def _api(self, url: str, secret: dict[str, str], said: list[str], name: str) -> Any:
-        """One registry's JSON answer, or None with the reason said."""
+    def _api(self, url: str, secret: dict[str, str], said: list[str], name: str, *,
+             unknown: str = "does not know the DOI") -> Any:  # fmt: skip
+        """One registry's JSON answer, or None with the reason said: `unknown` where it
+        answers 404."""
         request = Request(url, secret=secret,
                           headers={"User-Agent": download.AGENT, "Accept": "application/json"})
         try:
@@ -445,7 +628,7 @@ class Fetcher:
             said.append(f"{name}'s link cannot be read as a URL")
             return None
         if response.status == 404:
-            said.append(f"{name} does not know the DOI")
+            said.append(f"{name} {unknown}")
             return None
         if response.status != 200:
             said.append(f"{name} answered HTTP {response.status}")
@@ -544,6 +727,15 @@ def for_project(project: Project) -> Fetcher:
     )
 
 
+def _where(place: Place) -> str:
+    """How a place is named in what is said of it."""
+    if place.where:
+        return place.where
+    if place.kind == FROM_PUBLISHER:
+        return "the publisher's site, asked from this computer"
+    return urlsplit(place.url).hostname or "?"
+
+
 def _place(url: object, version: object) -> Place | None:
     """An open copy's place, an `http://` one as `https://`: OpenAlex gives Europe PMC's and
     many repositories' so, and they were dropped (round 1 of #565). A host that does not
@@ -566,6 +758,46 @@ def _title(message: dict[str, Any]) -> str | None:
     if isinstance(title, list):
         title = next((t for t in title if isinstance(t, str) and t.strip()), None)
     return title if isinstance(title, str) else None
+
+
+def page_titles(body: bytes) -> str:
+    """What a web page gives as its title, one to a line: its `<title>`, cut at the site's name
+    it often carries ("Report | Agency"), its first headings, and the title its citation,
+    Dublin Core or Open Graph metadata gives. The page's running text is not read: a title
+    there is a mention, not the page's own."""
+    page = body[: 2 << 20].decode("utf-8", errors="replace")
+    found: list[str] = []
+    for tag in _META.findall(page):
+        attributes = {name.lower(): double or single
+                      for name, double, single in _ATTRIBUTE.findall(tag)}  # fmt: skip
+        named = (attributes.get("name") or attributes.get("property") or "").lower()
+        if named in _TITLE_META and attributes.get("content"):
+            found.append(attributes["content"])
+    found.extend(_titles_and_headings(page))
+    return "\n".join(" ".join(html.unescape(one).split()) for one in found)
+
+
+def _titles_and_headings(page: str) -> list[str]:
+    """The `<title>` in the page's head, cut at the site's name, and its first `<h1>` and
+    `<h2>` headings, each without its tags."""
+    head = _HEAD_END.search(page)
+    head_ends = head.start() if head else len(page)
+    found: list[str] = []
+    taken, tries, titled = 0, 0, False
+    for opened in _OPENED.finditer(page):
+        kind = opened.group(1).lower()
+        if kind == "title" and (titled or opened.start() >= head_ends):
+            continue
+        tries += 1
+        closed = _CLOSED[kind].search(page, opened.end(), opened.end() + _TITLE_SPAN)
+        if closed is not None:
+            text = _TAG.sub(" ", page[opened.end() : closed.start()])
+            titled = titled or kind == "title"
+            found.extend(_SITE_NAME.split(text) if kind == "title" else [text])
+            taken += 1
+        if taken >= _HEADINGS or tries >= _TITLE_TRIES:
+            break
+    return found
 
 
 def citation_pdf_url(body: bytes, base: str) -> str | None:
@@ -645,11 +877,22 @@ def still_wanted(project: Project, keys: list[str], fetcher: Fetcher | None) -> 
     return wanted
 
 
-def asked(wanted: list[Wanted], *, zotero: bool = True) -> list[str]:
+def asked(wanted: list[Wanted], *, zotero: bool = True,
+          excepted: dict[str, str] | None = None) -> list[str]:  # fmt: skip
     """What `sync-sources` prints for the works whose full text is still wanted; `zotero`
-    where the copies were asked of Zotero, whose Connector is then a way to give them."""
+    where the copies were asked of Zotero, whose Connector is then a way to give them.
+    `excepted` gives the reason of each work whose exception a person signed: it is looked for
+    again at each run (Basile, 2026-12-11), and listed apart."""
+    from manuscript_guard.literature.exceptions import FILE
+
+    excepted = excepted or {}
+    again = [one for one in wanted if one.key in excepted]
+    wanted = [one for one in wanted if one.key not in excepted]
+    tail = ([f"Looked for again, each with an exception in literature/{FILE}: "
+             + ", ".join(f"@{one.key} ({excepted[one.key]})" for one in again)]
+            if again else [])  # fmt: skip
     if not wanted:
-        return []
+        return tail
     many = len(wanted) != 1
     lines = [
         f"Full text still wanted for {len(wanted)} cited work{'s' if many else ''}. Open "
@@ -670,7 +913,11 @@ def asked(wanted: list[Wanted], *, zotero: bool = True) -> list[str]:
         held = ("; ".join(("only its abstract is stored", *one.why)) if one.abstract
                 else "nothing is stored")  # fmt: skip
         lines.append(f"  @{one.key}: {where} ({held})")
-    return lines
+    lines.append(f"Where a work's document cannot be had at all, write why in literature/{FILE}, "
+                 "with what stands in for it, and have the person who says so sign it: the "
+                 "co-authors' checker pages are not written while a cited work has neither a "
+                 "copy nor an exception.")  # fmt: skip
+    return lines + tail
 
 
 __all__ = [
@@ -686,6 +933,7 @@ __all__ = [
     "has_full_text",
     "inverted_abstract",
     "jats_text",
+    "page_titles",
     "still_wanted",
     "work_of",
     "works_of",

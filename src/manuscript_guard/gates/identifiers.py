@@ -205,6 +205,34 @@ def problems(
     return found
 
 
+def undated(
+    key: str, fields: dict[str, str], parent: dict[str, str] | None = None
+) -> list[tuple[str, str]]:
+    """An entry of a type `REQUIRED` asks no date of, with none of its own or its parent's:
+    the reference list prints the style's word for none in the year's place, "n.d." or "In
+    press" (athlete-leakage-study A4). A type that requires one is told so by `problems`."""
+    kind = fields.get("type", "").lower()
+    if DATED in REQUIRED.get(kind, ()):
+        return []
+    given = {**inherited(parent), **{name: v for name, v in fields.items() if v.strip()}}
+    if any(given.get(name, "").strip() for name in (*DATED, *DATED_ALSO)):
+        return []
+    return [(
+        "reference-undated",
+        f"@{key}: the @{kind or 'untyped'} entry has no year or date, and the reference list "
+        "prints the style's word for none in its place, \"n.d.\" or \"In press\"",
+    )]  # fmt: skip
+
+
+#: Where an entry's date is written: BibTeX's year, BibLaTeX's date.
+DATED = ("year", "date")
+#: What says an entry has no date yet and why: BibLaTeX's `pubstate`, "inpress" or
+#: "forthcoming", which a style prints in the year's place, as it should. Not `urldate`, the
+#: day a page was read, which no style prints as the work's year (athlete-leakage-study A4:
+#: ten undated pages and programs printed "In press" under a style for the Royal Society).
+DATED_ALSO = ("pubstate",)
+
+
 #: What a part does not take from the work that holds it: the parent's title, which becomes
 #: the part's `booktitle` and is not its title (round 1 of #345: a paper with no title of
 #: its own took the proceedings' name for one), and what names the parent's own entry.
@@ -255,7 +283,8 @@ def check_identifiers(project: Project) -> Report:
     entries = read_entries(path)
     report = Report()
     for key, fields in sorted(entries.items()):
-        for code, message in problems(key, fields, parent_of(fields, entries)):
+        parent = parent_of(fields, entries)
+        for code, message in problems(key, fields, parent) + undated(key, fields, parent):
             report = report.with_findings(
                 Finding(
                     gate=GATE,
@@ -273,10 +302,16 @@ _HINTS = {
     "mistyped identifier sends a reader, and any lookup, to another work or to none",
     "reference-field-missing": "fill the field in Zotero, then `manuscript-guard sync-bib`: "
     "the reference list prints the entry without it",
+    "reference-undated": "give it its date in Zotero (the day a page or a program was "
+    "published or last updated, a release's year), then `manuscript-guard sync-bib`; for a "
+    "work not yet published, write `tex.pubstate: forthcoming` in its Extra field, which "
+    "Better BibTeX writes as the entry's pubstate",
 }
 
 
 __all__ = [
+    "DATED",
+    "DATED_ALSO",
     "REQUIRED",
     "check_identifiers",
     "doi_of",
@@ -286,4 +321,5 @@ __all__ = [
     "parent_of",
     "pmid_of",
     "problems",
+    "undated",
 ]

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from manuscript_guard.communicate import texts as texts_module
 from manuscript_guard.findings import FAIL, WARN
+from manuscript_guard.titles import printed_setting
 
 _SLOT = re.compile(r"<!--[ \t\n]*write:(?P<what>.*?)-->", re.DOTALL)
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -65,7 +66,7 @@ def page(project, context, found: dict[Path, list]) -> str:
     )
     from manuscript_guard.contracts._schema import read_text
 
-    title = str(project.paper.get("title") or project.root.name)
+    title = str(printed_setting(project, "title") or project.root.name)
     lines = ["<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
              "<title>Communication preview</title>", f"<style>{_STYLE}</style>", "</head>",

@@ -10,8 +10,8 @@ said by the feature that needs it, as before.
 from __future__ import annotations
 
 from manuscript_guard.doctor.pieces import PIECES, markdown_table
-from manuscript_guard.doctor.planning import Project, need, plan, read_project
+from manuscript_guard.doctor.planning import Project, in_project, need, plan, read_project
 from manuscript_guard.doctor.probe import Machine, Seen, here, look
 
-__all__ = ["PIECES", "Machine", "Project", "Seen", "here", "look", "markdown_table", "need",
-           "plan", "read_project"]
+__all__ = ["PIECES", "Machine", "Project", "Seen", "here", "in_project", "look",
+           "markdown_table", "need", "plan", "read_project"]

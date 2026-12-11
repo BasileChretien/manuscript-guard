@@ -1,20 +1,25 @@
 """`doctor --install`: the plan carried out, once the person has typed yes.
 
-Nothing runs before that yes, and the yes is typed at a terminal: with no terminal to ask at
-(an agent's shell, a script, a CI job) it refuses, and the commands are printed for the
-person to run. So an agent can show what would be installed and never install it.
+Nothing runs before that yes, typed at the prompt `--install` shows. Where no terminal is
+attached (a script, a CI job), or nothing answers the prompt (an input that ends, as NUL does on
+Windows, or Ctrl-C), it refuses and leaves the commands printed for the person to run. It
+cannot tell a person from a program that types at a terminal: `next` gives the step to the
+author, and an agent is not to answer it (docs/design/known-gaps.md).
 
 The package manager's command runs as printed, with the person's terminal its own, so that
 winget's and apt's progress shows and sudo asks its password itself. Each command has a
 time limit, long, since a LaTeX distribution is gigabytes. R's packages are installed by R,
 once R is there: where winget has just installed it, R is found where its installer put it.
 Better BibTeX's file is fetched from its latest release on GitHub, the address read from
-GitHub's own description of that release and held to the project's release folder, and saved
-to the Downloads folder; Zotero's Plugins window is the person's to drop it on.
+GitHub's own description of that release and held to the project's release folder, its
+SHA-256 held to the one that description gives, and saved to the Downloads folder, or the home
+folder where there is none, beside any file already there; Zotero's Plugins window is the
+person's to drop it on.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -47,7 +52,8 @@ def actions(plan: Plan) -> list[str]:
     if plan.r_code:
         said.append("install R's packages, in R: " + plan.r_code)
     if plan.better_bibtex:
-        said.append("download Better BibTeX's latest .xpi from GitHub to your Downloads folder")
+        said.append("download Better BibTeX's latest .xpi from GitHub to your Downloads "
+                    "folder, or your home folder where there is none")
     return said
 
 
@@ -62,12 +68,13 @@ def fetch_better_bibtex(folder: Path, transport=None) -> Path:
         if release.status != 200:
             raise NotFetched(f"GitHub answered {release.status} for Better BibTeX's release")
         assets = json.loads(release.body).get("assets") or []
-        wanted = [(asset.get("name"), asset.get("browser_download_url")) for asset in assets
+        wanted = [asset for asset in assets
                   if isinstance(asset, dict) and XPI.fullmatch(str(asset.get("name")))
                   and str(asset.get("browser_download_url", "")).startswith(RELEASE_FOLDER)]
         if len(wanted) != 1:
             raise NotFetched("the latest release does not hold one zotero-better-bibtex .xpi")
-        name, url = wanted[0]
+        name, url = str(wanted[0]["name"]), str(wanted[0]["browser_download_url"])
+        digest = str(wanted[0].get("digest") or "")
         fetched = download.get(url, transport, accept="application/octet-stream")
     except NoAnswer as exc:
         raise NotFetched(str(exc)) from None
@@ -75,8 +82,25 @@ def fetch_better_bibtex(folder: Path, transport=None) -> Path:
         raise NotFetched(f"GitHub's description of the release cannot be read ({exc})") from None
     if fetched.status != 200 or not fetched.body.startswith(ZIP):
         raise NotFetched(f"{name} did not come back as a plugin file (status {fetched.status})")
+    sha = digest.removeprefix("sha256:").lower() if digest.startswith("sha256:") else None
+    if sha is not None and hashlib.sha256(fetched.body).hexdigest() != sha:
+        raise NotFetched(f"{name} is not the file GitHub's description of the release names: "
+                         "its SHA-256 differs")  # fmt: skip
+    return _saved(folder, name, fetched.body)
+
+
+def _saved(folder: Path, name: str, body: bytes) -> Path:
+    """`body` in `folder` as `name`: where a file of that name holds it already, that file;
+    where one holds something else, it is left as it is and `body` goes beside it, numbered
+    as a browser numbers a second download of the same name."""
     target = folder / name
-    target.write_bytes(fetched.body)
+    number = 0
+    while target.exists():
+        if target.is_file() and target.read_bytes() == body:
+            return target
+        number += 1
+        target = folder / f"{Path(name).stem} ({number}){Path(name).suffix}"
+    target.write_bytes(body)
     return target
 
 
@@ -104,7 +128,8 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
             run: Callable = subprocess.run, find_rscript: Callable[[], str | None],
             transport=None, out: Callable = print, err: Callable | None = None) -> int:
     """Carry out `plan` after the person's yes: 0 where everything it ran worked, 1 where
-    something failed or the person said no, 2 where there is no terminal to ask at."""
+    something failed or the person said no, 2 where there is no terminal to ask at or nothing
+    answers the question."""
     err = err or (lambda text: print(text, file=sys.stderr))
     if plan.empty:
         out("Nothing for doctor to install here: what is left is said above, a step each.")
@@ -116,7 +141,13 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
     out("manuscript-guard doctor --install will:")
     for line in actions(plan):
         out(f"  - {line}")
-    answer = ask("Type yes to go on, anything else to stop: ").strip().lower()
+    try:
+        answer = ask("Type yes to go on, anything else to stop: ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        out("")
+        out("Nothing was installed: no answer came. Run it yourself in a terminal, or run the "
+            "commands above.")
+        return 2
     if answer not in YES:
         out("Nothing was installed.")
         return 1
@@ -124,14 +155,21 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
     if plan.r_code:
         rscript = find_rscript()
         if rscript:
-            worked = _ran((rscript, "-e", plan.r_code), run, R_INSTALL_LIMIT, out) and worked
+            # As `setup.tools.ask_r` asks it, so that the library they go to is the one
+            # doctor then looks in.
+            worked = _ran((rscript, "--vanilla", "-e", plan.r_code), run, R_INSTALL_LIMIT,
+                          out) and worked
         else:
             out("R is not found yet: open a new terminal, then run `manuscript-guard doctor "
                 "--install` again for R's packages.")
             worked = False
     if plan.better_bibtex:
+        folder = downloads_folder(home)
+        if folder == home:
+            out(f"There is no Downloads folder in {home}, so Better BibTeX goes in {home} "
+                "itself.")
         try:
-            saved = fetch_better_bibtex(downloads_folder(home), transport)
+            saved = fetch_better_bibtex(folder, transport)
             out(f"Better BibTeX saved as {saved}. In Zotero, open Tools > Plugins and drag "
                 "that file onto the window.")
         except (NotFetched, OSError) as exc:

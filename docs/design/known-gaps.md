@@ -11280,9 +11280,21 @@ Open, recorded as each change landed:
   engine a build given `--engine xelatex` or `lualatex` runs; apt's
   `texlive-latex-recommended` lacks both. The build says what is missing when it runs.
   Accepted.
-- **With Zotero closed, `doctor` looks for Better BibTeX in Zotero's own profile folder
-  only.** A Zotero started with a profile elsewhere (`-profile`) is not looked in there, and
-  its Better BibTeX is said to be missing until Zotero runs and answers. Accepted.
+- **With Zotero closed, `doctor` looks for Zotero where its installers and packages put it,
+  and for Better BibTeX in Zotero's own profile folders only.** Flathub's Zotero is looked
+  for, its profiles under `~/.var/app` included. A Zotero unpacked from its tarball into a
+  folder of the person's choosing is said to be missing until it runs, and a profile kept
+  elsewhere (`-profile`) is not looked in, so its Better BibTeX is said to be missing until
+  Zotero runs and answers. Accepted.
+- **`doctor`'s winget command names every missing package at once.** winget 1.30 takes several
+  in one call; an older App Installer that takes one refuses the command, with winget's own
+  message. Updating App Installer from the Microsoft Store, or running the command once for
+  each id, puts it right (2026-12-11). Accepted.
+- **`doctor --install` cannot tell a person's yes from a program's.** It refuses where no
+  terminal is attached and where nothing answers its prompt, an input that ends as NUL does on
+  Windows or Ctrl-C included, but a program that types at a terminal, as an agent tool with a
+  pseudo-terminal can, could give the yes. `next` gives the step to the author and the docs
+  tell an agent not to answer it; nothing stops one that does (2026-12-11). Accepted.
 - **`doctor --install` installs what the project needs, and outside a project what every
   project needs.** That includes pandoc, since `init` starts a manuscript in Markdown. R,
   LaTeX, Quarto and git are listed outside a project with the command that adds each, for the

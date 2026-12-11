@@ -25,6 +25,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.doctor.pieces import BETTER_BIBTEX_RELEASES, BY_KEY
@@ -57,7 +58,16 @@ def actions(plan: Plan) -> list[str]:
     return said
 
 
-def fetch_better_bibtex(folder: Path, transport=None) -> Path:
+@dataclass(frozen=True)
+class Fetched:
+    """Where Better BibTeX's file was saved, and whether it was held to a SHA-256 GitHub gave;
+    where GitHub gives none, only its being a zip file was checked."""
+
+    path: Path
+    checked: bool
+
+
+def fetch_better_bibtex(folder: Path, transport=None) -> Fetched:
     """The latest release's .xpi, saved in `folder`; `NotFetched` where it cannot be."""
     from manuscript_guard.lookup import download
     from manuscript_guard.lookup.http import NoAnswer
@@ -86,7 +96,7 @@ def fetch_better_bibtex(folder: Path, transport=None) -> Path:
     if sha is not None and hashlib.sha256(fetched.body).hexdigest() != sha:
         raise NotFetched(f"{name} is not the file GitHub's description of the release names: "
                          "its SHA-256 differs")  # fmt: skip
-    return _saved(folder, name, fetched.body)
+    return Fetched(_saved(folder, name, fetched.body), sha is not None)
 
 
 def _saved(folder: Path, name: str, body: bytes) -> Path:
@@ -169,9 +179,12 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
             out(f"There is no Downloads folder in {home}, so Better BibTeX goes in {home} "
                 "itself.")
         try:
-            saved = fetch_better_bibtex(folder, transport)
-            out(f"Better BibTeX saved as {saved}. In Zotero, open Tools > Plugins and drag "
-                "that file onto the window.")
+            fetched = fetch_better_bibtex(folder, transport)
+            if not fetched.checked:
+                out("GitHub gives no SHA-256 for Better BibTeX's file, so only its being a "
+                    "plugin file was checked.")
+            out(f"Better BibTeX saved as {fetched.path}. In Zotero, open Tools > Plugins and "
+                "drag that file onto the window.")
         except (NotFetched, OSError) as exc:
             out(f"Better BibTeX could not be fetched ({exc}); "
                 f"{BY_KEY['better-bibtex'].by_hand[0][1]} Its page: {BETTER_BIBTEX_RELEASES}")

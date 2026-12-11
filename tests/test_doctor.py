@@ -209,6 +209,21 @@ def test_a_variable_naming_no_file_is_put_right_not_overridden_by_an_install(tmp
     assert made.installs == ("poppler",) and made.fixes == (("poppler", seen.fix),)
 
 
+def test_on_windows_a_variable_without_exe_names_the_program_windows_runs(tmp_path) -> None:
+    """Windows runs `...\\pdftotext` as `pdftotext.exe`, and so does the tool (round 2 of the
+    review of #1043): the variable names a program that is there."""
+    folder = tmp_path / "poppler" / "bin"
+    named = str(folder / "pdftotext")
+    files = [folder / "pdftotext.exe", folder / "pdftoppm.exe", folder / "pdfinfo.exe"]
+    machine = _machine(tmp_path, system=probe.WINDOWS, env={probe.POPPLER: named},
+                       answers={"pdftotext": POPPLER_SAYS}, files=files)  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.FOUND and seen.fix is None
+    # Elsewhere a program's name is its file's whole name.
+    linux = _machine(tmp_path, env={probe.POPPLER: named}, files=files, run=_never)
+    assert probe._poppler(linux, quick=True).fix
+
+
 def test_r_off_path_on_windows_is_found_where_cran_installs_it_the_newest_first(tmp_path):
     base = tmp_path / "pf" / "R"
     for version in ("R-4.9.1", "R-4.10.0"):
@@ -295,6 +310,11 @@ def test_a_latex_project_in_r_needs_latex_perl_and_r_and_not_pandoc(tmp_path) ->
     ("```{r}\nx <- 1\n```\n", True),
     ("``` {r, echo=FALSE}\n1\n```\n", True),
     ("Text about {r} and ```{rust}.\n", False),
+    ("The mean was `r mean(x)`.\n", True),
+    ("```{Rcpp}\nint f() { return 1; }\n```\n", True),
+    ("```{sql, connection=db}\nSELECT 1\n```\n", True),
+    ("```{stan, output.var='m'}\nparameters {}\n```\n", True),
+    ("Call `run()` with `x`.\n", False),
 ])  # fmt: skip
 def test_a_quarto_document_needs_r_only_where_it_has_an_r_chunk(tmp_path, chunk, r) -> None:
     """A Quarto document runs Python as well as R (review of #1043): R is needed for one only
@@ -303,6 +323,23 @@ def test_a_quarto_document_needs_r_only_where_it_has_an_r_chunk(tmp_path, chunk,
     (root / "analysis" / "report.qmd").write_text(f"---\ntitle: A\n---\n\n{chunk}", "utf-8")
     project = planning.read_project(root)
     assert project.quarto and ("r" in project.languages) is r
+
+
+def test_a_quarto_document_that_cannot_be_read_counts_as_r_as_its_suffix_did(
+    tmp_path, monkeypatch
+) -> None:
+    root = _project(tmp_path, analysis="01.py")
+    report = root / "analysis" / "report.qmd"
+    report.write_text("```{python}\n1\n```\n", encoding="utf-8")
+    real = Path.read_text
+
+    def locked(self, *args, **kwargs):
+        if self == report:
+            raise PermissionError(13, "locked", str(self))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    assert "r" in planning.read_project(root).languages
 
 
 def test_an_renv_project_s_r_packages_are_left_to_renv(tmp_path) -> None:
@@ -325,6 +362,26 @@ def test_an_renv_project_s_r_packages_are_left_to_renv(tmp_path) -> None:
     assert not plain.renv and planning.in_project(lacking, plain) == lacking
 
 
+def test_an_renv_project_is_told_what_renv_lock_lacks_and_where_the_emitter_comes_from(
+    tmp_path,
+) -> None:
+    """manuscriptguard is not on CRAN, so `renv::install("manuscriptguard")` would fail; and
+    where renv.lock records all three, nothing is to be installed (round 2 of the review)."""
+    root = _project(tmp_path, analysis="01.R")
+    lock = root / "renv.lock"
+    lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {}}}), encoding="utf-8")
+    said = planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+    assert 'renv::install("BasileChretien/manuscript-guard/r/manuscriptguard")' in said
+    assert "renv::snapshot()" in said and "jsonlite" not in said.split("does not record")[1]
+    lock.write_text(json.dumps({"Packages": {"jsonlite": {}, "digest": {},
+                                             "manuscriptguard": {}}}), encoding="utf-8")
+    said = planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+    assert "renv::restore()" in said and "renv::install" not in said
+    lock.write_text("{ not json", encoding="utf-8")
+    said = planning.in_project(_seen(), planning.read_project(root))["r-packages"].said
+    assert "renv::install(c(\"jsonlite\", \"digest\"))" in said
+
+
 def test_outside_a_project_each_piece_some_projects_need_is_said_with_its_condition(tmp_path):
     project = planning.read_project(tmp_path)
     assert project.root is None
@@ -341,7 +398,8 @@ def test_a_project_is_told_what_it_does_not_need_and_how_to_add_the_rest(tmp_pat
     assert "Not needed by this project:" in out and "R packages" in out.split("Not needed")[1]
     assert "to add it: `pip install pypdf`" not in out
     assert "to add it: python -m pip install pypdf" in out
-    assert "Everything needed here is installed." not in out  # the Connector is unseen
+    # R and pypdf are not needed here, and the Connector cannot be seen.
+    assert "Everything needed here that doctor can see is installed." in out
 
 
 # ---------------------------------------------------------------------------- the plan
@@ -539,12 +597,34 @@ def test_a_file_from_elsewhere_or_not_a_plugin_is_not_kept(tmp_path, assets, bod
 def test_a_file_already_there_is_kept_and_another_of_that_name_is_not_replaced(tmp_path):
     there = tmp_path / XPI_NAME
     there.write_bytes(PLUGIN)
-    assert installing.fetch_better_bibtex(tmp_path, _serving()) == there
+    assert installing.fetch_better_bibtex(tmp_path, _serving()).path == there
     there.write_bytes(b"PK\x03\x04 an older download")
-    saved = installing.fetch_better_bibtex(tmp_path, _serving())
+    saved = installing.fetch_better_bibtex(tmp_path, _serving()).path
     assert saved == tmp_path / "zotero-better-bibtex-9.0.77 (1).xpi"
     assert saved.read_bytes() == PLUGIN
     assert there.read_bytes() == b"PK\x03\x04 an older download"
+
+
+@pytest.mark.parametrize("digest", ["", "md5:0123", None])
+def test_a_file_github_gives_no_sha256_for_is_checked_as_a_zip_and_that_is_said(
+    tmp_path, capsys, digest
+) -> None:
+    def transport(request, _timeout):
+        asset = {"name": XPI_NAME, "browser_download_url": XPI_URL}
+        if digest is not None:
+            asset["digest"] = digest
+        if request.base == installing.RELEASE_API:
+            return _release([asset])
+        return Response(200, {}, PLUGIN)
+
+    fetched = installing.fetch_better_bibtex(tmp_path, transport)
+    assert fetched.path.read_bytes() == PLUGIN and not fetched.checked
+    (tmp_path / "Downloads").mkdir()
+    made = planning.Plan(probe.WINDOWS, "winget", better_bibtex=True)
+    installing.install(made, home=tmp_path, terminal=lambda: True, run=_never,
+                       ask=lambda _p: "yes", find_rscript=_never, transport=transport)
+    assert "no SHA-256" in capsys.readouterr().out
+    assert installing.fetch_better_bibtex(tmp_path, _serving()).checked
 
 
 def test_without_a_downloads_folder_the_file_goes_home_and_that_is_said(tmp_path, capsys):

@@ -17,6 +17,7 @@ and a sentence and a link for each step only the person can take.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -48,10 +49,18 @@ APP_INSTALLER = "https://apps.microsoft.com/detail/9nblggh4nns1"
 HOMEBREW = ('/bin/bash -c "$(curl -fsSL '
             'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')  # fmt: skip
 REPOSITORY_FOR_R = "https://cloud.r-project.org"
-#: A code chunk in R, as Quarto writes one: "```{r}", "```{r, echo=FALSE}", "``` {R label}".
-R_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*r(?=[\s,}])", re.IGNORECASE | re.MULTILINE)
+#: What in a Quarto document runs through R: a chunk in R, or in an engine knitr runs from R
+#: ("```{r}", "```{r, echo=FALSE}", "``` {Rcpp}", "```{sql, connection=db}"), inline R
+#: ("`r mean(x)`"), or knitr named as the engine. A chunk written as `{.r}` or `{{r}}` is shown,
+#: not run.
+R_CHUNK = re.compile(r"^[ \t]*`{3,}[ \t]*\{[ \t]*(?:r|rcpp|sql|stan)(?=[\s,}])"
+                     r"|(?<!`)`r[ \t]+[^`\n]+`"
+                     r"|^engine:[ \t]*knitr\b", re.IGNORECASE | re.MULTILINE)  # fmt: skip
 #: What says a project keeps its R packages with renv.
 RENV = ("renv.lock", "renv/activate.R")
+#: The R emitter, as renv::install() takes it: not on CRAN, so from the repository's folder
+#: that `r_package.INSTALL` names.
+EMITTER_FOR_RENV = "BasileChretien/manuscript-guard/r/manuscriptguard"
 
 
 @dataclass(frozen=True)
@@ -116,22 +125,68 @@ def _languages(analysis: Path) -> set[str]:
         suffix = path.suffix.lower()
         if not path.is_file() or suffix not in LANGUAGES:
             continue
-        if suffix != ".qmd":
+        if suffix != ".qmd" or _runs_r(path):
             found.add(LANGUAGES[suffix])
-        elif R_CHUNK.search(path.read_text(encoding="utf-8", errors="replace")):
-            found.add("r")
     return found
+
+
+def _runs_r(document: Path) -> bool:
+    """Whether a Quarto document runs anything through R; one that cannot be read counts, as
+    every Quarto document did before its chunks were read."""
+    try:
+        return R_CHUNK.search(document.read_text(encoding="utf-8", errors="replace")) is not None
+    except OSError:
+        return True
 
 
 def in_project(seen: dict[str, Seen], project: Project) -> dict[str, Seen]:
     """`seen` as it holds for `project`: under renv, R's packages are the project library's,
     which doctor does not look in and `--install` does not install into."""
-    if not project.renv:
+    from manuscript_guard.setup.tools import R_PACKAGES
+
+    if not project.renv or project.root is None:
         return seen
-    said = ("this project keeps its R packages with renv, in a library doctor does not look "
-            "in: install jsonlite, digest and manuscriptguard there with renv::install(), from "
-            "R in the project")  # fmt: skip
+    said = "this project keeps its R packages with renv, in a library doctor does not look in; "
+    recorded = _recorded(project.root / "renv.lock")
+    lacking = [name for name in R_PACKAGES if name not in (recorded or ())]
+    if not lacking:
+        said += (f"its renv.lock records {_and(R_PACKAGES)}: renv::restore(), from R in the "
+                 "project, installs them there where they are not")  # fmt: skip
+    else:
+        said += ("its renv.lock cannot be read" if recorded is None
+                 else f"its renv.lock does not record {_and(lacking)}")  # fmt: skip
+        said += f": from R in the project, {_renv_install(lacking)}, then renv::snapshot()"
     return {**seen, "r-packages": replace(seen["r-packages"], state=UNSEEN, said=said, lacks=())}
+
+
+def _recorded(lock: Path) -> set[str] | None:
+    """The packages `lock` records; none where there is no lock yet, None where it cannot be
+    read."""
+    if not lock.is_file():
+        return set()
+    try:
+        packages = json.loads(lock.read_text(encoding="utf-8")).get("Packages")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return set(packages) if isinstance(packages, dict) else None
+
+
+def _renv_install(lacking: list[str]) -> str:
+    calls = []
+    plain = [name for name in lacking if name != "manuscriptguard"]
+    if len(plain) == 1:
+        calls.append(f'renv::install("{plain[0]}")')
+    elif plain:
+        quoted = ", ".join(f'"{name}"' for name in plain)
+        calls.append(f"renv::install(c({quoted}))")
+    if "manuscriptguard" in lacking:
+        calls.append(f'renv::install("{EMITTER_FOR_RENV}")')
+    return " and ".join(calls)
+
+
+def _and(names) -> str:
+    names = list(names)
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def need(piece: Piece, project: Project) -> str:

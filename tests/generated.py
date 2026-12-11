@@ -10764,6 +10764,13 @@ DOI_NOT_NAMED = (
     "10.5281/zenodo.12345678", "10.5281/zenodo.123456", "10.5281/zenodo.1234567/files",
     "10.52810/zenodo.1234567", "https://doi.org/10.5281/zenodo.1234567-v2",
 )  # fmt: skip
+#: The deposit's DOI written inside a gap marker G6 reads, a note to the authors that names
+#: nothing to a reader (athlete-leakage-study A2).
+DOI_IN_A_GAP = (
+    "[insert 10.5281/zenodo.1234567 once it is published]",
+    "[add https://doi.org/10.5281/zenodo.1234567 once out]",
+    "[Replace with doi:10.5281/zenodo.1234567]", "[your deposit, 10.5281/zenodo.1234567]",
+)  # fmt: skip
 
 #: The ways a shell command names the vault (`hooks_vault._names_the_vault`), and the paths
 #: beside it
@@ -11122,9 +11129,10 @@ def oracle_tables(draw: st.DrawFn) -> list[dict[str, Any]]:
 
 
 @st.composite
-def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
     """Drawn words; the same with each way of naming the deposit put in at a place drawn, one
-    text for each; and the same with each DOI that is another put in, one text for each."""
+    text for each; the same with each DOI that is another put in, one text for each; and the
+    same with the deposit's DOI inside each gap marker of `DOI_IN_A_GAP`."""
     text = draw(texts())
     pieces = text.split(" ")
 
@@ -11132,7 +11140,8 @@ def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         at = draw(st.integers(0, len(pieces)))
         return " ".join([*pieces[:at], written, *pieces[at:]])
 
-    return text, [put(written) for written in DOI_NAMED], [put(other) for other in DOI_NOT_NAMED]
+    return (text, [put(written) for written in DOI_NAMED],
+            [put(other) for other in DOI_NOT_NAMED], [put(gap) for gap in DOI_IN_A_GAP])
 
 
 # ------------------------------------------------- the declarations held to authors.yaml
@@ -25401,7 +25410,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
              *(text for _kind, _title, text in drawn[2]), *drawn[3]])),
         texts(),
     ),  # fmt: skip
-    "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED),
+    "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
     "pdf evidence": pdf_evidence().map(
         lambda drawn: [{"meta": meta, "text": text} for meta, text, _by in drawn]

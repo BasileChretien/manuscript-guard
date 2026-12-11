@@ -1128,12 +1128,15 @@ def _statements() -> Reading:
 
 @reading("deposit named")
 def _deposit_named() -> Reading:
-    from manuscript_guard.gates.data_statement import names_doi
+    from manuscript_guard.gates import data_statement
 
     def read(text: str) -> bool:
         """Whether a Data availability statement names the package deposited as
-        10.5281/zenodo.1234567."""
-        return names_doi(text, "10.5281/zenodo.1234567")
+        10.5281/zenodo.1234567, its gap markers left out (a source from before
+        athlete-leakage-study A2 reads them as the rest)."""
+        gaps = getattr(data_statement, "outside_gaps", None)
+        written = gaps(text) if gaps else text
+        return data_statement.names_doi(written, "10.5281/zenodo.1234567")
 
     return read
 

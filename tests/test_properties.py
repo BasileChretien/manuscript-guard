@@ -6812,19 +6812,25 @@ def test_each_identifier_names_data_and_each_temporary_link_is_found(
 
 @holds(100, deposit_statements())
 def test_a_deposit_is_named_by_its_doi_however_written_and_by_no_other(
-    drawn: tuple[str, list[str], list[str]],
+    drawn: tuple[str, list[str], list[str], list[str]],
 ) -> None:
     """Whatever the words around it, the statement names the deposit wherever its DOI is
     written, bare or in a link, in any case, in brackets or emphasis or before a stop; and a
-    DOI that begins as the deposit's and is another names nothing the words did not."""
-    from manuscript_guard.gates.data_statement import names_doi
+    DOI that begins as the deposit's and is another names nothing the words did not; nor
+    does the deposit's DOI inside a gap marker, a note to the authors that no reader takes
+    for the deposit (`data_statement.outside_gaps`, athlete-leakage-study A2)."""
+    from manuscript_guard.gates import data_statement
 
-    text, named, others = drawn
+    def names(text: str) -> bool:
+        """As `check_package_doi` reads a statement: its gap markers left out."""
+        return data_statement.names_doi(data_statement.outside_gaps(text), DEPOSIT_DOI)
+
+    text, named, others, gapped = drawn
     for written in named:
-        assert names_doi(written, DEPOSIT_DOI), written
-    before = names_doi(text, DEPOSIT_DOI)
-    for written in others:
-        assert names_doi(written, DEPOSIT_DOI) == before, written
+        assert names(written), written
+    before = names(text)
+    for written in others + gapped:
+        assert names(written) == before, written
 
 
 # ------------------------------------------------- the declarations held to authors.yaml
@@ -27205,6 +27211,10 @@ def _a_doi_is_named_by_its_letters_anywhere(patch: pytest.MonkeyPatch) -> None:
                   lambda text, doi: doi.lower() in text.lower())  # fmt: skip
 
 
+def _a_gap_marker_is_read_for_the_doi(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(data_statement, "outside_gaps", lambda text: text)
+
+
 def _a_supplement_article_is_a_supplement(patch: pytest.MonkeyPatch) -> None:
     """The head as it stood at dab906ee: every line that begins "Supplement"."""
     from manuscript_guard.literature import matching
@@ -37961,6 +37971,10 @@ BROKEN = {
     ),
     "a DOI is named by its letters anywhere in the statement": (
         _a_doi_is_named_by_its_letters_anywhere,
+        test_a_deposit_is_named_by_its_doi_however_written_and_by_no_other,
+    ),
+    "a DOI inside a gap marker names the deposit": (
+        _a_gap_marker_is_read_for_the_doi,
         test_a_deposit_is_named_by_its_doi_however_written_and_by_no_other,
     ),
     "a DOI is named only in the case paper.yaml writes it": (

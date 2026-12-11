@@ -615,3 +615,10 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: deposit named
+    why: >-
+      a DOI written inside a gap marker G6 reads, "[insert 10.5281/zenodo.1234567 once it is
+      published]", is a note to the authors and names the deposit to no reader
+      (athlete-leakage-study A2; Basile, 2026-12-11): the base reads the statement whole and
+      the working tree leaves its gap markers out, so the inputs of DOI_IN_A_GAP, new in
+      this pull request, are named in the base and not in the working tree

@@ -30,6 +30,14 @@ expected:
       "grades 3-5", "phases 2, 3 or 4" and the like, whose labels after the first, or whose
       range, the base reports as numbers; the counts beside a label are numbers to both, and
       so are "levels 3 to 5 times", which the base reads as two numbers too
+  - reading: placeholders
+    why: >-
+      a marker in capitals that explains itself after a colon or a dash, "[TO BE SUPPLIED:
+      publish the deposit, doi:..., and cite it]", "[TODO - check the dates]", is one
+      placeholder, the whole marker, where the base found only its TODO, or nothing
+      (athlete-leakage-study A3; Basile, 2026-12-11); and the generated inputs now plant
+      three such markers and three lookalikes beside the others; the entry it replaces is
+      spent
   - reading: finding quotes
     why: >-
       a quote of paper.yaml's title or short title is looked for there, beside the files the
@@ -45,6 +53,12 @@ expected:
       where no bound follows, where the base reports each; and a share of intervals, a
       bound, or a short form of something else, "95% cis", is reported where the base let
       it through as a level
+  - reading: repeated values
+    why: >-
+      keys that are equal once their digits are taken out, the years, waves or models of one
+      series, holding one value written alike are a note, `duplicate-quantity` at `info`,
+      where the base warns (Drug_Japan D10; Basile, 2026-12-10, "Digits-only differ: note");
+      any other pair of keys is a warning as in the base
   - reading: one-sided asked
     why: >-
       a P that is half the two-sided one, or 1 less that half, in a paper that says its tests
@@ -350,15 +364,6 @@ expected:
     why: >-
       a number after a link on its line is counted among a sentence's numbers, where the
       link's target hid it up to the next `)`
-  - reading: placeholders
-    why: >-
-      an assistant's opener is a word of its own (window C of the real-paper corpus): the
-      inputs now hold "Suresha, B.", "Surely", "Sureness", "Sure-footed", "Of courses
-      offered", "Sure-/ly" and the same with a soft hyphen, and "Sure" joined to "footed" by
-      U+2010 or U+2011 (rounds 1 and 2 of #779), which the base reads as opening with "Sure"
-      or "Of course", and a word broken by a hyphen at a line's end, "mea-/sures",
-      "expo-/sure", and "expo/sure" broken by U+2010, U+2011 or a soft hyphen, whose second
-      half the base reads as an opener where it opens a line; the entry it replaces is spent
   - reading: import
     why: >-
       under "would merge into" and "NOT merged into" the import prints each changed
@@ -420,10 +425,10 @@ expected:
       and not to the one of the sentence before (step 8, G7)
   - reading: quote words
     why: >-
-      a run of Han, Hiragana or Katakana in a ledger quote is a word for every two letters
-      in a row, one of Thai, Lao, Khmer or Myanmar for every four, rounded down, and a Latin
-      word glued to such a run is a word of its own, where the whole run between spaces was
-      one word; the inputs now hold Japanese, Chinese and Thai pieces (G7, quote-too-short)
+      a quote's full-width forms are read as the ASCII a person types (Drug_Japan D24), so
+      the words beside a value in a quote set in East Asian type are given as typed: a
+      full-width comma before a Latin letter is a comma, where the base kept it as set. The
+      entry it replaces is spent
   - reading: hidden
     why: >-
       a link's definition prints nothing, and G14's view hides it whole (Basile, 2026-11-28,
@@ -580,13 +585,18 @@ expected:
       words under a heading stands in "the title in paper.yaml"
   - reading: figure script numbers
     why: >-
-      a new reading of G3's script check, on inputs that hold the three kinds it now passes
-      (the bisphosphonates paper, 2026-11-26): a string that is, whole, one of R's colour names
-      with digits in an R script ("grey50", "steelblue4") or matplotlib's "C0" in a Python
-      one, a number that is a whole subscript (`edges[1]`, `fits[[2]]`, `edges[-1]`), and a
-      zero compared with an exit status (`if (status != 0) stop()`), each of which the base
-      reports as a number the figure draws or one bound to nothing; what only looks like each
-      is reported on both
+      Drug_Japan D9, D12 and D42 (Basile, 2026-12-10), on generated scripts that now hold a
+      line of each: after a name R's backticks quote inside a data frame (`` `[` ``), a geom's
+      size is layout, where the base reads it as data typed into data.frame(); the digits of
+      a regular expression's pattern (`grep("^[0-9]+$", x)`, `re.sub(r"_[1-5]", "", s)`), of
+      an R line type's dash pattern under `linetype =` or a `scale_linetype_*()`'s values,
+      and a data frame's column of layout (`hjust = -0.05`) pass, where the base reports
+      each; a replacement or a string matched that holds a number, in a call piped into and in
+      stringr's named vector too (round 1 of #1021), a dash pattern's digits as a title or
+      with an odd count, and a data frame's column of data are reported on both;
+      and a constructor called by its module (`pd.DataFrame`, `polars.Series`) is one, so its
+      layout column passes and a number typed into it inside a plotting call is reported as
+      data, where the base reads the first as bound to nothing and passes the second
   - reading: figure svg text
     why: >-
       a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the
@@ -621,3 +631,17 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: stored page
+    why: >-
+      a stored copy of a source's web page is read as a browser shows it (Drug_Japan D24,
+      D27): in the character set it declares (Shift_JIS, EUC-JP, windows-1252) where the
+      base read every page as UTF-8, its entities as the characters they are where the base
+      left them as written, and an inline element joining the words around it where the
+      base set a space in its place
+  - reading: value as printed
+    why: >-
+      a value is stated however a comma or a space groups its thousands (Drug_Japan D25;
+      Basile, 2026-12-10, "Same digits, grouped"), "1,041" by "1041" and "1 041", and by a
+      source's full-width digits (D24), where the base refused each; and the first or the
+      last groups of a longer number no longer state a value, "1,041" by "1,041,500" and
+      "999 999" by "999 999 999", where the base said they did

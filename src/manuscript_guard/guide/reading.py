@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from dataclasses import replace
 from pathlib import Path
 
 from manuscript_guard.author_questions import open_in
@@ -69,6 +71,34 @@ def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
                               bindable=bindable, checker=checker, sources=False)  # fmt: skip
 
     return read
+
+
+#: Set, `next` looks for no program. The suite sets it, so that no test reads the machine it
+#: runs on; a test of the step hands in its own machine or lifts it.
+NO_PROGRAMS = "MANUSCRIPT_GUARD_NO_PROGRAMS"
+
+
+def with_programs(state: State, machine=None) -> State:
+    """`state` with the programs its project needs that this computer lacks, for `next`: found
+    as `doctor` finds them, but asking no program anything and Zotero only its ping, so that R's
+    packages, and Better BibTeX while Zotero runs, are left to `doctor`. Only a project needs
+    anything; what cannot be read is a note, and `next` decides on the rest."""
+    if state.kind != PROJECT or (machine is None and os.environ.get(NO_PROGRAMS)):
+        return state
+    notes = list(state.notes)
+    lacking = _kept(notes, "which programs this computer has",
+                    lambda: _programs(state.root, machine), ())  # fmt: skip
+    return replace(state, programs=lacking, notes=tuple(notes))
+
+
+def _programs(root: Path, machine) -> tuple[tuple[str, str], ...]:
+    from manuscript_guard import doctor
+    from manuscript_guard.doctor.pieces import BY_KEY
+    from manuscript_guard.doctor.say import lacking
+
+    project = doctor.read_project(root)
+    seen = doctor.in_project(doctor.look(machine, quick=True), project)
+    return tuple((key, BY_KEY[key].label) for key in lacking(seen, project))
 
 
 def described(label: str, describes: object) -> str:
@@ -146,6 +176,9 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         bindable=_kept(notes, "which numbers read as one published value",
                        lambda: _bindable(project, namespace), {}) if failing else {},
         checker=standing, sources_wanted=wanted, target_journal=journal,
+        rounds_read=_kept(notes, "the review panel's rounds", lambda: _rounds_read(project), 0),
+        communication=_kept(notes, "paper.yaml's communication", lambda: _communicates(project),
+                            False),
         english_variant=_kept(notes, "paper.yaml's English",
                               lambda: project.english_variant, None),
         reporting_guidelines=_kept(notes, "paper.yaml's reporting guidelines", lambda: tuple(
@@ -195,6 +228,18 @@ def _checker(project, fmt: str, notes: list[str], read: list) -> Checker | None:
     standing = status(project.root, items)
     return Checker(len(items.items), standing.outstanding, len(standing.stale),
                    len(standing.disagreements))  # fmt: skip
+
+
+def _rounds_read(project) -> int:
+    from manuscript_guard.gates.review import filed_readings, panels
+
+    return sum(1 for number, _path in panels(project) if filed_readings(project, number))
+
+
+def _communicates(project) -> bool:
+    from manuscript_guard.communicate import enabled
+
+    return enabled(project)
 
 
 def _sources_wanted(project, fmt: str, stage: str, read: list) -> tuple[tuple[str, str], ...]:

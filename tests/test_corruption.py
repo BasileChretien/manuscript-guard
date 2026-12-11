@@ -20716,6 +20716,30 @@ def test_a_title_case_title_with_its_words_locked_is_a_warning_at_every_stage(
         assert "reference-title-locked" in {f.code for f in report.warnings}
 
 
+def test_titles_locked_in_many_entries_are_one_warning_that_names_each(project: Path) -> None:
+    """The corpus gate of #1059: a paper whose list locked every title, as the astrophysics
+    data system writes them, had 254 warnings, one per entry. One warning says how many and
+    the first keys, and its context names every key, which `check --json` prints too (Basile,
+    2026-12-11)."""
+    from manuscript_guard.findings import WARN
+
+    title = "{{More Than a Feeling: Accuracy and Application of Sentiment Analysis}}"
+    _appended(project, "".join(
+        "\n@article{locked" + str(n) + ",\n  title = " + title + ",\n  author = {Someone, Ann},"
+        "\n  journaltitle = {A Journal},\n  date = {2023}\n}\n"
+        for n in range(1, 6)
+    ))  # fmt: skip
+    found = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert [(f.severity, f.message, f.context) for f in found] == [(
+        WARN,
+        "5 entries have their titles in Title Case with the words locked in braces (@locked1, "
+        "@locked2, @locked3, ...), so a style that sets titles in sentence case prints them in "
+        "Title Case",
+        "@locked1, @locked2, @locked3, @locked4, @locked5",
+    )]  # fmt: skip
+    assert "@locked5" in _g7(project).to_json()
+
+
 @pytest.mark.parametrize(
     ("title", "more"),
     [

@@ -15468,14 +15468,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
   finding stands. The rule reads only whether the field is there, not what the style prints
   for its absence. Accepted.
 - **A `.bib` title is read as locked Title Case by its capitals and its braces alone.** G7
-  warns of a title whose ordinary words after the first, three or more, are all locked in
-  braces and whose other words in small letters are articles, conjunctions or short
+  warns, once for the whole list and naming each entry, of titles whose ordinary words after
+  the first, three or more, are all locked in braces and whose other words in small letters are articles, conjunctions or short
   prepositions (athlete-leakage-study A7), whatever the journal's style: a style in Title
   Case prints such a title as it should, and is warned of too (Basile, 2026-12-11).
   Accepted.
   - A title in sentence case whose words after the first are all names, three or more, each
     locked, "Cholera in {Paris}, {London} and {Berlin}", cannot be told from one in Title
-    Case, and is warned of. Pinned by
+    Case, and is warned of: the real-paper corpus holds one, a title of three physicists'
+    names, among the 579 entries of 19 papers it named. Pinned by
     `tests/test_title_case.py::test_a_title_of_three_names_locked_in_sentence_case_is_read_as_locked`.
   - With no `langid`, a title in another language is read as English, as pandoc reads it:
     one whose nouns are locked is warned of where its words in small letters are all small

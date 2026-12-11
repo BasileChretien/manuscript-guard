@@ -91,14 +91,23 @@ def _edge(node: ET.Element) -> str:
     return EDGE if inline or _local(node.tag) in INLINE else "\n"
 
 
+#: The forms of `<alternatives>` that are pictures: what one says of itself, its
+#: alternative text or its caption, is no reading of the table or formula it shows.
+_PICTURES = frozenset({"graphic", "inline-graphic", "media", "inline-media"})
+
+
 def _read(node: ET.Element) -> list[ET.Element]:
     """The children whose text is read: of `<alternatives>`, its MathML, or else the first
-    that holds words, or else its first."""
+    that holds words and is no picture, or else its first."""
     children = list(node)
     if _local(node.tag) != "alternatives" or not children:
         return children
     mathml = [child for child in children if _local(child.tag) == "math"]
-    worded = [child for child in children if "".join(child.itertext()).strip()]
+    worded = [
+        child
+        for child in children
+        if _local(child.tag) not in _PICTURES and "".join(child.itertext()).strip()
+    ]
     return mathml[:1] or worded[:1] or children[:1]
 
 

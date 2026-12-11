@@ -23335,15 +23335,21 @@ def test_a_value_before_a_citation_after_its_stop_is_not_one_number_with_it(
     ], report.render(project)
 
 
+@pytest.mark.parametrize("picture", [
+    '<graphic xlink:href="t1.jpg"/>',
+    '<graphic xlink:href="t1.jpg"><alt-text>Table 1</alt-text></graphic>',
+    '<graphic xlink:href="t1.jpg"><caption><p>Rates by year</p></caption></graphic>',
+])  # fmt: skip
 def test_a_table_given_as_a_picture_and_as_its_cells_is_read_as_its_cells(
-    project: Path,
+    project: Path, picture: str
 ) -> None:
-    """HTA B4, round 1 of #1049: JATS gives a table in two forms, `<alternatives>` of its
-    picture and its cells, as it gives a formula in TeX and MathML. Of the forms the first
-    was read, the picture, which holds no word, and a quote from a cell was not found. The
-    MathML is read, or else the first form that holds words."""
+    """HTA B4, rounds 1 and 2 of #1049: JATS gives a table in two forms, `<alternatives>` of
+    its picture and its cells, as it gives a formula in TeX and MathML. Of the forms the first
+    was read, the picture, and a quote from a cell was not found; then the first that held
+    words, and a picture with its alternative text or caption was read for the table. The
+    MathML is read, or else the first form that holds words and is no picture."""
     _jats_source(project, _JATS_PROLOGS["declared"], (
-        '<p>A cohort.</p><table-wrap id="t1"><alternatives><graphic xlink:href="t1.jpg"/>'
+        f'<p>A cohort.</p><table-wrap id="t1"><alternatives>{picture}'
         "<table><tr><td>The crude incidence of drug-induced hepatic injury was 14 per "
         "100 000 person-years.</td></tr></table></alternatives></table-wrap>"
     ))  # fmt: skip

@@ -25147,6 +25147,9 @@ JATS_INLINE = ("italic", "bold", "sc", "underline", "monospace", "named-content"
 #: whole part anywhere else in a drawn article: joined with the citation's number they would
 #: be a value of their own (round 1 of #1049).
 JATS_STOPPED = ("27", "46", "58")
+#: What a table's picture may say of itself, which is no reading of its cells (round 2 of #1049).
+JATS_PICTURE_WORDS = ("<alt-text>Table {}</alt-text>", "<caption><p>Table {}</p></caption>",
+                      "<long-desc>Table {} as a picture</long-desc>")  # fmt: skip
 #: What a full text opens with, as each server writes it: a declaration alone; Europe PMC's,
 #: with JATS's document type; PMC's, with a byte-order mark and its set's document type,
 #: around the article.
@@ -25230,8 +25233,9 @@ def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
             "<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr></tbody></table>"
         )
         if number == 2:
-            table = (f'<alternatives><graphic xlink:href="t{number}.jpg"/>{table}'
-                     "</alternatives>")  # fmt: skip
+            said = draw(st.sampled_from(JATS_PICTURE_WORDS)).format(number)
+            table = (f'<alternatives><graphic xlink:href="t{number}.jpg">{said}</graphic>'
+                     f"{table}</alternatives>")  # fmt: skip
         tables.append(f'<table-wrap id="t{number}"><label>Table {number}</label><caption><p>'
                       f"Outcomes by drug</p></caption>{table}</table-wrap>")  # fmt: skip
         rows.append(f"{drug} {value} ({low}-{high})")

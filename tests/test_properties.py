@@ -4719,6 +4719,12 @@ def _of_its_forms_the_first_is_read(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(jats, "_read", first)
 
 
+def _a_picture_s_words_are_its_table_s_reading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import jats
+
+    patch.setattr(jats, "_PICTURES", frozenset())
+
+
 def _only_an_article_s_document_type_is_set_aside(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import safexml
 
@@ -37190,6 +37196,10 @@ BROKEN = {
     ),
     "of a table's forms its first is read": (
         _of_its_forms_the_first_is_read,
+        test_a_jats_full_text_reads_as_a_page_shows_it,
+    ),
+    "a picture's words are its table's reading": (
+        _a_picture_s_words_are_its_table_s_reading,
         test_a_jats_full_text_reads_as_a_page_shows_it,
     ),
     "only an article's document type is set aside": (

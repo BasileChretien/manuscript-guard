@@ -745,6 +745,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - `doctor --install` installs what the project needs, and outside a project what every project needs.
 - `next` names a missing program from a quick look.
 - A program `--install` has just installed is not seen until a new terminal.
+- `doctor` reads a Quarto document's engine from the document alone.
+- Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

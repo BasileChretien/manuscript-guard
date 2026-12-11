@@ -11415,6 +11415,24 @@ Open, recorded as each change landed:
   process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
   again. R is the exception: its packages are installed in the same run, from where CRAN's
   installer puts R on Windows. Accepted.
+- **`doctor` reads a Quarto document's engine from the document alone.** It binds the
+  document as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts):
+  to knitr, which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the
+  top or under `execute:`, and otherwise where the first chunk an engine claims is in R and
+  not Julia. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only
+  R is inline goes to the markdown engine, which runs none of it, and needs no R
+  (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
+  - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
+    `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
+    engine an extension adds. The front matter is read as YAML 1.1, where Quarto reads 1.2,
+    so `knitr: no` binds nothing here and binds knitr in Quarto. Accepted.
+- **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
+  from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
+  reads it (`renv_record_source`). A lock that records the emitter from a path on this machine
+  (`Local`) or from a repository of packages is told to install it from GitHub, though
+  `renv::restore()` would take it from that path or repository where it is there; the
+  command given installs it either way (2026-12-11). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 

@@ -20962,23 +20962,35 @@ def test_a_statement_that_evidence_is_lacking_is_noted_on_an_editorial(project: 
 
 
 @pytest.mark.parametrize(
-    ("before", "named"),
+    ("before", "sentence", "named"),
     [
-        ("## Causes of liver injury\n", [["causes"]]),
-        ("## Causes of liver injury\n\n", []),
-        ("| Causes of liver injury |\n|---|\n| ", [["causes"]]),
+        ("## Causes of liver injury\n", None, []),
+        ("## Causes of liver injury\n\n", None, []),
+        ("Causes of liver injury\n----------------------\n", None, []),
+        ("| Causes of liver injury |\n|---|\n| ", None, []),
+        # The other side: the sentence's own words are read under a heading and in the cell
+        # that cites, and a cell beside it is not.
+        ("## Outcomes\n", "Example-drug caused hepatic injury [@fictionalHepaticCohort2021].",
+         [["caused"]]),
+        ("| Outcome |\n|---|\n| ", "Example-drug caused hepatic injury "
+         "[@fictionalHepaticCohort2021].", [["caused"]]),
+        ("| Example-drug caused hepatic injury | ", "[@fictionalHepaticCohort2021]", []),
     ],
-    ids=["heading-with-no-blank-line", "heading-with-a-blank-line", "pipe-table-cells"],
+    ids=["heading-with-no-blank-line", "heading-with-a-blank-line", "setext-heading",
+         "pipe-table-cells", "a-claim-under-a-heading", "a-claim-in-the-citing-cell",
+         "a-claim-in-the-cell-beside"],
 )
-def test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it(
-    project: Path, before: str, named: list
+def test_a_heading_or_another_cell_is_not_read_into_the_sentence_after_it(
+    project: Path, before: str, sentence: str | None, named: list
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "An effect claimed on a weak source is read from
-    words and PubMed's types", its point "A heading with no blank line after it"): a heading
-    with no blank line after it, or a pipe table's cell, is read as part of the sentence it
-    runs into, so a capitalised causation word opening it sets the note off. The 2026-11-09
-    triage planned a fix (F02), which will change this test."""
-    sentence = "Hepatic injury was seen after example-drug [@fictionalHepaticCohort2021]."
+    """F02 of the Known-gaps triage: a heading with no blank line after it, or a pipe
+    table's other cell, was read as part of the sentence it runs into, so a capitalised
+    causation word opening it set the note off. The heading is taken off and only the cells
+    that cite are read. A known gap (DESIGN.md, Known gaps, "An effect claimed on a weak
+    source is read from words and PubMed's types", its point "Of a pipe table's row"): a
+    claim in the cell beside the one that cites is not read."""
+    sentence = sentence or ("Hepatic injury was seen after example-drug "
+                            "[@fictionalHepaticCohort2021].")  # fmt: skip
     closing = " |" if before.startswith("|") else ""
     assert _weak_words(project, f"{before}{sentence}{closing}") == named
 

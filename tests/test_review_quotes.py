@@ -513,14 +513,14 @@ FRONT_ABSTRACT = "Spontaneous reports were read for a signal in a synthetic data
 BODY_WORDS = "Drug-induced hepatic injury remains among the commonest reasons"
 
 
-def test_a_quote_of_the_title_or_of_an_abstract_in_the_front_matter_is_unanchored(
+def test_a_quote_of_the_title_is_anchored_and_one_of_an_abstract_in_the_front_matter_is_not(
     project: Path, providers: Providers
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A quote found shows that the words are in the
-    manuscript"): the title is sent from paper.yaml and printed from the front matter, an
-    abstract kept in the front matter is left out of the request, and neither is looked
-    in, by `review --run` or at `review --seal`: a quote of either is unanchored, where one
-    of the body is not."""
+    manuscript"): an abstract kept in the front matter is left out of the request and is
+    not looked in, by `review --run` or at `review --seal`, so a quote of it is unanchored.
+    The title is sent from paper.yaml and looked in there, by both (Drug_Japan D41), and a
+    quote of it is placed at "paper.yaml: title"."""
     main_md = project / "manuscript" / "main.md"
     text = main_md.read_text(encoding="utf-8").replace(
         "---\n\n", f'abstract: "{FRONT_ABSTRACT}."\n---\n\n', 1)  # fmt: skip
@@ -537,11 +537,15 @@ def test_a_quote_of_the_title_or_of_an_abstract_in_the_front_matter_is_unanchore
         assert FRONT_ABSTRACT.encode() not in request.body
     for path in model_readings(project):
         quotes = read_structured(path)["quotes"]
-        assert (quotes["anchored"], quotes["unanchored"]) == (["r1-03"], ["r1-01", "r1-02"])
+        assert (quotes["anchored"], quotes["unanchored"]) == (["r1-01", "r1-03"], ["r1-02"])
+        assert quotes["places"]["r1-01"] == [{"file": "paper.yaml: title",
+                                             "section": "paper.yaml: title",
+                                             "sentence": loaded(project).paper["title"]}]
     path = file_by_hand(project, dumped(quoting_only(TITLE_WORDS, FRONT_ABSTRACT, BODY_WORDS)))
     assert seal(project) == 0
     quotes = read_structured(path)["quotes"]
-    assert (quotes["anchored"], quotes["unanchored"]) == (["h3"], ["h1", "h2"])
+    assert (quotes["anchored"], quotes["unanchored"]) == (["h1", "h3"], ["h2"])
+    assert [place["file"] for place in quotes["places"]["h1"]] == ["paper.yaml: title"]
 
 
 #: The example's sentence across its citation, as the offline build prints it: the work

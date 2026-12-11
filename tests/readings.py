@@ -604,6 +604,20 @@ def _summary_claims() -> Reading:
     return claimed
 
 
+@reading("interpretation unread")
+def _interpretation_unread() -> Reading:
+    """Whether each of the files given has a heading, and whether a heading over a line of it
+    names its Results or its Discussion: a paper with headings and none such is noted as
+    having had no sentence read (`interpretation-unread`)."""
+    from manuscript_guard.gates.interpretation import _paper_read
+    from manuscript_guard.gates.reported import Walk
+
+    def read(papers: list[dict[str, Any]]) -> list[list[bool]]:
+        return [list(_paper_read(paper["text"], Walk(None))[1:]) for paper in papers]
+
+    return read
+
+
 @reading("interpretation sentences")
 def _interpretation_sentences() -> Reading:
     """Each sentence of a file's Results and Discussion, and of a file of its supplement's,
@@ -3032,11 +3046,17 @@ def _finding_quotes() -> Reading:
     """Which review findings' quotes stand in the files their reading read, as `review --run`
     and `review --seal` find them (`anchoring.sort_quotes`), for a model, who must quote,
     and for a person, who may not: `given` holds the manuscript's `files` by name, the names
-    of those the reading `read`, and the `findings`, each with an id and maybe a quote."""
+    of those the reading `read`, `paper.yaml`'s fields as `paper`, whose title and short
+    title every reading read (`anchoring.titles_read`, Drug_Japan D41), and the `findings`,
+    each with an id and maybe a quote. A source without `titles_read` read no title, and is
+    compared as one that reads none."""
+    from manuscript_guard import anchoring
     from manuscript_guard.anchoring import read_of, sort_quotes
 
     def found(given: dict[str, Any]) -> dict[str, Any]:
-        read = read_of([given["files"][name] for name in given["read"]])
+        titles_read = getattr(anchoring, "titles_read", lambda paper: {})
+        titles = titles_read(given["paper"]).values()
+        read = read_of([*(given["files"][name] for name in given["read"]), *titles])
         return {
             "model": sort_quotes(given["findings"], read, must_quote=True),
             "person": sort_quotes(given["findings"], read, must_quote=False),

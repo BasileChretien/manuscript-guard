@@ -196,8 +196,17 @@ def _write_panel(project: Project, plan: Plan, today: date) -> Path:
                 for name in asked.get(reviewer["id"], [])
                 if reading_slug(name) not in named
             ]
+            if added and readers:
+                # A remit that lists its readers is asked of those alone (Drug_Japan D44), so
+                # a model it does not name was not in the plan: the list was written since.
+                # A model the author left out is never written back into it.
+                raise RecordError(
+                    f"{path.name} has changed since the plan was shown: {reviewer['id']}'s "
+                    f"readers no longer name {', '.join(added)}. Run the command again to see "
+                    "the plan for the panel as it is now"
+                )
             if added:
-                reviewer["readers"] = readers + added
+                reviewer["readers"] = added
                 changed = True
         if changed:
             path.write_bytes(_dump(document).encode("utf-8"))
@@ -323,11 +332,14 @@ def _record(
         # Each quote looked for in the manuscript as this model was sent it, and a finding
         # with none counted unanchored: a model reader must quote (D1.2). A design round's
         # reader was not asked to, and its quotes are kept unchecked (Known gaps).
-        sent = read_of(plan.material.texts.values(), latex=plan.material.latex)
+        # paper.yaml's title and short title were sent too, and are looked in beside the
+        # files, each a text of its own (Drug_Japan D41).
+        texts = {**plan.material.texts, **plan.material.titles}
+        sent = read_of(texts.values(), latex=plan.material.latex)
         quotes = sort_quotes(findings, sent, must_quote=True)
         # And the sentence each anchored quote stands in, in what this model was sent, for
         # `review` to show which readers quote one place (`quote_places.py`).
-        quotes["places"] = place_quotes(findings, quotes["anchored"], plan.material.texts,
+        quotes["places"] = place_quotes(findings, quotes["anchored"], texts,
                                         latex=plan.material.latex)  # fmt: skip
         record["quotes"] = quotes
     return {
@@ -430,13 +442,30 @@ def refused_path(project: Project, plan: Plan, call: Call) -> Path:
 _REFUSED_FOLDER = threading.Lock()
 
 
-def _keep(project: Project, plan: Plan, call: Call, why: str, text: str, today: date) -> Path:
-    """Keep a refused reply where the author can read it and no gate will."""
+def _keep(
+    project: Project,
+    plan: Plan,
+    call: Call,
+    why: str,
+    text: str,
+    today: date,
+    usage: Mapping[str, int] | None = None,
+    reasoning: int | None = None,
+) -> Path:
+    """Keep a refused reply where the author can read it and no gate will, with the
+    provider's count of the tokens it used and the length of any reasoning that came beside
+    it, which say where it stopped (Drug_Japan D45)."""
     path = refused_path(project, plan, call)
+    spent = ""
+    if usage:
+        spent += "The provider counted: " + ", ".join(
+            f"{name} {count:,}" for name, count in usage.items()) + ".\n"  # fmt: skip
+    if reasoning is not None:
+        spent += f"Its reasoning beside the reply, not kept here: {reasoning:,} characters.\n"
     note = (
         f"This is not a review record. It is the reply {call.model.reader} gave when asked "
         f"to read {call.reviewer}'s remit\nin {plan.name} on {today.isoformat()}, "
-        f"kept so that it can be read. It was not filed: {why}\n"
+        f"kept so that it can be read. It was not filed: {why}\n{spent}"
         "Nothing here is counted by any check. Delete it when you have read it.\n"
         f"{'-' * 72}\n{text}\n"
     )
@@ -494,15 +523,16 @@ def _one(
             )
 
     why, text = "", ""
+    usage: dict[str, int] = {}
+    reasoning: int | None = None
     try:
-        reply = client.call(
-            call.model, call.body, key=key, transport=transport, sleep=pause
-        )
+        reply = client.call(call.model, call.body, key=key, transport=transport, sleep=pause,
+                            max_output_tokens=plan.max_output_tokens)  # fmt: skip
         text = reply.text
         parsed = parse_reply(reply.text, design=plan.design)
         path = file_reading(project, plan, call, reply, parsed, today, keys)
     except CallFailed as exc:
-        why, text = str(exc), exc.text
+        why, text, usage, reasoning = str(exc), exc.text, exc.usage, exc.reasoning
     except ReplyRefused as exc:
         why = str(exc)
     except FileExistsError:
@@ -523,9 +553,11 @@ def _one(
     # Printed, so nothing in it that a terminal would act on or could not show.
     why = "".join(char if char.isprintable() else " " for char in _clean(why, keys))
     kept = None
-    if text.strip():
+    # A reply with no text is kept too where the provider said what it spent on it: all of
+    # it on reasoning, say (Drug_Japan D45).
+    if text.strip() or usage or reasoning is not None:
         try:
-            kept = _keep(project, plan, call, why, _clean(text, keys), today)
+            kept = _keep(project, plan, call, why, _clean(text, keys), today, usage, reasoning)
         except OSError as exc:
             why += f" (and the reply could not be kept to read: {type(exc).__name__})"
     return Outcome(call, failure=why, kept=kept)

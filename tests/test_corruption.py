@@ -6678,6 +6678,29 @@ def test_a_sentence_that_claims_on_neither_a_result_nor_a_citation_is_counted(
     assert note.context == "Example-drug caused these reports."
 
 
+def test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read(
+    project: Path,
+) -> None:
+    """Drug_Japan D46: a narrative review, its sections named for what they are about, had
+    no sentence read for its interpretation and `check` said nothing, so its reader of the
+    interpretation was sent no list and nobody was told why. A note on the paper's first
+    file says so. A paper with a Results or a Discussion, however named, has none, and nor
+    has one with no headings, which is not yet a paper laid out at all."""
+    assert _interpreted(project) == []
+    _swap(project, "# Results\n", "# Evidence from the reports\n")
+    _swap(project, "# Discussion\n", "# Commentary\n")
+    (note,) = _interpreted(project)
+    assert (note.gate, note.code, note.severity) == ("G8", "interpretation-unread", "info")
+    assert note.path == main_md(project)
+    assert note.message.startswith("no heading of the paper names its Results or its "
+                                   "Discussion"), note.message  # fmt: skip
+    _swap(project, "# Commentary\n", "# General discussion\n")
+    assert _interpreted(project) == []
+    main_md(project).write_text("Example-drug probably increased these reports.\n",
+                                encoding="utf-8")  # fmt: skip
+    assert _interpreted(project) == []
+
+
 def test_a_citation_typed_against_a_stop_belongs_to_the_sentence_it_ends(project: Path) -> None:
     """Round 1 of #578: a citation typed after the full stop with no space, "injury.[@a] We",
     as a superscript style has it, is the sentence before's, and the sentence after it is a
@@ -6817,6 +6840,24 @@ def test_explain_lists_the_sentences_the_interpretation_note_counts(
     at = said.index("1 sentence of the Results and the Discussion that claim and rest on "
                     "neither a result nor a citation (G8's interpretation-sentences):")
     assert said[at + 1:] == [f"{_line_of(project, _PROBABLY):>5}  {_PROBABLY}"]
+
+
+def test_explain_says_why_it_lists_no_sentence_of_a_paper_whose_headings_argue_nowhere(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D46: `explain` listed no sentence of a paper whose headings name no Results
+    or Discussion and said nothing, so its silence read as a paper with nothing to list. It
+    says why; a paper with a Discussion, nothing to list in it, says nothing more."""
+    from manuscript_guard.cli import main
+
+    said = "no heading of the paper names its Results or its Discussion"
+    assert main(["explain", str(main_md(project))]) == 0
+    assert said not in capsys.readouterr().out
+    _swap(project, "# Results\n", "# Evidence from the reports\n")
+    _swap(project, "# Discussion\n", "# Commentary\n")
+    assert main(["explain", str(main_md(project))]) == 0
+    out = capsys.readouterr().out
+    assert said in out and "interpretation-unread" in out, out
 
 
 #: A narrative review of made-up reports, which reports under headings of its own and has no
@@ -19401,6 +19442,22 @@ def test_g8_counts_the_twin_s_interpretation_at_its_tex_lines(project: Path) -> 
     assert found[0].message.startswith("1 of the 2 sentences"), found[0].message
 
 
+def test_the_twin_whose_sections_name_no_results_or_discussion_is_said_to_have_none_read(
+    project: Path,
+) -> None:
+    """Drug_Japan D46, in LaTeX: the twin with its Results and its Discussion named for what
+    they are about has the note on its entry file, and with either named again, none."""
+    from manuscript_guard.gates import check_interpretation
+
+    entry = _twin(project)
+    _replace_once(entry, "\\section{Results}", "\\section{Evidence from the reports}")
+    _replace_once(entry, "\\section{Discussion}", "\\section{Commentary}")
+    (note,) = check_interpretation(load_project(project)[0]).findings
+    assert (note.code, note.path) == ("interpretation-unread", entry), note
+    _replace_once(entry, "\\section{Commentary}", "\\section{Discussion}")
+    assert list(check_interpretation(load_project(project)[0]).findings) == []
+
+
 @pytest.mark.parametrize("typed", ["before.\\cite{fictionalClassSignal2019} ",
                                    "before.~\\cite{fictionalClassSignal2019} ",
                                    # Round 2: each group after the first is the sentence's too.
@@ -26828,6 +26885,40 @@ def test_a_legend_longer_than_the_journal_takes_is_a_warning(project: Path) -> N
         "{{figure.forest}}\n", "{{figure.forest}}\n\n" + legend + "\n"), encoding="utf-8")
     assert _artwork_said(project, legend_words=20) == [("legend-words", "warn")]
     assert _artwork_said(project, legend_words=40) == []
+
+
+def test_a_legend_and_a_rate_count_a_bound_value_for_the_words_it_prints(
+    project: Path,
+) -> None:
+    """The follow-up of #1013: the legend's limit and the words G6 holds a rate to counted a
+    bound value for one word, where the main text's count takes the words it prints. A
+    legend binding a value printed "1 April 2023" has three words there; with no printed
+    form given, one, as before; and G4 reads the forms from the project where its caller
+    gives none."""
+    from manuscript_guard.gates.figure_files import check_figure_files
+    from manuscript_guard.gates.writing import judge_texts
+
+    main = main_md(project)
+    legend = "**Figure 1.** Reports received up to {{results.ror.point}} in all."
+    main.write_text(main.read_text(encoding="utf-8").replace(
+        "{{figure.forest}}\n", "{{figure.forest}}\n\n" + legend + "\n"),
+        encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    path = project / "profiles" / "journals" / "demo-journal.yaml"
+
+    def said(limit: int, printed: dict[str, str] | None) -> list[str]:
+        report = check_figure_files(loaded, {"figures": {"legend_words": limit}}, path, printed)
+        return [f.code for f in report.findings if f.code == "legend-words"]
+
+    date = {"results.ror.point": "1 April 2023"}
+    assert said(11, date) == [] and said(10, date) == ["legend-words"]
+    assert said(9, {}) == [] and said(8, {}) == ["legend-words"]
+    # Not given the forms, it reads the project's: the example prints this value as one word.
+    assert said(9, None) == [] and said(8, None) == ["legend-words"]
+    text = "The estimate was {{results.ror.point}} here."
+    corpus = [(project / "manuscript" / "x.md", text)]
+    assert judge_texts(corpus, printed=date)[1]["words"] == 7
+    assert judge_texts(corpus)[1]["words"] == 5
 
 
 def test_a_legend_written_above_its_figure_is_not_counted(project: Path) -> None:
@@ -38930,6 +39021,211 @@ def test_a_finding_whose_quote_is_not_in_what_its_reader_read_is_noted(
     assert "finding-unanchored" not in {f.code for f in report.findings}
     assert report.counts["review_findings_anchored"] == len(filed)
     assert not any("[unanchored]" in f.message for f in report.findings)
+
+
+def test_a_quote_of_the_title_in_paper_yaml_alone_is_found_at_the_seal(project: Path) -> None:
+    """Drug_Japan D41: the title is part of what every reader read, and a manuscript whose
+    files carry none has it only in paper.yaml. A quote of it, or of the short title, was
+    counted unanchored, as though the paper had not been read. It is looked for there now,
+    and placed at "paper.yaml: title"; words neither the title nor the files hold are still
+    unanchored."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.gates import check_review
+
+    main_md = project / "manuscript" / "main.md"
+    text = main_md.read_text(encoding="utf-8")
+    main_md.write_bytes(text[text.index("# Abstract"):].encode("utf-8"))  # no front matter
+    paper = yaml.safe_load((project / "paper.yaml").read_text(encoding="utf-8"))
+    title_words = " ".join(paper["title"].split()[:6])
+    assert title_words.lower() not in main_md.read_text(encoding="utf-8").lower()
+    assert main(["review", str(project), "--record", "title-reader", "--round", "9",
+                 "--remit", "Whether the title promises what the abstract shows.",
+                 "--verdict", "minor-revision"]) == 0  # fmt: skip
+    path = next((project / "review" / "round-9").glob("title-reader*.yaml"))
+    findings = [
+        {"id": "t1", "severity": "minor", "finding": "Too broad.", "quote": title_words},
+        {"id": "t2", "severity": "minor", "finding": "Say so.", "quote": paper["short_title"]},
+        {"id": "t3", "severity": "major", "finding": "Invented.",
+         "quote": "growing misuse of over-the-counter medicines"},
+    ]  # fmt: skip
+    listed = yaml.safe_dump(findings, sort_keys=False, allow_unicode=True, width=10**6)
+    path.write_bytes(path.read_text(encoding="utf-8").replace(
+        "findings: []\n", "findings:\n" + listed).encode("utf-8"))  # fmt: skip
+    assert main(["review", str(project), "--seal", "title-reader", "--round", "9"]) == 0
+    quotes = yaml.safe_load(path.read_text(encoding="utf-8"))["quotes"]
+    assert (quotes["anchored"], quotes["unanchored"]) == (["t1", "t2"], ["t3"])
+    assert [place["section"] for place in quotes["places"]["t1"]] == ["paper.yaml: title"]
+    # The short title's words stand in the Abstract too, and it is placed at each.
+    assert "paper.yaml: short title" in [place["section"] for place in quotes["places"]["t2"]]
+    report = check_review(load_project(project)[0])
+    noted = [f for f in report.findings if f.code == "finding-unanchored" and f.path == path]
+    assert len(noted) == 1 and "1 of 3 findings" in noted[0].message
+
+
+def _ollama_panel(root: Path, monkeypatch, models: list[str], readers: dict | None = None,
+                  extra: str = ""):  # fmt: skip
+    """The example's round 2 read by `models`, its remits' `readers` set where given, through
+    a transport that answers for the providers and is returned."""
+    from test_review_run import Providers
+
+    from manuscript_guard.panel import client
+
+    transport = Providers()
+    monkeypatch.setattr(client, "default_transport", transport)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-0123456789SECRETA")
+    paper = root / "paper.yaml"
+    paper.write_text(paper.read_text(encoding="utf-8")
+                     + f"\nreview:\n  models: [{', '.join(models)}]\n{extra}",
+                     encoding="utf-8", newline="\n")  # fmt: skip
+    panel = root / "review" / "panel-2.yaml"
+    document = yaml.safe_load(panel.read_text(encoding="utf-8"))
+    for reviewer in document["reviewers"]:
+        if readers and reviewer["id"] in readers:
+            reviewer["readers"] = readers[reviewer["id"]]
+    panel.write_bytes(yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode())
+    return transport
+
+
+def test_a_model_the_panel_leaves_out_of_a_remit_is_not_asked_it(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D44: a remit whose `readers` name one of two models was still sent to both,
+    and the run wrote the other back into its readers. It is asked of the one now, and the
+    statement says which pairing the panel left out. A remit with no `readers` is still
+    asked of every model, and one whose readers are people only of none."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "ollama/gemma-l"],
+                              {"desk-editor": ["ollama/qwen-l"]})  # fmt: skip
+    transport.default = lambda request: answer(reply_text())
+    assert main(["review", str(project), "--run", "--round", "2", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "2 reviewers x 2 models, less 1 pairing the panel leaves out = 3 calls" in out
+    assert "desk-editor: ollama/gemma-l" in out
+    written = sorted(path.name for path in (project / "build" / "review" / "round-2" /
+                                            "dry-run").glob("*.json"))  # fmt: skip
+    assert "desk-editor.ollama-gemma-l.json" not in written and len(written) == 3
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 0
+    asked = [json.loads(request.body)["model"] for request in transport.requests]
+    assert sorted(asked) == ["gemma-l", "qwen-l", "qwen-l"]
+    panel = yaml.safe_load((project / "review" / "panel-2.yaml").read_text(encoding="utf-8"))
+    readers = {reviewer["id"]: reviewer["readers"] for reviewer in panel["reviewers"]}
+    assert readers == {"desk-editor": ["ollama/qwen-l"],
+                       "clinical-reader": ["ollama/qwen-l", "ollama/gemma-l"]}  # fmt: skip
+
+
+def test_a_remit_read_by_people_only_is_asked_of_no_model(project: Path, monkeypatch) -> None:
+    """Drug_Japan D44, the other side: readers that name no model of review.models, people
+    only, keep every model off the remit, and `--one-each` deals only among the models a
+    remit allows."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "openai/model-a"],
+                              {"desk-editor": ["Dr. Tanaka"],
+                               "clinical-reader": ["OpenAI/Model-A"]})  # fmt: skip
+    transport.default = lambda request: answer(reply_text())
+    assert main(["review", str(project), "--run", "--round", "2", "--yes", "--one-each"]) == 1
+    assert [request.url for request in transport.requests] == [
+        "https://api.openai.com/v1/chat/completions"]  # fmt: skip
+    filed = sorted(path.name for path in (project / "review" / "round-2").glob("*.*.yaml"))
+    assert filed == ["clinical-reader.openai-model-a.yaml"]
+
+
+#: A reply as Ollama gives one cut short at its context window, its reasoning beside it.
+def _cut_at_the_window(text: str, prompt: int | None = 25_800):
+    from manuscript_guard.panel.client import HttpResponse
+
+    usage = {"completion_tokens": 23_352, **({} if prompt is None else {"prompt_tokens": prompt})}
+    body = {"choices": [{"message": {"role": "assistant", "content": text,
+                                     "reasoning": "Let me think. " * 500},
+                         "finish_reason": "length"}], "usage": usage}  # fmt: skip
+    return HttpResponse(200, {}, json.dumps(body).encode())
+
+
+def test_a_local_reply_cut_at_the_context_window_names_the_window_and_is_kept_with_its_usage(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D45: a reply Ollama stopped for `length` with no review.max_output_tokens
+    set was told to raise review.max_output_tokens, which was not set: the model's context
+    window, num_ctx, had filled, less the prompt. It says so now, with the prompt's tokens,
+    and the refused reply is kept with its usage and the length of its reasoning; the
+    statement before the run says the prompt and the reply share the window. With a cap
+    set, the message is as it was."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"])
+    transport.default = lambda request: _cut_at_the_window('{"verdict": "pass", "summ')
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    out = " ".join(capsys.readouterr().out.split())
+    assert "the prompt and the reply share the model's context window (Ollama's num_ctx)" in out
+    assert "end of its context window (length)" in out and "25,800 tokens" in out
+    assert "num_ctx in the model's Modelfile" in out
+    assert "Raise review.max_output_tokens" not in out
+    kept = (project / "review" / "round-2" / "refused" / "desk-editor.ollama-qwen-l.txt")
+    text = kept.read_text(encoding="utf-8")
+    assert "The provider counted: completion_tokens 23,352, prompt_tokens 25,800." in text
+    assert "7,000 characters" in text
+
+
+def test_a_reply_cut_short_under_a_cap_still_names_the_cap(project: Path, monkeypatch, capsys):
+    """Drug_Japan D45, the other side: where review.max_output_tokens is set, a reply that
+    reached it is told to raise it, an Ollama model's as any other's."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"],
+                              extra="  max_output_tokens: 4000\n")  # fmt: skip
+    transport.default = lambda request: _cut_at_the_window('{"verdict": "pass"', prompt=None)
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    out = " ".join(capsys.readouterr().out.split())
+    assert "stopped at its output limit (length)" in out
+    assert "Raise review.max_output_tokens" in out and "num_ctx" not in out
+
+
+def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_refused(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Drug_Japan D43: a local model wrote `"ask": "edits"`, and the request had asked only
+    for "a JSON object". The schema the reply is validated against is sent now, to Ollama
+    and the other presets whose API takes one, and DeepSeek is still asked for a JSON
+    object. A reply that does not fit is refused all the same, never repaired."""
+    from test_review_run import answer, reply_text
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel.reply import sent_schema
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "deepseek/model-d"])
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-deepseek-0123456789SECRETD")
+    edits = [{"severity": "major", "ask": "edits", "finding": "Say how.",
+              "quote": "Drug-induced hepatic injury is a common reason"}]  # fmt: skip
+    transport.default = lambda request: answer(reply_text("major-revision", edits))
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    sent = {json.loads(request.body)["model"]: json.loads(request.body)["response_format"]
+            for request in transport.requests}  # fmt: skip
+    assert sent["qwen-l"] == {"type": "json_schema", "json_schema": {
+        "name": "review_reply", "schema": sent_schema(), "strict": False}}  # fmt: skip
+    assert sent["model-d"] == {"type": "json_object"}
+    assert "findings/0/ask: 'edits' is not one of" in capsys.readouterr().out
+    assert not list((project / "review" / "round-2").glob("*ollama*.yaml"))
+
+
+def test_a_body_built_for_gemini_carries_no_schema_annotation() -> None:
+    """Drug_Japan D43: the reply schema went to every preset that takes one with its
+    `$schema` and `$id`, keys Gemini's endpoints have refused, and a refused request files
+    no reading. They are left out of what is sent; every constraint is sent as it is."""
+    from manuscript_guard.panel import client
+    from manuscript_guard.panel.providers import configured_models
+    from manuscript_guard.panel.reply import reply_schema
+
+    (gemini,) = configured_models({"review": {"models": ["gemini/model-g"]}})
+    body = json.loads(client.build_body(gemini, "s", "u"))
+    schema = body["response_format"]["json_schema"]["schema"]
+    assert "$schema" not in schema and "$id" not in schema
+    assert schema["properties"] == reply_schema()["properties"]
+    assert schema["required"] == reply_schema()["required"]
 
 
 def test_what_a_finding_asks_is_filed_said_and_sealed(project: Path, monkeypatch) -> None:

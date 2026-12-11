@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import cache
 
 from jsonschema import Draft202012Validator
 
@@ -43,6 +44,32 @@ _FENCED = re.compile(r"```(?:json)?[ \t]*\r?\n(?P<inside>.*)\r?\n```", re.DOTALL
 
 class ReplyRefused(Exception):
     """The reply cannot be filed, and the reason is in the message."""
+
+
+@cache
+def _schema() -> dict:
+    return load_schema(SCHEMA)
+
+
+def reply_schema() -> dict:
+    """The schema every reply is validated against, from which a request's is made where
+    the provider takes one (`sent_schema`, Drug_Japan D43), so that the two cannot differ.
+    Not to be changed by a caller."""
+    return _schema()
+
+
+#: The annotations of the reply schema that a request leaves out. They say which draft the
+#: schema is written in and where it lives, constrain nothing, and Gemini's endpoints have
+#: refused unknown schema keys of this kind.
+NOT_SENT = ("$schema", "$id")
+
+
+@cache
+def sent_schema() -> dict:
+    """The schema a request sends where the provider takes one (`client.build_body`): the
+    reply schema less its `NOT_SENT` annotations, every constraint as it is. The reply is
+    validated against `reply_schema` itself. Not to be changed by a caller."""
+    return {key: value for key, value in reply_schema().items() if key not in NOT_SENT}
 
 
 def _no_repeats(pairs: list[tuple[str, object]]) -> dict:
@@ -74,7 +101,7 @@ def _unwritable(node: object) -> bool:
 
 def _checked(document: dict) -> dict:
     """The parsed reply if it fits the schema and can be written, or `ReplyRefused`."""
-    validator = Draft202012Validator(load_schema(SCHEMA))
+    validator = Draft202012Validator(reply_schema())
     errors = sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path))
     if errors:
         said = [
@@ -152,4 +179,4 @@ def parse_reply(text: str, *, design: bool = False) -> dict:
     return checked
 
 
-__all__ = ["ReplyRefused", "parse_reply"]
+__all__ = ["NOT_SENT", "ReplyRefused", "parse_reply", "reply_schema", "sent_schema"]

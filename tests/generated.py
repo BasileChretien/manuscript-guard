@@ -7691,7 +7691,9 @@ def quotations(draw: st.DrawFn) -> tuple[str, str]:
 #: Each way a review finding quotes the manuscript, and where it is filed (item 1 of the plan
 #: of 2026-11-06): "anchored" where its quote stands in the files its reading read, "unanchored"
 #: where it does not, and None where it quotes nothing, which is unanchored for a model, who
-#: must quote, and in neither list for a person, who may not (D1.2).
+#: must quote, and in neither list for a person, who may not (D1.2). A quote of paper.yaml's title
+#: or short title is anchored: every reader read them, and no file of the manuscript holds
+#: them (Drug_Japan D41).
 FINDING_QUOTES = {
     "copied": "anchored",
     "typed": "anchored",
@@ -7709,6 +7711,8 @@ FINDING_QUOTES = {
     "heading opening with a year": "anchored",
     "half a link as written": "anchored",
     "lettered heading retyped without its point": "anchored",
+    "the title": "anchored",
+    "the short title": "anchored",
     "lettered heading without its number": "unanchored",
     "file not read": "unanchored",
     "one word between elisions": "unanchored",
@@ -7752,8 +7756,9 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
     one with a pandoc dash, two in a link and one with a sub- or superscript (`_MARKED` and
     after), with drawn white space between words, a section's number before the second
     heading of each file, a heading of `main.md` opening with a year, and a bold label
-    opening a paragraph; a reading that read the first two; and its findings, one of each way
-    of `FINDING_QUOTES`, in an order drawn each time, each with the way it quotes.
+    opening a paragraph; paper.yaml's title and short title, of words no file holds; a reading
+    that read the first two; and its findings, one of each way of `FINDING_QUOTES`, in an order
+    drawn each time, each with the way it quotes.
 
     Every way in each example, so that a rule broken for one of them fails under any seed;
     every word is the manuscript's once, so that a quote is found where it was taken and
@@ -7793,6 +7798,10 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
     label = f"Label{next(counted)}."
     dated = f"{word().capitalize()} {word()}"
     lettered, supplied = word().capitalize(), f"{word().capitalize()} {word()}"
+    # paper.yaml's, in no file: a quote of either stands only there (Drug_Japan D41).
+    titled = [word() for _ in range(draw(st.integers(6, 10)))]
+    short = [word() for _ in range(draw(st.integers(4, 5)))]
+    paper = {"title": " ".join(titled).capitalize(), "short_title": " ".join(short)}
     for name in ("main.md", "supplementary/S1.md", "other.md"):
         parts, kept, titles = [], [], []
         for section in range(draw(st.integers(2, 3))):
@@ -7877,6 +7886,13 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
             return f"S1 {supplied}"
         if kind == "lettered heading without its number":
             return lettered
+        if kind == "the title":
+            # Four words in a row of it or more, as abstract-alone-4-01 quoted the title.
+            size = draw(st.integers(4, len(titled)))
+            start = draw(st.integers(0, len(titled) - size))
+            return " ".join(titled[start : start + size])
+        if kind == "the short title":
+            return " ".join(short)
         if kind == "file not read":
             return " ".join(taken("other.md", draw(st.integers(4, 8))))
         if kind == "word changed":
@@ -7907,7 +7923,8 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
             finding["quote"] = quote
         findings.append(finding)
         ways.append((f"f{n}", kind))
-    return {"files": files, "read": ["main.md", "supplementary/S1.md"], "findings": findings}, ways
+    return {"files": files, "read": ["main.md", "supplementary/S1.md"], "paper": paper,
+            "findings": findings}, ways
 
 
 # ------------------------------------------------- the sentence a review finding quotes
@@ -17372,6 +17389,37 @@ def interpretation_papers(draw: st.DrawFn) -> tuple[str, str, dict[str, bool | N
     )
 
 
+#: Headings a review lays its sections out under, none of which names a part of the paper
+#: G8 reads its interpretation in (Drug_Japan D46).
+REVIEW_TITLES = (
+    "Background", "Pharmacology of the new substances", "Regulation in Japan",
+    "Evidence from the reports", "Commentary", "Outlook", "Open questions",
+)  # fmt: skip
+#: Headings that name the Results or the Discussion, as a paper may write them.
+ARGUING_TITLES = ("Results", "Discussion", "General discussion", "Results and discussion",
+                  "4. Discussion", "Discussion and conclusions")  # fmt: skip
+
+
+@st.composite
+def unargued_papers(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """Two papers laid out under headings of `REVIEW_TITLES`, some of them in an order drawn,
+    each heading over a sentence of its own: one as it is, and one with a heading of it,
+    drawn, in place of which stands a heading of `ARGUING_TITLES`. Each as its text and
+    whether a heading of it names its Results or its Discussion; both in every example."""
+    titles = list(draw(st.permutations(REVIEW_TITLES)))[: draw(st.integers(2, 6))]
+
+    def sentence() -> str:
+        words = draw(st.lists(st.sampled_from(_PLAIN), min_size=3, max_size=8))
+        return " ".join(words).capitalize() + "."
+
+    def written(headings: list[str]) -> str:
+        return "".join(f"# {title}\n\n{sentence()}\n\n" for title in headings)
+
+    argued = list(titles)
+    argued[draw(st.integers(0, len(titles) - 1))] = draw(st.sampled_from(ARGUING_TITLES))
+    return [{"text": written(titles), "argues": False}, {"text": written(argued), "argues": True}]
+
+
 #: Each place a paper binds a result, and whether G8 reads it as the Discussion's
 #: (`discussion-not-reported`). Every kind is in every example.
 DISCUSSION_KINDS = {
@@ -25169,6 +25217,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "interpretation sentences": interpretation_papers().map(
         lambda drawn: {"text": drawn[0], "supplement": drawn[1]}
     ),
+    "interpretation unread": unargued_papers(),
     "discussion results": st.one_of(
         discussion_papers().map(lambda drawn: {"text": drawn[0]}),
         summaries().map(lambda text: {"text": text}),

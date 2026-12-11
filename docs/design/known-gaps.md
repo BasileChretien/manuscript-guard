@@ -9779,7 +9779,7 @@ Open, recorded as each change landed:
   other than those listed ("Online Appendix", "Data Supplement" further down) is not known. A
   publisher behind a bot check answers this computer with that page, which is not kept, so its
   works are left to the browser. PubMed's abstract is not asked for (`lookup` reaches only its
-  summaries, which hold none), nor a cited web page with no DOI. Zotero not running still
+  summaries, which hold none). Zotero not running still
   stops the run before the web is asked, as it did. Round 1 of #565 left these, each not done:
   Pinned by `tests/test_fetch_sources.py::test_a_version_openalex_did_not_label_is_kept_by_its_title`,
   `tests/test_fetch_sources.py::test_a_preprint_printing_its_own_doi_is_not_taken_by_the_title`,
@@ -9787,8 +9787,29 @@ Open, recorded as each change landed:
   `tests/test_fetch_sources.py::test_a_paper_that_names_a_cited_work_s_doi_alone_is_filed_as_that_work`,
   `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_not_known`,
   `tests/test_fetch_sources.py::test_a_paywall_page_is_not_kept_and_the_abstract_is_written`,
-  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_or_a_web_page_alone_is_not_asked_for`
+  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_alone_is_not_asked_for`
   and `tests/test_fetch_sources.py::test_zotero_not_running_stops_the_run_before_the_web_is_asked`.
+  - The page at an entry's web address is kept only where the entry is a web page (`@online`,
+    or `@misc` with no DOI) and the page's `<title>`, first headings or citation metadata give
+    the work's title whole: a page that gives it only in its running text is left wanted, and
+    so is an `@article`'s page, a journal's page for it that shows its title. An address that
+    answers with a page, as a site's home page does where a removed report redirects to it, is
+    not taken to be gone, so the Wayback Machine is not asked.
+    Pinned by `tests/test_fetch_sources.py::test_a_web_page_that_does_not_show_the_works_title_is_not_kept`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_machine`.
+  - A web page whose title gives the work's title is kept as the work, though it be another
+    page under the same title, a news item about the report. Accepted.
+  - The Wayback Machine is asked for its latest copy of an address that answered, and an older
+    one is not looked for where the latest is of another document. Accepted.
+  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host
+    gave no answer at all: an address that answers 403 or 500, as a site that turns scripts
+    away does, is not taken to be gone, and an address refused, one on this computer's
+    network, is never sent to the archive (round 1 of #1053).
+    Pinned by `tests/test_fetch_sources.py::test_a_web_address_refused_is_not_asked_of_the_wayback_machine`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine`.
+  - A page's `<title>` is read in its head alone, and a heading only where it closes within
+    4,096 characters, among the first 24 opened, so that the scan grows with the page: a page
+    that sets the work's title further down is left wanted. Accepted.
   - The preview test needs a page range in `references.bib`: an entry with an article number
     (`pages = {e0245}`) or none keeps a publisher's first-page preview.
     Pinned by `tests/test_fetch_sources.py::test_a_first_page_preview_of_a_work_with_no_page_range_is_kept`

@@ -1199,11 +1199,15 @@ a fix".
     name (917 of them `#REF!`, 96 Excel's own), became none and 29 notes. A workbook in the
     Strict form, which Excel opens, is named as not read. A section of a number format that
     shows text of its own alone (`" "`, `\-`, `"n/a"`) hides the number it shows in the place
-    of, and is said; a nought it writes as a dash, a currency's sign beside it or not, is not,
-    as Excel's Accounting format writes one so. Any other text of its own in a nought's
-    place is said, a figure among them (`0;-0;"412"` shows 412 for a nought), and so are
-    nothing and the space a `_` leaves (round 2 of #1024: any text of its own spared a
-    nought; only a dash spares one, Basile, 2026-12-12). A note beside a threaded comment is
+    of, and is said; a nought it writes as one dash, with a currency beside it or not, is not,
+    as Excel's Accounting format writes one so. The currency is a sign, letters or a code,
+    of at most five characters, each a letter, a currency's sign or a stop (`¥`, `kr`, `kr.`,
+    `zł`, `R$`, `[$USD]`), so a word of five letters or fewer beside the dash spares a nought
+    too. Any other text of its own in a nought's place is said, a figure among them
+    (`0;-0;"412"` shows 412 for a nought, and `"- 412"`), and so are two dashes, nothing and
+    the space a `_` leaves (round 2 of #1024: any text of its own spared a nought; only a
+    dash spares one, Basile, 2026-12-12; round 3: beside a currency in letters too). A note
+    beside a threaded comment is
     said unless it is the copy
     Excel writes of the thread for versions that read no threads, which is known by its shape
     in any language: a heading in brackets, a line that links Microsoft's page

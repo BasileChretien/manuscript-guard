@@ -144,8 +144,10 @@ _LINK = re.compile(re.escape(_THREAD_LINK), re.IGNORECASE)
 _COPY_HEAD = re.compile(r"\s*\[(?P<heading>[^\]\n]{1,80})\]\s*\n(?P<why>[^\n]{1,400})(?:\n|$)")
 _LABELLED = re.compile(r"[^\s\d:\uff1a]{1,30}(?: [^\s\d:\uff1a]{1,30})? ?[:\uff1a] ?")
 _DIGIT = re.compile(r"\d")
-#: A currency's sign a section writes in brackets, `[$¥-411]`; `[$-411]` writes none.
+#: A currency's sign a section writes in brackets, `[$¥-411]`, `[$USD]`; `[$-411]` writes none.
 _CURRENCY = re.compile(r"\[\$([^\]-]*)")
+#: How long a currency beside the dash of an Accounting nought may be: `kr.`, `CHF`, `Lekë`.
+_CURRENCY_AT_MOST = 5
 
 
 @dataclass(frozen=True)
@@ -409,16 +411,30 @@ def _printed(section: str) -> str:
     return "".join(pieces)
 
 
+def _a_currency(text: str) -> bool:
+    """Whether `text` may be a currency written beside a dash: of at most `_CURRENCY_AT_MOST`
+    characters, each a letter, a currency's sign or a stop (`¥`, `kr`, `kr.`, `zł`, `R$`,
+    `USD`), or nothing."""
+    return len(text) <= _CURRENCY_AT_MOST and all(
+        c == "." or unicodedata.category(c).startswith("L") or unicodedata.category(c) == "Sc"
+        for c in text
+    )
+
+
 def _writes_a_zero(section: str, value: str, kind: str) -> bool:
-    """Whether a section shows a number of nought as Excel's Accounting format writes it: a
-    dash, a currency's sign beside it or not (`_ * "-"_ `, `_ "¥"* "-"_ `), which hides
-    nothing. Nothing at all in its place (`;;;`, `""`), the space a `_` leaves, or any other
-    text, a figure among them (`"412"`), still hides the nought (round 2 of #1024)."""
+    """Whether a section shows a number of nought as Excel's Accounting format writes it: one
+    dash, a currency beside it or not, as a sign, in letters or as a code (`_ * "-"_ `,
+    `_ "¥"* "-"_ `, `_-* "-"\\ "kr"_-`, `_-[$USD] * "-"_-`), which hides nothing. Nothing at
+    all in its place (`;;;`, `""`), the space a `_` leaves, two dashes, or any other text, a
+    figure among them (`"412"`, `"- 412"`), still hides the nought (rounds 2 and 3 of #1024;
+    Basile, 2026-12-12)."""
     if kind != "number" or _decimal(value) != 0:
         return False
-    written = [c for c in _printed(section)
-               if not c.isspace() and unicodedata.category(c) != "Sc"]  # fmt: skip
-    return written == ["-"]
+    written = "".join(_printed(section).split())
+    if written.count("-") != 1:
+        return False
+    before, after = written.split("-")
+    return not (before and after) and _a_currency(before + after)
 
 
 def _format_colour(section: str | None) -> RGB | None:

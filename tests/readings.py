@@ -3512,6 +3512,12 @@ SHEET_LOOKS = {
     "format-zero-padded": ("", "", "0;-0;_)"),
     "format-zero-figure": ("", "", '0;-0;"412"'),
     "format-zero-yen": ("", "", '_ "¥"* #,##0_ ;_ "¥"* \\-#,##0_ ;_ "¥"* "-"_ ;_ @_ '),
+    # The Accounting nought of a currency in letters, Swedish, and in a code, beside its dash;
+    # and two dashes, and a dash beside a figure, which are said (round 3 of #1024).
+    "format-zero-krona": ("", "", '_-* #,##0\\ "kr"_-;\\-* #,##0\\ "kr"_-;_-* "-"\\ "kr"_-;_-@_-'),
+    "format-zero-usd": ("", "", '_-[$USD] * #,##0_-;-[$USD] * #,##0_-;_-[$USD] * "-"_-;_-@_-'),
+    "format-zero-dashes": ("", "", '0;-0;"--"'),
+    "format-zero-dash-figure": ("", "", '0;-0;"- 412"'),
 }
 #: The names a generated sheet is drawn from, each with how a reference writes it.
 SHEET_NAMES = {"Data": "Data", "Notes 2": "'Notes 2'", "表3": "表3", "It's": "'It''s'"}

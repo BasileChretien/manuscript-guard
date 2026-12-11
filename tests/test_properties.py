@@ -15389,6 +15389,21 @@ def _a_currency_s_sign_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) ->
     patch.setattr(hidden_workbook, "unicodedata", SimpleNamespace(category=lambda c: "Po"))
 
 
+def _a_currency_in_letters_beside_a_dash_is_other_text(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and [c for c in printed(section) if not c.isspace()
+             and unicodedata.category(c) != "Sc"] == ["-"]))  # fmt: skip
+
+
+def _any_dash_spares_a_nought(patch: pytest.MonkeyPatch) -> None:
+    printed = hidden_workbook._printed
+    patch.setattr(hidden_workbook, "_writes_a_zero", lambda section, value, kind: (
+        kind == "number" and hidden_workbook._decimal(value) == 0
+        and "-" in printed(section)))  # fmt: skip
+
+
 # ------------------------------------------------------- a response letter quoting a revision
 
 
@@ -34160,6 +34175,14 @@ BROKEN = {
     ),
     "a currency's sign beside a dash is other text": (
         _a_currency_s_sign_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "a currency in letters beside a dash is other text": (
+        _a_currency_in_letters_beside_a_dash_is_other_text,
+        test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
+    ),
+    "any dash spares a nought": (
+        _any_dash_spares_a_nought,
         test_what_a_workbook_hides_is_found_where_it_is_with_its_words,
     ),
     "a facet of a post is placed in characters, not bytes": (

@@ -48206,7 +48206,8 @@ _D47_COPY = ("[Threaded comment]\n\nYour version of Excel allows you to read thi
     *(([{"name": "Data", "xml": _rows(_row(1, f'<c r="A1" s="{_look_style(look)}">'
                                               "<v>0</v></c>"))}],
        "", [("hidden", "Data!A1", "0", "hidden by its number format")])
-      for look in ("format-zero-blank", "format-zero-padded", "format-zero-figure")),
+      for look in ("format-zero-blank", "format-zero-padded", "format-zero-figure",
+                   "format-zero-dashes", "format-zero-dash-figure")),
     ([{"name": "Data", "xml": _rows(_row(1, f'<c r="A1" s="{_look_style("format-white")}">'
                                             "<v>-3</v></c>"))}],
      "", [("background", "Data!A1", "-3", _D47_WHITE)]),
@@ -48446,8 +48447,9 @@ def test_a_workbook_that_shows_what_it_holds_is_clean(
     a light fill, a tint of the theme's text colour, text at 6 pt, a format that hides
     numbers holding text, one that shows the number it holds, a run of black text, a hidden
     sheet, row or column holding nothing. Nor (round 1 of #1024) a nought Excel's Accounting
-    format writes as a dash, with the yen's sign or not, or a section of a dash alone
-    (round 2), elapsed hours (`[h]`), or text under a format of a number's."""
+    format writes as a dash, with a currency beside it or not, the yen's sign, the krona's
+    letters or the dollar's code (rounds 2 and 3), or a section of a dash alone, elapsed
+    hours (`[h]`), or text under a format of a number's."""
     from manuscript_guard.cli import main
     from manuscript_guard.hidden.screen import screen
 
@@ -48462,7 +48464,9 @@ def test_a_workbook_that_shows_what_it_holds_is_clean(
              f'<c r="M1" s="{_look_style("format-elapsed")}"><v>412</v></c>',
              _inline("N1", "words", "format-literal"),
              f'<c r="O1" s="{_look_style("format-zero-yen")}"><v>0</v></c>',
-             f'<c r="P1" s="{_look_style("format-dash")}"><v>0</v></c>'),
+             f'<c r="P1" s="{_look_style("format-dash")}"><v>0</v></c>',
+             f'<c r="Q1" s="{_look_style("format-zero-krona")}"><v>0</v></c>',
+             f'<c r="R1" s="{_look_style("format-zero-usd")}"><v>0</v></c>'),
         _row(2, '<c r="A2" s="1"/>', attributes=' hidden="1"'),
         cols='<col min="9" max="9" hidden="1"/>',
     )  # fmt: skip

@@ -10603,11 +10603,13 @@ COPY_ZERO_WIDTHS = ("heading", "why", "label")
 _FIGURES = ("412", "n=412", "４１２", "380→412")
 _LONG_WHY = "This copy is kept for versions of Excel that read no threads. " * 6
 #: The looks under which a nought of a generated workbook is said, as Excel shows it in
-#: no figure of its own, and those under which it is not: the dash of Excel's Accounting
-#: format, with the yen's sign or not, and a section of a dash alone (round 2 of #1024).
+#: no figure of its own, two dashes or a dash beside a figure, and those under which it is
+#: not: the dash of Excel's Accounting format, with a currency beside it or not, as a sign,
+#: in letters or as a code, and a section of a dash alone (rounds 2 and 3 of #1024).
 ZERO_SAID = ("format-hidden", "format-literal", "format-zero-blank", "format-zero-padded",
-             "format-zero-figure")  # fmt: skip
-ZERO_UNSAID = ("format-accounting", "format-zero-yen", "format-dash")
+             "format-zero-figure", "format-zero-dashes", "format-zero-dash-figure")  # fmt: skip
+ZERO_UNSAID = ("format-accounting", "format-zero-yen", "format-zero-krona", "format-zero-usd",
+               "format-dash")  # fmt: skip
 
 
 def forged_copy(form: tuple[str, str, str, str], thread: list[str], forgery: str, figure: str,

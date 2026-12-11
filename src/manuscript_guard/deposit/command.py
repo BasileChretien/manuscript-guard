@@ -47,11 +47,21 @@ def _carried(project: Project, results: Results, bundle: str) -> frozenset[str]:
     return every - withheld_results(project, results)
 
 
-def _checked(root: Path) -> object:
-    """`check --stage submission`'s report; a refusal while it fails."""
+def _checked(root: Path, target: str, bundle: str) -> object:
+    """`check --stage submission`'s report; a refusal while it fails. The DOI this deposit
+    reserved and has not published is no failure of the deposit itself: publishing it is
+    what registers the DOI (`deposit-unpublished`, athlete-leakage-study A2). So that one
+    finding is left out here, and `submit` is still refused for it."""
     from manuscript_guard.running import run_all
 
+    from .remote.receipts import receipt_path
+
     report, project, _stage, _deferred = run_all(root, submission=True)
+    own = receipt_path(project, target, bundle)
+    report = replace(report, findings=tuple(
+        finding for finding in report.findings
+        if finding.code != "deposit-unpublished" or finding.path != own
+    ))  # fmt: skip
     if not report.ok:
         print(report.render(project.root))
         raise DepositError(f"{len(report.failures)} failing in `check --stage submission`. What is "
@@ -69,11 +79,11 @@ def plan(project: Project, results: Results, target: str, bundle: str,
     if bundle == "preregistration":
         made = bundles.preregistration(project, retrospective)
     elif bundle == "release":
-        checked = _checked(project.root)
+        checked = _checked(project.root, target, bundle)
         made = bundles.gh_pages(project, results) if target == "gh-pages" else \
             bundles.release(project, results, checked)  # fmt: skip
     else:
-        _checked(project.root)
+        _checked(project.root, target, bundle)
         made = preprint.arxiv(project) if target == "arxiv" else preprint.medrxiv(project)
     return replace(made, target=target)
 

@@ -43,8 +43,8 @@ Within a tier, actions go in gate order, upstream first, then by code, file and 
 its ping: R's packages, and Better BibTeX while Zotero runs, are left to `doctor`. It looks
 only in a project, for what that project uses, and not at all while
 `MANUSCRIPT_GUARD_NO_PROGRAMS` is set. `check`, the hooks and the status line never look. The
-step offers `doctor`, which installs nothing, and `doctor --install`, whose yes only the
-author can type.
+step offers `doctor`, which installs nothing, and `doctor --install`, whose yes is the
+author's to type, not an agent's.
 
 A choice is due when a finding asks for it (`journal-profile-missing`,
 `english-variant-undeclared` or `-mismatch`, `reporting-guideline-for-design`), or from

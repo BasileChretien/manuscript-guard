@@ -539,8 +539,8 @@ def _start(state: State) -> list[Action]:
 _PROGRAMS_WHY = (
     "Rule optional (tier 10): no gate fails for a missing program, but what it unlocks waits "
     "on it, so it is named at every stage, whatever fails. `doctor` says what each one "
-    "unlocks and gives the one command that installs them, which runs only after the author "
-    "types yes at a terminal."
+    "unlocks and gives the one command that installs them, which runs only after a yes typed "
+    "at its prompt, the author's to give."
 )
 
 
@@ -558,8 +558,8 @@ def _programs(state: State) -> list[Action]:
             Option("doctor", "See what is missing", "says what each one unlocks and the "
                    "command that installs them, and installs nothing", argv(state, "doctor")),
             Option("install", "Install them" if len(names) > 1 else "Install it",
-                   "runs that command once the author types yes at a terminal, which an "
-                   "agent cannot do", argv(state, "doctor", "--install"), who=AUTHOR),
+                   "runs that command once the author types yes at its prompt; the yes is "
+                   "theirs, not an agent's", argv(state, "doctor", "--install"), who=AUTHOR),
         ), "doctor"),
     )]  # fmt: skip
 

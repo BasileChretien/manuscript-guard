@@ -10205,14 +10205,12 @@ def test_a_binding_left_in_a_fragment_table_is_caught(project: Path, where: str)
     assert binding in said[0].message
 
 
-def test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number(
+def test_a_binding_left_in_a_fragment_table_gets_a_hint_of_its_own(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A binding in emitted table text is found in its
-    Markdown form only", *A hint meant for a typed number*): every finding of
-    `tables.problems_in` gets G2's one hint, so a binding left in a cell is told that a cell
-    nothing published is a number with no origin, as a number typed there is. The
-    2026-11-09 triage planned a fix (F07), which will change this test."""
+    """F07 of the Known-gaps triage: every finding of `tables.problems_in` got G2's one
+    hint, so a binding left in a cell was told that a cell nothing published is a number
+    with no origin. It is told what a binding needs; a number typed there keeps the hint."""
     import json
 
     from manuscript_guard.digests import write_digest
@@ -10234,7 +10232,9 @@ def test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number(
     hints = {f.code: f.hint for f in gate_report(project).failures}
     hint = ("emit the table from the analysis rather than editing the fragment; a cell "
             "nothing published is a number with no origin")  # fmt: skip
-    assert hints["binding-in-table"] == hint
+    assert hints["binding-in-table"] == (
+        "in the analysis, emit the value the binding stands for and compose the text with it, "
+        "or move the sentence into the manuscript's prose, where a binding is resolved")
     assert hints["unemitted-table-number"] == hint
 
 
@@ -18407,6 +18407,9 @@ _READS_LATEX = (
     # It reads each caption: a LaTeX float's through `caption_spans`, a Markdown one's and
     # an emitted table's as they print.
     "check_caption_marks",
+    # It reads the cited keys through `citation_uses`, a LaTeX document's `\cite{}` as
+    # pandoc's (#1051; Known gaps: no page is sent for a LaTeX manuscript yet).
+    "check_gathered",
 )  # fmt: skip
 
 
@@ -20962,23 +20965,35 @@ def test_a_statement_that_evidence_is_lacking_is_noted_on_an_editorial(project: 
 
 
 @pytest.mark.parametrize(
-    ("before", "named"),
+    ("before", "sentence", "named"),
     [
-        ("## Causes of liver injury\n", [["causes"]]),
-        ("## Causes of liver injury\n\n", []),
-        ("| Causes of liver injury |\n|---|\n| ", [["causes"]]),
+        ("## Causes of liver injury\n", None, []),
+        ("## Causes of liver injury\n\n", None, []),
+        ("Causes of liver injury\n----------------------\n", None, []),
+        ("| Causes of liver injury |\n|---|\n| ", None, []),
+        # The other side: the sentence's own words are read under a heading and in the cell
+        # that cites, and a cell beside it is not.
+        ("## Outcomes\n", "Example-drug caused hepatic injury [@fictionalHepaticCohort2021].",
+         [["caused"]]),
+        ("| Outcome |\n|---|\n| ", "Example-drug caused hepatic injury "
+         "[@fictionalHepaticCohort2021].", [["caused"]]),
+        ("| Example-drug caused hepatic injury | ", "[@fictionalHepaticCohort2021]", []),
     ],
-    ids=["heading-with-no-blank-line", "heading-with-a-blank-line", "pipe-table-cells"],
+    ids=["heading-with-no-blank-line", "heading-with-a-blank-line", "setext-heading",
+         "pipe-table-cells", "a-claim-under-a-heading", "a-claim-in-the-citing-cell",
+         "a-claim-in-the-cell-beside"],
 )
-def test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it(
-    project: Path, before: str, named: list
+def test_a_heading_or_another_cell_is_not_read_into_the_sentence_after_it(
+    project: Path, before: str, sentence: str | None, named: list
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "An effect claimed on a weak source is read from
-    words and PubMed's types", its point "A heading with no blank line after it"): a heading
-    with no blank line after it, or a pipe table's cell, is read as part of the sentence it
-    runs into, so a capitalised causation word opening it sets the note off. The 2026-11-09
-    triage planned a fix (F02), which will change this test."""
-    sentence = "Hepatic injury was seen after example-drug [@fictionalHepaticCohort2021]."
+    """F02 of the Known-gaps triage: a heading with no blank line after it, or a pipe
+    table's other cell, was read as part of the sentence it runs into, so a capitalised
+    causation word opening it set the note off. The heading is taken off and only the cells
+    that cite are read. A known gap (DESIGN.md, Known gaps, "An effect claimed on a weak
+    source is read from words and PubMed's types", its point "Of a pipe table's row"): a
+    claim in the cell beside the one that cites is not read."""
+    sentence = sentence or ("Hepatic injury was seen after example-drug "
+                            "[@fictionalHepaticCohort2021].")  # fmt: skip
     closing = " |" if before.startswith("|") else ""
     assert _weak_words(project, f"{before}{sentence}{closing}") == named
 
@@ -25974,7 +25989,10 @@ def test_an_n_percent_held_to_nothing_is_not_listed(tmp_path: Path, written: str
     [
         ("drug-induced hepatic\n12\ninjury",
          "the source has '12' between 'hepatic' and 'injury' (line 13): numbers"),
-        ("drug-induced hepa-\ntic injury", "'hepa' and 'tic' are one word, split by a hyphen"),
+        # A word split by a hyphen alone is found (Drug_Japan D7); with a line number after
+        # it the quote fails, and the split is said with the number.
+        ("drug-induced hepa-\ntic\n12\ninjury",
+         "'hepa' and 'tic' are one word, split by a hyphen"),
         ("hepatic injury", "the source has 'drug-induced' between 'of' and 'hepatic' (line 12)"),
         ("drug-induced liver injury",
          "after 'induced' the quote has 'hepatic', where the source has 'liver injury was'"),
@@ -26004,6 +26022,94 @@ def test_a_quote_not_in_its_source_says_what_stands_in_the_way(
     assert len(found) == 1 and found[0].severity == "fail", report.render(project)
     assert said in found[0].message, found[0].message
     assert report.counts["literature_failed"] == 1
+
+
+#: The sentence of the example's ledger quote, as a journal of two columns sets it: across
+#: four lines of the left column, beside four of the right (Drug_Japan D7).
+COLUMN_LEFT = (
+    "The crude incidence of drug-induced",
+    "hepatic injury was 14 per 100 000",
+    "person-years. Incidence rose with age",
+    "and did not differ meaningfully by sex.",
+)
+COLUMN_RIGHT = (
+    "Hepatic injury was defined as a",
+    "hospital discharge diagnosis of toxic",
+    "liver disease, confirmed by a raised",
+    "alanine aminotransferase in 30 days.",
+)
+
+
+@pytest.mark.skipif(not shutil.which("pdftotext"), reason="pdftotext is not installed")
+@pytest.mark.parametrize(
+    ("quote", "found"),
+    [
+        ("The crude incidence of drug-induced hepatic injury was 14 per 100 000 person-years.",
+         True),
+        # A word the page does not hold: still not found, read either way.
+        ("The crude incidence of drug-induced liver injury was 14 per 100 000 person-years.",
+         False),
+    ],
+)  # fmt: skip
+def test_a_quote_across_the_lines_of_a_column_is_found_in_the_page_s_reading_order(
+    project: Path, quote: str, found: bool
+) -> None:
+    """Drug_Japan D7: G7 read a stored PDF as `pdftotext -layout` sets it, where each line
+    of a page of two columns holds a line of each, so a quote longer than a line of the left
+    column was cut by every line of the right and failed. It is looked for in the page's
+    reading order too, where one column is read after the other; a quote the page does not
+    hold still fails."""
+    from proof_pdf import typeset
+
+    sources = project / "literature" / "sources"
+    lines = [*COLUMN_LEFT, *[""] * (60 - len(COLUMN_LEFT)), *COLUMN_RIGHT]
+    (sources / "fictionalHepaticCohort2021.pdf").write_bytes(typeset(lines))
+    (sources / "fictionalHepaticCohort2021.txt").unlink()
+    path = project / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    entry = next(e for e in document["entries"] if e["key"] == "background.reported_incidence")
+    entry["source_file"] = "sources/fictionalHepaticCohort2021.pdf"
+    entry["quote"] = quote
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = _literature_report(project)
+    failed = [f for f in report.findings if f.code == "quote-not-in-source"]
+    assert len(failed) == (0 if found else 1), report.render(project)
+
+
+@pytest.mark.parametrize(
+    ("written", "found"),
+    [
+        # A word a typesetter broke at a line's end, and one broken at its own hyphen.
+        ("drug-induced hepa-\ntic injury", True),
+        ("drug-\ninduced hepatic injury", True),
+        ("drug-  \n  induced hepatic injury", True),
+        # Its hyphen as a typesetter sets it, a soft hyphen at a line's end.
+        ("drug\N{HYPHEN}induced hepa\N{SOFT HYPHEN}\ntic injury", True),
+        # Two words, not one: a space between them is no hyphen.
+        ("drug induced hepatic injury", False),
+        ("drug-induced hepa tic injury", False),
+        # A hyphen beside a digit stays: "100-000" is not "100 000".
+        ("drug-induced hepatic injury was 14 per 100-\n000", False),
+        # A hyphen at a line's end before a blank line ends a paragraph, not a word.
+        ("drug-induced hepa-\n\ntic injury", False),
+    ],
+)  # fmt: skip
+def test_a_word_broken_by_a_hyphen_is_one_word_and_two_words_stay_two(
+    project: Path, written: str, found: bool
+) -> None:
+    """Drug_Japan D7: a word a typesetter broke at a line's end with a hyphen was two words
+    to G7, in a stored copy read by any reader, and a quote of it failed. With its hyphens
+    dropped from the quote and the source alike it is one word again. A space, a digit or a
+    blank line beside the hyphen keeps it."""
+    source = project / "literature" / "sources" / "fictionalHepaticCohort2021.txt"
+    text = source.read_text(encoding="utf-8")
+    plain = "drug-induced hepatic injury"
+    if "per 100" in written:
+        plain = "drug-induced hepatic injury was 14 per 100 000"
+    source.write_text(text.replace(plain, written, 1), encoding="utf-8")
+    report = _literature_report(project)
+    failed = [f for f in report.findings if f.code == "quote-not-in-source"]
+    assert len(failed) == (0 if found else 1), report.render(project)
 
 
 @pytest.mark.parametrize(
@@ -49518,3 +49624,262 @@ def test_a_required_statement_or_section_takes_the_article_its_name_does(project
         "the journal requires an 'Overview' section",
         "the journal requires an acknowledgements statement",
     ]  # fmt: skip
+
+
+# ----------------------------------------------- every cited work gathered for the checker
+# Basile, 2026-12-11: every cited work's document is stored, by `sync-sources` where it can be
+# and by the author's hand where not, or literature/exceptions.yaml says why it cannot be, what
+# stands in for it, and who says so. A work with neither is a note while drafting, a warning at
+# internal review and a failure at submission. The example cites two works: the cohort, stored
+# in full, and the signal, of which only the abstract is held and whose exception says so.
+
+_KEY_EXCEPTED, _KEY_STORED = "fictionalClassSignal2019", "fictionalHepaticCohort2021"
+_GATHER_FAIL, _GATHER_WARN, _GATHER_INFO = "fail", "warn", "info"
+
+
+def _gathered(root: Path, stage: str | None = "drafting"):
+    from manuscript_guard.gates.gathered import check_gathered
+
+    project, _ = load_project(root)
+    _namespace, _results, literature, _report = load_namespace(project)
+    return check_gathered(project, literature, stage)
+
+
+def _excepted(root: Path, **changes) -> None:
+    """The signal's exception with `changes`; a change to None takes that field out."""
+    path = root / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    (entry,) = [one for one in document["works"] if one["key"] == _KEY_EXCEPTED]
+    for name, value in changes.items():
+        if value is None:
+            entry.pop(name, None)
+        else:
+            entry[name] = value
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+
+def _of(report, code: str) -> list:
+    return [f for f in report.findings if f.code == code]
+
+
+def test_the_example_s_works_are_each_stored_or_excepted(project: Path) -> None:
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert {name: report.counts[name] for name in ("sources_cited", "sources_stored",
+            "sources_excepted", "sources_not_gathered")} == {  # fmt: skip
+        "sources_cited": 2, "sources_stored": 1, "sources_excepted": 1, "sources_not_gathered": 0}
+
+
+@pytest.mark.parametrize(("stage", "severity"), [
+    ("drafting", "INFO"), ("internal-review", "WARN"), ("submission", "FAIL")])  # fmt: skip
+def test_a_cited_work_with_neither_a_copy_nor_an_exception_is_caught(
+    project: Path, stage: str, severity: str
+) -> None:
+    from manuscript_guard import findings
+
+    severity = getattr(findings, severity)
+    (project / "literature" / "exceptions.yaml").unlink()
+    report = _gathered(project, stage)
+    (found,) = _of(report, "source-not-gathered")
+    assert found.severity == severity and found.gate == "G7"
+    assert f"@{_KEY_EXCEPTED} (only its abstract)" in found.message
+    assert _KEY_STORED not in found.message
+    assert "literature/exceptions.yaml" in found.hint and "sync-sources" in found.hint
+    assert report.counts["sources_not_gathered"] == 1
+    assert (found in report.failures) == (stage == "submission")
+
+
+def test_a_cited_work_with_nothing_stored_is_caught(project: Path) -> None:
+    (project / "literature" / "exceptions.yaml").unlink()
+    (project / "literature" / "sources" / f"{_KEY_STORED}.txt").unlink()
+    (found,) = _of(_gathered(project), "source-not-gathered")
+    assert f"@{_KEY_STORED} (nothing stored)" in found.message, found.message
+
+
+def test_check_reports_a_work_not_gathered_at_submission(project: Path) -> None:
+    from manuscript_guard.running import run_all
+
+    (project / "literature" / "exceptions.yaml").unlink()
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
+    assert "source-not-gathered" in {f.code for f in report.failures}
+
+
+@pytest.mark.parametrize("by", ["", "Claude Code", "GPT-5"])
+def test_an_exception_no_person_signed_counts_for_none(project: Path, by: str) -> None:
+    _excepted(project, by=by, entered_by="Claude Code, on the author's word")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-unsigned")
+    assert found.subject == _KEY_EXCEPTED and found.severity == _GATHER_FAIL, found
+    assert "may not sign it" in found.hint
+    # Said once, as an exception that does not count, and not again as a work with none.
+    assert not _of(report, "source-not-gathered")
+    assert report.counts["sources_not_gathered"] == 1 and report.counts["sources_excepted"] == 0
+
+
+def test_a_model_may_write_the_entry_a_person_signs(project: Path) -> None:
+    _excepted(project, entered_by="Claude Code, on Ada Example's word")
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_excepted"] == 1, report.render(project)
+
+
+@pytest.mark.parametrize(("changes", "said"), [
+    # The abstract it says stands in is gone.
+    ({}, "none is stored"),
+    ({"instead": "secondary", "secondary": _KEY_EXCEPTED}, "names the work itself"),
+    ({"instead": "secondary", "secondary": "fictionalNotStored2020"},
+     "no full copy of @fictionalNotStored2020"),
+    ({"instead": "excerpt", "file": f"sources/{_KEY_EXCEPTED}.excerpt.txt"}, "is not there"),
+    ({"instead": "excerpt", "file": "../paper.yaml"}, "outside literature/"),
+])  # fmt: skip
+def test_an_exception_whose_stand_in_is_not_there_counts_for_none(
+    project: Path, changes: dict, said: str
+) -> None:
+    if not changes:
+        (project / "literature" / "sources" / f"{_KEY_EXCEPTED}.txt").unlink()
+    _excepted(project, **changes)
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-stand-in-missing")
+    assert found.subject == _KEY_EXCEPTED and said in found.message, found.message
+    assert found.severity == _GATHER_FAIL and not _of(report, "source-not-gathered")
+    assert report.counts["sources_excepted"] == 0
+
+
+@pytest.mark.parametrize("instead", ["secondary", "excerpt", "nothing"])
+def test_an_exception_whose_stand_in_is_there_counts(project: Path, instead: str) -> None:
+    changes: dict = {"instead": instead}
+    if instead == "secondary":
+        changes.update(secondary=_KEY_STORED, passage="the crude incidence")
+    elif instead == "excerpt":
+        changes["file"] = f"sources/{_KEY_EXCEPTED}.excerpt.txt"
+        (project / "literature" / "sources" / f"{_KEY_EXCEPTED}.excerpt.txt").write_text(
+            "A signal was detected for the class as a whole.", encoding="utf-8")
+    _excepted(project, **changes)
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert report.counts["sources_excepted"] == 1
+
+
+def test_an_excerpt_kept_out_of_git_counts_where_the_copies_are_kept_out(project: Path) -> None:
+    """On a fresh clone the author's excerpt is no more here than a stored copy is: where git
+    ignores its path, the exception counts; where the copies are kept in git, it does not."""
+    from kept_away import a_repository
+
+    a_repository(project)
+    _excepted(project, instead="excerpt", file=f"sources/{_KEY_EXCEPTED}.excerpt.txt")
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_excepted"] == 1, report.render(project)
+
+    paper = project / "paper.yaml"
+    document = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    document["literature"] = {"sources_in_git": True}
+    paper.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert _of(_gathered(project, "submission"), "source-exception-stand-in-missing")
+
+
+def test_a_copy_kept_out_of_git_is_gathered(project: Path) -> None:
+    from kept_away import keep_away
+
+    keep_away(project, f"{_KEY_STORED}.txt", _KEY_STORED)
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_stored"] == 1, report.render(project)
+
+
+def test_an_exception_for_a_work_stored_in_full_is_a_note(project: Path) -> None:
+    ledger = project / "literature" / "ledger.yaml"
+    text = ledger.read_text(encoding="utf-8")
+    ledger.write_text(text.replace("depth: abstract-only", "depth: full-text"), encoding="utf-8")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-stored")
+    assert found.severity == _GATHER_INFO and f"@{_KEY_EXCEPTED}" in found.message
+    assert report.ok and report.counts["sources_stored"] == 2
+
+
+def test_an_exception_for_a_work_not_cited_is_a_warning(project: Path) -> None:
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"].append({**document["works"][0], "key": "fictionalNeverCited2020"})
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    (found,) = _of(_gathered(project), "source-exception-uncited")
+    assert found.severity == _GATHER_WARN and "@fictionalNeverCited2020" in found.message
+
+
+def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_called_uncited(
+    project: Path,
+) -> None:
+    """Round 1 of #1051: a work the manuscript cites and references.bib lacks was said to be
+    "a work the manuscript does not cite"; G7's citation check says what is wrong with it."""
+    bib = project / "literature" / "references.bib"
+    text = bib.read_text(encoding="utf-8")
+    start = text.rindex("@", 0, text.index(_KEY_EXCEPTED))
+    end = text.index("\n}", start) + 2
+    bib.write_text(text[:start] + text[end:], encoding="utf-8")
+    assert _KEY_EXCEPTED not in bib.read_text(encoding="utf-8")
+    assert not _of(_gathered(project), "source-exception-uncited")
+
+
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
+    """Round 1 of #1051: any text that was not a model's name counted as a person's."""
+    _excepted(project, by=by)
+    (found,) = _of(_gathered(project, "submission"), "source-exception-unsigned")
+    assert found.severity == _GATHER_FAIL
+
+
+@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026"])
+def test_an_exception_signed_on_no_date_is_refused(project: Path, signed_on: str) -> None:
+    _excepted(project, signed_on=signed_on)
+    report = _gathered(project, "submission")
+    assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
+    assert report.counts["sources_excepted"] == 0
+
+
+def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path) -> None:
+    """The supplement is held to the same rules as the paper (DESIGN.md)."""
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{fictionalSupplementOnly2018,\n  title = {A fictional cohort described in "
+        "the supplement alone},\n  year = {2018}\n}\n"), encoding="utf-8")  # fmt: skip
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    cited = "The controls follow a fictional cohort [@fictionalSupplementOnly2018]."
+    supplement.write_text(f"{supplement.read_text(encoding='utf-8')}\n{cited}\n", encoding="utf-8")
+    assert "fictionalSupplementOnly2018" not in main_md(project).read_text(encoding="utf-8")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-not-gathered")
+    assert "@fictionalSupplementOnly2018 (nothing stored)" in found.message, found.message
+    assert report.counts["sources_cited"] == 3
+
+
+def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@software{fictionalTool2024,\n  title = {A fictional tool},\n  year = {2024}\n}\n"
+        "\n@dataset{fictionalData2024,\n  title = {A fictional dataset},\n  year = {2024}\n}\n"
+    ), encoding="utf-8")  # fmt: skip
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe analysis used a fictional tool "
+                    "[@fictionalTool2024] on fictional data [@fictionalData2024].\n",
+                    encoding="utf-8")  # fmt: skip
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert report.counts["sources_cited"] == 2
+
+
+def test_a_second_exception_for_one_work_is_said_and_the_first_counts(project: Path) -> None:
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"].append({**document["works"][0], "by": ""})
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = _gathered(project, "submission")
+    assert [f.gate for f in _of(report, "duplicate-key")] == ["G0"]
+    assert report.counts["sources_excepted"] == 1 and not _of(report, "source-exception-unsigned")
+
+
+@pytest.mark.parametrize("broken", [
+    "works: [\n", "schema: manuscript-guard/exceptions/1\nworks:\n  - key: x\n"])  # fmt: skip
+def test_an_exceptions_file_that_cannot_be_read_counts_for_none(
+    project: Path, broken: str
+) -> None:
+    (project / "literature" / "exceptions.yaml").write_text(broken, encoding="utf-8")
+    report = _gathered(project, "submission")
+    assert {f.gate for f in report.failures} >= {"G0"}, report.render(project)
+    assert _of(report, "source-not-gathered")

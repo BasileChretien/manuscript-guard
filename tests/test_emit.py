@@ -377,19 +377,20 @@ def test_a_single_published_value_can_be_a_caption_part(scratch: Path) -> None:
 
 
 @pytest.mark.parametrize("where", ["caption", "header"])
-def test_a_bare_float_caption_or_header_is_told_to_pass_digits_it_cannot_take(
+def test_a_bare_float_caption_or_header_is_told_to_compose_it(
     scratch: Path, where: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A binding in emitted table text is found in its
-    Markdown form only", *A bare float caption or header*): the table's `digits=` reaches
-    the body's cells only, so a float caption or header is refused with advice to pass
-    `digits=` to table(), which it already has, while `Emitter.table`'s docstring says the
-    caption and the headers take what a cell takes. The 2026-11-09 triage planned a fix
-    (F07), which will change this test."""
+    """F07 of the Known-gaps triage: the table's `digits=` reaches the body's cells only,
+    and a float caption or header was refused with advice to pass `digits=` to table(), which
+    it already had. It is told to compose it, and `Emitter.table`'s docstring says the
+    table's digits round the body only."""
     em = emitter(scratch)
-    # The other side: the same float in the body is rounded by the table's `digits=`.
+    # The other side: the same float in the body is rounded by the table's `digits=`, and a
+    # float there with none is still told to pass them.
     em.table("body", ["Group", "x"], [["Exposed", 3.8439]], digits=2)
     assert em.document()["tables"]["body"]["rows"][0][1] == "3.84"
+    with pytest.raises(DisplayError, match="Pass `digits=` to table"):
+        em.table("bare", ["Group", "x"], [["Exposed", 3.8439]])
     # A Composed, a string and an int take what a cell takes.
     em.table("fine", ["Group", em.cell("x ({})", (3.8439, 2))], [["a", 1]], caption=4000)
     columns = ["Group", 3.84] if where == "header" else ["Group", "x"]
@@ -399,11 +400,11 @@ def test_a_bare_float_caption_or_header_is_told_to_pass_digits_it_cannot_take(
     named = "caption of table 't'" if where == "caption" else "table 't' column 1 header"
     assert str(refused.value) == (
         f"{named}: a float needs `display` or `digits` so that every place it is quoted "
-        "rounds it identically. Pass `digits=` to table() — an int for every column, or a "
-        "{column: digits} mapping"
+        "rounds it identically. The table's `digits=` rounds the cells of its body only: "
+        'compose this one, as em.cell("{}", (value, digits))'
     )
     said = " ".join((Emitter.table.__doc__ or "").split())
-    assert "The caption and the column headers take what a cell takes" in said
+    assert "the table's `digits=` rounds the body only" in said
 
 
 @pytest.mark.parametrize(
@@ -440,21 +441,23 @@ def test_a_binding_left_in_emitted_table_text_is_refused(
 @pytest.mark.parametrize(
     ("where", "match"), [("cell", "table 't' row 0 column 1"), ("caption", "caption of table 't'")]
 )
-def test_a_doubled_brace_in_a_template_never_rebuilds_its_own_cell(
+def test_a_doubled_brace_in_a_template_is_kept_and_refused_as_a_binding(
     scratch: Path, where: str, match: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A binding in emitted table text is found in its
-    Markdown form only", *A literal brace*): `Composed.render` fills the template with
-    `str.format`, which prints `{{a.b}}` as "{a.b}", while `tables.rebuilt` keeps the doubled
-    brace, so a cell or a caption so composed is refused as `composition-does-not-match` and
-    never as `binding-in-table`. The 2026-11-09 triage planned a fix (F07), which will
-    change this test."""
+    """F07 of the Known-gaps triage: `Composed.render` filled the template with
+    `str.format`, which printed `{{a.b}}` as "{a.b}" where `tables.rebuilt` keeps the
+    doubled brace, so a cell or a caption so composed never rebuilt to itself and was refused
+    as `composition-does-not-match`. It is filled as `rebuilt` and the R emitter split it, and
+    refused for what it is, a binding. A brace that is no `{}` is text, and a template whose
+    `{}` are not as many as its parts is still `str.format`'s."""
     from manuscript_guard.tables import rebuilt
 
     em = emitter(scratch)
     brace = em.cell("n ({{a.b}}, {})", 5)
-    assert brace.render("x") == ("n ({a.b}, 5)", ["5"])
+    assert brace.render("x") == ("n ({{a.b}}, 5)", ["5"])
     assert rebuilt({"template": brace.template, "parts": ["5"]}) == "n ({{a.b}}, 5)"
+    assert em.cell("{} of {n} [{}]", 5, 7).render("x") == ("5 of {n} [7]", ["5", "7"])
+    assert em.cell("{} of {{n}}", 5, 7).render("x") == ("5 of {n}", ["5", "7"])
     if where == "cell":
         em.table("t", ["Group", "n"], [["Exposed", brace]])
     else:
@@ -462,10 +465,9 @@ def test_a_doubled_brace_in_a_template_never_rebuilds_its_own_cell(
     with pytest.raises(DisplayError) as refused:
         write(em)
     assert str(refused.value).startswith(
-        f"{match}: the fragment says 'n ({{a.b}}, 5)' was composed, but the template and parts "
-        "it records rebuild to 'n ({{a.b}}, 5)'"
+        f"{match}: 'n ({{{{a.b}}}}, 5)' holds the binding {{{{a.b}}}}"
     )
-    assert "holds the binding" not in str(refused.value)
+    assert "rebuild to" not in str(refused.value)
 
 
 def test_a_latex_binding_in_emitted_table_text_is_escaped_and_reported_by_nothing(
@@ -1773,7 +1775,7 @@ def test_a_paper_yaml_that_cannot_be_read_is_named_when_a_cell_is_refused(
     """Found taking a real paper through the loop: a paper.yaml holding a backspace did not
     parse, the emitter fell back to the shipped classifier without a word, the project's
     `terms:` vanished, and the error named a table cell. The analysis still runs; the
-    failure says that paper.yaml could not be read, and why."""
+    failure says that the project could not be loaded, and why."""
     paper = scratch / "paper.yaml"
     paper.write_text(paper.read_text(encoding="utf-8") + "terms:\n  - E2a\n", encoding="utf-8")
     em = emitter(scratch)
@@ -1787,8 +1789,8 @@ def test_a_paper_yaml_that_cannot_be_read_is_named_when_a_cell_is_refused(
         em.write()
     said = str(refused.value)
     assert "E2a" in said
-    assert "paper.yaml could not be read" in said and "#x0008" in said, said
-    assert "paper.yaml could not be read" in capsys.readouterr().err
+    assert "the project could not be loaded" in said and "#x0008" in said, said
+    assert "the project could not be loaded" in capsys.readouterr().err
     # Without a paper.yaml there is nothing to name: the shipped classifier is the one.
     paper.unlink()
     em = emitter(scratch)
@@ -1797,15 +1799,15 @@ def test_a_paper_yaml_that_cannot_be_read_is_named_when_a_cell_is_refused(
     assert "paper.yaml" not in capsys.readouterr().err
 
 
-def test_an_authors_yaml_that_cannot_be_read_is_blamed_on_paper_yaml(
+def test_an_authors_yaml_that_cannot_be_read_is_not_blamed_on_paper_yaml(
     scratch: Path, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The Python emitter blames `paper.yaml` for any
-    project it cannot load"): with a sound paper.yaml holding `terms: [E2a]` and an
-    authors.yaml that does not parse, a refused cell says paper.yaml could not be read, and
-    the parse error after it names authors.yaml. The analysis runs on with the shipped
-    classifier, and the project's terms are lost. The 2026-11-09 triage planned a fix (F07),
-    which will change this test."""
+    """F07 of the Known-gaps triage: with a sound paper.yaml holding `terms: [E2a]` and an
+    authors.yaml that does not parse, a refused cell said paper.yaml could not be read, and
+    the parse error after it named authors.yaml. It says the project could not be loaded. A
+    known gap still (DESIGN.md, Known gaps, "An authors.yaml the Python emitter cannot read
+    costs it the project's terms"): the analysis runs on with the shipped classifier, and
+    the project's terms are lost."""
     paper = scratch / "paper.yaml"
     paper.write_text(paper.read_text(encoding="utf-8") + "terms:\n  - E2a\n", encoding="utf-8")
     em = emitter(scratch)
@@ -1817,9 +1819,11 @@ def test_an_authors_yaml_that_cannot_be_read_is_blamed_on_paper_yaml(
     with pytest.raises(DisplayError) as refused:
         em.write()
     said = str(refused.value)
-    assert "paper.yaml could not be read, so its terms and conventions were not applied" in said
-    assert "authors.yaml" in said.split("paper.yaml could not be read", 1)[1], said
-    assert "paper.yaml could not be read" in capsys.readouterr().err
+    loaded = ("the project could not be loaded, so paper.yaml's terms and conventions were "
+              "not applied")  # fmt: skip
+    assert loaded in said and "paper.yaml could not be read" not in said
+    assert "authors.yaml" in said.split(loaded, 1)[1], said
+    assert loaded in capsys.readouterr().err
     # The analysis runs on: a fragment with no cell the project's terms decide is written.
     em = emitter(scratch)
     em.value("n", 1)

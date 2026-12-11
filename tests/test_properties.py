@@ -11509,6 +11509,33 @@ def test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted(
             assert f"@{key} ({', '.join(types)}; looked up on {work['on']})" in row[4], row[4]
 
 
+def _a_heading_or_another_cell_is_read_into_a_cited_sentence(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """F02 of the Known-gaps triage: the heading over a sentence, and a table's other cell,
+    read as its words."""
+    from manuscript_guard.gates import weak_sources
+
+    patch.setattr(weak_sources, "_own_words", lambda cited, headings: cited)
+
+
+def _a_table_s_cells_are_read_as_one_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import weak_sources
+
+    real = weak_sources._own_words
+
+    def own_words(cited, headings):
+        return cited if cited.text.startswith("|") else real(cited, headings)
+
+    patch.setattr(weak_sources, "_own_words", own_words)
+
+
+def _a_heading_is_read_into_the_sentence_under_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import weak_sources
+
+    patch.setattr(weak_sources, "_headings", lambda body: ())
+
+
 def _a_hedge_does_not_silence_a_weak_source(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import weak_sources
 
@@ -21821,6 +21848,8 @@ def test_a_value_is_stated_whole_or_not_at_all(drawn: tuple[str, str]) -> None:
 
 from generated import (  # noqa: E402
     WIDE_POINTED,
+    broken_words,
+    column_pages,
     era_years,
     grouped,
     grouped_numbers,
@@ -21908,6 +21937,32 @@ def test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declar
     for page, text in zip(pages, read, strict=True):
         assert text == normalise(" ".join(page["words"])), (page["split"], text)
         assert "scriptword" not in text and "styleword" not in text, text
+
+
+@holds(60, broken_words())
+def test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two(
+    cases: list[dict[str, Any]],
+) -> None:
+    """A word a typesetter broke at a line's end with a hyphen is one word to G7, whatever
+    hyphen it set and whatever spaces stand about the line's end, and so is a word broken at
+    its own hyphen; a space where the hyphen would be, a blank line after it, or a digit
+    beside it keeps two words two (Drug_Japan D7). Every way of `LINE_BREAKS` and of
+    `HYPHEN_KINDS` is in every example."""
+    read = READINGS["hyphen joined"]()(cases)
+    for case, found in zip(cases, read, strict=True):
+        assert found == case["found"], (case["kind"], case["source"], case["quote"])
+
+
+@holds(15, column_pages())
+def test_a_quote_over_the_lines_of_a_column_is_found_in_a_page_of_two(
+    page: dict[str, Any],
+) -> None:
+    """A quote of a page's left column that runs over several of its lines is found in a
+    stored PDF of two columns, where `pdftotext -layout` sets a line of the right column
+    after each of the left (Drug_Japan D7)."""
+    if not shutil.which("pdftotext"):
+        pytest.skip("pdftotext is not installed")
+    assert READINGS["column page"]()(page), page
 
 
 @holds(150, printings())
@@ -24775,6 +24830,37 @@ def _a_point_before_a_decimal_lets_it_in(patch: pytest.MonkeyPatch) -> None:
 
 def _a_stylesheet_is_read(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(literature_sources, "_UNREAD", frozenset({"script"}))
+
+
+def _no_hyphen_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "unhyphenated", lambda text: text)
+
+
+def _a_hyphen_at_a_line_s_end_stays(patch: pytest.MonkeyPatch) -> None:
+    inline = r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}](?=[^\W\d_])"
+    patch.setattr(literature_sources, "_JOINED", re.compile(inline))
+
+
+def _a_hyphen_beside_a_digit_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    joined = (r"(?<=\w)[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+              r"(?:[ \t]*\r?\n[ \t]*)?(?=\w)")  # fmt: skip
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_blank_line_after_a_hyphen_joins(patch: pytest.MonkeyPatch) -> None:
+    joined = r"(?<=[^\W\d_])[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]\s*(?=[^\W\d_])"
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_space_joins_as_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    joined = (r"(?<=[^\W\d_])[- \N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}]"
+              r"(?:[ \t]*\r?\n[ \t]*)?(?=[^\W\d_])")  # fmt: skip
+    patch.setattr(literature_sources, "_JOINED", re.compile(joined))
+
+
+def _a_pdf_is_read_only_as_laid_out(patch: pytest.MonkeyPatch) -> None:
+    read = literature_sources._read_pdf
+    patch.setattr(literature_sources, "_read_pdf", lambda path, layout=True: read(path))
 
 
 def _a_comment_is_read_for_its_stops(patch: pytest.MonkeyPatch) -> None:
@@ -32968,6 +33054,18 @@ def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPa
 
 
 BROKEN = {
+    "a heading or another cell is read into a cited sentence": (
+        _a_heading_or_another_cell_is_read_into_a_cited_sentence,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
+    "a table's cells are read as one sentence": (
+        _a_table_s_cells_are_read_as_one_sentence,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
+    "a heading is read into the sentence under it": (
+        _a_heading_is_read_into_the_sentence_under_it,
+        test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
+    ),
     "a box ends at the next heading of any level": (
         _a_box_ends_at_the_next_heading_of_any_level,
         test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
@@ -40322,6 +40420,30 @@ BROKEN = {
     "a stored page's stylesheet is read": (
         _a_stylesheet_is_read,
         test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "no hyphen is dropped": (
+        _no_hyphen_is_dropped,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a hyphen at a line's end stays": (
+        _a_hyphen_at_a_line_s_end_stays,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a hyphen beside a digit is dropped": (
+        _a_hyphen_beside_a_digit_is_dropped,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a blank line after a hyphen joins": (
+        _a_blank_line_after_a_hyphen_joins,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a space joins as a hyphen": (
+        _a_space_joins_as_a_hyphen,
+        test_a_word_a_typesetter_broke_at_a_line_s_end_is_one_word_and_two_words_stay_two,
+    ),
+    "a pdf is read only as laid out": (
+        _a_pdf_is_read_only_as_laid_out,
+        test_a_quote_over_the_lines_of_a_column_is_found_in_a_page_of_two,
     ),
     "a value is some characters of a longer number": (
         _a_value_is_some_characters_of_a_number,

@@ -380,11 +380,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G8 notes `interpretation-unread` (Drug_Japan D46; Basile, 2026-12-10, "Say it, document
-      pinning"): a manuscript with headings, none of which names its Results or its
-      Discussion, has no sentence read for the paper's interpretation, and says so, so a
-      report of one such, "# Methods" alone, gains that note and its count. The entry it
-      replaces, of F12, is spent
+      G7 counts the cited works gathered for the checker (#1051; Basile, 2026-12-11, every
+      cited work's document stored or an exception saying why it cannot be): each report
+      gains `sources_cited`, `sources_stored`, `sources_excepted` and
+      `sources_not_gathered`, and a manuscript citing a work with neither gains
+      `source-not-gathered`. The entry it replaces, of D46, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

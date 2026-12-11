@@ -20,6 +20,7 @@ from pathlib import Path
 from manuscript_guard.contracts.literature import ATTESTED_FILE, LEDGER_FILE
 from manuscript_guard.findings import Finding
 from manuscript_guard.gates.harvested import RECEIPT_CONTEXT
+from manuscript_guard.literature.exceptions import FILE as EXCEPTIONS_FILE
 
 
 @dataclass(frozen=True)
@@ -169,6 +170,14 @@ ROUTES: dict[str, Route] = {
     # A recorded copy kept out of git: the command takes again a copy it took; one the author
     # saved by hand comes from whoever saved it, as the finding's hint says.
     **_all("literature-verify", ("sync-sources",), "literature-source-not-here"),
+    # A cited work neither stored nor excepted: the command takes what it can, and the skill
+    # says how to get the rest by hand or write why it cannot be had. An exception whose
+    # stand-in is missing, or that names a work no longer cited, is put right in the file.
+    **_all("literature-verify", ("sync-sources",), "source-not-gathered"),
+    **_all("literature-verify", None, "source-exception-stand-in-missing",
+           "source-exception-stored", "source-exception-uncited"),
+    # Only the person who says a cited work cannot be had signs its exception.
+    **_all("literature-verify", None, "source-exception-unsigned", who="author"),
     # The sentence is reworded, hedged or given a study that can show the effect: no command.
     **_all("literature-verify", None, "effect-claim-weak-source"),
     **_all("literature-verify", ("lookup",), "reference-", "lookup-", "doi-unregistered",
@@ -306,11 +315,12 @@ PERSON_ONLY = frozenset({
     "similar-decision-not-human", "data-source-not-a-person", "design-override-unsigned",
     "figures-not-seen", "journal-manual-unsigned", "approval-missing", "approval-stale",
     "comment-unanswered", "open-major-finding", "design-major-open",
+    "source-exception-unsigned",
 })  # fmt: skip
 
 #: A code both the literature's contract and the results' raise. The literature's names its
 #: ledger or attested.yaml, and is put right there; the results' is put right in the script.
-_LITERATURE_FILES = frozenset({LEDGER_FILE, ATTESTED_FILE})
+_LITERATURE_FILES = frozenset({LEDGER_FILE, ATTESTED_FILE, EXCEPTIONS_FILE})
 LITERATURE_ROUTES = {
     "duplicate-key": Route("literature-verify", ("check",)),
     "no-display": Route("literature-verify", ("check",)),

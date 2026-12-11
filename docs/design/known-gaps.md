@@ -12064,17 +12064,21 @@ What papers converted from Word showed (see "What papers converted from Word sho
   where the file does not name manuscript-guard. An older project's `AGENTS.md` keeps the
   rules it had, and an agent tool that reads `CLAUDE.md` where there is one reads
   `AGENTS.md` only where that file imports it. Accepted.
-- **`init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not
-  git's rules.** `scaffold.git_lines_to_add` counts a line present where one of a few
+- **`init`'s advice on an existing `.gitignore` outside a repository, and on
+  `.gitattributes`, reads spellings, not git's rules.** In a git repository
+  `scaffold.git_lines_to_add` asks git which of the build's files and of the stored copies
+  the repository's rules leave out, for the folders `paths:` in `paper.yaml` names, and
+  `init` prints the lines it finds missing, each with its reason, and writes nothing (#546).
+  Git is asked about three names in each folder (`manuscript.docx`, `a-cited-work.pdf` and
+  their like), so a rule that lets through only files of another name is not seen: one copy
+  committed by its name is the author's choice, and so would be, for instance, every `.epub`.
+  Where the
+  folder is no repository, or git is not there to ask, a line counts where one of a few
   spellings of it is in the file (`build/`, `/build`, `literature/sources/*` and the like),
-  each line read with `strip()`, and `init` prints the lines it finds missing and writes
-  nothing (#546). So a broader pattern that leaves the same paths out (`literature/`,
-  `/build/**`, `**/build/`, `literature/sources/**`, or a `literature/sources/.gitignore`
-  of `*`) is asked for again, a false alarm, and `literature/sources/*` followed by
-  `!literature/sources/*.pdf`, or a later `!build/`, counts as present though git then
-  commits those files, a false pass (round 1 of #546, finding 3). A UTF-8 BOM before the
-  first line leaves that line unread, and a leading space makes ` build/` count, where git
-  does the opposite (finding 4). In `.gitattributes`, `text` and `eol` are read by the last
+  each line read with `strip()`: a broader pattern that leaves the same paths out
+  (`literature/`) is asked for again, a false alarm, a later `!build/` counts as present, a
+  false pass, and a UTF-8 BOM before the first line leaves that line unread.
+  In `.gitattributes`, `text` and `eol` are read by the last
   value each takes over the lines, attribute by attribute, as git reads them (rounds 1 and 2
   of #815), but only for `*`, `*.svg` and each binary line's own pattern, as written, and a
   macro attribute is not read (`[attr]keep -text -diff` with `*.svg keep` is answered with
@@ -12091,16 +12095,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   below it undoes is asked for again, at the end. So `figures/*.svg binary` or
   `*.SVG binary` is answered with `*.svg binary` again, a false alarm, and a later line for
   another pattern that holds SVGs (`figures/* text`) undoes the `*.svg` line unread, a false
-  pass. The folders are `build/` and
-  `literature/sources/*` whatever `paths:` in `paper.yaml` names (finding 2). And the
-  reason printed for `.gitignore` is one sentence that names both lines whichever is
-  missing, so it can say the file does not leave out `build/` when `/build` does, or warn
-  of publishing paywalled copies in a project that set `sources_in_git: true` (finding 1).
-  Closed by asking `git check-ignore`, as `literature/away.py`'s `ignored_by_git` does, by
-  `project.path` for the folders, and by a reason for each missing line.
-  To fix. Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_and_not_git_s_rules`,
-  `tests/test_scaffold.py::test_init_s_reason_for_a_gitignore_names_both_lines_whichever_is_missing`,
-  `tests/test_scaffold.py::test_init_in_a_repository_says_which_git_lines_its_files_lack`
+  pass.
+  Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_where_git_gives_no_answer`,
+  `tests/test_scaffold.py::test_init_s_advice_on_a_gitignore_is_git_s_answer`
   and `tests/test_scaffold.py::test_init_asks_for_svgs_byte_for_byte_where_the_file_has_no_rule_for_them`.
 - **The status line's "Next:" is the first action's title and no more.** Its options, its
   command and who runs it are in `next`; a status line that has to say a choice is due says
@@ -12911,13 +12908,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     move and again after, is two records. One raised deeper, in a module a command calls,
     keeps its fingerprint.
     Pinned by `tests/test_crash_records.py::test_a_fingerprint_leaves_out_line_numbers`.
-  - An error raised on purpose by a command, as a sentence about the author's files, of a
-    class `main` does not catch (`HarvestError`, `PackageError` and their like, where a
-    command lets one through), is recorded as a fault. It is one: such a sentence should reach
-    the author without the words "an error in manuscript-guard itself", and the record is how
-    it is found.
-    To fix. Pinned by `tests/test_crash_records.py::test_an_authors_error_main_does_not_catch_is_said_and_recorded_as_a_fault`
-    and `tests/test_crash_records.py::test_an_error_raised_on_purpose_is_said_and_never_recorded`.
   - The hook's question before an agent's `report-issue --open` reads each invocation's
     words, as the other shell guards do: an `--open` that reaches the tool from another
     invocation, a variable or a splat (`echo --open | xargs manuscript-guard report-issue`,

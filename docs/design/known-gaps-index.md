@@ -56,14 +56,11 @@ fix changes the test that pins it and moves the item to the closed page.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
 - Tier 10 lists only the commands there are.
 - `binding-in-table` is routed to `bind`, which cannot touch emitted text.
-- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
 - At `submission` the line says "Next: Have the review panel read the paper" every time.
 - What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
   - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
 - What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
   - The data announcement names each licence by its page on the SPDX list …
-- A record of the tool's own failure holds what the scrub caught out of it, and no more.
-  - An error raised on purpose by a command, as a sentence about the author's files, of a class `main` does not …
 
 ## From the start
 
@@ -800,7 +797,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `setup` asks nothing of the keywords, a short title, the review panel's models or the AI use.
 - That the guide asks before it runs is the skill's guidance, not a check.
 - Projects made before the guide have no paragraph on conversation.
-- `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
+- `init`'s advice on an existing `.gitignore` outside a repository, and on `.gitattributes`, reads spellings, not git's rules.
 - The status line's "Next:" is the first action's title and no more.
 - At `submission` the line says "Next: Have the review panel read the paper" every time.
 - That a script writes the output it is declared to is declared, until `verify` runs it.

@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.titles import printed_setting
 
 #: arXiv's limit on an abstract, in characters, as the sheet names it.
 ARXIV_ABSTRACT = 1920
@@ -66,11 +67,11 @@ def arxiv_sheet(project: Project, *, files: list[str], size: int, pdf: str,
     pictures = [name for name in files if name.endswith(_GRAPHICS)]
     bbl = any(name.endswith(".bbl") for name in files)
     lines = [
-        f"# arXiv submission sheet: {project.paper.get('title', '')}", "",
+        f"# arXiv submission sheet: {printed_setting(project, 'title')}", "",
         "Written by `manuscript-guard deposit --target arxiv --bundle preprint`. Nothing has "
         "been uploaded: arXiv has no interface the tool sends through, and the form is yours "
         "to fill. " + RULES, "",
-        "## Title", "", str(project.paper.get("title", "")) or NOT_RECORDED, "",
+        "## Title", "", str(printed_setting(project, "title")) or NOT_RECORDED, "",
         "## Authors", "", *_authors(project), "",
         "## Abstract", "", f"Length: {length}. arXiv's rule, as this sheet names it: at most "
         f"{ARXIV_ABSTRACT:,} characters." + (" **This abstract is longer: shorten it for the "
@@ -111,6 +112,8 @@ def _declared(project: Project, key: str) -> list[str]:
     for author, person in zip(listed, people(project), strict=False):
         said = author.get(key) if isinstance(author, dict) else None
         if key == "funding":
+            # `funding: none` is one entry, not four letters (Drug_Japan D23).
+            said = [said] if isinstance(said, str) else said
             said = "; ".join(str(grant) for grant in said or []) or None
         text = str(said).strip() if said else ""
         out.append(f"- {person.name}: {text or NOT_RECORDED}")
@@ -192,12 +195,12 @@ def medrxiv_sheet(project: Project, *, files: list[str]) -> str:
     guidelines = [str(g) for g in project.paper.get("reporting_guideline") or []]
     checklists = [name for name in files if name.startswith(("checklist-", "scale-"))]
     lines = [
-        f"# medRxiv submission sheet: {project.paper.get('title', '')}", "",
+        f"# medRxiv submission sheet: {printed_setting(project, 'title')}", "",
         "Written by `manuscript-guard deposit --target medrxiv --bundle preprint`. Nothing has "
         "been uploaded: medRxiv has no interface the tool sends through, and the form is "
         "yours to fill. Each question is named as this sheet names it, with what the project "
         "records. " + RULES, "",
-        "## Title", "", str(project.paper.get("title", "")) or NOT_RECORDED, "",
+        "## Title", "", str(printed_setting(project, "title")) or NOT_RECORDED, "",
         "## Authors, their affiliations and ORCID iDs", "", *_authors(project), "",
         "## Corresponding author", "", _corresponding(project), "",
         "## Abstract", "", *shown, "",

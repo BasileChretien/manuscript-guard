@@ -271,6 +271,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A source's full-width forms are read as ASCII, and nothing else of East Asian type is folded.
 - A number is stated however a comma or a space groups its thousands, and only so.
 - An era's year is read only in digits before 年, for an entry that names its calendar.
+- A quote is found with the hyphens between its letters dropped.
+- A PDF's reading order is asked for a ledger quote and a related output's quote only.
 - A PDF is read as its reader gives it, less a short table of foldings.
 - What a failed quote is said to nearly be is read by words, not by meaning.
 - An ellipsis set against a value hides it.
@@ -733,6 +735,16 @@ fix changes the test that pins it and moves the item to the closed page.
 - In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.
 - `lines-cited-alone` is not tried anywhere in a LaTeX document that sets out an algorithm or a listing.
 - A comment's line breaks are NUL in the Markdown mask.
+- `doctor` cannot see the Zotero Connector.
+- `doctor`'s package names were read on one day.
+- On Linux, `doctor` gives commands for apt only.
+- `doctor` looks for LaTeX as latexmk, pdflatex and Perl.
+- With Zotero closed, `doctor` looks for Zotero where its installers and packages put it, and for Better BibTeX in Zotero's own profile folders only.
+- `doctor`'s winget command names every missing package at once.
+- `doctor --install` cannot tell a person's yes from a program's.
+- `doctor --install` installs what the project needs, and outside a project what every project needs.
+- `next` names a missing program from a quick look.
+- A program `--install` has just installed is not seen until a new terminal.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -893,3 +905,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- A work that truly has no date cannot pass `reference-undated`.

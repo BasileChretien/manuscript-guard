@@ -1355,6 +1355,20 @@ def test_a_value_from_the_text_is_held_to_its_quote_and_to_this_paper(project: P
     assert _found(_check(project)) == []
 
 
+def test_a_quote_of_a_word_broken_at_a_line_s_end_is_found_in_its_copy(project: Path) -> None:
+    """Drug_Japan D7: a related output's quote is looked for as G7 looks for a ledger quote,
+    so a word its copy broke at a line's end with a hyphen is one word; a space there keeps
+    two words two."""
+    quote = "Of 4,012 reports in the database, 77 described hepatic injury."
+    source = _source(project, "Results. Of 4,012 reports in the data-\nbase, 77 described "
+                              "hep-\natic injury. More text.")  # fmt: skip
+    value = {"here": "case.n_cases", "value": "77", "source_file": source, "quote": quote}
+    _declare(project, _entry(values=[value]))
+    assert _found(_check(project)) == []
+    _source(project, "Results. Of 4,012 reports in the data \nbase, 77 described hepatic injury.")
+    assert _found(_check(project)) == [("related-quote-not-in-source", FAIL)]
+
+
 def test_a_value_whose_quote_is_not_in_its_source_fails(project: Path) -> None:
     source = _source(project, "Of 4,000 reports in the database, 77 described hepatic injury.")
     quote = "Of 4,012 reports in the database, 77 described hepatic injury."

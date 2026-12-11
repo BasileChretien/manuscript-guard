@@ -9,6 +9,7 @@ from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.paths import LOCKFILES
+from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, Input, settings
 
@@ -44,7 +45,7 @@ def _authors(project: Project) -> str:
 
 
 def _top(project: Project) -> list[str]:
-    title = project.paper.get("title", "")
+    title = printed_setting(project, "title")
     by = _authors(project)
     out = [f"# Code and results for \"{title}\"", "",
            "This package holds the analysis code of the paper, the results it wrote, what "

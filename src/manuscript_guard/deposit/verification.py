@@ -22,6 +22,7 @@ import re
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Report
+from manuscript_guard.titles import printed_setting
 
 SCHEMA = "manuscript-guard/verification/1"
 
@@ -158,7 +159,7 @@ def _digests(project: Project) -> dict[str, str]:
 def record_of(project: Project, report: Report, files_sha256: str = "") -> dict:
     return {
         "schema": SCHEMA,
-        "title": str(project.paper.get("title", "")),
+        "title": str(printed_setting(project, "title")),
         "check": {"stage": "submission", "passed": report.ok, "gates": _gates(report)},
         "assurance": _assurance(report),
         "verify": _verify_run(project),

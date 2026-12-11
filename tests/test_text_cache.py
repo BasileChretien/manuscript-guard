@@ -174,10 +174,16 @@ def test_check_reads_a_source_pdf_once_and_reads_it_again_at_submission(
 def test_a_kept_text_edited_by_hand_is_found_at_submission_only(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Known gaps: the text kept is trusted until submission, an edit of it included."""
-    _as_pdf(project)
+    """Known gaps: the text kept is trusted until submission, an edit of it included. G7 looks
+    for a quote in a PDF's reading order where its layout lacks it (#1020), so both texts are
+    kept, and both edited."""
+    stored = _as_pdf(project)
     monkeypatch.setattr(sources, "_extracted", Reader())
     clean, *_rest = gate_run(project, cached=True)
+    with texts_kept(project / "build"):  # a run keeps only the texts it read
+        for layout in (True, False):
+            text_cache.read(stored, layout, Reader())
+    assert len(list((project / "build" / PLACE).iterdir())) == 2
     for kept in (project / "build" / PLACE).iterdir():
         entry = json.loads(kept.read_text(encoding="utf-8"))
         entry["text"] = "Nothing of the kind is said here."

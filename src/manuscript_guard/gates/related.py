@@ -61,8 +61,8 @@ from manuscript_guard.literature.related import (
 )
 from manuscript_guard.literature.sources import (
     UnreadableSource,
-    contains,
-    read_source,
+    quote_found,
+    read_unfolded,
     states_value,
 )
 from manuscript_guard.text.masking import blank_comments
@@ -707,14 +707,16 @@ def _recorded(
             )
         )
     try:
-        text = read_source(path)
+        text = read_unfolded(path)
     except UnreadableSource as exc:
         return Report(
             (_finding(related, "related-source-unreadable", f"{where}: {exc}", severity=WARN,
                       line=recorded.line,
                       hint="the value cannot be held to a copy nothing can read"),)
         )  # fmt: skip
-    if not contains(text, recorded.quote):
+    # As G7 looks for a ledger quote: laid out, in a PDF's reading order, and with the
+    # hyphens between letters dropped (Drug_Japan D7).
+    if not quote_found(path, recorded.quote, text):
         return Report(
             (
                 _finding(

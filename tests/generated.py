@@ -7911,6 +7911,97 @@ def printed_values(draw: st.DrawFn) -> list[dict[str, str]]:
     return asked
 
 
+# ------------------------------------------------------------- words a typesetter broke
+
+#: Words a source prints with a hyphen of their own.
+COMPOUND_WORDS = (
+    "drug-induced", "cannabis-related", "solvent-related", "follow-up", "self-reported",
+)  # fmt: skip
+#: Words with no hyphen, long enough for a typesetter to break.
+LONG_WORDS = ("incidence", "outnumbered", "methamphetamine", "prefecture", "designation",
+              "pharmacology", "registry")  # fmt: skip
+#: Words around them, none a part of another.
+SHORT_WORDS = ("the", "of", "in", "was", "and", "rose", "that", "each", "year", "fell")
+#: How a source's line ends inside a long word, and whether a quote that types the word
+#: whole is found across it (Drug_Japan D7): a hyphen and a line's end, with spaces about it,
+#: as a typesetter's hyphen or a soft one, or a Windows line end, is no break in the word; a
+#: space for the hyphen, or a blank line after it, is.
+LINE_BREAKS = (
+    ("a word broken", "-\n", True),
+    ("spaces about the line's end", "-  \n   ", True),
+    ("a typesetter's hyphen", "\N{HYPHEN}\n", True),
+    ("a soft hyphen", "\N{SOFT HYPHEN}\n", True),
+    ("a Windows line end", "-\r\n", True),
+    ("a space for the hyphen", " \n", False),
+    ("a blank line after the hyphen", "-\n\n", False),
+)
+#: Kinds of a compound word or a word with a digit: broken at its own hyphen, which is found;
+#: kept whole, which is found; a digit beside the hyphen, quoted without it, which is not.
+HYPHEN_KINDS = ("broken at its own hyphen", "a hyphen kept", "a digit beside the hyphen")
+
+
+@st.composite
+def broken_words(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """Stored sources, each with a sentence and a word of it set across a line's end or with
+    a hyphen, and the sentence as a person quotes it, typing each word whole: one of each way
+    of `LINE_BREAKS` and of `HYPHEN_KINDS` in every example, in a drawn order, each with
+    whether G7 finds the quote."""
+    kinds = draw(st.permutations([kind for kind, _end, _found in LINE_BREAKS] + list(HYPHEN_KINDS)))
+    ends = {kind: (end, found) for kind, end, found in LINE_BREAKS}
+    cases = []
+    for kind in kinds:
+        around = draw(st.lists(st.sampled_from(SHORT_WORDS), min_size=4, max_size=8))
+        at = draw(st.integers(0, len(around)))
+        if kind in ends:
+            whole = draw(st.sampled_from(LONG_WORDS))
+            cut = draw(st.integers(1, len(whole) - 1))
+            end, found = ends[kind]
+            typed, set_as = whole, whole[:cut] + end + whole[cut:]
+        elif kind == "broken at its own hyphen":
+            typed = draw(st.sampled_from(COMPOUND_WORDS))
+            set_as, found = typed.replace("-", "-\n", 1), True
+        elif kind == "a hyphen kept":
+            typed = set_as = draw(st.sampled_from(COMPOUND_WORDS))
+            found = True
+        else:
+            letters = draw(st.sampled_from(("COVID", "IL", "CYP", "type")))
+            digits = draw(st.sampled_from(("19", "6", "2", "1")))
+            typed, set_as, found = letters + digits, f"{letters}-{digits}", False
+        quote = " ".join([*around[:at], typed, *around[at:]])
+        line = " ".join([*around[:at], set_as, *around[at:]])
+        before = " ".join(draw(st.lists(st.sampled_from(SHORT_WORDS), min_size=2, max_size=5)))
+        cases.append({"kind": kind, "source": f"Results\n{before}.\n{line}.\nEnd.\n",
+                      "quote": quote, "found": found})  # fmt: skip
+    return cases
+
+
+#: Words a page of two columns is set in: those of its left column, and others of its right,
+#: so that a quote of the one holds no word of the other.
+LEFT_COLUMN_WORDS = ("arrests", "cannabis", "outnumbered", "solvent", "change", "noticeable",
+                     "reported", "prefecture", "rose", "year")  # fmt: skip
+RIGHT_COLUMN_WORDS = ("methamphetamine", "offenders", "region", "records", "survey", "share",
+                      "first", "kept", "time", "fell")  # fmt: skip
+
+
+@st.composite
+def column_pages(draw: st.DrawFn) -> dict[str, Any]:
+    """A page of two columns as a journal sets it, the lines of its left column beside as many
+    of its right, and a quote of the left column that runs over two of its lines or more:
+    laid out, every line of the right column stands inside it (Drug_Japan D7)."""
+    rows = draw(st.integers(2, 5))
+
+    def line(words: tuple[str, ...]) -> str:
+        return " ".join(draw(st.lists(st.sampled_from(words), min_size=3, max_size=5)))
+
+    left = [line(LEFT_COLUMN_WORDS) for _ in range(rows)]
+    right = [line(RIGHT_COLUMN_WORDS) for _ in range(rows)]
+    first, last = left[0].split(), left[-1].split()
+    start = draw(st.integers(0, len(first) - 1))
+    end = draw(st.integers(1, len(last)))
+    quote = " ".join([*first[start:], *(" ".join(left[1:-1]).split()), *last[:end]])
+    return {"left": left, "right": right, "quote": quote}
+
+
 # ------------------------------------------------------- what a review finding quotes
 
 #: Each way a review finding quotes the manuscript, and where it is filed (item 1 of the plan
@@ -15061,12 +15152,16 @@ QUIET_CLAIMS = ("{s} was associated with {o}", "A case of {o} after {s} was repo
 #: give the note: an effect, a cause and a negated claim on weak works only, a claim on weak
 #: works whose types include generic ones; and a hedged claim on weak works, a claim on weak
 #: works beside a study, beside a work whose types are not known, on works of generic types
-#: only, and a sentence with no word of the two rungs, which give nothing.
+#: only, and a sentence with no word of the two rungs, which give nothing; nor does such a
+#: sentence under a heading that holds a word of a rung, with no blank line between them, or
+#: in a pipe table whose other cell holds one (F02 of the Known-gaps triage).
 WEAK_SOURCE_KINDS = {
     "effect": True, "cause": True, "negated": True, "weak beside generic": True,
     "hedged": False, "some weak": False, "unknown": False, "generic only": False,
-    "quiet": False,
+    "quiet": False, "under a heading": False, "beside a cell": False,
 }  # fmt: skip
+#: A heading, or a table's cell, that opens with a word of the causation rung.
+CAUSAL_TITLES = ("Causes of {o}", "Causes and course of {o}")
 
 
 @st.composite
@@ -15114,7 +15209,7 @@ def weak_source_papers(
             words = [[word, rung]]
         elif kind == "hedged":
             template, words = draw(st.sampled_from(HEDGED_CLAIMS)), []
-        elif kind == "quiet":
+        elif kind in ("quiet", "under a heading", "beside a cell"):
             template, words = draw(st.sampled_from(QUIET_CLAIMS)), []
         else:
             pool = draw(st.sampled_from((EFFECT_CLAIMS, CAUSE_CLAIMS)))
@@ -15144,7 +15239,13 @@ def weak_source_papers(
         before = draw(st.sampled_from(("", "Reports were few. ")))
         after = draw(st.sampled_from(("", " The rate was stable.")))
         paragraph = before + sentence + after
-        if draw(st.booleans()):
+        title = draw(st.sampled_from(CAUSAL_TITLES)).format(o=o)
+        if kind == "under a heading":
+            form = draw(st.sampled_from(("## {t}\n{p}", "{t}\n" + "-" * len(title) + "\n{p}")))
+            paragraph = form.format(t=title, p=sentence + after)
+        elif kind == "beside a cell":
+            paragraph = f"| {title} |\n|---|\n| {sentence} |"
+        elif draw(st.booleans()):
             paragraph = paragraph.replace(" ", "\n", 1)
         if WEAK_SOURCE_KINDS[kind]:
             noted.append([len(lines) + 1, words, sorted(keys)])
@@ -26033,6 +26134,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "saved journal page": saved_pages(),
     "stored page": stored_pages(),
     "value as printed": printed_values(),
+    "hyphen joined": broken_words(),
+    "column page": column_pages(),
     "quotation": st.tuples(
         quotations(),
         st.sampled_from(("as it stands", "typed", "typed", "misquoted")),

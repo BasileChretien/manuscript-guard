@@ -23165,7 +23165,6 @@ _BLANK_FIELDS = [
     ("ledger", "locator", ""),
     ("ledger", "locator", " "),
     ("ledger", "quote", " "),
-    ("attested", "attested_by", " "),
     ("attested", "statement", "\t"),
     ("attested", "source", " "),
     ("attested", "locator", " "),
@@ -23203,9 +23202,9 @@ def test_an_attestation_signed_with_an_invisible_character_passes(
     project: Path, signature: str, refused: bool
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A field the literature schemas call blank is one
-    of white space only"): the schemas' `\\S` takes a zero-width space or a byte-order mark
-    for a character, so `attested_by` made of either passes the schema and G7 as a
-    signature that shows nothing, where one of white space fails."""
+    of white space only"): G7 takes a zero-width space or a byte-order mark for a character,
+    as the schemas' `\\S` does, so `attested_by` made of either passes as a signature that
+    shows nothing, where one of white space is unsigned."""
     from manuscript_guard.running import run_all
 
     path = project / "literature" / "attested.yaml"
@@ -23217,12 +23216,97 @@ def test_an_attestation_signed_with_an_invisible_character_passes(
     about = [(f.code, f.message) for f in report.failures
              if "attested" in f.message or "agency.withdrawn_estimate" in f.message]  # fmt: skip
     if refused:
-        # Refused, the value is not loaded, and the sentence binding it is unresolved too.
-        assert [code for code, _message in about][0] == "schema-violation", about
-        assert "entries/0/attested_by" in about[0][1]
+        # Unsigned, and said once: the value is read, so the sentences binding it resolve.
+        assert [code for code, _message in about] == ["attestation-unsigned"], about
     else:
         assert about == []
         assert _literature_report(project).ok
+
+
+
+@pytest.mark.parametrize("unsigned", ["", None], ids=["empty", "absent"])
+def test_an_unsigned_attestation_fails_once_and_its_bindings_resolve(
+    project: Path, unsigned: str | None
+) -> None:
+    """HTA B1 and B2: the entry the literature-verify skill drafts for the author to sign,
+    `attested_by: ""`, was refused by the schema twice ("should be non-empty", "does not
+    match"), and every key of attested.yaml was left unknown, so each sentence binding one
+    failed as a key that does not exist. It is one failure now, G7's, naming the file, and
+    the value is read."""
+    from manuscript_guard.running import run_all
+
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if unsigned is None:
+        del document["entries"][0]["attested_by"]
+    else:
+        document["entries"][0]["attested_by"] = unsigned
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
+    about = [(f.code, f.message) for f in report.failures
+             if "attested" in f.message or "agency.withdrawn_estimate" in f.message]  # fmt: skip
+    assert [code for code, _message in about] == ["attestation-unsigned"], about
+    assert "attested.yaml" in about[0][1]
+
+
+def test_an_entry_the_schema_refuses_leaves_the_rest_of_its_file(project: Path) -> None:
+    """HTA B1: one ledger entry refused left every key of the ledger unknown. The entry is left
+    out alone, the binding to it says that its entry is refused and where, with no guess at
+    another key, and the other entry of the file still resolves."""
+    path = project / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    del document["entries"][0]["locator"]
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    report = gate_report(project)
+    schema = [f for f in report.failures if f.code == "schema-violation"]
+    assert len(schema) == 1 and "entries/0" in schema[0].message, schema
+    unresolved = [f for f in report.failures if f.code == "unresolved-binding"]
+    assert {f.subject for f in unresolved} == {"lit.background.reported_incidence"}, unresolved
+    for said in unresolved:
+        assert "rests on an entry of ledger.yaml that the schema refuses" in said.message
+        assert "did you mean" not in said.hint and "ledger.yaml" in said.hint
+
+
+def test_a_file_the_schema_refuses_names_the_file_for_each_of_its_keys(project: Path) -> None:
+    """HTA B1: a file refused as a whole leaves all its entries out, and a binding to each is
+    said to rest on that file's refused entry rather than on a key that does not exist."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["schema"] = "manuscript-guard/attested/0"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    unresolved = [f for f in gate_report(project).failures if f.code == "unresolved-binding"]
+    assert unresolved and all(
+        "rests on an entry of attested.yaml" in f.message for f in unresolved
+    ), unresolved
+
+
+def test_an_empty_field_is_one_schema_finding(project: Path) -> None:
+    """HTA B2: a field that must hold something, left empty, broke the schema's `minLength`
+    and its `pattern` both, and was said twice."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"][0]["statement"] = ""
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    said = [f.message for f in gate_report(project).failures if f.code == "schema-violation"]
+    assert said == ["entries/0/statement: '' should be non-empty"], said
+
+
+def test_who_entered_an_attestation_may_be_said_and_a_model_named_there(project: Path) -> None:
+    """HTA B9: `entered_by` records who typed the entry and on whose word; a model may be named
+    there, where `attested_by` refuses one."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"][0]["entered_by"] = "Claude Code, on Ada Example's instruction"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    assert _literature_report(project).ok
+    document["entries"][0]["attested_by"] = "Claude Code"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert "attestation-not-human" in codes(_literature_report(project))
 
 
 def _literature_report(root: Path, change=None):

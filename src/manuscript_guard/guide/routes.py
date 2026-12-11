@@ -274,7 +274,7 @@ ROUTES: dict[str, Route] = {
     # hint names signs, judges, attests, approves or reads. An agent that wrote the name
     # would pass the gate with no person behind it.
     **_all("literature-verify", None, "attestation-not-human", "attestation-thin",
-           "judgement-not-human", who="author"),
+           "attestation-unsigned", "judgement-not-human", who="author"),
     # A proposed change to a citation is answered by a person, and only a person overrules
     # the rules (`references --refuse`, or `by` and `why` in literature/currency.yaml).
     **_all("literature-currency", ("references",), "currency-change-unanswered",
@@ -299,7 +299,7 @@ ROUTES: dict[str, Route] = {
 #: sign-off, or a decision to leave a finding as it stands: each routes with
 #: `who="author"`, and a test holds the list to that.
 PERSON_ONLY = frozenset({
-    "attestation-not-human", "attestation-thin", "judgement-not-human",
+    "attestation-not-human", "attestation-thin", "attestation-unsigned", "judgement-not-human",
     "currency-change-unanswered", "currency-decision-not-human", "currency-reply-not-a-person",
     "similar-decision-not-human", "data-source-not-a-person", "design-override-unsigned",
     "figures-not-seen", "journal-manual-unsigned", "approval-missing", "approval-stale",

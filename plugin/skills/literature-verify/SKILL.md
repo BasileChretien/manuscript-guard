@@ -183,10 +183,17 @@ to it. Say what was read, where in it, and why it could not be stored:
     2021 and no archived copy could be found, so no source file could be stored.
   attested_by: ""        # the user fills this in
   attested_on: 2026-08-03
+  entered_by: "<agent>, drafted for the author to sign"
 ```
 
 Leave `attested_by` empty and ask. Filling it in on the user's behalf defeats the only
-thing the file exists to record.
+thing the file exists to record. Until it is signed, `check` fails the entry once as
+`attestation-unsigned`; its value is read, so the bindings to it resolve meanwhile.
+
+`entered_by` (optional) says who typed the entry and on whose word. Fill it in whenever you
+write an entry: if the user tells you to put their name in `attested_by`, write it and say
+so there, "<agent>, on <name>'s instruction, <date>". A model may be named in
+`entered_by`, never in `attested_by`.
 
 ## 5. A passage for a cited statement
 

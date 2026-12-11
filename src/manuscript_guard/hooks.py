@@ -73,6 +73,7 @@ from manuscript_guard.hooks_words import (
     _TOOL_WORD,
     _command_words,
     _tool_words,
+    _without_bodies,
     _without_messages,
 )
 from manuscript_guard.hooks_write import (
@@ -96,8 +97,11 @@ def guard_submission(payload: dict) -> int:
     if payload.get("tool_name") == PATCH_TOOL:
         return 0
     # What a commit is told to say is no command and names no file: it is left out before
-    # the markers are asked, and before the words are read for a project.
-    command = _without_messages(str(payload.get("tool_input", {}).get("command", "")))
+    # the markers are asked, and before the words are read for a project. So is the body of
+    # a heredoc or a here-string that nothing on its lines runs (athlete-leakage-study A5).
+    command = _without_bodies(
+        _without_messages(str(payload.get("tool_input", {}).get("command", "")))
+    )
     publishes, deposits = _deposits(command)
     posts, names_posting = _posts(command)
     runs_vault, names_vault_run = _vault_runs(command)

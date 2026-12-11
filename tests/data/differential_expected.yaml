@@ -615,3 +615,10 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: submission in a body
+    why: >-
+      the body of a heredoc or a here-string that nothing on its lines runs is blanked before
+      the markers are asked, and `--submission` is a marker only as an option of the tool
+      (athlete-leakage-study A5; Basile, 2026-12-11): a note written with `cat > notes.md
+      <<'EOF'` that says "copy edits before submission", held by the base, is let through by
+      the working tree; the base has no such blanking and reads every body

@@ -10919,6 +10919,91 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
     return lines, [kind in HELP_NOT_ONLY for kind in kinds]
 
 
+#: The bodies of heredocs and here-strings that nothing on their lines runs: a file written,
+#: a pull request's body, a commit's message, a here-string kept for later, a heredoc whose
+#: tabs are taken off (`<<-`), two on one line; and `--submission` as another program's
+#: option. Each body reads as a submission to the markers, and the guard holds none of them
+#: (athlete-leakage-study A5).
+BODY_DATA = ("a file written", "a pull request's body", "a message read by -F -",
+             "a here-string message", "a here-string kept", "tabs taken off", "two on a line",
+             "another program's option")  # fmt: skip
+#: And the bodies a shell or an interpreter reads: by its name or its path, piped to it on the
+#: opening line or on the line after the body, a script written and then run, PowerShell's
+#: `Invoke-Expression` or a pipe from the here-string; and a body no line ends. The guard
+#: holds each, as it holds `--submission` given to the tool.
+BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
+            "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
+            "the tool's option")  # fmt: skip
+_BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
+_BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
+_BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
+              "Then run manuscript-guard check --submission.")  # fmt: skip
+_BODY_RUNS = ("manuscript-guard submit", "mguard check --submission",
+              "manuscript-guard build --stage submission")  # fmt: skip
+_BODY_SHELLS = ("bash", "sh", "zsh", "/bin/bash", "/usr/bin/env bash", "sudo bash", "bash.exe")
+_BODY_INTERPRETERS = ("python3 -", "python -", "python3.12 -", "node", "Rscript -", "perl")
+_BODY_POWERSHELL = ("pwsh -Command -", "powershell -NoProfile -Command -", "pwsh.exe -")
+_BODY_INVOKERS = ("Invoke-Expression", "iex", "& pwsh -Command")
+_OTHER_OPTIONS = ('grep -rn -- "--submission" docs', "pytest -q --submission",
+                  "echo 'pass --submission to check'")  # fmt: skip
+_TOOL_OPTIONS = ("manuscript-guard check --submission", "mguard check paper --submission",
+                 "python -m manuscript_guard check --strict --submission")  # fmt: skip
+
+
+def _body(draw: st.DrawFn, says: tuple[str, ...]) -> list[str]:
+    """One to three lines, one of them a submission to the markers."""
+    planted = draw(st.sampled_from(says))
+    other = draw(st.lists(st.sampled_from(("x", "", "two words", "  indented")), max_size=2))
+    other.insert(draw(st.integers(0, len(other))), planted)
+    return other
+
+
+def _body_line(draw: st.DrawFn, kind: str) -> str:
+    """A command of the kind, its body a submission to the markers."""
+    word = draw(st.sampled_from(_BODY_WORDS))
+    opened = draw(st.sampled_from(_BODY_QUOTES)).format(word)
+    quote = draw(st.sampled_from(("'", '"')))
+    body = "\n".join(_body(draw, _BODY_SAYS + _BODY_RUNS if kind in BODY_DATA else _BODY_RUNS))
+    shell = draw(st.sampled_from(_BODY_SHELLS))
+    if kind == "two on a line":
+        second = draw(st.sampled_from([one for one in _BODY_WORDS if one != word]))
+        return (f"cat <<{opened} - <<{second} > notes.md\n{body}\n{word}\n"
+                + "\n".join(_body(draw, _BODY_SAYS)) + f"\n{second}")  # fmt: skip
+    if kind == "tabs taken off":
+        tabbed = "\n".join("\t" + line for line in body.split("\n"))
+        return f"cat <<-{opened} > notes.md\n{tabbed}\n\t{word}"
+    return {
+        "a file written": f"cat > notes.md <<{opened}\n{body}\n{word}",
+        "a pull request's body": f'gh pr create --title hooks --body "$(cat <<{opened}\n{body}'
+        f'\n{word}\n)"',
+        "a message read by -F -": f"git commit -F - <<{opened}\n{body}\n{word}",
+        "a here-string message": f"git commit -m @{quote}\n{body}\n{quote}@",
+        "a here-string kept": f"$body = @{quote}\n{body}\n{quote}@\n"
+        "gh pr create --title hooks --body $body",
+        "another program's option": draw(st.sampled_from(_OTHER_OPTIONS)),
+        "a shell": f"{shell} <<{opened}\n{body}\n{word}",
+        "piped to a shell": f"cat <<{opened} | {shell}\n{body}\n{word}",
+        "piped on the line after": f"cat <<{opened} |\n{body}\n{word}\n{shell}",
+        "an interpreter": f"{draw(st.sampled_from(_BODY_INTERPRETERS))} <<{opened}\n{body}\n{word}",
+        "written, then run": f"cat > s.sh <<{opened} && {shell} s.sh\n{body}\n{word}",
+        "invoked by PowerShell": f"{draw(st.sampled_from(_BODY_INVOKERS))} @{quote}\n{body}\n"
+        f"{quote}@",
+        "piped to PowerShell": f"@{quote}\n{body}\n{quote}@ | "
+        + draw(st.sampled_from(_BODY_POWERSHELL)),
+        "not ended": f"cat > notes.md <<{opened}\n{body}",
+        "the tool's option": draw(st.sampled_from(_TOOL_OPTIONS)),
+    }[kind]
+
+
+@st.composite
+def body_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
+    """A command for each of `BODY_DATA` and `BODY_RUN`, in an order drawn each time; and
+    whether the submission guard holds it. Every example holds every kind, so that a rule
+    broken for one meets it under any seed."""
+    kinds = draw(st.permutations(BODY_DATA + BODY_RUN))
+    return [_body_line(draw, kind) for kind in kinds], [kind in BODY_RUN for kind in kinds]
+
+
 #: Each kind of column a table to profile holds, once in every table, and the type the data
 #: dictionary gives it, or None where the profile reads the type from the values:
 #: levels some of which are rare; levels whose only count held back is the rare ones', and
@@ -25410,6 +25495,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])
     ),
     "submission shaped": help_commands().flatmap(
+        lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])
+    ),
+    "submission in a body": body_commands().flatmap(
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])
     ),
     "data profile": profile_tables(),

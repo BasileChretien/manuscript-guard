@@ -99,6 +99,7 @@ from generated import (
     answered_papers,
     beside_edited,
     bindings,
+    body_commands,
     bold_planted,
     bold_pointers,
     bound_word_counts,
@@ -7250,6 +7251,25 @@ def test_a_submission_asked_only_for_its_help_is_let_through_and_no_other(
     a quote inside a word, and more than the one command (`hooks._submission_shaped`)."""
     lines, held = drawn
     read = READINGS["submission shaped"]()
+    assert [read({"command": line}) for line in lines] == held, lines
+
+
+# ------------------------------------------------ a submission in the body of a heredoc
+
+
+@holds(60, body_commands())
+def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
+    drawn: tuple[list[str], list[bool]],
+) -> None:
+    """The body of a heredoc or a here-string that nothing on its lines runs is text: a file
+    written, a pull request's body, a commit's message, a here-string kept for later; and
+    `--submission` given to another program is no submission. A body a shell or an
+    interpreter reads, by its name or its path, on the opening line, the closing line or the
+    line after the body, is read as the rest of the command is; so is a body no line ends,
+    and `--submission` given to the tool (`hooks_words._without_bodies`,
+    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5)."""
+    lines, held = drawn
+    read = READINGS["submission in a body"]()
     assert [read({"command": line}) for line in lines] == held, lines
 
 
@@ -28120,6 +28140,48 @@ def _no_help_is_let_through(patch: pytest.MonkeyPatch) -> None:
     _loosened(patch, r"(?!)")
 
 
+def _every_body_is_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_runs_what_it_reads", lambda line: False)
+
+
+def _no_body_is_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_without_bodies", lambda command: command)
+
+
+def _only_the_opening_line_is_asked(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_around", lambda lines, opening, end: [lines[opening]])
+
+
+def _a_versioned_interpreter_reads_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_VERSIONED", re.compile(r"(?!)"))
+
+
+def _a_body_no_line_ends_is_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    # Each body runs to the end of the command, as though every word ended it there.
+    blank = hooks_words._without_bodies
+    ends = "\nEOF\nEND\nNOTE\nBODY_1\n'@\n\"@"
+    patch.setattr(hooks_words, "_without_bodies",
+                  lambda command: blank(command + ends)[: len(command)])  # fmt: skip
+
+
+def _the_submission_option_is_anyones(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks
+
+    markers = hooks.SUBMISSION_MARKERS
+    patch.setattr(hooks, "SUBMISSION_MARKERS",
+                  re.compile(markers.pattern + r"|--submission\b", markers.flags))  # fmt: skip
+
+
 def _a_word_joined_by_colons_is_read_whole(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_vault
 
@@ -33910,6 +33972,30 @@ BROKEN = {
     "no help is let through": (
         _no_help_is_let_through,
         test_a_submission_asked_only_for_its_help_is_let_through_and_no_other,
+    ),
+    "the body of a heredoc a shell reads is text": (
+        _every_body_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "the body of a heredoc nothing runs is read": (
+        _no_body_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "only the line that opens a body is asked what reads it": (
+        _only_the_opening_line_is_asked,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "python3 and python3.12 run nothing": (
+        _a_versioned_interpreter_reads_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body no line ends is text": (
+        _a_body_no_line_ends_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "--submission is a marker after any program": (
+        _the_submission_option_is_anyones,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (
         _a_citation_is_cut_at_its_spaces,

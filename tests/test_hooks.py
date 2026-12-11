@@ -3600,7 +3600,7 @@ MESSAGES = [
     'git commit -am "move the tables up; copy nothing before submission"',
     'git commit -m"copy-edit the abstract before submission"',
     'git commit --message "copy the wording of the covering letter.docx"',
-    'git commit --message="say what the --submission option asks for"',
+    'git commit --message="say what manuscript-guard check --submission asks for"',
     'git commit -m "say when to run manuscript-guard submit"',
     'git commit -m "tables" -m "copy edits before submission"',
     'git commit -m "tables & figures" -m "copy edits before submission"',
@@ -3699,10 +3699,8 @@ NOT_BLANKED = {
     "an echo": 'echo "copy edits before submission"',
     "another version control tool": 'hg commit -m "copy edits before submission"',
     "no quotes": "git commit -m copy-edits-before-submission",
-    "a here-string": "git commit -m @'\ncopy edits before submission\n'@",
     "written $'...'": "git commit -m $'copy edits before submission'",
     "after a continued -m": "git commit -m " + chr(92) + '\n  "copy edits before submission"',
-    "a heredoc read by -F -": "git commit -F - <<'EOF'\ncopy edits before submission\nEOF",
     "a quote escaped inside": 'git commit -m "say ' + chr(92) + '"copy' + chr(92)
                               + '" before submission"',
     "a path to git": '/usr/bin/git commit -m "copy edits before submission"',
@@ -3736,6 +3734,125 @@ def test_a_command_with_many_values_is_read_in_linear_time(assert_linear) -> Non
         return "git status\n" + "tool --dry-run -am 'x1' a-b-c\n" * lines
 
     assert_linear(script, hooks_words._without_messages, 200, "the messages of a command, by value")
+
+
+# ------------------------------------------------- the body of a heredoc or a here-string
+#
+# athlete-leakage-study A5: an agent wrote a note with `cat > notes.md <<'EOF'`, a sentence in
+# it named `--submission`, and the guard refused the command as a submission. The body of a
+# heredoc or a here-string that nothing on its lines runs is data now, blanked as a message
+# is; and `--submission` is a marker only as an option of the tool (Basile, 2026-12-11).
+
+#: Text a command writes, sends or records, each body read as a submission by the markers.
+DATA_BODIES = {
+    "a file a heredoc writes": "cat > notes.md <<'EOF'\nThen run manuscript-guard check"
+    " --submission, and copy the pack to the submission folder.\nEOF",
+    "a pull request's body": "gh pr create --title hooks --body \"$(cat <<'EOF'\nThe guard"
+    " refused a note that names manuscript-guard check --submission.\nEOF\n)\"",
+    "a heredoc read by -F -": "git commit -F - <<'EOF'\ncopy edits before submission\nEOF",
+    "a message in a here-string": "git commit -m @'\ncopy edits before submission\n'@",
+    "a here-string kept for later": '$body = @"\nmanuscript-guard submit is the authors\' to'
+    ' run.\n"@\ngh pr create --title hooks --body $body',
+    "a heredoc with its tabs taken off": "cat <<-EOF > notes.md\n\tcopy edits before"
+    " submission\n\tEOF",
+    "two heredocs on one line": "cat <<A - <<B > notes.md\ncopy edits before submission\nA\n"
+    "zip the pack for the submission\nB",
+}
+
+#: A body something on its lines runs, each refused in a project that fails as `main` did.
+SCRIPT_BODIES = {
+    "a shell reads it": "bash <<'EOF'\nmanuscript-guard submit\nEOF",
+    "a shell by its path": "/usr/bin/env bash <<EOF\nmanuscript-guard submit\nEOF",
+    "piped to a shell": "cat <<'EOF' | sh\nmanuscript-guard submit\nEOF",
+    "piped on the line after": "cat <<'EOF' |\nmanuscript-guard submit\nEOF\nsh",
+    "python reads it": "python3 - <<'EOF'\nimport subprocess\n"
+    "subprocess.run('manuscript-guard submit', shell=True)\nEOF",
+    "a script written, then run": "cat > s.sh <<'EOF' && bash s.sh\nmanuscript-guard submit\nEOF",
+    "PowerShell runs it": "Invoke-Expression @'\nmanuscript-guard submit\n'@",
+    "piped to PowerShell": "@'\nmanuscript-guard submit\n'@ | pwsh -Command -",
+    "no line ends it": "cat > notes.md <<'EOF'\nmanuscript-guard submit",
+}
+
+
+@pytest.mark.parametrize("command", DATA_BODIES.values(), ids=DATA_BODIES.keys())
+def test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command(
+    command: str, above: Path, capsys
+) -> None:
+    assert SUBMISSION_MARKERS.search(command), "submission-shaped, to the markers alone"
+    assert sent(command, above / "paper", capsys) is None, command
+    assert sent(command, above, capsys) is None, command
+
+
+@pytest.mark.parametrize("command", SCRIPT_BODIES.values(), ids=SCRIPT_BODIES.keys())
+def test_the_body_of_a_heredoc_a_shell_runs_is_read_as_a_command(
+    command: str, above: Path, capsys
+) -> None:
+    assert hooks_words._without_bodies(command) == command
+    assert decision(sent(command, above / "paper", capsys)) == "deny", command
+
+
+def test_a_body_is_blanked_to_its_own_length_and_keeps_its_line_ends() -> None:
+    """As a message is: the markers count characters on a line, so what stands on either
+    side of a body is read as it was, and only the body changes."""
+    for command in DATA_BODIES.values():
+        blanked = hooks_words._without_bodies(command)
+        assert [len(line) for line in blanked.split("\n")] == [
+            len(line) for line in command.split("\n")
+        ], command
+        changed = [at for at, was in enumerate(command) if blanked[at] != was]
+        assert changed and all(blanked[at] == " " for at in changed), command
+        assert SUBMISSION_MARKERS.search(blanked) is None, command
+    # What follows the body is read: the line after it, and a command after that.
+    after = "cat > notes.md <<'EOF'\ncopy edits\nEOF\nmanuscript-guard submit"
+    assert hooks_words._without_bodies(after).endswith("\nEOF\nmanuscript-guard submit")
+
+
+#: `--submission` written where it is no option of the tool: searched for, said, or an
+#: option of another program. `main` read each as a submission.
+NAMES_THE_OPTION = [
+    'grep -rn -- "--submission" src docs',
+    "echo 'pass --submission to check for the journal's stage'",
+    "pytest -q tests/test_hooks.py -k submission --submission",
+]
+#: `--submission` given to the tool, in the same command, by any of its names.
+OPTION_OF_THE_TOOL = [
+    "manuscript-guard check --submission",
+    "mguard check paper --submission",
+    "python -m manuscript_guard check --submission",
+    "manuscript-guard check --strict " + chr(92) + "\n  --submission",
+    "cd paper; manuscript-guard check --submission | tail -5",
+]
+
+
+def test_the_submission_option_is_a_marker_only_as_the_tools_option() -> None:
+    for command in NAMES_THE_OPTION:
+        assert SUBMISSION_MARKERS.search(command) is None, command
+    for command in OPTION_OF_THE_TOOL:
+        assert SUBMISSION_MARKERS.search(command), command
+    # Not the option of the next command on the line, nor of a command before the tool's.
+    assert SUBMISSION_MARKERS.search("manuscript-guard check; pytest --submission") is None
+    assert SUBMISSION_MARKERS.search("pytest --submission && manuscript-guard check") is None
+
+
+def test_the_submission_option_in_a_list_of_arguments_is_no_marker() -> None:
+    """A known gap (DESIGN.md, Known gaps, "The body of a heredoc or a here-string is text
+    unless a command on its lines runs it."): the markers read the tool and its subcommand
+    as words of a command, and a list of a program's arguments is none."""
+    listed = 'subprocess.run(["mguard", "check", "--submission"])'
+    assert SUBMISSION_MARKERS.search(listed) is None
+    assert SUBMISSION_MARKERS.search('subprocess.run(["mguard", "submit"])') is None
+    assert SUBMISSION_MARKERS.search('subprocess.run("mguard check --submission", shell=True)')
+
+
+def test_a_command_with_many_bodies_is_read_in_linear_time(assert_linear) -> None:
+    """The end of each body is looked up among the lines that could end it, not searched
+    for line by line: a here-string opened on every line and never closed would otherwise
+    have the rest of the command read again for each."""
+
+    def script(lines: int) -> str:
+        return "cat <<EOF > notes.md\nx\nEOF\n@'\n" * lines
+
+    assert_linear(script, hooks_words._without_bodies, 200, "the bodies of a command")
 
 
 def test_a_word_too_long_to_be_a_path_is_not_walked(above: Path) -> None:

@@ -11,6 +11,7 @@ import`, `deposit`, `report-issue` and `communicate` in `hooks.py`, and the vaul
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 from pathlib import Path
@@ -138,6 +139,138 @@ def _without_messages(command: str) -> str:
         else:
             searched = found.start("said")  # not a message: what it holds is read as before
     return "".join(pieces) + command[at:]
+
+
+#: A heredoc's operator, `<<EOF`, `<<-EOF`, `<< 'EOF'`, `<<"EOF"` or `<<\EOF`, and its word;
+#: not bash's here-string `<<<`, whose text is on its own line.
+_HEREDOC = re.compile(
+    r"""(?<!<)<<(?!<)(?P<tabs>-)?[ \t]*"""
+    r"""(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\n]+)"|\\?(?P<bare>[A-Za-z_][\w.-]*))"""
+)
+#: A PowerShell here-string's opening, `@'` or `@"` at the end of its line; it ends at a line
+#: that opens with the same quote and `@`.
+_HERE_STRING = re.compile(r"""@(?P<quote>['"])[ \t]*\r?$""")
+#: Where a command starts on a line, and its first word: at the line's start, after `|`,
+#: `;`, `&`, a bracket, a brace, a backtick or `$(`, past any `NAME=value` and PowerShell's
+#: call operator `&`; the word bare or in quotes.
+_COMMAND_START = re.compile(
+    r"""(?:^|[|;&({`]|\$\()[ \t]*(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:&[ \t]*)?"""
+    r"""(?:"(?P<double>[^"\n]*)"|'(?P<single>[^'\n]*)'|(?P<bare>[^\s|;&()<>"'`]+))"""
+)
+#: What runs the text it reads as commands or code, by its name with no folder and no
+#: `.exe`: a shell, an interpreter, a program that starts another (`sudo`, `env`, `xargs`,
+#: `ssh`, `docker`), PowerShell's `Invoke-Expression`, and a database's shell, which can run
+#: a command too. A heredoc or a here-string given to one of these is a script, and is read
+#: as the rest of the command is (athlete-leakage-study A5; Basile, 2026-12-11).
+_RUNS_WHAT_IT_READS = frozenset({
+    "sh", "bash", "zsh", "dash", "ksh", "mksh", "csh", "tcsh", "fish", "ash", "busybox",
+    "pwsh", "powershell", "cmd", "py", "pythonw", "node", "nodejs", "deno", "bun", "ruby",
+    "irb", "perl", "php", "r", "rscript", "julia", "lua", "tclsh", "wish", "ssh", "docker",
+    "podman", "kubectl", "wsl", "sudo", "doas", "su", "env", "xargs", "source", ".", "eval",
+    "exec", "command", "builtin", "iex", "invoke-expression", "invoke-command",
+    "start-process", "time", "nohup", "nice", "timeout", "watch", "uv", "uvx", "conda",
+    "mamba", "poetry", "pipx", "npx", "pnpm", "yarn", "make", "osascript", "cscript",
+    "wscript", "at", "batch", "crontab", "script", "expect", "gdb", "sqlite3", "psql",
+    "mysql", "duckdb",
+})  # fmt: skip
+#: A name that is one of those with a version after it: `python3.12`, `pypy3`, `perl5`.
+_VERSIONED = re.compile(r"(?:python|pypy|perl|ruby|php|lua|node)[\d.]*")
+#: How a line goes on past a heredoc's body: the command continues on the line after it.
+_GOES_ON = ("|", "&&", "||", "\\", "`")
+
+
+def _runs_what_it_reads(line: str) -> bool:
+    """Whether a command on this line runs what it reads: a word at a command's start that
+    names a shell or an interpreter (`_RUNS_WHAT_IT_READS`)."""
+    for found in _COMMAND_START.finditer(line):
+        word = found["bare"] or found["double"] or found["single"] or ""
+        name = re.split(r"[\\/]", word)[-1].lower()
+        name = re.sub(r"\.(?:exe|cmd|bat|ps1|com)$", "", name)
+        if name in _RUNS_WHAT_IT_READS or _VERSIONED.fullmatch(name):
+            return True
+    return False
+
+
+def _ends(lines: list[str]) -> tuple[dict[str, list[int]], ...]:
+    """The lines a heredoc may end at, by what they hold: as written (a line's `\\r` aside),
+    and with its leading tabs taken off, for `<<-`; and the lines a here-string may end at,
+    by its quote. Each list in the order of the lines, so that the first after a line is
+    found by halving, and a command of many bodies is read in a time its length sets."""
+    exact: dict[str, list[int]] = {}
+    untabbed: dict[str, list[int]] = {}
+    closing: dict[str, list[int]] = {}
+    for at, line in enumerate(lines):
+        line = line.rstrip("\r")
+        exact.setdefault(line, []).append(at)
+        untabbed.setdefault(line.lstrip("\t"), []).append(at)
+        if line[:2] in ("'@", '"@'):
+            closing.setdefault(line[0], []).append(at)
+    return exact, untabbed, closing
+
+
+def _first_after(found: dict[str, list[int]], key: str, after: int) -> int | None:
+    """The first line after `after` that `found` lists under `key`, if any."""
+    places = found.get(key, [])
+    at = bisect.bisect_right(places, after)
+    return places[at] if at < len(places) else None
+
+
+def _around(lines: list[str], opening: int, end: int) -> list[str]:
+    """The lines a command that reads the bodies opened on line `opening` may stand on: that
+    line, the line that ends the last of them (a here-string's `'@ | pwsh`), and the line
+    after it where the opening line goes on past the bodies (`cat <<EOF |`)."""
+    around = [lines[opening], lines[end]]
+    if lines[opening].rstrip().endswith(_GOES_ON) and end + 1 < len(lines):
+        around.append(lines[end + 1])
+    return around
+
+
+def _without_bodies(command: str) -> str:
+    """The command with the body of each heredoc and PowerShell here-string blanked, where
+    what reads it runs no code: a file written with `cat > notes.md <<'EOF'`, a message, a
+    pull request's body. That text is data, and a sentence in it that names `--submission`
+    or a submission is not a submission (athlete-leakage-study A5).
+
+    Kept, and read as the rest of the command is, where a command on the line that opens it,
+    or on the line after it where the line goes on past the body (`|`, `&&`, `\\`), or on a
+    here-string's closing line, runs what it reads: `bash <<'EOF'`, `cat <<EOF | sh`,
+    `Invoke-Expression @'`, `'@ | pwsh -Command -`. A body with no line that ends it is left
+    as it is. Blanked to its own length, its line ends kept, as a message is
+    (`_without_messages`). Read once, from the top: a heredoc inside a body is the body's.
+    """
+    if "<<" not in command and "@'" not in command and '@"' not in command:
+        return command
+    lines = command.split("\n")
+    exact, untabbed, closing = _ends(lines)
+    blank: list[tuple[int, int]] = []  # first and last line of each body to blank
+    at = 0
+    while at < len(lines):
+        line = lines[at]
+        bodies: list[tuple[int, int, int]] = []  # first, last, end line
+        start = at + 1
+        for found in _HEREDOC.finditer(line):
+            word = found["single"] or found["double"] or found["bare"]
+            end = _first_after(untabbed if found["tabs"] else exact, word, start - 1)
+            if end is None:
+                break
+            bodies.append((start, end - 1, end))
+            start = end + 1
+        opened = _HERE_STRING.search(line)
+        if not bodies and opened:
+            close = _first_after(closing, opened["quote"], at)
+            if close is not None:
+                bodies.append((at + 1, close - 1, close))
+        if not bodies:
+            at += 1
+            continue
+        last = bodies[-1][2]
+        if not any(_runs_what_it_reads(one) for one in _around(lines, at, last)):
+            blank += [(first, final) for first, final, _end in bodies if first <= final]
+        at = last + 1
+    for first, final in blank:
+        for n in range(first, final + 1):
+            lines[n] = _NOT_A_LINE_END.sub(" ", lines[n])
+    return "\n".join(lines)
 
 
 def _spelt(word: str, cwd: Path) -> Path | None:

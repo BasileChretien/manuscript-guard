@@ -4558,10 +4558,11 @@ Open, recorded as each change landed:
     wherever the letters `git` stand: after `--exclude=.git` or `python
     ~/git/tools/send.py`, what follows `-m` is a path or a text to act on, and is read.
     What is left:
-    - Text given any other way: a title or a body handed to `gh`, an `echo`, the message
-      of another version control tool, and a git message with no quotes round it, in a
-      PowerShell here-string (`-m @'...'@`), written `$'...'`, on the line after a
-      continued `-m`, or read from a heredoc by `-F -`.
+    - Text given any other way: a title or a body handed to `gh` in quotes, an `echo`, the
+      message of another version control tool, and a git message with no quotes round it,
+      written `$'...'` or on the line after a continued `-m`. A message in a PowerShell
+      here-string (`-m @'...'@`) or read from a heredoc by `-F -` is blanked since
+      2026-12-11, as the body of a heredoc that nothing runs (below).
     - A message with a quote escaped inside it is blanked as far as that quote, and the
       rest is read: `git commit -m "say \"copy\" before submission"` is refused.
     - A message is not git's to the guard where `git` is not the first word of its
@@ -4574,6 +4575,30 @@ Open, recorded as each change landed:
       it did before.
     Found in the review of #137.
     Pinned by `tests/test_hooks.py::test_a_message_not_blanked_is_read_as_a_command`.
+  - *The body of a heredoc or a here-string is text unless a command on its lines runs it.*
+    Until 2026-12-11 a note written with `cat > notes.md <<'EOF'`, or a pull request's body
+    given through a heredoc, was refused in a project that fails where a sentence in it
+    named `--submission` (athlete-leakage-study A5). A body is now blanked before the
+    markers are asked, to its own length with its line ends kept, unless a command on the
+    line that opens it, on the line that ends it, or on the line after where the opening
+    line goes on (`|`, `&&`, `\`) is a shell, an interpreter or a program that starts
+    another, by its name or its path: `bash <<'EOF'`, `cat <<EOF | sh`, `python3 - <<EOF`
+    and `'@ | pwsh -Command -` are read as before, and so is a body no line ends. And
+    `--submission` is a marker only as an option of the tool, in the same command: `grep --
+    "--submission" docs` is no submission. Basile chose both, 2026-12-11.
+    Pinned by `tests/test_hooks.py::test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command`
+    and `tests/test_hooks.py::test_the_body_of_a_heredoc_a_shell_runs_is_read_as_a_command`.
+    - A body read by a program the list does not name, or named through a variable
+      (`$SHELL <<EOF`, `"$PY" - <<EOF`), is text, and a submission in it is let through.
+      Accepted.
+    - `<<` inside a quoted string is read as a heredoc where a later line is the word after
+      it, and the lines between are blanked: after `echo "a <<b"`, a line
+      `manuscript-guard submit` and then a line `b`, the submission is not held. Accepted.
+    - A program that names the tool's arguments as a list, `subprocess.run(["mguard",
+      "check", "--submission"])`, is no submission to the markers, which read the tool and
+      its subcommand as words of a command. `main` held it for the bare `--submission`, and
+      already let `["mguard", "submit"]` through.
+      Pinned by `tests/test_hooks.py::test_the_submission_option_in_a_list_of_arguments_is_no_marker`.
   - *A word that is the folder's name is taken for the folder.* With the paper in `paper/`,
     `git push origin paper  # submission` from the folder above is held to it, though the
     word is a branch. So is `Paper` on Windows, which ignores case, `paper.` there too,

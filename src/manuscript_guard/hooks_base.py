@@ -150,9 +150,12 @@ _SAME_COMMAND = rf"(?:(?!{_TOOL}[A-Za-z])(?:[^\n;&|]|[\\`]\r?\n))*?"
 SUBMISSION_MARKERS = re.compile(
     # The unambiguous ones: asking for a submission pack, for a build at the submission
     # stage, or for submission standards. `--stage submission` is a marker after `build`
-    # only: after `check` it is the command a refusal tells its reader to run.
-    _TOOL + r"(?:submit\b|build\b" + _SAME_COMMAND + r"--stage[\s=]+[\"']?submission\b)|"
-    r"--submission\b|"
+    # only: after `check` it is the command a refusal tells its reader to run. And
+    # `--submission` as an option of the tool, in the same invocation: alone, a sentence that
+    # names the option, in a pull request's body or a file a heredoc writes, read as a
+    # submission (athlete-leakage-study A5; Basile, 2026-12-11).
+    _TOOL + r"(?:submit\b|build\b" + _SAME_COMMAND + r"--stage[\s=]+[\"']?submission\b"
+    r"|[A-Za-z]" + _SAME_COMMAND + r"--submission\b)|"
     # Moving a submission somewhere: an action verb near the pack or a built document.
     r"\b(?:zip|tar|scp|rsync|cp|copy|mv|move|curl|wget|mail|sendmail|git\s+push|"
     # The same verbs as PowerShell and Windows spell them, since on Windows an agent's shell

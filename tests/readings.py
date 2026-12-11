@@ -3354,6 +3354,20 @@ def _blind_names() -> Reading:
     return blind_names
 
 
+@reading("blind family names")
+def _blind_family_names() -> Reading:
+    """Each family name of `generated.PEOPLE` standing alone in a text, and where: what the
+    build warns of in a document reviewed blind."""
+    from manuscript_guard.build.blinding import families_in, family_names, sought
+
+    wanted, families = sought(PEOPLE), family_names(PEOPLE)
+
+    def blind_family_names(text: str) -> list[list[Any]]:
+        return [[what, start] for what, start in families_in(text, families, wanted)]
+
+    return blind_family_names
+
+
 # ------------------------------------------------- what a Word document hides from its reader
 
 #: How a run of a generated document looks, by name: the run properties Word reads it with.
@@ -3612,6 +3626,36 @@ def _quotation() -> Reading:
         }
 
     return quotation
+
+
+@reading("stored page")
+def _stored_page() -> Reading:
+    """The text the literature chain reads of a stored copy of a web page (`read_source`),
+    from a generated page's bytes, in the character set the page declares."""
+    from manuscript_guard.literature.sources import read_source
+
+    def found(pages: list[dict[str, Any]]) -> list[str]:
+        read = []
+        with tempfile.TemporaryDirectory() as folder:
+            for at, page in enumerate(pages):
+                stored = Path(folder) / f"page{at}.html"
+                stored.write_bytes(bytes.fromhex(page["bytes"]))
+                read.append(read_source(stored))
+        return read
+
+    return found
+
+
+@reading("value as printed")
+def _value_as_printed() -> Reading:
+    """Whether a quotation states a value, for quotations that print a number otherwise than
+    the value does: grouped in threes, or in the full-width digits of East Asian type."""
+    from manuscript_guard.literature.sources import states_value
+
+    def stated(asked: list[dict[str, str]]) -> list[bool]:
+        return [states_value(each["quote"], each["value"]) for each in asked]
+
+    return stated
 
 
 @reading("pdf figure")

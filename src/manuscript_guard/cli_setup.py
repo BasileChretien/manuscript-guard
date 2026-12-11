@@ -730,13 +730,6 @@ def _init_workflow_only(args: argparse.Namespace) -> int:
 
 
 #: Why each line `init` prints for a repository's own git files belongs there.
-_GIT_LINES = {
-    ".gitignore": "it does not leave out what the build writes (`build/`) or the stored copies "
-                  "of cited works, paywalled papers among them, which a public repository "
-                  "would publish (`literature/sources/*`)",
-}  # fmt: skip
-
-
 #: Why each line of `.gitattributes` belongs there: one reason a line, said for those missing.
 _ATTRIBUTE_LINES = {
     "* text=auto eol=lf": "it does not check text out with LF line endings everywhere, and "
@@ -760,15 +753,25 @@ def _say_git_lines(wanted: dict[str, list[str]], root: Path) -> None:
     `scaffold.rewrite_attributes` applies, each line named by its number and quoted as the
     file writes it (rounds 3 and 4). Each reason is true of the file as it is: one that keeps
     its SVGs as bytes is told that only the change it is asked for would undo that (round 4)."""
-    from manuscript_guard.scaffold import EOL_LINE, SVG_BINARY, attributes_advice, read_lines
+    from manuscript_guard.scaffold import (
+        EOL_LINE,
+        SVG_BINARY,
+        attributes_advice,
+        ignore_lines,
+        read_lines,
+    )
 
     for name, lines in wanted.items():
         advice = None
         if name == ".gitattributes":
             attributes = read_lines(Path(root) / name) or []
             advice = attributes_advice(attributes)
-        why = _GIT_LINES.get(name) or ", and ".join(
-            _SVG_KEPT_UNTIL_CHANGED if line == SVG_BINARY and advice and advice.svg_kept
+        # A reason for each line missing, and for no other: one sentence for both said the
+        # file did not leave out `build/` where it did.
+        ignored = {line.line: line.why for line in ignore_lines(Path(root))}
+        why = ", and ".join(
+            ignored[line] if name == ".gitignore"
+            else _SVG_KEPT_UNTIL_CHANGED if line == SVG_BINARY and advice and advice.svg_kept
             else _ATTRIBUTE_LINES.get(line) or _BINARY_UNDONE.format(line=line)
             for line in lines)  # fmt: skip
         where = "Add these lines to it"

@@ -24613,7 +24613,7 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
 
     low = draw(st.integers(0, 19))
     high = draw(st.integers(low + 1, 20))
-    at = draw(st.sampled_from(("in", "at", "for")))
+    at = draw(st.sampled_from(("in", "at", "for", "after", "during", "by")))
     counted(f"Events fell from {draw(st.integers(21, 99))} {at} "
             f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
             f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip

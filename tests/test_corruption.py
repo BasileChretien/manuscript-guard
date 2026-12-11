@@ -14710,13 +14710,16 @@ def test_a_count_a_word_before_its_label_word_again_is_a_number(project: Path) -
     """HTA B6, review round 3 of #1046: once a label word a word after a list no longer ended
     it (round 2), a count a word before the list's own label word again was read as its last
     label, "Events fell from 8 in arm 1 to 6 in arm 2", where round 2's base reported the 6.
-    The list's own word again ends it a word apart, as the people it counts do; another
-    label word, "grades 3-4 in arm A", only at once."""
+    The list's own word again ends it a word apart, as the people it counts do, unless that
+    word is a join (Basile, 2026-12-12, after rounds 4 and 5): "grade 3 or 4 and grade 5" is
+    a list, and "from 12 after round 1 to 18 after round 2" reports its 18. Another label
+    word, "grades 3-4 in arm A", ends a list only at once."""
     reported = _reported(project, [
         "Events fell from 8 in arm 1 to 6 in arm 2, and scores rose from 3 at grade 1 to 9 at "
-        "grade 2. Grades 3-4 in arm A were rarer. Grade 3 or 4 and grade 5 events occurred.\n",
+        "grade 2. Grades 3-4 in arm A were rarer. Grade 3 or 4 and grade 5 events occurred. "
+        "Agreed items rose from 12 after round 1 to 18 after round 2.\n",
     ])  # fmt: skip
-    assert {"6", "9"} <= reported and not {"3-4", "4"} & reported, reported
+    assert {"6", "9", "18"} <= reported and not {"3-4", "4"} & reported, reported
 
 
 def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(

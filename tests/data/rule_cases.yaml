@@ -367,6 +367,7 @@ structural:
       - {text: "Events fell from 8 in arm 1 to 6 in arm 2.", atom: "6"}
       - {text: "Scores rose from 3 at grade 1 to 9 at grade 2.", atom: "9"}
       - {text: "Rates rose from 4 in groups 1 to 7 in group 2.", atom: "7"}
+      - {text: "Agreed items rose from 12 after round 1 to 18 after round 2.", atom: "18"}
       - {text: "In group 2 and 12 volunteers withdrew.", atom: "12"}
       # The label word again, the people with a word of any kind between, or a multiplier.
       - {text: "There were 7 grade 3 or 4 grade 4 events.", atom: "4"}

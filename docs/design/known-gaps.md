@@ -2940,7 +2940,9 @@ Open, recorded as each change landed:
   a script and a stylesheet are not. A superscript or a subscript beside a digit is set
   apart from it, `13.4<sup>2</sup>` read as "13.4 2" and `H<sub>2</sub>O` as "H 2 O", so a
   quote typed "H2O" is not found in it; between two letters one joins them, as any inline
-  element does. Accepted.
+  element does. A digit on each side of any other element's start or end, or of a comment,
+  is set apart from the other, `13.4<span>2</span>` and `13.4<a>2</a>` read as "13.4 2", so
+  a number a page writes with a tag inside it, `1<b>2</b>`, is two numbers. Accepted.
 - **A source's full-width forms are read as ASCII, and nothing else of East Asian type is
   folded.** The full-width digits, letters, stops and brackets (U+FF01 to U+FF5E) are read
   as the characters a person types for them, so that "１４．２％" states 14.2%. Half-width

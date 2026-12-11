@@ -138,7 +138,25 @@ _APART = frozenset({"sup", "sub"})
 #: Where an element of `_APART` opens or closes, in the page's text until it is read: a NUL,
 #: which no page's text keeps.
 _EDGE = "\x00"
-_AT_A_DIGIT = re.compile(r"(?<=\d)\x00+|\x00+(?=\d)")
+#: Where any other element opens or closes, or a comment stands: a digit on each side of it
+#: stays apart from the other, `13.4<span>2</span>` read as "13.4 2" as it was before the
+#: reading joined inline elements, since a raised `<span>`, a link or `<i>` sets a reference
+#: mark or an exponent as `<sup>` does (round 2 of #1019). Letters and a digit join across it.
+_SEAM = "\x01"
+#: A run of the marks where elements open or close.
+_MARKS = re.compile(r"[\x00\x01]+")
+
+
+def _parted(text: str) -> str:
+    """`text` with each run of `_MARKS` read: a space between two digits, or beside a digit
+    where an element of `_APART` opens or closes in it, and nothing otherwise."""
+
+    def read(run: re.Match[str]) -> str:
+        digits = (text[run.start() - 1 : run.start()].isdecimal(),
+                  text[run.end() : run.end() + 1].isdecimal())  # fmt: skip
+        return " " if all(digits) or (_EDGE in run.group() and any(digits)) else ""
+
+    return _MARKS.sub(read, text)
 
 
 def _page_shown(path: Path) -> str:
@@ -150,13 +168,14 @@ def _page_shown(path: Path) -> str:
     A government's page in Shift_JIS read as UTF-8 held no Japanese sentence, an entity was
     left as typed, and a tag set a space inside a Japanese sentence, so a true quote was refused
     (Drug_Japan D24 and D27). A superscript or a subscript beside a digit is set apart from
-    it by a space (`_APART`)."""
+    it by a space (`_APART`), and so is a digit from a digit on the other side of any
+    element's start or end (`_SEAM`)."""
     from manuscript_guard.gates.journal_quotes import _decoded, _Shown
 
-    shown = _Shown(_UNREAD, edged=_APART, edge=_EDGE)
-    shown.feed(_decoded(path.read_bytes()).replace(_EDGE, ""))
+    shown = _Shown(_UNREAD, edged=_APART, edge=_EDGE, seam=_SEAM)
+    shown.feed(_MARKS.sub("", _decoded(path.read_bytes())))
     shown.close()
-    return _AT_A_DIGIT.sub(" ", "".join(shown.parts)).replace(_EDGE, "")
+    return _parted("".join(shown.parts))
 
 
 def _read_pdf(path: Path, *, layout: bool = True) -> str:

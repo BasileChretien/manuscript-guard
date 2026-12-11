@@ -7731,6 +7731,7 @@ PAGE_WORDS = (
     "the", "reporting", "odds", "ratio", "e\N{LATIN SMALL LIGATURE FF}ect", "14", "R&D", "a<b",
     "\N{LEFT DOUBLE QUOTATION MARK}serious\N{RIGHT DOUBLE QUOTATION MARK}", "Δ9-THC",
     "危険ドラッグ", "販売店は", "平成27年", "全滅しました", "大麻等の", "施用", "cases",
+    "reports",
 )  # fmt: skip
 #: How a page declares the character set it is written in, and that set: not at all (in
 #: UTF-8), in `<meta charset>`, in `<meta http-equiv>`, and in an XML declaration.
@@ -7744,12 +7745,17 @@ PAGE_CHARSETS = (
 #: numbered or a hexadecimal entity; inside an inline element, or split by one; and with a
 #: block's end, or a no-break space written as an entity, after it (Drug_Japan D24, D27);
 #: and with a superscript or a subscript of a digit after it, which a digit keeps apart
-#: (round 1 of #1019).
+#: (round 1 of #1019); and after it a number, then a digit in any other element or after a
+#: comment, which a digit on each side of the element's edge keeps apart (round 2 of #1019).
 PAGE_MARKUP = ("plain", "named entity", "numbered entity", "hex entity", "inline around",
                "inline inside", "block after", "space entity after",
-               "digit raised after")  # fmt: skip
+               "digit raised after", "digit marked after")  # fmt: skip
 #: The inline elements a digit beside them keeps apart, as the reading has them.
 PAGE_APART = ("<sup>{}</sup>", "<sub>{}</sub>")
+#: Other markup a reference mark or an exponent is set in: a raised `<span>` (as Google Docs
+#: exports a superscript), a link, an italic, a bold, and a comment before it.
+PAGE_MARKED = ("<span style='vertical-align:super'>{}</span>", "<a href='#r2'>{}</a>",
+               "<i>{}</i>", "<b>{}</b>", "<!-- note -->{}")  # fmt: skip
 
 
 def _escaped(text: str) -> str:
@@ -7760,7 +7766,7 @@ def _escaped(text: str) -> str:
 def _page_word_written(draw: st.DrawFn, word: str, markup: str) -> tuple[str, str, str]:
     """`word` as a page's markup writes it in the way `markup` names, what follows it, and
     what a browser's reading of it gives: the word, or for a superscript or a subscript beside
-    a digit, its two sides apart."""
+    a digit, or any element between two digits, its two sides apart."""
     import html.entities
 
     gap = draw(st.sampled_from((" ", "\n", "  ")))
@@ -7777,7 +7783,8 @@ def _page_word_written(draw: st.DrawFn, word: str, markup: str) -> tuple[str, st
     if markup == "inline inside":
         cut = draw(st.integers(1, len(word) - 1))
         element = draw(st.sampled_from(SAVED_INLINE))
-        apart = element in PAGE_APART and (word[cut - 1].isdigit() or word[cut].isdigit())
+        digits = word[cut - 1].isdigit(), word[cut].isdigit()
+        apart = all(digits) or (element in PAGE_APART and any(digits))
         read = word[:cut] + " " + word[cut:] if apart else word
         return element.format(_escaped(word[:cut])) + _escaped(word[cut:]), gap, read
     if markup == "block after":
@@ -7788,6 +7795,10 @@ def _page_word_written(draw: st.DrawFn, word: str, markup: str) -> tuple[str, st
         digit = str(draw(st.integers(0, 9)))
         return _escaped(word) + draw(st.sampled_from(PAGE_APART)).format(digit), gap, (
             word + " " + digit)
+    if markup == "digit marked after":
+        digit = str(draw(st.integers(0, 9)))
+        marked = draw(st.sampled_from(PAGE_MARKED)).format(digit)
+        return _escaped(word) + " 13.4" + marked, gap, f"{word} 13.4 {digit}"
     return _escaped(word), gap, word
 
 

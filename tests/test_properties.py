@@ -21612,9 +21612,10 @@ def test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declar
     nothing of its script or its stylesheet. A Shift_JIS page read as UTF-8 was replacement
     characters, `&amp;` stayed as it is written, and a word split by `<b>` was two
     (Drug_Japan D24, D27). A superscript or a subscript beside a digit stays apart from it:
-    `13.4<sup>2</sup>` read as 13.42 verified that misquote (round 1 of #1019). A page of
-    each declaration of `PAGE_CHARSETS` is in every example, and every way of `PAGE_MARKUP`
-    on every page."""
+    `13.4<sup>2</sup>` read as 13.42 verified that misquote (round 1 of #1019), and so does a
+    digit from a digit on the other side of any element or a comment, a raised `<span>` or a
+    link among them (round 2). A page of each declaration of `PAGE_CHARSETS` is in every
+    example, and every way of `PAGE_MARKUP` on every page."""
     read = READINGS["stored page"]()(pages)
     for page, text in zip(pages, read, strict=True):
         assert text == normalise(" ".join(page["words"])), (page["split"], text)
@@ -24430,6 +24431,10 @@ def _an_inline_element_parts_its_words(patch: pytest.MonkeyPatch) -> None:
 
 def _a_raised_digit_joins_the_number(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(literature_sources, "_APART", frozenset())
+
+
+def _an_element_joins_two_digits(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(literature_sources, "_SEAM", "")
 
 
 def _a_mark_after_a_word_keeps_a_number_out(patch: pytest.MonkeyPatch) -> None:
@@ -39623,6 +39628,10 @@ BROKEN = {
     ),
     "a superscript joins the digit beside it": (
         _a_raised_digit_joins_the_number,
+        test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
+    ),
+    "an element joins the digits on either side of it": (
+        _an_element_joins_two_digits,
         test_a_stored_page_is_read_as_a_browser_shows_it_in_the_characters_it_declares,
     ),
     "a comma or a stop after a word keeps a number out": (

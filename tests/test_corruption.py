@@ -23362,6 +23362,23 @@ _FALSE_AS_PRINTED = {
                   b"reports.</p></body></html>",
          "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
         "quote-not-in-source"),
+    # Round 2 of #1019: the same mark in other markup, which main read apart as it read every
+    # tag: a raised span (Google Docs' export of a superscript), a link and an italic.
+    "a raised span after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<span style=\"vertical-align:super\">2</span>"
+                  b" for hepatic events in these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "a linked reference mark after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<a href=\"#r2\">2</a> for hepatic events in "
+                  b"these reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
+    "an italic digit after a number": (
+        (".html", b"<html><body><p>The ROR was 13.4<i>2</i> for hepatic events in these "
+                  b"reports.</p></body></html>",
+         "The ROR was 13.42 for hepatic events in these reports.", "13.42", None),
+        "quote-not-in-source"),
     "an exponent after a number": (
         (".html", b"<html><body><p>Each well of the plate held 10<sup>5</sup> cells in the "
                   b"culture medium.</p></body></html>",

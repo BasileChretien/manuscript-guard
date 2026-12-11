@@ -35,3 +35,10 @@ names its Methods, its Results or its Discussion decides, and "eDiscussion" or
 limit or a negation with no word of the ladder claims nothing to count, and a heading is no
 sentence. A binding of a result, of a value from the literature or of a display's number is
 something to rest on; an anchor of the Methods, which points at the code, is not.
+
+A paper with headings none of which names its Results or its Discussion, a narrative review
+laid out under headings of its own, has no sentence read. Nothing was said of it at first,
+so its reader of the interpretation was sent no list and nobody knew why; a note on the
+paper's first file now says so (`interpretation-unread`, Drug_Japan D46), and the remit says
+to build the list by hand. A paper with no headings at all, which is not laid out yet, has
+no note.

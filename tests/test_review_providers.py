@@ -298,8 +298,71 @@ def test_an_openai_style_request(monkeypatch) -> None:
         {"role": "system", "content": "the system text"},
         {"role": "user", "content": "the user text"},
     ]
-    assert sent["response_format"] == {"type": "json_object"}
+    assert sent["response_format"]["type"] == "json_schema"
     assert "stream" not in sent and "temperature" not in sent
+
+
+#: Which presets are sent the reply's schema, and which a request for a JSON object
+#: (Basile, 2026-12-10, Drug_Japan D43). Anthropic is sent neither.
+RESPONSE_FORMATS = {
+    "openai": "json_schema", "mistral": "json_schema", "openrouter": "json_schema",
+    "gemini": "json_schema", "ollama": "json_schema", "deepseek": "json_object",
+    "moonshot": "json_object", "kimi": "json_object", "moonshot-cn": "json_object",
+    "anthropic": None,
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(RESPONSE_FORMATS))
+def test_a_preset_whose_api_takes_a_schema_is_sent_the_one_replies_are_held_to(name) -> None:
+    """The schema sent is made from the one `parse_reply` validates with, less its two
+    annotations, and it is not strict: the reply is validated either way."""
+    from manuscript_guard.panel.reply import sent_schema
+
+    sent = json.loads(client.build_body(model(f"{name}/m"), "s", "u"))
+    given = sent.get("response_format")
+    assert (given or {}).get("type") == RESPONSE_FORMATS[name]
+    if RESPONSE_FORMATS[name] == "json_schema":
+        assert given["json_schema"] == {"name": "review_reply", "schema": sent_schema(),
+                                        "strict": False}  # fmt: skip
+    assert set(providers.PRESETS) == set(RESPONSE_FORMATS)
+
+
+def test_the_schema_sent_is_the_one_a_reply_is_validated_against_less_two_annotations() -> None:
+    """A request and the check of its reply hold a model to one shape: the schema sent is
+    the reply schema with its `$schema` and `$id` left out, and nothing else differs
+    (Drug_Japan D43)."""
+    from manuscript_guard.panel.reply import reply_schema
+
+    held = reply_schema()
+    assert {"$schema", "$id"} <= set(held)
+    sent = json.loads(client.build_body(model("ollama/m"), "s", "u"))
+    schema = sent["response_format"]["json_schema"]["schema"]
+    assert schema == {key: value for key, value in held.items() if key not in ("$schema", "$id")}
+    assert "$schema" not in schema and "$id" not in schema
+    assert reply_schema() is held and {"$schema", "$id"} <= set(reply_schema())
+
+
+@pytest.mark.parametrize("said, sent", [(None, None), (False, None), (True, "json_schema")])
+def test_a_provider_the_author_adds_is_sent_the_schema_only_where_it_says_so(said, sent) -> None:
+    entry = {"base_url": "https://llm.example.org/v1"}
+    if said is not None:
+        entry["json_schema"] = said
+    found = model("lab/m", providers={"lab": entry})
+    body = json.loads(client.build_body(found, "s", "u"))
+    assert (body.get("response_format") or {}).get("type") == sent
+    report = validate(paper(models=["lab/m"], providers={"lab": entry}), "paper",
+                      Path("paper.yaml"))  # fmt: skip
+    assert report.ok, report.findings
+
+
+@pytest.mark.parametrize("entry, said", [
+    ({"base_url": "https://llm.example.org/v1", "json_schema": "yes"}, "true or false"),
+    ({"base_url": "https://llm.example.org/v1", "json_schema": True, "api": "anthropic"},
+     "anthropic shape"),
+])  # fmt: skip
+def test_a_schema_the_author_asks_for_where_it_cannot_be_sent_is_refused(entry, said) -> None:
+    with pytest.raises(ConfigError, match=said):
+        model("lab/m", providers={"lab": entry})
 
 
 def test_an_anthropic_request() -> None:
@@ -456,6 +519,53 @@ def test_a_reply_cut_short_is_refused_even_if_it_parses(name: str, answer) -> No
         ask(name, Answers(answer))
     assert failed.value.kind == "truncated"
     assert failed.value.text == '{"ok": true}'
+    assert "Raise review.max_output_tokens" in str(failed.value)
+
+
+@pytest.mark.parametrize(
+    "name, cap, prompt, said",
+    [
+        ("ollama/m", None, 1200, "the prompt took 1,200 tokens of it"),
+        ("ollama/m", None, None, "does not say how many tokens the prompt took"),
+        ("ollama/m", 4000, 1200, "Raise review.max_output_tokens"),
+        ("ollama/m:cloud", None, 1200, "Raise review.max_output_tokens"),
+        ("openai/m", None, 1200, "Raise review.max_output_tokens"),
+    ],
+    ids=["ollama", "ollama, no usage", "ollama with a cap", "ollama's cloud", "openai"],
+)
+def test_a_local_reply_cut_short_with_no_cap_is_said_to_have_filled_its_window(
+    name: str, cap, prompt, said: str
+) -> None:
+    """Drug_Japan D45: Ollama's num_ctx holds the prompt and the reply together, so a model
+    it runs here, with no cap set, stopped at the end of its window. Where a cap is set, or
+    the model is not run here, the message names the cap as before."""
+    answer = openai_answer(finish="length")
+    if prompt is None:
+        document = json.loads(answer.body)
+        document.pop("usage")
+        answer = HttpResponse(200, {}, json.dumps(document).encode())
+    with pytest.raises(CallFailed) as failed:
+        ask(name, Answers(answer), max_output_tokens=cap)
+    message = " ".join(str(failed.value).split())
+    assert said in message
+    window = "num_ctx" in message
+    assert window is (said.startswith("the prompt") or said.startswith("does not")), message
+
+
+def test_what_a_refused_reply_used_is_kept_with_it() -> None:
+    """Drug_Japan D45: the counts of a reply that is refused, nested ones too, and the
+    length of the reasoning that came beside it, which say where it stopped. A count that
+    is not a count, or under a name that is not plain, is left out."""
+    document = json.loads(openai_answer(finish="length").body)
+    document["choices"][0]["message"]["reasoning_content"] = "x" * 1234
+    document["usage"] = {"prompt_tokens": 1200, "completion_tokens": 340, "total": -1,
+                         "completion_tokens_details": {"reasoning_tokens": 300},
+                         "said <b>": 5, "flag": True}  # fmt: skip
+    with pytest.raises(CallFailed) as failed:
+        ask("deepseek/m", Answers(HttpResponse(200, {}, json.dumps(document).encode())))
+    assert failed.value.usage == {"prompt_tokens": 1200, "completion_tokens": 340,
+                                  "completion_tokens_details.reasoning_tokens": 300}
+    assert failed.value.reasoning == 1234
 
 
 @pytest.mark.parametrize(

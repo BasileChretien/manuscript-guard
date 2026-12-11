@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: finding quotes
+    why: >-
+      a quote of paper.yaml's title or short title is looked for there, beside the files the
+      reading read, and anchored (Drug_Japan D41; Basile, 2026-12-10): the base has no
+      `anchoring.titles_read` and reads no title, and the generated inputs now carry the
+      paper's title and short title, of words no file holds, with a finding quoting each
   - reading: interval levels
     why: >-
       a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
@@ -300,11 +306,9 @@ expected:
       which G14 reads no word of
   - reading: latex writing
     why: >-
-      G6 reads the body as typed but for a block skipped, a `\makeatletter`'s or a
-      conditional's, which it reads nothing of, and reads on past it, where the base read
-      nothing past it (Basile, 2026-11-13); and, with #673 merged, optidef's problems,
-      `mini!`, `maxi` and the rest, are maths, so G6 reads no word of their arguments and
-      constraints
+      F12 (Basile, 2026-12-10): a bound value counts the words it prints, in a LaTeX
+      manuscript too, where a value's command alone counted no word and counts one. The
+      entry it replaces, of 2026-11-13 and #673, is spent
   - reading: code names
     why: >-
       machine text a paper quotes is no prose, in two exact shapes (Basile, 2026-11-22,
@@ -371,14 +375,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G4 says each question only the authors can answer that authors.yaml leaves open
-      (`author-question-open`, #803; Basile, 2026-11-26): the byline with its affiliations, the
-      corresponding author, and each author's credit, funding and competing interests, where
-      the field is absent, empty or a placeholder, and the statement of ethics or of data the
-      manuscript has only a heading or a label of. Each is a note at design and analysis, a
-      warning from drafting and a failure from internal review, so the report gains those
-      findings and its counts with them, and its exit code is 1 where one fails; nothing else
-      of it changes. The entry it replaces, of 2026-11-26, is spent
+      G8 notes `interpretation-unread` (Drug_Japan D46; Basile, 2026-12-10, "Say it, document
+      pinning"): a manuscript with headings, none of which names its Results or its
+      Discussion, has no sentence read for the paper's interpretation, and says so, so a
+      report of one such, "# Methods" alone, gains that note and its count. The entry it
+      replaces, of F12, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

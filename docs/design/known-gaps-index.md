@@ -19,17 +19,14 @@ fix changes the test that pins it and moves the item to the closed page.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - Study designs and their plan sections.
-- A journal's quoted rules.
 - The emitters.
 - The Python emitter blames `paper.yaml` for any project it cannot load.
 - An ellipsis set against a value hides it.
-- A ref counts no word.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
-- ARRIVE's items are found only as poppler's `pdftotext` sets them.
 - A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
   - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
   - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
@@ -56,11 +53,8 @@ fix changes the test that pins it and moves the item to the closed page.
   - A `docx-unreadable` from the live-field check says the journal's review is blind.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
-  - `file: separate` is recorded and not acted on: the build still prints the box in the manuscript, and the …
-- Tier 10 lists only the commands there are.
-- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
+  - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
 - `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
-- At `submission` the line says "Next: Have the review panel read the paper" every time.
 - What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
   - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
 - What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
@@ -131,6 +125,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `coauthor-flag-open` is held to the person, not to the item.
 - G1 fails only on the script that wrote a results file and on the inputs it declared.
 - The environment is the lockfiles at the project root, and only a warning.
+- Two files in `build/` are passed over by their names.
 - The figure-caption style reads one convention and nothing else.
 - A build killed outright leaves its generated reference document in `build/.cache`.
 - After a range of tables, a comma goes on with the list.
@@ -294,7 +289,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A typed pointer is held to the number of a placement, not to its key, and only where every placement is a binding.
 - A ref numbers only what is placed by binding, and only one kind of one document at a time.
 - `bind --pointers` offers what G2 reads as a pointer, and some of that is not one.
-- A ref counts no word.
+- A ref counts two words.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - A caption typed "Table 2 Counts" reads as a sentence.
@@ -364,6 +359,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A provider is asked one call at a time and there is no pacing beyond that.
 - A panel that gains a reviewer or a reader is written again from its data.
 - A run asks the models listed now, not the readers the panel named before.
+- The reply's schema is sent as guidance, not as a constraint the request depends on.
+- A local model's context window is estimated, not read.
 - A reply holding U+0085 is refused, not filed.
 - Submission is the only severity that depends on how the tool was invoked.
 - The hooks depend on `manuscript-guard-hook` being on PATH.
@@ -772,6 +769,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A patch that renames a key above an unchanged `doi:` line is not put to the person.
 - A later version's DOI is not a receipt's.
 - A receipt that cannot be read is not a receipt to G4.
+- G4 chooses "a" or "an" by the first letter of a name.
 - "Preprint-related" is read as every release.
 - arXiv and medRxiv take nothing from the tool.
 - What a bundle holds beyond the package is not in the crate.
@@ -784,10 +782,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - The journals offered are only those the project knows.
 - Showing the command and asking is an agent's to keep.
 - A code made at run time is routed only by its prefix.
-- Tier 10 lists only the commands there are.
 - `next` quotes a command for `cmd.exe`, not PowerShell, and leaves `%` as it is.
 - A G15 warning only a sign-off closes is offered as `models`.
-- `binding-in-table` is routed to `bind`, which cannot touch emitted text.
 - One person-only warning makes its skill's group the author's.
 - That the answers in `design/setup.yaml` are the authors' is the skill's guidance, not a check.
 - The three designs offered are the agent's pick.
@@ -801,7 +797,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Projects made before the guide have no paragraph on conversation.
 - `init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not git's rules.
 - The status line's "Next:" is the first action's title and no more.
-- At `submission` the line says "Next: Have the review panel read the paper" every time.
+- At `submission` the status line names an optional step at every session start.
 - That a script writes the output it is declared to is declared, until `verify` runs it.
 - A script `verify` has no runner for is declared for good.
 - `package` carries no `harvest.yaml`, no output and no receipt.

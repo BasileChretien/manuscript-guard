@@ -714,10 +714,17 @@ features:
     title: Claims kept to the results
     says: >-
       The abstract and the conclusions claim no more than the Results they sum up, and an
-      estimate whose interval includes no effect is not stated as one.
+      estimate whose interval includes no effect is not stated as one. The sentences of the
+      Results and the Discussion that claim on neither a result nor a citation are counted
+      for a reader, and a paper with neither section is told that none were read.
     status: works
     gates: [G8]
-    tests: [tests/test_claims.py, tests/test_intervals.py]
+    tests:
+      - tests/test_claims.py
+      - tests/test_intervals.py
+      - tests/test_corruption.py::test_a_sentence_that_claims_on_neither_a_result_nor_a_citation_is_counted
+      - tests/test_corruption.py::test_a_paper_whose_headings_name_no_results_or_discussion_is_said_to_have_none_read
+      - tests/test_corruption.py::test_explain_says_why_it_lists_no_sentence_of_a_paper_whose_headings_argue_nowhere
 
   - id: every-reader
     stage: check

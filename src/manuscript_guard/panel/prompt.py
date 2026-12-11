@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 
+from manuscript_guard.anchoring import titles_read
 from manuscript_guard.build.assemble import render_table, strip_front_matter
 from manuscript_guard.contracts import load_namespace
 from manuscript_guard.contracts.project import Project
@@ -114,6 +115,10 @@ class Material:
     texts: dict[str, str] = field(default_factory=dict)
     #: Whether `texts` are LaTeX, whose headings are its sectioning commands.
     latex: bool = False
+    #: paper.yaml's title and short title as they are sent, by the name a quote found in one
+    #: is placed under (`anchoring.titles_read`): looked in beside `texts` (Drug_Japan D41).
+    #: Empty for a design round.
+    titles: dict[str, str] = field(default_factory=dict)
 
 
 SYSTEM = """\
@@ -293,6 +298,13 @@ def _label(project: Project, path: Path) -> str:
 
 
 def _read(path: Path, label: str) -> tuple[bytes, str]:
+    if path.is_dir():
+        # `manuscript/notes.md/`: `check` fails for it by name, and reading it raised the
+        # system's error, which `review` stopped on as one it did not expect (F16).
+        raise PromptError(
+            f"{label} is a folder named like a source, so it cannot be sent as text; rename "
+            "it, or start its name with `_` to keep it out of the manuscript"
+        )
     data = path.read_bytes()
     try:
         return data, data.decode("utf-8").replace("\r\n", "\n")
@@ -555,6 +567,7 @@ def gather(project: Project) -> Material:
             unrendered=unrendered,
             texts=texts,
             latex=True,
+            titles=titles_read(project.paper),
         )
 
     # Sent in the order the build prints them: the paper with `main.md` first, then the
@@ -577,6 +590,7 @@ def gather(project: Project) -> Material:
         unrendered=unrendered,
         texts={path.relative_to(manuscript_dir).as_posix(): shown
                for path, (_label, shown) in blocks.items()},
+        titles=titles_read(project.paper),
     )  # fmt: skip
 
 

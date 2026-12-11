@@ -768,7 +768,7 @@ features:
     says: >-
       Sums, ratios, flows of participants and P values agree with the numbers they come
       from, and one quantity is not reported under two names, the years of one series
-      sharing a value being only a note.
+      sharing a value, or two keys a whole number under 100, being only a note.
     status: works
     gates: [G8]
     tests:

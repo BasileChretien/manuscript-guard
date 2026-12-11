@@ -102,6 +102,16 @@ _FRONT_MATTER_SPECS = {
 #: cleveref's cross-references to a range, which print the numbers of two labels with a word
 #: between, "Figures 2 to 4" (corpus round, 2026-10-23).
 RANGES = frozenset({"crefrange", "Crefrange", "cpagerefrange", "Cpagerefrange"})
+#: The commands of the glossaries and acronym packages that print an entry by its key.
+GLOSSARY_USES = frozenset({
+    "gls", "Gls", "GLS", "glspl", "Glspl", "GLSpl", "glstext", "Glstext", "glsfirst",
+    "Glsfirst", "glsplural", "Glsplural", "glsname", "Glsname", "glssymbol", "glsdesc",
+    "Glsdesc", "glsentrytext", "glsentryshort", "glsentrylong", "glsentryname",
+    "acrshort", "Acrshort", "acrlong", "Acrlong", "acrfull", "Acrfull", "acrshortpl",
+    "acrlongpl", "acrfullpl",
+    "ac", "Ac", "acp", "Acp", "acs", "acl", "Acl", "acf", "Acf", "acsp", "aclp", "acfp",
+    "acsu", "aclu", "acused",
+})  # fmt: skip
 #: Commands and their arguments.
 COMMANDS = _specs(
     {
@@ -207,6 +217,11 @@ COMMANDS = _specs(
         "texorpdfstring": "{p}{b}",
         "addcontentsline": "{b}{b}{b}",
         "hypertarget": "{b}{p}",
+        # glossaries' and acronym's uses: the argument is an entry's key, and the document
+        # prints the entry's text, which the reader does not hold. Read as prose, a key with
+        # an underscore, `\\gls{ckd_flag}`, was a name from the code (F19 of the Known-gaps
+        # triage).
+        **dict.fromkeys(GLOSSARY_USES, "*[b]{b}"),
         "real": "{b}",
         "color": "[b]{b}",
         "cmidrule": "[b](b){b}",

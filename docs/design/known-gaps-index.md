@@ -23,7 +23,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The Python emitter blames `paper.yaml` for any project it cannot load.
 - An ellipsis set against a value hides it.
 - A range between two nums covers what the build numbers between them.
-- A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
@@ -31,10 +30,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
   - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
   - *A bare float caption or header.* The table's `digits=` reaches the body's cells only: the caption and the …
-- G14 reads a name from the code by its shape, and a key or a variable by its spelling.
-  - In LaTeX, the argument of a command the reader does not know is read as prose, so a key of `glossaries` or …
-- What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
-  - The methods review says "no stored copy of @key" of a work whose only copy is its abstract, and its …
 - The custodian's minimum is read in the fragments, not in the figures.
 - An effect claimed on a weak source is read from words and PubMed's types (`effect-claim-weak-source`).
   - A heading with no blank line after it is read as part of the sentence it runs into, and so is the text of a …
@@ -47,8 +42,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - "After today" is the machine's today.
 - From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
 - Left by round 2 of #452 (2026-10-28), to fix later.
-  - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
-  - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
   - `build` sets aside `supplementary.docx`'s staleness when the supplement's folder holds any file, though it …
   - A `docx-unreadable` from the live-field check says the journal's review is blind.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
@@ -294,7 +287,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `bind --pointers` offers what G2 reads as a pointer, and some of that is not one.
 - A ref counts two words.
 - A range between two nums covers what the build numbers between them.
-- A ref in a reply to the reviewers is not held.
+- A ref in a reply the count cannot number is printed as typed.
 - A caption typed "Table 2 Counts" reads as a sentence.
 - A caption's number is written one way.
 - A ref G2 does not see is still printed.

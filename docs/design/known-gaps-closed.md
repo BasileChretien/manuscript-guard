@@ -3,6 +3,17 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **LaTeX accents, glossary keys, and four small ones (2026-12-11).** The 2026-11-09 triage
+  planned them as F19. Under "Left by round 2 of #452": the printed view lost the letter of
+  a letter command beside an accent (`\L{}\'od\'z`), and printed a heading's title with
+  its accents off (`\section{Caf\'e}` as "Cafe"); both are folded as the prose is. Under
+  "G14 reads a name from the code by its shape": a key of `glossaries` or `acronym` with an
+  underscore was reported as a name from the code; what is left is in that point. The
+  methods review said "no stored copy" of a work whose only copy is its abstract; it names
+  the abstract. "A ref in a reply to the reviewers is not held": `check` now refuses a ref
+  there that names nothing placed or that the count cannot number; what is left is the entry
+  "A ref in a reply the count cannot number is printed as typed". Under "Figure estimates":
+  R's `rt`, `rchisq`, `rlnorm`, `rnbinom`, `rweibull` and `sample.int` are among the draws.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

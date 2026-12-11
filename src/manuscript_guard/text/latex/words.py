@@ -75,6 +75,15 @@ def folded(found: re.Match[str]) -> str | None:
     return unicodedata.normalize("NFC", base + chr(_MARKS[found["accent"]]))
 
 
+def _marks_a_read_letter(found: re.Match[str], masked: str) -> bool:
+    """Whether a match of `_FOLDING` is an accent over a letter written out, braced or
+    bare, that the mask reads."""
+    if found["accent"] is None or not (found["braced"] or found["letter"]):
+        return False
+    at = found.start("braced") if found["braced"] else found.start("letter")
+    return masked[at] != NUL
+
+
 def accented(text: str, masked: str) -> str:
     """`masked`, the reader's mask of `text`, with each accent command whose letter it reads
     written as the accented letter, at the command's backslash, and each letter typed as a
@@ -82,18 +91,26 @@ def accented(text: str, masked: str) -> str:
     view that takes the NULs out prints `Chr\\'etien` as the PDF does, and not `Chretien`
     (Known gaps, 2026-10-27). The length and the line breaks are kept."""
     out = list(masked)
-    for found in _FOLDING.finditer(text):
+    matches = [found for found in _FOLDING.finditer(text) if folded(found)]
+    # Where an accent whose letter the mask reads starts and ends: a letter typed as a
+    # command beside one is beside a letter, though the mask holds NUL over the accent's
+    # command (`\\L{}\\'od\\'z`; F19 of the Known-gaps triage).
+    read = [found.span() for found in matches if _marks_a_read_letter(found, masked)]
+    opens, closes = {start for start, _end in read}, {end for _start, end in read}
+    for found in matches:
         written = folded(found)
-        if not written:
-            continue
         start, end = found.span()
+        # The space that ends a letter command's name is not printed: `\\L \\'od`.
+        spaced = found["accent"] is None and text[end : end + 1] == " " and end + 1 in opens
         if found["accent"] is not None and (found["braced"] or found["letter"]):
-            at = found.start("braced") if found["braced"] else found.start("letter")
-            if masked[at] == NUL:
+            if not _marks_a_read_letter(found, masked):
                 continue
         elif not (start and masked[start - 1].isalpha()) and not (
-                end < len(masked) and masked[end].isalpha()):
+                end < len(masked) and masked[end].isalpha()) and not (
+                start in closes or end in opens or spaced):  # fmt: skip
             continue
+        if spaced:
+            out[end] = NUL
         # A letter Unicode composes with no accent, `Erd\\H{e}s`, is a letter and a combining
         # mark, and the mark goes in the place after it: written into one place, both made
         # the view a character longer from there on, every later slice one place off. An
@@ -104,6 +121,8 @@ def accented(text: str, masked: str) -> str:
         for index in places:
             out[index] = next(rest, NUL)
     return "".join(out)
+
+
 #: A count written as a subscript: `$_2$`, `$_{12}$`, `\\textsubscript{2}`.
 _SUBSCRIPT = re.compile(r"\$_(?:\{(\d{1,2})\}|(\d))\$|\\textsubscript\{(\d{1,2})\}")
 

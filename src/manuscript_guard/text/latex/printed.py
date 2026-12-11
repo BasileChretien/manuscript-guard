@@ -334,11 +334,13 @@ def _printed(
     `child()` where each file it inputs is printed; or, given `only`, those spans of it, as
     the body is printed (`printed_titles`)."""
     reading = source.reading
+    # An accent command prints its accented letter (`words.accented`).
+    masked = accented(source.text, reading.masked)
     events: list[tuple[int, int, str | None]] = [(cut, cut, None) for cut in _cuts(source)]
     for heading in reading.headings:
         hashes = "#" * (heading.level - shallowest + 1)
         events.append((heading.start, _title_end(heading),
-                       f"\n\n{hashes} {_typeset(heading.title)}\n\n"))  # fmt: skip
+                       f"\n\n{hashes} {_typeset(_title(heading, masked))}\n\n"))  # fmt: skip
     events += _abstracts_closed(reading)
     placeholders = bindings(source)[0]
     for placeholder in placeholders:
@@ -367,8 +369,6 @@ def _printed(
     # A file that never reaches the body prints nothing but an abstract written in its
     # preamble, and the files it inputs are read.
     ranges = _printed_ranges(reading) if only is None else only
-    # An accent command prints its accented letter (`words.accented`).
-    masked = accented(source.text, reading.masked)
 
     def shown(start: int, end: int) -> list[Piece]:
         return [(_prose(_typeset(masked[max(start, low) : min(end, high)])), source,
@@ -890,6 +890,15 @@ def _printed_ranges(reading) -> list[tuple[int, int]]:
 def _body(reading) -> int:
     """Where the file's printed text starts: past `\\begin{document}`, or -1 for none."""
     return reading.body_start
+
+
+def _title(heading, masked: str) -> str:
+    """A heading's title as it prints: its accent commands as their accented letters, read
+    from the folded mask where the title's argument is known (`\\section{Caf\\'e}` printed
+    "Cafe"; F19 of the Known-gaps triage)."""
+    if heading.opened < 0 or heading.end <= heading.opened:
+        return heading.title
+    return " ".join(masked[heading.opened + 1 : heading.end - 1].replace(NUL, "").split())
 
 
 def _title_end(heading) -> int:

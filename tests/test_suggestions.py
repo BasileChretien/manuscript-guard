@@ -317,14 +317,12 @@ def test_an_accepted_edit_answers_its_finding_beside_a_refused_one(
 
 
 @needs_pandoc
-def test_an_edit_dropped_when_the_document_was_made_goes_unmentioned(
+def test_an_edit_dropped_when_the_document_was_made_is_said_in_the_resolution(
     project: Path, tmp_path: Path
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "What round 1 of #367's review recorded and
-    left", "An edit dropped when the document was made goes unmentioned"): a finding with
-    one edit written and accepted and another dropped is resolved by the first, and its
-    resolution does not say the second was never offered. The 2026-11-09 triage planned a
-    fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: a finding with one edit written and accepted and
+    another dropped is resolved by the first, and its resolution did not say the second was
+    never offered. It says so."""
     with_edits(project, finding("r8-pe-02", ("asks whether", "asks only whether"),
                                 ("words the manuscript lacks", "other words")))  # fmt: skip
     code, said = suggest(project)
@@ -336,7 +334,8 @@ def test_an_edit_dropped_when_the_document_was_made_goes_unmentioned(
     found = {f["id"]: f for f in reading(project)["findings"]}["r8-pe-02"]
     assert found["resolution"] == (
         "Edited in Word as pharmacoepidemiologist (Claude Code) suggested: “asks whether” "
-        "now reads “asks only whether”."
+        "now reads “asks only whether”; the edit to “words the manuscript lacks” was not "
+        "offered in the document."
     )
 
 

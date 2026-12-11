@@ -629,13 +629,12 @@ def test_a_corrected_reading_replaces_the_one_it_corrects(project: Path, capsys)
 
 
 @pytest.mark.parametrize("broken", ["schema: nothing\n", "entry: [c1\n"], ids=["schema", "yaml"])
-def test_replaces_names_a_reading_that_cannot_be_read_replaced_already(
+def test_replaces_says_of_a_reading_that_cannot_be_read_that_it_cannot(
     project: Path, broken: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`--replaces N`, where N cannot be used"): a
-    reading N whose file fails its schema or its YAML is not among those `_check_replaces`
-    looks at, and `--replaces N` is refused as replacing a reading "replaced already". The
-    2026-11-09 triage planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: a reading N whose file fails its schema or its YAML
+    was refused by `--replaces N` as "replaced already", which it is not. The refusal says
+    it cannot be read, and why."""
     case.case(project, readings=False)
     case.file(project, case.reading("Ada Example"), "first")
     folder = project / "literature" / "currency" / "readings"
@@ -646,21 +645,25 @@ def test_replaces_names_a_reading_that_cannot_be_read_replaced_already(
     assert said.startswith("filed literature/currency/readings/c1.Ada%20Example.2.yaml; ")
     (folder / "c1.Ada%20Example.2.yaml").unlink()
     (folder / "c1.Ada%20Example.1.yaml").write_text(broken, encoding="utf-8")
-    with pytest.raises(command.Refused, match="Ada Example's reading 1 of c1 is replaced "
-                       "already: replace the reading that replaced it"):  # fmt: skip
+    with pytest.raises(command.Refused) as refused:
         command.file_reading(load_project(project)[0], path, replaces=1)
+    said = str(refused.value)
+    assert said.startswith("Ada Example's reading 1 of c1 cannot be read (")
+    assert said.endswith("), so it cannot be replaced: put c1.Ada%20Example.1.yaml right, or "
+                         "delete it and file the reading again")  # fmt: skip
+    assert "replaced already" not in said
     assert sorted(one.name for one in folder.glob("*.yaml")) == ["c1.Ada%20Example.1.yaml"]
 
 
-def test_replaces_takes_an_edited_reading_silently_and_g7_still_fails_it(
+def test_replaces_refuses_an_edited_reading_and_the_first_free_number_is_taken(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`--replaces N`, where N cannot be used"): an
-    edited reading N, its seal broken, is replaced without a word, and `records.current`
-    never sets it aside, so G7 still fails `currency-record-edited` on it. The next reading's
-    number is the first one free: with readings 1 and 3, 2 deleted, a new reading is filed as
-    2, and `--replaces 3` is refused as replacing no earlier reading. The 2026-11-09 triage
-    planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: an edited reading N, its seal broken, was replaced
+    without a word, though `records.current` never sets it aside and G7 still failed
+    `currency-record-edited` on it. `--replaces N` refuses it and says to put it back. A
+    known gap still (DESIGN.md, Known gaps, "`--replaces N`, where N cannot be used"): the
+    next reading's number is the first one free, so with readings 1 and 3, 2 deleted, a new
+    reading is filed as 2, and `--replaces 3` is refused as replacing no earlier reading."""
     from manuscript_guard.gates.currency import check_currency
 
     case.case(project, readings=False)
@@ -671,13 +674,20 @@ def test_replaces_takes_an_edited_reading_silently_and_g7_still_fails_it(
                      encoding="utf-8")  # fmt: skip
     path = project / "again.yaml"
     path.write_text(yaml.safe_dump(case.reading("Ada Example"), sort_keys=False), "utf-8")
-    said = command.file_reading(load_project(project)[0], path, replaces=1)
-    assert said.startswith("filed literature/currency/readings/c1.Ada%20Example.2.yaml; ")
+    with pytest.raises(command.Refused) as refused:
+        command.file_reading(load_project(project)[0], path, replaces=1)
+    said = str(refused.value)
+    assert said.startswith("Ada Example's reading 1 of c1 was edited after it was filed (")
+    assert said.endswith("), and an edited reading is never set aside: put "
+                         "c1.Ada%20Example.1.yaml back as it was filed, then replace "
+                         "it")  # fmt: skip
+    assert sorted(one.name for one in folder.glob("*.yaml")) == ["c1.Ada%20Example.1.yaml"]
     edited = [f.path.name for f in check_currency(load_project(project)[0]).findings
               if f.code == "currency-record-edited"]  # fmt: skip
     assert edited == ["c1.Ada%20Example.1.yaml"]
     # Readings 1 and 3 by Ada, 2 deleted by hand.
     first.unlink()
+    case.file(project, case.reading("Ada Example"), "first")
     case.file(project, case.reading("Ada Example"), "again")
     case.file(project, case.reading("Ada Example"), "third")
     assert sorted(one.name for one in folder.glob("*.yaml")) == [
@@ -843,8 +853,9 @@ def test_explain_names_nothing_a_reading_contested_or_named(project: Path) -> No
     hint = uncertain[0].hint
     assert "a person reads the readings with `manuscript-guard references --explain c1 " \
         "--readings`" in hint  # fmt: skip
-    assert "a third reader runs `manuscript-guard references --explain c1`, without " \
-        "`--readings`" in hint  # fmt: skip
+    # F15 of the Known-gaps triage: no third reader is sent, since a third reading
+    # settles nothing.
+    assert "third reader" not in hint and "a third reading does not" in hint
     # A candidate only a reading names, with no works record: not named either.
     other = "doi:10.5555/only.read.2024"
     third = case.reading("Di Example")
@@ -858,14 +869,14 @@ def test_explain_names_nothing_a_reading_contested_or_named(project: Path) -> No
 SKILL = Path(__file__).resolve().parents[1] / "plugin" / "skills" / "literature-currency"
 
 
-def test_the_hint_sends_a_third_reader_though_a_third_reading_cannot_settle_it(
+def test_the_hint_names_what_settles_an_uncertain_entry_and_a_third_reading_does_not(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The `currency-uncertain` hint, and the
-    literature-currency skill's step 5"): both say a third reading settles an `uncertain`
-    entry, and once two readings disagree a third that agrees with one leaves it uncertain.
-    `--replaces N` setting a reading aside settles it, and so does a person's decision with
-    why. The 2026-11-09 triage planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: the `currency-uncertain` hint and the
+    literature-currency skill's step 5 said a third reading settles an `uncertain` entry,
+    and once two readings disagree a third that agrees with one leaves it uncertain. Both
+    name what does settle it: `--replaces N` setting a reading aside, and a person's
+    decision with why."""
     from manuscript_guard.gates.currency import check_currency
 
     case.case(project, readings=False)
@@ -873,13 +884,15 @@ def test_the_hint_sends_a_third_reader_though_a_third_reading_cannot_settle_it(
     case.file(project, case.reading("Cy Example", level=3), "second")
     uncertain = [f for f in check_currency(load_project(project)[0]).findings
                  if f.code == "currency-uncertain"]  # fmt: skip
-    assert uncertain[0].hint.startswith("a person's decision with why settles it, or a third "
-                                        "reading: ")  # fmt: skip
-    assert "a third reader runs `manuscript-guard references --explain c1`" in uncertain[0].hint
+    assert uncertain[0].hint == (
+        "a person's decision with why settles it, or a reader's corrected reading filed with "
+        "`references --reading FILE --replaces N`, which sets that reader's reading N aside; "
+        "a third reading does not, since every reading counts; a person reads the readings "
+        "with `manuscript-guard references --explain c1 --readings`")
     step = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     step = " ".join(step[step.index("## 5. "):step.index("## 6. ")].split())
-    assert "nothing is proposed: a third reading, or a person's decision with why, settles " \
-        "it." in step  # fmt: skip
+    assert ("nothing is proposed: a person's decision with why settles it, or a reader's "
+            "corrected reading filed with `--replaces N`; a third reading does not.") in step
     said = case.file(project, case.reading("Di Example"), "third")
     assert "the rules give uncertain (D4)" in said
     assert case.decision(project)["action"] == "uncertain"
@@ -898,14 +911,15 @@ def test_the_hint_sends_a_third_reader_though_a_third_reading_cannot_settle_it(
     assert "currency-uncertain" not in codes and "currency-decision-mismatch" not in codes
 
 
-def test_explain_counts_a_work_only_a_reading_names_and_names_an_earlier_readers_cited_work(
+def test_explain_says_where_a_counted_work_is_named_and_names_an_earlier_readers_cited_work(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Without `--readings`, `--explain` counts a
-    missing work"): the count does not say how to see the work. And where references.bib
-    gives the cited work no DOI or PMID, the cited work `--explain` names is the first usable
-    reading's own (`cited_id`), so a next reader is shown an earlier reader's choice. The
-    2026-11-09 triage planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: without `--readings`, the count of a missing work
+    that only a reading names did not say how to see the work; the line names `--explain ID
+    --readings` and `check`. A known gap still (DESIGN.md, Known gaps, "Where
+    `references.bib` gives the cited work no DOI or PMID"): the cited work `--explain` names
+    is then the first usable reading's own (`cited_id`), so a next reader is shown an
+    earlier reader's choice."""
     from manuscript_guard.gates.currency import _bib, cited_id
 
     case.case(project, readings=False)
@@ -915,14 +929,12 @@ def test_explain_counts_a_work_only_a_reading_names_and_names_an_earlier_readers
     case.file(project, first, "first")
     said = command.explain(load_project(project)[0], "c1")
     (line,) = [one for one in said.splitlines() if "the works store holds no record" in one]
-    assert line == ("  (the works store holds no record of 1 work a reading names: the rules "
-                    "decide nothing until it does)")  # fmt: skip
-    # Nowhere in the whole output is it said how to see the work: the one line naming
-    # `--readings` is the count of the readings filed, and `check` is not named.
-    assert [one for one in said.splitlines() if "--readings" in one or "check" in one] == [
-        "  readings: 1 filed; `references --explain c1 --readings` prints them, which a "
-        "reader still to read the entry does not run"]
-    assert other in command.explain(load_project(project)[0], "c1", readings=True)
+    assert line == ("  (the works store holds no record of 1 work a reading names, named by "
+                    "`references --explain c1 --readings` and by `check`: the rules decide "
+                    "nothing until it does)")  # fmt: skip
+    # The other side: with `--readings` the work is named, and nothing more is said.
+    shown = command.explain(load_project(project)[0], "c1", readings=True)
+    assert f"(the works store holds no record of {other}: the rules decide nothing" in shown
     # The cited work with no DOI in references.bib: the first reading's choice is named.
     bib = project / "literature" / "references.bib"
     bib.write_text(bib.read_text(encoding="utf-8").replace(

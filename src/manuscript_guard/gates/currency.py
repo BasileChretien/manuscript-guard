@@ -459,10 +459,11 @@ def _decision(entry: Entry, usable: list[dict], held: _Records, bib: dict, path:
     if action == rules.UNCERTAIN:
         out.append(_finding(
             "currency-uncertain", f"{entry.named}: the readings disagree, and nothing is "
-            "proposed", path, "a person's decision with why settles it, or a third reading: "
-            "a person reads the readings with `manuscript-guard references --explain "
-            f"{entry.id} --readings`; a third reader runs `manuscript-guard references "
-            f"--explain {entry.id}`, without `--readings`, and reads without seeing them",
+            "proposed", path, "a person's decision with why settles it, or a reader's "
+            "corrected reading filed with `references --reading FILE --replaces N`, which "
+            "sets that reader's reading N aside; a third reading does not, since every "
+            "reading counts; a person reads the readings with `manuscript-guard references "
+            f"--explain {entry.id} --readings`",
             INFO))  # fmt: skip
     if action in _PROPOSALS and not entry.answer and not accepted:
         out.append(_finding(

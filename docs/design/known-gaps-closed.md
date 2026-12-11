@@ -3,6 +3,20 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Six messages of the review panels and of reference currency (2026-12-11).** The
+  2026-11-09 triage planned them as F15. Under "Review panels and their records": a reader
+  named O'Brien left an unclosed quote in a design hint's command, and a design panel written
+  as a YAML list raised an AttributeError; the name is quoted for a shell
+  (`shell_words.word`) and the panel is refused by name. Under "`review --seal` goes on its
+  own": the seal command put the reader's name in double quotes whatever it held; what is
+  left of the quoting is in that entry. "An edit dropped when the document was made goes
+  unmentioned": the resolution says the edit was not offered in the document. "The
+  `currency-uncertain` hint, and the literature-currency skill's step 5": both said a third
+  reading settles an `uncertain` entry, which it cannot; they name a person's decision and
+  `--replaces N`. "Without `--readings`, `--explain` counts a missing work": the line says
+  where the work is named. "`--replaces N`, where N cannot be used": a reading that cannot
+  be read was called "replaced already", and an edited one was replaced without a word
+  while G7 still failed it; each is refused as what it is.
 - **Three false alarms of `audit` on real papers (2026-12-09).** The 2026-11-09 triage
   planned them as F10, and the author chose each rule on 2026-12-09. Under "What `audit`
   reads of a LaTeX paper": `found 2 [1,3]` was read as an interval and no citation, so

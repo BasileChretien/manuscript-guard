@@ -41,6 +41,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from manuscript_guard import shell_words
+
 PER_READING = 10
 
 #: What an edit may not hold: a character Markdown can read as markup, which a tracked
@@ -156,7 +158,7 @@ def edits_of(project, number: int) -> Found:
             found.notes.append(
                 f"{path.name}: not sealed, so its edits are not written; seal what the reader "
                 f"wrote with `manuscript-guard review --seal {reviewer} --round {number}"
-                + (f' --reading "{reader}"' if reader else "")
+                + (f" --reading {shell_words.word(reader)}" if reader else "")
                 + "`"
             )
             continue
@@ -980,6 +982,12 @@ def _answer(group: Sequence[Decision], record: dict, today) -> tuple[dict | None
                 parts.append(f"{_quoted(edit['old'])} now reads {_quoted(edit['new'])}")
             else:
                 parts.append(f"the edit to {_quoted(edit['old'])} was refused")
+        # An edit the document never held was dropped when it was made, and nobody decided
+        # it: the resolution says so (F15 of the Known-gaps triage).
+        offered = {d.offered["index"] for d in group}
+        parts += [f"the edit to {_quoted(edit['old'])} was not offered in the document"
+                  for index, edit in enumerate(record["edits"], start=1)
+                  if index not in offered]  # fmt: skip
         said = f"Edited in Word as {group[0].offered['author']} suggested: "
         said += "; ".join(parts) + "." + (f" {said_back}" if said_back else "")
         return {"resolution": said, "resolved_on": today}, "accepted"

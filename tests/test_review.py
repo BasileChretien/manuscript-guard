@@ -820,21 +820,45 @@ def test_sealing_passes_over_the_flags_it_does_not_take(project: Path, flag: lis
     assert re.fullmatch(rb"reading_sha256: [0-9a-f]{64}\n", after[len(before) :])
 
 
-@pytest.mark.parametrize(
-    "reader", ['Dr "Bob" Smith', "Dr $HOME", "Dr `whoami`", "Dr Smith\\"]
-)
-def test_the_seal_command_printed_puts_the_reader_s_name_in_double_quotes(
-    project: Path, reader: str, capsys
+@pytest.mark.parametrize(("reader", "typed"), [
+    ('Dr "Bob" Smith', "'Dr \"Bob\" Smith'"), ("Dr $HOME", "'Dr $HOME'"),
+    ("Dr `whoami`", "'Dr `whoami`'"), ("Dr Smith\\", "'Dr Smith\\'"),
+    # The other side: a name nothing acts in keeps the double quotes every shell takes,
+    # and one of plain letters is bare.
+    ("Dr Tanaka", '"Dr Tanaka"'), ("O'Brien", '"O\'Brien"'), ("Tanaka", "Tanaka"),
+])  # fmt: skip
+def test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell(
+    project: Path, reader: str, typed: str, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`review --seal` goes on its own, and is not told
-    so of every flag"): the name goes between double quotes as typed, so a `"`, a `$`, a
-    backtick or a closing backslash is left for the shell to act on. The 2026-11-09 triage
-    planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: the name went between double quotes as typed, so a
+    `"`, a `$`, a backtick or a closing backslash was left for the shell to act on. Such a
+    name goes between single quotes, which bash and PowerShell take as written, and bash
+    reads the command back as the name. A known gap still (DESIGN.md, Known gaps, "`review
+    --seal` goes on its own, and is not told so of every flag"): cmd takes no single
+    quotes."""
+    import shlex
+
     file_by_hand(project, "fresh-reader", "--reading", reader)
     out = capsys.readouterr().out
-    assert (
-        f'`manuscript-guard review --seal fresh-reader --round 3 --reading "{reader}"`' in out
-    )
+    command = f"manuscript-guard review --seal fresh-reader --round 3 --reading {typed}"
+    assert f"`{command}`" in out
+    assert shlex.split(command)[-1] == reader
+
+
+def test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows() -> None:
+    """`shell_words.word`: bare, then double quotes, then single quotes, then bash's own
+    quoting for a name with an apostrophe and something that acts between double quotes,
+    which PowerShell does not read (DESIGN.md, Known gaps, the same entry)."""
+    import shlex
+
+    from manuscript_guard.shell_words import word
+
+    assert word("a-b_c.1") == "a-b_c.1"
+    assert word("50%") == "'50%'"
+    assert word("O'Brien $x") == shlex.quote("O'Brien $x")
+    for name in ("Tanaka", "Dr Tanaka", "O'Brien", 'Dr "Bob"', "a$b", "a`b", "a\\",
+                 "O'Brien $x", "a!b", "50%"):  # fmt: skip
+        assert shlex.split(word(name)) == [name], name
 
 
 # ---------------------------------------------------------------- several readings of a remit

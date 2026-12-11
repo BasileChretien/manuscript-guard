@@ -384,6 +384,7 @@ features:
       - tests/test_zotero_word.py
       - tests/test_references_heading.py
       - tests/test_cli.py::test_an_offline_build_says_its_citations_are_text_and_check_notes_it
+      - tests/test_cli.py::test_a_live_build_says_its_citations_show_only_once_zotero_refreshes_them
 
   - id: readable
     stage: write

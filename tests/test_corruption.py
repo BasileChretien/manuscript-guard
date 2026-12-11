@@ -819,6 +819,270 @@ def test_a_minus_sign_in_a_figure_is_the_hyphen_of_its_sidecar(
     assert _unbound_in_the_figure(project) == ["\N{MINUS SIGN}0.7"]
 
 
+@pytest.mark.parametrize(
+    ("drawn", "declared"),
+    [("20\N{EN DASH}29", "20-29"), ("20-29", "20\N{EN DASH}29"),
+     ("20\N{MINUS SIGN}29", "20-29"), ("20\N{HYPHEN}29", "20\N{FIGURE DASH}29"),
+     ("20\N{NON-BREAKING HYPHEN}29", "20\N{MINUS SIGN}29")],
+)  # fmt: skip
+def test_a_range_drawn_with_a_dash_is_the_one_its_sidecar_declares(
+    project: Path, drawn: str, declared: str
+) -> None:
+    """Drug_Japan D37: R's pdf device draws a legend's "20-29" with U+2212, and the label
+    declared "20-29" as the script typed it was reported `figure-number-unbound`; an en dash
+    drawn and a hyphen declared, or the reverse, were two numbers too. The dashes are one
+    either side. A range whose number differs is still reported, with an en dash too, and so
+    is one after an em dash, which is no range."""
+    svg = project / "figures" / "forest.svg"
+    text = svg.read_text(encoding="utf-8")
+    text = (text.replace(">0.5</text>", f">{drawn}</text>", 1)
+            .replace(">2</text>", ">30\N{EN DASH}38</text>", 1)
+            .replace(">5</text>", ">40\N{EM DASH}49</text>", 1))  # fmt: skip
+    svg.write_text(text, encoding="utf-8")
+    sidecar = project / "figures" / "forest.guard.yaml"
+    guard = sidecar.read_text(encoding="utf-8")
+    sidecar.write_text(guard.replace('value: "0.5"', f'value: "{declared}"', 1)
+                       .replace('value: "2"', 'value: "30-39"', 1)
+                       .replace('value: "5"', 'value: "40-49"', 1), encoding="utf-8")  # fmt: skip
+    assert _unbound_in_the_figure(project) == ["30\N{EN DASH}38", "40\N{EM DASH}49"]
+
+
+def test_the_hint_on_a_number_drawn_with_a_dash_names_the_spelling_to_declare(
+    project: Path,
+) -> None:
+    """Drug_Japan D37: the hint said "declare it", and the author declared the label as the
+    script typed it while the text layer held U+2212. It names the value to declare as G3
+    compares it, and the character the figure's text has."""
+    svg = project / "figures" / "forest.svg"
+    text = svg.read_text(encoding="utf-8")
+    svg.write_text(text.replace(">0.5</text>", ">20\N{MINUS SIGN}29</text>", 1), encoding="utf-8")
+    projekt, _ = load_project(project)
+    [hint] = [f.hint for f in check_figures(projekt, load_namespace(projekt)[1]).findings
+              if f.code == "figure-number-unbound"]  # fmt: skip
+    assert 'value: "20-29"' in hint
+    assert "U+2212 MINUS SIGN" in hint
+
+
+@pytest.mark.parametrize(
+    ("script", "named", "not_named"),
+    [("rates.R", ['mg_record("figures/rates.R", "figures/rates.svg", "figures/rates.png")',
+                  "svglite::svglite()", "pdf()"], ["manuscript_guard.render", "matplotlib"]),
+     ("rates.py", ["manuscript_guard.render.record(__file__, *outputs)", "svg.fonttype"],
+      ["mg_record", "svglite"])],
+)  # fmt: skip
+def test_the_hints_on_a_figure_name_the_calls_of_its_script_s_language(
+    project: Path, script: str, named: list[str], not_named: list[str]
+) -> None:
+    """Drug_Japan D8: a PNG beside a vector figure drawn from R was reported
+    `figure-render-unproven` with a hint naming Python's `render.record`, and an SVG of base
+    R's `svg()`, its text drawn as outlines, `figure-no-text-layer` with matplotlib's
+    setting. Both are still reported; each hint names the calls of the script's language."""
+    figures = project / "figures"
+    (figures / script).write_text('svg("figures/rates.svg"); plot(1); dev.off()\n',
+                                  encoding="utf-8")  # fmt: skip
+    (figures / "rates.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg">'
+                                       '<path d="M0 0 L5 5"/></svg>', encoding="utf-8")  # fmt: skip
+    (figures / "rates.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    projekt, _ = load_project(project)
+    hints = {f.code: f.hint for f in check_figures(projekt, load_namespace(projekt)[1]).findings
+             if f.path is not None and Path(f.path).stem == "rates"}  # fmt: skip
+    said = hints["figure-render-unproven"] + " " + hints["figure-no-text-layer"]
+    assert [words for words in named if words not in said] == []
+    assert [words for words in not_named if words in said] == []
+
+
+# ------------------------------------------------------- a figure review and the PDF it read
+
+
+def _pdf_rendered(drawn: str, when: str, identifier: str) -> bytes:
+    """A PDF figure of one page drawing `drawn`, as R's pdf device writes one: its dates in
+    the information dictionary, and an `/ID` in the trailer."""
+    content = f"BT /F1 12 Tf 10 10 Td ({drawn}) Tj ET".encode()
+    return (
+        b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n"
+        + b"4 0 obj\n<< /Length %d >>\nstream\n" % len(content) + content
+        + b"\nendstream\nendobj\n5 0 obj\n<< /CreationDate (D:%s) /ModDate (D:%s) "
+        b"/Producer (R 4.6.1) >>\nendobj\ntrailer\n<< /Size 6 /Root 1 0 R /Info 5 0 R "
+        b"/ID [<%s> <%s>] >>\n%%%%EOF\n" % (when.encode(), when.encode(), identifier.encode(),
+                                         identifier.encode())
+    )  # fmt: skip
+
+
+def _pdf_reviewed(root: Path, recorded: str) -> Path:
+    """`figures/rates.pdf`'s review, the example's own with `recorded` for its digest."""
+    review = yaml.safe_load((root / "figures" / "forest.review.yaml").read_text(encoding="utf-8"))
+    review.update(figure="rates.pdf", content_sha256=recorded)
+    path = root / "figures" / "rates.review.yaml"
+    path.write_text(yaml.safe_dump(review, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _rates_review_codes(root: Path) -> set[str]:
+    from manuscript_guard.gates.figure_review import check_figure_reviews
+    from manuscript_guard.gates.figures import content_digest
+
+    report = check_figure_reviews(load_project(root)[0], content_digest)
+    return {f.code for f in report.findings if f.path and Path(f.path).name.startswith("rates.")}
+
+
+def test_a_pdf_figure_rendered_again_unchanged_keeps_its_review(project: Path) -> None:
+    """Drug_Japan D18: R's pdf device stamps `/CreationDate` and `/ModDate` on every render,
+    and the review digested the bytes, so every signed review read "has changed since it was
+    reviewed" after a re-render that changed nothing drawn. The dates and the `/ID` are left
+    out of the digest."""
+    from manuscript_guard.gates.figures import content_digest
+
+    figure = project / "figures" / "rates.pdf"
+    figure.write_bytes(_pdf_rendered("3.84", "20260917101500", "0a1b2c3d"))
+    _pdf_reviewed(project, content_digest(figure))
+    figure.write_bytes(_pdf_rendered("3.84", "20260918174233+09'00'", "9f8e7d6c"))
+    assert "figure-review-stale" not in _rates_review_codes(project)
+
+
+def test_a_review_of_a_pdf_s_bytes_holds_until_it_is_rendered_again(project: Path) -> None:
+    """A review recorded before D18's fix holds the digest of the PDF's bytes: it still holds
+    for those bytes. Once the figure is rendered again, with other dates, only the new digest
+    is the figure's, and the old review is stale."""
+    figure = project / "figures" / "rates.pdf"
+    figure.write_bytes(_pdf_rendered("3.84", "20260917101500", "0a1b2c3d"))
+    _pdf_reviewed(project, hashlib.sha256(figure.read_bytes()).hexdigest())
+    assert "figure-review-stale" not in _rates_review_codes(project)
+    figure.write_bytes(_pdf_rendered("3.84", "20260918101500", "0a1b2c3d"))
+    assert "figure-review-stale" in _rates_review_codes(project)
+
+
+@pytest.mark.parametrize("digest", ["now", "bytes"])
+def test_a_pdf_figure_drawn_otherwise_goes_stale(project: Path, digest: str) -> None:
+    """What D18 leaves out is only the dates and the `/ID`: a PDF that draws another number,
+    with the same dates, is another figure, whichever digest its review recorded."""
+    from manuscript_guard.gates.figures import content_digest
+
+    figure = project / "figures" / "rates.pdf"
+    figure.write_bytes(_pdf_rendered("3.84", "20260917101500", "0a1b2c3d"))
+    recorded = (content_digest(figure) if digest == "now"
+                else hashlib.sha256(figure.read_bytes()).hexdigest())  # fmt: skip
+    _pdf_reviewed(project, recorded)
+    figure.write_bytes(_pdf_rendered("3.85", "20260917101500", "0a1b2c3d"))
+    assert "figure-review-stale" in _rates_review_codes(project)
+
+
+def test_a_pdf_figure_s_object_stream_is_inflated_no_further_than_an_office_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An object stream compressed by Flate is inflated to leave out the dates cairo packs
+    there (D18), and a few bytes of a crafted figure inflate to any size: `check` could fill
+    its memory. It is inflated no further than `safexml.MAX_PART_BYTES`, and a stream that
+    grows past it is digested as its bytes, unread. Below the limit its dates are still left
+    out."""
+    import zlib
+
+    from manuscript_guard import safexml
+    from manuscript_guard.gates.figures import content_digest
+
+    objects = b"60 0\n60 0 << /Producer (cairo) /CreationDate (D:20260917101500) >>" + b" " * 4096
+    packed = zlib.compress(objects)
+    figure = tmp_path / "rates.pdf"
+    figure.write_bytes(
+        b"%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+        b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+        + b"3 0 obj\n<< /Type /ObjStm /N 1 /First 5 /Length %d /Filter /FlateDecode >>\n"
+          b"stream\n" % len(packed) + packed
+        + b"\nendstream\nendobj\ntrailer\n<< /Size 4 /Root 1 0 R >>\n%%EOF\n"
+    )  # fmt: skip
+    as_bytes = hashlib.sha256(figure.read_bytes()).hexdigest()
+    assert content_digest(figure) != as_bytes
+    monkeypatch.setattr(safexml, "MAX_PART_BYTES", 256)
+    assert content_digest(figure) == as_bytes
+
+
+# ------------------------------------------------- the author's reply to a figure review
+
+#: The first two findings of the example's review of its forest plot, as it words them.
+_LABEL = 'The "no association" label is centred on the null line'
+_EDGE = "The annotation reaches the right edge of the canvas"
+
+
+def _review_findings_of_forest(root: Path, reply: dict | None) -> list[tuple[str, str, str]]:
+    """What G10 says of the forest plot's review with `reply` beside it: each finding's code,
+    severity and message."""
+    from manuscript_guard.gates.figure_review import check_figure_reviews
+    from manuscript_guard.gates.figures import content_digest
+
+    if reply is not None:
+        (root / "figures" / "forest.reply.yaml").write_text(
+            yaml.safe_dump({"schema": "manuscript-guard/figure-review-reply/1", **reply},
+                           sort_keys=False), encoding="utf-8")  # fmt: skip
+    report = check_figure_reviews(load_project(root)[0], content_digest)
+    return [(f.code, f.severity, f.message) for f in report.findings]
+
+
+def _message_of(root: Path, opening: str) -> str:
+    review = yaml.safe_load((root / "figures" / "forest.review.yaml").read_text(encoding="utf-8"))
+    return next(f["message"] for f in review["findings"] if f["message"].startswith(opening))
+
+
+def test_a_figure_review_finding_the_manuscript_answers_is_a_note(project: Path) -> None:
+    """Drug_Japan D22: a figure review's finding is a requirement on the text, and nothing
+    could say it was met: it warned at every check. The author's reply beside the signed
+    review quotes where the manuscript meets it, here with a binding filled in, and that
+    finding is a note. The other finding still warns, and so does one whose answer quotes
+    words the manuscript does not read."""
+    sentence = "The estimate is shown in Figure 1, and the counts it was computed from"
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL), "quote": sentence},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "info")]
+    assert [(c, s) for c, s, m in said if _EDGE in m] == [("figure-review-finding", "warn")]
+    printed = "with a reporting odds ratio of 3.84 (95% CI"
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL), "quote": printed},
+        {"finding": _message_of(project, _EDGE),
+         "quote": "the annotation now sits inside the axes"},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "info")]
+    [(code, severity, message)] = [(c, s, m) for c, s, m in said if _EDGE in m]
+    assert (code, severity) == ("figure-review-finding", "warn")
+    assert "which the manuscript does not read" in message
+
+
+def test_a_figure_review_answer_too_short_or_to_a_finding_not_held_is_said(
+    project: Path,
+) -> None:
+    """A quote of a word or two is found in any paper, and answers nothing: the finding still
+    warns. An answer to a finding the review does not hold, as after a fresh review, is said
+    (`figure-review-reply-unmatched`), and answers nothing either."""
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL), "quote": "Figure 1"},
+        {"finding": "The legend names a series the plot no longer has.",
+         "quote": "The estimate is shown in Figure 1"},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "warn")]
+    assert [(c, s) for c, s, _m in said if c == "figure-review-reply-unmatched"] == [
+        ("figure-review-reply-unmatched", "warn")]
+
+
+def test_a_failing_figure_review_finding_is_not_answered_by_a_reply(project: Path) -> None:
+    """A failure is the reviewer's verdict on the figure: a reply does not make it a note,
+    however well the manuscript meets it. A fresh review does."""
+    path = project / "figures" / "forest.review.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("- severity: warn", "- severity: fail",
+                                                             1), encoding="utf-8")  # fmt: skip
+    said = _review_findings_of_forest(project, {"answers": [
+        {"finding": _message_of(project, _LABEL),
+         "quote": "The estimate is shown in Figure 1, and the counts it was computed from"},
+    ]})  # fmt: skip
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "fail")]
+
+
+def test_a_reply_to_a_figure_review_that_breaks_its_schema_is_refused(project: Path) -> None:
+    """A reply the schema refuses answers nothing; the review's findings warn as recorded."""
+    said = _review_findings_of_forest(project, {"answers": [{"finding": _LABEL}]})
+    assert ("schema-violation", "fail") in {(c, s) for c, s, _m in said}
+    assert [(c, s) for c, s, m in said if _LABEL in m] == [("figure-review-finding", "warn")]
+
+
 def test_a_number_typed_beside_a_colour_an_index_or_a_status_is_caught(project: Path) -> None:
     """G3 lets through the digits of a colour's name, a number that is a whole subscript and
     the zero an exit status is compared with (the bisphosphonates paper, 2026-11-26). A result
@@ -18415,6 +18679,9 @@ _READS_LATEX = (
     # It reads each caption: a LaTeX float's through `caption_spans`, a Markdown one's and
     # an emitted table's as they print.
     "check_caption_marks",
+    # It reads the cited keys through `citation_uses`, a LaTeX document's `\cite{}` as
+    # pandoc's (#1051; Known gaps: no page is sent for a LaTeX manuscript yet).
+    "check_gathered",
 )  # fmt: skip
 
 
@@ -49339,3 +49606,262 @@ def test_a_required_statement_or_section_takes_the_article_its_name_does(project
         "the journal requires an 'Overview' section",
         "the journal requires an acknowledgements statement",
     ]  # fmt: skip
+
+
+# ----------------------------------------------- every cited work gathered for the checker
+# Basile, 2026-12-11: every cited work's document is stored, by `sync-sources` where it can be
+# and by the author's hand where not, or literature/exceptions.yaml says why it cannot be, what
+# stands in for it, and who says so. A work with neither is a note while drafting, a warning at
+# internal review and a failure at submission. The example cites two works: the cohort, stored
+# in full, and the signal, of which only the abstract is held and whose exception says so.
+
+_KEY_EXCEPTED, _KEY_STORED = "fictionalClassSignal2019", "fictionalHepaticCohort2021"
+_GATHER_FAIL, _GATHER_WARN, _GATHER_INFO = "fail", "warn", "info"
+
+
+def _gathered(root: Path, stage: str | None = "drafting"):
+    from manuscript_guard.gates.gathered import check_gathered
+
+    project, _ = load_project(root)
+    _namespace, _results, literature, _report = load_namespace(project)
+    return check_gathered(project, literature, stage)
+
+
+def _excepted(root: Path, **changes) -> None:
+    """The signal's exception with `changes`; a change to None takes that field out."""
+    path = root / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    (entry,) = [one for one in document["works"] if one["key"] == _KEY_EXCEPTED]
+    for name, value in changes.items():
+        if value is None:
+            entry.pop(name, None)
+        else:
+            entry[name] = value
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+
+def _of(report, code: str) -> list:
+    return [f for f in report.findings if f.code == code]
+
+
+def test_the_example_s_works_are_each_stored_or_excepted(project: Path) -> None:
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert {name: report.counts[name] for name in ("sources_cited", "sources_stored",
+            "sources_excepted", "sources_not_gathered")} == {  # fmt: skip
+        "sources_cited": 2, "sources_stored": 1, "sources_excepted": 1, "sources_not_gathered": 0}
+
+
+@pytest.mark.parametrize(("stage", "severity"), [
+    ("drafting", "INFO"), ("internal-review", "WARN"), ("submission", "FAIL")])  # fmt: skip
+def test_a_cited_work_with_neither_a_copy_nor_an_exception_is_caught(
+    project: Path, stage: str, severity: str
+) -> None:
+    from manuscript_guard import findings
+
+    severity = getattr(findings, severity)
+    (project / "literature" / "exceptions.yaml").unlink()
+    report = _gathered(project, stage)
+    (found,) = _of(report, "source-not-gathered")
+    assert found.severity == severity and found.gate == "G7"
+    assert f"@{_KEY_EXCEPTED} (only its abstract)" in found.message
+    assert _KEY_STORED not in found.message
+    assert "literature/exceptions.yaml" in found.hint and "sync-sources" in found.hint
+    assert report.counts["sources_not_gathered"] == 1
+    assert (found in report.failures) == (stage == "submission")
+
+
+def test_a_cited_work_with_nothing_stored_is_caught(project: Path) -> None:
+    (project / "literature" / "exceptions.yaml").unlink()
+    (project / "literature" / "sources" / f"{_KEY_STORED}.txt").unlink()
+    (found,) = _of(_gathered(project), "source-not-gathered")
+    assert f"@{_KEY_STORED} (nothing stored)" in found.message, found.message
+
+
+def test_check_reports_a_work_not_gathered_at_submission(project: Path) -> None:
+    from manuscript_guard.running import run_all
+
+    (project / "literature" / "exceptions.yaml").unlink()
+    report, _project, _stage, _deferred = run_all(project, stage="submission")
+    assert "source-not-gathered" in {f.code for f in report.failures}
+
+
+@pytest.mark.parametrize("by", ["", "Claude Code", "GPT-5"])
+def test_an_exception_no_person_signed_counts_for_none(project: Path, by: str) -> None:
+    _excepted(project, by=by, entered_by="Claude Code, on the author's word")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-unsigned")
+    assert found.subject == _KEY_EXCEPTED and found.severity == _GATHER_FAIL, found
+    assert "may not sign it" in found.hint
+    # Said once, as an exception that does not count, and not again as a work with none.
+    assert not _of(report, "source-not-gathered")
+    assert report.counts["sources_not_gathered"] == 1 and report.counts["sources_excepted"] == 0
+
+
+def test_a_model_may_write_the_entry_a_person_signs(project: Path) -> None:
+    _excepted(project, entered_by="Claude Code, on Ada Example's word")
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_excepted"] == 1, report.render(project)
+
+
+@pytest.mark.parametrize(("changes", "said"), [
+    # The abstract it says stands in is gone.
+    ({}, "none is stored"),
+    ({"instead": "secondary", "secondary": _KEY_EXCEPTED}, "names the work itself"),
+    ({"instead": "secondary", "secondary": "fictionalNotStored2020"},
+     "no full copy of @fictionalNotStored2020"),
+    ({"instead": "excerpt", "file": f"sources/{_KEY_EXCEPTED}.excerpt.txt"}, "is not there"),
+    ({"instead": "excerpt", "file": "../paper.yaml"}, "outside literature/"),
+])  # fmt: skip
+def test_an_exception_whose_stand_in_is_not_there_counts_for_none(
+    project: Path, changes: dict, said: str
+) -> None:
+    if not changes:
+        (project / "literature" / "sources" / f"{_KEY_EXCEPTED}.txt").unlink()
+    _excepted(project, **changes)
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-stand-in-missing")
+    assert found.subject == _KEY_EXCEPTED and said in found.message, found.message
+    assert found.severity == _GATHER_FAIL and not _of(report, "source-not-gathered")
+    assert report.counts["sources_excepted"] == 0
+
+
+@pytest.mark.parametrize("instead", ["secondary", "excerpt", "nothing"])
+def test_an_exception_whose_stand_in_is_there_counts(project: Path, instead: str) -> None:
+    changes: dict = {"instead": instead}
+    if instead == "secondary":
+        changes.update(secondary=_KEY_STORED, passage="the crude incidence")
+    elif instead == "excerpt":
+        changes["file"] = f"sources/{_KEY_EXCEPTED}.excerpt.txt"
+        (project / "literature" / "sources" / f"{_KEY_EXCEPTED}.excerpt.txt").write_text(
+            "A signal was detected for the class as a whole.", encoding="utf-8")
+    _excepted(project, **changes)
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert report.counts["sources_excepted"] == 1
+
+
+def test_an_excerpt_kept_out_of_git_counts_where_the_copies_are_kept_out(project: Path) -> None:
+    """On a fresh clone the author's excerpt is no more here than a stored copy is: where git
+    ignores its path, the exception counts; where the copies are kept in git, it does not."""
+    from kept_away import a_repository
+
+    a_repository(project)
+    _excepted(project, instead="excerpt", file=f"sources/{_KEY_EXCEPTED}.excerpt.txt")
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_excepted"] == 1, report.render(project)
+
+    paper = project / "paper.yaml"
+    document = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    document["literature"] = {"sources_in_git": True}
+    paper.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert _of(_gathered(project, "submission"), "source-exception-stand-in-missing")
+
+
+def test_a_copy_kept_out_of_git_is_gathered(project: Path) -> None:
+    from kept_away import keep_away
+
+    keep_away(project, f"{_KEY_STORED}.txt", _KEY_STORED)
+    report = _gathered(project, "submission")
+    assert report.ok and report.counts["sources_stored"] == 1, report.render(project)
+
+
+def test_an_exception_for_a_work_stored_in_full_is_a_note(project: Path) -> None:
+    ledger = project / "literature" / "ledger.yaml"
+    text = ledger.read_text(encoding="utf-8")
+    ledger.write_text(text.replace("depth: abstract-only", "depth: full-text"), encoding="utf-8")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-exception-stored")
+    assert found.severity == _GATHER_INFO and f"@{_KEY_EXCEPTED}" in found.message
+    assert report.ok and report.counts["sources_stored"] == 2
+
+
+def test_an_exception_for_a_work_not_cited_is_a_warning(project: Path) -> None:
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"].append({**document["works"][0], "key": "fictionalNeverCited2020"})
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    (found,) = _of(_gathered(project), "source-exception-uncited")
+    assert found.severity == _GATHER_WARN and "@fictionalNeverCited2020" in found.message
+
+
+def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_called_uncited(
+    project: Path,
+) -> None:
+    """Round 1 of #1051: a work the manuscript cites and references.bib lacks was said to be
+    "a work the manuscript does not cite"; G7's citation check says what is wrong with it."""
+    bib = project / "literature" / "references.bib"
+    text = bib.read_text(encoding="utf-8")
+    start = text.rindex("@", 0, text.index(_KEY_EXCEPTED))
+    end = text.index("\n}", start) + 2
+    bib.write_text(text[:start] + text[end:], encoding="utf-8")
+    assert _KEY_EXCEPTED not in bib.read_text(encoding="utf-8")
+    assert not _of(_gathered(project), "source-exception-uncited")
+
+
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
+    """Round 1 of #1051: any text that was not a model's name counted as a person's."""
+    _excepted(project, by=by)
+    (found,) = _of(_gathered(project, "submission"), "source-exception-unsigned")
+    assert found.severity == _GATHER_FAIL
+
+
+@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026"])
+def test_an_exception_signed_on_no_date_is_refused(project: Path, signed_on: str) -> None:
+    _excepted(project, signed_on=signed_on)
+    report = _gathered(project, "submission")
+    assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
+    assert report.counts["sources_excepted"] == 0
+
+
+def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path) -> None:
+    """The supplement is held to the same rules as the paper (DESIGN.md)."""
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{fictionalSupplementOnly2018,\n  title = {A fictional cohort described in "
+        "the supplement alone},\n  year = {2018}\n}\n"), encoding="utf-8")  # fmt: skip
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    cited = "The controls follow a fictional cohort [@fictionalSupplementOnly2018]."
+    supplement.write_text(f"{supplement.read_text(encoding='utf-8')}\n{cited}\n", encoding="utf-8")
+    assert "fictionalSupplementOnly2018" not in main_md(project).read_text(encoding="utf-8")
+    report = _gathered(project, "submission")
+    (found,) = _of(report, "source-not-gathered")
+    assert "@fictionalSupplementOnly2018 (nothing stored)" in found.message, found.message
+    assert report.counts["sources_cited"] == 3
+
+
+def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@software{fictionalTool2024,\n  title = {A fictional tool},\n  year = {2024}\n}\n"
+        "\n@dataset{fictionalData2024,\n  title = {A fictional dataset},\n  year = {2024}\n}\n"
+    ), encoding="utf-8")  # fmt: skip
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe analysis used a fictional tool "
+                    "[@fictionalTool2024] on fictional data [@fictionalData2024].\n",
+                    encoding="utf-8")  # fmt: skip
+    report = _gathered(project, "submission")
+    assert report.ok and not report.findings, report.render(project)
+    assert report.counts["sources_cited"] == 2
+
+
+def test_a_second_exception_for_one_work_is_said_and_the_first_counts(project: Path) -> None:
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"].append({**document["works"][0], "by": ""})
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report = _gathered(project, "submission")
+    assert [f.gate for f in _of(report, "duplicate-key")] == ["G0"]
+    assert report.counts["sources_excepted"] == 1 and not _of(report, "source-exception-unsigned")
+
+
+@pytest.mark.parametrize("broken", [
+    "works: [\n", "schema: manuscript-guard/exceptions/1\nworks:\n  - key: x\n"])  # fmt: skip
+def test_an_exceptions_file_that_cannot_be_read_counts_for_none(
+    project: Path, broken: str
+) -> None:
+    (project / "literature" / "exceptions.yaml").write_text(broken, encoding="utf-8")
+    report = _gathered(project, "submission")
+    assert {f.gate for f in report.failures} >= {"G0"}, report.render(project)
+    assert _of(report, "source-not-gathered")

@@ -202,9 +202,12 @@ def test_a_work_with_no_copy_is_listed_and_nothing_is_written(paper, tmp_path, m
     assert run(paper, monkeypatch, fake) == 0
 
     assert not list(sources(paper).iterdir())
-    assert not (paper / "literature" / copies.RECORD).exists()
     out = capsys.readouterr().out
     listed = out.split("No copy for 4 cited works")[1]
+    # No file is recorded; what was tried for each is, for the page beside its exception.
+    written = record(paper)
+    assert written["files"] == {} and set(written["wanted"]) == {
+        "linked2018", "bare2017", "away2016", "unknown2015"}  # fmt: skip
     for key, why in (
         ("linked2018", "a link"),
         ("bare2017", "no attachment"),
@@ -212,6 +215,7 @@ def test_a_work_with_no_copy_is_listed_and_nothing_is_written(paper, tmp_path, m
         ("unknown2015", "not in Zotero"),
     ):
         assert f"@{key}" in listed and why in listed, (key, why, out)
+        assert any(why in said for said in written["wanted"][key]["tried"]), written["wanted"]
 
 
 def test_a_key_held_by_a_group_library_is_copied_from_there(paper, tmp_path, monkeypatch):
@@ -514,7 +518,7 @@ def test_the_record_says_which_files_are_the_authors(paper, monkeypatch):
     assert "from: author" in header and "never replaced" in header
 
 
-def test_the_record_is_written_as_the_third_version_and_the_first_is_read(paper, monkeypatch):
+def test_the_record_is_written_as_the_fourth_version_and_the_first_is_read(paper, monkeypatch):
     cite(paper, "printed2010")
     sources(paper).mkdir(parents=True, exist_ok=True)
     (sources(paper) / "printed2010.txt").write_bytes(b"Read from the printed report.")
@@ -524,8 +528,40 @@ def test_the_record_is_written_as_the_third_version_and_the_first_is_read(paper,
         yaml.safe_dump({"schema": "manuscript-guard/sources/1", "files": files}), "utf-8")
     sync(paper, monkeypatch, FakeBBT({1: {"printed2010": None}}))
     written = record(paper)
-    assert written["schema"] == "manuscript-guard/sources/3"
+    assert written["schema"] == "manuscript-guard/sources/4"
     assert set(written["files"]) == {"other.txt", "printed2010.txt"}
+
+
+def test_what_was_tried_keeps_its_first_day_until_it_changes(paper, tmp_path, monkeypatch):
+    """A run that finds what the last one found writes the record as it was; one that tries
+    something else starts the day again; a work stored since is no longer wanted."""
+    zotero = Storage(tmp_path)
+    cite(paper, "bare2017")
+    monkeypatch.setattr(client, "rpc", FakeBBT({1: {"bare2017": None}}))
+    project = load_project(paper)[0]
+    copies.sync(project, today=date(2026, 10, 20))
+    first = record(paper)["wanted"]["bare2017"]
+    assert first["since"] == "2026-10-20" and first["tried"]
+    stamp = (paper / "literature" / copies.RECORD).stat().st_mtime_ns
+    copies.sync(project, today=date(2026, 11, 2))
+    assert record(paper)["wanted"]["bare2017"] == first
+    assert (paper / "literature" / copies.RECORD).stat().st_mtime_ns == stamp
+    assert copies.read_wanted(project) == {"bare2017": first}
+
+    monkeypatch.setattr(client, "rpc", FakeBBT({1: {"bare2017": [zotero.link()]}}))
+    copies.sync(project, today=date(2026, 11, 3))
+    assert record(paper)["wanted"]["bare2017"]["since"] == "2026-11-03"
+
+    pdf = zotero.file("bare.pdf", PDF)
+    monkeypatch.setattr(client, "rpc", FakeBBT({1: {"bare2017": [pdf]}}))
+    copies.sync(project, today=date(2026, 11, 4))
+    assert "wanted" not in record(paper), record(paper)
+
+
+def test_a_dry_run_records_nothing_of_what_it_tried(paper, monkeypatch):
+    cite(paper, "bare2017")
+    sync(paper, monkeypatch, FakeBBT({1: {"bare2017": None}}), dry_run=True)
+    assert not (paper / "literature" / copies.RECORD).exists()
 
 
 def test_the_authors_files_of_a_second_version_record_stay_theirs(paper, tmp_path, monkeypatch):

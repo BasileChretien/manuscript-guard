@@ -158,6 +158,34 @@ Use a `warn` finding for something a reader should know about that does not bloc
 When one figure is exported in several formats, review it once: the record belongs to the
 preferred file, vector before raster, and covers all of them.
 
+A PDF figure drawn again keeps its review: the digest leaves out the dates and the file
+identifier a renderer stamps on every run. A review recorded before that holds the digest of the file's
+bytes, and holds it until the figure is drawn again.
+
+## Answering a finding
+
+A `warn` finding is often a requirement on the text: "the caption must say which series is
+which". Once the manuscript meets it, the author says so in `<name>.reply.yaml` beside the
+review. The signed review is never edited to say a finding was met: it is the reviewer's
+record, and an agent that changed it would be signing for them.
+
+```yaml
+schema: manuscript-guard/figure-review-reply/1
+figure: forest.svg
+answers:
+  - finding: The legend does not say which series is which.   # the review's message
+    quote: Squares are the primary analysis and circles the sensitivity analysis
+    note: The caption now names both series.                  # optional
+```
+
+`finding` is the finding's `message`, copied from the review. `quote` is four words or more
+of the caption or the sentence that meets it, as the paper prints it, with its bindings as
+written or the values the build prints. `check` looks for it in the manuscript as built: found,
+the finding is a note; not found, it stays a warning and says so. An answer to a finding the
+review does not hold is said (`figure-review-reply-unmatched`), as after a fresh review,
+whose findings are answered afresh. A `fail` finding is not answered by a reply: fix the
+figure or the text and record a fresh review.
+
 ## Honesty
 
 The gate enforces that a review exists, that it covered all seven checks, and that it

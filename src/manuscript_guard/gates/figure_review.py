@@ -95,6 +95,14 @@ def reviewable(project: Project) -> list[tuple[Path, str]]:
     return found
 
 
+def _current(recorded: str, figure: Path, content_digest) -> bool:
+    """Whether a review's digest is the figure's as it stands: the digest `content_digest`
+    takes now, or the one it took before a PDF's dates and `/ID` were left out of it, its
+    bytes whole, which a review recorded then holds (Drug_Japan D18). A figure re-rendered
+    since has only the first."""
+    return recorded == content_digest(figure) or recorded == content_digest(figure, legacy=True)
+
+
 def check_figure_reviews(project: Project, content_digest) -> Report:
     """`content_digest` is injected so the gate and the renderer cannot drift apart."""
     figures = reviewable(project)
@@ -104,6 +112,8 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
     report = Report()
     reviewed = 0
     outstanding = 0
+    # The manuscript as built, read once and only where a reply answers a finding.
+    manuscript = _Built()
 
     for figure, name in figures:
         path = review_path(figure)
@@ -128,8 +138,7 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
             outstanding += 1
             continue
 
-        expected = content_digest(figure)
-        if document["content_sha256"] != expected:
+        if not _current(document["content_sha256"], figure, content_digest):
             outstanding += 1
             report = report.with_findings(
                 Finding(
@@ -172,18 +181,12 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
                 )
             )
 
+        answers, reply_report = _answers(figure, document.get("findings", []))
+        report = report.merge(reply_report)
         for finding in document.get("findings", []):
-            severity = {"fail": FAIL, "warn": WARN, "info": INFO}[finding["severity"]]
+            answer = answers.get(_said(finding["message"]))
             report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="figure-review-finding",
-                    severity=severity,
-                    message=f"{name}: {finding['message']}",
-                    path=path,
-                    context=finding.get("where"),
-                )
-            )
+                _review_finding(name, path, finding, answer, lambda: manuscript.read(project)))
 
         if document["verdict"] == "concerns":
             outstanding += 1
@@ -200,3 +203,127 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
             reviewed += 1
 
     return report.with_counts(figures_reviewed=reviewed, figures_outstanding=outstanding)
+
+
+# ------------------------------------------------------------- the author's reply to a review
+
+#: Beside a signed review, `<name>.reply.yaml`: the author's answers to its findings, each
+#: quoting where the manuscript meets it. The review is never edited to say so: it is the
+#: reviewer's record (Drug_Japan D22).
+REPLY_SUFFIX = ".reply.yaml"
+
+
+def reply_path(figure: Path) -> Path:
+    return figure.with_name(f"{figure.stem}{REPLY_SUFFIX}")
+
+
+def _said(message: str) -> str:
+    """A finding's message as an answer names it: its words, however its lines are wrapped."""
+    return " ".join(message.split())
+
+
+def _answers(figure: Path, findings: list[dict]) -> tuple[dict[str, dict], Report]:
+    """The reply's answers beside `figure`'s review, by the finding each names, and what is
+    said of the reply: where it does not fit its schema, and each answer to a finding the
+    review does not hold, as after a fresh review, whose findings are answered afresh."""
+    path = reply_path(figure)
+    document = read_structured(path)
+    if document is None:
+        return {}, Report()
+    report = validate(document, "figure_review_reply", path, gate=GATE)
+    if not report.ok or not isinstance(document, dict):
+        return {}, report
+    held = {_said(finding["message"]) for finding in findings}
+    answers: dict[str, dict] = {}
+    for entry in document["answers"]:
+        said = _said(entry["finding"])
+        if said in held:
+            answers.setdefault(said, entry)
+            continue
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="figure-review-reply-unmatched",
+                severity=WARN,
+                message=f"{path.name} answers a finding the review of {figure.name} does not "
+                "hold",
+                path=path,
+                context=said[:140],
+                subject=said,
+                hint="copy the finding's `message` from the review as it stands now; a fresh "
+                "review's findings are answered afresh",
+            )
+        )
+    return answers, report
+
+
+class _Built:
+    """The manuscript as the build prints it, its bindings filled in, as a response to the
+    journal's reviewers is looked for in it (`revision.rendered_manuscript`): read once, and
+    only where a reply answers a finding. None where it cannot be read."""
+
+    def __init__(self) -> None:
+        self._read: tuple | None = None
+
+    def read(self, project: Project) -> tuple:
+        if self._read is None:
+            from manuscript_guard.anchoring import read_of
+            from manuscript_guard.contracts import ContractError
+            from manuscript_guard.gates.revision import displays, rendered_manuscript
+
+            try:
+                shown = displays(project)
+                self._read = (read_of([rendered_manuscript(project, shown)]), shown)
+            except (ContractError, OSError):
+                self._read = (None, {})
+        return self._read
+
+
+def answered(quote: str, manuscript, shown: dict[str, str]) -> bool:
+    """Whether an answer's quote is where the manuscript meets the finding: its bindings
+    filled in as the build prints them, it holds `anchoring.QUOTE_WORDS` words or more, and
+    they stand in the manuscript as built, as words of their own, folded as a panel's quote
+    is (`anchoring.stands`): a caption or a sentence, copied as it is printed or as it is
+    written, however its lines are wrapped. A word or two is found in any paper."""
+    from manuscript_guard.anchoring import QUOTE_WORDS, stands, words
+    from manuscript_guard.text.placeholders import substitute
+
+    wanted = substitute(quote, shown)
+    return words(wanted) >= QUOTE_WORDS and stands(wanted, manuscript)
+
+
+#: How many of a quote's first words a finding shows.
+_SHOWN_WORDS = 8
+
+
+def _first_words(quote: str) -> str:
+    said = quote.split()
+    return " ".join(said[:_SHOWN_WORDS]) + (" ..." if len(said) > _SHOWN_WORDS else "")
+
+
+def _review_finding(name: str, path: Path, finding: dict, answer: dict | None, built) -> Finding:
+    """A finding of the review, at the severity it was recorded with; a warning the reply
+    answers with a quote the manuscript reads, a note, which says so. A failure stays one:
+    the reviewer said the figure is wrong, and only a fresh review says it is not. An answer
+    whose quote the manuscript does not read leaves the finding as it was, and says that."""
+    severity = {"fail": FAIL, "warn": WARN, "info": INFO}[finding["severity"]]
+    message = f"{name}: {finding['message']}"
+    hint = None
+    if answer is not None:
+        quote = str(answer["quote"])
+        reply = path.name.removesuffix(REVIEW_SUFFIX) + REPLY_SUFFIX
+        manuscript, shown = built()
+        if severity == FAIL:
+            message += f"; {reply} answers it, and a failure is cleared by a fresh review"
+            hint = "fix the figure or the text, and record a fresh review"
+        elif manuscript is not None and answered(quote, manuscript, shown):
+            severity = INFO
+            message += f"; answered in {reply}: the manuscript reads {_first_words(quote)!r}"
+        else:
+            message += (f"; the answer in {reply} quotes {_first_words(quote)!r}, which the "
+                        "manuscript does not read")  # fmt: skip
+            hint = ("copy the caption or the sentence as the paper prints it, its bindings as "
+                    "written or the values the build prints, four words or more; where the "
+                    "manuscript does not meet the finding yet, change it first")  # fmt: skip
+    return Finding(gate=GATE, code="figure-review-finding", severity=severity, message=message,
+                   path=path, context=finding.get("where"), hint=hint)  # fmt: skip

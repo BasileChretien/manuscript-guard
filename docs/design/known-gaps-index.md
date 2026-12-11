@@ -257,6 +257,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - Raster figures cannot be inspected for numeric text.
 - G10 verifies that a review happened, not that it was right.
 - Changing the digest algorithm invalidates every stored review.
+- A PDF figure's digest leaves out its stamps only where they are written as text.
+- An answer to a figure review is looked for anywhere in the manuscript.
+- A figure's number is compared with five dashes read as the hyphen, and no others.
 - The supplementary files are joined into one document.
 - A verified quote does not mean the value was read correctly.
 - Nothing checks that a stored source is the work the citekey names.
@@ -738,6 +741,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - `doctor --install` installs what the project needs, and outside a project what every project needs.
 - `next` names a missing program from a quick look.
 - A program `--install` has just installed is not seen until a new terminal.
+- `doctor` reads a Quarto document's engine from the document alone.
+- Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -898,4 +903,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- An exception rests on its signer's word.
+- A stand-in is drawn as a page only from a PDF.
+- The write hook reads an exception's signer from its `by:` line.
+- A LaTeX manuscript's cited works are held to being gathered with no page to send.
 - A work that truly has no date cannot pass `reference-undated`.

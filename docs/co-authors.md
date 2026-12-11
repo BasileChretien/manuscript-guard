@@ -144,6 +144,15 @@ name) and build again. A paywalled one is saved through the author's own browser
 Zotero Connector, and `sync-sources` copies it from Zotero. What the page says of a missing copy is not in the item's digest, so
 storing the copy afterwards asks nobody again.
 
+No page is written while a cited work the pages ask about has neither a copy nor an exception
+in `literature/exceptions.yaml` that a person signed (Basile, 2026-12-11): `build` lists those
+works with their DOI links instead, and `check` reports them, a warning at internal review and
+a failure at submission. An exception says why the document cannot be had, what stands in for
+it (its stored abstract, a secondary work whose copy is stored, the author's own excerpt, or
+nothing) and who says so; the page shows it in full beside the work, with the stand-in and
+what `sync-sources` tried. [Every cited work is gathered, or its absence is
+signed](design/every-cited-work-is-gathered-or-its-absence-signed.md) has the rules.
+
 A group the project fills, it fills alone: one contributed item in a group means none of the
 toolkit's are added to it, since the two are keyed differently and a co-author would otherwise
 read the same value twice.

@@ -2972,12 +2972,35 @@ Open, recorded as each change landed:
   rendering stacks, only re-stamped after re-rendering. Accepted.
 - **Raster figures cannot be inspected for numeric text.** Reported as a warning. No longer
   silent when a vector export sits beside them: the pairing has to be recorded by
-  `render.record()`, and an unrecorded one is `figure-render-unproven`.
+  `render.record()` in Python or `mg_record()` in R, and an unrecorded one is
+  `figure-render-unproven`.
   Pinned by `tests/test_figures.py::test_a_raster_is_only_skipped_when_the_pairing_is_recorded`.
 - **G10 verifies that a review happened, not that it was right.** A review recorded without
   looking is worse than none, because it makes an unexamined figure look examined. Accepted.
 - **Changing the digest algorithm invalidates every stored review.** There is no version
-  field on `content_sha256` yet. Accepted.
+  field on `content_sha256` yet. When a PDF's digest came to leave out its dates (Drug_Japan
+  D18), a review holding the digest of the file's bytes was kept current by comparing it with
+  that digest too, until the figure is drawn again; a further change needs the same. Accepted.
+- **A PDF figure's digest leaves out its stamps only where they are written as text.** The
+  dates of the information dictionary and the `/ID` are left out outside the streams and in
+  an object stream compressed by Flate alone, as cairo writes one; the XMP dates only in a
+  metadata stream that is not compressed. A date in a stream compressed otherwise, XMP's own
+  identifiers (`xmpMM:InstanceID`), and a date of another length, which moves the offsets of
+  the cross-reference table after it and an object stream's `/Length`, still give a figure
+  drawn again another digest, and its review reads as stale. Two renders by one device on
+  one machine write dates of one length. That is a false alarm, never a figure passed:
+  what is drawn is digested as it is written. Accepted.
+- **An answer to a figure review is looked for anywhere in the manuscript.** The author's
+  reply (`<name>.reply.yaml`) quotes where the manuscript meets a finding, and G10 checks that
+  the words are in the manuscript as built, four of them or more, not that they stand in the
+  figure's caption or say what the finding asks: a sentence quoted from elsewhere answers it
+  as well. As with the review itself, the gate holds that an answer was given and points at
+  real text, not that it is right. Accepted.
+- **A figure's number is compared with five dashes read as the hyphen, and no others.** The
+  minus sign, Unicode's hyphen and non-breaking hyphen, the figure dash and the en dash are
+  the hyphen in a figure's text and in a sidecar's entry (Drug_Japan D37). The em dash is not,
+  since it sets off a clause, nor are the small and full-width hyphen-minus signs: a range
+  drawn with one of those is declared as the text layer spells it. Accepted.
 - **The supplementary files are joined into one document.** Every Markdown source under
   `manuscript/supplementary/` is built into one `supplementary.docx`, apart from the paper.
   A journal that asks for each additional file on its own gets them as one.
@@ -11385,6 +11408,27 @@ Open, recorded as each change landed:
   process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
   again. R is the exception: its packages are installed in the same run, from where CRAN's
   installer puts R on Windows. Accepted.
+- **`doctor` reads a Quarto document's engine from the document alone.** It binds the
+  document as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts):
+  to knitr, which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the
+  top or under `execute:`, and otherwise where the first chunk an engine claims is in R and
+  not Julia. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only
+  R is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does
+  a chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
+  language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
+  chunk it is (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
+  - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
+    `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text,
+    where Quarto reads 1.2: `knitr: no` is false here, and Quarto refuses the document.
+    Accepted.
+- **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
+  from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
+  reads it (`renv_record_source`). A lock that records the emitter from a path on this machine
+  (`Local`) or from a repository of packages is told to install it from GitHub, though
+  `renv::restore()` would take it from that path or repository where it is there; the
+  command given installs it either way (2026-12-11). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -15432,6 +15476,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **An exception rests on its signer's word.** G7 holds an entry of
+  `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
+  is there; not to whether the document really cannot be had, whether the secondary work
+  reports the cited one, or whether an excerpt holds the cited words. `check`'s literature
+  line counts the works that rest on such a word. Accepted.
+  - A program or a dataset is told from a text by its entry's type alone: an `@misc` entry
+    for one, as natbib users and Zotero's BibTeX export write it, needs a stored copy or an
+    exception as a text does. Accepted.
+- **A stand-in is drawn as a page only from a PDF.** A secondary work stored as text, or an
+  excerpt typed as text, is shown as its text, the first 6,000 characters of it, and not as a
+  page; a secondary work's passage is outlined only where it is found on a page of its PDF.
+  Pinned by `tests/test_checking.py::test_an_excerpt_typed_by_the_author_stands_in`.
+- **The write hook reads an exception's signer from its `by:` line.** A name given another way
+  YAML reads, an anchor or a block scalar, is not put to the author; G7 still refuses a
+  model's name there, and an empty one. The other way, `by:` written inside a flow
+  mapping's free text, `{note: lost, by: fire}`, is put to the author as a signer, a question
+  where none was needed. Accepted.
+- **A LaTeX manuscript's cited works are held to being gathered with no page to send.** G7
+  reads its citations as `check` does, and says from internal review on that a work has
+  neither a copy nor an exception, while the checker writes no page for a LaTeX manuscript
+  yet. Accepted.
 - **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
   `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
   (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as

@@ -777,6 +777,33 @@ def _page_kept(project, out: Path, person: str):
     return found if row is not None and fold(row.person) == fold(person) else None
 
 
+def _ungathered_lines(project, items) -> list[str]:
+    """Why no page is written while a cited work the pages ask about has neither a stored copy
+    nor an exception that counts (Basile, 2026-12-11), and what to do; empty where none is left.
+    A copy recorded and kept out of git is stored, on another computer."""
+    from manuscript_guard.checking.produce import NO_LINK, not_gathered
+    from manuscript_guard.literature.exceptions import FILE, read_exceptions
+    from manuscript_guard.literature.sources import filed_name
+
+    left = not_gathered(items)
+    if not left:
+        return []
+    written = read_exceptions(project).works
+    return [
+        f"manuscript-guard: no co-author's checker page is written: {len(left)} cited work(s) "
+        "have neither a stored copy nor an exception, and a co-author could not check them:",
+        *(f"  @{one.key} ({one.state}"
+          + ("; its exception does not count yet" if one.key in written else "")
+          + f"; save its PDF as literature/sources/{filed_name(one.key, '.pdf')}"
+          + f"): {one.link or NO_LINK}" for one in left),
+        "Store each with `manuscript-guard sync-sources` (the literature-verify skill gets a "
+        "paywalled one through your own browser), or save its PDF under the name given. "
+        f"Where the document cannot be had, write why in literature/{FILE}, with what stands in "
+        "for it, and sign it; `check` says what each entry still needs. Then build the pages "
+        "again.",
+    ]
+
+
 def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     """Write the pages `checker build` is asked for; with `changed_only`, only each whose page
     on disk is not the one this manuscript would make, with the title and the address the
@@ -786,6 +813,12 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     from manuscript_guard.checking.pages import SourcePages
     from manuscript_guard.checking.register import REGISTER
 
+    # No page while a cited work has neither a copy nor an exception (Basile, 2026-12-11).
+    ungathered = _ungathered_lines(project, items)
+    if ungathered:
+        for line in ungathered:
+            print(line, file=sys.stderr)
+        return 2
     people = _checker_people(project, args)
     if isinstance(people, str):
         print(f"manuscript-guard: {people}", file=sys.stderr)

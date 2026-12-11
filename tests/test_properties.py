@@ -13051,6 +13051,23 @@ def test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted(
         text, supplement)
 
 
+from generated import unargued_papers  # noqa: E402
+
+
+@holds(60, unargued_papers())
+def test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue(
+    papers: list[dict[str, Any]],
+) -> None:
+    """A review laid out under headings of its own has no sentence read for its
+    interpretation, and `check` says so (`interpretation-unread`, Drug_Japan D46); the same
+    review with a Results or a Discussion anywhere among its headings, however written, has
+    its sentences there read, and no such note. Each example holds one paper of each."""
+    read = READINGS["interpretation unread"]()(papers)
+    for paper, (headed, argues) in zip(papers, read, strict=True):
+        assert headed, paper["text"]
+        assert argues == paper["argues"], paper["text"]
+
+
 # ------------------------------------------------------------- a result the Discussion gives
 
 from generated import discussion_papers  # noqa: E402
@@ -27801,6 +27818,18 @@ def _the_discussion_is_not_read_for_its_interpretation(patch: pytest.MonkeyPatch
     patch.setattr(reported_gate.Walk, "_argues", reported_gate.Walk._in_results)
 
 
+def _every_paper_argues_somewhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: True)
+
+
+def _no_paper_argues_anywhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: False)
+
+
+def _only_the_first_line_is_asked_where_the_paper_argues(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(interpretation_gate, "_argues_somewhere", lambda text, inside: inside(1))
+
+
 def _every_section_is_read_for_its_interpretation(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(reported_gate.Walk, "_argues", lambda self: True)
 
@@ -34340,6 +34369,18 @@ BROKEN = {
     "the Discussion is not read for its interpretation": (
         _the_discussion_is_not_read_for_its_interpretation,
         test_only_a_claim_of_the_results_or_the_discussion_on_nothing_is_counted,
+    ),
+    "every paper argues somewhere": (
+        _every_paper_argues_somewhere,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
+    ),
+    "no paper argues anywhere": (
+        _no_paper_argues_anywhere,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
+    ),
+    "only the first line is asked where the paper argues": (
+        _only_the_first_line_is_asked_where_the_paper_argues,
+        test_a_paper_under_headings_of_its_own_is_told_from_one_whose_headings_argue,
     ),
     "every section is read for its interpretation": (
         _every_section_is_read_for_its_interpretation,

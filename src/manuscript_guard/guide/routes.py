@@ -226,7 +226,7 @@ ROUTES: dict[str, Route] = {
            "provider-not-authorised", "finding-unanchored"),
     **_all("review-panel", ("review", "--design"), "design-"),
     # The sentences are listed by `explain <file>`, and the skill says how a reader is sent them.
-    **_all("review-panel", None, "interpretation-sentences"),
+    **_all("review-panel", None, "interpretation-sentences", "interpretation-unread"),
     # A caption that points at a line it never names: the figure's marks are said in it.
     **_all("figure-review", None, "caption-line-unnamed"),
     **_all("reviewer-response", ("respond",), "point-unanswered", "claimed-change-",

@@ -31336,7 +31336,9 @@ def test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_els
     D12 and D42, each beside its lookalike: a backtick-quoted name in a data frame followed by
     a geom's size, beside a number of that data frame; a regular expression's pattern of
     digits, beside a replacement or a string matched that holds a number, and either after
-    an argument passed by name (`gsub(pattern = "x", "5 cases", s)`); a line type's dash
+    an argument passed by name (`gsub(pattern = "x", "5 cases", s)`), in a call R pipes into
+    (`|>`, `%>%`), with a placeholder for the piped value (`.`, `_`), and as the value under a
+    name in stringr's named vector (`c("x" = "5 cases")`, round 1 of #1021); a line type's dash
     pattern, beside its digits as a title, with an odd count or with words; a data frame's
     column of layout (`hjust`), beside one of data (`size = c(3, 5)`, `(a + b) / 2`), in a
     constructor called by its module too (`pd.DataFrame`, `tibble::tibble`), whose typed
@@ -31515,6 +31517,36 @@ def _a_place_counts_the_arguments_passed_by_name(patch: pytest.MonkeyPatch) -> N
         return formals[self.position]
 
     patch.setattr(code.Argument, "formal", formal)
+
+
+def _a_piped_call_counts_from_its_first_formal(patch: pytest.MonkeyPatch) -> None:
+    """`labels |> str_replace("x", "5 cases")` read as if nothing were piped into it: its
+    replacement taken for its pattern (round 1 of #1021)."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PIPES", ())
+
+
+def _a_placeholder_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    """`labels %>% str_replace(., "[0-9]", "5 cases")` read as if the piped value came first:
+    its pattern taken for no pattern."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_PLACEHOLDERS", frozenset())
+
+
+def _a_named_vector_s_values_are_patterns(patch: pytest.MonkeyPatch) -> None:
+    """`str_replace_all(s, c("x" = "5 cases"))`'s replacement read as a pattern."""
+    from manuscript_guard.gates import figure_source
+
+    patch.setattr(figure_source, "_NAMED_VECTORS", frozenset())
+
+
+def _a_string_names_no_argument(patch: pytest.MonkeyPatch) -> None:
+    """The value of `c("x" = "5 cases")` read as passed under no name."""
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_keys", lambda tokens, index: False)
 
 
 def _a_dash_pattern_is_drawn(patch: pytest.MonkeyPatch) -> None:
@@ -42413,6 +42445,11 @@ BROKEN = {
             _every_argument_of_a_regular_expression_is_its_pattern),
            ("a place counts the arguments passed by name",
             _a_place_counts_the_arguments_passed_by_name),
+           ("a piped call counts from its first formal",
+            _a_piped_call_counts_from_its_first_formal),
+           ("a placeholder is not read", _a_placeholder_is_not_read),
+           ("a named vector's values are patterns", _a_named_vector_s_values_are_patterns),
+           ("a string names no argument", _a_string_names_no_argument),
            ("a dash pattern is drawn", _a_dash_pattern_is_drawn),
            ("any line type or value is a dash pattern", _any_line_type_or_value_is_a_dash_pattern),
            ("a layout column is data", _a_layout_column_is_data),

@@ -934,10 +934,19 @@ p <- ggplot(df, aes(x, y, linetype = g)) + geom_line() +
         (".py", "ax.plot(x, pd.Series([3, 5]))\n",
          [("hardcoded-data", "3"), ("hardcoded-data", "5")]),
         (".R", "m <- tibble::tibble(x = at, vjust = 1.3, y = 4)\n", [("hardcoded-data", "4")]),
+        # Round 1 of #1021: a call piped into takes the piped value first, so its replacement
+        # is no pattern, nor is the value under a name in stringr's named vector; a pattern
+        # piped into passes, and a placeholder puts the piped value where it stands.
+        (".R", 'lab <- labels |> str_replace("x", "5 cases")\n', [("text-number", "5")]),
+        (".R", 'lab <- labels %>% str_replace("x", "5 cases")\n', [("text-number", "5")]),
+        (".R", 'x <- str_replace_all(s, c("x" = "5 cases"))\n', [("text-number", "5")]),
+        (".R", 'lab <- labels |> str_detect("^v[0-9]")\n', []),
+        (".R", 'lab <- labels %>% str_replace(., "[0-9]", "6 cases")\n', [("text-number", "6")]),
     ],
     ids=["D9", "D12", "D42", "a replacement", "after a named pattern", "Python's replacement",
          "a data column", "not a dash pattern", "pandas layout", "pandas data in a plot",
-         "tibble::tibble"],  # fmt: skip
+         "tibble::tibble", "piped by |>", "piped by %>%", "a named vector of replacements",
+         "a pattern piped into", "a placeholder"],  # fmt: skip
 )
 def test_a_figure_script_s_machinery_passes_and_its_text_and_data_are_still_reported(
     tmp_path: Path, suffix: str, script: str, said: list[tuple[str, str]]

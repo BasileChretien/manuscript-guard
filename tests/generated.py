@@ -24869,6 +24869,23 @@ _R_AFTER_NAMED = (('str_detect(string = {x}_all, "[0-9]")', False),
                   ('sub(pattern = "^x", "{n} cases", {x}_all)', True))  # fmt: skip
 _PY_AFTER_NAMED = (('re.split(string={x}_all, pattern=r"[0-9]")', False),
                    ('re.sub(pattern="x", repl="{n} cases", string={x}_all)', True))  # fmt: skip
+#: A regular expression's call R pipes a value into (round 1 of #1021), by `|>` and by
+#: `%>%`, each on a line of its own, and whether G3 reports the number in it: the first
+#: argument written is the pattern, and a replacement after it holds a number the figure draws.
+_R_PIPED = (('{x}_all |> str_replace("x", "{n} cases")', True),
+            ('{x}_all |> str_detect("^v[0-9]")', False),
+            ('{x}_all |> stringr::str_replace_all("[0-9]+", "")', False))  # fmt: skip
+_R_MAGRITTR = (('{x}_all %>% str_replace("x", "{n} cases")', True),
+               ('{x}_all %>% str_remove("_[1-{n}]$")', False),
+               ('{x}_all %>% stringr::str_split("[0-9]")', False))  # fmt: skip
+#: The same with a placeholder that takes the piped value where it stands, magrittr's `.` and
+#: R's `_`, so that the pattern is the second argument written; its replacement is reported.
+_R_PLACEHOLDERS = ('{x}_all %>% str_replace(., "[0-9]", "{n} cases")',
+                   '{x}_all |> str_replace(string = _, "[0-9]", "{n} cases")')  # fmt: skip
+#: stringr's named vector in a pattern's place (round 1 of #1021): a name is a pattern, the
+#: value passed under it a replacement, named by a string and by a name; both reported.
+_R_NAMED_VECTORS = ('str_replace_all({x}_all, c("[0-9]+" = "{n} cases", y = "{m} cases"))',
+                    '{x}_all |> str_replace_all(c("_[1-9]$" = "{n} cases", y = "{m} cases"))')
 #: A column of layout in a data constructor, and what only looks like one: a column of data,
 #: `size` among them, and the divisor of a midpoint beside a column of layout (Drug_Japan D42).
 _R_LAYOUT = ("data.frame(x = {x}_at, hjust = -0.{n}, vjust = 1.{m})",
@@ -24896,7 +24913,8 @@ _R_QUALIFIED_DATA = ("p <- p + geom_point(data = data.table::data.table(y = {n})
 #: what G3 still reports.
 _CALL_KINDS = ("a backtick name in data", "data beside a backtick name",
                "a regular expression's pattern", "a replacement holding a number",
-               "an argument after one passed by name",
+               "an argument after one passed by name", "a piped call",
+               "a placeholder in a piped call", "a named vector of replacements",
                "a dash pattern", "a label like a dash pattern", "a layout column",
                "a data column", "a qualified constructor")  # fmt: skip
 
@@ -24928,6 +24946,19 @@ def _call_line(draw: st.DrawFn, kind: str, r: bool, name: str) -> tuple[str, lis
     if kind == "an argument after one passed by name":
         form, drawn = draw(st.sampled_from(_R_AFTER_NAMED if r else _PY_AFTER_NAMED))
         return name + arrow + form.format(x=name, n=n), [n] if drawn else []
+    if kind in ("a piped call", "a placeholder in a piped call", "a named vector of replacements"):
+        if not r:
+            # Python pipes nothing: a replacement holding a number, as above.
+            form = draw(st.sampled_from(_PY_REPLACEMENTS))
+            return name + arrow + form.format(x=name, n=n), [n]
+        if kind == "a piped call":
+            lines = [draw(st.sampled_from(_R_PIPED)), draw(st.sampled_from(_R_MAGRITTR))]
+            return "\n".join(name + arrow + form.format(x=name, n=n) for form, _ in lines), [
+                n for _, drawn in lines if drawn]
+        forms = _R_PLACEHOLDERS if kind == "a placeholder in a piped call" else _R_NAMED_VECTORS
+        said = [n] if kind == "a placeholder in a piped call" else [n, m]
+        return "\n".join(name + arrow + form.format(x=name, n=n, m=m)
+                         for form in draw(st.permutations(forms))), said * 2
     dash = "".join(str(draw(st.integers(1, 9))) for _ in range(2 * draw(st.integers(1, 4))))
     if kind == "a dash pattern":
         if not r:

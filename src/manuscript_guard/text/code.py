@@ -53,19 +53,25 @@ class Argument:
     passed under none (from 0), and the names its call's arguments are passed under. A call's
     formal argument is then found as R and Python find it: by its name, or as the first of
     the formals not passed by name. A key of a Python dictionary's literal, `{"hjust": ...}`,
-    is read as the name its value is passed under."""
+    is read as the name its value is passed under. A call R pipes a value into, the
+    `str_replace("x", "5 cases")` of `labels |> str_replace("x", "5 cases")`, takes that
+    value as its first argument passed under no name, so that the first written fills the
+    second formal (`piped`, round 1 of #1021). `keyed` says the literal follows an `=` after a
+    string, the value of `c("x" = "5 cases")`, which R names by the string."""
 
     call: str | None
     name: str | None = None
     position: int | None = None
     named: frozenset[str] = frozenset()
+    piped: bool = False
+    keyed: bool = False
 
     def formal(self, formals: tuple[str, ...]) -> str | None:
         """The formal argument of `formals`, a call's in the order of its signature, that this
         one fills; None where it fills none of them."""
         if self.name is not None:
             return self.name
-        free = [formal for formal in formals if formal not in self.named]
+        free = [formal for formal in formals if formal not in self.named][self.piped :]
         if self.position is None or self.position >= len(free):
             return None
         return free[self.position]
@@ -255,11 +261,14 @@ def numbers_in(text: str, language: str) -> list[CodeNumber]:
         text_ = token.text
         if at[token.start] in passing and calls:
             calls[-1].name = passing[at[token.start]]
+        elif calls and _keys(code, at[token.start]):
+            calls[-1].keyed = True
         if text_ in "([{":
             previous = tokens[index - 1] if index else None
             function = _identifier(previous)
             stack.append([function, None])
-            calls.append(_Open(function, named.get(at[token.start], frozenset())))
+            calls.append(_Open(function, named.get(at[token.start], frozenset()),
+                               piped=language == R and _piped(code, at[token.start])))
         elif text_ in ")]}":
             if stack:
                 stack.pop()
@@ -288,16 +297,65 @@ class _Open:
     named: frozenset[str]
     name: str | None = None
     position: int = 0
+    piped: bool = False
+    keyed: bool = False
 
     def next_argument(self) -> None:
         """A comma: the argument read is done, and the next one is passed under no name yet."""
         if self.name is None:
             self.position += 1
         self.name = None
+        self.keyed = False
 
     def argument(self) -> Argument:
         return Argument(self.call, self.name,
-                        None if self.name is not None else self.position, self.named)
+                        None if self.name is not None else self.position, self.named,
+                        piped=self.piped, keyed=self.keyed)  # fmt: skip
+
+
+#: The pipes that pass what stands before them to the call after them as its first argument
+#: passed under no name: R's own and magrittr's.
+_PIPES = (("|", ">"), ("%", ">", "%"))
+#: What stands for the piped value where the call takes it elsewhere: magrittr's dot, which
+#: may be passed under no name, and R's underscore, passed under one.
+_PLACEHOLDERS = frozenset({".", "_"})
+
+
+def _piped(code: list[Token], index: int) -> bool:
+    """Whether the call whose bracket is at `index` in `code` stands after a pipe of `_PIPES`,
+    by its name or by `package::name`, and takes the value piped as its first argument: none
+    of its arguments is a placeholder (`_PLACEHOLDERS`), alone or after a name's `=`."""
+    at = index - 1
+    if at < 0 or _identifier(code[at]) is None:
+        return False
+    colons = 0
+    while _text(code, at - 1 - colons) == ":":
+        colons += 1
+    if colons in (2, 3):
+        at -= colons + 1
+    if not any(tuple(_text(code, at - len(pipe) + k) for k in range(len(pipe))) == pipe
+               for pipe in _PIPES):  # fmt: skip
+        return False
+    depth, argument = 0, []
+    for k in range(index + 1, len(code)):
+        text = _text(code, k)
+        if depth == 0 and text in (",", ")"):
+            if argument[-1:] and argument[-1] in _PLACEHOLDERS and argument[-2:-1] in ([], ["="]):
+                return False
+            if text == ")":
+                break
+            argument = []
+            continue
+        depth += (text in ("(", "[", "{")) - (text in (")", "]", "}"))
+        argument.append(text)
+    return True
+
+
+def _keys(code: list[Token], index: int) -> bool:
+    """Whether the token at `index` is an `=` that names an argument by the string before it,
+    straight after a bracket or a comma: the `=` of `c("x" = "5 cases")`."""
+    return (_assigns(code, index) and _text(code, index) == "=" and index >= 2
+            and code[index - 1].kind == "string" and _text(code, index - 2) in ("(", ","))
 
 
 def _passed_names(

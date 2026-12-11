@@ -58,6 +58,10 @@ _MACHINERY = re.compile(
     """,
     re.VERBOSE,
 )
+#: The calls that make a vector a regular expression's call may take in its pattern's place,
+#: where a name is a pattern and the value passed under it a replacement: stringr's
+#: `str_replace_all(string, c(pattern = replacement))` (round 1 of #1021).
+_NAMED_VECTORS = frozenset({"c"})
 #: R's line type written as a dash pattern: 2, 4, 6 or 8 hexadecimal digits (`?par`, "lty").
 _DASH = re.compile(r"(?:[0-9A-Fa-f]{2}){1,4}")
 
@@ -91,11 +95,16 @@ class PlotVocabulary:
     def pattern(self, arguments: tuple[Argument, ...], language: str | None) -> bool:
         """Whether a literal sits in the pattern of a regular expression's call, at any
         depth: the `[0-9]` of `grep(paste0("^", key, "[0-9]+$"), x)`, never the replacement
-        of `sub("x", "5 cases", s)`."""
+        of `sub("x", "5 cases", s)`, nor of `str_replace_all(s, c("x" = "5 cases"))`, a value
+        passed under a name in a vector of `_NAMED_VECTORS` in the pattern's place."""
         calls = (self.regular_expressions or {}).get(language or "", {})
-        for argument in arguments:
+        for depth, argument in enumerate(arguments):
             formals = calls.get(argument.call or "")
-            if formals and argument.formal(formals) == formals[-1]:
+            if not formals or argument.formal(formals) != formals[-1]:
+                continue
+            inner = arguments[depth + 1 : depth + 2]
+            if not (inner and inner[0].call in _NAMED_VECTORS
+                    and (inner[0].name is not None or inner[0].keyed)):  # fmt: skip
                 return True
         return False
 

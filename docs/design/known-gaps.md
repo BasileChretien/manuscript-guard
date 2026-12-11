@@ -2120,7 +2120,12 @@ Added by the adversarial review, verified and **not** fixed:
     under (Drug_Japan D12). A pattern given to another call (`regmatches()`, stringi's, a
     compiled pattern's `.sub()`, `re` imported under another name) or under a partial name
     (`pat =`, which R matches) is read as text the figure draws; and every string inside
-    the pattern passes, a label pasted into it too. Accepted.
+    the pattern passes, a label pasted into it too. A call piped into by `|>` or `%>%` takes
+    the piped value as its first argument, unless a `.` or a `_` stands for it, and in
+    stringr's named vector in the pattern's place (`c("x" = "5 cases")`) only the names are
+    patterns (round 1 of #1021); a call after magrittr's other pipes (`%<>%`, `%T>%`) is read
+    as if nothing were piped, so a replacement written second may be taken for its pattern.
+    Accepted.
   - A line type's dash pattern is known in R only, passed under `linetype =` or among the
     `values` of a `scale_linetype_*()` call (Drug_Japan D42): base graphics' `lty = "22"` and
     `scale_discrete_manual("linetype", values = ...)` are read as text. Accepted.

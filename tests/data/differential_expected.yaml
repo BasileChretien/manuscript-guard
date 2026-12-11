@@ -579,8 +579,9 @@ expected:
       a regular expression's pattern (`grep("^[0-9]+$", x)`, `re.sub(r"_[1-5]", "", s)`), of
       an R line type's dash pattern under `linetype =` or a `scale_linetype_*()`'s values,
       and a data frame's column of layout (`hjust = -0.05`) pass, where the base reports
-      each; a replacement or a string matched that holds a number, a dash pattern's digits as
-      a title or with an odd count, and a data frame's column of data are reported on both;
+      each; a replacement or a string matched that holds a number, in a call piped into and in
+      stringr's named vector too (round 1 of #1021), a dash pattern's digits as a title or
+      with an odd count, and a data frame's column of data are reported on both;
       and a constructor called by its module (`pd.DataFrame`, `polars.Series`) is one, so its
       layout column passes and a number typed into it inside a plotting call is reported as
       data, where the base reads the first as bound to nothing and passes the second

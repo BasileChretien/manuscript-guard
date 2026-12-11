@@ -2907,6 +2907,25 @@ def _abbreviations() -> Reading:
     return abbreviations
 
 
+@reading("JATS full texts")
+def _jats_full_texts() -> Reading:
+    """What G7 reads of a JATS full text as each server writes one (HTA B4). Absent where the
+    package reads no JATS, as one before it did not."""
+    from manuscript_guard.literature.jats import is_jats  # noqa: F401 - absent before B4
+    from manuscript_guard.literature.sources import read_source
+
+    def read(given: dict[str, Any]) -> list[str]:
+        texts = []
+        with tempfile.TemporaryDirectory() as folder:
+            for at, written in enumerate(given["files"]):
+                path = Path(folder) / f"full{at}.xml"
+                path.write_bytes(written.encode("utf-8"))
+                texts.append(read_source(path))
+        return texts
+
+    return read
+
+
 @reading("abbreviations of a PDF's text")
 def _abbreviations_of_a_pdf() -> Reading:
     """G14's findings on the short forms of a file the audit staged from a PDF, whose text

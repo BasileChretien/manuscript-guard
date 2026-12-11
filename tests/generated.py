@@ -21847,18 +21847,23 @@ TABLE_ROW_LABELS = (("Hypertension", 1), ("Hot flushes", 2), ("Bone fracture or 
 TABLE_HEADINGS = (("Letrozole (n = 120), n (%)", 3), ("Placebo group, events (%)", 3),
                   ("Tamoxifen arm (N = 98) n (%)", 4),
                   ("Exemestane, patients with event, %", 4))  # fmt: skip
-#: The four ways a ledger entry may record a table's row, one of each in every table drawn:
-#: as it should, with the value stated twice in the row, with another row's label, and with
-#: the heading of a column the table does not have; and what G7 says of each.
-TABLE_ROW_KINDS = {"once": [], "twice": ["value-twice-in-row"], "label": ["row-not-in-quote"],
-                   "heading": ["column-not-in-source"]}  # fmt: skip
+#: Labels that hold a number, as a grade's, a type's or a stage's does, each with its two
+#: words; the number they hold is the row's value (review round 1 of #1057).
+TABLE_NUMBERED_LABELS = ("Grade {} neutropenia", "Type {} diabetes", "Stage {} disease")
+#: The five ways a ledger entry may record a table's row, one of each in every table drawn:
+#: as it should, as it should with a label that holds the value, with the value stated twice
+#: in the row, with another row's label, and with the heading of a column the table does not
+#: have; and what G7 says of each.
+TABLE_ROW_KINDS = {"once": [], "numbered": [], "twice": ["value-twice-in-row"],
+                   "label": ["row-not-in-quote"], "heading": ["column-not-in-source"]}  # fmt: skip
 
 
 @st.composite
 def table_rows(draw: st.DrawFn) -> dict[str, Any]:
     """A table as a source's text lays it out: its title, a line of headings, two arms'
-    columns of a count and its share and a column of P, and four rows in an order drawn, the
-    cells set apart by runs of spaces. No label or heading holds a digit but in its n. Each
+    columns of a count and its share and a column of P, and five rows in an order drawn, the
+    cells set apart by runs of spaces. No label holds a digit but the numbered one, which
+    holds its row's value, and no heading but in its n. Each
     row is quoted, as an author copies it, for a ledger entry of one kind of
     `TABLE_ROW_KINDS`: its value is the first arm's share, which the second arm's states
     again in the row of "twice" alone; the counts are of three digits, so no number of the
@@ -21874,8 +21879,13 @@ def table_rows(draw: st.DrawFn) -> dict[str, Any]:
 
     lines = ["Table 2. Adverse events", f"Event{gap()}{first}{gap()}{second}{gap()}P"]
     entries = []
-    for kind, (label, words) in zip(kinds, labels[:4], strict=True):
+    unnumbered = iter(labels[:4])
+    for kind in kinds:
         value, shift = draw(st.integers(1, 99)), draw(st.integers(1, 98))
+        if kind == "numbered":
+            label, words = draw(st.sampled_from(TABLE_NUMBERED_LABELS)).format(value), 2
+        else:
+            label, words = next(unnumbered)
         again = value if kind == "twice" else (value - 1 + shift) % 99 + 1
         counts = draw(st.lists(st.integers(100, 400), min_size=2, max_size=2))
         row = (f"{label}{gap()}{counts[0]} ({value}){gap()}{counts[1]} ({again}){gap()}"

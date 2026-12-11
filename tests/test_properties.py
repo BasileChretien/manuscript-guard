@@ -32549,8 +32549,9 @@ def test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once(
     """HTA B3: a table's row, quoted with its label and recorded with `row:` and `column:`,
     counts its label's and its heading's words toward the four that show what its value is
     of. Its label is held to the quote, its heading to the source, and a row that states its
-    value twice is said; each kind is in every table drawn."""
-    assert len(TABLE_ROW_KINDS) == len(drawn["entries"]) == 4
+    value twice in its cells is said, a label that holds the value no cell of it (review
+    round 1 of #1057); each kind is in every table drawn."""
+    assert len(TABLE_ROW_KINDS) == len(drawn["entries"]) == 5
     for entry in drawn["entries"]:
         assert _row_judged(drawn["text"], entry) == (entry["codes"], entry["words"]), entry
 
@@ -32571,6 +32572,12 @@ def _a_table_s_field_is_not_held(field: str) -> Callable[[pytest.MonkeyPatch], N
                       real(key, value, {**detail, field: ""}, quote, text))  # fmt: skip
 
     return change
+
+
+def _a_row_s_label_is_one_of_its_cells(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import literature as literature_gate
+
+    patch.setattr(literature_gate, "_cells_of", lambda quote, row: quote)
 
 
 def _a_row_may_state_its_value_twice(patch: pytest.MonkeyPatch) -> None:
@@ -33708,6 +33715,10 @@ BROKEN = {
     ),
     "a column's heading need not be in the source": (
         _a_table_s_field_is_not_held("column"),
+        test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
+    ),
+    "a row's label is one of its cells": (
+        _a_row_s_label_is_one_of_its_cells,
         test_a_table_s_row_is_held_to_its_label_its_heading_and_its_value_once,
     ),
     "a row may state its value twice": (

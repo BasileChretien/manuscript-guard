@@ -24675,6 +24675,8 @@ _ADVERSE_EVENTS = "\n".join([
     "Event         Letrozole (n = 120), n (%)  Placebo (n = 118), n (%)  P",
     "Hypertension  19 (16)                     17 (15)                   0.48",
     "Arthralgia    16 (13)                     16 (14)                   0.91",
+    "Grade 3 neutropenia  3 (2)                5 (4)                     0.48",
+    "COVID-19      19 (16)                     12 (10)                   0.21",
 ]) + "\n"  # fmt: skip
 
 
@@ -24754,6 +24756,20 @@ def test_a_row_that_states_its_value_twice_is_said(project: Path) -> None:
     _ledger_row(project, "Arthralgia 16 (13) 16 (14) 0.91", "16", row="Arthralgia",
                 column=LETROZOLE_HEADING)  # fmt: skip
     assert _row_said(project) == [("value-twice-in-row", "warn")]
+
+
+@pytest.mark.parametrize(("quote", "display", "row"), [
+    ("Grade 3 neutropenia 3 (2) 5 (4) 0.48", "3", "Grade 3 neutropenia"),
+    ("COVID-19 19 (16) 12 (10) 0.21", "19", "COVID-19"),
+])  # fmt: skip
+def test_a_row_whose_label_holds_its_value_states_it_once(
+    project: Path, quote: str, display: str, row: str
+) -> None:
+    """HTA B3, review round 1 of #1057: the row's label was counted as one of its cells, so
+    "Grade 3 neutropenia 3 (2)" stated its 3 twice and was told to say which column it is in,
+    which `column:` given could not clear. The label is no cell of the row."""
+    _ledger_row(project, quote, display, row=row, column=LETROZOLE_HEADING)
+    assert _row_said(project) == []
 
 
 def _ledger_mean(project: Path, printed: str, declared: dict | None) -> None:

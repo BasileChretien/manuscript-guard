@@ -30,6 +30,7 @@ from manuscript_guard.literature.sources import (
     WORDS_BESIDE,
     UnreadableSource,
     contains,
+    normalise,
     read_source,
     states_value,
     times_stated,
@@ -262,7 +263,8 @@ def _stated_once(key: str, value, detail: dict, quote: str) -> Report:
     the row alone does not say (HTA B3)."""
     if not (detail.get("row") or detail.get("column")):
         return Report()
-    times = times_stated(quote, value.display, detail.get("calendar"))
+    cells = _cells_of(quote, str(detail.get("row") or ""))
+    times = times_stated(cells, value.display, detail.get("calendar"))
     if times < 2:
         return Report()
     return Report().with_findings(Finding(
@@ -272,6 +274,17 @@ def _stated_once(key: str, value, detail: dict, quote: str) -> Report:
         path=value.source, context=quote[:140],
         hint="say which column it is in `column:`, and check the value is the cell under it",
     ))  # fmt: skip
+
+
+def _cells_of(quote: str, row: str) -> str:
+    """A table's row without its label, whose own number, "Grade 3 neutropenia" or
+    "COVID-19", is no cell of the row (review round 1 of #1057); the quote whole where the
+    label is not in it."""
+    text, label = normalise(quote), normalise(row)
+    found = re.search(re.escape(label), text, re.IGNORECASE) if label else None
+    if found is None:
+        return quote
+    return text[: found.start()] + " " + text[found.end() :]
 
 
 def _tests_in_quote(key: str, value, quote: str) -> Report:

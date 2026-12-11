@@ -1410,7 +1410,7 @@ def test_a_web_address_that_answers_nothing_is_taken_from_the_wayback_machine(pa
         def __call__(self, request: Request, timeout: float) -> Response:
             if request.base == REPORT:
                 self.sent.append(request)
-                raise NoAnswer("the connection was refused")
+                raise download.Unreached("no connection to agency.test")
             return super().__call__(request, timeout)
 
     cite(paper, report2020={"title": TITLE, "url": REPORT})
@@ -1463,6 +1463,77 @@ def test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_mach
         "its web address (agency.test) gave a page, not the PDF, and the page names no PDF",))]
 
 
+@pytest.mark.parametrize("route", ["resolves", "redirects"])
+def test_a_web_address_refused_is_not_asked_of_the_wayback_machine(
+    paper, monkeypatch, route: str
+) -> None:
+    """Round 1 of #1053: a name that resolves to this computer's network was refused, and the
+    refusal taken for a gone address, so the Wayback Machine was asked for what it held of an
+    intranet's page. A refusal says nothing of whether the address answers. `resolves` goes
+    through the real transport, its name resolved to a private address; `redirects` is an
+    address that sends the request to one."""
+    import socket
+
+    monkeypatch.delenv(download.NO_NETWORK, raising=False)
+    intranet = "https://intranet.example/report.pdf"
+
+    def resolve(host, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.20.30.40", 443))]
+
+    def no_connection(*args, **kwargs):
+        raise AssertionError("a connection was opened")
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(socket, "create_connection", no_connection)
+
+    class Resolved(Table):
+        def __call__(self, request: Request, timeout: float) -> Response:
+            if request.base == intranet:
+                self.sent.append(request)
+                return download.default_transport(request, timeout)
+            return super().__call__(request, timeout)
+
+    url = intranet if route == "resolves" else REPORT
+    cite(paper, report2020={"title": TITLE, "url": url})
+    table = Resolved({REPORT: answer(302, Location="https://192.168.1.1/report.pdf"),
+                      asked_of_wayback(url): wayback(url), ARCHIVED: pdf_answer(TITLE_ONLY)})
+    (outcome,), wanted = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert not any(PLACES.wayback in one or PLACES.archive in one for one in table.asked)
+    (reason,) = wanted[0].why
+    host = "intranet.example" if route == "resolves" else "agency.test"
+    assert reason.startswith(f"its web address ({host}): refused to"), reason
+    assert "this computer's own network" in reason
+
+
+@pytest.mark.parametrize("status", [403, 500])
+def test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine(
+    paper, status: int
+) -> None:
+    """An answer other than 404 or 410 says the address is there: a site that turns scripts
+    away, or is broken for a while, is not gone, and its works are left to the browser."""
+    cite(paper, report2020={"title": TITLE, "url": REPORT})
+    table = Table({REPORT: answer(status, "Forbidden"), asked_of_wayback(REPORT): wayback(REPORT),
+                   ARCHIVED: pdf_answer(TITLE_ONLY)})  # fmt: skip
+    (outcome,), _ = sync(paper, table)
+    assert outcome.status == copies.NO_COPY
+    assert table.asked == [REPORT]
+
+
+def test_a_web_address_no_url_parser_reads_is_said_and_the_run_goes_on(paper) -> None:
+    """Round 1 of #1053: `url = {https://[x/report.pdf}` raised `Invalid IPv6 URL` out of
+    `sync-sources`, before the next work was looked for."""
+    cite(paper, report2020={"title": TITLE, "url": "https://[x/report.pdf"},
+         page2020={"@": "online", "title": TITLE, "url": "https://agency.test/report"})
+    table = Table({"https://agency.test/report": page(f"<title>{TITLE}</title>")})
+    outcomes, wanted = sync(paper, table)
+    assert {one.key: one.status for one in outcomes} == {
+        "report2020": copies.NO_COPY, "page2020": copies.COPIED}
+    assert [(one.key, one.why) for one in wanted] == [
+        ("report2020", ("its web address is a link that cannot be read as a URL",))]
+    assert table.asked == ["https://agency.test/report"]
+
+
 def test_an_entrys_web_address_on_this_network_is_not_asked(paper) -> None:
     cite(paper, report2020={"title": TITLE, "url": "https://192.168.1.1/report.pdf"})
     table = Table({})
@@ -1502,7 +1573,9 @@ def test_a_web_page_cited_as_one_is_kept_where_it_shows_its_title(paper, kind: s
     cite(paper, page2020={"@": kind, "title": TITLE, "url": url})
     table = Table({url: page(f"<title>{TITLE} | Fictional Agency</title>")})
     (outcome,), wanted = sync(paper, table)
-    assert outcome.status == copies.COPIED
+    # Copied under its own name, so `sync-sources` screens it as it screens any page it
+    # stores (`tests/test_screen.py::test_a_stored_page_is_screened_as_sync_sources_stores_it`).
+    assert (outcome.status, outcome.name) == (copies.COPIED, "page2020.html")
     assert "the page at its web address (agency.test), matched by its title" in outcome.said
     entry = record(paper)["page2020.html"]
     assert (entry["from"], entry["url"], entry["matched"]) == ("open", url, "title")
@@ -1561,6 +1634,25 @@ def test_a_web_page_that_does_not_show_the_works_title_is_not_kept(paper, answer
     assert outcome.status == copies.NO_COPY
     assert wanted[0].why[-1] == said
     assert not (sources(paper) / "page2020.html").exists()
+
+
+def test_a_pages_title_is_read_in_its_head_and_not_from_a_drawing_in_its_body() -> None:
+    """Round 1 of #1053: an inline drawing's `<title>` names the drawing, not the page."""
+    drawn = (f"<html><head><title>Fictional Agency</title></head><body><svg><title>{TITLE}"
+             "</title></svg><h1>Annual figures</h1></body></html>")
+    assert fetching.page_titles(drawn.encode()).splitlines() == ["Fictional Agency",
+                                                                 "Annual figures"]
+    # With no head written, a `<title>` before the body is still the page's.
+    bare = f"<title>{TITLE} | Fictional Agency</title><p>{TITLE} was published.</p>"
+    assert fetching.page_titles(bare.encode()).splitlines() == [TITLE, "Fictional Agency"]
+
+
+def test_a_pages_title_is_read_in_linear_time(assert_linear) -> None:
+    """Round 1 of #1053: a lazy `(.*?)</h1>` read from each of a page's opened headings to
+    its end, a scan as long as the square of a page of headings never closed."""
+    assert_linear(lambda count: ("<h2>" + "x" * 40) * count + "<h1>" * count,
+                  lambda body: fetching.page_titles(body.encode()), 200,
+                  "a page's titles, by heading never closed")
 
 
 def test_a_web_page_with_a_short_title_is_not_kept(paper) -> None:

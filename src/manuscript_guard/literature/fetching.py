@@ -108,8 +108,16 @@ _SNIFFED = 2048
 #: The metadata that gives a page's title, as citation managers and link previews read it.
 _TITLE_META = frozenset({"citation_title", "dc.title", "dcterms.title", "og:title",
                          "twitter:title"})  # fmt: skip
-#: A page's `<title>` and its headings, the first of which are read for its title.
-_TITLED = re.compile(r"<(title|h1|h2)\b[^>]*>(.*?)</\1\s*>", re.IGNORECASE | re.DOTALL)
+#: A page's `<title>`, read in its head alone (an inline drawing's `<title>` is no title
+#: of the page), and its first headings, each read to its closing tag within
+#: `_TITLE_SPAN` characters, `_TITLE_TRIES` openings at most: a scan that grows with the
+#: page, not with its square (round 1 of #1053: a lazy `(.*?)</\1>` over a page of tags
+#: opened and never closed did).
+_OPENED = re.compile(r"<(title|h1|h2)\b[^<>]*>", re.IGNORECASE)
+_CLOSED = {kind: re.compile(rf"</{kind}\s*>", re.IGNORECASE) for kind in ("title", "h1", "h2")}
+_HEAD_END = re.compile(r"</head\s*>|<body\b", re.IGNORECASE)
+_TITLE_SPAN = 4096
+_TITLE_TRIES = 24
 _HEADINGS = 6
 #: What sets a site's name apart in a `<title>`: a bar, or a dash between spaces.
 _SITE_NAME = re.compile("\\s+[|\u2013\u2014-]\\s+|\\s*\\|\\s*")
@@ -453,23 +461,37 @@ class Fetcher:
 
     def _at_address(self, work: Work, url: str, said: list[str]) -> Candidate | None:
         """The PDF at the web address the entry gives, or on the page there by its
-        `citation_pdf_url`; where the address is gone (HTTP 404 or 410) or answers nothing,
-        the Wayback Machine's copy of it. Either is held to being the work as any copy is."""
+        `citation_pdf_url`; where the address is gone (HTTP 404 or 410) or its host answers
+        nothing (`download.Unreached`), the Wayback Machine's copy of it. Either is held to
+        being the work as any copy is. An address refused, or one no URL parser reads, is
+        never sent to the archive (round 1 of #1053: one whose name resolves to this network
+        was)."""
+        if not download.allowed(url):
+            # Before anything reads its parts: `https://[x/a.pdf` raised out of the run.
+            said.append(f"its web address is {download.why_refused(url)}")
+            return None
         host = (urlsplit(url).hostname or "?").lower()
         if work.doi and host in _DOI_HOSTS:
             return None  # its DOI's link, asked already
-        if not download.allowed(url):
-            said.append(f"its web address is {download.why_refused(url)}")
-            return None
         place = Place(url, FROM_OPEN, where=f"its web address ({host})",
                       about=f"at its web address ({host})", address=True)  # fmt: skip
-        fetched = self._get(url, said, _where(place))
-        if self.offline:
+        try:
+            fetched = download.get(url, self._paced, accept=ACCEPT)
+        except download.Offline as exc:
+            self.offline = str(exc)
             return None
-        if fetched is not None and fetched.status not in GONE:
+        except download.Unreached as exc:
+            said.append(f"{_where(place)}: {exc}")
+            return self._archived(work, url, said)
+        except NoAnswer as exc:
+            said.append(f"{_where(place)}: {exc}")
+            return None
+        except ValueError:
+            said.append(f"{_where(place)}: a link given for it cannot be read as a URL")
+            return None
+        if fetched.status not in GONE:
             return self._read(work, place, fetched, said)
-        if fetched is not None:
-            said.append(f"{_where(place)} answered HTTP {fetched.status}")
+        said.append(f"{_where(place)} answered HTTP {fetched.status}")
         return self._archived(work, url, said)
 
     def _archived(self, work: Work, url: str, said: list[str]) -> Candidate | None:
@@ -751,10 +773,31 @@ def page_titles(body: bytes) -> str:
         named = (attributes.get("name") or attributes.get("property") or "").lower()
         if named in _TITLE_META and attributes.get("content"):
             found.append(attributes["content"])
-    for kind, inner in _TITLED.findall(page)[:_HEADINGS]:
-        text = _TAG.sub(" ", inner)
-        found.extend(_SITE_NAME.split(text) if kind.lower() == "title" else [text])
+    found.extend(_titles_and_headings(page))
     return "\n".join(" ".join(html.unescape(one).split()) for one in found)
+
+
+def _titles_and_headings(page: str) -> list[str]:
+    """The `<title>` in the page's head, cut at the site's name, and its first `<h1>` and
+    `<h2>` headings, each without its tags."""
+    head = _HEAD_END.search(page)
+    head_ends = head.start() if head else len(page)
+    found: list[str] = []
+    taken, tries, titled = 0, 0, False
+    for opened in _OPENED.finditer(page):
+        kind = opened.group(1).lower()
+        if kind == "title" and (titled or opened.start() >= head_ends):
+            continue
+        tries += 1
+        closed = _CLOSED[kind].search(page, opened.end(), opened.end() + _TITLE_SPAN)
+        if closed is not None:
+            text = _TAG.sub(" ", page[opened.end() : closed.start()])
+            titled = titled or kind == "title"
+            found.extend(_SITE_NAME.split(text) if kind == "title" else [text])
+            taken += 1
+        if taken >= _HEADINGS or tries >= _TITLE_TRIES:
+            break
+    return found
 
 
 def citation_pdf_url(body: bytes, base: str) -> str | None:

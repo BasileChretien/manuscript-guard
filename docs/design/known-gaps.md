@@ -9714,6 +9714,15 @@ Open, recorded as each change landed:
     page under the same title, a news item about the report. Accepted.
   - The Wayback Machine is asked for its latest copy of an address that answered, and an older
     one is not looked for where the latest is of another document. Accepted.
+  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host
+    gave no answer at all: an address that answers 403 or 500, as a site that turns scripts
+    away does, is not taken to be gone, and an address refused, one on this computer's
+    network, is never sent to the archive (round 1 of #1053).
+    Pinned by `tests/test_fetch_sources.py::test_a_web_address_refused_is_not_asked_of_the_wayback_machine`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine`.
+  - A page's `<title>` is read in its head alone, and a heading only where it closes within
+    4,096 characters, among the first 24 opened, so that the scan grows with the page: a page
+    that sets the work's title further down is left wanted. Accepted.
   - The preview test needs a page range in `references.bib`: an entry with an article number
     (`pages = {e0245}`) or none keeps a publisher's first-page preview.
     Pinned by `tests/test_fetch_sources.py::test_a_first_page_preview_of_a_work_with_no_page_range_is_kept`

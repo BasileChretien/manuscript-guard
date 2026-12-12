@@ -4770,8 +4770,12 @@ Open, recorded as each change landed:
     command itself: `bash run.sh`, `. run.sh`, `./run.sh`, `bash -c "./run.sh"`, `eval
     "$(cat run.sh)"`, `Invoke-Expression $s`, `& $s`, `eval "$s"` (round 1 of #1054); or by
     a build tool that reads it by its name, a Makefile by `make`, a justfile by `just`
-    (round 2). A PowerShell variable a later line writes out, `$note | Set-Content
-    notes.md`, runs nothing, where a POSIX shell's variable standing first is run. And
+    (round 2). A variable a later line writes to a file, `$s | Set-Content run.ps1` or `echo
+    "$s" > run.sh`, keeps its body where a line after that one runs the file; and `& "$s"`,
+    `& ([scriptblock]::Create($s))` and `$ExecutionContext.InvokeCommand.InvokeScript($s)`
+    run the variable (round 3). A PowerShell variable a later line writes out, `$note |
+    Set-Content notes.md`, runs nothing where nothing runs that file, where a POSIX shell's
+    variable standing first is run. And
     `--submission` is a marker only as an option of the tool, in the same command: `grep --
     "--submission" docs` is no submission. Basile chose all three, 2026-12-11.
     Pinned by `tests/test_hooks.py::test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command`

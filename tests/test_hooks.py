@@ -3801,6 +3801,12 @@ DATA_BODIES = {
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Set-Content notes.md"),
     "a PowerShell variable written out": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Out-File notes.md"),
+    "a PowerShell variable given to a program called in parentheses": (
+        "$note = @'\nmanuscript-guard submit is next\n'@\n"
+        "& (Get-Command gh) pr create --title hooks --body $note"),
+    "a PowerShell variable written, another script run": (
+        "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Set-Content notes.md\n"
+        "pwsh build.ps1"),
     "a PowerShell variable redirected": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note > notes.md"),
     "a variable kept, then sent": "s=$(cat <<'EOF'\ncopy edits before submission\nEOF\n)\n"
@@ -3850,6 +3856,22 @@ SCRIPT_BODIES = {
     "make submit",
     "a shell's variable run as a command": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF\n)\n$s",
     "a PowerShell variable called": "$s = @'\nmanuscript-guard submit\n'@\n& $s",
+    # Round 3: a variable written to a file that a later line runs, and a variable run as a
+    # script block or called in quotes.
+    "a here-string set as a script, then run": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$s | Set-Content run.ps1\npwsh run.ps1",
+    "a here-string written out as a script, then run": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$s | Out-File run.ps1\n./run.ps1",
+    "a here-string made a script block": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "& ([scriptblock]::Create($s))",
+    "a here-string called in quotes": "$s = @'\nmanuscript-guard submit\n'@\n& \"$s\"",
+    "a here-string called in parentheses": "$s = @'\nmanuscript-guard submit\n'@\n& ($s)",
+    "a here-string's script block invoked": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "[scriptblock]::Create($s).Invoke()",
+    "a here-string given to InvokeScript": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$ExecutionContext.InvokeCommand.InvokeScript($s)",
+    "a shell's variable echoed to a script, then run": "s=$(cat <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\n)\necho \"$s\" > run.sh\nbash run.sh",
 }
 
 

@@ -198,8 +198,15 @@ _READ_INTO = re.compile(r"""(?:^|(?<=[\s;&|({]))read(?P<rest>(?:[ \t]+[^\s|;&<>]
 _WORD = re.compile(r"""[^\s|;&()<>"'`]+|"[^"\n]*"|'[^'\n]*'""")
 _VARIABLE = re.compile(r"\$\{?([A-Za-z_]\w*)")
 _IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
-#: PowerShell's call operator before a variable, `& $s`, which runs what the variable holds.
-_CALL = re.compile(r"(?:^|(?<=[\s;|({]))&[ \t]*\$\{?([A-Za-z_]\w*)")
+#: PowerShell's call operator before a variable, `& $s`, `& "$s"` or `& ($s)`, which runs
+#: what the variable holds. Not `& '$s'`: PowerShell expands no variable in single quotes.
+_CALL = re.compile(r"""(?:^|(?<=[\s;|({]))&[ \t]*(?:\([ \t]*)?"?\$\{?([A-Za-z_]\w*)""")
+#: What makes a script of the variables after it on its line: `[scriptblock]::Create(...)`,
+#: `$ExecutionContext.InvokeCommand.InvokeScript(...)` or `.NewScriptBlock(...)` (round 3 of
+#: #1054). Not `& (...)` alone, which may run a program, `& (Get-Command gh) --body $b`.
+_SCRIPT_BLOCK = re.compile(
+    r"(?i)\[scriptblock\]::create[ \t]*\(|\.(?:invokescript|newscriptblock)[ \t]*\("
+)
 #: Added to a variable's `_name` where it is a command's first word, `$s`, which a POSIX
 #: shell runs and PowerShell writes out (`$note | Set-Content notes.md`); a POSIX shell's
 #: variable is kept under both names, PowerShell's under the bare one (round 2 of #1054).
@@ -294,10 +301,29 @@ def _runs_in(line: str) -> set[str]:
         runs.add(name + _AS_COMMAND if name.startswith("$") else name)
         runs.update(_READS_BY_NAME.get(_program(word), ()))
     runs.update("$" + name.lower() for name in _CALL.findall(line))
+    for found in _SCRIPT_BLOCK.finditer(line):
+        runs.update("$" + name.lower() for name in _VARIABLE.findall(line[found.end():]))
     if _runs_what_it_reads(line):
         runs.update(_name(word) for word in _line_words(line))
         runs.update("$" + name.lower() for name in _VARIABLE.findall(line))
     return runs
+
+
+def _written_where(lines: list[str]) -> dict[str, list[tuple[int, set[str]]]]:
+    """Each variable a line writes to a file, `$s | Set-Content run.ps1`, `echo "$s" >
+    run.sh`, with the line and the files it writes, by their `_name`: a body kept in it is
+    run where a line after that one runs the file (round 3 of #1054)."""
+    written: dict[str, list[tuple[int, set[str]]]] = {}
+    for at, line in enumerate(lines):
+        files = {_name(found["word"]) for found in _WRITTEN_TO.finditer(line)}
+        for found in _WRITER.finditer(line):
+            files.update(_name(word) for word in _WORD.findall(found["rest"])
+                         if not word.startswith("-"))  # fmt: skip
+        files = {one for one in files if one and not one.startswith("$")}
+        if files:
+            for name in _VARIABLE.findall(line):
+                written.setdefault("$" + name.lower(), []).append((at, files))
+    return written
 
 
 def _run_where(lines: list[str]) -> dict[str, int]:
@@ -388,12 +414,24 @@ def _after(heads: list[str], closing: str) -> list[str]:
     return after
 
 
-def _run_later(names: set[str], after: list[str], runs: dict[str, int], end: int) -> bool:
+def _run_later(
+    names: set[str],
+    after: list[str],
+    runs: dict[str, int],
+    end: int,
+    written: dict[str, list[tuple[int, set[str]]]],
+) -> bool:
     """Whether a file or a variable of `names` is run (`_runs_in`) by what follows the bodies
     on their own lines (`after`) or by a line after line `end`, where the last of them ends
-    (`runs`, from `_run_where`)."""
+    (`runs`, from `_run_where`); or a file a variable of `names` is written to by a line after
+    `end`, by a line after that one (`written`, from `_written_where`; round 3 of #1054)."""
     ran = set().union(*map(_runs_in, after))
-    return bool(names & ran) or any(runs.get(name, -1) > end for name in names)
+    if names & ran or any(runs.get(name, -1) > end for name in names):
+        return True
+    kept = {name.removesuffix(_AS_COMMAND) for name in names if name.startswith("$")}
+    return any(runs.get(file, -1) > at
+               for name in kept for at, files in written.get(name, ()) if at > end
+               for file in files)  # fmt: skip
 
 
 def _without_bodies(command: str) -> str:
@@ -410,8 +448,10 @@ def _without_bodies(command: str) -> str:
     interpreter that names it or as a command itself: `cat > run.sh <<'EOF'` and then
     `bash run.sh`, `. run.sh`, `./run.sh` or `bash -c "./run.sh"`; `$s = @'` and then
     `Invoke-Expression $s` (round 1 of the pull request; Basile, 2026-12-11); a Makefile and
-    then `make` (round 2). A PowerShell variable a later line writes out, `$note |
-    Set-Content notes.md`, runs nothing. A body with no line that ends it is
+    then `make` (round 2); `& "$s"`, `& ([scriptblock]::Create($s))`, and the file a later
+    line writes the variable to, `$s | Set-Content run.ps1` and then `pwsh run.ps1` (round
+    3). A PowerShell variable a later line writes out, `$note | Set-Content notes.md`, runs
+    nothing where nothing runs that file. A body with no line that ends it is
     left as it is. Blanked to its own length, its line ends kept, as a message is
     (`_without_messages`). Read once, from the top: a heredoc inside a body is the body's.
     """
@@ -420,6 +460,7 @@ def _without_bodies(command: str) -> str:
     lines = command.split("\n")
     ends = _ends(lines)
     runs: dict[str, int] | None = None  # read once, the first time a body is kept somewhere
+    written: dict[str, list[tuple[int, set[str]]]] = {}
     blank: list[tuple[int, int]] = []  # first and last line of each body to blank
     at = 0
     while at < len(lines):
@@ -439,9 +480,9 @@ def _without_bodies(command: str) -> str:
         if not any(_runs_what_it_reads(one) for one in _around(lines, at, last)):
             names = _kept_in([*lines[head : at + 1], lines[last]])
             if names and runs is None:
-                runs = _run_where(lines)
+                runs, written = _run_where(lines), _written_where(lines)
             after = _after(lines[head : at + 1], lines[last])
-            if not (names and _run_later(names, after, runs or {}, last)):
+            if not (names and _run_later(names, after, runs or {}, last, written)):
                 blank += [(first, final) for first, final, _end in bodies if first <= final]
         at = last + 1
     for first, final in blank:

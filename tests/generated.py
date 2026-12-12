@@ -11816,14 +11816,17 @@ BODY_DATA = ("a file written", "a pull request's body", "a message read by -F -"
 #: opening line or on the line after the body, a script written and then run, PowerShell's
 #: `Invoke-Expression` or a pipe from the here-string; a body no line ends; a file it is
 #: written to, or a variable it is kept in, run by a later line (round 1 of #1054), or named
-#: in a later quoted command, or a Makefile a later `make` reads (round 2); a shell after a
+#: in a later quoted command, or a Makefile a later `make` reads (round 2), or written to a
+#: script a later line runs, made a script block, or called in quotes (round 3); a shell after a
 #: keyword (`then bash <<EOF`); and a pipe on the line that continues the opening one. The
 #: guard holds each, as it holds `--submission` given to the tool.
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
             "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
             "the tool's option", "written, then run later", "kept, then run",
             "after a shell's keyword", "piped on a continued line",
-            "named in a quoted command", "read by a build tool")  # fmt: skip
+            "named in a quoted command", "read by a build tool",
+            "kept, written, then run", "kept, made a script block",
+            "kept, called in quotes")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
 _BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
 _BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
@@ -11858,6 +11861,23 @@ _BODY_BUILDS = (
     ("justfile", "submit:", "    ", "just submit"),
     ("Snakefile", "rule submit:\n    shell:", "        ", "snakemake --cores 1"),
 )
+#: A PowerShell variable made a script block and run, and one called in quotes or in
+#: parentheses (round 3 of #1054), each a kind of its own, so that every example holds both.
+_BODY_SCRIPT_BLOCKS = ("& ([scriptblock]::Create(${0}))", "[scriptblock]::Create(${0}).Invoke()",
+                       "$ExecutionContext.InvokeCommand.InvokeScript(${0})",
+                       "$ExecutionContext.InvokeCommand.NewScriptBlock(${0}).Invoke()")  # fmt: skip
+_BODY_QUOTED_CALLS = ('& "${0}"', '& ("${0}")', "& (${0})")
+#: A variable written to a script and the script run, in PowerShell and in a POSIX shell
+#: (round 3 of #1054): what keeps the body, what writes it, what runs the script.
+_BODY_WRITTEN_RUNS = (
+    ("${0} = @{1}\n{2}\n{1}@",
+     ("${0} | Set-Content run.ps1", "${0} | Out-File run.ps1", "${0} > run.ps1",
+      "Set-Content -Path run.ps1 -Value ${0}"),
+     ("pwsh run.ps1", "./run.ps1", "powershell -File run.ps1", ". ./run.ps1")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)",
+     ('echo "${0}" > run.sh', "printf '%s\\n' \"${0}\" > run.sh", 'echo "${0}" | tee run.sh'),
+     ("bash run.sh", "sh ./run.sh", ". ./run.sh")),
+)  # fmt: skip
 #: What writes out a PowerShell variable: output, not a run.
 _BODY_WRITERS = ("${0} | Set-Content notes.md", "${0} | Out-File notes.md", "${0} > notes.md",
                  "${0} | Add-Content notes.md")  # fmt: skip
@@ -11909,6 +11929,17 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
         kept, runs = draw(st.sampled_from(_BODY_KEPT_RUNS))
         name = draw(st.sampled_from(_BODY_NAMES))
         return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(runs)).format(name))  # fmt: skip
+    if kind == "kept, written, then run":
+        kept, writers, runners = draw(st.sampled_from(_BODY_WRITTEN_RUNS))
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(writers)).format(name) + "\n"
+                + draw(st.sampled_from(_BODY_GAPS)) + draw(st.sampled_from(runners)))  # fmt: skip
+    if kind in ("kept, made a script block", "kept, called in quotes"):
+        name = draw(st.sampled_from(_BODY_NAMES))
+        runs = _BODY_SCRIPT_BLOCKS if kind == "kept, made a script block" else _BODY_QUOTED_CALLS
+        return (f"${name} = @{quote}\n{body}\n{quote}@\n{gap}"
                 + draw(st.sampled_from(runs)).format(name))  # fmt: skip
     if kind == "a PowerShell variable written":
         name = draw(st.sampled_from(_BODY_NAMES))

@@ -29323,6 +29323,25 @@ def _naming_a_kept_body_runs_it(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(words, "_runs_in", named)
 
 
+def _a_variable_written_to_a_file_carries_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_written_where", lambda lines: {})
+
+
+def _a_script_block_runs_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_SCRIPT_BLOCK", re.compile(r"(?!)"))
+
+
+def _a_quoted_call_runs_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    unquoted = r"(?:^|(?<=[\s;|({]))&[ \t]*\$\{?([A-Za-z_]\w*)"
+    patch.setattr(hooks_words, "_CALL", re.compile(unquoted))
+
+
 def _a_variable_first_runs_in_any_shell(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words as words
 
@@ -35415,6 +35434,18 @@ BROKEN = {
     ),
     "a body starts on the line that continues its opening": (
         _a_continued_line_opens_the_body,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a variable written to a file carries no body": (
+        _a_variable_written_to_a_file_carries_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a script block runs nothing": (
+        _a_script_block_runs_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a call in quotes runs nothing": (
+        _a_quoted_call_runs_nothing,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "a variable first on a line runs in PowerShell too": (

@@ -25164,7 +25164,7 @@ LABEL_MARKED = ("HER2-positive", "newly-diagnosed", "(60%)", "ER+")
 LABEL_SHAPES = ("plural", "next", "range", "letters")
 
 
-def _listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
+def _label_listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
     """A list of labels in order, and where its atoms start, of one of `LABEL_SHAPES`: after
     a plural, any higher labels with any join; after a singular word, each the next label,
     joined by no "and"; a range, its end any higher (review round 2 of #1046); and one
@@ -25220,12 +25220,12 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
     single, plural = draw(st.sampled_from(LABEL_WORDS))
     sentences = []
     for shape in LABEL_SHAPES:
-        listed, starts = _listed(draw, shape)
+        listed, starts = _label_listed(draw, shape)
         opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
         first = opening.format(f"{plural if shape == 'plural' else single} {listed}")
         first = first[:1].upper() + first[1:]
         sentences.append((first, [first.index(listed) + at for at in starts], []))
-    listed, starts = _listed(draw, "plural")
+    listed, starts = _label_listed(draw, "plural")
     other = "group" if single == "arm" else "arm"
     before_arm = f"Events of {plural} {listed} in {other} A were rarer."
     sentences.append((before_arm, [before_arm.index(listed) + at for at in starts], []))

@@ -369,8 +369,10 @@ expected:
       number as before (Drug_Japan D16)
   - reading: reply numbers
     why: >-
-      a number in a reply after a link on its line is read and, unbound, reported, where the
-      link's target hid it up to the next `)`
+      an unbound atom of a reply that opens with a letter and holds a digit, "tn+1", is told
+      first that a name, a trial's or a gene's, is declared as written, `terms: [tn+1]`,
+      then to bind it, as `check` tells it (HTA B6), where the base told it only to bind it
+      or add a writing convention. The entry it replaces, of a number after a link, is spent
   - reading: reworded
     why: >-
       a number after a link on its line is counted among a sentence's numbers, where the
@@ -396,10 +398,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G2 counts the literature entries the analysis reads and the text does not quote
-      (`literature_read_by_analysis`, Drug_Japan D36; Basile, 2026-12-10): every report of
-      `check` gains that count, 0 where the analysis reads none, as it gains
-      `literature_unused`. The entry it replaces, of #1051, is spent
+      an unbound atom that opens with a letter and holds a digit, "R_0" or a trial's name,
+      "MA.17R", is told first that a name, a trial's or a gene's, is declared as written,
+      `terms: [R_0]`, then to bind it (HTA B6), where the base told it only to bind it or add
+      a writing convention. The entry it replaces, of Drug_Japan D36, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

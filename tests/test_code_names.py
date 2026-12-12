@@ -362,6 +362,20 @@ def test_a_glossary_key_is_no_name_from_the_code_and_an_unknown_command_s_argume
         "\\Glspl[noindex]{ckd_flag} and \\acs*{hr_adj} and \\acrshort{hr_adj} do.\n"
     ) + CLOSE)  # fmt: skip
     assert coded(report) == []
+    # Round 1 of #1052: the closed list is the packages' commands by field and by form.
+    report = _latex(project, OPEN + (
+        "The \\glsuseri{ckd_flag} and \\acfi{ckd_flag} groups, \\iac{hr_adj} and "
+        "\\Aclp{hr_adj}, \\Acrshortpl{hr_adj} and \\glsxtrfull{hr_adj}, "
+        "\\glsentryfirst{ckd_flag} and \\glsdisp{ckd_flag}{the flagged} and "
+        "\\glslink[noindex]{ckd_flag}{flagged ones} differed.\n"
+    ) + CLOSE)  # fmt: skip
+    assert coded(report) == []
+    # The words given to print in the entry's place are prose.
+    report = _latex(project, OPEN + "The \\glsdisp{ckd}{hr\\_adj\\_main group} rose.\n" + CLOSE)
+    assert [message.split("'")[1] for _name, message in coded(report)] == ["hr_adj_main"]
+    # One of theirs that is not on the list is an unknown command, as the entry says.
+    report = _latex(project, OPEN + "The \\glsxtrpl{ckd_flag} group differed.\n" + CLOSE)
+    assert [message.split("'")[1] for _name, message in coded(report)] == ["ckd_flag"]
     report = _latex(project, OPEN + "The \\mykey{ckd_flag} group differed.\n" + CLOSE)
     assert [message.split("'")[1] for _name, message in coded(report)] == ["ckd_flag"]
 

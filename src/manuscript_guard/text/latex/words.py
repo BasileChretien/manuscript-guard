@@ -100,8 +100,11 @@ def accented(text: str, masked: str) -> str:
     for found in matches:
         written = folded(found)
         start, end = found.span()
-        # The space that ends a letter command's name is not printed: `\\L \\'od`.
-        spaced = found["accent"] is None and text[end : end + 1] == " " and end + 1 in opens
+        # The space that ends a letter command's name is not printed: `\\L \\'od`. After
+        # `{}`, which ended the name already, it is a space between two words: `Pawe\\l{}
+        # \\'Swi\\k{a}tek` printed "PawełŚwiątek" (round 1 of #1052).
+        spaced = (found["accent"] is None and not found[0].endswith("}")
+                  and text[end : end + 1] == " " and end + 1 in opens)  # fmt: skip
         if found["accent"] is not None and (found["braced"] or found["letter"]):
             if not _marks_a_read_letter(found, masked):
                 continue

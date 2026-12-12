@@ -146,6 +146,41 @@ def test_a_letter_command_beside_an_accent_is_kept_in_both_views() -> None:
     assert spaced == f"In {lodz} we met.", spaced
 
 
+def test_the_space_after_a_letter_command_closed_by_braces_is_a_space() -> None:
+    """Round 1 of #1052: the space that ends a letter command's name is not printed, and
+    the one after `{}`, which ended the name already, is: `Pawe\\l{} \\'Swi\\k{a}tek` printed
+    "PawełŚwiątek", two words as one, to G4's counts and G7's comparisons."""
+    text = OPEN + "Pawe\\l{} \\'Swi\\k{a}tek met, and \\L{} \\'od did.\n" + CLOSE
+    stroke, s = "\N{LATIN SMALL LETTER L WITH STROKE}", "\N{LATIN CAPITAL LETTER S WITH ACUTE}"
+    a = "\N{LATIN SMALL LETTER A WITH OGONEK}"
+    assert _printed(text).startswith(f"Pawe{stroke} {s}wi{a}tek met, and "), _printed(text)
+    assert _read(_words(text)).startswith(f"Pawe{stroke} {s}wi{a}tek met, and ")
+    assert " \N{LATIN SMALL LETTER O WITH ACUTE}d did." in _printed(text)
+
+
+@pytest.mark.parametrize(("definition", "use", "printed"), [
+    ("\\newcommand{\\gls}[1]{#1}", "\\gls{ckd}", "ckd"),
+    ("\\newcommand{\\ac}[1]{\\textsc{#1}}", "\\ac{hr}", "hr"),
+    ("\\newcommand{\\glsdisp}[2]{#2}", "\\glsdisp{ckd}{kidney}", "ckd kidney"),
+])
+def test_a_glossary_command_the_paper_defines_for_itself_is_its_own(
+    definition: str, use: str, printed: str
+) -> None:
+    """Round 1 of #1052: a paper that may not load `glossaries` defines `\\gls` as plain text.
+    Known to the reader, the command was refused as defined again, and nothing after its
+    first use was read. Where none of the packages is loaded it is the author's, read as an
+    unknown command is; where one is, it is the package's, defined again."""
+    from manuscript_guard.text.latex.mask import read
+
+    body = f"The {use} group rose. Later text is here.\n"
+    own = OPEN.replace("\\begin{document}", definition + "\n\\begin{document}") + body + CLOSE
+    assert definition in own
+    assert not read(own).refusals, read(own).refusals
+    assert " ".join(_printed(own).split()).endswith("group rose. Later text is here.")
+    loaded = own.replace(definition, "\\usepackage{glossaries}\n" + definition)
+    assert read(loaded).refusals
+
+
 def test_the_second_backslash_of_a_line_break_is_read_as_an_accent() -> None:
     """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
     later"): the second backslash of `\\\\` is read as the start of an accent, so

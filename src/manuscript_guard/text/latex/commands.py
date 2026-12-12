@@ -102,16 +102,25 @@ _FRONT_MATTER_SPECS = {
 #: cleveref's cross-references to a range, which print the numbers of two labels with a word
 #: between, "Figures 2 to 4" (corpus round, 2026-10-23).
 RANGES = frozenset({"crefrange", "Crefrange", "cpagerefrange", "Cpagerefrange"})
-#: The commands of the glossaries and acronym packages that print an entry by its key.
+#: The commands of glossaries, glossaries-extra and acronym that take an entry's key and
+#: print the entry, or mark it used: a closed list, and a command of theirs that is not on
+#: it is read as an unknown one is (round 1 of #1052: the list is what the reader knows).
 GLOSSARY_USES = frozenset({
-    "gls", "Gls", "GLS", "glspl", "Glspl", "GLSpl", "glstext", "Glstext", "glsfirst",
-    "Glsfirst", "glsplural", "Glsplural", "glsname", "Glsname", "glssymbol", "glsdesc",
-    "Glsdesc", "glsentrytext", "glsentryshort", "glsentrylong", "glsentryname",
-    "acrshort", "Acrshort", "acrlong", "Acrlong", "acrfull", "Acrfull", "acrshortpl",
-    "acrlongpl", "acrfullpl",
-    "ac", "Ac", "acp", "Acp", "acs", "acl", "Acl", "acf", "Acf", "acsp", "aclp", "acfp",
-    "acsu", "aclu", "acused",
+    "gls", "Gls", "GLS", "glspl", "Glspl", "GLSpl",
+    *(f"{g}{field}" for g in ("gls", "Gls", "GLS")
+      for field in ("text", "first", "plural", "firstplural", "name", "symbol", "desc",
+                    "useri", "userii", "useriii", "useriv", "userv", "uservi")),
+    *(f"{g}entry{field}" for g in ("gls", "Gls")
+      for field in ("text", "first", "plural", "firstplural", "name", "symbol", "desc",
+                    "short", "long", "shortpl", "longpl", "full")),
+    *(f"{a}{form}{pl}" for a in ("acr", "Acr", "ACR", "glsxtr", "Glsxtr")
+      for form in ("short", "long", "full") for pl in ("", "pl")),
+    "glsadd", "glsreset", "glslocalreset", "glsunset", "glslocalunset",
+    "ac", "Ac", "acp", "Acp", "acs", "acl", "Acl", "acf", "Acf", "acsp", "aclp", "Aclp",
+    "acfp", "Acfp", "acfi", "iac", "Iac", "acsu", "aclu", "acused",
 })  # fmt: skip
+#: Theirs that take the key and then the words to print in the entry's place.
+GLOSSARY_LINKS = frozenset({"glsdisp", "Glsdisp", "glslink"})
 #: Commands and their arguments.
 COMMANDS = _specs(
     {
@@ -222,6 +231,7 @@ COMMANDS = _specs(
         # an underscore, `\\gls{ckd_flag}`, was a name from the code (F19 of the Known-gaps
         # triage).
         **dict.fromkeys(GLOSSARY_USES, "*[b]{b}"),
+        **dict.fromkeys(GLOSSARY_LINKS, "*[b]{b}{p}"),
         "real": "{b}",
         "color": "[b]{b}",
         "cmidrule": "[b](b){b}",
@@ -427,6 +437,11 @@ PACKAGE_COMMANDS = {
     **dict.fromkeys(("rowcolor", "cellcolor", "columncolor", "arrayrulecolor"),
                     ("colortbl", "xcolor")),
     "rowcolors": ("xcolor",),
+    # A paper that may not load glossaries defines `\\gls` for itself, as plain text: the
+    # author's command then, read as an unknown one is (round 1 of #1052: refused as
+    # defined again, and nothing after its first use read).
+    **dict.fromkeys(GLOSSARY_USES | GLOSSARY_LINKS,
+                    ("glossaries", "glossaries-extra", "acronym")),
 }  # fmt: skip
 #: A table's rules and colours, which the reader blanks the arguments of but an author may
 #: define again where the package is loaded too, `\\renewcommand{\\toprule}{\\hline}`: read

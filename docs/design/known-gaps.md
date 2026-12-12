@@ -9579,10 +9579,14 @@ Open, recorded as each change landed:
     Pinned by `tests/test_code_names.py::test_the_reference_list_is_not_read`
     and `tests/test_code_names.py::test_a_key_or_a_variable_in_code_is_not_read_where_the_prose_is_not`.
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key
-    with an underscore given to one, `\mykey{ckd_flag}`, is reported. The uses of
-    `glossaries` and `acronym` are known (`commands.GLOSSARY_USES`), and their key is passed
-    over; the entry's text, which the document prints there, is read by no gate and counted
-    by none.
+    with an underscore given to one, `\mykey{ckd_flag}`, is reported. The commands of
+    `glossaries`, `glossaries-extra` and `acronym` on a closed list are known
+    (`commands.GLOSSARY_USES` and `GLOSSARY_LINKS`: `\gls` and its forms by field, the
+    `\glsentry...` and `\acr...` families, `\glsdisp`, `\glslink`, `\ac` and its forms),
+    and their key is passed over; the entry's text, which the document prints there, is read
+    by no gate and counted by none. A command of those packages that is not on the list, for
+    instance `\glsxtrpl{ckd_flag}`, is an unknown one. So is each of them where the paper
+    defines it for itself and loads none of the three.
     Pinned by `tests/test_code_names.py::test_a_glossary_key_is_no_name_from_the_code_and_an_unknown_command_s_argument_is_prose`.
   - Machine text a paper quotes is set aside in two exact shapes only, a placeholder in
     angle brackets and a configuration's `name = value` line under its `[section]` line

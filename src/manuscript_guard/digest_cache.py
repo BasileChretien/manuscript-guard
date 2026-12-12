@@ -33,6 +33,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -159,6 +160,12 @@ class DigestCache:
 def wanted(*, at_submission: bool) -> bool:
     """Whether a run may answer from the cache: not at submission, nor in CI, where `build/`
     may be restored from another run."""
+    return not at_submission and not in_ci()
+
+
+def in_ci(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether this runs in CI, by the variable every runner sets; `environ` is read in place
+    of the process's own where it is given."""
     # Whatever a runner sets it to: GitHub's is `true`, Woodpecker's its own name.
-    ci = os.environ.get("CI", "").strip().lower()
-    return not at_submission and ci in ("", "0", "false", "no", "off")
+    ci = (os.environ if environ is None else environ).get("CI", "").strip().lower()
+    return ci not in ("", "0", "false", "no", "off")

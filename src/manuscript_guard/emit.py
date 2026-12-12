@@ -69,6 +69,7 @@ from manuscript_guard.emit_code import (
 from manuscript_guard.emit_models import _level, read_statsmodels
 from manuscript_guard.ledger_entries import entry_digests_of
 from manuscript_guard.paths import lockfiles
+from manuscript_guard.places import checked_places
 from manuscript_guard.tables import (
     CAPTION_COLUMN,
     CAPTION_ROW,
@@ -92,6 +93,11 @@ _LEDGER_READ_BY_ENTRY = (
     "of the inputs"
 )
 _NUMBER_IN_TEXT = re.compile(r"\d[\d,  ]*(?:\.\d+)?")
+#: The refusal of a place in a file the script does not declare it read.
+_PLACE_NOT_READ = (
+    "{key!r}: its place {path} is no input of {script}: declare the file with add_input() or "
+    "dataset(), or read the ledger's entry with literature(), before write()"
+)
 
 __all__ = [
     "DIGEST_SUFFIX",
@@ -818,6 +824,7 @@ class Emitter:
         variable: str | None = None,
         skewed_ok: str | None = None,
         dates: str | None = None,
+        at: object = None,
     ) -> None:
         """Record one value. Raises immediately on a duplicate key or unformattable float.
 
@@ -861,6 +868,18 @@ class Emitter:
 
         G2 warns of a date emitted as a string where its sentence reads as dating the data,
         and not of one so declared (Drug_Japan D38). A date of the data is `dataset()`'s.
+
+        `at` names the place in an input the value was read at, a row, a line, a page or a
+        cell (`places.py`), and `manuscript-guard trace` lists it beside each number the
+        manuscript prints, and checks that the place prints it:
+
+            em.value("arrests.2019", 1278354, at={"path": "data/arrests.csv", "row": 468})
+            em.value("share.2019", 41.2, digits=1,
+                     at={"path": "data/arrests.csv", "row": 468, "computed": True})
+
+        A list of places is a value computed from several. Each `path` is one of the
+        script's inputs, declared with `add_input` or `dataset`, or the ledger `literature()`
+        reads; another is refused when the fragment is written (Drug_Japan D30).
         """
         if key in self._values:
             raise ValueError(f"{key!r} emitted twice by {self.script}")
@@ -907,6 +926,8 @@ class Emitter:
                 raise ValueError(f"{key!r}: dates is {', '.join(map(repr, DATES))}, the date "
                                  f"of an event in the world, not {dates!r}")  # fmt: skip
             spec["dates"] = dates
+        if at is not None:
+            spec["at"] = checked_places(key, at)
         self._values[key] = spec
 
     def correction(self, family: str, method: str, *, reason: str | None = None) -> None:
@@ -2038,7 +2059,7 @@ class Emitter:
         document = {
             "schema": SCHEMA,
             "provenance": self._provenance(),
-            "values": dict(self._values),
+            "values": self._placed_values(),
         }
         if self._tables:
             document["tables"] = {
@@ -2066,6 +2087,28 @@ class Emitter:
         if self._controls:
             document["controls"] = {key: dict(spec) for key, spec in self._controls.items()}
         return document
+
+    def _placed_values(self) -> dict:
+        """The values as the fragment writes them, each place's path the one its input is
+        recorded under. Checked here rather than in `value()`, as a table's cells are, since
+        a script may declare an input after the value read from it."""
+        read = set(self._recorded)
+        if self._ledger_at is not None:
+            read.add(self._input_path(self._ledger_at))
+        values = {}
+        for key, spec in self._values.items():
+            if "at" not in spec:
+                values[key] = spec
+                continue
+            places = []
+            for place in spec["at"]:
+                recorded = self._input_path(place["path"])
+                if recorded not in read:
+                    raise ValueError(_PLACE_NOT_READ.format(key=key, path=place["path"],
+                                                            script=self.script))  # fmt: skip
+                places.append({**place, "path": recorded})
+            values[key] = {**spec, "at": places}
+        return values
 
     def _composition_of(self, key: str) -> dict:
         """The `composed` block for one table, as the fragment publishes it.

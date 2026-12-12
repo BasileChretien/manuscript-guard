@@ -74,6 +74,46 @@ def _how_to_declare(atom) -> str:
     )
 
 
+def _how_to_declare_a_name(atom) -> str:
+    """What to say first of an unbound atom that opens with a letter, holds a digit and no
+    sign: a trial's name, "MA.17R", or a gene's, which is declared as it is written. Told
+    only to bind it or to add a writing convention, an author had no word of `terms:`
+    (HTA B6). Empty where the atom reads as anything else. What follows it is what the
+    atom is told where it is no name (`_window_hint`), the date's or the duration's hint
+    beside one, "visit V3 at follow-up of 12 weeks"."""
+    text = atom.text
+    if not (text[:1].isalpha() and _PLAIN_NAME.fullmatch(text)):
+        return ""
+    if not any(ch.isdigit() for ch in text):
+        return ""
+    return (
+        "if this is a name and not a number, a trial's or a gene's, declare it in paper.yaml "
+        f"as it is written, `terms: [{text}]`; otherwise "
+    )
+
+
+def _window_hint(window: str) -> str:
+    """What an unbound number is told from the words around it: that a date is one
+    placeholder, that a follow-up window is a design parameter, or else to bind it."""
+    if _DATE.search(window):
+        return (
+            "a date is one placeholder, not one per number in it. The date the data were "
+            "extracted and the period they cover are declared with the data, "
+            'em.dataset("<name>", "<file>", extracted="2024-03-01", covers=("2010", '
+            '"2023-12-31"), fingerprint=...), and bound as {{results.dataset.<name>.extracted}}; '
+            "a date the study chose is a parameter, "
+            'em.parameter("period.start", "2015-01-01", display="1 January 2015")'
+        )
+    if _DURATION.search(window):
+        return (
+            "a follow-up window, washout or censoring horizon is a design parameter the "
+            "analysis also uses: emit it from the script that applies it, so the prose and "
+            "the code cannot drift. If it is a reported duration rather than a chosen one, "
+            "it is a result like any other"
+        )
+    return _GENERIC_HINT
+
+
 def _hint_for(atom, works: Works | None = None, *, latex: bool = False) -> str:
     """A hint that names the thing the author is looking at.
 
@@ -95,24 +135,7 @@ def _hint_for(atom, works: Works | None = None, *, latex: bool = False) -> str:
     declare = _how_to_declare(atom)
     if declare:
         return declare + _GENERIC_HINT
-    window = atom.window
-    if _DATE.search(window):
-        return (
-            "a date is one placeholder, not one per number in it. The date the data were "
-            "extracted and the period they cover are declared with the data, "
-            'em.dataset("<name>", "<file>", extracted="2024-03-01", covers=("2010", '
-            '"2023-12-31"), fingerprint=...), and bound as {{results.dataset.<name>.extracted}}; '
-            "a date the study chose is a parameter, "
-            'em.parameter("period.start", "2015-01-01", display="1 January 2015")'
-        )
-    if _DURATION.search(window):
-        return (
-            "a follow-up window, washout or censoring horizon is a design parameter the "
-            "analysis also uses: emit it from the script that applies it, so the prose and "
-            "the code cannot drift. If it is a reported duration rather than a chosen one, "
-            "it is a result like any other"
-        )
-    return _GENERIC_HINT
+    return _how_to_declare_a_name(atom) + _window_hint(atom.window)
 
 
 def _statement_hint(project: Project, key: str) -> str:

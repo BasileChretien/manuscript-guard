@@ -217,11 +217,20 @@ def _read_pdf(path: Path, *, layout: bool = True) -> str:
 
     Neither is a hard dependency. A toolkit that refuses to install without a PDF stack is
     a toolkit people do not install. Out of layout, pypdf's pages are parted by a form feed,
-    as pdftotext parts them.
+    as pdftotext parts them. A run that may answer from the texts kept between runs reads a
+    PDF it read before from there (`text_cache`).
     """
+    from manuscript_guard import text_cache
+
+    return text_cache.read(path, layout, _extracted)
+
+
+def _extracted(path: Path, layout: bool) -> tuple[str, bool]:
+    """The text of the PDF as `_read_pdf` gives it, and whether the first reader there is gave
+    it: `pdftotext` where it is on PATH, else pypdf."""
     text = _pdftotext(path, layout=layout)
     if text is not None:
-        return text
+        return text, True
 
     try:
         import pypdf
@@ -234,9 +243,11 @@ def _read_pdf(path: Path, *, layout: bool = True) -> str:
     try:
         reader = pypdf.PdfReader(str(path))
         between = "\n" if layout else "\f"
-        return between.join(page.extract_text() or "" for page in reader.pages)
+        text = between.join(page.extract_text() or "" for page in reader.pages)
     except Exception as exc:  # noqa: BLE001 - pypdf raises a wide variety
         raise UnreadableSource(f"{path.name}: pypdf could not read it: {exc}") from exc
+    # Where pdftotext is there and gave nothing to use, the next run asks it again.
+    return text, not shutil.which("pdftotext")
 
 
 def _pdftotext(path: Path, *, layout: bool = True) -> str | None:

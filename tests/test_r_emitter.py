@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -3286,6 +3287,106 @@ def test_the_r_emitter_refuses_the_ledger_read_both_ways_as_python_does(
     """The ledger declared whole and read by entry, either way round, and a key it has no
     entry of, are refused by R as by Python (`tests/test_corruption.py`)."""
     root = _ledger_project(tmp_path)
+    script = root / "analysis" / "round.R"
+    script.write_text(NO_NUMBER_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                                     "call": call}, encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode != 0 and said in out.stderr, out.stderr
+
+
+# ------------------------------------------------------- a value's place in its input (D30)
+
+#: Each kind of place, one of them in the ledger `literature()` read, several at once, one
+#: computed, a whole file, and a value with none, as R writes them and as Python does.
+PLACES_R = """
+em$add_input(c("data/x.csv", "data/notes.txt", "data/r.pdf", "data/b.xlsx"))
+low <- em$literature("a.one")
+em$value("a.row", 4L, at = list(column = "n", row = 468, path = "data/x.csv"))
+em$value("a.many", 4L, at = list(list(path = "data/notes.txt", line = 2L),
+                                  list(path = "data/r.pdf", page = 3),
+                                  list(path = "data/b.xlsx", cell = "'My sheet'!B4")))
+em$value("a.share", 51.6, digits = 1, at = list(path = "data/x.csv", row = 2, computed = TRUE))
+em$value("a.whole", 4L, at = list(path = "data/x.csv", computed = FALSE))
+em$value("a.ledger", low, digits = 1, at = list(path = "literature/ledger.yaml", line = 5))
+em$value("a.none", 4L)
+em$write()
+"""
+
+
+def _places_project(tmp_path: Path) -> Path:
+    root = _ledger_project(tmp_path)
+    (root / "data").mkdir()
+    for name in ("x.csv", "notes.txt", "r.pdf", "b.xlsx"):
+        (root / "data" / name).write_bytes(b"n\n1\n")
+    return root
+
+
+def test_r_and_python_record_a_value_s_places_alike(tmp_path: Path) -> None:
+    """Drug_Japan D30: `at` is written by R as Python writes it, each place's fields in one
+    order, a row given as a double written as a whole number, `computed` only where it is
+    true, a path in the ledger `literature()` read taken as an input, and a value with no
+    place written with no `at`. The fragment is one the results schema takes."""
+    from manuscript_guard.emit import Emitter
+
+    root = _places_project(tmp_path)
+    script = root / "analysis" / "round.R"
+    script.write_text(NO_NUMBER_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                                     "call": PLACES_R}, encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode == 0, out.stderr
+    written = (root / "results" / "round.json").read_text(encoding="utf-8")
+    # A whole number as JSON writes one: 468.0 would load as 468 and pass the comparison.
+    assert re.search(r'"row": 468\b(?!\.)', written) and '"computed": true' in written, written
+    document = json.loads(written)
+    em = Emitter(script, root=root)
+    em.add_input("data/x.csv")
+    em.add_input("data/notes.txt")
+    em.add_input("data/r.pdf")
+    em.add_input("data/b.xlsx")
+    low = em.literature("a.one")
+    em.value("a.row", 4, at={"column": "n", "row": 468, "path": "data/x.csv"})
+    em.value("a.many", 4, at=[{"path": "data/notes.txt", "line": 2},
+                              {"path": "data/r.pdf", "page": 3},
+                              {"path": "data/b.xlsx", "cell": "'My sheet'!B4"}])  # fmt: skip
+    em.value("a.share", 51.6, digits=1, at={"path": "data/x.csv", "row": 2, "computed": True})
+    em.value("a.whole", 4, at={"path": "data/x.csv", "computed": False})
+    em.value("a.ledger", low, digits=1, at={"path": "literature/ledger.yaml", "line": 5})
+    em.value("a.none", 4)
+    python = em.document()["values"]
+    for key, spec in python.items():
+        assert document["values"][key].get("at") == spec.get("at"), key
+        if "at" in spec:
+            for from_r, from_python in zip(document["values"][key]["at"], spec["at"],
+                                           strict=True):  # fmt: skip
+                assert list(from_r) == list(from_python), key
+    assert document["values"]["a.row"]["at"] == [{"path": "data/x.csv", "row": 468,
+                                                  "column": "n"}]  # fmt: skip
+    assert "at" not in document["values"]["a.none"]
+    assert validate(document, "results", root / "results" / "round.json").ok
+
+
+@pytest.mark.parametrize(
+    ("at", "said"),
+    [
+        ('list(path = "data/gone.csv", row = 2)', "its place data/gone.csv is no input of"),
+        ('list(path = "data/x.csv", row = 0)', "a row is a whole number from 1"),
+        ('list(path = "data/x.csv", row = 2.5)', "a row is a whole number from 1"),
+        ('list(path = "data/x.csv", row = 2, line = 3)', "not both"),
+        ('list(path = "data/x.csv", column = "n")', "a column narrows a row"),
+        ('list(path = "data/x.csv", sheet = "A")', "a place has no sheet"),
+        ('list(path = "data/b.xlsx", cell = "B4")', "as Excel writes one"),
+        ('list(path = "data/x.csv", computed = NA)', "computed is TRUE or FALSE"),
+        ('list(row = 2)', "with `path`"),
+        ("list()", "or a list of places"),
+        ('"data/x.csv"', "or a list of places"),
+    ],
+)
+def test_r_refuses_a_place_python_refuses(tmp_path: Path, at: str, said: str) -> None:
+    """The places R refuses are those Python refuses (`tests/test_emit.py`), in the same
+    words, a path that is no input among them."""
+    root = _places_project(tmp_path)
+    call = (f'em$add_input(c("data/x.csv", "data/b.xlsx"))\n'
+            f'em$value("a.wrong", 4L, at = {at})\nem$write()')  # fmt: skip
     script = root / "analysis" / "round.R"
     script.write_text(NO_NUMBER_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
                                      "call": call}, encoding="utf-8")  # fmt: skip

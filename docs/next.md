@@ -12,8 +12,8 @@ manuscript-guard next --json       # the same decision, for an agent
 manuscript-guard next --stage internal-review   # decide as at another stage
 ```
 
-It writes nothing but the digests of large inputs, in `build/.cache/`, so that the next run
-need not read them again. It exits 0 once it has decided, whatever it found: `check` is the command
+It writes nothing but the digests of large inputs and the text of each stored PDF, in
+`build/.cache/`, so that the next run need not read them again. It exits 0 once it has decided, whatever it found: `check` is the command
 whose exit says pass or fail. It is advice, and the order is a rule, upstream first: the
 results come before the numbers bound to them, and the plan before the numbers that answer
 it. Nothing `next` says makes a finding pass or fail.

@@ -198,6 +198,22 @@ _READ_INTO = re.compile(r"""(?:^|(?<=[\s;&|({]))read(?P<rest>(?:[ \t]+[^\s|;&<>]
 _WORD = re.compile(r"""[^\s|;&()<>"'`]+|"[^"\n]*"|'[^'\n]*'""")
 _VARIABLE = re.compile(r"\$\{?([A-Za-z_]\w*)")
 _IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+#: PowerShell's call operator before a variable, `& $s`, which runs what the variable holds.
+_CALL = re.compile(r"(?:^|(?<=[\s;|({]))&[ \t]*\$\{?([A-Za-z_]\w*)")
+#: Added to a variable's `_name` where it is a command's first word, `$s`, which a POSIX
+#: shell runs and PowerShell writes out (`$note | Set-Content notes.md`); a POSIX shell's
+#: variable is kept under both names, PowerShell's under the bare one (round 2 of #1054).
+_AS_COMMAND = "!"
+#: The files a program reads its steps from when it is given none, by the name it looks for,
+#: in small letters: `make submit` runs the Makefile a body was written to (round 2 of
+#: #1054).
+_READS_BY_NAME = {
+    "make": ("makefile", "gnumakefile"), "gmake": ("makefile", "gnumakefile"),
+    "just": ("justfile", ".justfile"), "rake": ("rakefile", "rakefile.rb"),
+    "ninja": ("build.ninja",), "snakemake": ("snakefile",), "nox": ("noxfile.py",),
+    "tox": ("tox.ini",), "npm": ("package.json",), "pnpm": ("package.json",),
+    "yarn": ("package.json",),
+}  # fmt: skip
 
 
 def _first_words(line: str) -> list[str]:
@@ -208,12 +224,17 @@ def _first_words(line: str) -> list[str]:
     ]
 
 
+def _program(word: str) -> str:
+    """A command's first word as the program it names: no folder, no `.exe`, small letters."""
+    name = re.split(r"[\\/]", word)[-1].lower()
+    return re.sub(r"\.(?:exe|cmd|bat|ps1|com)$", "", name)
+
+
 def _runs_what_it_reads(line: str) -> bool:
     """Whether a command on this line runs what it reads: a word at a command's start that
     names a shell or an interpreter (`_RUNS_WHAT_IT_READS`)."""
     for word in _first_words(line):
-        name = re.split(r"[\\/]", word)[-1].lower()
-        name = re.sub(r"\.(?:exe|cmd|bat|ps1|com)$", "", name)
+        name = _program(word)
         if name in _RUNS_WHAT_IT_READS or _VERSIONED.fullmatch(name):
             return True
     return False
@@ -231,29 +252,50 @@ def _name(word: str) -> str:
 
 def _kept_in(lines: list[str]) -> set[str]:
     """The files a body opened or closed on these lines is written to, and the variables it
-    is kept in, by their `_name`."""
+    is kept in, by their `_name`; a POSIX shell's variable (`s=$(cat <<EOF`, `read -r s`)
+    also as one a command of its own runs (`_AS_COMMAND`), and PowerShell's (`$s = @'`) not,
+    since PowerShell writes out a variable that stands first."""
     names: set[str] = set()
     for line in lines:
         names.update(_name(found["word"]) for found in _WRITTEN_TO.finditer(line))
         for found in _WRITER.finditer(line):
             words = _WORD.findall(found["rest"])
             names.update(_name(word) for word in words if not word.startswith("-"))
-        names.update("$" + found["name"].lower() for found in _KEPT_IN.finditer(line))
+        for found in _KEPT_IN.finditer(line):
+            name = "$" + found["name"].lower()
+            names.add(name)
+            if not found.group().startswith("$"):
+                names.add(name + _AS_COMMAND)
         for found in _READ_INTO.finditer(line):
             words = _WORD.findall(found["rest"])
-            names.update("$" + word.lower() for word in words if _IDENTIFIER.fullmatch(word))
+            read = ["$" + word.lower() for word in words if _IDENTIFIER.fullmatch(word)]
+            names.update(read + [name + _AS_COMMAND for name in read])
     names.discard("")
     return names
 
 
+def _line_words(line: str) -> list[str]:
+    """The words of a line (`_WORD`), and the words inside each quoted one: a file named in
+    a quoted command, `bash -c "./run.sh --x"`, `eval "$(cat run.sh)"` (round 2 of #1054)."""
+    words = _WORD.findall(line)
+    return words + [one for word in words if word[:1] in "\"'" for one in _WORD.findall(word[1:-1])]
+
+
 def _runs_in(line: str) -> set[str]:
     """The files and variables a line runs, by their `_name`: each run as a command itself
-    (`./run.sh`, `$s`), and, where a shell or an interpreter starts a command on the line,
-    every one the line names (`bash run.sh`, `. run.sh`, `Invoke-Expression $s`,
-    `eval "$s"`)."""
-    runs = {_name(word) for word in _first_words(line)}
+    (`./run.sh`; `$s`, as `_AS_COMMAND` marks it), the files a build tool reads by the name
+    it looks for (`make` and the Makefile, `_READS_BY_NAME`), a variable after PowerShell's
+    `&`, and, where a shell or an interpreter starts a command on the line, every one the
+    line names, inside quotes too (`bash run.sh`, `. run.sh`, `bash -c "./run.sh"`,
+    `Invoke-Expression $s`, `eval "$s"`)."""
+    runs: set[str] = set()
+    for word in _first_words(line):
+        name = _name(word)
+        runs.add(name + _AS_COMMAND if name.startswith("$") else name)
+        runs.update(_READS_BY_NAME.get(_program(word), ()))
+    runs.update("$" + name.lower() for name in _CALL.findall(line))
     if _runs_what_it_reads(line):
-        runs.update(_name(word) for word in _WORD.findall(line))
+        runs.update(_name(word) for word in _line_words(line))
         runs.update("$" + name.lower() for name in _VARIABLE.findall(line))
     return runs
 
@@ -366,8 +408,10 @@ def _without_bodies(command: str) -> str:
     `Invoke-Expression @'`, `'@ | pwsh -Command -`. Kept too where the file it is written to
     or the variable it is kept in is run further on in the command, by a shell or an
     interpreter that names it or as a command itself: `cat > run.sh <<'EOF'` and then
-    `bash run.sh`, `. run.sh` or `./run.sh`; `$s = @'` and then `Invoke-Expression $s`
-    (round 1 of the pull request; Basile, 2026-12-11). A body with no line that ends it is
+    `bash run.sh`, `. run.sh`, `./run.sh` or `bash -c "./run.sh"`; `$s = @'` and then
+    `Invoke-Expression $s` (round 1 of the pull request; Basile, 2026-12-11); a Makefile and
+    then `make` (round 2). A PowerShell variable a later line writes out, `$note |
+    Set-Content notes.md`, runs nothing. A body with no line that ends it is
     left as it is. Blanked to its own length, its line ends kept, as a message is
     (`_without_messages`). Read once, from the top: a heredoc inside a body is the body's.
     """

@@ -3759,6 +3759,12 @@ DATA_BODIES = {
     "zip the pack for the submission\nB",
     "a file written, then sent": "cat > body.md <<'EOF'\ncopy edits before submission\nEOF\n"
     "gh pr create --title hooks --body-file body.md",
+    "a PowerShell variable written to a file": (
+        "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Set-Content notes.md"),
+    "a PowerShell variable written out": (
+        "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Out-File notes.md"),
+    "a PowerShell variable redirected": (
+        "$note = @'\nmanuscript-guard submit is next\n'@\n$note > notes.md"),
     "a variable kept, then sent": "s=$(cat <<'EOF'\ncopy edits before submission\nEOF\n)\n"
     'git commit -m "$s"',
 }
@@ -3794,6 +3800,18 @@ SCRIPT_BODIES = {
     "a shell after then": "if true; then bash <<'EOF'\nmanuscript-guard submit\nEOF\nfi",
     "a shell after do": "for f in x; do bash <<'EOF'\nmanuscript-guard submit\nEOF\ndone",
     "piped on a continued line": "cat <<'EOF' \\\n| bash\nmanuscript-guard submit\nEOF",
+    # Round 2 of #1054: a file named in a quoted command, one a build tool reads by its name,
+    # and a variable run as a command, by a POSIX shell or by PowerShell's `&`.
+    "a file named in a quoted command": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    'bash -c "./run.sh --x"',
+    "a file's text evaluated": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    'eval "$(cat run.sh)"',
+    "a file's text given to sh -c": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    'sh -c "$(cat run.sh)"',
+    "a Makefile, then make": "cat > Makefile <<'EOF'\nsubmit:\n\tmanuscript-guard submit\nEOF\n"
+    "make submit",
+    "a shell's variable run as a command": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF\n)\n$s",
+    "a PowerShell variable called": "$s = @'\nmanuscript-guard submit\n'@\n& $s",
 }
 
 

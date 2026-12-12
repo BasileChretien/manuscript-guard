@@ -11238,22 +11238,26 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
 #: The bodies of heredocs and here-strings that nothing on their lines runs: a file written,
 #: a pull request's body, a commit's message, a here-string kept for later, a heredoc whose
 #: tabs are taken off (`<<-`), two on one line, a file written and then sent or read by a
-#: program that runs nothing; and `--submission` as another program's option. Each body
+#: program that runs nothing, a PowerShell variable written out (round 2 of #1054); and
+#: `--submission` as another program's option. Each body
 #: reads as a submission to the markers, and the guard holds none of them
 #: (athlete-leakage-study A5).
 BODY_DATA = ("a file written", "a pull request's body", "a message read by -F -",
              "a here-string message", "a here-string kept", "tabs taken off", "two on a line",
-             "a file written, then sent", "another program's option")  # fmt: skip
+             "a file written, then sent", "another program's option",
+             "a PowerShell variable written")  # fmt: skip
 #: And the bodies a shell or an interpreter reads: by its name or its path, piped to it on the
 #: opening line or on the line after the body, a script written and then run, PowerShell's
 #: `Invoke-Expression` or a pipe from the here-string; a body no line ends; a file it is
-#: written to, or a variable it is kept in, run by a later line (round 1 of #1054); a shell
-#: after a keyword (`then bash <<EOF`); and a pipe on the line that continues the opening
-#: one. The guard holds each, as it holds `--submission` given to the tool.
+#: written to, or a variable it is kept in, run by a later line (round 1 of #1054), or named
+#: in a later quoted command, or a Makefile a later `make` reads (round 2); a shell after a
+#: keyword (`then bash <<EOF`); and a pipe on the line that continues the opening one. The
+#: guard holds each, as it holds `--submission` given to the tool.
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
             "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
             "the tool's option", "written, then run later", "kept, then run",
-            "after a shell's keyword", "piped on a continued line")  # fmt: skip
+            "after a shell's keyword", "piped on a continued line",
+            "named in a quoted command", "read by a build tool")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
 _BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
 _BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
@@ -11274,11 +11278,27 @@ _BODY_FILES = ("run.sh", "steps", "notes.txt")
 _BODY_SENDERS = ("gh pr create --title hooks --body-file {0}", "git commit -F {0}",
                  "wc -l {0}", "cp {0} docs/")  # fmt: skip
 _BODY_FILE_RUNS = ("bash {0}", ". ./{0}", "source {0}", "chmod +x {0} && ./{0}", "sh ./{0}",
-                   "sudo bash {0}")  # fmt: skip
+                   "sudo bash {0}", "python3 {0}")  # fmt: skip
+#: A quoted command that runs the file (round 2 of #1054).
+_BODY_QUOTED_RUNS = ('bash -c "./{0} --x"', 'eval "$(cat {0})"', 'sh -c "$(cat {0})"',
+                     "bash -c 'source {0}'")  # fmt: skip
+#: What stands between the body and the later line that runs it or sends it: nothing, a blank
+#: line, another command on a line of its own, or before it on its line.
+_BODY_GAPS = ("", "\n", "echo done\n", "cd .; ", "true && ", "echo x | ")
+#: A file a build tool reads by its name, what the body is written under, and what runs it.
+_BODY_BUILDS = (
+    ("Makefile", "submit:", "\t", "make submit"),
+    ("GNUmakefile", "all:", "\t", "make"),
+    ("justfile", "submit:", "    ", "just submit"),
+    ("Snakefile", "rule submit:\n    shell:", "        ", "snakemake --cores 1"),
+)
+#: What writes out a PowerShell variable: output, not a run.
+_BODY_WRITERS = ("${0} | Set-Content notes.md", "${0} | Out-File notes.md", "${0} > notes.md",
+                 "${0} | Add-Content notes.md")  # fmt: skip
 #: A variable a body is kept in, and what runs it: in PowerShell and in a POSIX shell.
 _BODY_NAMES = ("s", "body", "script")
 _BODY_KEPT_RUNS = (
-    ("${0} = @{1}\n{2}\n{1}@", ("Invoke-Expression ${0}", "iex ${0}", "${0} | iex")),
+    ("${0} = @{1}\n{2}\n{1}@", ("Invoke-Expression ${0}", "iex ${0}", "${0} | iex", "& ${0}")),
     ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('eval "${0}"', 'bash -c "${0}"', "${0}")),
 )
 _BODY_KEYWORDS = (("if true; then", "fi"), ("for f in x; do", "done"), ("until true; do", "done"))
@@ -11306,16 +11326,28 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
     if kind == "tabs taken off":
         tabbed = "\n".join("\t" + line for line in body.split("\n"))
         return f"cat <<-{opened} > notes.md\n{tabbed}\n\t{word}"
-    if kind in ("a file written, then sent", "written, then run later"):
+    gap = draw(st.sampled_from(_BODY_GAPS))
+    if kind in ("a file written, then sent", "written, then run later",
+                "named in a quoted command"):  # fmt: skip
         file = draw(st.sampled_from(_BODY_FILES))
-        then = _BODY_SENDERS if kind == "a file written, then sent" else _BODY_FILE_RUNS
+        then = {"a file written, then sent": _BODY_SENDERS,
+                "named in a quoted command": _BODY_QUOTED_RUNS}.get(
+            kind, _BODY_FILE_RUNS)  # fmt: skip
         later = draw(st.sampled_from(then)).format(file)
-        return f"cat > {file} <<{opened}\n{body}\n{word}\n{later}"
+        return f"cat > {file} <<{opened}\n{body}\n{word}\n{gap}{later}"
+    if kind == "read by a build tool":
+        file, header, indent, run = draw(st.sampled_from(_BODY_BUILDS))
+        steps = "\n".join(indent + line for line in body.split("\n"))
+        return f"cat > {file} <<{opened}\n{header}\n{steps}\n{word}\n{gap}{run}"
     if kind == "kept, then run":
         kept, runs = draw(st.sampled_from(_BODY_KEPT_RUNS))
         name = draw(st.sampled_from(_BODY_NAMES))
-        return (kept.format(name, quote, body, opened, word) + "\n"
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
                 + draw(st.sampled_from(runs)).format(name))  # fmt: skip
+    if kind == "a PowerShell variable written":
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return (f"${name} = @{quote}\n{body}\n{quote}@\n{gap}"
+                + draw(st.sampled_from(_BODY_WRITERS)).format(name))  # fmt: skip
     if kind == "after a shell's keyword":
         opening, closing = draw(st.sampled_from(_BODY_KEYWORDS))
         return f"{opening} {shell} <<{opened}\n{body}\n{word}\n{closing}"

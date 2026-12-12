@@ -4681,8 +4681,12 @@ Open, recorded as each change landed:
     as before, and so is a body no line ends. Nor where the file the body is written to
     (`>`, `>>`, `tee`, `Out-File`, `Set-Content`, `Add-Content`) or the variable it is kept
     in (`$s = @'`, `s=$(cat <<EOF`, `read -r s <<EOF`) is run further on in the command, by
-    a shell or an interpreter on a line that names it or as a command itself: `bash run.sh`,
-    `. run.sh`, `./run.sh`, `Invoke-Expression $s`, `eval "$s"` (round 1 of #1054). And
+    a shell or an interpreter on a line that names it, inside a quoted command too, or as a
+    command itself: `bash run.sh`, `. run.sh`, `./run.sh`, `bash -c "./run.sh"`, `eval
+    "$(cat run.sh)"`, `Invoke-Expression $s`, `& $s`, `eval "$s"` (round 1 of #1054); or by
+    a build tool that reads it by its name, a Makefile by `make`, a justfile by `just`
+    (round 2). A PowerShell variable a later line writes out, `$note | Set-Content
+    notes.md`, runs nothing, where a POSIX shell's variable standing first is run. And
     `--submission` is a marker only as an option of the tool, in the same command: `grep --
     "--submission" docs` is no submission. Basile chose all three, 2026-12-11.
     Pinned by `tests/test_hooks.py::test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command`
@@ -4705,6 +4709,13 @@ Open, recorded as each change landed:
       and `make docs; cat > notes.md <<EOF` have the note read as a command, as before
       2026-12-11. Telling the opening line's commands apart would mean reading its quotes
       and brackets as a shell does. Accepted.
+    - A build tool `_READS_BY_NAME` does not list, or one given its file under another
+      name or through a program that starts it (`sudo make`), reads a body as text: the list
+      holds `make`, `just`, `rake`, `ninja`, `snakemake`, `nox`, `tox` and the package
+      managers' `package.json`. Accepted.
+    - A body piped on from its opening line and written by the line after it, `cat <<'EOF' |`
+      then `tee run.sh` after the body, and run later, is text: the file is read from the
+      opening and closing lines alone. Accepted.
     - The tool named through an alias or a variable, `alias mg=manuscript-guard; mg check
       --submission` or `MG=mguard; $MG check --submission`, is no submission to the
       markers, where `main` held the bare `--submission`. Accepted.

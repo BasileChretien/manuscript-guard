@@ -7267,9 +7267,10 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     interpreter reads, by its name or its path, on the opening lines (a shell's keyword
     before it, a line continued past its end), the closing line or the line after the body,
     is read as the rest of the command is; so is a body whose file or variable a later line
-    runs, where one that only sends or reads it is text; so is a body no line ends, and
-    `--submission` given to the tool (`hooks_words._without_bodies`,
-    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, round 1 of #1054)."""
+    runs, in a quoted command too, or whose Makefile a later `make` reads, where one that only
+    sends or reads it, or a PowerShell variable written out, is text; so is a body no line
+    ends, and `--submission` given to the tool (`hooks_words._without_bodies`,
+    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, rounds 1 and 2 of #1054)."""
     lines, held = drawn
     read = READINGS["submission in a body"]()
     assert [read({"command": line}) for line in lines] == held, lines
@@ -28556,6 +28557,30 @@ def _naming_a_kept_body_runs_it(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(words, "_runs_in", named)
 
 
+def _a_variable_first_runs_in_any_shell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words as words
+
+    real = words._kept_in
+
+    def kept_in(lines: list[str]) -> set[str]:
+        kept = real(lines)
+        return kept | {name + words._AS_COMMAND for name in kept if name.startswith("$")}
+
+    patch.setattr(words, "_kept_in", kept_in)
+
+
+def _a_quoted_command_is_one_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words as words
+
+    patch.setattr(words, "_line_words", words._WORD.findall)
+
+
+def _a_build_tool_reads_no_file_by_its_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_READS_BY_NAME", {})
+
+
 def _a_keyword_hides_the_runner(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
@@ -34528,6 +34553,18 @@ BROKEN = {
     ),
     "a body starts on the line that continues its opening": (
         _a_continued_line_opens_the_body,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a variable first on a line runs in PowerShell too": (
+        _a_variable_first_runs_in_any_shell,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a quoted command is one word": (
+        _a_quoted_command_is_one_word,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a build tool reads no file by its name": (
+        _a_build_tool_reads_no_file_by_its_name,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (

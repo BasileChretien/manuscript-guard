@@ -1315,6 +1315,17 @@ a fix".
   `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI read the
   file. Pinned by
   `tests/test_digest_cache.py::test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_only`.
+- **A stored PDF's text kept between runs is trusted until submission.** `check`, `next` and the
+  hooks' line read a PDF whose bytes and reader are as they were from the text kept in
+  `build/.cache/texts/` (athlete-leakage-study A9), so an edit of a kept text, by hand, holds a
+  quote to words the PDF does not have; the write hook keeps an agent from it. A `pdftotext`
+  replaced at the same path by another of the same size and time is taken for the one that
+  read. `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI
+  read the PDF: only `check`, `next` and the hooks' line ask for the texts kept. Pinned by
+  `tests/test_text_cache.py::test_a_kept_text_edited_by_hand_is_found_at_submission_only`,
+  `tests/test_text_cache.py::test_a_pdftotext_replaced_by_another_of_its_size_and_time_is_taken_for_it`,
+  `tests/test_text_cache.py::test_only_check_next_and_the_hooks_line_answer_from_the_texts_kept`
+  and `tests/test_text_cache.py::test_check_reads_a_source_pdf_once_and_reads_it_again_at_submission`.
 - **An older copy of the R package is found where R usually keeps one.** `check` and the
   session start look for DESCRIPTION in the project's `renv` library, in the libraries
   `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and
@@ -15821,6 +15832,50 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `tests/test_emit.py::test_an_entry_s_text_holds_its_comments_and_not_the_next_entry_s`,
   `tests/test_emit.py::test_an_entry_of_a_ledger_in_flow_style_is_refused`
   and `tests/test_emit.py::test_literature_reads_the_ledger_and_not_the_attested_values`.
+- **`trace` computes no value again from its places.** A value read at one place is checked
+  there; one computed from several places, or from one marked `computed`, a share or a sum,
+  is listed as computed and not checked, and a place that is a whole file is not checked
+  (Drug_Japan D30). Computing such a value again from its rows is a later piece of work.
+  Pinned by `tests/test_corruption.py::test_a_value_from_several_places_or_computed_is_not_checked`.
+- **A CSV's row is counted as Python's csv reader counts rows.** Row 1 is the first after
+  the header, and a quoted cell that holds a line break is one row of two lines, so a row
+  number taken from an editor's line numbers is another row below such a cell. A file whose
+  first line is no header has its first row taken for one. A file is read as a TSV where its
+  name ends in `.tsv` or `.tab`, and with commas otherwise, as UTF-8.
+  Pinned by `tests/test_trace.py::test_a_csv_row_is_counted_as_the_csv_reader_counts_it`.
+- **A PDF's page is read through its text layer only.** pdftotext reads the page laid out,
+  as G7 reads a PDF, so a scanned page is a mismatch that says it has no text layer, and a
+  number the layout breaks over two lines is not found on it. With no pdftotext, the place
+  is listed as not checked.
+  Pinned by `tests/test_trace.py::test_a_page_with_no_pdftotext_is_not_checked`.
+- **A line or a page is parted into columns at a tab or two spaces or more.** A value is
+  looked for at its place as G7 reads a number in a quote, and G7 folds the spaces, so a
+  count held with spaces after another number, "1.005 1 278 354", is read as one number
+  grouped by spaces. A line or a page laid out is read with its columns parted where a tab
+  or two spaces or more part them, and the count is found in its column; a row whose
+  columns one space parts is read as G7 reads it, and the count there is a mismatch.
+  Pinned by `tests/test_corruption.py::test_a_count_held_with_spaces_after_a_number_is_found_in_its_column`.
+- **A number is read as continued past a value by a point, a comma or a middle dot only.** A
+  place holds a value where the number it prints starts and ends where the value does: a
+  point, a middle dot or a comma and a digit after it, "12.5", "12·5" or "12,000" for 12, and
+  a digit, alone or and one of those marks, before it, "9·12", make it another number, and a
+  fraction of zeros, "12.0", does not, unless a point or a middle dot and a digit follow the
+  zeros, "12.0.1", and a comma after them ends it, "(12.0,14.2)". A number
+  continued in any other way is read as the value: by three digits after a space, a thin
+  space or a no-break space, "12 000", which a row whose cells one space parts writes too;
+  by an exponent, "1.2e+06" for 1.2; by an apostrophe's group, "12'000"; by a sign before
+  it, "-12" for 12; and by a middle dot with no digit before it, "·12". A comma that parts
+  the cells of a line or a page read as text, "n,12,7", continues the value as well, and 12
+  is a mismatch there.
+  Pinned by `tests/test_trace.py::test_a_number_continued_but_by_a_point_a_comma_or_a_middle_dot_is_read_as_the_value`.
+- **A workbook's cell is read as stored, not as Excel shows it.** A number is read as the
+  file writes it, and in Python's shortest form, never through the cell's format: a share
+  stored as 0.516 and shown as 51.6% does not hold 51.6. A formula's cell is read by the
+  value saved with it, and a workbook saved with none has it empty. Only an .xlsx is read,
+  not an .xls.
+  Pinned by `tests/test_trace.py::test_a_workbook_s_number_is_read_as_stored_not_as_excel_shows_it`.
+- **`trace` lists the bindings of the text.** A cell of an emitted table, and a number a
+  figure draws, has no place to name, and is not listed. Accepted.
 - **An exception rests on its signer's word.** G7 holds an entry of
   `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
   is there; not to whether the document really cannot be had, whether the secondary work

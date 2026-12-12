@@ -144,6 +144,19 @@ def own() -> Own:
     return Own(version, UV_PIP if installer == "uv" else PIP, sys.executable)
 
 
+def _brew_said(name: str, old: dict, installed: str, latest: str) -> str:
+    """What is installed and what is newer, where brew may leave out which version is
+    installed (round 4 of the review of #1068)."""
+    unsaid = [item for item, pair in old.items() if pair[0] == "?"]
+    if not unsaid:
+        return f"{installed} installed; {name} has {latest}"
+    if len(unsaid) == len(old):
+        return f"{name} has {latest}, and does not say which version is installed"
+    said = ", ".join(pair[0] for pair in old.values() if pair[0] != "?")
+    return (f"{said} installed, and {name} does not say which version of "
+            f"{', '.join(unsaid)} is; {name} has {latest}")
+
+
 def _under(path: Path, root: str) -> bool:
     """Whether `path` lies in the folder `root`, letter case aside on Windows, as written or
     with every link followed."""
@@ -354,9 +367,7 @@ def _manager_versions(machine: Machine, seen: dict[str, Seen]) -> list[Version]:
         installed = ", ".join(pair[0] for pair in old.values())
         latest = ", ".join(pair[1] for pair in old.values())
         prefix, admin = _prefix(name, piece, old)
-        said = (f"{name} has {latest}, and does not say which version is installed"
-                if all(pair[0] == "?" for pair in old.values())
-                else f"{installed} installed; {name} has {latest}")  # fmt: skip
+        said = _brew_said(name, old, installed, latest)
         versions.append(Version(piece.key, OUTDATED, said, installed, latest, prefix, tuple(old),
                                 admin=admin))  # fmt: skip
     return versions

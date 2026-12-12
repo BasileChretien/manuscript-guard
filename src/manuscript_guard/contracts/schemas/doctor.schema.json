@@ -68,7 +68,7 @@
         "updates": {"type": "array", "items": {"type": "array", "items": {"type": "string"}},
                     "description": "Each command that updates a program out of date, as --install runs it after the yes."},
         "update_lines": {"type": "array", "items": {"type": "string"},
-                         "description": "The updates, a line each to paste."},
+                         "description": "The updates, a line each to paste. On Windows a line that starts with & is for PowerShell; in cmd or Git Bash, leave out that & and the space after it."},
         "updated": {"type": "array", "items": {"type": "string"},
                     "description": "The keys of what the updates update: a piece's, manuscript-guard, or plugin."}
       }

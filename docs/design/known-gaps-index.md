@@ -775,6 +775,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A patch that renames a key above an unchanged `doi:` line is not put to the person.
 - A later version's DOI is not a receipt's.
 - A receipt that cannot be read is not a receipt to G4.
+- A reserved DOI given only in the prose is not held to its publication.
 - G4 chooses "a" or "an" by the first letter of a name.
 - "Preprint-related" is read as every release.
 - arXiv and medRxiv take nothing from the tool.

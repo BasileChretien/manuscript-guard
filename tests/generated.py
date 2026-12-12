@@ -11646,6 +11646,13 @@ DOI_NOT_NAMED = (
     "10.5281/zenodo.12345678", "10.5281/zenodo.123456", "10.5281/zenodo.1234567/files",
     "10.52810/zenodo.1234567", "https://doi.org/10.5281/zenodo.1234567-v2",
 )  # fmt: skip
+#: The deposit's DOI written inside a gap marker G6 reads, a note to the authors that names
+#: nothing to a reader (athlete-leakage-study A2).
+DOI_IN_A_GAP = (
+    "[insert 10.5281/zenodo.1234567 once it is published]",
+    "[add https://doi.org/10.5281/zenodo.1234567 once out]",
+    "[Replace with doi:10.5281/zenodo.1234567]", "[your deposit, 10.5281/zenodo.1234567]",
+)  # fmt: skip
 
 #: The ways a shell command names the vault (`hooks_vault._names_the_vault`), and the paths
 #: beside it
@@ -12004,9 +12011,10 @@ def oracle_tables(draw: st.DrawFn) -> list[dict[str, Any]]:
 
 
 @st.composite
-def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
     """Drawn words; the same with each way of naming the deposit put in at a place drawn, one
-    text for each; and the same with each DOI that is another put in, one text for each."""
+    text for each; the same with each DOI that is another put in, one text for each; and the
+    same with the deposit's DOI inside each gap marker of `DOI_IN_A_GAP`."""
     text = draw(texts())
     pieces = text.split(" ")
 
@@ -12014,7 +12022,8 @@ def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         at = draw(st.integers(0, len(pieces)))
         return " ".join([*pieces[:at], written, *pieces[at:]])
 
-    return text, [put(written) for written in DOI_NAMED], [put(other) for other in DOI_NOT_NAMED]
+    return (text, [put(written) for written in DOI_NAMED],
+            [put(other) for other in DOI_NOT_NAMED], [put(gap) for gap in DOI_IN_A_GAP])
 
 
 # ------------------------------------------------- the declarations held to authors.yaml
@@ -13670,13 +13679,18 @@ SERIES_STATISTICS = ("total", "mean", "median", "share", "rate")
 #: series written two ways, a note of another code; and a key alone, of which it says nothing
 #: (Drug_Japan D10).
 REPEATED_KINDS = ("years", "waves", "models", "two series", "series and another",
-                  "no digits", "written two ways", "alone")  # fmt: skip
+                  "no digits", "written two ways", "alone", "small whole",
+                  "large whole")  # fmt: skip
+#: The whole numbers two keys share by chance (`consistency.SMALL_WHOLE`, HTA B8): a small one
+#: is a note, a large one a warning, as a decimal is.
+SMALL_WHOLE = 100
 #: What G8 says of each kind: the code and the severity, or nothing.
 REPEATED_SAID = {
     "years": ("duplicate-quantity", "info"), "waves": ("duplicate-quantity", "info"),
     "models": ("duplicate-quantity", "info"), "two series": ("duplicate-quantity", "warn"),
     "series and another": ("duplicate-quantity", "warn"),
     "no digits": ("duplicate-quantity", "warn"), "written two ways": ("divergent-display", "info"),
+    "small whole": ("duplicate-quantity", "info"), "large whole": ("duplicate-quantity", "warn"),
 }  # fmt: skip
 
 
@@ -13700,7 +13714,7 @@ def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[An
             keys = [f"wave{number}.{name}" for number in numbers]
         elif kind == "models":
             keys = [f"{name}.model{number}_or" for number in numbers]
-        elif kind == "two series":
+        elif kind in ("two series", "small whole", "large whole"):
             keys = [f"{name}.y{years[0]}", f"{next(names)}.y{years[0]}"]
         elif kind == "no digits":
             words = draw(st.lists(st.sampled_from(SERIES_STATISTICS), min_size=2, max_size=3,
@@ -13708,9 +13722,12 @@ def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[An
             keys = [f"{name}.{word}" for word in words]
         else:
             keys = [f"{name}.y{years[0]}"]
+        if kind.endswith("whole"):
+            low, high = (0, SMALL_WHOLE - 1) if kind == "small whole" else (SMALL_WHOLE, 10**5)
+            value = draw(st.integers(low, high)) * draw(st.sampled_from((1, -1)))
         for index, key in enumerate(keys):
             shown = f"{value:.2f}" if kind == "written two ways" and index == 0 else f"{value:.1f}"
-            given[key] = [value, shown, unit]
+            given[key] = [value, str(value) if kind.endswith("whole") else shown, unit]
         if kind in REPEATED_SAID:
             expected.append([*REPEATED_SAID[kind], sorted(keys)])
     return given, sorted(expected)
@@ -15897,6 +15914,69 @@ def weak_source_papers(
         lines += [*paragraph.split("\n"), ""]
     noted.sort()
     return "\n".join(lines), {"text": "\n".join(lines), "works": works}, noted
+
+
+# ------------------------------------------------------- the limitations a brief is given
+
+#: The headings a brief's limitations are taken under, as `communicate/brief.py` lists them.
+LIMITS_TITLES = ("Limitations", "Study limitations", "Strengths and limitations",
+                 "Limitations and strengths")  # fmt: skip
+#: A sentence that opens a paragraph on the study's limitations.
+LIMITS_OPENERS = ("This study has several limitations.", "Our analysis has limitations.",
+                  "Several limitations should be noted.")  # fmt: skip
+#: Sentences that say nothing of a limitation.
+LIMITS_PLAIN = ("The sample was small.", "Follow-up was short.", "Reports were voluntary.",
+                "Exposure was self-reported.")  # fmt: skip
+#: A sentence that says the word, and opens no paragraph here.
+LIMITS_LATER = ("This limitation matters.", "These limitations may bias the estimate.")
+#: The kinds of paper each example of `limited_papers` holds one of: the limitations under a
+#: heading of the list, in its first paragraph that says the word or its second; in the
+#: Discussion's paragraph that opens on them, under no heading; under a heading of the list
+#: where a paragraph of the Discussion opens on the word too; and, taken by nothing, where
+#: the word opens no paragraph of the Discussion, where it opens one of the Introduction,
+#: and under a heading that is not of the list, outside the Discussion.
+LIMITS_KINDS = ("heading", "second paragraph", "discussion", "heading wins", "not opening",
+                "introduction", "another heading")  # fmt: skip
+
+
+@st.composite
+def limited_papers(draw: st.DrawFn) -> list[tuple[str, str, list[str]]]:
+    """One Markdown paper of every kind of `LIMITS_KINDS`, in an order drawn: its kind, its
+    text, and the sentences `communicate brief` takes as its limitations."""
+    papers = []
+    for kind in draw(st.permutations(LIMITS_KINDS)):
+        plain = draw(st.permutations(LIMITS_PLAIN))
+        opener, later = draw(st.sampled_from(LIMITS_OPENERS)), draw(st.sampled_from(LIMITS_LATER))
+        title = (draw(st.sampled_from(("## ", "### 4.2 ", "# ")))
+                 + draw(st.sampled_from(LIMITS_TITLES))
+                 + draw(st.sampled_from(("", " of this study", " of the study")))
+                 + draw(st.sampled_from(("", ".", ":"))))  # fmt: skip
+        if draw(st.booleans()):
+            title = title.upper() if draw(st.booleans()) else title.title()
+        introduction, discussion, taken = [plain[0]], [plain[1]], []
+        if kind == "heading":
+            taken = [plain[2], later]
+            discussion += [title, " ".join(taken)]
+        elif kind == "second paragraph":
+            taken = [plain[3], later]
+            discussion += [title, plain[2], " ".join(taken)]
+        elif kind == "discussion":
+            taken = [opener, plain[2]]
+            discussion += [" ".join(taken)]
+        elif kind == "heading wins":
+            taken = [plain[3], later]
+            discussion += [f"{opener} {plain[2]}", title, " ".join(taken)]
+        elif kind == "not opening":
+            discussion += [f"{plain[2]} {later}"]
+        elif kind == "introduction":
+            introduction += [f"{opener} {plain[2]}"]
+        else:
+            introduction = ["# Limitations of earlier work", f"{opener} {plain[2]}",
+                            "# Introduction", *introduction]  # fmt: skip
+        blocks = ["# Introduction", *introduction] if kind != "another heading" else introduction
+        blocks += ["# Methods", "We counted the reports.", "# Discussion", *discussion]
+        papers.append((kind, "\n\n".join(blocks) + "\n", taken))
+    return papers
 
 
 # ------------------------------------------------------- a table's means of whole numbers
@@ -26884,7 +26964,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
              *(text for _kind, _title, text in drawn[2]), *drawn[3]])),
         texts(),
     ),  # fmt: skip
-    "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED),
+    "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
     "pdf evidence": pdf_evidence().map(
         lambda drawn: [{"meta": meta, "text": text, "later": later}
@@ -26955,6 +27035,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                               texts().map(lambda text: {"paper": text})),
     "cited sentences": st.one_of(causal_papers().map(lambda drawn: {"paper": drawn[0]}),
                                  texts().map(lambda text: {"paper": text})),
+    "brief limitations": limited_papers().map(
+        lambda drawn: [text for _kind, text, _taken in drawn]),
     "weak sources": weak_source_papers().map(lambda drawn: drawn[1]),
     "latex tables": latex_table_rows().map(lambda drawn: drawn[0]),
     "reference census": commented_numbered_citations().map(lambda drawn: drawn[0]),

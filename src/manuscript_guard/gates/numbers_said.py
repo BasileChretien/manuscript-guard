@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from manuscript_guard import statement
@@ -119,6 +120,21 @@ def _statement_hint(project: Project, key: str) -> str:
     if key != statement.KEY:
         return f"the one statement a binding prints is {{{{{statement.REF}}}}}"
     return statement.ai_use_statement(project).why
+
+
+def unresolved(
+    raw: str, ref: str, namespace: dict[str, Value], refused: Mapping[str, str]
+) -> tuple[str, str]:
+    """What is said of a binding to no value, and its hint: the file whose entry for the key
+    the schema refused (`Literature.refused`), where it did, or that no such key exists, with
+    the keys it may have meant. A refused entry was said to be no key at all, with guesses at
+    other keys, when the key was there and the entry only unfinished (HTA B1)."""
+    file = refused.get(ref.removeprefix("lit.")) if ref.startswith("lit.") else None
+    if file:
+        return (f"{raw} rests on an entry of {file} that the schema refuses",
+                f"its G0 finding at literature/{file} says what is wrong with the entry; put "
+                "that right and the binding resolves")  # fmt: skip
+    return f"{raw} refers to a key that does not exist", _nearest_hint(ref, namespace)
 
 
 def _nearest_hint(ref: str, namespace: dict[str, Value]) -> str:

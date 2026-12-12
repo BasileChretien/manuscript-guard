@@ -272,6 +272,7 @@ def check_lookups(project: Project, cited: list[str], literature: Any = None) ->
     excused: dict[str, str] = settings.get("cited_as_retracted") or {}
     not_indexed: dict[str, str] = settings.get("not_indexed") or {}
     max_age = settings.get("max_age_days") or MAX_AGE_DAYS
+    deposits = _deposits(project)
     report, missing, stale, looked = Report(), [], [], 0
     unchecked: list[str] = []
     for citekey in cited:
@@ -299,7 +300,8 @@ def check_lookups(project: Project, cited: list[str], literature: Any = None) ->
         if (today() - date.fromisoformat(record["looked_up_on"])).days > max_age:
             stale.append(citekey)
         cited_by = names.cited(raw.get(citekey, {}).get("author", ""))
-        judged, why = _judge(project, citekey, fields, record, excused.get(citekey), cited_by)
+        judged, why = _judge(project, citekey, fields, record, excused.get(citekey), cited_by,
+                             deposits)
         report = report.merge(judged)
         if why:
             unchecked.append(f"@{citekey} ({why})")
@@ -308,6 +310,15 @@ def check_lookups(project: Project, cited: list[str], literature: Any = None) ->
     if literature is not None:
         report = report.merge(_secondary_sources(project, literature, entries))
     return report.with_counts(references_looked_up=looked)
+
+
+def _deposits(project: Project) -> tuple[dict[str, dict], dict[str, dict]]:
+    """This project's own deposits, by DOI in lower case: those reserved and not published,
+    which no registry knows until they are (G4 says so, `deposit-unpublished`), and those
+    published, which a lookup made before the publication found nowhere."""
+    from manuscript_guard.deposit.remote.receipts import published, unpublished
+
+    return unpublished(project), published(project)
 
 
 def _unchecked(unchecked: list[str], project: Project) -> Report:
@@ -379,6 +390,7 @@ def _judge(
     record: dict[str, Any],
     excuse: str | None,
     cited: names.Authors | None = None,
+    deposits: tuple[dict[str, dict], dict[str, dict]] = ({}, {}),
 ) -> tuple[Report, str]:
     """What one record says of the reference it was written for, and why nothing could be
     said of a reference with no identifier, where nothing could."""
@@ -447,7 +459,7 @@ def _judge(
         return Report((*found, *verdict.findings)), verdict.unchecked
     found += _standing(citekey, fields, answers, path, excuse)
     found += _since(citekey, answers, path, record["looked_up_on"])
-    found += _identity(citekey, fields, answers, path, excuse)
+    found += _identity(citekey, fields, answers, path, excuse, deposits)
     # A record of version 1 kept no authors; every later one does.
     if record["schema"] != _NO_AUTHORS:
         found += _authors(citekey, fields, cited, answers, path, found)
@@ -723,18 +735,28 @@ def _standing(citekey, fields, answers, path, excuse) -> list[Finding]:
     return found
 
 
-def _identity(citekey, fields, answers, path, excuse) -> list[Finding]:
-    """Whether the identifiers name the work the entry describes."""
+def _identity(citekey, fields, answers, path, excuse,
+              deposits: tuple[dict[str, dict], dict[str, dict]] = ({}, {})) -> list[Finding]:
+    """Whether the identifiers name the work the entry describes. A DOI this project reserved
+    and has not published is registered nowhere yet, and rightly: G4 says so, and holds it to
+    submission (`deposit-unpublished`), so it is not called unregistered here."""
     crossref, datacite, pubmed = (_found(answers, n) for n in ("crossref", "datacite", "pubmed"))
     found: list[Finding] = []
     absent = [answers.get(n, {}).get("status") == "absent" for n in ("crossref", "datacite",
                                                                       "doi_org")]  # fmt: skip
-    if "crossref" in answers and all(absent):
+    reserved, issued = deposits
+    doi = doi_of(fields)
+    if "crossref" in answers and all(absent) and doi not in reserved:
+        hint = "correct the DOI in Zotero, then `manuscript-guard sync-bib`"
+        if doi in issued:
+            on = str(issued[doi].get("published_on", ""))[:10]
+            hint = (f"it is this project's own deposit, published{f' on {on}' if on else ''} "
+                    "after it was looked up: `manuscript-guard lookup --again` asks again")
         found.append(_finding(
             "doi-unregistered",
-            f"@{citekey}: no registry has the DOI {doi_of(fields)}: not Crossref, not "
-            "DataCite, not doi.org",
-            path, "correct the DOI in Zotero, then `manuscript-guard sync-bib`",
+            f"@{citekey}: no registry has the DOI {doi}: not Crossref, not DataCite, not "
+            "doi.org",
+            path, hint,
         ))  # fmt: skip
     if answers.get("pubmed", {}).get("status") == "absent":
         found.append(_finding(

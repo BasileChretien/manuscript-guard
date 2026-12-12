@@ -41,6 +41,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
+from manuscript_guard.contracts.values import ATTESTED as ATTESTED_ORIGIN
 from manuscript_guard.contracts.values import RESULTS, STATEMENT, Value
 from manuscript_guard.text.inline import (
     code_spans,
@@ -162,10 +163,17 @@ def _value_mark(anchor: str, ref: str, value: Value) -> Mark:
         tier = TRACED
         source = value.source.name if value.source else "an analysis"
         detail = f"emitted by {source}"
-    elif value.detail and value.detail.get("attested_by"):
+    elif value.origin == ATTESTED_ORIGIN or (value.detail and value.detail.get("attested_by")):
+        # An entry of attested.yaml nobody has signed is read (HTA B1), and before drafting
+        # its failure is a note, so the copy is built: its value rests on no one's word.
+        signer = str((value.detail or {}).get("attested_by") or "").strip()
+        if not signer:
+            return Mark(anchor=anchor, tier=DEFECT, shown=value.display, label=ref,
+                        detail="an entry of attested.yaml that nobody has signed: its "
+                        "attested_by names no one")  # fmt: skip
         tier = ATTESTED
         detail = (
-            f"attested by {value.detail['attested_by']} on "
+            f"attested by {signer} on "
             f"{value.detail.get('attested_on', 'an unrecorded date')}"
         )
     else:

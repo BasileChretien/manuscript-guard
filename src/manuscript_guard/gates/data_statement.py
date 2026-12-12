@@ -225,6 +225,19 @@ def names_doi(text: str, doi: str) -> bool:
                for found in _NAMED_DOI.finditer(unescaped))  # fmt: skip
 
 
+def outside_gaps(text: str) -> str:
+    """The text with each gap marker G6 reads blanked, character for character: a DOI in
+    "[insert 10.5281/zenodo.1234567 once published]" is a note to the authors, and names
+    nothing to a reader (athlete-leakage-study, A2)."""
+    from manuscript_guard.gates.writing import artefacts_in, load_rules
+
+    spans = [match.span() for rule, match in artefacts_in(load_rules(), text, manuscript=True)
+             if rule["id"].startswith("placeholder")]  # fmt: skip
+    for start, end in sorted(spans, reverse=True):
+        text = text[:start] + re.sub(r"[^\n]", " ", text[start:end]) + text[end:]
+    return text
+
+
 def _cited_dois(statement: str, project: Project) -> str:
     """The DOIs of every work the statement cites by key, whatever its type: a package cited
     as `[@doe2026code]` is named by its DOI, whether the entry calls it software or data."""
@@ -296,7 +309,8 @@ def check_package_doi(project: Project, *, submission: bool = False) -> Report:
     severity = FAIL if submission else WARN
     found = _statements(project, [_profile_heading(project) or HEADING, CODE_HEADING])
     for statement, _path in found:
-        if names_doi(f"{statement}\n{_cited_dois(statement, project)}", str(doi)):
+        written = outside_gaps(statement)
+        if names_doi(f"{written}\n{_cited_dois(written, project)}", str(doi)):
             return Report()
     if found:
         statement, path = found[0]
@@ -323,8 +337,10 @@ def check_deposit_doi(project: Project, *, submission: bool = False) -> Report:
     sandbox mints, fails at every stage (`package-doi-test-prefix`), since no reader can
     resolve it; and one that is not the DOI of a release the receipts record as published
     warns, and fails at submission (`deposit-doi-differs`). A draft reserved or staged and not
-    published says nothing: the author may drop it and deposit by hand. Without a published
-    release's receipt, what `package.doi` names is the author's word alone."""
+    published is said only where the paper still gives its DOI, as `package.doi` or as a
+    cited work's (`deposit-unpublished`, `check_reserved_doi`): an author who drops it to
+    deposit by hand gives the other DOI. Without a published release's receipt, what
+    `package.doi` names is the author's word alone."""
     from manuscript_guard.deposit.remote.receipts import (
         RECEIPTS,
         TEST_PREFIX,
@@ -334,13 +350,14 @@ def check_deposit_doi(project: Project, *, submission: bool = False) -> Report:
     )
     from manuscript_guard.findings import FAIL
 
+    reserved = check_reserved_doi(project)
     package = project.setting("package")
     doi = package.get("doi") if isinstance(package, dict) else None
     if not isinstance(doi, str) or not doi:
-        return Report()
+        return reserved
     where = project.root / "paper.yaml"
     if is_test_doi(doi):
-        return Report().with_findings(Finding(
+        return reserved.with_findings(Finding(
             gate=GATE, code="package-doi-test-prefix", path=where,
             message=f"package.doi is {doi}, a test DOI ({TEST_PREFIX}), which Zenodo's sandbox "
             "mints and no reader can resolve",
@@ -352,8 +369,8 @@ def check_deposit_doi(project: Project, *, submission: bool = False) -> Report:
                        and plausible_doi(receipt.get("doi"))
                        and not is_test_doi(receipt.get("doi"))})  # fmt: skip
     if not recorded or doi.lower() in {found.lower() for found in recorded}:
-        return Report()
-    return Report().with_findings(Finding(
+        return reserved
+    return reserved.with_findings(Finding(
         gate=GATE, code="deposit-doi-differs", severity=FAIL if submission else WARN,
         path=where,
         message=f"package.doi is {doi}, and the release was published with the DOI "
@@ -361,6 +378,123 @@ def check_deposit_doi(project: Project, *, submission: bool = False) -> Report:
         hint="put package.doi right, as the receipt has it; the statement and the package "
         "name the DOI paper.yaml gives",
     ))  # fmt: skip
+
+
+def check_reserved_doi(project: Project) -> Report:
+    """A DOI the paper gives, as `package.doi` or as the DOI of an entry of its reference
+    list, that this project reserved at a repository and whose receipt records no
+    publication (`deposit-unpublished`). Zenodo registers a reserved DOI only when the
+    deposit is published: until then no registry knows it and no reader can resolve it. So
+    it is no error while the paper is written, and `policy` holds it to submission.
+
+    One finding for each such DOI, said once whether the paper gives it in one place or both.
+    G7 leaves such a DOI to this finding, rather than call it unregistered. A deposit
+    published on the repository's own page leaves the receipt as it was; a lookup that found
+    the DOI registered says it was published, as no receipt can. `lookup` asks about the works
+    the paper cites, so a DOI given only as `package.doi` is found registered once the paper
+    cites it, and the hint says so (round 1 of #1055; Basile, 2026-12-12). Every entry of the
+    reference list is read, cited or not, as `cited_dois` reads them; the hint says to cite in
+    the text an entry no sentence cites, which `lookup` does not ask about either (round 2).
+    The manuscript's citations are read only where such a DOI is in the reference list."""
+    from manuscript_guard.deposit.remote.receipts import RECEIPTS, unpublished
+    from manuscript_guard.gates.identifiers import normal_doi
+    from manuscript_guard.literature.bibfile import read_entries
+
+    waiting = unpublished(project)
+    if not waiting:
+        return Report()
+    package = project.setting("package")
+    given: dict[str, list[str]] = {}
+    keys: dict[str, list[str]] = {}
+    doi = package.get("doi") if isinstance(package, dict) else None
+    if isinstance(doi, str) and doi.strip():
+        given.setdefault(_plain_doi(normal_doi(doi)), []).append("package.doi in paper.yaml")
+    bib = project.path("literature") / BIB_FILE
+    for key, fields in sorted((read_entries(bib) if bib.is_file() else {}).items()):
+        if fields.get("doi"):
+            keys.setdefault(_plain_doi(normal_doi(fields["doi"])), []).append(key)
+    for cited, by in keys.items():
+        named = f"@{by[0]}" if len(by) == 1 else ", ".join(f"@{key}" for key in by)
+        given.setdefault(cited, []).append(f"the DOI of {named} in literature/{BIB_FILE}")
+    found = []
+    in_text: set[str] | None = None  # read once, the first time an entry gives a reserved DOI
+    for reserved, receipt in sorted(waiting.items()):
+        where = given.get(_plain_doi(reserved))
+        entries = keys.get(_plain_doi(reserved), [])
+        if not where or _registered(project, entries, reserved):
+            continue
+        if entries and in_text is None:
+            from manuscript_guard.gates.gathered import cited_keys  # the keys `lookup` asks about
+
+            in_text = set(cited_keys(project))
+        said = (f"the publication was sent on {receipt['publish_sent_on']} and Zenodo's answer "
+                "was not the one expected" if receipt.get("publish_sent_on")
+                else "the receipt records no publication")  # fmt: skip
+        on = receipt.get("reserved_on") or receipt.get("created_on")
+        reserved_on = f" on {str(on)[:10]}" if on else ""
+        found.append(Finding(
+            gate=GATE, code="deposit-unpublished",
+            path=project.root / RECEIPTS / f"{receipt['target']}-{receipt['bundle']}.yaml",
+            message=f"{receipt['doi']}, given as {' and as '.join(where)}, is the DOI this "
+            f"project reserved for its {receipt['bundle']} at {receipt['target']}{reserved_on}, "
+            f"and {said}: a reserved DOI is registered only when the deposit is published, so "
+            "no reader can resolve it yet",
+            hint=_unpublished_hint(receipt, entries, cited=bool(set(entries) & (in_text or set()))),
+        ))  # fmt: skip
+    return Report(tuple(found))
+
+
+def _unpublished_hint(receipt: dict, entries: list[str], *, cited: bool) -> str:
+    """What puts `deposit-unpublished` right: publishing the deposit, from a terminal or, where
+    a publication was sent and its answer not taken (`publish_sent_on`, which `--publish` does
+    not send again), on the repository's page; then the lookup that finds the DOI registered,
+    through an entry of the reference list, giving the DOI, that the text cites (`cited`);
+    `entries` are those that give it, cited or not (rounds 1 and 2 of #1055)."""
+    if receipt.get("publish_sent_on"):
+        publish = ("open the deposit on the repository's own page and publish it there if it "
+                   "is not")  # fmt: skip
+    else:
+        publish = (f"publish the deposit (`manuscript-guard deposit --target {receipt['target']} "
+                   f"--bundle {receipt['bundle']} --publish`, at a terminal, after `--stage` "
+                   "where nothing is staged yet)")  # fmt: skip
+    looked = ("run `manuscript-guard lookup --again`, which finds it registered: `lookup` "
+              "asks about the works the text cites")  # fmt: skip
+    if cited:
+        found = ("then run `manuscript-guard lookup --again`, which finds it registered, "
+                 "published here or on the repository's own page")  # fmt: skip
+    elif entries:
+        named = " or ".join(f"@{key}" for key in entries)
+        found = (f"then cite {named} in the text by its key, as the statement should, and "
+                 f"{looked}, and no sentence cites {named} yet")  # fmt: skip
+    else:
+        found = ("then add it to the reference list with its DOI, cite it in the text by its "
+                 f"key, as the statement should, and {looked}, and package.doi alone is "
+                 "none")  # fmt: skip
+    elsewhere = "or, where the paper is deposited elsewhere, give that deposit's DOI"
+    return f"{publish}; {found}; {elsewhere}"
+
+
+#: The registries whose finding a DOI says it is registered (`lookup`'s names).
+_REGISTRIES = ("crossref", "datacite", "doi_org")
+
+
+def _registered(project: Project, keys: list[str], doi: str) -> bool:
+    """Whether the lookup of a cited entry that gives this DOI found it registered, in a
+    record as `lookup` wrote it: unedited, and of the DOI."""
+    from manuscript_guard.literature.lookups import answers_digest, read_record
+
+    for key in keys:
+        record = read_record(project, key)
+        if (
+            record is None
+            or answers_digest(record) != record.get("answers_sha256")
+            or str(record.get("identifiers", {}).get("doi", "")).lower() != doi
+        ):
+            continue
+        sources = record.get("sources") or {}
+        if any((sources.get(name) or {}).get("status") == "found" for name in _REGISTRIES):
+            return True
+    return False
 
 
 def check_data_statement(document: dict, text: str, path: Path, project: Project, *,

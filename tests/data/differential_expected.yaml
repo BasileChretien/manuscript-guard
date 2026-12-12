@@ -49,10 +49,10 @@ expected:
       it through as a level
   - reading: repeated values
     why: >-
-      keys that are equal once their digits are taken out, the years, waves or models of one
-      series, holding one value written alike are a note, `duplicate-quantity` at `info`,
-      where the base warns (Drug_Japan D10; Basile, 2026-12-10, "Digits-only differ: note");
-      any other pair of keys is a warning as in the base
+      keys that hold one whole number under 100, written whole in every display, are a
+      note, `duplicate-quantity` at `info`, where the base warns (HTA B8; Basile, 2026-12-11,
+      "Whole numbers under 100"); a larger whole number, a decimal, and keys of no one series
+      are a warning, and the years, waves or models of one series a note, as in the base
   - reading: one-sided asked
     why: >-
       a P that is half the two-sided one, or 1 less that half, in a paper that says its tests
@@ -654,6 +654,13 @@ expected:
       source's full-width digits (D24), where the base refused each; and the first or the
       last groups of a longer number no longer state a value, "1,041" by "1,041,500" and
       "999 999" by "999 999 999", where the base said they did
+  - reading: deposit named
+    why: >-
+      a DOI written inside a gap marker G6 reads, "[insert 10.5281/zenodo.1234567 once it is
+      published]", is a note to the authors and names the deposit to no reader
+      (athlete-leakage-study A2; Basile, 2026-12-11): the base reads the statement whole and
+      the working tree leaves its gap markers out, so the inputs of DOI_IN_A_GAP, new in
+      this pull request, are named in the base and not in the working tree
   - reading: pdf evidence
     why: >-
       athlete-leakage-study A6 (Basile, 2026-12-11): a title with a margin's stamp or a

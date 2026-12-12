@@ -27348,3 +27348,40 @@ def boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         text += chunks[place]()
     text += f"# {title}\n\n{word(cut)}.\n"
     return text, kept, cut
+
+
+#: The ways two nums may stand side by side, one of each in every example (F08 of the
+#: Known-gaps triage): a range written with a dash or with "to" that takes in tables between
+#: its ends, a range with nothing between them, and two tables joined by "and" with tables
+#: between them, which are no range.
+NUM_RANGES = ("a dash over tables", "to over tables", "a dash over none", "and over tables")
+
+
+@st.composite
+def num_ranges(draw: st.DrawFn) -> tuple[str, dict[int, list[str]]]:
+    """A main text that places four to seven tables, each cited by its ref just above it,
+    under a line for each of `NUM_RANGES` in a drawn order. Returns the text and, by the line
+    of each range that takes in tables between its ends, their keys in the order placed."""
+    count = draw(st.integers(4, 7))
+    keys = draw(st.lists(st.from_regex(r"[a-z]{6}", fullmatch=True), min_size=count,
+                         max_size=count, unique=True))  # fmt: skip
+    lines = ["# Results", ""]
+    expected: dict[int, list[str]] = {}
+    for way in draw(st.permutations(NUM_RANGES)):
+        wide = way != "a dash over none"
+        low = draw(st.integers(0, count - (3 if wide else 2)))
+        high = draw(st.integers(low + 2, count - 1)) if wide else low + 1
+        if way == "and over tables":
+            join = " and "
+        elif way == "to over tables":
+            join = " to "
+        else:
+            join = draw(st.sampled_from(("-", "\N{EN DASH}", " \N{EN DASH} ")))
+        lines += [f"Shown in Tables {{{{num.table.{keys[low]}}}}}{join}"
+                  f"{{{{num.table.{keys[high]}}}}}.", ""]  # fmt: skip
+        if wide and way != "and over tables":
+            expected[len(lines) - 1] = keys[low + 1 : high]
+    for key in keys:
+        lines += [f"Seen in {{{{ref.table.{key}}}}}.", "", f"{{{{table.{key}}}}}", ""]
+    return "\n".join(lines), expected
+

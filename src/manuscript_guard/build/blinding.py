@@ -43,6 +43,9 @@ from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.safexml import UnsafeDocument, open_archive, read_member, read_part
 
 GATE = "BUILD"
+#: What the blind check says it was reading a document for, where it could not: the words
+#: that tell its `docx-unreadable` from the live-field check's.
+UNREAD_FOR = "for the authors' names"
 CODE = "blind-document-names-author"
 #: A family name of `authors.yaml` standing alone: a warning, since it may be a word.
 FAMILY_CODE = "blind-document-family-name"
@@ -325,7 +328,7 @@ def check_blinded(project: Project, document: Path) -> Report:
                 Finding(
                     gate=GATE,
                     code="docx-unreadable",
-                    message=f"could not read {document.name} for the authors' names: {exc}",
+                    message=f"could not read {document.name} {UNREAD_FOR}: {exc}",
                     path=document,
                 ),
             )

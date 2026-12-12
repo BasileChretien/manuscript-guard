@@ -1074,14 +1074,13 @@ def _stale(project: Path) -> set[str]:
 
 
 @needs_pandoc
-def test_the_supplement_s_staleness_is_set_aside_for_any_file_in_its_folder(
+def test_the_supplement_s_staleness_is_set_aside_only_where_the_build_writes_one(
     project: Path, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
-    later"): the build sets aside a stale `supplementary.docx` when the supplement's folder
-    holds a file, a `notes.txt` here, though it builds a supplement from Markdown only, so
-    it builds and the old supplement stays stale. With the folder empty it refuses. The
-    2026-11-09 triage planned a fix (F08), which will change this test."""
+    """F08 of the Known-gaps triage: the build set aside a stale `supplementary.docx` when
+    the supplement's folder held any file, a `notes.txt` here, though it builds a supplement
+    from Markdown only: it built, and the old supplement stayed stale. It refuses now, as
+    with the folder empty; with a Markdown file there it builds one, and nothing is stale."""
     stage = ("--offline", "--stage", "internal-review")
     assert run("build", str(project), *stage) == 0
     folder = project / "manuscript" / "supplementary"
@@ -1095,12 +1094,19 @@ def test_the_supplement_s_staleness_is_set_aside_for_any_file_in_its_folder(
     notes = folder / "notes.txt"
     notes.write_text("Notes.\n", encoding="utf-8")
     assert _stale(project) == {"manuscript.docx", "supplementary.docx"}
-    assert run("build", str(project), *stage) == 0
-    assert _stale(project) == {"supplementary.docx"}
-    notes.unlink()
+    said = "supplementary.docx was built from a different manuscript"
     capsys.readouterr()
     assert run("build", str(project), *stage) == 1
-    assert "supplementary.docx was built from a different manuscript" in capsys.readouterr().out
+    assert said in capsys.readouterr().out
+    notes.unlink()
+    assert run("build", str(project), *stage) == 1
+    assert said in capsys.readouterr().out
+    # The other side: a supplement of Markdown is built, and its staleness set aside.
+    (folder / "S1.md").write_text("# Supplementary note\n\nNothing more is given.\n",
+                                  encoding="utf-8")  # fmt: skip
+    notes.write_text("Notes.\n", encoding="utf-8")
+    assert run("build", str(project), *stage) == 0, capsys.readouterr().out
+    assert _stale(project) == set()
 
 
 def test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it(
@@ -1131,14 +1137,14 @@ def test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it(
 
 
 @needs_pandoc
-def test_a_docx_unreadable_from_the_live_field_check_says_the_review_is_blind(
+def test_a_docx_unreadable_from_the_live_field_check_does_not_say_the_review_is_blind(
     project: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
-    later"): the build takes any `docx-unreadable` for the blind check's, so one from the
-    live-field check makes it say the journal's review is blind and exit 1, where the
-    example's journal does not review blind. The 2026-11-09 triage planned a fix (F08),
-    which will change this test."""
+    """F08 of the Known-gaps triage: the build took any `docx-unreadable` for the blind
+    check's, so one from the live-field check made it say the journal's review is blind,
+    where the example's journal does not review blind. It says the document could not be
+    opened, and still exits 1; the blind check's own is told from it by what it says it was
+    reading for."""
     from dataclasses import replace
 
     from manuscript_guard import cli
@@ -1166,7 +1172,19 @@ def test_a_docx_unreadable_from_the_live_field_check_says_the_review_is_blind(
 
     monkeypatch.setattr(cli, "build_document", unreadable)
     assert run("build", str(project), "--offline") == 1
-    assert said in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert said not in out
+    assert "The document could not be opened to look at what was built: do not send it." in out
+    # The other side: the blind check's own is the one that says the review is blind.
+    from manuscript_guard import cli_build
+    from manuscript_guard.build.blinding import UNREAD_FOR
+    from manuscript_guard.findings import Finding
+
+    theirs = Finding(gate="BUILD", code="docx-unreadable",
+                     message=f"could not read manuscript.docx {UNREAD_FOR}: not a zip")  # fmt: skip
+    assert cli_build._of_blind_check(theirs)
+    assert not cli_build._of_blind_check(document._verify_live_fields(
+        project / "build" / "broken.docx").findings[0])  # fmt: skip
 
 
 @needs_pandoc
@@ -1180,15 +1198,14 @@ def test_a_docx_unreadable_from_the_live_field_check_says_the_review_is_blind(
     ],
     ids=["manuscript alone", "with the supplement", "while drafting"],
 )
-def test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_document(
+def test_an_unchecked_build_counts_the_failing_checks_check_counts(
     project: Path, capsys, stage: str | None, kept: bool, stale: list[str]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
-    later"): with `--skip-checks`, from internal review on, the build sets aside each stale
-    document it writes over before it counts, and prints one failing check fewer than
-    `check` finds for each: one for `manuscript.docx` alone, two with `supplementary.docx`
-    stale beside it. While drafting it prints `check`'s count. The 2026-11-09 triage
-    planned a fix (F08), which will change this test."""
+    """F08 of the Known-gaps triage: with `--skip-checks`, from internal review on, the
+    build set aside each stale document it writes over before it counted, and printed one
+    failing check fewer than `check` found for each. It prints `check`'s count: two with
+    `manuscript.docx` stale, three with `supplementary.docx` stale beside it, and one while
+    drafting, where a stale document does not fail."""
     from manuscript_guard.build.document import SOURCE_STAMP
     from manuscript_guard.running import run_all
 
@@ -1208,7 +1225,8 @@ def test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_docume
     capsys.readouterr()
     assert run("build", str(project), "--offline", *staged, "--skip-checks") == 0
     out = capsys.readouterr().out
-    assert "1 check(s) were failing, so this is named UNCHECKED." in out
+    assert f"{len(failing)} check(s) were failing, so this is named UNCHECKED." in out
+    assert len(failing) == 1 + len(stale)
 
 
 def _findings(project: Path):

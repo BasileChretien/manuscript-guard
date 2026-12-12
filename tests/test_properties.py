@@ -21,8 +21,10 @@ through this one, which is the third thing the reviews did.
 from __future__ import annotations
 
 import bisect
+import contextlib
 import dataclasses
 import hashlib
+import importlib
 import itertools
 import json
 import math
@@ -35,7 +37,7 @@ import tempfile
 import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
@@ -184,6 +186,7 @@ from generated import (
     name_papers,
     named_claims,
     named_numbers,
+    num_ranges,
     numbered_displays,
     one_sided_papers,
     oracle_tables,
@@ -271,6 +274,7 @@ from manuscript_guard.gates import methods as methods_gate
 from manuscript_guard.gates import methods_review as methods_review_gate
 from manuscript_guard.gates import models as models_gate
 from manuscript_guard.gates import numbers as numbers_gate
+from manuscript_guard.gates import pointers as pointers_gate
 from manuscript_guard.gates import pointers_latex as pointers_latex_gate
 from manuscript_guard.gates import quotations as quotations_gate
 from manuscript_guard.gates import recycling as recycling_gate
@@ -33859,7 +33863,60 @@ def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPa
     patch.setattr(apart_module, "box_of", box_of)
 
 
+_COVERED = re.compile(r"\((?P<key>[a-z]+)\)")
+
+
+@holds(100, num_ranges())
+def test_a_range_of_two_nums_is_noted_with_what_stands_between_its_ends(
+    drawn: tuple[str, dict[int, list[str]]],
+) -> None:
+    """A range written with two nums, by a dash or by "to", is noted with the tables placed
+    between its ends, in the order placed; one with nothing between them is not, nor two
+    nums joined by "and" (F08 of the Known-gaps triage)."""
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.pointers import check_pointers
+
+    text, expected = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "paper.yaml").write_text("title: A paper\n", encoding="utf-8")
+        (root / "manuscript").mkdir()
+        (root / "manuscript" / "main.md").write_text(text, encoding="utf-8")
+        report = check_pointers(load_project(root)[0])
+    notes = [f for f in report.findings if f.code == "num-range-covers"]
+    assert all(f.severity == "info" for f in notes), notes
+    found = {f.line: [m["key"] for m in _COVERED.finditer(f.message)] for f in notes}
+    assert found == expected, (text, [f.message for f in notes])
+
+
+def _a_range_of_two_nums_is_never_noted(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(pointers_gate, "_ranges", lambda *args: [])
+
+
+def _two_nums_joined_by_and_are_a_range(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(pointers_gate, "_BETWEEN", re.compile(
+        pointers_gate._BETWEEN.pattern.replace("|to|", "|and|to|"), re.IGNORECASE))  # fmt: skip
+
+
+def _a_range_written_with_to_is_no_range(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(pointers_gate, "_BETWEEN", re.compile(
+        pointers_gate._BETWEEN.pattern.replace("|to|", "|"), re.IGNORECASE))  # fmt: skip
+
+
+
 BROKEN = {
+    "a range of two nums is never noted": (
+        _a_range_of_two_nums_is_never_noted,
+        test_a_range_of_two_nums_is_noted_with_what_stands_between_its_ends,
+    ),
+    "two nums joined by and are a range": (
+        _two_nums_joined_by_and_are_a_range,
+        test_a_range_of_two_nums_is_noted_with_what_stands_between_its_ends,
+    ),
+    "a range written with to is no range": (
+        _a_range_written_with_to_is_no_range,
+        test_a_range_of_two_nums_is_noted_with_what_stands_between_its_ends,
+    ),
     "only the two first headings are the limitations": (
         _only_the_two_first_headings_are_the_limitations,
         test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
@@ -44684,6 +44741,27 @@ BROKEN = {
 }
 
 
+@contextlib.contextmanager
+def first_imports_forgotten(package: str = "manuscript_guard") -> Iterator[None]:
+    """Whatever module of `package` is imported for the first time inside the block is
+    forgotten at its end, and so imported again by whoever asks for it next. A module binds
+    the names it imports when it is first read: read while a rule was broken in place, it
+    kept the broken rule after the rule was put back. `from_word_abstract`, first imported
+    in a worker under "any typed title is a section's", made a heading of every paragraph
+    for the tests of the Word reader that ran after it in that worker (CI, 2026-12-11)."""
+    before = set(sys.modules)
+    try:
+        yield
+    finally:
+        for name in set(sys.modules) - before:
+            if name != package and not name.startswith(package + "."):
+                continue
+            del sys.modules[name]
+            parent, _dot, child = name.rpartition(".")
+            if parent in sys.modules and hasattr(sys.modules[parent], child):
+                delattr(sys.modules[parent], child)
+
+
 @pytest.mark.parametrize("case", sorted(BROKEN))
 def test_a_property_fails_when_the_rule_it_holds_is_broken(
     case: str, monkeypatch: pytest.MonkeyPatch
@@ -44693,17 +44771,44 @@ def test_a_property_fails_when_the_rule_it_holds_is_broken(
     quotations go. Each case breaks one rule in place and runs the property that is there
     for it, which has to fail on an assertion of its own."""
     break_it, held = BROKEN[case]
-    break_it(monkeypatch)
-    try:
-        held.at_first_failure()
-    except AssertionError:
-        return
-    except Exception as raised:
-        # Several assertions failed: Hypothesis reports them together.
-        failed = getattr(raised, "exceptions", ())
-        assert failed and all(isinstance(one, AssertionError) for one in failed), raised
-        return
+    with first_imports_forgotten():
+        break_it(monkeypatch)
+        try:
+            held.at_first_failure()
+        except AssertionError:
+            return
+        except Exception as raised:
+            # Several assertions failed: Hypothesis reports them together.
+            failed = getattr(raised, "exceptions", ())
+            assert failed and all(isinstance(one, AssertionError) for one in failed), raised
+            return
     pytest.fail(f"with {case}, the property still holds", pytrace=False)
+
+
+def test_a_module_first_read_under_a_broken_rule_is_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A module imported for the first time while a rule is broken in place does not keep
+    the broken rule once the rule is put back: it is forgotten, and read again."""
+    package = tmp_path / "mg_forgotten"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "rules.py").write_text("def name():\n    return 'real'\n", encoding="utf-8")
+    (package / "late.py").write_text("from mg_forgotten.rules import name\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    rules = importlib.import_module("mg_forgotten.rules")
+    try:
+        with first_imports_forgotten("mg_forgotten"), pytest.MonkeyPatch.context() as patch:
+            patch.setattr(rules, "name", lambda: "broken")
+            late = importlib.import_module("mg_forgotten.late")
+            assert late.name() == "broken"
+        assert "mg_forgotten.late" not in sys.modules
+        assert not hasattr(sys.modules["mg_forgotten"], "late")
+        assert importlib.import_module("mg_forgotten.late").name() == "real"
+        assert sys.modules["mg_forgotten.rules"] is rules
+    finally:
+        for name in [one for one in sys.modules if one.split(".")[0] == "mg_forgotten"]:
+            del sys.modules[name]
 
 
 # ------------------------------------------------------------- how two answers are compared

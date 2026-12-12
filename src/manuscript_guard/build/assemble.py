@@ -40,6 +40,7 @@ from manuscript_guard.text.masking import (
     front_matter_problem,
     front_matter_said,
     front_matter_title,
+    front_matter_unprinted,
 )
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.sections import rules_opening_blocks
@@ -250,17 +251,19 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
     to type there and is not meant to be the paper's, so making the two agree is advice
     nobody should take; what the author needs to hear is that the title is printed nowhere.
     """
+    supplementary = is_supplementary(project.path("manuscript"), path)
+    unprinted = _unprinted(path, text, supplementary=supplementary)
     found = front_matter_title(text)
     if found is None:
-        return ()
+        return unprinted
     line, declared = found
     # As written or as printed: a title in paper.yaml may hold bindings (Drug_Japan D4).
     from manuscript_guard.titles import printed_setting
 
     written = str(project.paper.get("title", ""))
     if declared in (folded(written), folded(printed_setting(project, "title"))):
-        return ()
-    if is_supplementary(project.path("manuscript"), path):
+        return unprinted
+    if supplementary:
         hint = (
             "nothing prints this title: the supplement's is made from paper.yaml's; "
             "delete the title from its header"
@@ -281,6 +284,61 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
             context=declared[:120],
             hint=hint,
         ),
+        *unprinted,
+    )
+
+
+#: What to do with a key of a file's header the build does not print. The build writes
+#: the document's header from paper.yaml, which prints `keywords` and `short_title`
+#: (`build/document.py`): words moved into the text as well would be printed twice
+#: (round 1 of #1032).
+_UNPRINTED_OPENING = (
+    "the build writes the document's header from paper.yaml and leaves this block out: "
+)
+_UNPRINTED_ELSEWHERE = (
+    _UNPRINTED_OPENING + "paper.yaml has no key for these words, so move them into the "
+    "text where the journal asks for them, or delete the key"
+)
+_SHORT_TITLE = (
+    _UNPRINTED_OPENING + "the short title it prints is paper.yaml's `short_title`, so "
+    "put the words there and delete the key"
+)
+_UNPRINTED_HINTS = {
+    "keywords": _UNPRINTED_OPENING + "the keywords it prints are paper.yaml's `keywords`, "
+    "so put them there and delete the key",
+    "short_title": _SHORT_TITLE,
+    "running_title": _SHORT_TITLE,
+}
+#: The same keys in a supplementary file. The short title and the keywords belong to
+#: the paper, and a supplementary document is given neither (`build/document.py`):
+#: put in paper.yaml they would be printed in the paper and never here (round 2 of
+#: #1032).
+_UNPRINTED_IN_SUPPLEMENT = (
+    _UNPRINTED_OPENING + "a supplement prints no keywords and no short title, and "
+    "paper.yaml's are the paper's, so move the words into the supplement's text if "
+    "they are wanted there, or delete the key"
+)
+
+
+def _unprinted(path: Path, text: str, *, supplementary: bool) -> tuple[Finding, ...]:
+    """A warning for each key of a file's header that pandoc could print and the build
+    prints from nowhere (`front_matter_unprinted`): a subtitle or keywords typed there were
+    dropped from the document without a word. The hint of a key paper.yaml prints is
+    another one in a `supplementary` file, whose document is given no such line."""
+    hints = dict.fromkeys(_UNPRINTED_HINTS, _UNPRINTED_IN_SUPPLEMENT) if supplementary \
+        else _UNPRINTED_HINTS
+    return tuple(
+        Finding(
+            gate=GATE,
+            code="front-matter-unprinted",
+            severity=WARN,
+            message=f"{path.name} has `{key}` in its front matter, which the build does "
+            "not print",
+            path=path,
+            line=line,
+            hint=hints.get(key, _UNPRINTED_ELSEWHERE),
+        )
+        for line, key in front_matter_unprinted(text)
     )
 
 

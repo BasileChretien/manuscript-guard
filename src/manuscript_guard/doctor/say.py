@@ -134,7 +134,11 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
     if plan.updates:
         which = "these, a line each" if len(plan.updates) > 1 else "this"
         out += [f"To update what is out of date, run {which}:",
-                *(f"  {line}" for line in plan.update_lines), ""]
+                *(f"  {line}" for line in plan.update_lines)]
+        if plan.for_powershell:
+            out.append("(A line that starts with & is written for PowerShell, the terminal "
+                       "Windows opens.)")
+        out.append("")
     if plan.r_code:
         out += ["Then, in R:", f"  {plan.r_code}", ""]
     if plan.by_hand:

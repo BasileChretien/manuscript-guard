@@ -269,10 +269,23 @@ class Plan:
         """The updates, a line each to paste: lines pasted together run one after another in
         every shell, and each runs whether the one before it worked or not, where `&&` would
         stop at the first that failed, and Windows PowerShell 5.1 refuses `&&` (round 2 of the
-        review of #1068). A word with a space in it, the path of the Python pip runs in, is in
-        double quotes, which every such shell reads."""
-        return tuple(" ".join(f'"{word}"' if " " in word else word for word in argv)
-                     for argv in self.updates)  # fmt: skip
+        review of #1068). A word with a space in it, the path of the Python pip runs in or of
+        a `claude.cmd`, is in double quotes. On Windows a line that starts with one is written
+        for PowerShell, the terminal Windows opens: PowerShell reads a quoted word that opens a
+        line as text, not as a program, and its call operator `&` runs it, in Windows
+        PowerShell 5.1 and PowerShell 7 alike (round 3)."""
+        return tuple(self._line(argv) for argv in self.updates)
+
+    @property
+    def for_powershell(self) -> bool:
+        """Whether a line of `update_lines` is written for PowerShell alone."""
+        return any(line.startswith("& ") for line in self.update_lines)
+
+    def _line(self, argv: tuple[str, ...]) -> str:
+        words = [f'"{word}"' if " " in word else word for word in argv]
+        if self.system == WINDOWS and words and words[0].startswith('"'):
+            return "& " + " ".join(words)
+        return " ".join(words)
 
     @property
     def empty(self) -> bool:

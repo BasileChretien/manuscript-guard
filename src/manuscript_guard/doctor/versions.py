@@ -109,7 +109,9 @@ def own() -> Own:
 
     from manuscript_guard import __version__
 
-    here = Path(__file__).resolve()
+    # Not resolved: under uv's `--link-mode symlink` the file links into uv's cache, outside
+    # the installation it belongs to (round 3).
+    here = Path(__file__).absolute()
     tree = Own(__version__, SOURCE, sys.executable, str(here.parents[1]))
     try:
         dist = metadata.distribution(OWN)
@@ -122,7 +124,9 @@ def own() -> Own:
         direct, installer = {}, ""
     if isinstance(direct, dict) and (direct.get("dir_info") or {}).get("editable"):
         checkout = path_of(str(direct.get("url", "")))
-        if _under(here, checkout):
+        # The running copy's own checkout, src/manuscript_guard/doctor/ up from here: one nested
+        # inside it, a worktree under .claude/worktrees say, is another source tree (round 3).
+        if _same(here.parents[3], checkout):
             return Own(__version__, EDITABLE, sys.executable, checkout)
         return tree
     try:
@@ -141,15 +145,29 @@ def own() -> Own:
 
 
 def _under(path: Path, root: str) -> bool:
-    """Whether `path`, resolved, lies in the folder `root`, letter case aside on Windows."""
+    """Whether `path` lies in the folder `root`, letter case aside on Windows, as written or
+    with every link followed."""
     if not root:
         return False
     try:
-        top = os.path.normcase(str(Path(root).resolve()))
+        pairs = ((path.absolute(), Path(root).absolute()), (path.resolve(), Path(root).resolve()))
     except (OSError, ValueError):
         return False
-    inside = os.path.normcase(str(path))
-    return inside == top or inside.startswith(top.rstrip(os.sep) + os.sep)
+    for inside, top in ((os.path.normcase(str(a)), os.path.normcase(str(b))) for a, b in pairs):
+        if inside == top or inside.startswith(top.rstrip(os.sep) + os.sep):
+            return True
+    return False
+
+
+def _same(folder: Path, other: str) -> bool:
+    """Whether `folder` is the folder `other`, letter case aside on Windows."""
+    if not other:
+        return False
+    try:
+        mine, theirs = folder.resolve(), Path(other).resolve()
+    except (OSError, ValueError):
+        return False
+    return os.path.normcase(str(mine)) == os.path.normcase(str(theirs))
 
 
 def path_of(url: str) -> str:
@@ -336,8 +354,11 @@ def _manager_versions(machine: Machine, seen: dict[str, Seen]) -> list[Version]:
         installed = ", ".join(pair[0] for pair in old.values())
         latest = ", ".join(pair[1] for pair in old.values())
         prefix, admin = _prefix(name, piece, old)
-        versions.append(Version(piece.key, OUTDATED, f"{installed} installed; {name} has "
-                                f"{latest}", installed, latest, prefix, tuple(old), admin=admin))
+        said = (f"{name} has {latest}, and does not say which version is installed"
+                if all(pair[0] == "?" for pair in old.values())
+                else f"{installed} installed; {name} has {latest}")  # fmt: skip
+        versions.append(Version(piece.key, OUTDATED, said, installed, latest, prefix, tuple(old),
+                                admin=admin))  # fmt: skip
     return versions
 
 

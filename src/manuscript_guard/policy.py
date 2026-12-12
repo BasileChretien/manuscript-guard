@@ -183,6 +183,8 @@ BINDS_AT = {
     "similar-passage-not-here": DRAFTING,
     "quotation-not-here": DRAFTING,
     "attestation-not-human": DRAFTING,
+    # Drafted by an agent and waiting for the person who read the source to sign it (HTA B1).
+    "attestation-unsigned": DRAFTING,
     # So does a passage recorded as a cited work's words, and only a person judges one.
     "passage-not-in-source": DRAFTING,
     "judgement-not-human": DRAFTING,
@@ -445,6 +447,10 @@ BINDS_AT = {
     # paper is written and fails it at submission, as it does a DOI no statement names. A
     # test DOI (`package-doi-test-prefix`) is listed nowhere, and fails at every stage.
     "deposit-doi-differs": SUBMISSION,
+    # A DOI the paper gives, as package.doi or a cited work's, that the project reserved and
+    # has not published: registered nowhere until it is, so a note while the paper is
+    # written, and a failure at submission (Basile, 2026-12-11, athlete-leakage-study A1-A2).
+    "deposit-unpublished": SUBMISSION,
 }
 
 

@@ -238,6 +238,8 @@ def _communicate_build(project, args: argparse.Namespace) -> int:
               "--force writes it again")  # fmt: skip
     for channel, why in built.refused:
         print(f"{channel}: not written: {why}")
+    for channel, note in built.noted:
+        print(f"{channel}: note: {note}")
     for channel, why in built.not_due:
         print(f"{channel}: not due, so not written: {why}; `--channels {channel}` asks for it")
     for channel in built.passed:

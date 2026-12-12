@@ -351,10 +351,24 @@ are the tool's to write, and the hooks refuse an agent's edit of either.
 
 G4 holds `package.doi` to the receipt of a release once it is published: a DOI that is not
 that receipt's is a warning while the paper is written and a failure at submission
-(`deposit-doi-differs`). A draft reserved or staged and never published says nothing, so a
-reservation you drop to deposit by hand does not hold the paper to it. A test DOI fails at
+(`deposit-doi-differs`). A DOI you reserved and have not published is registered nowhere
+until you publish it, so no reader can resolve it yet: where the paper gives it, as
+`package.doi` or as the DOI of a cited work, G4 notes it while the paper is written and
+fails it at submission (`deposit-unpublished`), and G7 does not call it unregistered.
+`deposit` itself, which runs the check at submission standards before it stages or
+publishes a release, leaves that one finding out for the bundle it deposits: publishing is
+what puts it right. `submit` is still refused for it, and so is a deposit to another
+target, such as a preprint, which would print a DOI no reader can resolve: publish the
+reserved deposit first. A
+reservation you drop to deposit by hand does not hold the paper to it once the paper gives
+the other DOI. A deposit you publish on Zenodo's own page leaves the receipt as it was:
+`manuscript-guard lookup --again` then finds the DOI registered, and that counts as
+published. `lookup` asks about the works the text cites, so give the deposit an entry in
+the reference list with its DOI and cite that entry in the text by its key; a DOI given
+only as `package.doi`, or by an entry no sentence cites, is never looked up. A DOI written only inside a gap marker, `[insert 10.5281/zenodo.1234567 once
+published]`, names the deposit to no reader (`package-doi-not-named`). A test DOI fails at
 every stage (`package-doi-test-prefix`). Without a receipt of a published release nothing
-is said of the DOI.
+is said of whether `package.doi` is the release's.
 
 The hooks refuse `--publish` to an agent where the command is plainly an invocation of
 `deposit`, read as both a POSIX shell and PowerShell read it; they put `--stage` and

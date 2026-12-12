@@ -12616,7 +12616,7 @@ BIB_TITLE_KINDS = {
     "locked": True, "locked after a stop": True, "locked in english": True,
     "locked in another language": False, "open": False, "partly locked": False,
     "two locked": False, "two locked beside a name": False, "names in sentence case": False,
-    "a brand in sentence case": False, "in italics": False,
+    "a brand in sentence case": False, "in italics": False, "sentence case braced whole": False,
 }  # fmt: skip
 BIB_TITLE_WORDS = (
     "effects", "outcomes", "injury", "cohort", "risk", "analysis", "patients", "mortality",
@@ -12711,6 +12711,14 @@ def bib_titles(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
             words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=2, max_size=4))
             title = brand + draw(st.sampled_from((": ", " "))) + " ".join(
                 [words[0], draw(st.sampled_from(BIB_TITLE_SMALL)), *words[1:]])
+        elif kind == "sentence case braced whole":
+            # Three names or more, which locked one by one would make a locked title, and the
+            # title's own words in small letters, all in one group (round 1 of #1059).
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=2, max_size=4))
+            names = draw(st.lists(st.sampled_from(BIB_TITLE_NAMES), min_size=3, max_size=4))
+            order = draw(st.permutations([*words[1:], *names]))
+            whole = _bib_join(draw, words[0].capitalize(), list(order))
+            title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
         else:  # in italics
             first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
             command = draw(st.sampled_from(("\\emph", "\\textit", "\\mkbibemph")))

@@ -15,6 +15,7 @@ sentence case.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 #: The words a title in Title Case leaves in small letters: articles, conjunctions and short
 #: prepositions. Either way they say nothing of the title's case.
@@ -39,7 +40,8 @@ _WORD = re.compile(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*")
 #: A TeX command, whose group of braces is its argument and locks nothing (`\emph{...}`).
 _COMMAND = re.compile(r"\\[A-Za-z]+\s*$")
 #: What ends a title's sentence or opens its subtitle: the word after it may begin with a
-#: capital in sentence case.
+#: capital in sentence case. The em dash alone of the dashes: an en dash or TeX's `--` and
+#: `---` leave the word after it to the rule (Known gaps).
 _STOPS = ":?!.\u2014"
 
 
@@ -54,10 +56,25 @@ def _words(title: str) -> list[tuple[str, bool, bool]]:
     """Each word of a title as written in a `.bib` field, braces kept: the word, whether a
     group of braces that is no command's argument holds it, and whether it begins the title
     or follows a stop (`_STOPS`)."""
+    return [(word, inside, starts) for word, inside, starts, _group in _grouped_words(title)]
+
+
+def _phrase_sizes(title: str) -> list[int]:
+    """For each word of `_words`, how many words the outermost group of braces that holds it
+    holds, a title braced whole included; 0 for a word no group holds."""
+    groups = [group for *_rest, group in _grouped_words(title)]
+    sizes = Counter(group for group in groups if group)
+    return [sizes[group] if group else 0 for group in groups]
+
+
+def _grouped_words(title: str) -> list[tuple[str, bool, bool, int]]:
+    """`_words`, each with the number of the outermost group of braces that holds it, counted
+    from 1, or 0."""
     locks: list[bool] = []
     depth = 0
+    group = 0
     starts = True
-    found: list[tuple[str, bool, bool]] = []
+    found: list[tuple[str, bool, bool, int]] = []
     at = 0
     while at < len(title):
         char = title[at]
@@ -66,6 +83,7 @@ def _words(title: str) -> list[tuple[str, bool, bool]]:
             continue
         if char == "{":
             locks.append(not _COMMAND.search(title[:at]))
+            group += locks[-1] and not depth
             depth += locks[-1]
         elif char == "}" and locks:
             depth -= locks.pop()
@@ -77,7 +95,7 @@ def _words(title: str) -> list[tuple[str, bool, bool]]:
             continue
         word = _WORD.match(title, at) if char.isalpha() else None
         if word is not None:
-            found.append((word.group(), depth > 0, starts))
+            found.append((word.group(), depth > 0, starts, group if depth else 0))
             starts = False
             at = word.end()
             continue
@@ -89,22 +107,25 @@ def locked_words(title: str, langid: str = "") -> tuple[str, ...]:
     """The ordinary words of a title in Title Case that braces lock, where it is one: the
     words that begin with a capital and go on in small letters ("Feeling"), after its first
     and after a stop, every one of them locked, `LEAST` or more, and no word but the small
-    ones (`SMALL`) in small letters outside braces. Empty for any other title, and for one
-    whose `langid` is not English.
+    ones (`SMALL`) in small letters outside braces or inside a group of braces that holds
+    other words. Empty for any other title, and for one whose `langid` is not English.
 
-    A word in other capitals, "WavLM", "ATP", and one locked in small letters, "opensmile",
-    is a name or an acronym, locked as it should be, and counts neither way; so do the first
-    word and the word after a colon, which sentence case may begin with a capital."""
+    A word in other capitals, "WavLM", "ATP", and one locked on its own in small letters,
+    "opensmile", is a name or an acronym, locked as it should be, and counts neither way; so
+    do the first word and the word after a colon, which sentence case may begin with a
+    capital. A word in small letters in a group of several, as in a title braced whole,
+    `{Effects of the World Health Organization guidelines on mortality}`, is the title's own
+    and says it is in sentence case, as it does outside braces (round 1 of #1059)."""
     if not is_english(langid):
         return ()
     locked: list[str] = []
-    for word, inside, starts in _words(title):
+    for (word, inside, starts), size in zip(_words(title), _phrase_sizes(title), strict=True):
         if starts or word.lower() in SMALL:
             continue
         ordinary = word[0].isupper() and word[1:].islower()
         if ordinary and not inside:
             return ()
-        if word.islower() and not inside:
+        if word.islower() and (not inside or size > 1):
             return ()
         if ordinary:
             locked.append(word)

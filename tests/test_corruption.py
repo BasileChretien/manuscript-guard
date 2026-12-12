@@ -21154,6 +21154,9 @@ def test_titles_locked_in_many_entries_are_one_warning_that_names_each(project: 
         "@locked1, @locked2, @locked3, @locked4, @locked5",
     )]  # fmt: skip
     assert "@locked5" in _g7(project).to_json()
+    # About the file, so its key holds still as one entry is put right (round 1 of #1059).
+    (finding,) = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert finding.subject == "references.bib"
 
 
 @pytest.mark.parametrize(
@@ -21163,6 +21166,8 @@ def test_titles_locked_in_many_entries_are_one_warning_that_names_each(project: 
         ("{{WavLM}}: Large-Scale Self-Supervised Pre-Training for Speech Processing", ""),
         ("Effects of {Paris} and {London} on mortality", ""),
         ("{{Wirkung}} {{Neuer}} {{Arzneimittel}} in {{Japan}}", "  langid = {ngerman},\n"),
+        ("{Effects of the World Health Organization guidelines on mortality}", ""),
+        ("{Die Wirkung neuer Arzneimittel bei Kindern und Jugendlichen}", ""),
     ],
 )  # fmt: skip
 def test_a_title_the_style_can_set_in_sentence_case_is_not_warned_of(

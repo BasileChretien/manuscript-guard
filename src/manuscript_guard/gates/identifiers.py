@@ -324,6 +324,9 @@ def check_identifiers(project: Project) -> Report:
         found += [(code, message, None) for code, message in said]
     report = Report()
     for code, message, context in found + titles_locked(braced):
+        # The finding for the whole list is about the file: its key holds still as entries
+        # are put right or added (round 1 of #1059).
+        about = BIB_FILE if code == "reference-title-locked" else None
         report = report.with_findings(
             Finding(
                 gate=GATE,
@@ -333,6 +336,7 @@ def check_identifiers(project: Project) -> Report:
                 path=path,
                 context=context,
                 hint=_HINTS[code],
+                subject=about,
             )
         )
     return report.with_counts(references_read=len(entries))

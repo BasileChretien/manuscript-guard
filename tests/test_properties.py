@@ -7403,8 +7403,9 @@ def test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_
     whatever the `langid` says of it, with a colon or a question mark before a subtitle whose
     first word is open. Not a title in Title Case left open, or with one word open; with two
     words locked, or two beside a name in other capitals; one in sentence case with names
-    locked, or a brand; one in italics, a command's braces around it; nor one in another
-    language (athlete-leakage-study A7)."""
+    locked, or a brand; one in italics, a command's braces around it; one in sentence case
+    braced whole, its names in capitals; nor one in another language (athlete-leakage-study
+    A7, round 1 of #1059)."""
     from manuscript_guard.literature.title_case import locked_words
 
     assert len(drawn) == len(BIB_TITLE_KINDS)
@@ -7481,6 +7482,14 @@ def _bib_a_small_word_is_sentence_case(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.literature import title_case
 
     patch.setattr(title_case, "SMALL", frozenset())
+
+
+def _bib_a_phrase_s_small_letters_say_nothing(patch: pytest.MonkeyPatch) -> None:
+    """A word in small letters inside braces counts neither way, in a group of several too,
+    so a title in sentence case braced whole is read by its names alone."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_phrase_sizes", lambda title: [1] * len(title_case._words(title)))
 
 
 def _bib_two_locked_words_lock_a_title(patch: pytest.MonkeyPatch) -> None:
@@ -39679,6 +39688,10 @@ BROKEN = {
     ),
     "two locked words lock a title": (
         _bib_two_locked_words_lock_a_title,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a word in small letters in a locked phrase says nothing": (
+        _bib_a_phrase_s_small_letters_say_nothing,
         test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
     ),
     "no head over a PDF's title is read": (

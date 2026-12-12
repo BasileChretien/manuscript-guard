@@ -115,7 +115,10 @@ _TITLE_META = frozenset({"citation_title", "dc.title", "dcterms.title", "og:titl
 #: opened and never closed did).
 _OPENED = re.compile(r"<(title|h1|h2)\b[^<>]*>", re.IGNORECASE)
 _CLOSED = {kind: re.compile(rf"</{kind}\s*>", re.IGNORECASE) for kind in ("title", "h1", "h2")}
-_HEAD_END = re.compile(r"</head\s*>|<body\b", re.IGNORECASE)
+#: Where the head ends, or where a script, a style or a comment opens, whose text is no tag:
+#: a `<body>` written in a head's script ended the head there (round 2 of #1053).
+_HEAD_END = re.compile(r"</head\s*>|<body\b|<!--|<(script|style)\b", re.IGNORECASE)
+_RAW_END = {kind: re.compile(rf"</{kind}\b", re.IGNORECASE) for kind in ("script", "style")}
 _TITLE_SPAN = 4096
 _TITLE_TRIES = 24
 _HEADINGS = 6
@@ -780,8 +783,7 @@ def page_titles(body: bytes) -> str:
 def _titles_and_headings(page: str) -> list[str]:
     """The `<title>` in the page's head, cut at the site's name, and its first `<h1>` and
     `<h2>` headings, each without its tags."""
-    head = _HEAD_END.search(page)
-    head_ends = head.start() if head else len(page)
+    head_ends = _head_end(page)
     found: list[str] = []
     taken, tries, titled = 0, 0, False
     for opened in _OPENED.finditer(page):
@@ -798,6 +800,25 @@ def _titles_and_headings(page: str) -> list[str]:
         if taken >= _HEADINGS or tries >= _TITLE_TRIES:
             break
     return found
+
+
+def _head_end(page: str) -> int:
+    """Where the page's head ends: at `</head>` or `<body`, read past each script, style and
+    comment, whose text may hold either; the page's end where none is found or one of those is
+    never closed. Each is read once, so the scan grows with the page."""
+    at = 0
+    while (found := _HEAD_END.search(page, at)) is not None:
+        if found.group(0) == "<!--":
+            # From its own dashes, so that `<!-->` and `<!--->` close where they end, as a
+            # browser closes them (round 1 of #1066).
+            closed = page.find("-->", found.start() + 2)
+            at = closed + 3 if closed >= 0 else len(page)
+        elif found.group(1):
+            closed_tag = _RAW_END[found.group(1).lower()].search(page, found.end())
+            at = closed_tag.end() if closed_tag else len(page)
+        else:
+            return found.start()
+    return len(page)
 
 
 def citation_pdf_url(body: bytes, base: str) -> str | None:

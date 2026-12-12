@@ -9877,12 +9877,18 @@ Open, recorded as each change landed:
     page under the same title, a news item about the report. Accepted.
   - The Wayback Machine is asked for its latest copy of an address that answered, and an older
     one is not looked for where the latest is of another document. Accepted.
-  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host
-    gave no answer at all: an address that answers 403 or 500, as a site that turns scripts
+  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or no answer
+    came from it here: an address that answers 403 or 500, as a site that turns scripts
     away does, is not taken to be gone, and an address refused, one on this computer's
     network, is never sent to the archive (round 1 of #1053).
     Pinned by `tests/test_fetch_sources.py::test_a_web_address_refused_is_not_asked_of_the_wayback_machine`
     and `tests/test_fetch_sources.py::test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine`.
+  - No answer here is not always a place gone: a host whose certificate is refused, a proxy
+    that refuses the tunnel, a connection broken while the answer is read, a name that cannot
+    be written for DNS, and an intranet name that resolves only on its own network (a VPN
+    down) each send the address, as the paper's bibliography gives it, to the Wayback Machine,
+    though it may answer elsewhere. What the archive gives is still held to being the work
+    (round 2 of #1053). Accepted.
   - A page's `<title>` is read in its head alone, and a heading only where it closes within
     4,096 characters, among the first 24 opened, so that the scan grows with the page: a page
     that sets the work's title further down is left wanted. Accepted.
@@ -15649,9 +15655,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   Pinned by `tests/test_checking.py::test_an_excerpt_typed_by_the_author_stands_in`.
 - **The write hook reads an exception's signer from its `by:` line.** A name given another way
   YAML reads, an anchor or a block scalar, is not put to the author; G7 still refuses a
-  model's name there, and an empty one. The other way, `by:` written inside a flow
-  mapping's free text, `{note: lost, by: fire}`, is put to the author as a signer, a question
-  where none was needed. Accepted.
+  model's name there, and an empty one. The other way, `by:` written after a comma inside a
+  quoted value, `note: "lost, by: fire"`, is put to the author as a signer, a question where
+  none was needed. Accepted.
 - **A LaTeX manuscript's cited works are held to being gathered with no page to send.** G7
   reads its citations as `check` does, and says from internal review on that a work has
   neither a copy nor an exception, while the checker writes no page for a LaTeX manuscript

@@ -51288,7 +51288,7 @@ def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_call
     assert not _of(_gathered(project), "source-exception-uncited")
 
 
-@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a", "N/A", "NA", "na", "nA"])
 def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
     """Round 1 of #1051: any text that was not a model's name counted as a person's."""
     _excepted(project, by=by)
@@ -51296,12 +51296,22 @@ def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> No
     assert found.severity == _GATHER_FAIL
 
 
-@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026"])
+@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026", "2026-13-45", "2026-02-30"])
 def test_an_exception_signed_on_no_date_is_refused(project: Path, signed_on: str) -> None:
+    """Round 2 of #1051: a day the calendar lacks, quoted, passed the schema's pattern."""
     _excepted(project, signed_on=signed_on)
     report = _gathered(project, "submission")
     assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
     assert report.counts["sources_excepted"] == 0
+
+
+@pytest.mark.parametrize("by", ["Na", "Ng", "Ó Briain"])
+def test_a_short_name_is_a_signature(project: Path, by: str) -> None:
+    """Round 2 of #1051: "Na", a name, was read as "n/a", a place held for one."""
+    _excepted(project, by=by)
+    report = _gathered(project, "submission")
+    assert not _of(report, "source-exception-unsigned"), report.render(project)
+    assert report.counts["sources_excepted"] == 1
 
 
 def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path) -> None:
@@ -51333,6 +51343,28 @@ def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
     report = _gathered(project, "submission")
     assert report.ok and not report.findings, report.render(project)
     assert report.counts["sources_cited"] == 2
+
+
+def test_an_exception_for_a_cited_program_is_said_to_be_needed_by_none(project: Path) -> None:
+    """Round 2 of #1051: an exception for a cited `@software` entry, or for the toolkit, was said
+    nowhere, where the message says it is."""
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@software{fictionalTool2024,\n  title = {A fictional tool},\n  year = {2024}\n}\n"
+    ), encoding="utf-8")  # fmt: skip
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe analysis used a fictional tool "
+                    "[@fictionalTool2024] and this toolkit [@manuscript-guard].\n",
+                    encoding="utf-8")  # fmt: skip
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"] += [{**document["works"][0], "key": "fictionalTool2024"},
+                          {**document["works"][0], "key": "manuscript-guard"}]  # fmt: skip
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    (found,) = _of(_gathered(project), "source-exception-uncited")
+    assert found.severity == _GATHER_WARN
+    assert "@fictionalTool2024" in found.message and "@manuscript-guard" in found.message
+    assert _KEY_EXCEPTED not in found.message
 
 
 def test_a_second_exception_for_one_work_is_said_and_the_first_counts(project: Path) -> None:

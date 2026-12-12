@@ -1680,6 +1680,29 @@ def test_a_pages_title_is_read_in_its_head_and_not_from_a_drawing_in_its_body() 
     assert fetching.page_titles(bare.encode()).splitlines() == [TITLE, "Fictional Agency"]
 
 
+@pytest.mark.parametrize("hides", [
+    "<script>var s = '<body>';</script>",
+    "<!-- <body> -->",
+    "<style>/* </head> */</style>",
+    "<SCRIPT type=module>document.write('</head><body>')</SCRIPT >",
+])  # fmt: skip
+def test_a_body_written_in_a_heads_script_or_comment_does_not_end_the_head(hides: str) -> None:
+    """Round 2 of #1053: a `<body>` in a head's script ended the head there, and the `<title>`
+    after it was not read, where main read it."""
+    page = (f"<html><head>{hides}<title>{TITLE} | Fictional Agency</title></head><body>"
+            "<svg><title>A drawing</title></svg></body></html>")  # fmt: skip
+    assert fetching.page_titles(page.encode()).splitlines() == [TITLE, "Fictional Agency"]
+
+
+@pytest.mark.parametrize("empty", ["<!-->", "<!--->", "<!---->"])
+def test_an_empty_comment_in_a_head_closes_where_it_ends(empty: str) -> None:
+    """Round 1 of #1066: `<!-->` was read to the next `-->`, none here, so the head ran to the
+    page's end, and a head with no `<title>` took a drawing's in its body as the page's."""
+    page = (f"<html><head>{empty}<meta charset=utf-8></head><body><svg><title>A drawing"
+            "</title></svg><h1>Annual figures</h1></body></html>")  # fmt: skip
+    assert fetching.page_titles(page.encode()).splitlines() == ["Annual figures"]
+
+
 def test_a_page_of_headings_never_closed_does_not_stall_the_title_reader() -> None:
     """Round 1 of #1053: a lazy `(.*?)</h1>` read from each of a page's opened headings to
     its end, a scan as long as the square of a page of headings never closed: 16.9 s for

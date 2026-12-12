@@ -136,7 +136,10 @@ def _ran(argv, run: Callable, limit: int, out: Callable) -> bool:
         out(f"  {argv[0]} could not be run: {exc.strerror or exc}")
         return False
     if done.returncode != 0:
-        out(f"  {argv[0]} exited {done.returncode}")
+        # Each update is a command of its own, so the one that failed is named; R's code is not
+        # repeated.
+        said = "" if "-e" in argv else f": {' '.join(argv)}"
+        out(f"  {argv[0]} exited {done.returncode}{said}")
     return done.returncode == 0
 
 

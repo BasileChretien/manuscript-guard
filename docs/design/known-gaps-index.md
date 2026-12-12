@@ -749,6 +749,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
 - `doctor` takes a package manager's word on what is out of date.
 - Some of what doctor finds is not asked about a newer version.
+- On Windows, a `claude` installed through npm is asked without the whole of its time limit.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

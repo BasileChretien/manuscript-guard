@@ -11512,8 +11512,10 @@ Open, recorded as each change landed:
   is held to the copy the manager installed. apt is read from the lists the last
   `apt-get update` fetched, which doctor does not refresh, since that needs sudo. winget's
   table is read by each id, since its headings are in the system's language and its names may
-  be cut. winget printed every id whole when a program read its output (2026-12-12); an id it
-  did cut is said not to be checked, and so is every id it could be the start of. Homebrew's
+  be cut. winget printed every id whole when a program read its output (2026-12-12). An id it
+  did cut to three characters or more and marked with an ellipsis ("JohnMacFarlane.Pa…" or
+  "...") is said not to be checked, and so is every id it could be the start of; one cut
+  shorter, or with no mark, is read as no id at all. Homebrew's
   `brew outdated` leaves out a cask that updates itself, and doctor says it leaves that cask to
   its own updater. Pinned by
   `tests/test_doctor_versions.py::test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings`
@@ -11523,6 +11525,11 @@ Open, recorded as each change landed:
   Zotero Connector, which the browser updates; the plugin as Codex installed it, since only
   `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`
   reads (2026-12-12). Accepted.
+- **On Windows, a `claude` installed through npm is asked without the whole of its time
+  limit.** It is a `claude.cmd`, run through cmd.exe. Were `claude plugin list` to hang, the
+  limit would end cmd.exe but not the node program beneath it, which holds its output open,
+  and doctor would wait on it. The native `claude.exe` has no such layer (round 2 of the
+  review of #1068, 2026-12-12). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 

@@ -175,7 +175,8 @@ plugin is held to the package, as the session-start hook holds them. A program t
 has no record of, one installed by hand, is said to have nothing newer from that manager. One
 whose manager does not answer in two minutes, offline for instance, is said not to be
 checked, and nothing fails for it. An editable install from a checkout is git's to update.
-The report ends with the one line that updates what is out of date.
+The report ends with the commands that update what is out of date, a line each, to paste
+together.
 
 ```bash
 manuscript-guard doctor --install

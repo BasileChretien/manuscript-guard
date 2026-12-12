@@ -67,7 +67,8 @@
         "no_manager": {"type": ["string", "null"]},
         "updates": {"type": "array", "items": {"type": "array", "items": {"type": "string"}},
                     "description": "Each command that updates a program out of date, as --install runs it after the yes."},
-        "update_line": {"type": "string", "description": "The updates as one line to paste."},
+        "update_lines": {"type": "array", "items": {"type": "string"},
+                         "description": "The updates, a line each to paste."},
         "updated": {"type": "array", "items": {"type": "string"},
                     "description": "The keys of what the updates update: a piece's, manuscript-guard, or plugin."}
       }

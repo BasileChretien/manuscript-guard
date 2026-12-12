@@ -30,7 +30,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its YAML is not among …
 - What round 1 of #367's review recorded and left.
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
-- "After today" is the machine's today.
 - Left by round 2 of #452 (2026-10-28), to fix later.
   - `build` sets aside `supplementary.docx`'s staleness when the supplement's folder holds any file, though it …
   - A `docx-unreadable` from the live-field check says the journal's review is blind.
@@ -684,7 +683,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The English a dataset's date is printed in is read when the analysis runs.
 - A chosen source's coverage is not compared with a dataset's.
 - Every dataset is to be a source the record chose.
-- "After today" is the machine's today.
 - What filing a co-author's comments does not do.
 - `check_data` reads a table one value at a time in Python.
 - A date and time is compared as the clock it was written with.

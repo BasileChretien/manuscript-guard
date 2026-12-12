@@ -19,7 +19,7 @@ import hashlib
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from manuscript_guard.dates import Dated, as_dated, parse_iso, written
 
@@ -145,8 +145,11 @@ def declare(
     after the extraction, and the data's own dates within them."""
     when = stated_date(name, "extracted", extracted)
     assert when is not None
-    if when.first > (today or date.today()):
-        raise ValueError(f"dataset {name!r}: extracted {when.iso} is after today")
+    # A day of grace: the day of an extraction made today in a timezone ahead of the
+    # machine's is tomorrow here (F14 of the Known-gaps triage).
+    if when.first > (today or date.today()) + timedelta(days=1):
+        raise ValueError(f"dataset {name!r}: extracted {when.iso} is more than a day after "
+                         "today")  # fmt: skip
     start = end = None
     if covers is not None:
         if isinstance(covers, str) or not isinstance(covers, Sequence) or len(covers) != 2:

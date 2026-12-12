@@ -661,3 +661,15 @@ expected:
       (athlete-leakage-study A2; Basile, 2026-12-11): the base reads the statement whole and
       the working tree leaves its gap markers out, so the inputs of DOI_IN_A_GAP, new in
       this pull request, are named in the base and not in the working tree
+  - reading: pdf evidence
+    why: >-
+      athlete-leakage-study A6 (Basile, 2026-12-11): a title with a margin's stamp or a
+      second column beside its lines, two or more spaces apart, is found as whole pieces of
+      them, and another DOI printed on the first page above the title no longer refuses a PDF
+      whose later pages print the work's DOI. The kinds new in this pull request, "title
+      beside a stamp", "title beside a column", "title beside a stamp under a longer line"
+      and "title under another's doi, doi later", are refused by the base and kept by their
+      title in the working tree. Round 1 of #1067: "title under another's doi, doi on page
+      two" is refused by the base and kept by the work's DOI, and "title over a supplement's
+      head" is kept by the base, where it finds the title, and refused as a supplement in the
+      working tree

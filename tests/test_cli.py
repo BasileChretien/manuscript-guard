@@ -1109,6 +1109,33 @@ def test_the_supplement_s_staleness_is_set_aside_only_where_the_build_writes_one
     assert _stale(project) == set()
 
 
+def test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it(
+    tmp_path: Path, capsys
+) -> None:
+    """The PDFs of a LaTeX build take `--output` as the Word build does: the paper's at the
+    name given, the supplement's beside it, named after it, and none in `build/` (Drug_Japan
+    D48)."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.cli import _pdfs_built
+
+    compiled = []
+    for name in ("manuscript", "supplementary"):
+        pdf = tmp_path / "latex" / f"{name}.pdf"
+        pdf.parent.mkdir(exist_ok=True)
+        pdf.write_bytes(f"%PDF {name}".encode())
+        compiled.append(SimpleNamespace(pdf=pdf, undefined=[]))
+    project = SimpleNamespace(path=lambda part: tmp_path / "paper" / part)
+    report = SimpleNamespace(ok=True, failures=[])
+    out = tmp_path / "copy" / "draft.pdf"
+    out.parent.mkdir()
+    args = argparse.Namespace(output=out, submission=False)
+    assert _pdfs_built(project, report, args, compiled) == 0
+    assert out.read_bytes() == b"%PDF manuscript"
+    assert (out.parent / "draft.supplementary.pdf").read_bytes() == b"%PDF supplementary"
+    assert not any((tmp_path / "paper" / "build").glob("*.pdf"))
+
+
 @needs_pandoc
 def test_a_docx_unreadable_from_the_live_field_check_does_not_say_the_review_is_blind(
     project: Path, monkeypatch: pytest.MonkeyPatch, capsys

@@ -9366,9 +9366,22 @@ def test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning
     models of one series, their digits of any length and anywhere, holding one value written
     alike are a note; two series in one year, a series beside a key of another and keys with
     no digit are a warning; one series written two ways is the note it was; a key alone is
-    not said."""
+    not said. HTA B8: keys of two series sharing a whole number under 100 are a note, and
+    sharing a larger one a warning."""
     given, expected = planted
     assert READINGS["repeated values"]()(given) == expected, given
+
+
+def _no_whole_number_is_small(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "small_whole", lambda literal, displays: False)
+
+
+def _every_whole_number_is_small(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "SMALL_WHOLE", float("inf"))
 
 
 def _a_series_keeps_its_digits(patch: pytest.MonkeyPatch) -> None:
@@ -39490,6 +39503,14 @@ BROKEN = {
     "a hedge stands no claim beside an interval down": (
         _a_hedge_stands_no_claim_down,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
+    ),
+    "no whole number is small": (
+        _no_whole_number_is_small,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
+    "every whole number is small": (
+        _every_whole_number_is_small,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
     ),
     "a series keeps its digits": (
         _a_series_keeps_its_digits,

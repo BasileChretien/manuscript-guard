@@ -49,10 +49,10 @@ expected:
       it through as a level
   - reading: repeated values
     why: >-
-      keys that are equal once their digits are taken out, the years, waves or models of one
-      series, holding one value written alike are a note, `duplicate-quantity` at `info`,
-      where the base warns (Drug_Japan D10; Basile, 2026-12-10, "Digits-only differ: note");
-      any other pair of keys is a warning as in the base
+      keys that hold one whole number under 100, written whole in every display, are a
+      note, `duplicate-quantity` at `info`, where the base warns (HTA B8; Basile, 2026-12-11,
+      "Whole numbers under 100"); a larger whole number, a decimal, and keys of no one series
+      are a warning, and the years, waves or models of one series a note, as in the base
   - reading: one-sided asked
     why: >-
       a P that is half the two-sided one, or 1 less that half, in a paper that says its tests

@@ -424,7 +424,7 @@ def check_reserved_doi(project: Project) -> Report:
         if not where or _registered(project, entries, reserved):
             continue
         if entries and in_text is None:
-            from manuscript_guard.lookup.run import cited_keys
+            from manuscript_guard.gates.gathered import cited_keys  # the keys `lookup` asks about
 
             in_text = set(cited_keys(project))
         said = (f"the publication was sent on {receipt['publish_sent_on']} and Zenodo's answer "

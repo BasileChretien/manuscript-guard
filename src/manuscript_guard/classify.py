@@ -77,6 +77,9 @@ class Rule:
     # The same for list numbering: a list cannot interrupt a paragraph either, so "412." that
     # a hard wrap put at the start of a line is prose, and a hand-typed count there passed.
     list_only: bool = False
+    # A rule whose match is a list of labels, taken only where its labels are in order
+    # (`labels_in_order`): a pattern cannot compare the numbers it reads.
+    in_order: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,6 +130,7 @@ def _rules_of(document: dict, section: str, kind: str) -> tuple[Rule, ...]:
             methods_only=bool(item.get("methods_only", False)),
             heading_only=bool(item.get("heading_only", False)),
             list_only=bool(item.get("list_only", False)),
+            in_order=bool(item.get("in_order", False)),
         )
         for item in document[section]
     )
@@ -562,6 +566,59 @@ def _printed(text: str, *, blanked: bool = False) -> tuple[str, list[int] | None
 _BLANK = re.compile("\x00")
 
 
+#: The word a list of labels follows; each label, its number and its letter; a range's join;
+#: and the "and" that joins two labels.
+_LABEL_WORD = re.compile(r"[^\W\d_]+")
+_LABEL = re.compile(r"(\d+)([A-Za-z]?)")
+_RANGE = re.compile(r"(?i)\bto\b|\bthrough\b|[-\N{EN DASH}]")
+_JOINED_BY_AND = re.compile(r"(?i)\band\b|&")
+
+
+def labels_in_order(listed: str) -> bool:
+    """Whether a list of labels `label-list` matched is one (HTA B6; Basile, 2026-12-11,
+    after review rounds 1 and 2 of #1046): each label higher than the one before, a letter
+    rising after the same number, "3a or 3b"; after a singular word each the next one,
+    "grade 3 or 4", or any higher at a range's end, "grade 3-5", and never two joined by
+    "and"; after a plural any higher one, "groups 1 and 3". "5 grade 3 and 2 grade 4
+    events" and "In arm 1 and 6 in arm 2" count what follows."""
+    word = _LABEL_WORD.match(listed)
+    if word is None:
+        return False
+    found = list(_LABEL.finditer(listed, word.end()))
+    labels = [_label_key(label) for label in found]
+    if _plural(word[0]):
+        return _rising(labels)
+    if _JOINED_BY_AND.search(listed, word.end()):
+        return False
+    pairs = zip(found, found[1:], labels, labels[1:], strict=False)
+    return all(
+        after > before if _RANGE.search(listed[one.end() : other.start()])
+        else _the_next(before, after)
+        for one, other, before, after in pairs
+    )  # fmt: skip
+
+
+def _label_key(label: re.Match[str]) -> tuple[int, str]:
+    """A label's number and its letter, in lower case: "3" before "3a", "3a" before "3b"."""
+    return int(label[1]), label[2].lower()
+
+
+def _plural(word: str) -> bool:
+    """Whether a label word is plural: "grades", "classes", never "class"."""
+    word = word.lower()
+    return word.endswith("s") and word != "class"
+
+
+def _rising(labels: list[tuple[int, str]]) -> bool:
+    return all(after > before for before, after in zip(labels, labels[1:], strict=False))
+
+
+def _the_next(before: tuple[int, str], after: tuple[int, str]) -> bool:
+    """Whether `after` is the label next to `before`: the next number, "3 or 4", or the same
+    number with a later letter, "3a or 3b"."""
+    return after[0] == before[0] + 1 or (after[0] == before[0] and after[1] > before[1])
+
+
 def _scan(
     rules: Iterable[Rule], text: str, *, lines_are_blocks: bool = False, blanked: bool = False
 ) -> Scan:
@@ -580,6 +637,8 @@ def _scan(
         if rule.heading_only and lines_are_blocks:
             continue
         for match in rule.pattern.finditer(printed):
+            if rule.in_order and not labels_in_order(match[0]):
+                continue
             start, end = match.span()
             if origin is not None:
                 start, end = origin[start], origin[end - 1] + 1 if end > start else origin[start]

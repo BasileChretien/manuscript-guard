@@ -25309,6 +25309,160 @@ def rrid_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, str], list, 
     return markdown, latex, read_md, read_tex
 
 
+# ------------------------------------------------------------- lists of labels
+
+
+#: The words a label follows, as `categorical-label` and `label-list` read them, each with its
+#: plural; the joins of two labels, and of two after a singular word, never "and" (Basile,
+#: 2026-12-11); the people a count after a list may count, those `label-list` learned after
+#: review round 1 of #1046; and words between a count and its people that are no plain word
+#: (HTA B6).
+LABEL_WORDS = (("grade", "grades"), ("phase", "phases"), ("stage", "stages"), ("arm", "arms"),
+               ("group", "groups"), ("cohort", "cohorts"), ("level", "levels"),
+               ("class", "classes"), ("quartile", "quartiles"))  # fmt: skip
+LABEL_JOINS = (" or ", " and ", " to ", " through ", " & ", "-", "\N{EN DASH}", "/")
+LABEL_JOINS_ONE = (" or ", " to ", " through ", "-", "\N{EN DASH}", "/")
+LABEL_RANGES = (" to ", " through ", "-", "\N{EN DASH}")
+LABEL_LETTERS = "abcd"
+LABEL_COUNTED = ("patients", "women", "cases", "participants", "children", "reports")
+LABEL_COUNTED_MORE = ("volunteers", "adults", "individuals", "respondents", "infants")
+LABEL_MARKED = ("HER2-positive", "newly-diagnosed", "(60%)", "ER+")
+#: The shapes of a list of labels in order (`_label_listed`), one of each in every text drawn.
+LABEL_SHAPES = ("plural", "next", "range", "letters")
+
+
+def _label_listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
+    """A list of labels in order, and where its atoms start, of one of `LABEL_SHAPES`: after
+    a plural, any higher labels with any join; after a singular word, each the next label,
+    joined by no "and"; a range, its end any higher (review round 2 of #1046); and one
+    number with its letters rising, "3a or 3b"."""
+    size = 2 if shape == "range" else draw(st.integers(2, 4))
+    if shape == "plural":
+        drawn = draw(st.sets(st.integers(0, 20), min_size=size, max_size=size))
+        labels = [str(label) for label in sorted(drawn)]
+        ends, joins = (" or ", " and ", ", or ", ", and "), LABEL_JOINS
+    elif shape == "range":
+        low = draw(st.integers(0, 18))
+        labels = [str(low), str(draw(st.integers(low + 2, 20)))]
+        ends, joins = (), LABEL_RANGES
+    elif shape == "next":
+        first = draw(st.integers(0, 21 - size))
+        labels = [str(first + at) for at in range(size)]
+        ends, joins = (" or ", ", or "), LABEL_JOINS_ONE
+    else:
+        number = draw(st.integers(0, 20))
+        labels = [f"{number}{letter}" for letter in LABEL_LETTERS[:size]]
+        ends, joins = (" or ", ", or "), (" or ",)
+    if size == 2:
+        joined = [draw(st.sampled_from(joins))]
+    else:
+        joined = [", "] * (size - 2) + [draw(st.sampled_from(ends))]
+    listed, starts = "", []
+    for at, label in enumerate(labels):
+        if at and joined[at - 1] in ("-", "\N{EN DASH}", "/"):
+            listed += joined[at - 1] + label  # one atom, which starts at the first label
+            continue
+        listed += joined[at - 1] if at else ""
+        starts.append(len(listed))
+        listed += label
+    return listed, starts
+
+
+@st.composite
+def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
+    """A text of sixteen sentences in an order drawn, with where its labels and its counts
+    start (HTA B6; review rounds 1 to 3 of #1046). Four name a list of labels in order
+    after a label word, one of each of `LABEL_SHAPES` (`_label_listed`), and one a plural's
+    list a word before another label word, "in arm A". One holds a count in order after a label and
+    "to", a word before its label word again, "from 30 in arm 1 to 6 in arm 2" (round 3).
+    The others each hold a count beside a label:
+    after a comma, the
+    next label's number; after "or", the next label's number before the people it counts, a
+    plain word between or none, and before them with a word that is no plain word between;
+    past twenty after a plural and "or"; the next label's number after "or" before the label
+    word again; after a singular word and "or" a higher number than the next; after a plural
+    and "or" a lower one; after a singular word and "and" the next label's number; and two
+    numbers in order after "levels" before "times", and before "x". Each label of the list is
+    a label, and each count is a number."""
+    single, plural = draw(st.sampled_from(LABEL_WORDS))
+    sentences = []
+    for shape in LABEL_SHAPES:
+        listed, starts = _label_listed(draw, shape)
+        opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
+        first = opening.format(f"{plural if shape == 'plural' else single} {listed}")
+        first = first[:1].upper() + first[1:]
+        sentences.append((first, [first.index(listed) + at for at in starts], []))
+    listed, starts = _label_listed(draw, "plural")
+    other = "group" if single == "arm" else "arm"
+    before_arm = f"Events of {plural} {listed} in {other} A were rarer."
+    sentences.append((before_arm, [before_arm.index(listed) + at for at in starts], []))
+
+    def counted(sentence: str, *pieces: str) -> None:
+        """`sentence`, whose counts start where each piece's last word does."""
+        sentences.append((sentence, [], [sentence.index(piece) + piece.rindex(" ") + 1
+                                         for piece in pieces]))  # fmt: skip
+
+    def next_to(low: int = 0) -> tuple[int, int]:
+        label = draw(st.integers(low, 19))
+        return label, label + 1
+
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    at = draw(st.sampled_from(("in", "at", "for", "after", "during", "by")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} "
+            f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
+            f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip
+    # A spaced dash is no join: the count before it and the label word again is a number.
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    dash = draw(st.sampled_from(("-", "–")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} {single} {low} to {high} {dash} "
+            f"{single} {draw(st.integers(0, 20))} had none.", f" to {high}")  # fmt: skip
+    # A list, a join, and its label word again: a comparison and one of the rule's word joins.
+    for joins in (("and", "versus", "than"), ("to", "through", "and/or", "v")):
+        one, two = next_to()
+        joined = f"{single} {one} or {two}"
+        then = f"Events of {joined} {draw(st.sampled_from(joins))} {single} 5."
+        sentences.append((then, [then.index(joined) + len(single) + 1,
+                                 then.index(f" or {two}") + 4], []))  # fmt: skip
+    one, two = next_to()
+    counted(f"In {single} {one}, {two} events occurred.", f", {two}")
+    one, two = next_to()
+    between = draw(st.sampled_from(("", "more ", "female ", "older ")))
+    counted(f"In {single} {one} or {two} {between}{draw(st.sampled_from(LABEL_COUNTED_MORE))} "
+            "withdrew.", f" or {two}")  # fmt: skip
+    one, two = next_to()
+    counted(f"In {single} {one} or {two} {draw(st.sampled_from(LABEL_MARKED))} "
+            f"{draw(st.sampled_from(LABEL_COUNTED))} withdrew.", f" or {two}")  # fmt: skip
+    big = draw(st.integers(21, 999))
+    counted(f"In {plural} {draw(st.integers(0, 20))} or {big} events were counted.", f" or {big}")
+    one, two = next_to()
+    counted(f"There were 7 {single} {one} or {two} {single} {two} events.", f" or {two}")
+    low = draw(st.integers(0, 18))
+    high = draw(st.integers(low + 2, 20))
+    counted(f"In {single} {low} or {high} hepatic events were seen.", f" or {high}")
+    high = draw(st.integers(1, 20))
+    low = draw(st.integers(0, high - 1))
+    counted(f"In {plural} {high} or {low} hepatic events were seen.", f" or {low}")
+    one, two = next_to()
+    counted(f"In {single} {one} and {two} hepatic events were seen.", f" and {two}")
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"ALT levels {low} to {high} times the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"AST levels {low} to {high}x the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
+    text, label_at, count_at = "", [], []
+    for sentence, its_labels, its_counts in draw(st.permutations(sentences)):
+        text += (" " if text else "")
+        label_at += [len(text) + at for at in its_labels]
+        count_at += [len(text) + at for at in its_counts]
+        text += sentence
+    return text, label_at, count_at
+
+
 # ------------------------------------------------------------- RRIDs as G14 reads them
 
 #: An accession for each way G14's reading of an RRID joins its parts (`gates/language.py`,
@@ -26677,6 +26831,7 @@ def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),

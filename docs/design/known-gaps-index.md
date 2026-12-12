@@ -544,6 +544,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.
+- A count in order after a list of labels is a label unless it counts people.
 - An atom cut at a bracket keeps what the trimming leaves.
 - The audit tells a Vancouver marker from a value by shape and position.
 - A rule's phrase crosses one line break between words, not two.

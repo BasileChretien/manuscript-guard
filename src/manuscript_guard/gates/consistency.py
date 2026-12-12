@@ -17,8 +17,8 @@ of these tells one quantity under two names from two that agree: a count of 2 be
 median ratio of 2.00, or one line of a loop writing 0.00 for two subgroups. So a value held
 by two keys is a warning where they are written alike and a note where they are written two
 ways, or where the keys differ only in their digits, as the years of one series do
-(`series_of`); only a pair the author declared one quantity (`same_as`) fails when it
-disagrees.
+(`series_of`), or where the value is a whole number under 100 (`small_whole`); only a pair the
+author declared one quantity (`same_as`) fails when it disagrees.
 """
 
 from __future__ import annotations
@@ -93,11 +93,15 @@ def check_consistency(results: Results) -> Report:
         # warning on every coincidence of a 71-value fragment (Drug_Japan D10). A note, then;
         # a pair of any other keys is still a warning.
         series = len({series_of(k) for k in keys}) == 1
+        # A whole number under 100, a count or a share rounded to a whole, is held by two
+        # quantities by chance far more often than a decimal: a paper's tables gave 12 to a
+        # count of events and to a count of sites (HTA B8). A note too.
+        small = small_whole(literal, displays)
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="duplicate-quantity" if same_display else "divergent-display",
-                severity=WARN if same_display and not series else INFO,
+                severity=WARN if same_display and not (series or small) else INFO,
                 message=(
                     f"{len(keys)} quoted keys hold the value {literal}"
                     + (f", written {kind}" if kind else "") + ": " + ", ".join(sorted(keys))
@@ -109,6 +113,10 @@ def check_consistency(results: Results) -> Report:
                     "one series do, and a series repeats a value by chance; if two of them are "
                     "one quantity, emit it once and reference the one key"
                     if same_display and series
+                    else "a note: a whole number under 100, a count or a share rounded to a "
+                    "whole, is held by two quantities by chance often; if two of these keys are "
+                    "one quantity, emit it once and reference the one key"
+                    if same_display and small
                     else "if these are the same quantity, emit it once and reference the one "
                     "key; if they are genuinely different quantities that happen to coincide, "
                     "nothing needs to change"
@@ -290,6 +298,20 @@ def series_of(key: str) -> str:
     and `ror.ci_high`, the bounds of two intervals, are of one too: the names alone do not
     tell them apart, and the two holding one value is a note."""
     return _DIGIT.sub("", key)
+
+
+#: The whole numbers that two quantities hold by chance often enough for their sharing one to
+#: be a note: under this, either side of nought.
+SMALL_WHOLE = 100
+
+
+def small_whole(literal: str, displays: set[str]) -> bool:
+    """Whether a value two keys hold is a whole number under `SMALL_WHOLE`, written as one in
+    every display: 12 written "12", not "12.0". A count of events and a count of sites agree
+    by chance; 12.4 and 12.4 rarely do (HTA B8)."""
+    number = float(literal)
+    return (number.is_integer() and abs(number) < SMALL_WHOLE
+            and all(_kind(display) == "whole" for display in displays))  # fmt: skip
 
 
 def _kind(display: str) -> str:

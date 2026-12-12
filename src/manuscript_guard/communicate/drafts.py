@@ -162,14 +162,13 @@ def storyboard(parts: Parts) -> str:
     return paragraphs(*blocks)
 
 
-#: Where a licence's SPDX identifier is read: its page on the SPDX list.
-SPDX_PAGE = "https://spdx.org/licenses/{}.html"
-
-
 def announcement(package_doi: str, licences: list[str], link: str | None) -> str:
     """The deposit announced, each licence named by its page on the SPDX list: a link, which
-    the check does not read as a number, where `CC-BY-4.0` written out would be one."""
-    named = " and ".join(SPDX_PAGE.format(one) for one in licences)
+    the check does not read as a number, where `CC-BY-4.0` written out would be one. The
+    page is the one of the list's spelling, `MIT` for `mit` (F13 of the Known-gaps triage)."""
+    from manuscript_guard import spdx
+
+    named = " and ".join(spdx.page(one) for one in licences)
     kind = "licence" if len(licences) == 1 else "licences"
     return paragraphs(
         f"The code and results behind the paper are deposited at "

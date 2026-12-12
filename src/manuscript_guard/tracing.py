@@ -103,7 +103,10 @@ def trace_rows(project) -> list[TraceRow]:
     from manuscript_guard.contracts import load_namespace
     from manuscript_guard.deposit.bound import bound_rows
 
-    namespace, _results, _literature, _report = load_namespace(project)
+    namespace, results, _literature, _report = load_namespace(project)
+    read = {fragment.path: frozenset(str(entry.get("path")) for entry in fragment.inputs
+                                     if isinstance(entry, dict))
+            for fragment in results.fragments}  # fmt: skip
     rows = []
     for bound in bound_rows(project, NAMESPACES):
         reference = f"{bound.namespace}.{bound.key}"
@@ -115,7 +118,8 @@ def trace_rows(project) -> list[TraceRow]:
             rows.append(TraceRow(bound.file, bound.line, reference, value.display, value.value,
                                  _stored_source(project, value), BY_G7))  # fmt: skip
         else:
-            state, detail = state_of(project.root, value.at, value.display, value.value)
+            state, detail = state_of(project.root, value.at, value.display, value.value,
+                                     inputs=read.get(value.source, frozenset()))
             rows.append(TraceRow(bound.file, bound.line, reference, value.display, value.value,
                                  tuple(value.at), state, detail))  # fmt: skip
     return rows
@@ -137,8 +141,10 @@ def _stored_source(project, value) -> tuple[dict, ...]:
 
 
 def state_of(root: Path, at: tuple[dict, ...] | list[dict], printed: str,
-             value: object) -> tuple[str, str]:  # fmt: skip
-    """What `trace` says of a value with the places `at`, and why where it says more."""
+             value: object, inputs: frozenset[str] | None = None) -> tuple[str, str]:  # fmt: skip
+    """What `trace` says of a value with the places `at`, and why where it says more. Where
+    `inputs` gives the files its results record reading, a place in another file, which a
+    fragment edited by hand may name, is not read and nothing of it is quoted."""
     if not at:
         return NO_PLACE, ""
     if len(at) > 1 or any(place.get("computed") for place in at):
@@ -146,6 +152,8 @@ def state_of(root: Path, at: tuple[dict, ...] | list[dict], printed: str,
     (place,) = at
     if kind_of(place) is None:
         return WHOLE_FILE, ""
+    if inputs is not None and str(place["path"]) not in inputs:
+        return WHOLE_FILE, f"{place['path']} is no input its results record reading"
     try:
         texts = place_texts(root, place)
     except NoPdftotext:
@@ -180,30 +188,58 @@ def holds(texts: list[str], printed: str, value: object) -> bool:
     return any(_stated(text, form) for text in read for form in forms(printed, value))
 
 
-def _stated(text: str, form: str) -> bool:
-    from manuscript_guard.literature.sources import states_value
+#: What continues a number past where a value's form ends: a point or a comma and a digit,
+#: "12.5" and "12,000" of a place read for 12 (`_stated`).
+_CONTINUED = re.compile(r"[.,][0-9]")
 
-    return states_value(text, form)
+
+def _stated(text: str, form: str) -> bool:
+    """Whether `text` states `form` as G7 reads a number in a quote (`_value_in`), the number
+    ending where the form does. G7 refuses a digit after it and lets a point or a comma and a
+    digit through; at a place, "12.5" and "12,000" are other numbers than 12, and each match
+    so continued is passed over for the next."""
+    from manuscript_guard.literature.sources import _value_in, normalise
+
+    value = normalise(form)
+    if not value:
+        return False
+    read = normalise(text)
+    while (found := _value_in(read, value)) is not None:
+        if not _CONTINUED.match(read, found.end()):
+            return True
+        read = read[: found.start()] + "\0" * (found.end() - found.start()) + read[found.end():]
+    return False
 
 
 def forms(printed: str, value: object) -> list[str]:
     """The forms a place may print a value in: its printed form, then the emitted value's
-    digits as Python writes them, grouped in threes by a comma, by a space and not at all
-    where the whole part has four digits or more. A value that is no number has its printed
-    form alone."""
+    digits as Python writes them (`_written`), grouped in threes by a comma, by a space and
+    not at all where the whole part has four digits or more. A value that is no number has
+    its printed form alone."""
     found = [printed] if printed.strip() else []
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return found
     if isinstance(value, float) and not math.isfinite(value):
         return found
-    written = str(value) if isinstance(value, int) else repr(value)
-    plain = _PLAIN.fullmatch(written)
-    if plain is None:  # 1e+16
-        return list(dict.fromkeys([*found, written]))
-    whole, decimals = plain.group("whole"), plain.group("decimals") or ""
-    groups = [whole[max(0, end - 3) : end] for end in range(len(whole), 0, -3)][::-1]
-    grouped = [plain.group("sign") + mark.join(groups) + decimals for mark in ("", ",", " ")]
-    return list(dict.fromkeys([*found, *grouped]))
+    for written in _written(value):
+        plain = _PLAIN.fullmatch(written)
+        if plain is None:  # 1e+16
+            found.append(written)
+            continue
+        whole, decimals = plain.group("whole"), plain.group("decimals") or ""
+        groups = [whole[max(0, end - 3) : end] for end in range(len(whole), 0, -3)][::-1]
+        found += [plain.group("sign") + mark.join(groups) + decimals for mark in ("", ",", " ")]
+    return list(dict.fromkeys(found))
+
+
+def _written(value: int | float) -> list[str]:
+    """A number as Python writes it, and a float with no fraction, 1278354.0 as pandas gives
+    a sum or a column with a gap, as its whole number first, which a place prints."""
+    if isinstance(value, int):
+        return [str(value)]
+    if value.is_integer():
+        return [str(int(value)), repr(value)]
+    return [repr(value)]
 
 
 def place_texts(root: Path, place: Mapping) -> list[str]:
@@ -384,14 +420,18 @@ def flat(row: TraceRow) -> list[object]:
             _places_text(row.places), row.state, row.detail]  # fmt: skip
 
 
-#: What a spreadsheet opening a CSV takes for a formula, at the start of a cell.
-_FORMULA = re.compile(r"^(?:[=@\t\r]|[+-](?![0-9.]))")
+#: What a spreadsheet opening a CSV takes for the start of a formula.
+_FORMULA = re.compile(r"[=@\t\r+-]")
+#: A cell that is wholly a number, which a sign may lead: "-1.5", "+1,200", "-.5", "-5%",
+#: "1e-5". "-3-5" and "-2+3+cmd|' /C calc'!A0" are not.
+_NUMBER_CELL = re.compile(r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?%?")
 
 
 def _guarded(cell: object) -> object:
     """A CSV's text cell with a quote before what a spreadsheet would take for a formula, a
-    place's text from someone else's file among them; a number, "-1.5", as it is."""
-    if isinstance(cell, str) and _FORMULA.match(cell):
+    place's text from someone else's file among them: any cell an `=`, an `@`, a tab, a
+    carriage return or a sign begins, but a number, "-1.5", as it is."""
+    if isinstance(cell, str) and _FORMULA.match(cell) and not _NUMBER_CELL.fullmatch(cell):
         return "'" + cell
     return cell
 

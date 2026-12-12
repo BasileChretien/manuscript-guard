@@ -26407,19 +26407,22 @@ def _trace_grouped(digits: str, mark: str) -> str:
 @st.composite
 def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     """A table of counts written five ways, a CSV, a TSV, a text file, a PDF of a page a row
-    and an .xlsx workbook, and two values in it, each with the places that hold it and the
+    and an .xlsx workbook, and three values in it, each with the places that hold it and the
     places beside them that do not (Drug_Japan D30). JSON all through, for the differential.
 
     The first value is a count of a million or more printed in millions, rounded to two
     places, a form G7 cannot read the digits of (since #1019 it finds a count printed with
     commas grouped by spaces of itself), and held as its digits, grouped by spaces, with no
     mark or, in the workbook, as a number; the second a decimal printed rounded to two places
-    and held as printed, its value with a digit more. The other cells of each value's column hold it
-    with a digit before or after, which a match of characters takes for it; the rest hold
-    other counts. Every example names each kind of place: a CSV's and a TSV's row with its
-    column, without it, and with the next column; the row beside it; the line and the lines
-    beside it, after lines ended by LF, CRLF and CR; the page and the next; the cell, the
-    same cell of the sheet before, and the cell beside it."""
+    and held as printed, its value with a digit more; and a third, the count again as a float
+    with no fraction, 1278354.0, held where the count is. The row beside each value holds it
+    continued, by a point and a digit for one value and a comma and three digits for the
+    other, which G7 lets through; the other cells of its column hold it with a digit before
+    or after, which a match of characters takes for it; the rest hold other counts. Every
+    example names each kind of place: a CSV's and a TSV's row with its column, without it,
+    and with the next column; the row beside it; the line and the lines beside it, after
+    lines ended by LF, CRLF and CR; the page and the next; the cell, the same cell of the
+    sheet before, the cell beside it, and that sheet's cell beside it."""
     columns, rows = draw(st.integers(2, 4)), draw(st.integers(3, 6))
     header = [f"count_{'abcd'[i]}" for i in range(columns)]
     first_row, second_row = draw(st.permutations(range(1, rows + 1)))[:2]
@@ -26441,10 +26444,12 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     ]  # fmt: skip
     grid = [[str(draw(st.integers(10, 999))) for _ in range(columns)] for _ in range(rows)]
     other = [list(cells) for cells in grid]
-    for one in values:
+    for one, after in zip(values, draw(st.permutations((".5", ",000"))), strict=True):
+        beside = one["row"] + 1 if one["row"] < rows else one["row"] - 1
         for row in range(1, rows + 1):
             near = one["near"][row % 2]
-            grid[row - 1][one["column"]] = one["held"] if row == one["row"] else near
+            grid[row - 1][one["column"]] = (one["held"] if row == one["row"] else
+                                            one["held"] + after if row == beside else near)
             other[row - 1][one["column"]] = near
     sheet = draw(st.sampled_from(TRACE_SHEETS))
     endings = [*draw(st.permutations(TRACE_ENDINGS)),
@@ -26473,11 +26478,38 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
                    [at, {"path": TRACE_FILES["cell"],
                          "cell": f"{TRACE_OTHER_SHEET}!{reference}"}, False],
                    [at, {"path": TRACE_FILES["cell"],
+                         "cell": f"{TRACE_OTHER_SHEET}!{'ABCD'[column]}{beside + 1}"}, False],
+                   [at, {"path": TRACE_FILES["cell"],
                          "cell": f"{quoted}!{'ABCD'[column]}{beside + 1}"}, False]]  # fmt: skip
+    values.append({**values[0], "value": float(count)})
+    places += [[2, place, held] for at, place, held in places if at == 0]
     return {
         "header": header, "grid": grid, "other": other, "sheet": sheet, "endings": endings,
         "number": draw(st.booleans()), "values": values, "places": places,
     }  # fmt: skip
+
+
+#: The cells `trace --csv` writes as they are, a number a sign may lead, and those it guards,
+#: a formula's start, each a function of a whole number drawn.
+TRACE_CELLS_KEPT = (
+    lambda n: f"-{n}.5", lambda n: f"+{n:,}", lambda n: f"-.{n}", lambda n: f"-{n}%",
+    lambda n: f"{n}e-5", lambda n: f"{n:,} reports", lambda n: f"1.{n} million",
+    lambda n: "", lambda n: f"a={n}",
+)
+TRACE_CELLS_GUARDED = (
+    lambda n: f"-{n}-5", lambda n: f"-2+{n}+cmd|' /C calc'!A0", lambda n: f"={n}+1",
+    lambda n: f"@SUM(A{n})", lambda n: f"+A{n}", lambda n: f"\t{n}", lambda n: f"\r{n}",
+    lambda n: f"-{n}.5.5", lambda n: f"+{n},5",
+)
+
+
+@st.composite
+def trace_cells(draw: st.DrawFn) -> list[tuple[str, bool]]:
+    """A cell of each form `TRACE_CELLS_KEPT` and `TRACE_CELLS_GUARDED` give, in an order
+    drawn, each with whether `trace --csv` guards it: every example holds every form."""
+    cells = [(make(draw(st.integers(1, 99_999))), False) for make in TRACE_CELLS_KEPT]
+    cells += [(make(draw(st.integers(1, 99_999))), True) for make in TRACE_CELLS_GUARDED]
+    return draw(st.permutations(cells))
 
 
 #: Sentences a value is quoted from in a full text, each with its value among its words, and
@@ -26750,6 +26782,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "quoted whole": texts(WHOLE),
     "labels": texts(LABELLED),
     "data dates": texts(DATED),
+    "trace cells guarded": trace_cells().map(lambda drawn: [cell for cell, _guarded in drawn]),
     "ledger entries": st.one_of(
         ledger_files().map(lambda drawn: ledger_text(drawn)),
         texts(),

@@ -1526,6 +1526,14 @@ def _data_dates() -> Reading:
     return read
 
 
+@reading("trace cells guarded")
+def _trace_cells_guarded() -> Reading:
+    """What `trace --csv` writes of each cell (`tracing._guarded`)."""
+    from manuscript_guard import tracing
+
+    return lambda cells: [tracing._guarded(cell) for cell in cells]
+
+
 @reading("ledger entries")
 def _ledger_entries() -> Reading:
     from manuscript_guard.ledger_entries import entry_digests

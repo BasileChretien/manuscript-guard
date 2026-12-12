@@ -7423,7 +7423,9 @@ def test_a_number_is_found_at_its_place_and_at_no_other(drawn: dict) -> None:
     count is held in its printed form or its digits however grouped, a decimal in its
     printed form, and a number with a digit before or after it holds neither; a line's and
     a page's columns, two spaces and more apart, are read apart, so a count held with spaces
-    after another number is found in its column (`tracing.state_of`)."""
+    after another number is found in its column; a value continued by a point or a comma
+    and digits is not held; and a float with no fraction is held as its whole number
+    (`tracing.state_of`)."""
     try:
         read = READINGS["trace places"]()
     except Unavailable as why:
@@ -7483,6 +7485,39 @@ def _a_number_is_matched_as_characters(patch: pytest.MonkeyPatch) -> None:
 
 def _a_column_gap_does_not_part_a_row(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(tracing, "_COLUMN_GAP", re.compile(r"(?!)"))
+
+
+def _a_point_or_a_comma_does_not_continue_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"(?!)"))
+
+
+def _a_float_s_whole_number_is_not_tried(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_written", lambda value: [repr(value)])
+
+
+from generated import trace_cells  # noqa: E402
+
+
+@holds(40, trace_cells())
+def test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded(
+    drawn: list[tuple[str, bool]],
+) -> None:
+    """`trace --csv` puts a quote before a cell a spreadsheet would read as a formula, one an
+    `=`, an `@`, a tab, a carriage return or a sign begins, "-3-5" and "-2+3+cmd|' /C
+    calc'!A0" among them, and writes a number a sign leads, "-1.5" or "-5%", and any other
+    text, as it is (`tracing._guarded`)."""
+    written = READINGS["trace cells guarded"]()([cell for cell, _guarded in drawn])
+    expected = ["'" + cell if guarded else cell for cell, guarded in drawn]
+    assert written == expected, [(cell, w) for (cell, _g), w, e
+                                 in zip(drawn, written, expected, strict=True) if w != e]
+
+
+def _a_sign_before_a_digit_is_no_formula(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_NUMBER_CELL", re.compile(r"[+-]?[0-9.].*", re.DOTALL))
+
+
+def _a_number_a_sign_leads_is_guarded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_NUMBER_CELL", re.compile(r"(?!)"))
 
 
 def _a_value_s_digits_are_not_tried(patch: pytest.MonkeyPatch) -> None:
@@ -44526,8 +44561,16 @@ BROKEN = {
            ("a sheet's quotes are kept", _a_sheet_s_quotes_are_kept),
            ("a number at a place is matched as characters", _a_number_is_matched_as_characters),
            ("a column gap does not part a row", _a_column_gap_does_not_part_a_row),
+           ("a point or a comma does not continue a value",
+            _a_point_or_a_comma_does_not_continue_a_value),
+           ("a float's whole number is not tried", _a_float_s_whole_number_is_not_tried),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (broken, test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded)
+       for case, broken in (
+           ("a sign before a digit is no formula", _a_sign_before_a_digit_is_no_formula),
+           ("a number a sign leads is guarded", _a_number_a_sign_leads_is_guarded),
        )},
 }
 

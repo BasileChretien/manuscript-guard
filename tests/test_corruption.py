@@ -47574,6 +47574,84 @@ def test_a_count_held_with_spaces_after_a_number_is_found_in_its_column(
     assert state == tracing.MISMATCH, why
 
 
+@pytest.mark.parametrize(("text", "held"), [
+    ("the count was 12.5 in all", False), ("the count was 12,000 in all", False),
+    ("the count was 12.", True), ("12, then 13", True), ("12.5 and later 12", True),
+])
+def test_a_place_that_continues_the_value_after_a_point_or_a_comma_does_not_hold_it(
+    tmp_path: Path, text: str, held: bool
+) -> None:
+    """A place whose number goes on past the value after a point or a comma, "12.5" or
+    "12,000" for 12, holds another number: a mismatch, in a line and in a CSV's cell, where
+    G7, which refuses only a digit after it, let it through as checked. A stop or a comma that
+    ends the sentence or the number ends it, and a later 12 is found."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "notes.txt").write_bytes(text.encode("utf-8") + b"\n")
+    (tmp_path / "rows.csv").write_bytes(b'n\n"' + text.encode("utf-8") + b'"\n')
+    expected = tracing.CHECKED if held else tracing.MISMATCH
+    for place in ({"path": "notes.txt", "line": 1}, {"path": "rows.csv", "row": 1, "column": "n"}):
+        assert tracing.state_of(tmp_path, [place], "12", 12)[0] == expected, place
+
+
+def test_a_float_with_no_fraction_is_checked_at_its_whole_number(tmp_path: Path) -> None:
+    """A value emitted as a float with no fraction, 1278354.0 as pandas gives a sum or a
+    column with a gap, is held by a place that prints its whole number, as the int is."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "rows.csv").write_bytes(b"year,n\n2019,1278354\n")
+    place = {"path": "rows.csv", "row": 1, "column": "n"}
+    for value in (1278354, 1278354.0):
+        assert tracing.state_of(tmp_path, [place], "1.28 million", value)[0] == tracing.CHECKED
+
+
+@pytest.mark.parametrize(("cell", "guarded"), [
+    ("-2+3+cmd|' /C calc'!A0", True), ("-3-5", True), ("=1+1", True), ("+A1", True),
+    ("-1.5", False), ("+1,200", False), ("-5%", False), ("1.28 million", False),
+])
+def test_a_csv_cell_led_by_a_sign_is_guarded_unless_it_is_a_number(
+    tmp_path: Path, cell: str, guarded: bool
+) -> None:
+    """`trace --csv` puts a quote before a cell a spreadsheet would run as a formula, a sign
+    and a digit followed by more than a number among them; a number a sign leads is written
+    as it is."""
+    import csv as csv_module
+
+    from manuscript_guard import tracing
+
+    row = tracing.TraceRow("manuscript/main.md", 3, "results.n", cell, 1, (), tracing.CHECKED)
+    out = tmp_path / "trace.csv"
+    tracing.write_csv(out, [row])
+    (_, written) = list(csv_module.reader(out.read_text(encoding="utf-8").splitlines()))
+    assert written[3] == ("'" + cell if guarded else cell)
+
+
+def test_a_place_in_a_file_its_results_did_not_read_is_not_read(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A place whose file is not among the inputs its fragment records, a fragment edited by
+    hand to name a file outside the project, is not read: listed as not checked, quoting
+    nothing of the file, in the rows, the CSV and the workbook (Drug_Japan D30)."""
+    from trace_files import DISPLAY, HOLDS, VALUE, bind, emit, write_sources
+
+    from manuscript_guard.cli import main
+
+    secret = project.parent / f"{project.name}-elsewhere.txt"
+    secret.write_text("someone else's line, 1,278,354 and a secret\n", encoding="utf-8")
+    write_sources(project)
+    fragment = emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS["line"]})])
+    bind(project, ["n.held"])
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    document["values"]["n.held"]["at"] = [{"path": secret.as_posix(), "line": 1}]
+    fragment.write_text(json.dumps(document), encoding="utf-8")
+    code, rows = _trace_states(project, capsys)
+    assert code == 0, rows
+    assert rows["results.n.held"]["state"] == "not checked", rows["results.n.held"]
+    assert "secret" not in rows["results.n.held"]["detail"], rows["results.n.held"]
+    main(["trace", str(project), "--csv", str(project / "trace.csv")])
+    assert "secret" not in (project / "trace.csv").read_text(encoding="utf-8")
+
+
 def test_the_emitter_refuses_a_place_in_a_file_it_did_not_read(tmp_path: Path) -> None:
     """A place's path is one of the script's inputs, or the ledger it reads entry by entry:
     a place in another file names a source nothing records the analysis read (Drug_Japan

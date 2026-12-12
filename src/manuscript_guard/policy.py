@@ -183,6 +183,8 @@ BINDS_AT = {
     "similar-passage-not-here": DRAFTING,
     "quotation-not-here": DRAFTING,
     "attestation-not-human": DRAFTING,
+    # Drafted by an agent and waiting for the person who read the source to sign it (HTA B1).
+    "attestation-unsigned": DRAFTING,
     # So does a passage recorded as a cited work's words, and only a person judges one.
     "passage-not-in-source": DRAFTING,
     "judgement-not-human": DRAFTING,

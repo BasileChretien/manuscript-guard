@@ -3080,8 +3080,8 @@ Open, recorded as each change landed:
   Accepted.
 - **A field the literature schemas call blank is one of white space only.** Their `\S` is
   any character that is not white space (a space, a tab, a line break), and a zero-width
-  space (U+200B) or a byte-order mark is one:
-  `attested_by` made of either passes as a signature that shows nothing. Nobody types one by
+  space (U+200B) or a byte-order mark is one. G7 reads `attested_by` the same way, and one
+  made of either passes as a signature that shows nothing. Nobody types one by
   accident, and a name that is there but wrong passes as well.
   Pinned by `tests/test_corruption.py::test_an_attestation_signed_with_an_invisible_character_passes`.
 - **A stored web page is read in the character set it declares, or as UTF-8 or

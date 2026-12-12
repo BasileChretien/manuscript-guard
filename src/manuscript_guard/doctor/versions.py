@@ -17,6 +17,7 @@ in through the `Machine`, so that a test asks nothing of the machine it runs on.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -58,7 +59,7 @@ PIP = "pip"
 #: Run from a source tree that was never installed (`PYTHONPATH`).
 SOURCE = "source"
 #: How a version winget cut in its table is held: neither installed nor available is known.
-CUT = "?"
+CUT = "(cut)"
 
 
 @dataclass(frozen=True)
@@ -97,30 +98,58 @@ def own() -> Own:
     """This copy of manuscript-guard, as its installed files say now. The version is read from
     them each time, not taken from the module: `__version__` keeps the version it was imported
     with, so after an update it would hold the plugin to the old one, and an update that worked
-    would be said to have failed (round 1 of the review of #1068). Where no installation is
-    found, it is run from a source tree, which git updates."""
+    would be said to have failed (round 1 of the review of #1068).
+
+    An editable install is the exception: its files were written once, by `pip install -e`,
+    and `git pull` moves `__version__` alone, which doctor never updates (round 2). A copy
+    that is not the installed one, run through `PYTHONPATH` from a checkout beside an
+    installed wheel or from a checkout an editable install does not point at, is run from a
+    source tree, which git updates; so is one where no installation is found."""
     from importlib import metadata
 
     from manuscript_guard import __version__
 
+    here = Path(__file__).resolve()
+    tree = Own(__version__, SOURCE, sys.executable, str(here.parents[1]))
     try:
         dist = metadata.distribution(OWN)
     except (metadata.PackageNotFoundError, ValueError, OSError):
-        return Own(__version__, SOURCE, sys.executable, str(Path(__file__).resolve().parents[1]))
+        return tree
     try:
         direct = json.loads(dist.read_text("direct_url.json") or "{}")
         installer = (dist.read_text("INSTALLER") or "").strip()
     except (ValueError, OSError):
         direct, installer = {}, ""
+    if isinstance(direct, dict) and (direct.get("dir_info") or {}).get("editable"):
+        checkout = path_of(str(direct.get("url", "")))
+        if _under(here, checkout):
+            return Own(__version__, EDITABLE, sys.executable, checkout)
+        return tree
+    try:
+        installed_here = _under(here, str(dist.locate_file("")))
+    except (OSError, TypeError, ValueError, NotImplementedError):
+        installed_here = False
+    if not installed_here:
+        return tree
     version = str(dist.version or __version__)
     prefix = Path(sys.prefix)
-    if isinstance(direct, dict) and (direct.get("dir_info") or {}).get("editable"):
-        return Own(version, EDITABLE, sys.executable, path_of(str(direct.get("url", ""))))
     if (prefix / "uv-receipt.toml").is_file():
         return Own(version, UV_TOOL, sys.executable)
     if (prefix / "pipx_metadata.json").is_file():
         return Own(version, PIPX, sys.executable)
     return Own(version, UV_PIP if installer == "uv" else PIP, sys.executable)
+
+
+def _under(path: Path, root: str) -> bool:
+    """Whether `path`, resolved, lies in the folder `root`, letter case aside on Windows."""
+    if not root:
+        return False
+    try:
+        top = os.path.normcase(str(Path(root).resolve()))
+    except (OSError, ValueError):
+        return False
+    inside = os.path.normcase(str(path))
+    return inside == top or inside.startswith(top.rstrip(os.sep) + os.sep)
 
 
 def path_of(url: str) -> str:

@@ -117,6 +117,8 @@ def test_homebrew_apt_uv_pip_and_r_are_read_as_each_prints() -> None:
                                   "current_version": "7.1"}]})  # fmt: skip
     assert versions.brew_outdated(brew) == {"pandoc": ("3.2", "3.14"), "zotero": ("7.0", "7.1")}
     assert versions.brew_outdated("Error: not JSON") is None
+    bare = json.dumps({"formulae": [{"name": "pandoc", "current_version": "3.14"}]})
+    assert versions.brew_outdated(bare)["pandoc"][0] != versions.CUT, "an unknown is no cut"
     apt = ("Listing...\npandoc/noble-updates 3.1.3-1ubuntu0.1 amd64 "
            "[upgradable from: 3.1.3-1]\n")  # fmt: skip
     assert versions.apt_outdated(apt) == {"pandoc": ("3.1.3-1", "3.1.3-1ubuntu0.1")}
@@ -149,6 +151,13 @@ def test_winget_updates_each_outdated_program_by_a_command_of_its_own_and_the_re
     assert versions.update_commands(found.values()) == (
         (*versions.WINGET_UPGRADE, "JohnMacFarlane.Pandoc"), (*versions.WINGET_UPGRADE, "Git.Git"))
     assert sum(call[:2] == ["winget", "upgrade"] for call in run.calls) == 1
+    seen = _seen("pandoc", "git", "quarto")
+    planned = planning.plan(seen, Project(), probe.WINDOWS, machine.which, found)
+    assert planned.update_lines == (f"{' '.join(versions.WINGET_UPGRADE)} JohnMacFarlane.Pandoc",
+                                    f"{' '.join(versions.WINGET_UPGRADE)} Git.Git")
+    out = say.text(seen, Project(), planned, found)
+    assert "To update what is out of date, run these, a line each:" in out, "no && (round 2)"
+    assert "&&" not in out.split("To update what is out of date")[1]
 
 
 def test_a_manager_absent_slow_or_failing_leaves_each_program_not_checked(tmp_path) -> None:
@@ -220,7 +229,7 @@ def test_manuscript_guard_itself_is_updated_as_it_was_installed(tmp_path) -> Non
         versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
             ("C:/Program Files/Python/python.exe", "-m", "pip", "install", "--upgrade",
              "manuscript-guard"),))})  # fmt: skip
-    assert spaced.update_line.startswith('"C:/Program Files/Python/python.exe" -m pip ')
+    assert spaced.update_lines[0].startswith('"C:/Program Files/Python/python.exe" -m pip ')
     current = versions.check(_machine(tmp_path, run=pip, own=lambda: versions.Own(
         "0.2.547", versions.PIP, "python")), _seen())  # fmt: skip
     assert current[versions.OWN].state == versions.CURRENT
@@ -244,14 +253,27 @@ def test_manuscript_guard_itself_is_updated_as_it_was_installed(tmp_path) -> Non
     assert "source tree at /src/manuscript_guard: git updates it" in tree[versions.OWN].said
 
 
-class _Dist:
-    """A distribution's metadata, as `importlib.metadata` hands it over."""
+#: The folders the running copy of manuscript-guard lies in: its source folder, and the one above.
+SRC = Path(versions.__file__).resolve().parents[2]
+CHECKOUT = SRC.parent
 
-    def __init__(self, version: str, files: dict[str, str]):
-        self.version, self.files = version, files
+
+class _Dist:
+    """A distribution's metadata, as `importlib.metadata` hands it over, installed in `site`."""
+
+    def __init__(self, version: str, files: dict[str, str], site: Path = SRC):
+        self.version, self.files, self.site = version, files, site
 
     def read_text(self, name: str) -> str | None:
         return self.files.get(name)
+
+    def locate_file(self, name: str) -> Path:
+        return self.site / name
+
+
+def _editable(version: str, checkout: Path) -> _Dist:
+    return _Dist(version, {"direct_url.json": json.dumps(
+        {"url": checkout.as_uri(), "dir_info": {"editable": True}})}, Path("/site-packages"))
 
 
 def test_own_reads_the_version_installed_now_not_the_one_imported(monkeypatch) -> None:
@@ -260,20 +282,46 @@ def test_own_reads_the_version_installed_now_not_the_one_imported(monkeypatch) -
     from importlib import metadata
 
     monkeypatch.setattr(metadata, "distribution", lambda _name: _Dist("9.9.9", {}))
-    assert versions.own().version == "9.9.9"
-    url = "file:///C:/checkout" if os.name == "nt" else "file:///home/u/checkout"
-    editable = _Dist("9.9.9", {"direct_url.json": json.dumps(
-        {"url": url, "dir_info": {"editable": True}})})
-    monkeypatch.setattr(metadata, "distribution", lambda _name: editable)
-    mine = versions.own()
-    assert mine.kind == versions.EDITABLE
-    assert mine.checkout == ("C:\\checkout" if os.name == "nt" else "/home/u/checkout")
+    assert (versions.own().version, versions.own().kind) == ("9.9.9", versions.PIP)
 
     def absent(_name):
         raise metadata.PackageNotFoundError("manuscript-guard")
 
     monkeypatch.setattr(metadata, "distribution", absent)
     assert versions.own().kind == versions.SOURCE, "a source tree is git's, not pip's"
+
+
+def test_an_editable_install_is_held_to_the_version_git_checked_out(monkeypatch) -> None:
+    """Round 2 of the review of #1068: `pip install -e` writes the version once, and
+    `git pull` moves `__version__` alone."""
+    from importlib import metadata
+
+    import manuscript_guard
+
+    monkeypatch.setattr(manuscript_guard, "__version__", "0.2.547")
+    monkeypatch.setattr(metadata, "distribution", lambda _name: _editable("0.2.500", CHECKOUT))
+    mine = versions.own()
+    assert (mine.version, mine.kind) == ("0.2.547", versions.EDITABLE)
+    assert Path(mine.checkout) == CHECKOUT
+
+
+def test_a_copy_that_is_not_the_installed_one_is_a_source_tree(monkeypatch, tmp_path) -> None:
+    """Round 2 of the review of #1068, point 2: a checkout run through PYTHONPATH beside an
+    installed wheel, or beside an editable install of another checkout, is not offered pip."""
+    from importlib import metadata
+
+    for dist in (_Dist("0.2.540", {}, tmp_path / "site-packages"), _editable("0.2.540", tmp_path)):
+        monkeypatch.setattr(metadata, "distribution", lambda _name, dist=dist: dist)
+        mine = versions.own()
+        assert mine.kind == versions.SOURCE and Path(mine.checkout) == SRC / "manuscript_guard"
+
+
+def test_a_file_url_is_read_as_this_system_writes_a_path() -> None:
+    if os.name == "nt":
+        assert versions.path_of("file:///C:/x/checkout") == "C:\\x\\checkout"
+    else:
+        assert versions.path_of("file:///home/u/checkout") == "/home/u/checkout"
+    assert versions.path_of("checkout") == "checkout"
 
 
 CLAUDE = "/bin/claude"
@@ -300,6 +348,26 @@ def test_the_plugin_is_held_to_the_package_and_updated_from_its_own_marketplace(
     unsafe = versions.check(machine, _seen())[versions.PLUGIN]
     assert unsafe.state == versions.OUTDATED and unsafe.commands == ()
     assert "/plugin menu" in unsafe.said
+
+
+def test_the_plugin_is_held_to_an_editable_install_s_version_as_git_checked_it_out(
+        tmp_path, monkeypatch) -> None:  # fmt: skip
+    """Round 2 of the review of #1068, reproduced: an editable install's files said 0.2.500,
+    and the plugin at 0.2.530 read as newer than the package, while the session-start hook,
+    which reads `__version__`, warned."""
+    from importlib import metadata
+
+    import manuscript_guard
+
+    monkeypatch.setattr(manuscript_guard, "__version__", "0.2.547")
+    monkeypatch.setattr(metadata, "distribution", lambda _name: _editable("0.2.500", CHECKOUT))
+    run = Answers({(CLAUDE, "plugin", "list"): (0, json.dumps(
+        [{"id": "manuscript-guard@m", "version": "0.2.530"}]))})
+    machine = _machine(tmp_path, programs=("claude",), run=run, own=versions.own)
+    found = versions.check(machine, _seen())
+    assert found[versions.PLUGIN].state == versions.OUTDATED
+    assert "behind this package (0.2.547)" in found[versions.PLUGIN].said
+    assert found[versions.OWN].said.startswith("0.2.547, an editable install")
 
 
 @pytest.mark.parametrize("run", [
@@ -409,7 +477,7 @@ def test_the_report_says_what_is_older_what_was_not_checked_and_the_update_line(
     planned = planning.plan(seen, Project(), probe.WINDOWS, machine.which, found)
     out = say.text(seen, Project(), planned, found)
     assert "out of date: 3.9.0.2 installed; winget has 3.14" in out
-    assert "To update what is out of date, run:" in out
+    assert "To update what is out of date, run this:" in out
     assert f"  {' '.join(versions.WINGET_UPGRADE)} JohnMacFarlane.Pandoc" in out
     assert "manuscript-guard itself\n  unknown  manuscript-guard: 0.2.547, an editable" in out
     assert "Not checked for a newer version: the Zotero MCP server (not installed with uv" in out
@@ -474,6 +542,7 @@ def test_an_update_that_says_it_failed_is_asked_about_again(tmp_path) -> None:
              "zotero-mcp": versions.Version("zotero-mcp", versions.OUTDATED, "0.13.1")}
     code, out = _install(tmp_path, _plan_with_update(), run, recheck=lambda: still)
     assert code == 1 and "Still out of date: the Zotero MCP server." in out
+    assert "uv exited 2: uv tool upgrade zotero-mcp-server" in out, "the command is named"
     silent = {"pandoc": pandoc,
               "zotero-mcp": versions.Version("zotero-mcp", versions.UNCHECKED, "no answer")}
     code, out = _install(tmp_path, _plan_with_update(), run, recheck=lambda: silent)

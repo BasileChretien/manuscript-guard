@@ -265,11 +265,14 @@ class Plan:
         return " && ".join(" ".join(argv) for argv in self.commands)
 
     @property
-    def update_line(self) -> str:
-        """The updates as one line to paste: a word with a space in it, the path of the Python
-        pip runs in, in double quotes, which every shell the line may be pasted in reads."""
-        return " && ".join(" ".join(f'"{word}"' if " " in word else word for word in argv)
-                           for argv in self.updates)  # fmt: skip
+    def update_lines(self) -> tuple[str, ...]:
+        """The updates, a line each to paste: lines pasted together run one after another in
+        every shell, and each runs whether the one before it worked or not, where `&&` would
+        stop at the first that failed, and Windows PowerShell 5.1 refuses `&&` (round 2 of the
+        review of #1068). A word with a space in it, the path of the Python pip runs in, is in
+        double quotes, which every such shell reads."""
+        return tuple(" ".join(f'"{word}"' if " " in word else word for word in argv)
+                     for argv in self.updates)  # fmt: skip
 
     @property
     def empty(self) -> bool:

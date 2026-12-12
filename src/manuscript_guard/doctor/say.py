@@ -132,7 +132,9 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
     elif plan.no_manager and missing:
         out += [f"No package manager was found: {plan.no_manager}.", ""]
     if plan.updates:
-        out += ["To update what is out of date, run:", f"  {plan.update_line}", ""]
+        which = "these, a line each" if len(plan.updates) > 1 else "this"
+        out += [f"To update what is out of date, run {which}:",
+                *(f"  {line}" for line in plan.update_lines), ""]
     if plan.r_code:
         out += ["Then, in R:", f"  {plan.r_code}", ""]
     if plan.by_hand:
@@ -185,7 +187,7 @@ def as_json(seen: dict[str, Seen], project: Project, plan: Plan,
             "fixes": [{"key": key, "command": command} for key, command in plan.fixes],
             "no_manager": plan.no_manager,
             "updates": [list(argv) for argv in plan.updates],
-            "update_line": plan.update_line,
+            "update_lines": list(plan.update_lines),
             "updated": list(plan.updated),
         },
         "versions": [{

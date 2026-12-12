@@ -662,4 +662,7 @@ expected:
       whose later pages print the work's DOI. The kinds new in this pull request, "title
       beside a stamp", "title beside a column", "title beside a stamp under a longer line"
       and "title under another's doi, doi later", are refused by the base and kept by their
-      title in the working tree
+      title in the working tree. Round 1 of #1067: "title under another's doi, doi on page
+      two" is refused by the base and kept by the work's DOI, and "title over a supplement's
+      head" is kept by the base, where it finds the title, and refused as a supplement in the
+      working tree

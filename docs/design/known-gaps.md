@@ -9843,9 +9843,14 @@ Open, recorded as each change landed:
   other than the published one that OpenAlex did not label, or a reprint with other page
   numbers, so long as it prints no DOI of its own; a quote then fails G7 where the versions
   differ, which is how it shows. A preprint copy that prints its own DOI (bioRxiv's
-  `10.1101/...`) is refused, and so is a copy that prints the work's DOI where
+  `10.1101/...`) under its title is refused, and so is a copy that prints the work's DOI where
   `references.bib` gives the work none: beside another DOI, a title is not evidence, but for
-  one printed above it where the work's DOI comes further on (athlete-leakage-study A6). A
+  one printed above it where the work's DOI comes further on (athlete-leakage-study A6), so a
+  preprint whose header prints its own DOI above the title, and the work's DOI on a later
+  page, is kept as the work. What a document is about the work, a supplement or a correction,
+  is read from its head above the title, in the title's lines and in the three lines under
+  them (round 1 of #1067), and, under the end of the article before it, from the line under
+  that article's DOI. A
   paper that names another cited work's DOI on its second page only, and no other, is taken
   for that work where `--inbox` reads it, and so is one that prints a cited work's DOI on its
   first pages, its metadata naming none. A title set two or more spaces from what is beside it
@@ -9863,6 +9868,8 @@ Open, recorded as each change landed:
   `tests/test_fetch_sources.py::test_a_paper_that_names_a_cited_work_s_doi_alone_is_filed_as_that_work`,
   `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_found_and_an_unlisted_head_is_not_known`,
   `tests/test_fetch_sources.py::test_a_title_set_off_by_two_spaces_in_a_sentence_is_read_as_a_title`,
+  `tests/test_fetch_sources.py::test_a_supplement_whose_head_is_under_its_title_is_not_the_work`,
+  `tests/test_fetch_sources.py::test_the_end_of_the_article_before_a_report_is_not_its_head`,
   `tests/test_fetch_sources.py::test_a_paywall_page_is_not_kept_and_the_abstract_is_written`,
   `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_alone_is_not_asked_for`
   and `tests/test_fetch_sources.py::test_zotero_not_running_stops_the_run_before_the_web_is_asked`.
@@ -9876,6 +9883,12 @@ Open, recorded as each change landed:
     and `tests/test_fetch_sources.py::test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_machine`.
   - A web page whose title gives the work's title is kept as the work, though it be another
     page under the same title, a news item about the report. Accepted.
+  - A head set right of the title on its line, `<title>        ERRATUM`, is not read: a head
+    is read from the start of each line, so such a PDF is kept by its title, where `main`
+    before A6, not finding the title, refused it (round 1 of #1067). Accepted.
+  - A cited work's title that a reference list set in two columns near the top of the first
+    two pages wraps onto lines of its own, the other column's text beside each, is read as
+    that work's title (A6), as one in a single column was before. Accepted.
   - The Wayback Machine is asked for its latest copy of an address that answered, and an older
     one is not looked for where the latest is of another document. Accepted.
   - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host

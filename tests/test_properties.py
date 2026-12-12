@@ -7324,8 +7324,10 @@ def test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them(
     broken over a line or run into a word, beside another on its first page, on its second
     page or in its metadata alone; or by the work's title, making up whole lines near the
     top of a page, a footnote's mark after it, or whole pieces of them beside a margin's
-    stamp or a second column; and under another DOI, the end of the article before it, where
-    the work's DOI is printed further on. Not by a DOI the work's begins, a supplement's, nor
+    stamp or a second column; and under another DOI, the end of the article before it with
+    its supplement's address, where the work's DOI is printed further on, on the second page
+    or after. Not by a title with a supplement's head under it, beside a running head or
+    alone on its lines (round 1 of #1067); not by a DOI the work's begins, a supplement's, nor
     where its metadata names another and not the work's; nor by the title beside another DOI
     on the first page, under one with no DOI of the work's later, over one, in a sentence or
     a column's sentence, with more after it, or below the lines a title is looked for in. A
@@ -7445,6 +7447,28 @@ def _a_piece_goes_on_only_where_one_is_under_it(patch: pytest.MonkeyPatch) -> No
         return None
 
     patch.setattr(matching, "_in_pieces", in_pieces)
+
+
+def _a_head_under_a_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    """Only the lines down to the title's are read for its head, as before round 1 of #1067."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "UNDER_TITLE", 0)
+
+
+def _the_article_before_a_title_is_its_head(patch: pytest.MonkeyPatch) -> None:
+    """The end of the article before the work, above its DOI, is read for the work's head."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_under_others", lambda page, dois: 0)
+
+
+def _the_second_page_is_not_read_for_the_doi(patch: pytest.MonkeyPatch) -> None:
+    """Only the pages after the first two are read for the work's DOI, under another's."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_further_on", lambda pages, later, doi: (
+        later is not None and matching._printed(later(), doi)))
 
 
 def _another_doi_above_the_title_refuses_it(patch: pytest.MonkeyPatch) -> None:
@@ -39661,6 +39685,18 @@ BROKEN = {
     ),
     "a piece of a PDF's title goes on only in one piece under it": (
         _a_piece_goes_on_only_where_one_is_under_it,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a head under a PDF's title is not read": (
+        _a_head_under_a_title_is_not_read,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "the end of the article before a PDF's title is its head": (
+        _the_article_before_a_title_is_its_head,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a PDF's second page is not read for the DOI under another's": (
+        _the_second_page_is_not_read_for_the_doi,
         test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
     ),
     "another DOI above a PDF's title refuses it": (

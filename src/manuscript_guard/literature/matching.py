@@ -29,7 +29,9 @@ And it is refused, whatever it shows, where
   Appendix", "Supplement to:", "Supporting Information"), a correction ("Correction to:",
   "Erratum", "Corrigendum", "Retraction"), a reply or a comment ("In reply", "Reply to",
   "Response to", "Comment on"), unless the cited work's own title says so; a journal's
-  label "Supplement Article", over an article of a supplement issue, is the work's;
+  label "Supplement Article", over an article of a supplement issue, is the work's. The head
+  is the lines above the title, the title's own and the three under them (round 1 of #1067),
+  and under the end of the article before it, the lines under that article's DOI;
 * **it is a preview:** fewer than half the pages `references.bib` gives the work (`preview`).
 
 Only the first two pages are read. A paper's reference list, which names other works' DOIs
@@ -58,6 +60,9 @@ TITLE_LINES = 40
 TITLE_SPAN = 6
 #: Where a head saying what kind of document it is stands when no title is found: the top.
 HEAD_LINES = 12
+#: How many lines under a found title's own lines are read for what the document is about
+#: the work: a supplement's "Supporting Information" set under its title (round 1 of #1067).
+UNDER_TITLE = 3
 PDF_HEADER = b"%PDF-"
 #: A piece of a laid-out line: text whose words are one space apart.
 _PIECE = re.compile(r"[^ \t]+(?: [^ \t]+)*")
@@ -173,7 +178,9 @@ def _pages_text(path: Path, first: int, last: int | None) -> str | None:
     try:
         reader = pypdf.PdfReader(str(path))
         pages = reader.pages[first - 1:last]
-        return "".join((page.extract_text() or "") + "\f" for page in pages) or None
+        text = "".join((page.extract_text() or "") + "\f" for page in pages)
+        # A PDF of no pages has no first pages, "", and no later ones, None (round 1 of #1067).
+        return text if text or first == 1 else None
     except Exception:  # noqa: BLE001 - pypdf raises a wide variety; the file is then unread
         return None
 
@@ -350,14 +357,20 @@ def _goes_on(
                for left, right, key in rows[row + 1] if left < end and start < right)  # fmt: skip
 
 
-def _kind(pages: list[str], at: tuple[int, int] | None, title: str) -> str | None:
-    """What a document is about the work, by its head: the lines above its title, or its top
-    lines where no title was found; None for the work itself. A kind its own title names, a
-    cited reply titled "In reply: ...", is the work's."""
+def _kind(pages: list[str], at: tuple[int, int] | None, title: str,
+          after: int = 0) -> str | None:  # fmt: skip
+    """What a document is about the work, by its head: the lines above its title, the title's
+    own lines and the `UNDER_TITLE` lines under them (a supplement's "Supporting Information"
+    under its title, round 1 of #1067), from line `after` on (under the end of the article
+    before it, A6); or its top lines where no title was found; None for the work itself. A
+    kind its own title names, a cited reply titled "In reply: ...", is the work's."""
     page, line = at if at is not None else (0, HEAD_LINES)
     if page >= len(pages):
         return None
-    head = _lines(pages[page])[: line + 1]
+    lines = [one for one in pages[page].splitlines() if key_of(one)]  # past TITLE_LINES too
+    wanted = title_key(title) or key_of(title)
+    end = line + 1 if at is None else _past_title(lines, line, wanted) + UNDER_TITLE
+    head = lines[after:end]
     own = " ".join(title.lower().split())
     for pattern, called in _KINDS:
         for one in head:
@@ -365,6 +378,32 @@ def _kind(pages: list[str], at: tuple[int, int] | None, title: str) -> str | Non
             if found and " ".join(found.group().strip(" \t:.-").lower().split()) not in own:
                 return called
     return None
+
+
+def _past_title(lines: list[str], line: int, wanted: str) -> int:
+    """The line under the title that begins on `line`: the first after it, within
+    `TITLE_SPAN`, none of whose pieces (`_PIECE`) is a part of the title."""
+    end = line + 1
+    while end < min(len(lines), line + TITLE_SPAN) and any(
+            key and key in wanted
+            for key in (key_of(found.group()) for found in _PIECE.finditer(lines[end]))):
+        end += 1
+    return end
+
+
+def _under_others(page: str, dois: list[str]) -> int:
+    """The line under the last that prints one of `dois` on the page, where the work begins
+    under the end of the article before it (A6): that article's "Supplementary Materials" is
+    not the work's head (round 1 of #1067)."""
+    lines = [line for line in page.splitlines() if key_of(line)]
+    printed = [at for at, line in enumerate(lines) if set(dois) & _on_the_page(line)]
+    return printed[-1] + 1 if printed else 0
+
+
+def _further_on(pages: list[str], later: Callable[[], str | None] | None, doi: str) -> bool:
+    """Whether the work's DOI is printed after the first page: on the second, or on a page
+    after them, read only now (A6)."""
+    return _printed("\n".join(pages[1:]), doi) or (later is not None and _printed(later(), doi))
 
 
 def _on_the_page(page: str) -> set[str]:
@@ -442,6 +481,7 @@ def judged(raw: bytes, text: str | None, doi: str | None, title: str | None,
         return Shown(None, f"its metadata names another DOI ({', '.join(others)}), so it is "
                            "taken for another work", near)  # fmt: skip
     by_doi = bool(doi) and (doi in meta or in_text)
+    begins = 0  # the line the work's head is read from
     first = pages[0] if pages else ""  # the work's DOI on page 2 may be a reference's
     on_first = _on_the_page(first)
     if not (doi and (doi in meta or doi_in(first, doi) or any(_own(o, doi) for o in on_first))):
@@ -449,14 +489,16 @@ def judged(raw: bytes, text: str | None, doi: str | None, title: str | None,
                           if not (_own(one, doi) or (doi and doi.startswith(one))))  # fmt: skip
         # The end of the article before it in the issue, above the work's own title, which
         # prints the work's DOI further on (athlete-leakage-study A6).
-        after_another = page_one and doi and _above(first, page_one, at) and (
-            in_text or (later is not None and _printed(later(), doi)))
+        after_another = page_one and doi and _above(first, page_one, at) and _further_on(
+            pages, later, doi)
         if page_one and not after_another:
             return Shown(None, f"its first page gives another DOI ({', '.join(page_one)}) and "
                                "not the work's, so it is another work, or one about several",
                          near)  # fmt: skip
+        if after_another:
+            begins = _under_others(first, page_one)
     if by_doi or at is not None:
-        kind = _kind(pages, at, title or "")
+        kind = _kind(pages, at, title or "", begins)
         if kind:
             return Shown(None, f"its head says it is {kind}, not the work itself", near)
         return Shown("doi" if by_doi else "title")

@@ -907,6 +907,64 @@ def test_a_report_under_the_end_of_the_article_before_it_is_the_work_where_its_d
     assert asked == [], "the later pages are read only where another DOI is above the title"
 
 
+#: A supplement whose running head sets its title beside a page number, over its head
+#: (round 1 of #1067).
+SUPPLEMENT_UNDER = (
+    "Hepatic injury in a fictional national cohort          Page 1 of 14\n"
+    "Supporting Information\n"
+    "A. Fictional and B. Fictional\n"
+    "Table S1. Baseline\n"
+)
+
+
+def test_a_supplement_whose_head_is_under_its_title_is_not_the_work() -> None:
+    """Round 1 of #1067: the head is read under a found title as well as above it, whether
+    the title is beside a running head or alone on its lines, with no DOI or the work's DOI
+    below; a work whose title names the head word is the work."""
+    alone = SUPPLEMENT_UNDER.replace("          Page 1 of 14", "")
+    erratum = alone.replace("Supporting Information\n", "A. Fictional and B. Fictional\nErratum\n")
+    for text in (SUPPLEMENT_UNDER, alone, erratum):
+        for doi, given in ((None, ""), (DOI, f"https://doi.org/{DOI}\n")):
+            shown = matching.judged(b"%PDF-1.4", text + given, doi, TITLE)
+            assert shown.by is None and "its head says it is" in shown.why, (text, shown)
+    named = "Supporting information for a fictional national cohort"
+    text = f"{named}\nA. Fictional and B. Fictional\nSupporting Information\n"
+    assert matching.judged(b"%PDF-1.4", text, None, named).by == "title"
+
+
+def test_the_end_of_the_article_before_a_report_is_not_its_head() -> None:
+    """Round 1 of #1067: the article before a report ends with its supplement's address above
+    its DOI; that is not the report's head. The work's DOI on the second page keeps it too."""
+    tail = AFTER_ANOTHER.replace(
+        "13. F. Example", "Supplementary Materials        www.example.org/suppl\n13. F. Example")
+    later = f"doi: {DOI}\n"
+    assert matching.judged(b"%PDF-1.4", tail, DOI, TITLE, lambda: later).by == "title"
+    second = tail + f"\fThe results, at length. doi: {DOI}\n"
+    assert matching.judged(b"%PDF-1.4", second, DOI, TITLE, lambda: None).by == "doi"
+
+
+def test_a_pdf_of_no_pages_has_empty_first_pages_and_no_later_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 1 of #1067: pypdf reading a PDF of no pages gives "", as before A6, so that
+    `judged` does not say nothing reads a PDF's text; its later pages are None."""
+    import pypdf
+
+    class Empty:
+        pages: list = []
+
+        def __init__(self, path: str) -> None:
+            pass
+
+    monkeypatch.setattr(matching.shutil, "which", lambda name: None)
+    monkeypatch.setattr(pypdf, "PdfReader", Empty)
+    path = tmp_path / "empty.pdf"
+    path.write_bytes(b"%PDF-1.4\n")
+    assert matching.first_pages(path) == ""
+    assert matching.later_pages(path) is None
+    assert "nothing on this computer" not in matching.shows(path, DOI, TITLE).why
+
+
 def test_a_saved_report_under_another_article_is_filed_by_its_title(paper, tmp_path) -> None:
     """Saved in the inbox, the PDF is read to its end, and filed under the work."""
     cite(paper, hepatic2021={"title": TITLE, "doi": DOI})

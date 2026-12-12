@@ -12527,10 +12527,18 @@ PDF_EVIDENCE = {
     "title in a column's sentence": None, "title under another's doi, doi later": "title",
     "title under another's doi": None, "title over another's doi, doi later": None,
     "title beside a stamp under a longer line": "title",
+    # Round 1 of #1067: a supplement's head under its title, whole lines or a running head
+    # beside it; and the work's DOI on the second page, another's above the title.
+    "title over a supplement's head": None, "title under another's doi, doi on page two": "doi",
 }  # fmt: skip
+#: What a supplement or a correction sets under its title (round 1 of #1067).
+PDF_HEADS_UNDER = ("Supporting Information", "Supplementary Material", "Supplementary Appendix",
+                   "SUPPLEMENTARY INFORMATION", "Erratum", "Correction")  # fmt: skip
+#: The tail of the article before a report in the issue, above that article's DOI.
+PDF_TAIL = "Supplementary Materials"
 #: What a page's margin prints beside the first lines, as `pdftotext -layout` sets it on the
 #: title's line: arXiv's identifier, a publisher's notice.
-PDF_STAMPS = (
+PDF_MARGINS = (
     "arXiv:2105.01234v2 [stat.ME] 3 May 2021",
     "This document is copyrighted by the Society of Examples or one of its allied publishers.",
 )  # fmt: skip
@@ -12562,10 +12570,16 @@ def _pdf_title(draw: st.DrawFn, kind: str) -> list[str]:
     return [*lines[:-1], lines[-1] + after]
 
 
+#: Lines of running text, three to eight words that are nobody's, each drawn whole: a word at
+#: a time, two PDFs of every kind ran past what Hypothesis draws for one input (round 1 of
+#: #1067, `test_a_reading_answers_and_answers_the_same_the_second_time`).
+PDF_LINES = tuple(" ".join(FILLER[(start + step * at) % len(FILLER)] for at in range(3 + start % 6))
+                  for start in range(len(FILLER)) for step in (1, 7, 16))  # fmt: skip
+
+
 def _pdf_filler(draw: st.DrawFn, least: int, most: int) -> list[str]:
-    """Lines of running text, each of words that are nobody's."""
-    line = st.lists(st.sampled_from(FILLER), min_size=3, max_size=8).map(" ".join)
-    return draw(st.lists(line, min_size=least, max_size=most))
+    """Lines of running text, each of words that are nobody's (`PDF_LINES`)."""
+    return draw(st.lists(st.sampled_from(PDF_LINES), min_size=least, max_size=most))
 
 
 def _pdf_beside(draw: st.DrawFn, kind: str, lines: list[str]) -> list[str]:
@@ -12580,10 +12594,10 @@ def _pdf_beside(draw: st.DrawFn, kind: str, lines: list[str]) -> list[str]:
         words = " ".join(lines).split()
         cut = draw(st.integers(2, len(words) - 1))
         rest = [" ".join(words[cut + 1:])] if words[cut + 1:] else []
-        stamp = draw(st.sampled_from(PDF_STAMPS))
+        stamp = draw(st.sampled_from(PDF_MARGINS))
         return [" ".join(words[:cut]), words[cut] + gap + stamp, *rest]
     if kind == "title beside a stamp":
-        stamp = draw(st.sampled_from(PDF_STAMPS))
+        stamp = draw(st.sampled_from(PDF_MARGINS))
         if draw(st.booleans()):
             indent = " " * (len(stamp) + len(gap))
             return [stamp + gap + lines[0], *(indent + line for line in lines[1:])]
@@ -12620,14 +12634,29 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str, str | None]]:
                           "title in a column's sentence",
                           "title beside a stamp under a longer line"):
                 named = _pdf_beside(draw, kind, named)
+            elif kind == "title over a supplement's head" and draw(st.booleans()):
+                gap = " " * draw(st.integers(2, 12))
+                named = [named[0] + gap + "Page 1 of 14", *named[1:]]
             shown = [*journal, *above, *named, *authors]
+            begins = len(journal) + len(above)
+            if kind == "title over a supplement's head":
+                under = begins + len(named)
+                shown.insert(draw(st.integers(under, under + len(authors))),
+                             draw(st.sampled_from(PDF_HEADS_UNDER)))
+                if draw(st.booleans()):
+                    shown.append(_pdf_link(draw, doi))
             if "another's doi" in kind:
                 other = _pdf_link(draw, PDF_OTHER_DOI)
-                begins = len(journal) + len(above)
                 if kind.startswith("title over"):
                     shown.insert(draw(st.integers(begins + len(named), len(shown))), other)
                 else:
-                    shown.insert(draw(st.integers(0, begins)), other)
+                    at = draw(st.integers(0, begins))
+                    shown.insert(at, other)
+                    # The article before it ends with its supplement's address, which is
+                    # not the work's head (round 1 of #1067).
+                    if kind.endswith("doi on page two") or draw(st.booleans()):
+                        gap = " " * draw(st.integers(2, 12))
+                        shown.insert(at, PDF_TAIL + gap + "www.example.org/suppl")
         else:
             shown = [*journal, *authors, *_pdf_filler(draw, 1, 6)]
         link = _pdf_link(draw, doi)
@@ -12649,7 +12678,7 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str, str | None]]:
         if kind in ("doi", "doi broken", "doi glued", "longer doi", "supplement doi",
                     "another doi in metadata"):
             shown.insert(draw(st.integers(0, len(shown))), link)
-        elif kind == "doi on page two":
+        elif kind.endswith("doi on page two"):
             second.insert(draw(st.integers(0, len(second))), link)
         elif kind == "reference on page two":
             second.append(f"1. Other A. Another work. {_pdf_link(draw, PDF_OTHER_DOI)}")

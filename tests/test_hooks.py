@@ -4094,7 +4094,7 @@ SCRIPT_BODIES = {
     "a script run before a here-string is written over it": "$note = @'\nmanuscript-guard "
     "submit is next\n'@\n./run.ps1; $note | Out-File run.ps1",
     "a heredoc piped on to a line that opens another body": "cat <<'A' |\ncopy edits before "
-    "submission\nA\ncat <<'B' > notes.md\nx\nB",
+    "submission\nA\ncat <<'B' | sh\nx\nB",
     "a heredoc piped to a commit whose message names a shell": "cat <<'EOF' | git commit -F - "
     "-m \"a; bash b\"\ncopy edits before submission\nEOF",
 }

@@ -11525,12 +11525,15 @@ Open, recorded as each change landed:
   Zotero Connector, which the browser updates; the plugin as Codex installed it, since only
   `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`
   reads (2026-12-12). Accepted.
-- **On Windows, a `claude` installed through npm is asked without the whole of its time
-  limit.** It is a `claude.cmd`, run through cmd.exe. Were `claude plugin list` to hang, or
-  `claude plugin marketplace update` and `claude plugin update`, which `--install` runs and
-  which reach the network, the limit would end cmd.exe but not the node program beneath it,
-  which holds its output open, and doctor would wait on it. The native `claude.exe` has no
-  such layer (rounds 2 and 3 of the review of #1068, 2026-12-12). Accepted.
+- **On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not
+  `claude`.** It is a `claude.cmd`, which cmd.exe runs, and a limit ends cmd.exe but not the
+  node program beneath it. Were `claude plugin list` to hang, node would hold open the output
+  doctor reads, and doctor would wait on it past the limit. Were `claude plugin marketplace
+  update` or `claude plugin update`, which `--install` runs and which reach the network, to
+  outlast its limit, doctor would say it stopped and look again at once, while node may still
+  be updating the plugin, so the second look can find the old version, or a version on its
+  way. The native `claude.exe` has no such layer (rounds 2 to 4 of the review of #1068,
+  2026-12-12). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 

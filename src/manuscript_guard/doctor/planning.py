@@ -41,6 +41,10 @@ from manuscript_guard.doctor.pieces import (
 from manuscript_guard.doctor.probe import FOUND, MISSING, PARTIAL, UNSEEN, Seen
 from manuscript_guard.doctor.quarto import runs_r
 
+# Characters that end a word, or start something else, in PowerShell, cmd or sh, as in a
+# path under C:/Users/O'Neil: a word holding one is quoted (round 4 of the review of #1068).
+QUOTED = frozenset(" '&();,{}|<>")
+
 NEEDED = "needed"
 #: Outside a project: needed by a project that uses what the piece unlocks.
 IF = "if"
@@ -282,7 +286,7 @@ class Plan:
         return any(line.startswith("& ") for line in self.update_lines)
 
     def _line(self, argv: tuple[str, ...]) -> str:
-        words = [f'"{word}"' if " " in word else word for word in argv]
+        words = [f'"{word}"' if QUOTED & set(word) else word for word in argv]
         if self.system == WINDOWS and words and words[0].startswith('"'):
             return "& " + " ".join(words)
         return " ".join(words)

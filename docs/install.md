@@ -177,7 +177,8 @@ whose manager does not answer in two minutes, offline for instance, is said not 
 checked, and nothing fails for it. An editable install from a checkout is git's to update.
 The report ends with the commands that update what is out of date, a line each, to paste
 together. On Windows, a line that starts with `&` runs a program whose path has a space in it,
-and is written for PowerShell, the terminal Windows opens.
+and is written for PowerShell, the terminal Windows opens; in cmd or Git Bash, leave out
+that `&` and the space after it.
 
 ```bash
 manuscript-guard doctor --install

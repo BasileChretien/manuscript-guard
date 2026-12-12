@@ -137,7 +137,8 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
                 *(f"  {line}" for line in plan.update_lines)]
         if plan.for_powershell:
             out.append("(A line that starts with & is written for PowerShell, the terminal "
-                       "Windows opens.)")
+                       "Windows opens; in cmd or Git Bash, leave out that & and the space "
+                       "after it.)")
         out.append("")
     if plan.r_code:
         out += ["Then, in R:", f"  {plan.r_code}", ""]

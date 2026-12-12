@@ -128,14 +128,6 @@ def test_homebrew_apt_uv_pip_and_r_are_read_as_each_prints() -> None:
     bare = json.dumps({"formulae": [{"name": "pandoc", "current_version": "3.14"}]})
     assert versions.brew_outdated(bare)["pandoc"][0] != versions.CUT, "an unknown is no cut"
 
-
-def test_a_brew_row_that_names_no_installed_version_says_so(tmp_path) -> None:
-    said = json.dumps({"formulae": [{"name": "pandoc", "current_version": "3.14"}]})
-    run = Answers({("brew", "outdated"): (0, said)})
-    pandoc = versions.check(_machine(tmp_path, system=probe.MACOS, programs=("brew",), run=run),
-                            _seen("pandoc"))["pandoc"]  # fmt: skip
-    assert pandoc.state == versions.OUTDATED
-    assert pandoc.said == "brew has 3.14, and does not say which version is installed"
     apt = ("Listing...\npandoc/noble-updates 3.1.3-1ubuntu0.1 amd64 "
            "[upgradable from: 3.1.3-1]\n")  # fmt: skip
     assert versions.apt_outdated(apt) == {"pandoc": ("3.1.3-1", "3.1.3-1ubuntu0.1")}
@@ -150,6 +142,20 @@ def test_a_brew_row_that_names_no_installed_version_says_so(tmp_path) -> None:
         "jsonlite": ("1.8.0", "1.9.1")}
     assert versions.r_outdated("MG_OLD jsonlite 1.8.0 1.9.1\n") is None
     assert versions.r_outdated("MG_OLD Matrix 1.6 1.7\nMG_DONE\n") == {}, "only the two asked"
+
+
+def test_a_brew_row_that_names_no_installed_version_says_so(tmp_path) -> None:
+    said = json.dumps({"formulae": [{"name": "pandoc", "current_version": "3.14"}]})
+    run = Answers({("brew", "outdated"): (0, said)})
+    pandoc = versions.check(_machine(tmp_path, system=probe.MACOS, programs=("brew",), run=run),
+                            _seen("pandoc"))["pandoc"]  # fmt: skip
+    assert pandoc.state == versions.OUTDATED
+    assert pandoc.said == "brew has 3.14, and does not say which version is installed"
+    # One with a version beside one without (round 4 of the review of #1068).
+    assert versions._brew_said("brew", {"pandoc": ("3.2", "3.14"), "pandoc-crossref": (
+        "?", "0.3.20")}, "3.2, ?", "3.14, 0.3.20") == (
+        "3.2 installed, and brew does not say which version of pandoc-crossref is; brew has "
+        "3.14, 0.3.20")
 
 
 # ---------------------------------------------------------------------------- the managers
@@ -253,6 +259,15 @@ def test_manuscript_guard_itself_is_updated_as_it_was_installed(tmp_path) -> Non
     assert spaced.for_powershell
     shown = say.text(_seen(), Project(), spaced, {})
     assert "(A line that starts with & is written for PowerShell" in shown
+    assert "in cmd or Git Bash, leave out that & and the space after it" in " ".join(
+        shown.split())
+    # PowerShell reads ' and & as more than a word, space or none (round 4).
+    oneil = planning.plan(_seen(), Project(), probe.WINDOWS, {}.get, {
+        versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
+            ("C:/Users/O'Neil/Python/python.exe", "-m", "pip", "install", "--upgrade",
+             "manuscript-guard"),))})  # fmt: skip
+    assert oneil.update_lines == (
+        '& "C:/Users/O\'Neil/Python/python.exe" -m pip install --upgrade manuscript-guard',)
     elsewhere = planning.plan(_seen(), Project(), probe.LINUX, {}.get, {
         versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
             ("/opt/my python/bin/python", "-m", "pip", "install", "--upgrade",

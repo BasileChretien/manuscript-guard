@@ -163,8 +163,8 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
 
 
 def as_json(seen: dict[str, Seen], project: Project, plan: Plan,
-            versions: dict | None = None) -> str:
-    """The same as `text`, for an agent."""
+            versions: dict | None = None, daily: str | None = None) -> str:
+    """The same as `text`, for an agent, with what the last daily update did (`daily`)."""
     pieces = [{
         "key": piece.key, "name": piece.name, "need": need(piece, project), "when": piece.when,
         "state": seen[piece.key].state, "said": seen[piece.key].said,
@@ -199,5 +199,6 @@ def as_json(seen: dict[str, Seen], project: Project, plan: Plan,
             "key": version.key, "state": version.state, "said": version.said,
             "installed": version.installed, "latest": version.latest, "admin": version.admin,
         } for version in (versions or {}).values()],
+        "daily_update": daily,
     }
     return json.dumps(data, indent=2, ensure_ascii=False)

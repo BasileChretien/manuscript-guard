@@ -570,6 +570,19 @@ def test_r_packages_are_installed_by_r_into_the_users_library(tmp_path) -> None:
     assert 'subdir = "r/manuscriptguard"' in made.r_code
 
 
+def test_a_plan_that_may_not_install_holds_no_install(tmp_path) -> None:
+    # The daily update outside a project asks for the updates alone (round 1 of #1070).
+    project = planning.read_project(_project(tmp_path, analysis="01.R"))
+    seen = _seen(pandoc=probe.MISSING, **{"better-bibtex": probe.MISSING})
+    seen["r-packages"] = probe.Seen("r-packages", probe.MISSING, "said", lacks=("digest",))
+    which = {"apt-get": "a"}.get
+    made = planning.plan(seen, project, probe.LINUX, which)
+    assert made.commands and made.r_code and made.better_bibtex, "the yes would install them"
+    made = planning.plan(seen, project, probe.LINUX, which, install=False)
+    assert made.commands == () and made.installs == ()
+    assert made.r_code is None and not made.better_bibtex
+
+
 def test_a_program_there_but_not_on_path_is_put_right_with_a_variable_not_installed() -> None:
     seen = _seen()
     seen["poppler"] = probe.Seen("poppler", probe.PARTIAL, "said", fix='setx X "y"')

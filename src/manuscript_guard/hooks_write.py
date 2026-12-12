@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import sys
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 from manuscript_guard.hooks_base import (
@@ -52,6 +53,9 @@ def guard_write(payload: dict) -> int:
         return _deny("PreToolUse", "\n".join(refusals))
     named = [
         said for path in paths if (said := _or_nothing(lambda file: _attests(file, payload), path))
+    ]
+    named += [
+        said for path in paths if (said := _or_nothing(lambda file: _excepts(file, payload), path))
     ]
     named += [
         said for path in paths if (said := _or_nothing(lambda file: _judges(file, payload), path))
@@ -169,10 +173,22 @@ _ATTESTER = re.compile(
 )
 
 
-def _attesters(text: str) -> list[str]:
+#: Who signs an exception in `exceptions.yaml`, `by:` at a line's start or in a flow mapping,
+#: and not `entered_by:`, which an agent writes of itself.
+_EXCEPTION_SIGNER = re.compile(
+    r"""(?m)(?:^|[{,])[ \t-]*["']?by["']?[ \t]*:[ \t]*(?P<name>"[^"\n]*"|'[^'\n]*'|[^,}\n#]*)"""
+)
+
+
+def _signers(text: str) -> list[str]:
+    """The names an exceptions.yaml text gives as signers, each as often as it is given."""
+    return _attesters(text, _EXCEPTION_SIGNER)
+
+
+def _attesters(text: str, pattern: re.Pattern = _ATTESTER) -> list[str]:
     """The names an attested.yaml text gives as attesters, each as often as it is given."""
     names = []
-    for found in _ATTESTER.finditer(text):
+    for found in pattern.finditer(text):
         written = found["name"].strip()
         if written in _NO_NAME:
             continue
@@ -223,6 +239,45 @@ def _attests(path: Path, payload: dict) -> str | None:
         f"{relative}: this edit names who attested a value read in its source ({names}). "
         f"That is the author's statement that they read it, and G7 cannot tell a name an "
         f"agent typed from the author's own."
+    )
+
+
+def _excepts(path: Path, payload: dict) -> str | None:
+    """Why an edit of the project's exceptions.yaml is the author's to make, or None where it
+    names no signer it did not name before.
+
+    A signer says that a cited work's document cannot be had (Basile, 2026-12-11), and G7
+    refuses a model's name there as in attested.yaml; it cannot tell a person's name typed by an
+    agent from the person's own. So an edit that adds a name, or changes one, is put to the
+    author, as for an attester."""
+    if path.name != "exceptions.yaml":
+        return None
+    found = _relative_to_project(path)
+    if found is None:
+        return None
+    root, relative = found
+    from manuscript_guard.contracts import ContractError, load_project
+    from manuscript_guard.literature.exceptions import FILE
+
+    try:
+        project, _report = load_project(root)
+        exceptions = project.path("literature") / FILE
+    except (ContractError, ValueError, OSError):
+        exceptions = root / "literature" / FILE
+    if path.resolve() != exceptions.resolve():
+        return None
+    before, after = _texts_of(payload, path, _signers)
+    added = list(after)
+    for name in before:
+        if name in added:
+            added.remove(name)
+    if not added:
+        return None
+    names = ", ".join(dict.fromkeys(added))
+    return (
+        f"{relative}: this edit names who says a cited work's document cannot be had ({names}). "
+        f"That is the author's statement, and G7 cannot tell a name an agent typed from the "
+        f"author's own."
     )
 
 
@@ -526,8 +581,10 @@ def _whole_texts(payload: dict, path: Path) -> tuple[list[str], str | None]:
     return [on_disk], on_disk
 
 
-def _texts_of(payload: dict, path: Path) -> tuple[list[str], list[str]]:
-    """The attesters a file named before an edit and after it.
+def _texts_of(
+    payload: dict, path: Path, names: Callable[[str], list[str]] | None = None
+) -> tuple[list[str], list[str]]:
+    """The attesters a file named before an edit and after it, or the names `names` reads.
 
     A Write replaces the file, so before is the file on disk and after is what is written. An
     Edit is applied to the file on disk, so that a name changed on its own, `"Ada"` to
@@ -536,10 +593,11 @@ def _texts_of(payload: dict, path: Path) -> tuple[list[str], list[str]]:
     stretches are compared. A patch removes and adds whole lines, and before and after are
     those lines of this file's part of it.
     """
+    read = names or _attesters
     tool_input = payload.get("tool_input", {})
     on_disk = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
     if "content" in tool_input:
-        return _attesters(on_disk), _attesters(str(tool_input["content"]))
+        return read(on_disk), read(str(tool_input["content"]))
     edits = tool_input.get("edits") or [tool_input]
     if any("new_string" in edit for edit in edits):
         after = on_disk
@@ -547,15 +605,15 @@ def _texts_of(payload: dict, path: Path) -> tuple[list[str], list[str]]:
             old, new = str(edit.get("old_string", "")), str(edit.get("new_string", ""))
             if not old or old not in after:
                 return (
-                    [name for one in edits for name in _attesters(str(one.get("old_string", "")))],
-                    [name for one in edits for name in _attesters(str(one.get("new_string", "")))],
+                    [name for one in edits for name in read(str(one.get("old_string", "")))],
+                    [name for one in edits for name in read(str(one.get("new_string", "")))],
                 )
             after = after.replace(old, new, -1 if edit.get("replace_all") else 1)
-        return _attesters(on_disk), _attesters(after)
+        return read(on_disk), read(after)
     command = tool_input.get("command")
     if payload.get("tool_name") == PATCH_TOOL and isinstance(command, str):
         removed, added = _patch_lines(command, path, Path(payload.get("cwd") or Path.cwd()))
-        return _attesters("\n".join(removed)), _attesters("\n".join(added))
+        return read("\n".join(removed)), read("\n".join(added))
     return [], []
 
 

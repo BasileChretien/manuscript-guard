@@ -551,6 +551,22 @@ structural:
       - {text: "The dose was typed as 12@3.5 in the log.", atom: "12@3.5"}
       - {text: "We counted 40@lab in the second week.", atom: "40@lab"}
 
+  file-name:
+    accepts:
+      # Drug_Japan D16: a table of the sources read, each file's name beside its address.
+      - {text: "The counts are in hanzai_2008_000031358995.xls online.", atom: "hanzai_2008_000031358995.xls"}
+      - {text: "See J_NMHS_2006.pdf for the survey.", atom: "J_NMHS_2006.pdf"}
+      - {text: "We read data/raw/reports_2019.csv first.", atom: "data/raw/reports_2019.csv"}
+      - {text: "The extract DATA_2019.CSV was read.", atom: "DATA_2019.CSV"}
+      - {text: "Waves were in wave3.sav and wave4.dta.", atom: "wave3.sav"}
+    rejects:
+      # An extension the list does not hold, a word after a point typed with no space, and
+      # a number beside a file's name, are numbers.
+      - {text: "The file data_2019.csvx held them.", atom: "data_2019.csvx"}
+      - {text: "Reports rose to 12.Data were read again.", atom: "12.Data"}
+      - {text: "Of 412 reports in data_2019.csv, few were new.", atom: "412"}
+      - {text: "The ratio was 3.84 in reports_2019.parquet overall.", atom: "3.84"}
+
   age-band:
     accepts:
       - {text: "Adults aged 65+ years were excluded.", atom: "65+"}

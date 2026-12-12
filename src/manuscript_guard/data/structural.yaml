@@ -17,6 +17,13 @@ schema: manuscript-guard/structural/1
 # space. An optional word takes the gap before it, `(?:GAP checklist)?`, so gaps never touch.
 # A negative lookahead keeps `\s`: narrowed, it would see less, and the rule would take more.
 
+pieces:
+  # The extensions of a file of data or a document, which make a name ending in one a file's
+  # (`file-name`): the one list of them, closed. A name with another, "01_model.py", is read
+  # as before (DESIGN.md, Known gaps).
+  file-extension: [csv, tsv, psv, txt, json, jsonl, yaml, yml, toml, xml, md, bib, xlsx, xls,
+                   rds, rda, rdata, parquet, feather, sav, dta, sas7bdat, pdf, docx]
+
 structural:
   - id: cross-reference
     why: A pointer to a table, figure or section.
@@ -204,6 +211,20 @@ structural:
     # "12@3.5" is no address. The name starts where its run of name characters does, which
     # the lookbehind says: tried from inside a long run, each start read to its end.
     pattern: '(?<![\w.+%-])[\w.+%-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b'
+
+  - id: file-name
+    why: >-
+      A file name names a file, and a digit in it is part of the name: "data_2019.csv" and
+      "hanzai_2008_000031358995.xls" hold no year and no count. A table that lists the
+      sources the analysis read beside their addresses had every name refused, as a number
+      the analysis never emitted (Drug_Japan D16).
+    # Only a name that ends in one of the extensions of `file-extension`, a closed list, so
+    # that a number with a word after its point, "12.Data" typed with no space, stays a
+    # number; any case, "DATA_2019.CSV". A path is one name, its folders in it. The name
+    # starts where its run of name characters does, which the lookbehind says, so a long run
+    # is read once from its start; nothing but a letter, a digit or `-` may follow the
+    # extension, so "data_2019.csvx" is no file of the list.
+    pattern: '(?<![\w./\\-])[\w./\\-]*\.(?i:<<file-extension>>)(?![\w-])'
 
   - id: age-band
     why: An age or duration band is a category label, not a measured value.

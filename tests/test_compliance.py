@@ -1639,6 +1639,14 @@ def test_the_example_demonstrates_every_public_emitter_api() -> None:
     # The methods-writer skill's references/code-steps.md shows it, and
     # tests/test_emit_code_step.py runs it in a repository and without one.
     public -= {"code_step"}
+    # `literature` reads a ledger entry for the analysis, and the fragment lists that entry's
+    # digest among its inputs (Drug_Japan D29). The example quotes each of its literature values
+    # in the text and computes nothing with one, and the suite changes the entries of its
+    # ledger to test G7: an example analysis that read one would make its results stale
+    # wherever a test changes that entry. The warning that an entry is never quoted names it in
+    # its hint, where an author needs it (D36), and tests/test_emit.py and
+    # tests/test_r_emitter.py run it.
+    public -= {"literature"}
 
     # Parsed, not searched. `.code_list(` inside a comment or a docstring satisfies a text
     # search, so an example could stop demonstrating an API while this still passed - the

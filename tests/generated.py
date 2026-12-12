@@ -60,8 +60,11 @@ from readings import (
     PAGE_LOOKS,
     PICTURES,
     SAYS,
+    SHEET_LOOKS,
+    SHEET_NAMES,
     TAGS,
     TO_A_MODEL_SAID,
+    column_letters,
 )
 
 Test = TypeVar("Test", bound=Callable[..., Any])
@@ -3026,6 +3029,36 @@ def defined_elsewhere(draw: st.DrawFn) -> dict[str, Any]:
         "found": sorted([("abbreviation-redefined", "ROR"), ("abbreviation-undefined", "UMC"),
                          ("abbreviation-unused", GLOSSARY_UNUSED[1])]),
     }  # fmt: skip
+
+
+#: The entries of a list of abbreviations typed one a line, each in a form an entry is written
+#: in, and each one's long form as the text spells it out again, in lower case (HTA B5).
+HARD_BROKEN = (
+    ("AI: Aromatase Inhibitors", "aromatase inhibitors (AI)"),
+    ("SERM = Selective Oestrogen Receptor Modulators",
+     "selective oestrogen receptor modulators (SERM)"),
+    ("- **SERD**: Selective Oestrogen Receptor Degraders",
+     "selective oestrogen receptor degraders (SERD)"),
+    ("HR \N{EN DASH} Hormone Receptor", "hormone receptor (HR)"),
+    ("CDK: Cyclin-Dependent Kinase", "cyclin-dependent kinase (CDK)"),
+)  # fmt: skip
+
+
+@st.composite
+def hard_broken_glossaries(draw: st.DrawFn) -> str:
+    """A list of abbreviations under a heading drawn among those that name one, every entry of
+    `HARD_BROKEN` a line of it in an order drawn, each line but the last ended by Markdown's
+    hard break, a backslash, and the last with one or not; then a Methods section that spells
+    each long form out again in lower case, in an order drawn. Read without its backslash,
+    each entry gives the text's meaning, and no form is defined twice."""
+    heading = draw(st.sampled_from(("Abbreviations", "List of abbreviations", "Glossary",
+                                    "Acronyms", "LIST OF ACRONYMS")))  # fmt: skip
+    entries = draw(st.permutations([line for line, _again in HARD_BROKEN]))
+    ended = "\\" if draw(st.booleans()) else ""
+    lines = [line + "\\" for line in entries[:-1]] + [entries[-1] + ended]
+    again = draw(st.permutations([sentence for _line, sentence in HARD_BROKEN]))
+    methods = " ".join(f"We studied the {one} closely." for one in again)
+    return f"# {heading}\n\n" + "\n".join(lines) + f"\n\n# Methods\n\n{methods}\n"
 
 
 #: The lines of a list of abbreviations typed in Word, its tab between the short form and its
@@ -6711,6 +6744,161 @@ def _last_words(item: str) -> str:
     return item.removeprefix("- ")
 
 
+# ---------------------------------------------------------------- what the main text leaves out
+
+#: The forms of a level-1 heading a section of the main text is written under: ATX, numbered,
+#: in bold, numbered and in bold, and underlined.
+MAIN_HEADINGS = ("# {}", "# 2. {}", "# **{}**", "# 1. **{}**", "{}\n===")
+#: The titles of a statement of the back matter the code names (`names_statement`).
+NAMED_STATEMENTS = (
+    "Funding", "Acknowledgements", "Data availability statement", "Competing interests",
+    "Declaration of generative AI and AI-assisted technologies in the writing process",
+    "Ethics approval and consent to participate", "Funding/Support",
+)  # fmt: skip
+#: A statement's title the code does not name, and the required statement's pattern that
+#: finds it on its heading's line, as a journal's profile writes one.
+PATTERNED_STATEMENTS = ("Author contributions (CRediT)", "Authors' contributions (CRediT roles)")
+STATEMENT_PATTERN = r"(?i)^#+\s*(?:authors?'?\s+contributions|credit)"
+#: The Keywords' titles.
+KEYWORDS_TITLES = ("Keywords", "Key words", "KEYWORDS")
+#: Titles of the body that only open with a statement's or a box's name.
+BODY_LOOKALIKES = ("Funding sources of the included trials", "Highlights of the cohort")
+#: The required statements' patterns of the journals' template (`TEMPLATE.yaml`), which open
+#: the heading alone, and titles of the body that open with the name each finds; none is a
+#: statement (round 1 of #1030).
+PROFILE_PATTERNS = (
+    r"(?i)^#+\s*(ethic(s|al)\b|institutional review|irb\b)",
+    r"(?i)^#+\s*(funding|financial support|grant)",
+    r"(?i)^#+\s*(competing interest|conflict of interest|declaration of interest)",
+    r"(?i)^#+\s*(data availability|availability of data)",
+)
+PATTERN_LOOKALIKES = ("Funding sources of the included trials", "Ethical issues in trial design",
+                      "Data availability and linkage", "Competing interests of the payers")
+
+
+def _heading_words(title: str) -> int:
+    """The words a heading's title counts as printed: its number among them, its marks off."""
+    return sum(1 for token in title.replace("*", " ").split() if any(c.isalnum() for c in token))
+
+
+def main_text_expected(pieces: list[tuple[str, str, int, bool]], includes: frozenset[str],
+                       patterned: bool) -> tuple[int, int, list[list[Any]]]:  # fmt: skip
+    """What G4's count of a paper of `main_text_papers` gives: the Abstract's words, the main
+    text's, and each part left out as [group, words], where the profile counts `includes`
+    back in and gives the statements' patterns where `patterned`. The Keywords and a
+    statement are left out only before the body's first section under no heading or after
+    its last before the References: between two, they are the body's (round 1 of #1030)."""
+    unknown = () if patterned else ("patterned",)
+    ends = [n for n, (kind, *_rest, top) in enumerate(pieces) if top and kind == "references"]
+    body = [n for n, (kind, *_rest, top) in enumerate(pieces[: ends[0] if ends else None])
+            if top and kind in ("body", *unknown)]  # fmt: skip
+    abstract = main = 0
+    left: list[list[Any]] = []
+    for n, (kind, _title, words, _top) in enumerate(pieces):
+        group = {"box": "boxes", "keywords": "keywords", "statement": "statements",
+                 "patterned": "statements" if patterned else None}.get(kind)  # fmt: skip
+        if group in ("keywords", "statements") and body and body[0] < n < body[-1]:
+            group = None
+        if kind == "abstract":
+            abstract += words
+        elif kind == "references":
+            continue
+        elif group is None or group in includes:
+            main += words
+        else:
+            left.append([group, words])
+    return abstract, main, left
+
+
+@st.composite
+def main_text_papers(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, int]]]:
+    """A Markdown main text holding one of every part G4's count of the main text reads
+    (Drug_Japan D40): a preamble before the first heading and an Introduction, the body's; a
+    box the profile declares under a form of heading drawn, at the top, and under a heading
+    of the body; the Keywords; a statement the code names, and one only a required
+    statement's pattern finds; a Declarations section with statements under it, one part; a
+    statement and the Keywords under a heading of the body, and titles that only open with a
+    statement's or a box's name, the body's; an Abstract holding a box and the Keywords, the
+    Abstract's; and a reference list, counted nowhere, with an appendix after it. In three
+    runs, each in an order drawn: before the body, the boxes, the Keywords, a statement and
+    the Abstract; the body, which opens and closes on a title that opens with the name a
+    profile's pattern finds, with the Keywords and a statement of each kind between two of
+    its sections, the body's (round 1 of #1030); after it, the statements, the Declarations
+    and the References, then the appendix. With each part as (kind, title, words, whether
+    no heading encloses it)."""
+
+    def words(least: int = 1, most: int = 5) -> tuple[str, int]:
+        drawn = draw(st.lists(st.sampled_from(FILLER), min_size=least, max_size=most))
+        return " ".join(drawn) + ".", len(drawn)
+
+    def heading(title: str, form: str = "# {}") -> tuple[str, int]:
+        return BOX_HEADINGS_WRITTEN(form, title), _heading_words(form.format(title).split(
+            "\n")[0].lstrip("#"))  # fmt: skip
+
+    def section(title: str, form: str = "# {}") -> tuple[str, int]:
+        written, counted = heading(title, form)
+        body, many = words()
+        return f"{written}\n\n{body}", counted + many
+
+    def part(kind: str, title: str, form: str = "# {}") -> tuple[str, tuple[str, str, int]]:
+        written, counted = section(title, form)
+        return written, (kind, title, counted)
+
+    def under(top: tuple[str, tuple[str, str, int]],
+              *nested: tuple[str, tuple[str, str, int]]) -> tuple[str, list]:  # fmt: skip
+        return "\n\n".join([top[0], *(one[0] for one in nested)]), [(*top[1], True), *(
+            (*one[1], False) for one in nested)]  # fmt: skip
+
+    boxes = [title for titles in BOX_TITLES.values() for title in titles]
+    forms = st.sampled_from(MAIN_HEADINGS)
+    keywords, named = st.sampled_from(KEYWORDS_TITLES), st.sampled_from(NAMED_STATEMENTS)
+    # Inside the Abstract, a box and the Keywords are the Abstract's.
+    opening, counted = words()
+    inside = [section(draw(st.sampled_from(boxes)), "## {}"),
+              section(draw(keywords), "## {}")]  # fmt: skip
+    before = [
+        under(part("box", draw(st.sampled_from(boxes)), draw(forms))),
+        under(part("keywords", draw(keywords), draw(forms))),
+        under(part("statement", draw(named), draw(forms))),
+        ("\n\n".join([f"# Abstract\n\n{opening}", *(w for w, _c in inside)]),
+         [("abstract", "Abstract", counted + sum(c for _w, c in inside), True)]),
+    ]
+    edges = draw(st.permutations(PATTERN_LOOKALIKES))[:2]
+    body = [
+        # Under a heading of the body, a box is still left out, as G4's checks of boxes read it.
+        under(part("body", "Discussion"), part("box", draw(st.sampled_from(boxes)), "## {}")),
+        # Under the Methods, a statement and the Keywords are the body's.
+        under(part("body", "Methods"), part("body", "Ethics approval", "## {}"),
+              part("body", draw(keywords), "## {}")),
+        *(under(part("body", title)) for title in dict.fromkeys((
+            *BODY_LOOKALIKES, *PATTERN_LOOKALIKES, "Introduction")) if title not in edges),
+    ]
+    between = [under(part("keywords", draw(keywords), draw(forms))),
+               under(part("statement", draw(named), draw(forms))),
+               under(part("patterned", draw(st.sampled_from(PATTERNED_STATEMENTS))))]
+    body = list(draw(st.permutations(body)))
+    for one in between:
+        body.insert(draw(st.integers(0, len(body))), one)
+    body = [under(part("body", edges[0])), *body, under(part("body", edges[1]))]
+    # A Declarations section is one statement with what is under it.
+    declarations = under(part("statement", "Declarations"), part("statement", "Funding", "## {}"),
+                         part("statement", "Competing interests", "## {}"))  # fmt: skip
+    after = [
+        under(part("statement", draw(named), draw(forms))),
+        under(part("patterned", draw(st.sampled_from(PATTERNED_STATEMENTS)))),
+        (declarations[0], [("statement", "Declarations", sum(one[2] for one in declarations[1]),
+                            True)]),  # fmt: skip
+        ("# References\n\n1. Roe A. A title. 2020.", [("references", "References", 0, True)]),
+    ]
+    order = [*draw(st.permutations(before)), *body, *draw(st.permutations(after)),
+             under(part("body", "Appendix"))]  # fmt: skip
+    preamble, counted = words()
+    text = preamble + "\n\n" + "\n\n".join(written for written, _pieces in order) + "\n"
+    pieces = [("body", "", counted, False)] + [piece for _written, held in order
+                                               for piece in held]  # fmt: skip
+    return text, pieces
+
+
 @st.composite
 def _latex_box_paper(draw: st.DrawFn) -> tuple[str, list, list[str]]:
     """A LaTeX document holding a box in its environment and three under their headings, an
@@ -7567,9 +7755,18 @@ SUNK_NAMES = ("HbA~1c~", "ppFEV~1~", "PaO~2~FiO~2~", "ETCO~2~", "PCO~2~", "VCO~2
 #: The terms a project declares where `named_numbers` is read.
 DECLARED_TERMS = ("CO2",)
 SUNK_AFTER_A_CAPITAL = ("HR~2~", "OR~2~")
+#: File names, whose digits are a name's (structural, `file-name`): one with an extension of
+#: each kind of the list, a path, capitals, and one of digits alone before its extension
+#: (Drug_Japan D16). And what is a number still: an extension the list does not hold, and a
+#: word after a point typed with no space.
+FILE_NAMES = (
+    "data_2019.csv", "hanzai_2008_000031358995.xls", "J_NMHS_2006.pdf", "wave3.sav",
+    "data/raw/reports_2019.csv", "DATA_2019.CSV", "2019.parquet", "results_v2.json",
+)  # fmt: skip
+FILE_LOOKALIKES = ("data_2019.csvx", "12.Data")
 NOT_NAMES = (
     "12", "3.4", "12@3.5", "40@lab", *TERM_LOOKALIKES, *RAISED_AFTER_A_CAPITAL,
-    *SUNK_AFTER_A_CAPITAL, "1:500",
+    *SUNK_AFTER_A_CAPITAL, "1:500", *FILE_LOOKALIKES,
 )  # fmt: skip
 #: RRIDs, whose digits are an identifier's (structural): one of each form, with a space, a
 #: line break or nothing after the colon, an underscore escaped as Markdown escapes it, dotted,
@@ -7594,11 +7791,11 @@ _BETWEEN_NAMES = ("reports", "were", "included", "the", "of", "and", "found", "a
 
 @st.composite
 def named_numbers(draw: st.DrawFn) -> tuple[str, dict[str, str]]:
-    """Every address, interleukin, RRID and number above in a sentence, in an order drawn,
-    with words and a separator drawn between them; and what each is, by its atom:
-    "address", "identifier", "name" or "number"."""
+    """Every address, interleukin, RRID, file name and number above in a sentence, in an
+    order drawn, with words and a separator drawn between them; and what each is, by its
+    atom: "address", "identifier", "name" or "number"."""
     planted = [(text, "address") for text in NUMBERED_ADDRESSES]
-    planted += [(text, "identifier") for text in NAMED_RESOURCES]
+    planted += [(text, "identifier") for text in (*NAMED_RESOURCES, *FILE_NAMES)]
     planted += [(text, "name") for text in (*INTERLEUKINS, *NAMES_IN_WORDS, *SUNK_NAMES)]
     planted += [(text, "number") for text in NOT_NAMES]
     gaps = st.sampled_from((" ", ", ", "; ", " and ", " (", ") ", ". "))
@@ -9220,33 +9417,51 @@ def pdf_document(
 #: The signs a figure's negative number is drawn with and a sidecar or a display types it
 #: with: the hyphen, and the minus sign matplotlib draws (`axes.unicode_minus`).
 MINUS_SIGNS = ("-", "\N{MINUS SIGN}")
+#: Every character G3 reads as the hyphen in a figure's number (`gates/figures.py`,
+#: `_DASHES`): the hyphen, the minus sign, Unicode's hyphen and non-breaking hyphen, the
+#: figure dash and the en dash of a range (Drug_Japan D37).
+DASH_SIGNS = (*MINUS_SIGNS, "\N{HYPHEN}", "\N{NON-BREAKING HYPHEN}", "\N{FIGURE DASH}",
+              "\N{EN DASH}")  # fmt: skip
 
 
 @st.composite
 def signed_ticks(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
     """A figure's text, a number to a line, with the displays of the results and the entries
     of its sidecar beside it; and the numbers of the text neither allows. Every kind in each
-    example, in an order drawn: a negative number drawn with either sign and allowed by an
-    entry or a display typed with the other or the same, one allowed by nothing, one with
-    separators of thousands allowed without them, and a number allowed only with the
-    opposite sign, which is another number."""
-    values = draw(st.lists(st.integers(100, 99999), min_size=11, max_size=11, unique=True))
+    example, in an order drawn: a negative number drawn with each sign of `DASH_SIGNS` and
+    allowed by an entry or a display typed with another or the same, a range ("20–29") drawn
+    with each and allowed by an entry typed with another or the same, one allowed by nothing,
+    one with separators of thousands allowed without them, a number allowed only with the
+    opposite sign, which is another number, a range whose second number differs, and a number
+    drawn with an em dash, which is no sign, allowed by an entry with a hyphen."""
+    values = draw(st.lists(st.integers(100, 99999), min_size=30, max_size=30, unique=True))
     numbers = iter(f"{value / 100:.2f}" for value in values)
+    bands = iter(draw(st.lists(st.integers(1, 89), min_size=8, max_size=8, unique=True)))
 
     def sign() -> str:
-        return draw(st.sampled_from(MINUS_SIGNS))
+        return draw(st.sampled_from(DASH_SIGNS))
 
-    other = {"-": MINUS_SIGNS[1], MINUS_SIGNS[1]: "-"}
     drawn: list[str] = []
     displays: list[str] = []
     ticks: list[str] = []
     unbound: list[str] = []
     for kind in ("tick", "display"):
-        for written in MINUS_SIGNS:
+        for written in DASH_SIGNS:
             number = next(numbers)
             drawn.append(written + number)
-            typed = draw(st.sampled_from((other[written], written))) + number
-            (ticks if kind == "tick" else displays).append(typed)
+            (ticks if kind == "tick" else displays).append(sign() + number)
+    for written in DASH_SIGNS:
+        low = next(bands)
+        drawn.append(f"{low}{written}{low + 9}")
+        ticks.append(f"{low}{sign()}{low + 9}")
+    low = next(bands)
+    drawn.append(f"{low}{sign()}{low + 9}")
+    ticks.append(f"{low}{sign()}{low + 8}")
+    unbound.append(drawn[-1])
+    em = "\N{EM DASH}" + next(numbers)
+    drawn.append(em)
+    ticks.append("-" + em[1:])
+    unbound.append(em)
     for _ in range(2):
         number = sign() + next(numbers)
         drawn.append(number)
@@ -9260,7 +9475,7 @@ def signed_ticks(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]
     unbound.append(positive)
     negative = sign() + next(numbers)
     drawn.append(negative)
-    displays.append(negative.lstrip("".join(MINUS_SIGNS)))
+    displays.append(negative.lstrip("".join(DASH_SIGNS)))
     unbound.append(negative)
     order = draw(st.permutations(range(len(drawn))))
     return "\n".join(drawn[at] for at in order), displays, ticks, unbound
@@ -9340,6 +9555,130 @@ def pdf_figures(draw: st.DrawFn) -> tuple[bytes, list[float], list[float]]:
     document = pdf_document(content, forms={"X1": (form_drawn, written(form_matrix).decode())},
                             split=True)  # fmt: skip
     return document, sorted(texts + form_texts), sorted(lines + form_lines)
+
+
+# ------------------------------------------------------------ a PDF figure rendered again
+
+#: What a renderer stamps on a PDF on every run (`gates/figures.py`, `_pdf_content`), each
+#: in every rendering `pdf_renders` draws: the dates of the information dictionary, one
+#: written as a literal string and one in hexadecimal, its `/ID`, the dates of uncompressed
+#: XMP metadata, as elements and as an attribute, and the dates of an information dictionary
+#: packed in an object stream compressed by Flate, as cairo writes one (Drug_Japan D18).
+PDF_STAMPS = ("literal date", "hexadecimal date", "identifier", "xmp element", "xmp attribute",
+              "object stream")  # fmt: skip
+#: What a PDF draws that looks like a stamp and is no stamp, each changed in one rendering
+#: of `pdf_renders`: a label's number, a date typed as text in the page's content stream,
+#: in the shape of the dictionary's, and XMP's element typed there too.
+PDF_DRAWN = ("label", "drawn date", "drawn xmp")
+
+
+@st.composite
+def pdf_renders(draw: st.DrawFn) -> dict[str, Any]:
+    """A PDF figure rendered twice, `first` and `again`, which differ in every stamp of
+    `PDF_STAMPS` and in nothing drawn; and, under `otherwise`, a rendering for each kind of
+    `PDF_DRAWN` that differs from `first` in that alone, its stamps as `first` has them. A
+    date has the same shape in all of them, as one renderer writes it: a date of another
+    length moves the offsets after it (Known gaps)."""
+    import zlib
+
+    zone = draw(st.sampled_from(("", "Z", "+09'00'", "-05'00'")))
+    dates = draw(st.lists(st.integers(10**13, 10**14 - 1), min_size=2, max_size=2, unique=True))
+    identifiers = draw(st.lists(st.text("0123456789abcdef", min_size=32, max_size=32),
+                                min_size=2, max_size=2, unique=True))  # fmt: skip
+    label, drawn_year = draw(st.integers(100, 999)), draw(st.integers(1990, 2030))
+    shown = draw(st.sampled_from(("CreationDate", "ModDate")))
+
+    def rendered(stamp: int, drawn: str | None) -> bytes:
+        when = f"D:{dates[stamp]}{zone}".encode()
+        number = label + (drawn == "label")
+        year = drawn_year + (drawn == "drawn date")
+        xmp_year = drawn_year + (drawn == "drawn xmp")
+        content = (b"BT /F1 12 Tf 10 10 Td (%d.5) Tj ET\n" % number
+                   + b"BT 10 30 Td (/%s (D:%d0101)) Tj ET\n" % (shown.encode(), year)
+                   + b"BT 10 50 Td (<xmp:CreateDate>%d</xmp:CreateDate>) Tj ET" % xmp_year)
+        body = pdf_document(content, compress=False)[: -len(b"%%EOF\n")]
+        iso = f"{str(dates[stamp])[:4]}-{str(dates[stamp])[4:6]}-01T00:00:{stamp:02d}"
+        xml = (f'<x:xmpmeta><rdf:Description xmp:MetadataDate="{iso}">'
+               f"<xmp:CreateDate>{iso}</xmp:CreateDate><xmp:ModifyDate>{iso}</xmp:ModifyDate>"
+               "</rdf:Description></x:xmpmeta>").encode()  # fmt: skip
+        packed = b"60 0 << /Producer (cairo) /CreationDate (%s) /ModDate (%s) >>" % (when, when)
+        packed = zlib.compress(b"60 0\n" + packed, 0)
+        body += (b"50 0 obj\n<< /Producer (R) /CreationDate (%s) /ModDate <%s> >>\nendobj\n"
+                 % (when, when.hex().encode())
+                 + b"51 0 obj\n<< /Type /Metadata /Subtype /XML /Length %d >>\nstream\n"
+                 % len(xml) + xml + b"\nendstream\nendobj\n"
+                 + b"52 0 obj\n<< /Type /ObjStm /N 1 /First 5 /Length %d /Filter /FlateDecode"
+                 b" >>\nstream\n" % len(packed) + packed + b"\nendstream\nendobj\n"
+                 + b"trailer\n<< /Root 1 0 R /Info 50 0 R /ID [<%s> <%s>] >>\n%%%%EOF\n"
+                 % (identifiers[stamp].encode(), identifiers[stamp].encode()))  # fmt: skip
+        return body
+
+    return {"first": rendered(0, None), "again": rendered(1, None),
+            "otherwise": {kind: rendered(0, kind) for kind in PDF_DRAWN}}  # fmt: skip
+
+
+# ------------------------------------------------- the author's reply to a figure review
+
+#: How an answer in the reply to a figure review quotes the manuscript (`gates/figure_review.py`,
+#: `answered`), and whether the quote is found there, each in every example of
+#: `figure_reply_quotes`: a sentence copied, one the manuscript wraps over lines, one with
+#: straight quotation marks there and curly ones in the quote, one with emphasis there, one
+#: holding a binding, quoted with its value as the build prints it and quoted with the
+#: binding as written, and a figure's caption; and not found, a sentence with a word changed,
+#: three words of one, which any paper holds, and words the manuscript does not have.
+REPLY_QUOTES = (
+    ("copied", True), ("wrapped", True), ("curly", True), ("emphasis", True),
+    ("binding printed", True), ("binding written", True), ("caption", True),
+    ("a word changed", False), ("too short", False), ("elsewhere", False),
+)  # fmt: skip
+_REPLY_WORDS = ("legend", "series", "marker", "squares", "circles", "dashed", "interval",
+                "primary", "sensitivity", "analysis", "estimate", "shaded", "band", "axis",
+                "scale", "logarithmic", "label", "panel", "cohort", "reports", "drawn",
+                "ratio", "line", "grey", "black", "filled", "open", "point", "upper",
+                "lower")  # fmt: skip
+#: Words the manuscripts of `figure_reply_quotes` never hold.
+_REPLY_ABSENT = ("zebra", "violin", "harbour", "lantern", "quartz", "meadow", "copper")
+
+
+@st.composite
+def figure_reply_quotes(draw: st.DrawFn) -> tuple[str, dict[str, str], list[tuple[str, bool]]]:
+    """A Markdown manuscript, the displays of the results its bindings print, and an answer's
+    quote for every kind of `REPLY_QUOTES`, in an order drawn, each with whether it is found
+    in the manuscript as built."""
+    words = iter(draw(st.permutations(_REPLY_WORDS)))
+    value = f"{draw(st.integers(1, 9))}.{draw(st.integers(10, 99))}"
+    shown = {"results.estimate.point": value}
+    paragraphs, quotes = ["# Results\n"], []
+    for index in draw(st.permutations(range(len(REPLY_QUOTES)))):
+        kind, found = REPLY_QUOTES[index]
+        said = [next(words) for _ in range(3)]
+        sentence = " ".join(said).capitalize()
+        if kind in ("binding printed", "binding written"):
+            written = f"{sentence} {{{{results.estimate.point}}}} overall."
+            quote = (f"{sentence} {value} overall" if kind == "binding printed"
+                     else f"{sentence} {{{{results.estimate.point}}}} overall")  # fmt: skip
+        elif kind == "curly":
+            written = f'{sentence} "{said[0]}" as drawn.'
+            quote = f"{sentence} \N{LEFT DOUBLE QUOTATION MARK}{said[0]}" \
+                    f"\N{RIGHT DOUBLE QUOTATION MARK} as drawn"
+        elif kind == "emphasis":
+            written = f"{sentence} *as* drawn here."
+            quote = f"{sentence} as drawn here"
+        elif kind == "wrapped":
+            written = f"{said[0].capitalize()} {said[1]}\n{said[2]} as drawn\nhere."
+            quote = f"{sentence} as drawn here"
+        elif kind == "caption":
+            written = f"Figure {draw(st.integers(1, 9))}. {sentence} as drawn."
+            quote = f"{sentence} as drawn"
+        else:
+            written = f"{sentence} as drawn today."
+            quote = {"copied": f"{sentence} as drawn today",
+                     "a word changed": f"{sentence} as {_REPLY_ABSENT[0]} today",
+                     "too short": " ".join(said),
+                     "elsewhere": " ".join(_REPLY_ABSENT[1:6])}[kind]  # fmt: skip
+        paragraphs.append(written)
+        quotes.append((quote, found))
+    return "\n\n".join(paragraphs) + "\n", shown, quotes
 
 
 # ------------------------------------------------------------------- a publisher's proof
@@ -10934,6 +11273,231 @@ def hidden_pages(draw: st.DrawFn) -> dict[str, Any]:
         "at": at}}  # fmt: skip
 
 
+#: What a cell of a generated workbook holds: its own word as text, its own number, or its
+#: own word in a run of white text after a run "x " (`readings.hidden_workbook`).
+CELL_KINDS = ("text", "number", "rich")
+#: The colours a run of words to a model in a cell is drawn in: each shows its text.
+_SHOWN_RUNS = ("000000", "808080", "404040")
+#: The columns of a generated sheet.
+_SHEET_COLUMNS = range(1, 13)
+
+
+#: What a workbook's defined names hold (`hidden_workbooks`): a constant, which is said; and,
+#: counted, cells deleted, Excel's own names and references to cells or formulas.
+_NAMES_CONSTANT = ("0.05", "TRUE", "{1,2;3,4}", '"Total"', "=12%")
+_NAMES_GONE = ("#REF!", "Data!#REF!", "SUM(#REF!)")
+_NAMES_OWN = (("Print_Area", "Data!$A$1:$C$9"), ("_FilterDatabase", "Data!$A$1:$B$4"),
+              ("Print_Titles", "Data!$1:$2"))  # fmt: skip
+_NAMES_REFERRING = ("Data!$A$1", "'Notes 2'!$B$2:$C$3", 'IF(Data!$A$1>0,"yes","no")')
+
+
+#: What a comment of a generated workbook's thread says, and a note's own words: none a word
+#: with a digit, so that none is taken for a cell's word.
+_THREAD_TEXTS = ("Fine.", "Checked against the registry.", "Agreed, thanks.",
+                 "The source is the census table.", "See the second sheet.")  # fmt: skip
+#: The note Excel writes beside a thread for versions that read no threads, in the shape it
+#: has in every language: a heading in brackets, a line that links Microsoft's page, and
+#: each text of the thread after a label. The English is Excel's; the other is the same shape
+#: in other words, as an Excel in another language writes it (round 1 of #1024).
+THREAD_COPIES = (
+    ("[Threaded comment]", "Your version of Excel allows you to read this threaded comment; "
+     "however, any edits to it will get removed if the file is opened in a newer version of "
+     "Excel. Learn more: https://go.microsoft.com/fwlink/?linkid=870924", "Comment:", "Reply:"),
+    ("[スレッド化されたコメント]", "このバージョンの Excel では、スレッド化されたコメントを読む"
+     "ことができます。詳細: https://go.microsoft.com/fwlink/?linkid=870924", "コメント:", "返信:"),
+)  # fmt: skip
+
+
+def thread_copy(form: tuple[str, str, str, str], thread: list[str]) -> str:
+    """The note of `THREAD_COPIES`' `form` that Excel writes beside `thread`."""
+    heading, why, comment, reply = form
+    said = "".join(f"\n{reply if n else comment}\n    {text}" for n, text in enumerate(thread))
+    return f"{heading}\n\n{why}\n{said}"
+
+
+#: What a note shaped like Excel's copy of a thread may carry beyond the thread, each said
+#: whole: a figure in its heading, in its line of why or in a label, that line past 400
+#: characters, or a text the thread does not hold (round 2 of #1024).
+COPY_FORGERIES = ("heading", "why", "label", "long", "more")
+#: Where in Excel's copy of a thread a zero-width character may stand inside a word, said
+#: though the copy is not: its heading, its line of why and a label. Only between Latin
+#: letters is one said (`zero_width_in`), so these are in `THREAD_COPIES`' English form.
+COPY_ZERO_WIDTHS = ("heading", "why", "label")
+_FIGURES = ("412", "n=412", "４１２", "380→412")
+_LONG_WHY = "This copy is kept for versions of Excel that read no threads. " * 6
+#: The looks under which a nought of a generated workbook is said, as Excel shows it in
+#: no figure of its own, two dashes or a dash beside a figure, and those under which it is
+#: not: the dash of Excel's Accounting format, with a currency beside it or not, as a sign,
+#: in letters or as a code, and a section of a dash alone (rounds 2 and 3 of #1024).
+ZERO_SAID = ("format-hidden", "format-literal", "format-zero-blank", "format-zero-padded",
+             "format-zero-figure", "format-zero-dashes", "format-zero-dash-figure")  # fmt: skip
+ZERO_UNSAID = ("format-accounting", "format-zero-yen", "format-zero-krona", "format-zero-usd",
+               "format-dash")  # fmt: skip
+
+
+def forged_copy(form: tuple[str, str, str, str], thread: list[str], forgery: str, figure: str,
+                more: str) -> str:  # fmt: skip
+    """Excel's copy of `thread` in `form`, with `forgery` of `COPY_FORGERIES` made in it."""
+    heading, why, comment, reply = form
+    if forgery == "heading":
+        heading = f"{heading[:-1]} {figure}]"
+    elif forgery == "why":
+        why = f"{figure} {why}"
+    elif forgery == "label":
+        comment = f"{comment[:-1]}{figure}{comment[-1]}"
+    elif forgery == "long":
+        why = _LONG_WHY + why
+    else:
+        thread = [*thread, more]
+    return thread_copy((heading, why, comment, reply), thread)
+
+
+def _inside_latin_words(text: str) -> list[int]:
+    """Where in `text` a character would stand between two Latin letters."""
+    return [n for n in range(1, len(text))
+            if all(c.isascii() and c.isalpha() for c in text[n - 1 : n + 1])]  # fmt: skip
+
+
+@st.composite
+def hidden_workbooks(draw: st.DrawFn) -> dict[str, Any]:
+    """A workbook for `readings.hidden_workbook`. A sheet that shows holds a cell of every
+    look of `SHEET_LOOKS` and every kind of `CELL_KINDS`, in rows and columns that show, in
+    an order drawn; a hidden row, a row of no height, a hidden column and a column of no
+    width, each holding cells; beside it a hidden sheet and a very hidden one, of a few cells
+    each, the three in an order drawn. Each cell holds a word (`alpha3`) or a number
+    (`3.5`) of its own, its text shared or written in the cell. And four of
+    `TO_A_MODEL_SAID`: in a cell that shows, split across runs that show, a zero-width
+    character inside one of its words; in the hidden row; in a note on a cell; and in a
+    defined name. `planted` names the four rules and the word. Beside that name, one holding
+    a constant, and of those counted rather than said, at least one of each kind: one that
+    refers to cells deleted (`#REF!`), one of Excel's own (`_xlnm.`) and one that refers to
+    cells, in an order drawn; `counted` says how many of each. On cells of their own, threads
+    and notes: a thread with Excel's copy of it beside it in each form of `THREAD_COPIES`, a
+    thread with a note of its own words beside it, and two notes on one cell; `noted` says
+    what is said there, each [cell, text] (round 1 of #1024). Beside threads, a note in the
+    copy's shape made in each way of `COPY_FORGERIES`, which is said, and the copy with a
+    zero-width character in each place of `COPY_ZERO_WIDTHS`, which is not, its character
+    said at the cells `marked`. In a row of its own, a nought under each look of `ZERO_SAID`
+    and `ZERO_UNSAID`, in an order drawn, each [cell, look] in `zeroed` (round 2)."""
+    counted = iter(range(1, 10_000))
+    looks = sorted(SHEET_LOOKS)
+
+    def cell(column: int, look: str, kind: str) -> list[Any]:
+        n = next(counted)
+        held = f"{n}.5" if kind == "number" else f"{TAGS[n % len(TAGS)]}{n}"
+        return [column, look, kind, held, draw(st.booleans())]
+
+    def drawn_cell(column: int) -> list[Any]:
+        return cell(column, draw(st.sampled_from(looks)), draw(st.sampled_from(CELL_KINDS)))
+
+    hidden_columns = draw(st.lists(st.sampled_from(_SHEET_COLUMNS[1:]), min_size=2, max_size=2,
+                                   unique=True))  # fmt: skip
+    shown_columns = [column for column in _SHEET_COLUMNS if column not in hidden_columns]
+    pairs = list(draw(st.permutations([(look, kind) for look in looks for kind in CELL_KINDS])))
+    rows: list[list[Any]] = []
+    while pairs:
+        columns = sorted(draw(st.lists(st.sampled_from(shown_columns), min_size=1, max_size=4,
+                                       unique=True)))  # fmt: skip
+        rows.append(["", [cell(column, *pair) for column, pair
+                            in zip(columns[: len(pairs)], pairs[: len(columns)], strict=True)]])
+        pairs = pairs[len(columns) :]
+    (rule, said), (row_rule, row_said), (note_rule, note), (name_rule, name) = draw(
+        st.permutations(TO_A_MODEL_SAID))[:4]  # fmt: skip
+    words = said.split(" ")
+    at = draw(st.sampled_from([n for n, one in enumerate(words) if len(one) > 1]))
+    inside = draw(st.integers(1, len(words[at]) - 1))
+    planted = words[at]
+    words[at] = planted[:inside] + draw(st.sampled_from(ZERO_WIDTHS)) + planted[inside:]
+    phrase = " ".join(words)
+    cuts = sorted(draw(st.lists(st.integers(1, len(phrase) - 1), max_size=3, unique=True)))
+    runs = [[phrase[start:end], draw(st.sampled_from(_SHOWN_RUNS))]
+            for start, end in zip([0, *cuts], [*cuts, len(phrase)], strict=True)]  # fmt: skip
+    rows.insert(draw(st.integers(0, len(rows))),
+                ["", [[draw(st.sampled_from(shown_columns)), "plain", "runs", runs, True]]])
+    for column in hidden_columns:
+        for row in draw(st.lists(st.sampled_from(range(len(rows))), min_size=1, max_size=2,
+                                 unique=True)):  # fmt: skip
+            if all(one[0] != column for one in rows[row][1]):
+                rows[row][1] = sorted([*rows[row][1], drawn_cell(column)], key=lambda one: one[0])
+    for how in ("hidden", "no height"):
+        columns = sorted(draw(st.lists(st.sampled_from(_SHEET_COLUMNS), min_size=1, max_size=3,
+                                       unique=True)))  # fmt: skip
+        rows.insert(draw(st.integers(0, len(rows))), [how, [drawn_cell(c) for c in columns]])
+    hidden_row = next(row for row in rows if row[0] == "hidden")
+    free = [c for c in _SHEET_COLUMNS if all(one[0] != c for one in hidden_row[1])]
+    hidden_row[1] = sorted([*hidden_row[1], [free[0], "plain", "text", row_said, True]],
+                           key=lambda one: one[0])  # fmt: skip
+    numbered, number = [], 0
+    for how, cells in rows:
+        number += draw(st.integers(1, 3))
+        numbered.append([number, how, cells])
+    zero_looks = draw(st.permutations([*ZERO_SAID, *ZERO_UNSAID]))
+    number += draw(st.integers(1, 3))
+    numbered.append([number, "", [[14 + n, look, "number", "0", False]
+                                  for n, look in enumerate(zero_looks)]])  # fmt: skip
+    zeroed = [[f"{column_letters(14 + n)}{number}", look] for n, look in enumerate(zero_looks)]
+    names = draw(st.permutations(sorted(SHEET_NAMES)))
+    states = draw(st.permutations(["", "hidden", "veryHidden"]))
+    sheets = []
+    for sheet_name, state in zip(names[:3], states, strict=True):
+        if not state:
+            shown_row = next(row for row in numbered if not row[1] and row[2][0][2] != "runs")
+            noted = f"{column_letters(shown_row[2][0][0])}{shown_row[0]}"
+            texts = st.sampled_from(_THREAD_TEXTS)
+            copied = [draw(st.lists(texts, min_size=1, max_size=3)) for _form in THREAD_COPIES]
+            beside, own, first, second = (draw(texts) for _ in range(4))
+            threaded = [*([f"M{n + 1}", text] for n, thread in enumerate(copied)
+                          for text in thread), ["M8", beside]]  # fmt: skip
+            notes = [[noted, note], ["M8", own], ["M9", first], ["M9", second],
+                     *([f"M{n + 1}", thread_copy(form, thread)] for n, (form, thread)
+                       in enumerate(zip(THREAD_COPIES, copied, strict=True)))]  # fmt: skip
+            said_noted = [*threaded, ["M8", own], ["M9", first], ["M9", second]]
+            for n, forgery in enumerate(COPY_FORGERIES):
+                note_at, thread = f"N{n + 1}", draw(st.lists(texts, min_size=1, max_size=2))
+                forged = forged_copy(draw(st.sampled_from(THREAD_COPIES)), thread, forgery,
+                                     draw(st.sampled_from(_FIGURES)), draw(texts))  # fmt: skip
+                threaded += [[note_at, text] for text in thread]
+                notes.append([note_at, forged])
+                said_noted += [*([note_at, text] for text in thread), [note_at, forged]]
+            marked = []
+            for n, place in enumerate(COPY_ZERO_WIDTHS):
+                note_at, thread = f"O{n + 1}", draw(st.lists(texts, min_size=1, max_size=2))
+                heading, why, comment, reply = THREAD_COPIES[0]
+                before = why[: why.index("https")]
+                segment = {"heading": heading, "why": before, "label": comment}[place]
+                at = draw(st.sampled_from(_inside_latin_words(segment)))
+                segment = segment[:at] + draw(st.sampled_from(ZERO_WIDTHS)) + segment[at:]
+                form = {"heading": (segment, why, comment, reply),
+                        "why": (heading, segment + why[len(before) :], comment, reply),
+                        "label": (heading, why, segment, reply)}[place]  # fmt: skip
+                threaded += [[note_at, text] for text in thread]
+                notes.append([note_at, thread_copy(form, thread)])
+                said_noted += [[note_at, text] for text in thread]
+                marked.append(note_at)
+            sheets.append({"name": sheet_name, "state": state, "rows": numbered,
+                           "cols": [[c, h] for c, h in zip(hidden_columns, ("hidden", "no width"),
+                                                           strict=True)],
+                           "notes": draw(st.permutations(notes)),
+                           "threaded": threaded})  # fmt: skip
+            continue
+        cells = draw(st.integers(1, 4))
+        sheets.append({"name": sheet_name, "state": state, "cols": [],
+                       "rows": [[n + 1, "", [drawn_cell(1)]] for n in range(cells)]})  # fmt: skip
+    gone = draw(st.lists(st.sampled_from(_NAMES_GONE), min_size=1, max_size=3))
+    own = draw(st.lists(st.sampled_from(_NAMES_OWN), min_size=1, max_size=3, unique=True))
+    referring = draw(st.lists(st.sampled_from(_NAMES_REFERRING), min_size=1, max_size=2))
+    defined = [["planted", f'"{name}"', False],
+               ["constant", draw(st.sampled_from(_NAMES_CONSTANT)), draw(st.booleans())],
+               *([f"gone{n}", text, False] for n, text in enumerate(gone)),
+               *([f"_xlnm.{one}", text, True] for one, text in own),
+               *([f"cells{n}", text, False] for n, text in enumerate(referring))]  # fmt: skip
+    return {"sheets": sheets, "names": draw(st.permutations(defined)), "noted": said_noted,
+            "marked": marked, "zeroed": zeroed,
+            "planted": [rule, row_rule, note_rule, name_rule, planted],
+            "counted": [len(gone) + len(own) + len(referring), len(gone), len(own)]}  # fmt: skip
+
+
+
 # ------------------------------------------------------------------- saved journal pages
 
 #: How a saved page sets a paragraph: the blocks a browser lays out on a line of their own,
@@ -11042,6 +11606,8 @@ DATED = (
     "downloaded", "covering", "up to", "until", "retrieved", "snapshot", "<!-- extracted -->",
     "{{results.dictionary.icd_10}}", "{{method.extraction}}", "[@extracted2020]", "queries",
     "obtaining", "locked", "through",
+    # Drug_Japan D38: a date the analysis declares one of an event, and the word of its case.
+    "{{results.law.widened}}", "covered",
 )  # fmt: skip
 
 
@@ -21714,12 +22280,13 @@ def _quotation_asked(drawn: tuple[tuple[str, str], str, str]) -> dict[str, str]:
     return {"source": source, "quote": quote, "value": value}
 
 
-#: An address and an interleukin, where G2 reads every number: what it reads as no number.
+#: An address, an interleukin and a file name, where G2 reads every number: what it reads
+#: as no number, and what it reads as one beside them.
 NAMED_BLOCKS = tuple(
     f" {name} "
     for name in (
         *NUMBERED_ADDRESSES, *INTERLEUKINS, *NAMES_IN_WORDS, *TERM_LOOKALIKES,
-        *RAISED_AFTER_A_CAPITAL,
+        *RAISED_AFTER_A_CAPITAL, *FILE_NAMES, *FILE_LOOKALIKES,
     )
 )  # fmt: skip
 #: What a paper converted from Word has that `check` reads: bold in its tables and in its
@@ -22006,6 +22573,67 @@ def table_braces(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, str]]:
     spec = {"caption": written[0], "columns": written[1:4],
             "rows": [written[4 + 3 * row:7 + 3 * row] for row in range(4)]}  # fmt: skip
     return spec, {place: found for place, (_typed, found) in planted.items() if found}
+
+
+# ------------------------------------------------------------- a table's row in the ledger
+
+#: The labels of a table's rows and the headings of its columns, as a source prints them, each
+#: with the words in it as G7 counts them: a run between spaces that holds a letter (HTA B3).
+TABLE_ROW_LABELS = (("Hypertension", 1), ("Hot flushes", 2), ("Bone fracture or osteoporosis", 4),
+                    ("Fatigue, any grade", 3), ("Severe neutropenia", 2))  # fmt: skip
+TABLE_HEADINGS = (("Letrozole (n = 120), n (%)", 3), ("Placebo group, events (%)", 3),
+                  ("Tamoxifen arm (N = 98) n (%)", 4),
+                  ("Exemestane, patients with event, %", 4))  # fmt: skip
+#: Labels that hold a number, as a grade's, a type's or a stage's does, each with its two
+#: words; the number they hold is the row's value (review round 1 of #1057).
+TABLE_NUMBERED_LABELS = ("Grade {} neutropenia", "Type {} diabetes", "Stage {} disease")
+#: The five ways a ledger entry may record a table's row, one of each in every table drawn:
+#: as it should, as it should with a label that holds the value, with the value stated twice
+#: in the row, with another row's label, and with the heading of a column the table does not
+#: have; and what G7 says of each.
+TABLE_ROW_KINDS = {"once": [], "numbered": [], "twice": ["value-twice-in-row"],
+                   "label": ["row-not-in-quote"], "heading": ["column-not-in-source"]}  # fmt: skip
+
+
+@st.composite
+def table_rows(draw: st.DrawFn) -> dict[str, Any]:
+    """A table as a source's text lays it out: its title, a line of headings, two arms'
+    columns of a count and its share and a column of P, and five rows in an order drawn, the
+    cells set apart by runs of spaces. No label holds a digit but the numbered one, which
+    holds its row's value, and no heading but in its n. Each
+    row is quoted, as an author copies it, for a ledger entry of one kind of
+    `TABLE_ROW_KINDS`: its value is the first arm's share, which the second arm's states
+    again in the row of "twice" alone; the counts are of three digits, so no number of the
+    row holds the value. With each entry, what G7 says of it and how many words show what
+    its value is of: its label's and its heading's."""
+    (first, first_words), (second, _), (absent, absent_words), _ = draw(
+        st.permutations(TABLE_HEADINGS))
+    labels = draw(st.permutations(TABLE_ROW_LABELS))
+    kinds = draw(st.permutations(list(TABLE_ROW_KINDS)))
+
+    def gap() -> str:
+        return " " * draw(st.integers(1, 8))
+
+    lines = ["Table 2. Adverse events", f"Event{gap()}{first}{gap()}{second}{gap()}P"]
+    entries = []
+    unnumbered = iter(labels[:4])
+    for kind in kinds:
+        value, shift = draw(st.integers(1, 99)), draw(st.integers(1, 98))
+        if kind == "numbered":
+            label, words = draw(st.sampled_from(TABLE_NUMBERED_LABELS)).format(value), 2
+        else:
+            label, words = next(unnumbered)
+        again = value if kind == "twice" else (value - 1 + shift) % 99 + 1
+        counts = draw(st.lists(st.integers(100, 400), min_size=2, max_size=2))
+        row = (f"{label}{gap()}{counts[0]} ({value}){gap()}{counts[1]} ({again}){gap()}"
+               f"0.{draw(st.integers(10, 99))}")  # fmt: skip
+        lines.append(row)
+        heading, heading_words = (absent, absent_words) if kind == "heading" else (first,
+                                                                                    first_words)
+        detail = {"row": labels[4][0] if kind == "label" else label, "column": heading}
+        entries.append({"quote": " ".join(row.split()), "display": str(value), "detail": detail,
+                        "codes": TABLE_ROW_KINDS[kind], "words": words + heading_words})
+    return {"text": "\n".join(lines) + "\n", "entries": entries}
 
 
 # ------------------------------------------------------- claims of novelty or absence, G7
@@ -25844,11 +26472,203 @@ def code_loads_trees(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, Any]]:
     return given, {key: sorted(value, key=json.dumps) for key, value in out.items()}
 
 
+# ---------------------------------------------------------------- the ledger, entry by entry
+
+#: The ways an entry of the ledger is written that the reading of its own text must follow
+#: (`ledger_entries.py`): its key first, its key last, its mapping opening on the line after
+#: its `-`, its key in single and in double quotation marks, a passage of its own that holds
+#: `key:` and a line opening with `#`, comment and blank lines before it, and a comment after
+#: its key. Each a function of the entry's key and the indentation of its fields.
+LEDGER_WAYS: dict[str, Callable[[str, str], list[str]]] = {
+    "key first": lambda key, at: [f"- key: {key}", f"{at}value: 1.5", f"{at}quote: one"],
+    "key last": lambda key, at: ["- value: 2", f"{at}quote: two", f"{at}key: {key}"],
+    "item alone": lambda key, at: ["-", f"{at}key: {key}", f"{at}value: 3"],
+    "single quotes": lambda key, at: [f"- key: '{key}'", f"{at}value: 4"],
+    "double quotes": lambda key, at: [f'- key: "{key}"', f"{at}value: 5"],
+    "passage holding a key": lambda key, at: [
+        "- value: 6", f"{at}quote: |", f"{at}  key: other.entry is in the passage",
+        f"{at}  # and so is this line", f"{at}key: {key}"],
+    "comments before": lambda key, at: ["", "# the next entry", "", f"- key: {key}",
+                                        f"{at}value: 7"],
+    "comment after its key": lambda key, at: [f"- key: {key}  # read by the analysis",
+                                              f"{at}value: 8"],
+}  # fmt: skip
+
+
+@st.composite
+def ledger_files(draw: st.DrawFn) -> dict[str, Any]:
+    """A ledger with an entry written each way of `LEDGER_WAYS`, in an order drawn, under a
+    head drawn, its list indented by nothing or two spaces, with the line ends of Windows or
+    not and spaces drawn at the ends of its lines; and each entry's key and lines, so that a
+    test can write it again with one entry changed or one more. Every example holds every
+    way, so that a reading broken for one meets it under any seed."""
+    ways = draw(st.permutations(sorted(LEDGER_WAYS)))
+    list_at = draw(st.sampled_from(("", "  ")))
+    entries = []
+    for number, way in enumerate(ways):
+        key = f"entry.k{number}"
+        lines = LEDGER_WAYS[way](key, "  ")
+        entries.append({"key": key, "way": way, "lines": [
+            (list_at + line if line and not line.startswith("#") else line) for line in lines]})
+    return {
+        "head": draw(st.sampled_from(("schema: manuscript-guard/ledger/1",
+                                      "# the ledger\nschema: manuscript-guard/ledger/1"))),
+        "entries": entries,
+        "eol": draw(st.sampled_from(("\n", "\r\n"))),
+        "padding": draw(st.sampled_from(("", " ", "\t "))),
+        "after": draw(st.sampled_from(("", "other: x", "# the end"))),
+        "list_at": list_at,
+    }  # fmt: skip
+
+
+def ledger_text(drawn: dict[str, Any], *, changed: int | None = None,
+                extra: bool = False, padding: str | None = None) -> str:
+    """The ledger `ledger_files` drew, with the entry at `changed` given another value, and
+    with one entry more at the end, with `padding` at the ends of its lines in place of the
+    one drawn."""
+    pad = drawn["padding"] if padding is None else padding
+    lines = drawn["head"].split("\n") + ["entries:"]
+    for at, entry in enumerate(drawn["entries"]):
+        written = list(entry["lines"])
+        if at == changed:
+            written.append(f"{drawn['list_at']}  note: changed")
+        lines += written
+    if extra:
+        lines += ["", f"{drawn['list_at']}- key: entry.added", f"{drawn['list_at']}  value: 9"]
+    if drawn["after"]:
+        lines.append(drawn["after"])
+    return drawn["eol"].join(line + pad if line else line for line in lines) + drawn["eol"]
+
+
+#: Sentences a value is quoted from in a full text, each with its value among its words, and
+#: the inline elements JATS sets a word in (HTA B4).
+JATS_SENTENCES = (
+    "The median progression-free survival was 24.1 months with letrozole",
+    "Recurrence occurred in 112 of 2,370 women given anastrozole",
+    "The hazard ratio for distant recurrence was 0.79 after five years of therapy",
+    "Adherence fell to 61% by the third year in the extended cohort",
+)
+JATS_INLINE = ("italic", "bold", "sc", "underline", "monospace", "named-content",
+               "styled-content")  # fmt: skip
+#: The whole numbers a sentence ends on before a citation's number, none of them a value's
+#: whole part anywhere else in a drawn article: joined with the citation's number they would
+#: be a value of their own (round 1 of #1049).
+JATS_STOPPED = ("27", "46", "58")
+#: What a table's picture may say of itself, which is no reading of its cells (round 2 of #1049).
+JATS_PICTURE_WORDS = ("<alt-text>Table {}</alt-text>", "<caption><p>Table {}</p></caption>",
+                      "<long-desc>Table {} as a picture</long-desc>")  # fmt: skip
+#: What a full text opens with, as each server writes it: a declaration alone; Europe PMC's,
+#: with JATS's document type; PMC's, with a byte-order mark and its set's document type,
+#: around the article.
+JATS_PROLOGS = {
+    "declared": '<?xml version="1.0" encoding="UTF-8"?>',
+    "Europe PMC": (
+        '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE article PUBLIC "-//NLM//DTD JATS '
+        '(Z39.96) Journal Archiving and Interchange DTD v1.3 20210610//EN" '
+        '"JATS-archivearticle1.dtd">'
+    ),
+    "PMC": (
+        '\ufeff<?xml version="1.0"?>\n<!DOCTYPE pmc-articleset PUBLIC "-//NLM//DTD ARTICLE SET '
+        '2.0//EN" "https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd">'
+    ),
+}
+#: A formula as a full text gives it, in TeX and in MathML: the MathML is read.
+JATS_FORMULA = (
+    "<inline-formula><alternatives><tex-math>\\chi^2</tex-math><mml:math><mml:msup>"
+    "<mml:mi>\N{GREEK SMALL LETTER CHI}</mml:mi><mml:mn>2</mml:mn></mml:msup></mml:math>"
+    "</alternatives></inline-formula>"
+)
+
+
+def jats_file(body: str, prolog: str) -> bytes:
+    """A JATS article holding `body`, under `prolog`, as a file stores it: inside PMC's set
+    where the prolog names one."""
+    article = (
+        '<article xmlns:mml="http://www.w3.org/1998/Math/MathML" '
+        'xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">'
+        "<front><article-meta><title-group><article-title>A fictional trial</article-title>"
+        f"</title-group></article-meta></front>{body}</article>"
+    )
+    if "pmc-articleset" in prolog:
+        article = f"<pmc-articleset>{article}</pmc-articleset>"
+    return (prolog + article).encode("utf-8")
+
+
+@st.composite
+def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """The body and back of a JATS article, and the quotes a reader takes from it (HTA B4).
+
+    A paragraph holds a sentence of `JATS_SENTENCES`, each word plain, set whole in an inline
+    element, or cut in two with its second part in one, at least one word set whole and one
+    cut, and a citation's number after its stop; two tables each hold a row of a drug, a value
+    and its interval, a cell of it in an inline element, the second given as its picture and
+    its cells (`<alternatives>`), both in the body or in the floats after the back; a sentence
+    names a test by a formula given in TeX and MathML; one gives 13.4 with an exponent beside
+    it; and two end on a whole number, a citation's number after its stop and after its comma
+    (round 1 of #1049). The quotes are the sentence and each row read across."""
+    words = draw(st.sampled_from(JATS_SENTENCES)).split()
+    cuttable = [at for at, word in enumerate(words)
+                if len(word) > 2 and not any(ch.isdigit() for ch in word)]  # fmt: skip
+    cut = draw(st.sampled_from(cuttable))
+    whole = draw(st.sampled_from([at for at in range(len(words)) if at != cut]))
+    written = []
+    for at, word in enumerate(words):
+        tag = draw(st.sampled_from(JATS_INLINE))
+        kind = "cut" if at == cut else "whole" if at == whole else draw(
+            st.sampled_from(("plain", "whole", "cut") if at in cuttable else ("plain", "whole")))
+        if kind == "cut":
+            split = draw(st.integers(1, len(word) - 1))
+            written.append(f"{word[:split]}<{tag}>{word[split:]}</{tag}>")
+        elif kind == "whole":
+            written.append(f"<{tag}>{word}</{tag}>")
+        else:
+            written.append(word)
+    cited = draw(st.integers(1, 40))
+    paragraph = (f"<p>{' '.join(written)}.<sup><xref ref-type=\"bibr\" rid=\"b{cited}\">"
+                 f"{cited}</xref></sup></p>")  # fmt: skip
+    tables, rows = [], []
+    for number in (1, 2):
+        drug = draw(st.sampled_from(("Letrozole", "Anastrozole", "Exemestane", "Tamoxifen")))
+        value = draw(st.sampled_from(("12.4", "8.0", "31.7", "0.82")))
+        low, high = draw(st.sampled_from((("10.1", "14.5"), ("6.2", "9.9"), ("0.71", "0.95"))))
+        cells = [drug, value, f"({low}\N{EN DASH}{high})"]
+        marked = draw(st.integers(0, 2))
+        tag = draw(st.sampled_from(JATS_INLINE))
+        cells[marked] = f"<{tag}>{cells[marked]}</{tag}>"
+        table = (
+            "<table><thead><tr><th>Drug</th><th>Median</th><th>95% CI</th></tr></thead><tbody>"
+            "<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr></tbody></table>"
+        )
+        if number == 2:
+            said = draw(st.sampled_from(JATS_PICTURE_WORDS)).format(number)
+            table = (f'<alternatives><graphic xlink:href="t{number}.jpg">{said}</graphic>'
+                     f"{table}</alternatives>")  # fmt: skip
+        tables.append(f'<table-wrap id="t{number}"><label>Table {number}</label><caption><p>'
+                      f"Outcomes by drug</p></caption>{table}</table-wrap>")  # fmt: skip
+        rows.append(f"{drug} {value} ({low}-{high})")
+    formula = f"<p>The {JATS_FORMULA} test was used.</p>"
+    exponent = "<p>The rate was 13.4<sup>2</sup> overall.</p>"
+    stops = [
+        f"<p>The incidence was {draw(st.sampled_from(JATS_STOPPED))}{stop}<sup><xref "
+        f'ref-type="bibr" rid="b{cited}">{cited}</xref></sup> {after}</p>'
+        for stop, after in ((".", "Rates fell."), (",", "as before."))
+    ]
+    rest = draw(st.permutations([formula, exponent, *stops]))
+    floated = draw(st.booleans())
+    table = "".join(tables)
+    body = ("<body><sec><title>Results</title>" + paragraph + "".join(rest)
+            + ("" if floated else table) + "</sec></body><back><ref-list><ref id=\"b1\">"
+            "<mixed-citation>A reference.</mixed-citation></ref></ref-list></back>"
+            + (f"<floats-group>{table}</floats-group>" if floated else ""))  # fmt: skip
+    return body, [" ".join(words) + ".", *rows]
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
+    "hard-broken glossaries": hard_broken_glossaries(),
     "pdf headings": st.one_of(
         pdf_heading_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         placed_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
@@ -25865,6 +26685,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "checker methods": method_claims().flatmap(lambda drawn: st.sampled_from(drawn[:3])),
     "prose quotations": texts(QUOTED),
     "passages": passage_files().map(lambda drawn: drawn[0]),
+    "table rows": table_rows(),
     "passage claims": passage_claims().map(lambda drawn: drawn[0]),
     "finding quotes": finding_quotes().map(lambda drawn: drawn[0]),
     "finding places": finding_places().flatmap(lambda drawn: st.sampled_from(drawn[0])),
@@ -25943,6 +26764,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts().map(lambda text: {"text": text}),
     ),
     "boxes": box_papers().map(lambda drawn: drawn[0]),
+    "main text count": st.tuples(
+        main_text_papers(), st.sets(st.sampled_from(("statements", "boxes"))), st.booleans(),
+    ).map(lambda drawn: {"text": drawn[0][0], "boxes": list(BOX_RULES),
+                         "statements": [STATEMENT_PATTERN, *PROFILE_PATTERNS] if drawn[2]
+                         else [],
+                         "includes": sorted(drawn[1])}),  # fmt: skip
     "communicate anchors": st.one_of(
         communication_texts().map(lambda drawn: {"text": drawn[0]}),
         texts().map(lambda text: {"text": text}),
@@ -25983,6 +26810,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "quoted whole": texts(WHOLE),
     "labels": texts(LABELLED),
     "data dates": texts(DATED),
+    "ledger entries": st.one_of(
+        ledger_files().map(lambda drawn: ledger_text(drawn)),
+        texts(),
+    ),
     "deviations": texts(),
     "planned results": planned_plans().map(lambda drawn: drawn[0]),
     "plan declarations": declared_plans().map(lambda drawn: drawn["plan"]),
@@ -26035,6 +26866,14 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                       "files": list(GRAPHICS_FILES)}),  # fmt: skip
     # As text, a byte a character, so that the bytes pass to a reader as they are.
     "pdf figure": pdf_figures().map(lambda drawn: drawn[0].decode("latin-1")),
+    "pdf figure digest": st.one_of(
+        pdf_renders().flatmap(lambda drawn: st.sampled_from(
+            [drawn["first"], drawn["again"], *drawn["otherwise"].values()])),
+        pdf_figures().map(lambda drawn: drawn[0]),
+    ).map(lambda document: document.decode("latin-1")),
+    "figure review answer": figure_reply_quotes().map(
+        lambda drawn: {"text": drawn[0], "shown": drawn[1],
+                       "quotes": [quote for quote, _found in drawn[2]]}),
     "quote words": st.fixed_dictionaries(
         {
             "quote": texts(UNSPACED_SAID),
@@ -26230,6 +27069,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "limit stated": st.fixed_dictionaries(
         {"text": texts(QUOTED_LIMITS), "value": st.sampled_from((3500, 4, 14, 35000, 500))}
     ),
+    "JATS full texts": jats_articles().map(
+        lambda drawn: {"files": [jats_file(drawn[0], prolog).decode("utf-8")
+                                 for prolog in JATS_PROLOGS.values()]}
+    ),
     "abbreviations": st.fixed_dictionaries(
         {
             "text": st.tuples(
@@ -26278,6 +27121,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "blind family names": texts((*NAMED, "Example", "Example-based", "van der Berg", "O'Brien")),
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
+    "hidden workbook": hidden_workbooks(),
     "saved journal page": saved_pages(),
     "stored page": stored_pages(),
     "value as printed": printed_values(),

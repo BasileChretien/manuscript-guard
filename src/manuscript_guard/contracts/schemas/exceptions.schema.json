@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/exceptions/1",
+  "title": "manuscript-guard cited works whose document cannot be stored",
+  "description": "Each cited work whose document neither `sync-sources` nor the authors could store under literature/sources/: why, in a reason from a fixed list and in the author's own words, what stands in for it on a co-author's checker page, and the person who says so. The author's file: no command writes it. A work cited with neither a stored copy nor an exception here is a warning at internal review and a failure at submission, and `checker build` writes no page while one is left.",
+  "type": "object",
+  "required": ["schema", "works"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/exceptions/1" },
+    "works": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/work" }
+    }
+  },
+  "$defs": {
+    "work": {
+      "type": "object",
+      "required": ["key", "reason", "note", "instead", "by", "signed_on"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^\\S+$",
+          "description": "The work's citation key, as the manuscript cites it and references.bib holds it."
+        },
+        "reason": {
+          "enum": ["paywalled", "print-only", "gone", "restricted", "personal-communication", "other"],
+          "description": "`paywalled`: no author has access to it. `print-only`: it exists only in print. `gone`: it was withdrawn, and no archived copy was found. `restricted`: it is confidential, or may not be shared. `personal-communication`: nothing written exists. `other`: the note says what."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "The author's own words: what was tried, and why the document cannot be had."
+        },
+        "instead": {
+          "enum": ["abstract", "secondary", "excerpt", "nothing"],
+          "description": "What stands in for the document on a co-author's page. `abstract`: the work's abstract, stored under literature/sources/. `secondary`: another work that reports it, named in `secondary`, whose copy is stored. `excerpt`: the author's own copy of the cited words, typed or scanned, in the file `file` names. `nothing`: the co-author has the reference alone."
+        },
+        "secondary": {
+          "type": "string",
+          "pattern": "^\\S+$",
+          "description": "With `instead: secondary`: the citation key of the work that reports this one."
+        },
+        "passage": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "With `instead: secondary`, optional: the words of the secondary work that report this one, outlined on its page."
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "With `instead: excerpt`: the file, from literature/, that holds the author's copy of the cited words, as literature/sources/<key>.excerpt.pdf."
+        },
+        "by": {
+          "type": ["string", "null"],
+          "description": "The person who says the document cannot be had. Empty while the entry waits for them: it then counts as no exception. A model may draft the entry, and name itself in entered_by, but may not sign it."
+        },
+        "signed_on": { "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The day the person in `by` signed it, as YYYY-MM-DD." },
+        "entered_by": {
+          "type": "string",
+          "description": "Optional: who typed the entry, and on whose word, where that is not the person in `by`."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "instead": { "const": "secondary" } } },
+          "then": { "required": ["secondary"] },
+          "else": { "not": { "anyOf": [{ "required": ["secondary"] }, { "required": ["passage"] }] } }
+        },
+        {
+          "if": { "properties": { "instead": { "const": "excerpt" } } },
+          "then": { "required": ["file"] },
+          "else": { "not": { "required": ["file"] } }
+        }
+      ]
+    }
+  }
+}

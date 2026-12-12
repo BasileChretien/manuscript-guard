@@ -27,7 +27,7 @@ import re
 from bisect import bisect_left
 from pathlib import Path
 
-from manuscript_guard.contracts.values import Value
+from manuscript_guard.contracts.values import EVENT, Value
 from manuscript_guard.datasets import DATE_PARTS
 from manuscript_guard.dates import parse_iso, read_written, written
 from manuscript_guard.findings import WARN, Finding, Report
@@ -58,8 +58,13 @@ _DECLARED = frozenset({"dataset", "parameter", "software", "dictionary"})
 
 def is_typed_date(value: Value) -> bool:
     """Whether `value` is a date of the data emitted as a string rather than declared with
-    `dataset()`: typed, or computed and then made text, which the gate cannot tell apart."""
-    if value.role in _DECLARED or not isinstance(value.value, str):
+    `dataset()`: typed, or computed and then made text, which the gate cannot tell apart.
+
+    A date the analysis declares one of an event in the world, `dates="event"`, the day a law
+    took effect, is no date of the data, whatever its sentence says of them: the words of the
+    sentence were all the gate had, and "which then covered 6 ingredients" made the date a
+    law was widened on the data's (Drug_Japan D38)."""
+    if value.role in _DECLARED or value.dates == EVENT or not isinstance(value.value, str):
         return False
     return parse_iso(value.value) is not None or read_written(value.display) is not None
 
@@ -77,10 +82,13 @@ def data_dates(files: list[tuple[Path, str, list]], namespace: dict[str, Value])
         for placeholders in by_sentence.values():
             typed = [p for p in placeholders
                      if (v := namespace.get(p.ref)) is not None and is_typed_date(v)]  # fmt: skip
-            if not typed or not _SAYS.search(_words(read, stops, placeholders)):
+            says = _SAYS.search(_words(read, stops, placeholders)) if typed else None
+            if says is None:
                 continue
             for placeholder in typed:
-                report = report.with_findings(_typed(placeholder, namespace[placeholder.ref], path))
+                report = report.with_findings(
+                    _typed(placeholder, namespace[placeholder.ref], path, says.group())
+                )
     return report
 
 
@@ -102,13 +110,17 @@ def _words(read: str, stops: list[int], placeholders: list) -> str:
     return _NOT_WORDS.sub(" ", " ".join(pieces))
 
 
-def _typed(placeholder, value: Value, path: Path) -> Finding:
+def _typed(placeholder, value: Value, path: Path, word: str) -> Finding:
+    """The warning, naming the word of the sentence that read the date as the data's: the
+    author who saw only the warning reworded a correct sentence until it went (Drug_Japan
+    D38)."""
     return Finding(
         gate=GATE,
         code="data-date-not-declared",
         severity=WARN,
         message=f"{placeholder.raw} is a date of the data emitted as a string, "
-        f"{value.display!r}, and nothing ties it to the data it dates",
+        f"{value.display!r}, and nothing ties it to the data it dates: its sentence says "
+        f"{' '.join(word.split())!r}",
         path=path,
         line=placeholder.line,
         col=placeholder.col,
@@ -118,7 +130,10 @@ def _typed(placeholder, value: Value, path: Path) -> Finding:
         "A year computed from the data is emitted as a number, em.value(key, int(...)) in "
         "Python or em$value(key, min(d$year)) in R, which prints it with no separator and is "
         "not warned of. A date the study chose rather than one of the data is a parameter, "
-        "em.parameter()",
+        "em.parameter(). A date of an event in the world, the day a law took effect, is "
+        'declared so where it is emitted, em.value(key, "2023-04-01", display="1 April '
+        '2023", dates="event") in Python or em$value(..., dates = "event") in R, and is not '
+        "warned of",
     )
 
 

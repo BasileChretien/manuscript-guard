@@ -153,13 +153,14 @@ manuscript-guard doctor
 
 In a project it lists what that project needs: pandoc for a manuscript in Markdown, or LaTeX
 for one in LaTeX; Zotero with Better BibTeX and the Zotero Connector; poppler; R and its
-packages for an analysis in R, or a Quarto document with a chunk in R; git where the project
-is a repository. A project that keeps its R packages with renv has them in renv's library,
+packages for an analysis in R, or a Quarto document that Quarto renders with knitr (knitr
+named in its front matter, or an R chunk before any in Julia); git where the project is a
+repository. A project that keeps its R packages with renv has them in renv's library,
 which doctor does not look in: it reads `renv.lock` and says what to add there with
 `renv::install()`, the emitter from this repository since it is not on CRAN, or that
 `renv::restore()` installs what the lock records, the emitter only where the lock has it from
-GitHub. Outside a project it
-lists what every project needs, and each of the others with the kind of project that needs
+a place renv fetches from (GitHub, GitLab, Bitbucket, a git remote or a URL). Outside a
+project it lists what every project needs, and each of the others with the kind of project that needs
 it. It ends with one command for this system's package manager, winget on Windows, Homebrew
 on macOS or apt on Debian and Ubuntu, that installs every missing piece that manager can,
 and a link and a sentence for each step only you can take. It exits 1 while something needed
@@ -295,5 +296,18 @@ The fragment lands in `results/`, and `manuscript-guard check` reads it like one
 A value that is infinite, an open end printed as a comparator (`display = ">100"`), is written
 as a bare `Infinity`, as the Python emitter writes it: `check` reads it, and a strict JSON
 reader, R's `jsonlite::fromJSON` or a browser's `JSON.parse`, refuses the file.
+
+A figure script records what it drew, so that `check` reads a PNG through the vector figure
+drawn with it, as Python's `render.record` does:
+
+```r
+pdf("figures/forest.pdf"); print(plot); dev.off()
+png("figures/forest.png", width = 2000, height = 1200, res = 300); print(plot); dev.off()
+mg_record("figures/forest.R", "figures/forest.pdf", "figures/forest.png")
+```
+
+Draw an SVG with `svglite::svglite()`, which `ggsave()` uses for `.svg` where svglite is
+installed, or a PDF with `pdf()` or `cairo_pdf()`: base R's `svg()` draws the text as outlines,
+and `check` can read no number in it.
 
 [Back to the README](../README.md)

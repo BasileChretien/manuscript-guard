@@ -951,6 +951,10 @@ STALLS = {
     "a padded table": ("| STROBE" + " " * 50 + "| Title and abstract | 1 |\n") * 20,
     # `(?:[A-Z]{1,2}\d*)*` split a run of capitals every way it could: exponential.
     "alphanumeric-identifier": "A12" + "AB" * 16 + "_",
+    # A long run of name characters and points with no extension of the list at its end, or
+    # one at each point: read once from where the run starts (Drug_Japan D16).
+    "file-name": "a." * 20000 + "x",
+    "file-name, an extension at each point": "a.csv" * 8000 + "x",
     # Audit only. A name was taken from every capital after a hyphen, to the end of the run.
     "author-year-citation": "A-" * 10000,
     "author-year-citation, spaces": "Smith et al." + SPACES + "x",

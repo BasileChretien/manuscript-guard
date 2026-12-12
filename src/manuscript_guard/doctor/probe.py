@@ -74,12 +74,30 @@ class Machine:
     zotero_ping: Callable[[], bool] = _ping
     better_bibtex: Callable[[], str] = _better_bibtex
     has_module: Callable[[str], bool] = _has_module
+    #: What a GET of a release's description on GitHub answers (`lookup.http.Response`), and
+    #: how manuscript-guard itself was installed (`versions.own`). None asks nothing: a test's
+    #: machine opens no connection unless it hands in its own.
+    release: Callable[[str], object] | None = None
+    own: Callable[[], object] | None = None
+
+
+def _release(url: str):
+    """GitHub's answer for `url`, or None where none comes."""
+    from manuscript_guard.lookup import download
+    from manuscript_guard.lookup.http import NoAnswer
+
+    try:
+        return download.get(url, download.session(), accept="application/vnd.github+json")
+    except NoAnswer:
+        return None
 
 
 def here() -> Machine:
     """This machine. On Windows a variable's name is upper case, as `os.environ` gives it
     there, and the probes ask for it so."""
-    return Machine(system(), env=dict(os.environ))
+    from manuscript_guard.doctor.versions import own
+
+    return Machine(system(), env=dict(os.environ), release=_release, own=own)
 
 
 @dataclass(frozen=True)
@@ -108,11 +126,12 @@ def _version(machine: Machine, program: str, flag: str = "--version") -> str:
     return said.splitlines()[0].strip() if said else ""
 
 
-def _which(machine: Machine, key: str, program: str, quick: bool) -> Seen:
+def _which(machine: Machine, key: str, program: str, quick: bool,
+           flag: str = "--version") -> Seen:
     found = machine.which(program)
     if not found:
         return Seen(key, MISSING, f"no {program} is on PATH")
-    version = "" if quick else _version(machine, found)
+    version = "" if quick else _version(machine, found, flag)
     return Seen(key, FOUND, f"{version or program} at {found}", path=found)
 
 
@@ -373,6 +392,8 @@ def look(machine: Machine | None = None, *, quick: bool = False) -> dict[str, Se
         r = pool.submit(_r, machine, quick)
         poppler = pool.submit(_poppler, machine, quick)
         pandoc = pool.submit(_which, machine, "pandoc", "pandoc", quick)
+        # It says its version with a command of its own, and refuses --version.
+        mcp = pool.submit(_which, machine, "zotero-mcp", "zotero-mcp", quick, "version")
         found = {
             "latex": _latex(machine),
             "perl": _which(machine, "perl", "perl", quick=True),
@@ -388,6 +409,7 @@ def look(machine: Machine | None = None, *, quick: bool = False) -> dict[str, Se
         found["r"], found["r-packages"] = r.result()
         found["poppler"] = poppler.result()
         found["pandoc"] = pandoc.result()
+        found["zotero-mcp"] = mcp.result()
     return {piece.key: found[piece.key] for piece in PIECES}
 
 

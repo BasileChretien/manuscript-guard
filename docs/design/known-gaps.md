@@ -11539,6 +11539,35 @@ Open, recorded as each change landed:
   (`Local`) or from a repository of packages is told to install it from GitHub, though
   `renv::restore()` would take it from that path or repository where it is there; the
   command given installs it either way (2026-12-11). Accepted.
+- **`doctor` takes a package manager's word on what is out of date.** A program the manager
+  has no record of, one installed by hand or one that came with another (the Perl of Git for
+  Windows), is said to have nothing newer from that manager, and a program installed two ways
+  is held to the copy the manager installed. apt is read from the lists the last
+  `apt-get update` fetched, which doctor does not refresh, since that needs sudo. winget's
+  table is read by each id, since its headings are in the system's language and its names may
+  be cut. winget printed every id whole when a program read its output (2026-12-12). An id it
+  did cut to three characters or more and marked with an ellipsis ("JohnMacFarlane.Pa…" or
+  "...") is said not to be checked, and so is every id it could be the start of; one cut
+  shorter, or with no mark, is read as no id at all. Homebrew's
+  `brew outdated` leaves out a cask that updates itself, and doctor says it leaves that cask to
+  its own updater. Pinned by
+  `tests/test_doctor_versions.py::test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings`
+  and `tests/test_doctor_versions.py::test_an_id_winget_cut_is_not_read_as_having_nothing_newer`.
+- **Some of what doctor finds is not asked about a newer version.** pypdf; the R emitter
+  manuscriptguard, whose age the session-start hook and `r-package-older` already say; the
+  Zotero Connector, which the browser updates; the plugin as Codex installed it, since only
+  `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`
+  reads (2026-12-12). Accepted.
+- **On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not
+  `claude`.** It is a `claude.cmd`, which cmd.exe runs, and a limit ends cmd.exe but not the
+  node program beneath it. Were `claude plugin list` to hang, node would hold open the output
+  doctor reads, and doctor would wait on it past the limit. `--install` runs `claude plugin
+  marketplace update`, then `claude plugin update`, last of the updates; both reach the
+  network. Were one to outlast its limit, doctor would say it stopped and go on while node
+  may still be at it: after the marketplace update, to `claude plugin update`, which may then
+  read the marketplace as it was; after the plugin update, to look again at what is out of
+  date, which can find the old version, or a version on its way. The native `claude.exe` has
+  no such layer (rounds 2 to 5 of the review of #1068, 2026-12-12). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 

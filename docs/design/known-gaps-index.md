@@ -741,6 +741,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - A program `--install` has just installed is not seen until a new terminal.
 - `doctor` reads a Quarto document's engine from the document alone.
 - Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
+- `doctor` takes a package manager's word on what is out of date.
+- Some of what doctor finds is not asked about a newer version.
+- On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not `claude`.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

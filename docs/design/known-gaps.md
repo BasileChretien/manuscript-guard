@@ -15632,7 +15632,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   place holds a value where the number it prints starts and ends where the value does: a
   point, a middle dot or a comma and a digit after it, "12.5", "12·5" or "12,000" for 12, and
   a digit, alone or and one of those marks, before it, "9·12", make it another number, and a
-  fraction of zeros, "12.0", does not, unless a mark and a digit follow the zeros. A number
+  fraction of zeros, "12.0", does not, unless a point or a middle dot and a digit follow the
+  zeros, "12.0.1", and a comma after them ends it, "(12.0,14.2)". A number
   continued in any other way is read as the value: by three digits after a space, a thin
   space or a no-break space, "12 000", which a row whose cells one space parts writes too;
   by an exponent, "1.2e+06" for 1.2; by an apostrophe's group, "12'000"; by a sign before

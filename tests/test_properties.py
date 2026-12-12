@@ -7425,9 +7425,9 @@ def test_a_number_is_found_at_its_place_and_at_no_other(drawn: dict) -> None:
     a page's columns, two spaces and more apart, are read apart, so a count held with spaces
     after another number is found in its column; a value continued after it by a point, a
     comma or a middle dot and digits, or before it by a digit and a middle dot, is not held,
-    nor the value again after such a mark, and one with a fraction of zeros is, unless a mark
-    and a digit follow them; and a float with no fraction is held as its whole number
-    (`tracing.state_of`)."""
+    nor the value again after such a mark, and one with a fraction of zeros is, unless a point
+    or a middle dot and a digit follow them, a comma ending it; and a float with no fraction
+    is held as its whole number (`tracing.state_of`)."""
     try:
         read = READINGS["trace places"]()
     except Unavailable as why:
@@ -7503,7 +7503,7 @@ def _a_zero_fraction_continues_a_value(patch: pytest.MonkeyPatch) -> None:
 
 def _a_middle_dot_after_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(tracing, "_CONTINUED",
-                  re.compile(r"\.(?!0+(?![0-9]|[.,\u00b7][0-9]))[0-9]|,[0-9]"))  # fmt: skip
+                  re.compile(r"\.(?!0+(?![0-9]|[.\u00b7][0-9]))[0-9]|,[0-9]"))  # fmt: skip
 
 
 def _a_middle_dot_before_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
@@ -7512,6 +7512,11 @@ def _a_middle_dot_before_a_value_does_not_continue_it(patch: pytest.MonkeyPatch)
 
 def _zeros_before_a_mark_and_a_digit_end_a_value(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(tracing, "_CONTINUED", re.compile(r"[.\u00b7](?!0+(?![0-9]))[0-9]|,[0-9]"))
+
+
+def _a_comma_after_zeros_continues_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED",
+                  re.compile(r"[.\u00b7](?!0+(?![0-9]|[.,\u00b7][0-9]))[0-9]|,[0-9]"))  # fmt: skip
 
 
 def _a_continued_match_is_read_as_overwritten(patch: pytest.MonkeyPatch) -> None:
@@ -44607,6 +44612,7 @@ BROKEN = {
            ("zeros before a mark and a digit end a value",
             _zeros_before_a_mark_and_a_digit_end_a_value),
            ("a continued match is read as overwritten", _a_continued_match_is_read_as_overwritten),
+           ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
        )},

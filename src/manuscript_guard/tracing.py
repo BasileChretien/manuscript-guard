@@ -192,8 +192,9 @@ def holds(texts: list[str], printed: str, value: object) -> bool:
 #: or a decimal mark, a point or the middle dot the Lancet journals print, and a digit, but
 #: not a fraction of zeros alone, which a whole number has, "12.0" as pandas writes it in a
 #: column with a gap. "12.5", "12·5" and "12,000" are read for 12 at a place, and so are
-#: "12.0.1" and "12.000.000", whose zeros a mark and a digit follow.
-_CONTINUED = re.compile(r"[.\u00b7](?!0+(?![0-9]|[.,\u00b7][0-9]))[0-9]|,[0-9]")
+#: "12.0.1" and "12.000.000", whose zeros a point or a middle dot and a digit follow; a comma
+#: after them ends the number, "(12.0,14.2)".
+_CONTINUED = re.compile(r"[.\u00b7](?!0+(?![0-9]|[.\u00b7][0-9]))[0-9]|,[0-9]")
 #: What continues a number from before where a value's form starts, at the end of the text
 #: before it: a digit, alone or and a point, a comma or a middle dot, "9·12" read for 12 at a
 #: place (`_stated`). G7's `_NOT_BEFORE` refuses all but the middle dot, in the text it reads.

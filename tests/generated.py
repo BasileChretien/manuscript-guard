@@ -26424,8 +26424,10 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     commas grouped by spaces of itself), and held as its digits, grouped by spaces, with no
     mark or, in the workbook, as a number; the second a decimal printed rounded to two places
     and held as printed, its value with a digit more; and a third, the count again as a float
-    with no fraction, 1278354.0, held where the count is. A last row holds the count with a
-    fraction of zeros, by a point or a middle dot, as the count and the float both are. The
+    with no fraction, 1278354.0, held where the count is. Two last rows hold the count with
+    a fraction of zeros, by a point or a middle dot, as the count and the float both are, the
+    second with a comma and two digits after it, which end the number; grouped by spaces,
+    after another number in its line, which a column gap parts from it. The
     cell beside each value, in the table and in the sheet before, holds it continued, which
     G7 lets through (`TRACE_CONTINUED`): by a point and a digit, by a comma or a middle dot
     and the value again, or by zeros that a point and a digit follow, each of the four in
@@ -26434,8 +26436,8 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     names each kind of place: a CSV's and a TSV's row with its column, without it, and with
     the next column; the row beside it; the line and the lines beside it, after lines ended
     by LF, CRLF and CR; the page and the next; the cell, the same cell of the sheet before,
-    the cell beside it, and that sheet's cell beside it; and the last row's cell, line and
-    page."""
+    the cell beside it, and that sheet's cell beside it; and the last rows' cells, lines and
+    pages."""
     columns, rows = draw(st.integers(2, 4)), draw(st.integers(3, 6))
     header = [f"count_{'abcd'[i]}" for i in range(columns)]
     first_row, second_row = draw(st.permutations(range(1, rows + 1)))[:2]
@@ -26468,23 +26470,26 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
                 here.format(one["held"], one["held"]) if row == beside else near)
             other[row - 1][one["column"]] = (there.format(one["held"], one["held"])
                                              if row == beside else near)
-    total = [str(draw(st.integers(10, 999))) for _ in range(columns)]
-    total[first_column] = values[0]["held"] + draw(st.sampled_from(TRACE_ZEROS))
-    grid.append(total)
-    other.append([*total[:first_column], values[0]["near"][0], *total[first_column + 1:]])
+    zeros = draw(st.sampled_from(TRACE_ZEROS))
+    last_column = first_column or 1  # a number before it in its line
+    for tail in ("", f",{draw(st.integers(10, 99))}"):
+        total = [str(draw(st.integers(10, 999))) for _ in range(columns)]
+        total[last_column] = _trace_grouped(str(count), " ") + zeros + tail
+        grid.append(total)
+        other.append([*total[:last_column], values[0]["near"][0], *total[last_column + 1:]])
     sheet = draw(st.sampled_from(TRACE_SHEETS))
     endings = [*draw(st.permutations(TRACE_ENDINGS)),
-               *draw(st.lists(st.sampled_from(TRACE_ENDINGS), min_size=rows + 2,
-                              max_size=rows + 2))]  # fmt: skip
+               *draw(st.lists(st.sampled_from(TRACE_ENDINGS), min_size=rows + 3,
+                              max_size=rows + 3))]  # fmt: skip
     quoted = "'" + sheet.replace("'", "''") + "'"
-    places: list[list[Any]] = [
-        *([0, {"path": TRACE_FILES[kind], "row": rows + 1, "column": header[first_column]},
-           True] for kind in ("csv", "tsv")),
-        [0, {"path": TRACE_FILES["line"], "line": len(TRACE_PREAMBLE) + 2 + rows}, True],
-        [0, {"path": TRACE_FILES["page"], "page": rows + 2}, True],
-        [0, {"path": TRACE_FILES["cell"], "cell": f"{quoted}!{'ABCD'[first_column]}{rows + 2}"},
+    places: list[list[Any]] = [place for last in (rows + 1, rows + 2) for place in (
+        *([0, {"path": TRACE_FILES[kind], "row": last, "column": header[last_column]}, True]
+          for kind in ("csv", "tsv")),
+        [0, {"path": TRACE_FILES["line"], "line": len(TRACE_PREAMBLE) + 1 + last}, True],
+        [0, {"path": TRACE_FILES["page"], "page": last + 1}, True],
+        [0, {"path": TRACE_FILES["cell"], "cell": f"{quoted}!{'ABCD'[last_column]}{last + 1}"},
          True],
-    ]  # fmt: skip
+    )]  # fmt: skip
     for at, one in enumerate(values):
         row, column = one["row"], one["column"]
         beside = row + 1 if row < rows else row - 1

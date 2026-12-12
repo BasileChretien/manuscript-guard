@@ -4,8 +4,9 @@ What can be known of `references.bib` without asking anyone: whether a DOI has t
 one, a PMID is digits, a PMCID is "PMC" and digits, an ISBN's check digit is right, an arXiv
 identifier has one of its two forms, and whether an entry has the fields its type needs to be
 printed (an article its journal, a thesis its school), or takes them from the entry its
-`crossref` names. It runs in CI, needs no network and reads the committed file, so it means
-the same on every machine.
+`crossref` names, and whether a title is in Title Case with its words locked in braces, which
+a style in sentence case cannot lower (`literature/title_case.py`). It runs in CI, needs no
+network and reads the committed file, so it means the same on every machine.
 
 Whether a well-formed DOI is registered, names the work the entry describes, or has been
 retracted is another question, for a lookup that records what it found.
@@ -16,8 +17,9 @@ from __future__ import annotations
 import re
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report
 from manuscript_guard.literature.bibfile import read_entries
+from manuscript_guard.literature.title_case import locked_words
 
 GATE = "G7"
 BIB_FILE = "references.bib"
@@ -224,6 +226,39 @@ def undated(
     )]  # fmt: skip
 
 
+def title_locked(braced: dict[str, str]) -> tuple[str, ...]:
+    """The words an entry's title locks, where it is in Title Case with its words locked in
+    braces, read from the fields as written, braces kept: a style in sentence case prints it
+    in Title Case (athlete-leakage-study A7); else none. A `langid` other than English, or
+    BibLaTeX's older `hyphenation`, leaves it as it is, since pandoc lowers no capital of
+    such a title."""
+    language = braced.get("langid", "") or braced.get("hyphenation", "")
+    return locked_words(braced.get("title", ""), language)
+
+
+def titles_locked(braced: dict[str, dict[str, str]]) -> list[tuple[str, str, str]]:
+    """One finding for every entry whose title is locked Title Case (`title_locked`), as its
+    code, its message and every key: the fix is the same for each, and a corpus paper whose
+    list locked every title had 254 findings, one per entry (Basile, 2026-12-11). One entry is
+    said with its words; several by their number and their first keys."""
+    locked = {key: words for key in sorted(braced) if (words := title_locked(braced[key]))}
+    if not locked:
+        return []
+    keys = list(locked)
+    if len(keys) == 1:
+        words = locked[keys[0]]
+        shown = ", ".join(f'"{word}"' for word in words[:3]) + (", ..." if len(words) > 3 else "")
+        message = (f"@{keys[0]}: the title is in Title Case with its words locked in braces "
+                   f"({shown}), so a style that sets titles in sentence case prints it in "
+                   "Title Case")  # fmt: skip
+    else:
+        shown = ", ".join(f"@{key}" for key in keys[:3]) + (", ..." if len(keys) > 3 else "")
+        message = (f"{len(keys)} entries have their titles in Title Case with the words locked "
+                   f"in braces ({shown}), so a style that sets titles in sentence case prints "
+                   "them in Title Case")  # fmt: skip
+    return [("reference-title-locked", message, ", ".join(f"@{key}" for key in keys))]
+
+
 #: Where an entry's date is written: BibTeX's year, BibLaTeX's date.
 DATED = ("year", "date")
 #: What says an entry has no date yet and why: BibLaTeX's `pubstate`, "inpress" or
@@ -281,20 +316,35 @@ def check_identifiers(project: Project) -> Report:
     if not path.is_file():
         return Report().with_counts(references_read=0)
     entries = read_entries(path)
-    report = Report()
+    braced = read_entries(path, braces=True)
+    found: list[tuple[str, str, str | None]] = []
     for key, fields in sorted(entries.items()):
         parent = parent_of(fields, entries)
-        for code, message in problems(key, fields, parent) + undated(key, fields, parent):
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code=code,
-                    message=message,
-                    path=path,
-                    hint=_HINTS[code],
-                )
+        said = problems(key, fields, parent) + undated(key, fields, parent)
+        found += [(code, message, None) for code, message in said]
+    report = Report()
+    for code, message, context in found + titles_locked(braced):
+        # The finding for the whole list is about the file: its key holds still as entries
+        # are put right or added (round 1 of #1059).
+        about = BIB_FILE if code == "reference-title-locked" else None
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code=code,
+                message=message,
+                severity=_SEVERITY.get(code, FAIL),
+                path=path,
+                context=context,
+                hint=_HINTS[code],
+                subject=about,
             )
+        )
     return report.with_counts(references_read=len(entries))
+
+
+#: What is not a failure at any stage: how a title is printed, not what the list says
+#: (Basile, 2026-12-11).
+_SEVERITY = {"reference-title-locked": WARN}
 
 
 _HINTS = {
@@ -306,6 +356,9 @@ _HINTS = {
     "published or last updated, a release's year), then `manuscript-guard sync-bib`; for a "
     "work not yet published, write `tex.pubstate: forthcoming` in its Extra field, which "
     "Better BibTeX writes as the entry's pubstate",
+    "reference-title-locked": "store each title in sentence case in Zotero, names and acronyms "
+    "keeping their capitals, then `manuscript-guard sync-bib`: Zotero keeps titles in sentence "
+    "case, and Better BibTeX locks each capital after a title's first word as a name's",
 }
 
 
@@ -321,5 +374,7 @@ __all__ = [
     "parent_of",
     "pmid_of",
     "problems",
+    "title_locked",
+    "titles_locked",
     "undated",
 ]

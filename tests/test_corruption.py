@@ -21335,7 +21335,8 @@ def _bib_findings(root: Path) -> list[tuple[str, str]]:
     return [
         (f.code, f.message)
         for f in _g7(root).findings
-        if f.code in ("identifier-malformed", "reference-field-missing", "reference-undated")
+        if f.code in ("identifier-malformed", "reference-field-missing", "reference-undated",
+                      "reference-title-locked")
     ]
 
 
@@ -21415,6 +21416,82 @@ def test_an_entry_dated_its_own_way_or_by_its_parent_is_no_undated_one(
     assert _bib_findings(project) == []
     _bib_field(project, "year", None)
     assert [code for code, _message in _bib_findings(project)] == ["reference-field-missing"]
+
+
+def test_a_title_case_title_with_its_words_locked_is_a_warning_at_every_stage(
+    project: Path,
+) -> None:
+    """athlete-leakage-study A7: three items stored in Title Case in Zotero came through
+    `sync-bib` with every capital after the first word locked in braces, and printed in Title
+    Case among titles in sentence case; no gate said so. A warning at every stage, whatever
+    the journal's style, and never a failure (Basile, 2026-12-11)."""
+    from manuscript_guard.findings import WARN
+    from manuscript_guard.policy import DRAFTING, SUBMISSION, apply_stage
+
+    _appended(project, "\n@article{lockedTitle,\n  title = {More than a {{Feeling}}: "
+                       "{{Accuracy}} and {{Application}} of {{Sentiment Analysis}}},\n"
+                       "  author = {Someone, Ann},\n  journaltitle = {A Journal},\n"
+                       "  date = {2023}\n}\n")  # fmt: skip
+    found = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert [(f.severity, f.message) for f in found] == [(
+        WARN,
+        '@lockedTitle: the title is in Title Case with its words locked in braces ("Feeling", '
+        '"Application", "Sentiment", ...), so a style that sets titles in sentence case prints '
+        "it in Title Case",
+    )]  # fmt: skip
+    for stage in (DRAFTING, SUBMISSION):
+        report, _ = apply_stage(_g7(project), stage)
+        assert "reference-title-locked" not in {f.code for f in report.failures}
+        assert "reference-title-locked" in {f.code for f in report.warnings}
+
+
+def test_titles_locked_in_many_entries_are_one_warning_that_names_each(project: Path) -> None:
+    """The corpus gate of #1059: a paper whose list locked every title, as the astrophysics
+    data system writes them, had 254 warnings, one per entry. One warning says how many and
+    the first keys, and its context names every key, which `check --json` prints too (Basile,
+    2026-12-11)."""
+    from manuscript_guard.findings import WARN
+
+    title = "{{More Than a Feeling: Accuracy and Application of Sentiment Analysis}}"
+    _appended(project, "".join(
+        "\n@article{locked" + str(n) + ",\n  title = " + title + ",\n  author = {Someone, Ann},"
+        "\n  journaltitle = {A Journal},\n  date = {2023}\n}\n"
+        for n in range(1, 6)
+    ))  # fmt: skip
+    found = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert [(f.severity, f.message, f.context) for f in found] == [(
+        WARN,
+        "5 entries have their titles in Title Case with the words locked in braces (@locked1, "
+        "@locked2, @locked3, ...), so a style that sets titles in sentence case prints them in "
+        "Title Case",
+        "@locked1, @locked2, @locked3, @locked4, @locked5",
+    )]  # fmt: skip
+    assert "@locked5" in _g7(project).to_json()
+    # About the file, so its key holds still as one entry is put right (round 1 of #1059).
+    (finding,) = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert finding.subject == "references.bib"
+
+
+@pytest.mark.parametrize(
+    ("title", "more"),
+    [
+        ("More than a Feeling: Accuracy and Application of Sentiment Analysis", ""),
+        ("{{WavLM}}: Large-Scale Self-Supervised Pre-Training for Speech Processing", ""),
+        ("Effects of {Paris} and {London} on mortality", ""),
+        ("{{Wirkung}} {{Neuer}} {{Arzneimittel}} in {{Japan}}", "  langid = {ngerman},\n"),
+        ("{Effects of the World Health Organization guidelines on mortality}", ""),
+        ("{Die Wirkung neuer Arzneimittel bei Kindern und Jugendlichen}", ""),
+    ],
+)  # fmt: skip
+def test_a_title_the_style_can_set_in_sentence_case_is_not_warned_of(
+    project: Path, title: str, more: str
+) -> None:
+    """A title in Title Case that braces do not lock, which pandoc lowers; names locked in a
+    title in sentence case; and a title in another language, whose capitals are its own."""
+    _appended(project, f"\n@article{{openTitle,\n  title = {{{title}}},\n{more}"
+                       "  author = {Someone, Ann},\n  journaltitle = {A Journal},\n"
+                       "  date = {2023}\n}\n")  # fmt: skip
+    assert _bib_findings(project) == []
 
 
 def test_a_malformed_identifier_fails_from_internal_review(project: Path) -> None:

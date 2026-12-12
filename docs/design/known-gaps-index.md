@@ -922,3 +922,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - The write hook reads an exception's signer from its `by:` line.
 - A LaTeX manuscript's cited works are held to being gathered with no page to send.
 - A work that truly has no date cannot pass `reference-undated`.
+- A `.bib` title is read as locked Title Case by its capitals and its braces alone.

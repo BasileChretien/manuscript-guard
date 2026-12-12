@@ -28448,7 +28448,7 @@ def _a_supplement_article_is_a_supplement(patch: pytest.MonkeyPatch) -> None:
 def _no_head_is_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.literature import matching
 
-    patch.setattr(matching, "_kind", lambda pages, at, title: None)
+    patch.setattr(matching, "_kind", lambda pages, at, title, after=0: None)
 
 
 def _a_doi_is_named_in_its_own_case_only(patch: pytest.MonkeyPatch) -> None:

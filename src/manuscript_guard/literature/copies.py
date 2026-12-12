@@ -83,12 +83,14 @@ if TYPE_CHECKING:
     from manuscript_guard.literature.downloads import Offer
 
 #: The second version can hold the author's own files (`from: author`), the third the copies
-#: fetched from the web and from an inbox; the earlier ones are read as they were written, and
-#: the record is written again as the third. A manuscript-guard that reads only the second
-#: then says the record is a newer one's and to upgrade, rather than that it is not a record.
-SCHEMA = "manuscript-guard/sources/3"
+#: fetched from the web and from an inbox, the fourth what was tried for each work still wanted
+#: (`wanted`); the earlier ones are read as they were written, and the record is written again
+#: as the fourth. A manuscript-guard that reads only the third then says the record is a newer
+#: one's and to upgrade, rather than that it is not a record.
+SCHEMA = "manuscript-guard/sources/4"
 #: The versions this tool reads. A later one was written by a newer manuscript-guard.
-READS = ("manuscript-guard/sources/1", "manuscript-guard/sources/2", SCHEMA)
+READS = ("manuscript-guard/sources/1", "manuscript-guard/sources/2",
+         "manuscript-guard/sources/3", SCHEMA)  # fmt: skip
 _VERSION = re.compile(r"manuscript-guard/sources/(\d+)")
 #: Under `literature/`, beside `sources/` rather than in it, so that it can be kept in git
 #: where the sources are not.
@@ -136,7 +138,8 @@ HEADER = (
     "# in git where the copies are not. One it copied from Zotero, or from a folder of\n"
     "# downloaded PDFs, it may replace when the copy it came from changes, and only while it\n"
     "# is as the command wrote it. One marked `from: author` was saved there by hand, and is\n"
-    "# never replaced. Not edited by hand.\n"
+    "# never replaced. Under `wanted`, what it tried for each cited work it found no full text\n"
+    "# for. Not edited by hand.\n"
 )
 
 
@@ -212,6 +215,44 @@ def read_record(project: Project) -> dict[str, dict[str, Any]]:
     return dict(document["files"])
 
 
+def read_wanted(project: Project) -> dict[str, dict[str, Any]]:
+    """What the last run of the command tried for each work it found no full text for, and the
+    day it first tried that, by key. Read, never raised on: a record that cannot be read holds
+    none, and `check` says so of the record itself."""
+    try:
+        read_record(project)
+        document = read_structured(record_path(project))
+    except (ContractError, OSError):
+        return {}
+    wanted = document.get("wanted") if isinstance(document, dict) else None
+    return dict(wanted) if isinstance(wanted, dict) else {}
+
+
+def _wanted_now(keys: list[str], tried: dict[str, list[str]], files: dict[str, dict[str, Any]],
+                folder: Path, before: dict[str, dict[str, Any]],
+                today: date) -> dict[str, dict[str, Any]]:  # fmt: skip
+    """What to record of the works still wanted after a run: each key tried with no full text
+    stored, here or recorded, with what was tried and the day it was first tried so. A work
+    tried the same way as before keeps its day, so that a run that finds the same as the last
+    writes the record as it was. A key this run did not reach keeps its entry."""
+    recorded = {str(entry["key"]) for name, entry in files.items() if not _is_abstract(name)}
+    wanted: dict[str, dict[str, Any]] = {}
+    for key in keys:
+        if key not in tried:
+            if key in before:
+                wanted[key] = before[key]
+            continue
+        if key in recorded or _full_text_stored(folder, key):
+            continue
+        said = list(dict.fromkeys(one for one in tried[key] if one.strip()))
+        if not said:  # a copy found and not written: said of the run, and nothing to keep
+            continue
+        earlier = before.get(key)
+        same = isinstance(earlier, dict) and earlier.get("tried") == said
+        wanted[key] = {"tried": said, "since": earlier["since"] if same else today.isoformat()}
+    return wanted
+
+
 def _newer(document: object) -> str | None:
     """The version a record says it is, where it is one this tool does not know and later."""
     schema = document.get("schema") if isinstance(document, dict) else None
@@ -248,9 +289,14 @@ def recorded_name(source_file: str) -> str | None:
     return parts[1] if len(parts) == 2 and parts[0] == FOLDER else None
 
 
-def write_record(project: Project, files: dict[str, dict[str, Any]]) -> Path:
+def write_record(project: Project, files: dict[str, dict[str, Any]],
+                 wanted: dict[str, dict[str, Any]] | None = None) -> Path:  # fmt: skip
+    """Write the record: the files, and what was tried for each work still wanted."""
     path = record_path(project)
-    document = {"schema": SCHEMA, "files": {name: files[name] for name in sorted(files)}}
+    document: dict[str, Any] = {"schema": SCHEMA,
+                                "files": {name: files[name] for name in sorted(files)}}
+    if wanted:
+        document["wanted"] = {key: wanted[key] for key in sorted(wanted)}
     report = validate(document, "sources", path)
     if not report.ok:
         problems = "; ".join(f.message for f in report.failures)
@@ -490,6 +536,8 @@ def sync(
     files = dict(recorded)
     noted = _noted(project)
     outcomes: list[Outcome] = []
+    before = read_wanted(project)
+    tried: dict[str, list[str]] = {}
     try:
         files.update(_authors_files(project, keys, folder, files, today or date.today()))
         recorded = {**recorded, **{name: files[name] for name in files
@@ -520,6 +568,10 @@ def sync(
                 # nothing; the web's reasons follow.
                 said_before = why or (["no attachment"] if offered is None else [])
                 chosen, why = chosen + fetched, said_before + said
+            # What was tried for a work still wanted after the run (`_wanted_now`): "no
+            # attachment" only where Zotero gave nothing at all.
+            tried[key] = list(why) or (["no attachment"] if offered is None and not chosen
+                                       else [])  # fmt: skip
             if not chosen:
                 outcomes.append(replace(_without_copy(folder, key, why, holder, away, noted),
                                         second=others, in_zotero=in_zotero))  # fmt: skip
@@ -537,8 +589,9 @@ def sync(
                              for one in outcomes[at:]]  # fmt: skip
     finally:
         # Zotero stopping halfway leaves the files copied so far recorded as the command's.
-        if not dry_run and files != on_disk:
-            write_record(project, files)
+        wanted = _wanted_now(keys, tried, files, folder, before, today or date.today())
+        if not dry_run and (files != on_disk or wanted != before):
+            write_record(project, files, wanted)
     return outcomes
 
 
@@ -752,6 +805,7 @@ def report(
 
 __all__ = [
     "COPIED",
+    "Candidate",
     "FROM_ABSTRACT",
     "FROM_AUTHOR",
     "FROM_FOLDER",
@@ -760,17 +814,17 @@ __all__ = [
     "FROM_PUBLISHER",
     "KEPT",
     "NO_COPY",
+    "NothingToCopy",
+    "Outcome",
     "RECORD",
     "SCHEMA",
     "STORED",
     "UNCHANGED",
     "UPDATED",
-    "Candidate",
-    "NothingToCopy",
-    "Outcome",
     "candidates",
     "newer_record",
     "read_record",
+    "read_wanted",
     "recorded_name",
     "recorded_names",
     "report",

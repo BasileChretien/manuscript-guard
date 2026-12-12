@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from dataclasses import replace
 from pathlib import Path
 
 from manuscript_guard.author_questions import open_in
@@ -69,6 +71,34 @@ def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
                               bindable=bindable, checker=checker, sources=False)  # fmt: skip
 
     return read
+
+
+#: Set, `next` looks for no program. The suite sets it, so that no test reads the machine it
+#: runs on; a test of the step hands in its own machine or lifts it.
+NO_PROGRAMS = "MANUSCRIPT_GUARD_NO_PROGRAMS"
+
+
+def with_programs(state: State, machine=None) -> State:
+    """`state` with the programs its project needs that this computer lacks, for `next`: found
+    as `doctor` finds them, but asking no program anything and Zotero only its ping, so that R's
+    packages, and Better BibTeX while Zotero runs, are left to `doctor`. Only a project needs
+    anything; what cannot be read is a note, and `next` decides on the rest."""
+    if state.kind != PROJECT or (machine is None and os.environ.get(NO_PROGRAMS)):
+        return state
+    notes = list(state.notes)
+    lacking = _kept(notes, "which programs this computer has",
+                    lambda: _programs(state.root, machine), ())  # fmt: skip
+    return replace(state, programs=lacking, notes=tuple(notes))
+
+
+def _programs(root: Path, machine) -> tuple[tuple[str, str], ...]:
+    from manuscript_guard import doctor
+    from manuscript_guard.doctor.pieces import BY_KEY
+    from manuscript_guard.doctor.say import lacking
+
+    project = doctor.read_project(root)
+    seen = doctor.in_project(doctor.look(machine, quick=True), project)
+    return tuple((key, BY_KEY[key].label) for key in lacking(seen, project))
 
 
 def described(label: str, describes: object) -> str:
@@ -215,7 +245,8 @@ def _communicates(project) -> bool:
 def _sources_wanted(project, fmt: str, stage: str, read: list) -> tuple[tuple[str, str], ...]:
     """Each cited work the co-authors' pages would name of which no full copy is stored, with its
     DOI's link: from internal review on, where the pages are written. Not one whose copy is
-    recorded, kept out of git and on another computer, as on a fresh clone. The items are those
+    recorded, kept out of git and on another computer, as on a fresh clone, nor one whose
+    exception says its document cannot be had. The items are those
     `_checker` read, where it did, and what reading them prints is its to note."""
     from manuscript_guard.policy import INTERNAL_REVIEW, stage_index
     from manuscript_guard.text.reader import LATEX
@@ -231,7 +262,7 @@ def _sources_wanted(project, fmt: str, stage: str, read: list) -> tuple[tuple[st
     except ItemsError:
         return ()  # nothing to check yet, or an items file the checker commands refuse and say
     return tuple((one.key, one.link) for one in missing_sources(items)
-                 if one.state != KEPT_AWAY)  # fmt: skip
+                 if one.state != KEPT_AWAY and not one.excepted)  # fmt: skip
 
 
 def _journal_english(project, journal: str | None) -> str | None:

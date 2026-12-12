@@ -36,9 +36,9 @@ git commit -am "manuscript as sent to <co-author>"     # know what they received
 manuscript-guard build --offline
 ```
 
-- **Any build can be sent: offline, with `--csl`, or live.** The document records how its
-  citations were made, and `import` compares the returned one with a build made the same
-  way.
+- **Send an offline build, or one with `--csl`;** a live one only to someone with Zotero,
+  whose Refresh in Word shows its citations. `import` compares the returned document with a
+  build made the way it records.
   - **With `--csl`**, it builds in the style the document was built with, found by its digest
     where the build found it. Where it has moved since, pass it: `import --csl FILE`.
   - **Live**, each Zotero field is read by what its code cites, as the build recorded it

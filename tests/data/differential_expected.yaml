@@ -24,6 +24,14 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: placeholders
+    why: >-
+      a marker in capitals that explains itself after a colon or a dash, "[TO BE SUPPLIED:
+      publish the deposit, doi:..., and cite it]", "[TODO - check the dates]", is one
+      placeholder, the whole marker, where the base found only its TODO, or nothing
+      (athlete-leakage-study A3; Basile, 2026-12-11); and the generated inputs now plant
+      three such markers and three lookalikes beside the others; the entry it replaces is
+      spent
   - reading: finding quotes
     why: >-
       a quote of paper.yaml's title or short title is looked for there, beside the files the
@@ -39,6 +47,12 @@ expected:
       where no bound follows, where the base reports each; and a share of intervals, a
       bound, or a short form of something else, "95% cis", is reported where the base let
       it through as a level
+  - reading: repeated values
+    why: >-
+      keys that are equal once their digits are taken out, the years, waves or models of one
+      series, holding one value written alike are a note, `duplicate-quantity` at `info`,
+      where the base warns (Drug_Japan D10; Basile, 2026-12-10, "Digits-only differ: note");
+      any other pair of keys is a warning as in the base
   - reading: one-sided asked
     why: >-
       a P that is half the two-sided one, or 1 less that half, in a paper that says its tests
@@ -62,6 +76,14 @@ expected:
       prints that nowhere, cites nothing (Basile, 2026-12-02), where the base reads each as a
       citation: a display no sentence cites passed as cited, and a file named past the legends
       pointed at nothing
+  - reading: pdf figure digest
+    why: >-
+      the digest a figure review is held to leaves out a PDF's dates, `/CreationDate` and
+      `/ModDate`, its generated `/ID` and the dates of uncompressed XMP metadata, outside its
+      content streams and in a Flate object stream (Drug_Japan D18; Basile, 2026-12-10,
+      "Accept old digest too"): a PDF that holds any of them has another digest than the
+      base's, which digests its bytes; one that holds none has the base's digest. The
+      reading is new, and its inputs too
   - reading: labelled pictures
     why: >-
       a picture whose alt text is nothing but its label and the legend of that label in the
@@ -333,9 +355,10 @@ expected:
       the line; the inputs now hold a link of each kind of target
   - reading: numbers
     why: >-
-      a number after a link on its line, "[the code](https://...). Data (n = 1213)", is read
-      and judged, where the link's target hid it up to the next `)`; the inputs now hold a
-      link of each kind of target
+      a file name that ends in an extension of a file of data or a document, of a closed list,
+      "data_2019.csv" or "hanzai_2008_000031358995.xls", is structural (`file-name`), where
+      the base reads it as a number to bind; one of another extension, "data_2019.csvx", is a
+      number as before (Drug_Japan D16)
   - reading: reply numbers
     why: >-
       a number in a reply after a link on its line is read and, unbound, reported, where the
@@ -344,15 +367,6 @@ expected:
     why: >-
       a number after a link on its line is counted among a sentence's numbers, where the
       link's target hid it up to the next `)`
-  - reading: placeholders
-    why: >-
-      an assistant's opener is a word of its own (window C of the real-paper corpus): the
-      inputs now hold "Suresha, B.", "Surely", "Sureness", "Sure-footed", "Of courses
-      offered", "Sure-/ly" and the same with a soft hyphen, and "Sure" joined to "footed" by
-      U+2010 or U+2011 (rounds 1 and 2 of #779), which the base reads as opening with "Sure"
-      or "Of course", and a word broken by a hyphen at a line's end, "mea-/sures",
-      "expo-/sure", and "expo/sure" broken by U+2010, U+2011 or a soft hyphen, whose second
-      half the base reads as an opener where it opens a line; the entry it replaces is spent
   - reading: import
     why: >-
       under "would merge into" and "NOT merged into" the import prints each changed
@@ -374,11 +388,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G8 notes `interpretation-unread` (Drug_Japan D46; Basile, 2026-12-10, "Say it, document
-      pinning"): a manuscript with headings, none of which names its Results or its
-      Discussion, has no sentence read for the paper's interpretation, and says so, so a
-      report of one such, "# Methods" alone, gains that note and its count. The entry it
-      replaces, of F12, is spent
+      G2 counts the literature entries the analysis reads and the text does not quote
+      (`literature_read_by_analysis`, Drug_Japan D36; Basile, 2026-12-10): every report of
+      `check` gains that count, 0 where the analysis reads none, as it gains
+      `literature_unused`. The entry it replaces, of #1051, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries
@@ -388,9 +401,10 @@ expected:
       they have, what is found and where does not change
   - reading: data dates
     why: >-
-      the finding says the date was emitted as a string rather than typed, and its hint adds
-      that a year computed from the data is emitted as a number, which is not warned of;
-      what is warned of is unchanged
+      the warning that a date of the data was emitted as a string names the word of its
+      sentence that read the date as the data's, and its hint says how a date of an event in
+      the world is declared, `dates="event"`; a date so declared is warned of in no sentence,
+      where the base, which has no such declaration, warns of it as typed (Drug_Japan D38)
   - reading: summaries
     why: >-
       where a paper has no Results heading, a key bound under a heading that names no part
@@ -414,10 +428,10 @@ expected:
       and not to the one of the sentence before (step 8, G7)
   - reading: quote words
     why: >-
-      a run of Han, Hiragana or Katakana in a ledger quote is a word for every two letters
-      in a row, one of Thai, Lao, Khmer or Myanmar for every four, rounded down, and a Latin
-      word glued to such a run is a word of its own, where the whole run between spaces was
-      one word; the inputs now hold Japanese, Chinese and Thai pieces (G7, quote-too-short)
+      a quote's full-width forms are read as the ASCII a person types (Drug_Japan D24), so
+      the words beside a value in a quote set in East Asian type are given as typed: a
+      full-width comma before a Latin letter is a comma, where the base kept it as set. The
+      entry it replaces is spent
   - reading: hidden
     why: >-
       a link's definition prints nothing, and G14's view hides it whole (Basile, 2026-11-28,
@@ -574,13 +588,18 @@ expected:
       words under a heading stands in "the title in paper.yaml"
   - reading: figure script numbers
     why: >-
-      a new reading of G3's script check, on inputs that hold the three kinds it now passes
-      (the bisphosphonates paper, 2026-11-26): a string that is, whole, one of R's colour names
-      with digits in an R script ("grey50", "steelblue4") or matplotlib's "C0" in a Python
-      one, a number that is a whole subscript (`edges[1]`, `fits[[2]]`, `edges[-1]`), and a
-      zero compared with an exit status (`if (status != 0) stop()`), each of which the base
-      reports as a number the figure draws or one bound to nothing; what only looks like each
-      is reported on both
+      Drug_Japan D9, D12 and D42 (Basile, 2026-12-10), on generated scripts that now hold a
+      line of each: after a name R's backticks quote inside a data frame (`` `[` ``), a geom's
+      size is layout, where the base reads it as data typed into data.frame(); the digits of
+      a regular expression's pattern (`grep("^[0-9]+$", x)`, `re.sub(r"_[1-5]", "", s)`), of
+      an R line type's dash pattern under `linetype =` or a `scale_linetype_*()`'s values,
+      and a data frame's column of layout (`hjust = -0.05`) pass, where the base reports
+      each; a replacement or a string matched that holds a number, in a call piped into and in
+      stringr's named vector too (round 1 of #1021), a dash pattern's digits as a title or
+      with an odd count, and a data frame's column of data are reported on both;
+      and a constructor called by its module (`pd.DataFrame`, `polars.Series`) is one, so its
+      layout column passes and a number typed into it inside a plotting call is reported as
+      data, where the base reads the first as bound to nothing and passes the second
   - reading: figure svg text
     why: >-
       a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the
@@ -615,6 +634,26 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: hard-broken glossaries
+    why: >-
+      a list of abbreviations typed one entry a line, each line ended by Markdown's hard
+      break, gives its long forms without the backslash (HTA B5): the base read the
+      backslash into each long form, which then differed from the text's, and said each form
+      the text spells out again was defined a second time; the working tree says nothing
+  - reading: stored page
+    why: >-
+      a stored copy of a source's web page is read as a browser shows it (Drug_Japan D24,
+      D27): in the character set it declares (Shift_JIS, EUC-JP, windows-1252) where the
+      base read every page as UTF-8, its entities as the characters they are where the base
+      left them as written, and an inline element joining the words around it where the
+      base set a space in its place
+  - reading: value as printed
+    why: >-
+      a value is stated however a comma or a space groups its thousands (Drug_Japan D25;
+      Basile, 2026-12-10, "Same digits, grouped"), "1,041" by "1041" and "1 041", and by a
+      source's full-width digits (D24), where the base refused each; and the first or the
+      last groups of a longer number no longer state a value, "1,041" by "1,041,500" and
+      "999 999" by "999 999 999", where the base said they did
   - reading: pdf evidence
     why: >-
       athlete-leakage-study A6 (Basile, 2026-12-11): a title with a margin's stamp or a

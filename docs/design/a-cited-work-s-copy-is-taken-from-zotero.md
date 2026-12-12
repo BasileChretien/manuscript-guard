@@ -161,9 +161,19 @@ user"). In order (`literature/fetching.py`): its open copy, at the places OpenAl
 Central through Europe PMC's PDF service by the PMCID, then arXiv by its identifier; else
 `https://doi.org/<doi>` asked from this computer, which on a university's network, or through
 the proxy the environment names, is the university's access, as it is for the browser; else
-its abstract, Crossref's (the publisher's deposit) before OpenAlex's (rebuilt from an index of
-its words), written as `<key>.abstract.txt`. A landing page is read only for its
-`citation_pdf_url`, tried once. Redirects are followed over https only (`lookup/download.py`),
+the PDF at the web address its entry gives (`url`), the one way a report on an agency's site,
+which has no identifier, is found (Basile, 2026-12-11). Where that address is gone (HTTP 404 or
+410), or its host gives no answer at all (its name does not resolve, no connection is made, or
+none in the time allowed), the Wayback Machine's latest copy of it is asked for as it was
+captured (`id_`), so that the archive's frame is not kept. An address refused, as one on this
+computer's network is, is never sent to the archive: a refusal says nothing of whether the
+address answers (round 1 of #1053). Where the work is a web page, an `@online` entry or an
+`@misc` one with no DOI, the page there is kept as `<key>.html` when its `<title>` (read in
+its head), first headings or citation metadata give the work's title whole; an article's
+page is a journal's page for it, and is never kept. Else its abstract, Crossref's (the
+publisher's deposit) before OpenAlex's (rebuilt from an index of its words), is written as
+`<key>.abstract.txt`. Any other landing page is read only for its `citation_pdf_url`, tried
+once. Redirects are followed over https only (`lookup/download.py`),
 at most eight, a cookie a publisher sets on the way kept in memory for the run, the size capped
 at 64 MB; the User-Agent names the toolkit, and no e-mail address goes to any of these
 services, `lookup`'s contact address included. An open copy's place given as `http://` is

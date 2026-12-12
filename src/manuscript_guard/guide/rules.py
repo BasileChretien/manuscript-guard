@@ -514,8 +514,13 @@ def _sources(state: State) -> Action:
         id="optional:sources", rule="optional", tier=10, key=(1, "", "", -1),
         title=f"Store the source{'s' if many else ''} of {len(wanted)} cited "
         f"work{'s' if many else ''} the co-authors are asked about",
-        why=f"{WHY['optional']} A co-author's page shows the cited page of a stored PDF; no full "
-        f"copy is stored of {named}.", skill="literature-verify", argv=argv(state, "sync-sources"),
+        why="Rule optional (tier 10), shown once nothing fails, though a gate holds it: G7 warns "
+        "of a cited work with neither a stored copy nor an exception from internal review on, "
+        "and fails it at submission. A co-author's page shows the cited page of a stored PDF; "
+        f"no full copy is stored of {named}. Where one cannot be had, literature/exceptions.yaml "
+        "says why, and `checker build` writes no page while a work has neither.",
+        skill="literature-verify",
+        argv=argv(state, "sync-sources"),
     )  # fmt: skip
 
 
@@ -564,6 +569,35 @@ def _start(state: State) -> list[Action]:
                    choice=Choice(question, tuple(options), recommended))]  # fmt: skip
 
 
+#: Why the programs are named where the other optional steps wait for a paper that passes.
+_PROGRAMS_WHY = (
+    "Rule optional (tier 10): no gate fails for a missing program, but what it unlocks waits "
+    "on it, so it is named at every stage, whatever fails. `doctor` says what each one "
+    "unlocks and gives the one command that installs them, which runs only after a yes typed "
+    "at its prompt, the author's to give."
+)
+
+
+def _programs(state: State) -> list[Action]:
+    """The programs the project needs that this computer lacks, first of the optional steps:
+    only `next` names them unasked (Basile, 2026-12-11), and installing them is the author's."""
+    if state.kind != PROJECT or not state.programs:
+        return []
+    names = [name for _, name in state.programs]
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return [Action(
+        id="optional:programs", rule="optional", tier=10, who=AUTHOR, key=(-1, "", "", 0),
+        title=f"Get what the project needs on this computer: {listed}", why=_PROGRAMS_WHY,
+        choice=Choice("Install what the project needs?", (
+            Option("doctor", "See what is missing", "says what each one unlocks and the "
+                   "command that installs them, and installs nothing", argv(state, "doctor")),
+            Option("install", "Install them" if len(names) > 1 else "Install it",
+                   "runs that command once the author types yes at its prompt; the yes is "
+                   "theirs, not an agent's", argv(state, "doctor", "--install"), who=AUTHOR),
+        ), "doctor"),
+    )]  # fmt: skip
+
+
 @dataclass(frozen=True)
 class Rule:
     id: str
@@ -595,6 +629,7 @@ RULES: tuple[Rule, ...] = (
     Rule("warnings", 8, _is_project, _warnings),
     Rule("questions", 8, _is_project, _questions),
     Rule("advance", 9, _is_project, _advance),
+    Rule("optional", 10, _is_project, _programs),
     Rule("optional", 10, _is_project, _optional),
 )  # fmt: skip
 

@@ -535,6 +535,12 @@ a fix".
 - **A page turned on its side has no outline.** Its picture is the page as it is read, and its
   words are placed on the page as it is set.
   Pinned by `tests/test_source_pages.py::test_a_page_cropped_is_outlined_where_its_words_are_and_one_turned_is_not`.
+- **A passage whose words stand together only as the page is laid out is not outlined.** G7
+  finds a quote in the PDF's text laid out, which reads a table's row across, as it reads the
+  lines of two columns side by side. Where the words' places and the reading order do not hold it
+  together, the checker page shows the page the laid-out text finds it on, with nothing
+  outlined, and says why (HTA B10). Pinned by
+  `tests/test_corruption.py::test_a_quote_found_as_its_page_is_laid_out_is_shown_on_that_page`.
 - **On the checker page, a file's depth is the ledger's.** A stored file is a cited work's
   abstract where every ledger entry naming it reads it at `depth: abstract-only`, and nothing
   reads the file to see which it is: a full text saved later over that file is still said to
@@ -1010,8 +1016,17 @@ a fix".
   key its value, display, unit and the script that wrote it, and none of these tells one
   quantity under two names from two that agree: one script writes both, and one line of a
   loop writes 0.00 for two subgroups. The cost: one estimate emitted twice by mistake and
-  rounded two ways, 3.84 and 3.8, fails nothing unless declared.
-  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`.
+  rounded two ways, 3.84 and 3.8, fails nothing unless declared. Keys that are equal once
+  their digits are taken out, `arrests.y2019` and `arrests.y2020`, are one series, and their
+  holding one value written alike is a note too, not a warning (Drug_Japan D10, Basile,
+  2026-12-10: a series of yearly shares carried a warning for each year that repeated a
+  rounded value). Any other pair is still a warning, a series beside a key of another
+  among them. The cost: two quantities whose keys differ only in a digit, `ror.ci90_high`
+  beside `ror.ci_high`, or one estimate emitted as `model1.or` and again as `model2.or` by
+  mistake, are said only as a note.
+  Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`,
+  `tests/test_corruption.py::test_the_years_of_one_series_that_share_a_value_are_a_note` and
+  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning`.
   - `same_as` ties two displays of one value (the author's decision on #628), in R as in
     Python: ".47" declared the same as "0.47" passes, and G8 notes nothing of the pair. A
     declared pair still holds one value: any difference of value fails
@@ -1094,21 +1109,33 @@ a fix".
   Pinned by `tests/test_input_digests.py::test_utf16_without_a_bom_is_normalised_as_8_bit_text`.
 - **A blind document is read for the names `authors.yaml` gives, as they are written
   there.** A name written another way is not found: a nickname, a given name of several
-  words reduced to its first, a family name alone, a name in a language's other script, or a
-  user name in Word's author fields. An institution named by its abbreviation or its city is
+  words reduced to its first, a name in a language's other script, or a user name in
+  Word's author fields. A family name alone, as `authors.yaml` writes it and a word of its
+  own, is a warning (`blind-document-family-name`) and no failure, since it may be a word
+  or another person: "Brown" and "a Cox model" warn falsely for an author so named, and
+  `audit --authors` does not look for one. Nor is it a warning in a citation as a style
+  prints one, before a year or "et al.", where `literature/references.bib` gives that
+  author a work (the author, 2026-12-10): "as Example (2019) showed in our earlier work"
+  says nothing. Without that file, as where the citations come from Zotero alone, a
+  citation is known by its shape for every author, so "Sample (2019)" says nothing of an
+  author who wrote no work cited. An institution named by its abbreviation or its city is
   not found, nor is the funder or the ethics committee that would identify the authors as
   surely. A figure is read where it has a text layer; a raster figure, which the document
   most often holds, is read through the SVG or PDF the manuscript places beside it, when
   there is one. A journal that wants self-citations anonymised has its reference list
   unread.
-  To fix. Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`
+  Pinned by `tests/test_corruption.py::test_a_name_written_otherwise_than_authors_yaml_writes_it_is_not_found_blind`,
+  `tests/test_corruption.py::test_a_family_name_alone_in_a_blind_document_is_a_warning`,
+  `tests/test_corruption.py::test_a_cited_author_s_name_in_a_citation_is_no_family_name_alone`
   and `tests/test_corruption.py::test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
   import` screen each file first and then go on. A letter, a comment file or a page saved by
   hand is read only where `screen` is run on it, as the skills tell an agent to; and a
-  LaTeX manuscript's PDFs are not read at all. A Word document is read as Word draws text
+  LaTeX manuscript's PDFs are not read at all. An Excel workbook is read only by `screen`
+  and the commands above, none of which is given one as a rule: no stored source of G7 is a
+  workbook (Drug_Japan D47). A Word document is read as Word draws text
   (`hidden.read_hidden`), with these limits: Accepted.
   - A table style's properties, and the formats of its first row or banded columns, are
     not read: text a table style hides, colours or shrinks is not found.
@@ -1183,16 +1210,65 @@ a fix".
     PDF that gives no text, a scanned one among them, is said as not read. An e-mail is
     read as an `.eml`, as far as 16 MB and 500 parts: its subject, and no other header, and
     each part of text or HTML as far as 4 MB; its attachments are named and not read. A text
-    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, a
-    `.doc`, an RTF: `screen` says so and exits 1. Of one file, 500 places are said, words to
+    or an HTML file of more than 4 MB is not read, nor a file of any other kind, an image, an
+    RTF, a binary workbook (`.xlsb`), an Office file of 97-2003: `screen` says so and exits 1.
+    An Office file of 97-2003 is named by the streams at the root of its compound file, a
+    `.doc`, an `.xls` or a `.ppt`, or an Office file with a password; one whose directory is
+    not read, or holds none of their streams, is said to be of unknown kind (Drug_Japan
+    D47). Of one file, 500 places are said, words to
     a model first, and the rest counted, and a command that screens a file prints 20 lines,
     the parts not read first. Every place is found before the cut, so it bounds what is
     said and not the memory: 4 MB of words with zero-width characters inside them, some
     700,000 places, took 335 MB to read.
     Pinned by `tests/test_screen.py::test_a_pdf_s_text_past_what_is_read_is_named`,
     `tests/test_screen.py::test_an_e_mail_of_more_parts_than_are_read_is_named`,
-    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`
+    `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
+    `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
+    and comments on them and its defined names (`hidden.workbook`). A format a condition
+    applies (conditional formatting), a fill of a pattern or a gradient, a number format
+    with a condition in it (`[>100]`), the rows a sheet hides by default (`zeroHeight`), a
+    sheet's drawings, text boxes, charts, headers and footers and checks of what may be
+    typed, and the workbook's properties are not read; a phonetic reading kept with
+    Japanese text (`rPh`) is not taken as the cell's text. A font of automatic colour is
+    black, as Excel 365 reports it over COM on any fill (2026-12-10), and of the colours a
+    number format names, its eight names are read and `[ColorN]` is not. A defined name is
+    said only where it holds a constant (a number, a text in quotes, a truth value, an
+    array), words to a model or a zero-width character (Basile, 2026-12-10, "Only telling
+    ones"); the rest, which refer to cells or hold a formula, are counted in one note, with
+    how many hold `#REF!` and how many are Excel's own (`_xlnm.`). A formula that hides a
+    text in quotes (`IF(A1>0,"...")`) is counted unless its words are words to a model. In
+    the 36 workbooks of the Drug_Japan project, the 1,016 places said, every one a defined
+    name (917 of them `#REF!`, 96 Excel's own), became none and 29 notes. A workbook in the
+    Strict form, which Excel opens, is named as not read. A section of a number format that
+    shows text of its own alone (`" "`, `\-`, `"n/a"`) hides the number it shows in the place
+    of, and is said; a nought it writes as one dash, with a currency beside it or not, is not,
+    as Excel's Accounting format writes one so. The currency is a sign, letters or a code,
+    of at most five characters, each a letter, a currency's sign or a stop (`¥`, `kr`, `kr.`,
+    `zł`, `R$`, `[$USD]`), so a word of five letters or fewer beside the dash spares a nought
+    too. Any other text of its own in a nought's place is said, a figure among them
+    (`0;-0;"412"` shows 412 for a nought, and `"- 412"`), and so are two dashes, nothing and
+    the space a `_` leaves (round 2 of #1024: any text of its own spared a nought; only a
+    dash spares one, Basile, 2026-12-12; round 3: beside a currency in letters too). A note
+    beside a threaded comment is
+    said unless it is the copy
+    Excel writes of the thread for versions that read no threads, which is known by its shape
+    in any language: a heading in brackets, a line that links Microsoft's page
+    (`go.microsoft.com/fwlink/?linkid=870924`), and the thread's texts in order after labels
+    of a word or two. Words in that heading, of at most 80 characters, in that line, of at
+    most 400, or in a label are not said, unless they are words to a model or one holds a
+    digit but the link's; the zero-width characters in them are (round 2 of #1024). A part of
+    notes linked more than once is read once, for the first sheet that links it.
+    Pinned by `tests/test_screen.py::test_what_a_workbook_hides_otherwise_is_not_found`,
+    `tests/test_corruption.py::test_a_note_beside_a_thread_is_said_unless_it_is_excel_s_copy_of_it`,
+    `tests/test_corruption.py::test_a_note_in_the_shape_of_excel_s_copy_with_more_in_it_is_said`,
+    `tests/test_corruption.py::test_a_zero_width_character_in_excel_s_copy_of_a_thread_is_said`,
+    `tests/test_corruption.py::test_a_workbook_that_shows_what_it_holds_is_clean`,
+    `tests/test_screen.py::test_a_workbook_is_read_as_excel_draws_its_cells`,
+    `tests/test_screen.py::test_a_defined_name_is_said_only_where_it_holds_a_constant_or_words`,
+    `tests/test_corruption.py::test_a_defined_name_that_refers_to_cells_is_counted_not_said`
+    and `tests/test_screen.py::test_a_strict_workbook_is_not_read_as_one_that_hides_nothing`.
   - Words to a model are those of `to_a_model` in `data/ai_writing.yaml`, in English. They
     are read a paragraph at a time, so words split across two paragraphs are not found, nor
     words spelt with letters of another script that look the same ("іgnore" with a
@@ -1624,6 +1700,13 @@ a fix".
   case.
   Pinned by `tests/test_citation_fields.py::test_a_field_s_doi_no_entry_has_is_matched_to_an_entry_without_one_by_its_title`
   and `tests/test_citation_fields.py::test_the_entry_with_the_field_s_doi_is_taken_before_a_duplicate_without_one`.
+- **A table's value is not held to the column its heading names.** A ledger entry that
+  records a table's row (`row:`, `column:`, HTA B3) has the row's label held to its quote and
+  the column's heading to the source, and the value to the row; which of the row's cells
+  stands under that heading is not read, since a row copied from a page's text keeps no
+  column. A value from another cell of the row, recorded under the heading of the first,
+  passes. Pinned by
+  `tests/test_corruption.py::test_a_value_from_another_column_than_its_heading_is_not_seen`.
 - **A ledger value is taken out of its quote once.** G7 counts the words beside a quoted
   value with its first match alone taken out (`literature.sources.words_beside`). A number
   quoted again is no word, so it counts as it should; a value with letters quoted again,
@@ -2132,8 +2215,31 @@ Added by the adversarial review, verified and **not** fixed:
   as a difference, not as the environment: the dictionary is data.
   Pinned by `tests/test_corruption.py::test_a_typed_dictionary_release_fails_and_only_beside_its_name`
   and `tests/test_emit.py::test_a_release_file_that_does_not_open_with_a_version_is_refused`.
-- **G3's script check passes three readings by their form alone.** Pinned by
+- **G3's script check passes six readings by their form alone.** Pinned by
   `tests/test_figures.py::test_a_string_that_is_no_colour_name_is_still_read`.
+  - A regular expression's pattern is known by the name of the call it is passed to, among
+    those `data/plot_params.yaml` lists, and by the place or the whole name it is passed
+    under (Drug_Japan D12). A pattern given to another call (`regmatches()`, stringi's, a
+    compiled pattern's `.sub()`, `re` imported under another name) or under a partial name
+    (`pat =`, which R matches) is read as text the figure draws; and every string inside
+    the pattern passes, a label pasted into it too. A call piped into by `|>` or `%>%` takes
+    the piped value as its first argument, unless a `.` or a `_` stands for it, and in
+    stringr's named vector in the pattern's place (`c("x" = "5 cases")`) only the names are
+    patterns (round 1 of #1021); a call after magrittr's other pipes (`%<>%`, `%T>%`) is read
+    as if nothing were piped, so a replacement written second may be taken for its pattern.
+    Accepted.
+  - A line type's dash pattern is known in R only, passed under `linetype =` or among the
+    `values` of a `scale_linetype_*()` call (Drug_Japan D42): base graphics' `lty = "22"` and
+    `scale_discrete_manual("linetype", values = ...)` are read as text. Accepted.
+  - A column of layout (`hjust`, `vjust`, `angle`, `nudge_x`, `nudge_y`, `lineheight`) is
+    known in a data constructor the vocabulary names (Drug_Japan D42), bare, after R's `::`
+    (`tibble::tibble()`), or called by the module pandas or polars is imported as
+    (`pd.DataFrame()`, `polars.Series()`; Basile, 2026-12-10), where a number in any other
+    column is data, inside a plotting call too. A constructor called by another module name
+    (`import pandas as pds`), and numpy's `np.array()`, which holds ticks and limits as often
+    as data, are no data constructors: their numbers are read by the call around them. A
+    column named by a string in R (`data.frame("hjust" = 0)`) is not read as named.
+    Accepted.
   - A colour is known by its whole name and the script's language only: R's spelling with a
     space (`"grey 50"`, which R reads) and a grey level matplotlib takes as a string
     (`color="0.5"`) are read as drawn numbers, while a label that is, whole, one of R's names
@@ -2835,8 +2941,12 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `write()`, so a `setwd()` between the two may digest another file of that name (round 2
   of #409). On Windows a path is recorded in the case it was written in, so one file
   spelt in two cases is two inputs, and a path in another case than the disk's names no
-  file in a clone on Linux. A `.txt` input is digested as its bytes, so a copy checked out
-  with CRLF line ends reads as changed.
+  file in a clone on Linux. A `.txt` input is recorded as its bytes and compared, beside
+  them, with each CR LF as LF and each LF as CR LF, which is what a checkout changes: so one
+  whose only change is line ends made all LF or all CR LF passes. One recorded with the
+  two mixed and checked out with one kind is `input-changed`, and so is one over 64 MiB,
+  which is compared as its bytes only, read with CRLF. The fix planned for the paths (R's
+  working directory, the link, `~name`, the case on Windows) is still to come.
   To fix. Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
   `tests/test_r_emitter.py::test_both_emitters_digest_an_empty_lockfile_alike`,
   `tests/test_r_emitter.py::test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans`,
@@ -2844,8 +2954,9 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `tests/test_emit.py::test_a_path_through_a_link_is_collapsed_as_text`,
   `tests/test_emit.py::test_python_expands_a_tilde_and_a_name_where_r_reads_its_own_home`,
   `tests/test_emit.py::test_one_file_spelt_in_two_cases_is_two_inputs_on_windows`,
-  `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`
-  and `tests/test_input_digests.py::test_a_txt_input_checked_out_with_crlf_reads_as_changed`.
+  `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`,
+  `tests/test_input_digests.py::test_a_txt_input_checked_out_with_other_line_ends_is_the_file_that_was_read`
+  and `tests/test_input_digests.py::test_a_txt_input_over_the_limit_is_compared_as_its_bytes`.
 - **An infinity in a results file.** A fragment holding an infinite value, an open end
   printed as a comparator, carries a bare `Infinity`, as the Python emitter's always did and
   the R emitter's now does: `check` reads it, and a strict JSON reader (R's
@@ -2854,17 +2965,14 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   infinite and whose display is a plain number ("7.02"), taken at `main` before #812, is
   G0 `no-display` at check time: an infinite value takes only a comparator on its side, or
   "100+" above. Accepted.
-- **The Python emitter blames `paper.yaml` for any project it cannot load.** Where the
-  project root holds a `paper.yaml`, `Emitter._classifier` reports whatever `load_project`
-  raises as "paper.yaml could not be read, so its terms and conventions were not applied",
-  and `load_project` parses `authors.yaml` too: with a sound `paper.yaml` holding
-  `terms: [E2a]` and an `authors.yaml` that does not parse, a refused cell says paper.yaml
-  could not be read, followed by the parse error, which names `authors.yaml` (round 1 of
-  #544). The analysis runs on with the shipped classifier either way, and a bad
-  `authors.yaml` costs it the project's terms and conventions, as it did before #544.
-  Closed by saying the project could not be loaded, or by reading the terms and
+- **An authors.yaml the Python emitter cannot read costs it the project's terms.**
+  `Emitter._classifier` takes the project's terms and conventions from `load_project`, which
+  parses `authors.yaml` too: with a sound `paper.yaml` holding `terms: [E2a]` and an
+  `authors.yaml` that does not parse, the analysis runs on with the shipped classifier, and
+  a cell the project's terms would have let through is refused, the refusal saying that the
+  project could not be loaded and why (round 1 of #544). Closed by reading the terms and
   conventions from `paper.yaml` alone.
-  To fix. Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_blamed_on_paper_yaml`.
+  Pinned by `tests/test_emit.py::test_an_authors_yaml_that_cannot_be_read_is_not_blamed_on_paper_yaml`.
 - **Inputs kept by Git LFS or git-annex.** Results written from an analysis run on an
   unfetched pointer read as `input-changed`; a pointer's size written as "²" raises; a
   large input is hashed twice.
@@ -2927,12 +3035,35 @@ Open, recorded as each change landed:
   rendering stacks, only re-stamped after re-rendering. Accepted.
 - **Raster figures cannot be inspected for numeric text.** Reported as a warning. No longer
   silent when a vector export sits beside them: the pairing has to be recorded by
-  `render.record()`, and an unrecorded one is `figure-render-unproven`.
+  `render.record()` in Python or `mg_record()` in R, and an unrecorded one is
+  `figure-render-unproven`.
   Pinned by `tests/test_figures.py::test_a_raster_is_only_skipped_when_the_pairing_is_recorded`.
 - **G10 verifies that a review happened, not that it was right.** A review recorded without
   looking is worse than none, because it makes an unexamined figure look examined. Accepted.
 - **Changing the digest algorithm invalidates every stored review.** There is no version
-  field on `content_sha256` yet. Accepted.
+  field on `content_sha256` yet. When a PDF's digest came to leave out its dates (Drug_Japan
+  D18), a review holding the digest of the file's bytes was kept current by comparing it with
+  that digest too, until the figure is drawn again; a further change needs the same. Accepted.
+- **A PDF figure's digest leaves out its stamps only where they are written as text.** The
+  dates of the information dictionary and the `/ID` are left out outside the streams and in
+  an object stream compressed by Flate alone, as cairo writes one; the XMP dates only in a
+  metadata stream that is not compressed. A date in a stream compressed otherwise, XMP's own
+  identifiers (`xmpMM:InstanceID`), and a date of another length, which moves the offsets of
+  the cross-reference table after it and an object stream's `/Length`, still give a figure
+  drawn again another digest, and its review reads as stale. Two renders by one device on
+  one machine write dates of one length. That is a false alarm, never a figure passed:
+  what is drawn is digested as it is written. Accepted.
+- **An answer to a figure review is looked for anywhere in the manuscript.** The author's
+  reply (`<name>.reply.yaml`) quotes where the manuscript meets a finding, and G10 checks that
+  the words are in the manuscript as built, four of them or more, not that they stand in the
+  figure's caption or say what the finding asks: a sentence quoted from elsewhere answers it
+  as well. As with the review itself, the gate holds that an answer was given and points at
+  real text, not that it is right. Accepted.
+- **A figure's number is compared with five dashes read as the hyphen, and no others.** The
+  minus sign, Unicode's hyphen and non-breaking hyphen, the figure dash and the en dash are
+  the hyphen in a figure's text and in a sidecar's entry (Drug_Japan D37). The em dash is not,
+  since it sets off a clause, nor are the small and full-width hyphen-minus signs: a range
+  drawn with one of those is declared as the text layer spells it. Accepted.
 - **The supplementary files are joined into one document.** Every Markdown source under
   `manuscript/supplementary/` is built into one `supplementary.docx`, apart from the paper.
   A journal that asks for each additional file on its own gets them as one.
@@ -2953,6 +3084,57 @@ Open, recorded as each change landed:
   `attested_by` made of either passes as a signature that shows nothing. Nobody types one by
   accident, and a name that is there but wrong passes as well.
   Pinned by `tests/test_corruption.py::test_an_attestation_signed_with_an_invisible_character_passes`.
+- **A stored web page is read in the character set it declares, or as UTF-8 or
+  windows-1252.** Its bytes are read as UTF-8 where they are valid, then in the set a `<meta>`
+  or an XML declaration names, then as windows-1252, as a journal's page is (`journal
+  --store`). A page saved in Shift_JIS or EUC-JP with no declaration in it, its set named
+  only in the HTTP header a browser saw, is read as windows-1252, and no Japanese quotation
+  of it is found. What a stylesheet hides is read, and so are the title and `<noscript>`;
+  a script and a stylesheet are not. A superscript or a subscript beside a digit is set
+  apart from it, `13.4<sup>2</sup>` read as "13.4 2" and `H<sub>2</sub>O` as "H 2 O", so a
+  quote typed "H2O" is not found in it; between two letters one joins them, as any inline
+  element does. A digit on each side of any other element's start or end, or of a comment,
+  is set apart from the other, `13.4<span>2</span>` and `13.4<a>2</a>` read as "13.4 2", so
+  a number a page writes with a tag inside it, `1<b>2</b>`, is two numbers. Accepted.
+- **A source's full-width forms are read as ASCII, and nothing else of East Asian type is
+  folded.** The full-width digits, letters, stops and brackets (U+FF01 to U+FF5E) are read
+  as the characters a person types for them, so that "１４．２％" states 14.2%. Half-width
+  katakana are not read as full-width, nor a circled number or a kanji numeral as a digit:
+  a quotation is typed as the source sets those. A comma or a stop after a word is
+  punctuation, and the number after it is stated, 12 by "男性，12名"; after a digit, or a
+  point after anything but a letter (".37"), it keeps the digits after it from being a
+  number of their own. Accepted.
+- **A number is stated however a comma or a space groups its thousands, and only so.** A
+  display "1,041" is stated by a source's "1041" or "1 041" (any width of space), and
+  "1,041" is not stated by "1,041,500" nor "999 999" by "999 999 999". A point does not
+  group and a comma is no decimal point, so a source in a language that writes "1.041" or
+  "0,21" states neither 1,041 nor 0.21, and a number written in words or in 万 is not read.
+  A value of three figures or fewer is still stated by a group of a longer number, "1" by
+  "1,041" and 500 by "1 041 500".
+  Pinned by `tests/test_literature.py::test_a_number_grouped_by_points_or_a_short_first_group_is_read_as_it_is_written`.
+- **An era's year is read only in digits before 年, for an entry that names its calendar.**
+  With `calendar: japanese` on a ledger entry, 令和8年 (full-width digits too) states 2026
+  and 平成元年 1989, in the quote and in the words a value is read beside. A year in kanji
+  numerals, 令和八年, an abbreviation, R8 or 令8, and a date in a calendar other than the
+  Japanese are read as written. A fiscal year, 令和5年度, states the Western year it opens
+  in, 2023, and not the one it closes in.
+  Pinned by `tests/test_literature.py::test_an_era_year_in_kanji_numerals_or_abbreviated_is_not_read`.
+- **A quote is found with the hyphens between its letters dropped.** A ledger quote and a
+  related output's quote not found as written are looked for once more with each hyphen
+  between two letters dropped, from the quote and from the source alike, and with it the
+  line's end after a hyphen that ends a line before a letter (Drug_Japan D7): a word a
+  typesetter broke there is one word again. So a quote that writes "cooperation" is found
+  where the source writes "co-operation", and the other way about. A hyphen beside a digit,
+  "COVID-19", stays, and so does one before a blank line or a space.
+  Pinned by `tests/test_literature.py::test_a_hyphen_between_letters_is_dropped_from_a_quote_and_its_source_alike`.
+- **A PDF's reading order is asked for a ledger quote and a related output's quote only.** A
+  ledger quote and a related output's quote not found in a PDF as `pdftotext -layout` sets
+  it are looked for in the order a reader reads its pages, one column after the other
+  (Drug_Japan D7). A passage of a cited work (`passage-not-in-source`) and a quotation in
+  the manuscript (`quotation-not-in-source`) are looked for as laid out only, where a
+  sentence of a page of two columns longer than a line is cut by every line of the other
+  column, and with their hyphens as written.
+  Pinned by `tests/test_literature.py::test_a_passage_or_a_quotation_is_looked_for_in_a_pdf_as_laid_out`.
 - **A PDF is read as its reader gives it, less a short table of foldings.** Curly quotes,
   the dashes, the hyphens U+2010 and U+2011, the ellipsis and the ligatures fi, fl, ff, ffi
   and ffl are folded before a quote is looked for. Anything else one reader spells out and
@@ -2973,11 +3155,7 @@ Open, recorded as each change landed:
   `tests/test_placement.py::test_words_further_apart_than_the_gap_are_not_read_as_the_quote`,
   `tests/test_placement.py::test_a_quote_its_source_does_not_hold_is_placed`
   and `tests/test_placement.py::test_more_than_two_interruptions_are_counted_not_listed`.
-- **An ellipsis set against a value hides it.** The ellipsis is folded to three full stops
-  and a value is not read with a full stop before it, so a quote holding `…14 per 100 000`
-  does not state 14 and is reported `value-not-in-quote`. With a space after the ellipsis
-  it does.
-  To fix. Pinned by `tests/test_literature.py::test_an_ellipsis_set_against_a_value_hides_it`.
+
 - **Retrieval is not automated.** The skill drives Chrome by hand; there is no DOI-to-PDF
   pipeline, deliberately, because publisher access varies and bulk fetching is not
   something this tool should make easy. Accepted.
@@ -7042,8 +7220,7 @@ Open, recorded as each change landed:
   a transposition rebuilds the template exactly. The emitter refuses a transposed interval
   through one API and renders one through another.
   Pinned by `tests/test_corruption.py::test_a_transposed_interval_composed_into_a_cell_passes`.
-- **A binding in emitted table text is found in its Markdown form only, and a composed
-  template cannot hold a literal brace.** Since #557 `tables.problems_in` refuses a `{{...}}`
+- **A binding in emitted table text is found in its Markdown form only.** Since #557 `tables.problems_in` refuses a `{{...}}`
   in a caption, header or cell as `binding-in-table`, at emit time and in G2, and a caption
   can be composed (`caption=em.cell(...)`). What that leaves (round 1 of #557): Accepted.
   - *A LaTeX binding is not read.* A cell holding `\mg{results.x}`, a LaTeX project's
@@ -7057,33 +7234,6 @@ Open, recorded as each change landed:
     import keeps a paragraph's bindings from a co-author's edit, reads the same text as one
     binding. The two readings disagree (review of #762).
     Pinned by `tests/test_properties.py::test_a_binding_left_in_a_table_s_text_is_found_wherever_the_table_has_text`.
-  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns
-    `{{` into `{`, while `tables.rebuilt` and the R emitter split the template on `{}` and
-    keep `{{` as written. So in Python a template with a doubled brace never rebuilds to its
-    own cell: `em.cell("n ({{a.b}}, {})", 5)` renders "n ({a.b}, 5)", `rebuilt` gives
-    "n ({{a.b}}, 5)", and the table is refused as `composition-does-not-match`, where R keeps
-    `{{a.b}}` and refuses it as `binding-in-table` (found by #557's owner, and finding 4).
-    A composed cell had this before #557; a composed caption, which #557 made possible,
-    has it too. Closed by filling the template the way `rebuilt` splits it, in both
-    emitters.
-    To fix. Pinned by `tests/test_emit.py::test_a_doubled_brace_in_a_template_never_rebuilds_its_own_cell`
-    and `tests/test_r_emitter.py::test_r_refuses_a_binding_left_in_table_text`.
-  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a
-    cell nothing published is a number with no origin", which is false for a binding
-    (finding 2).
-    To fix. Pinned by `tests/test_corruption.py::test_a_binding_left_in_a_fragment_table_gets_the_hint_for_a_typed_number`.
-  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only:
-    the caption and the headers go through `_cell` with no digits (`emit.py`, and R passes
-    `NULL`), so `Emitter.table(..., caption=3.84, digits=2)` is refused with "Pass `digits=`
-    to table()", advice a caption or a header cannot take (finding 3). `Emitter.table`'s
-    docstring says "The caption and the column headers take what a cell takes", and the
-    results-binding skill as round 1 of #560 read it "A caption and a header take what a
-    cell takes" (round 1 of #563): true of a `Composed`, a string and an int, and not of a
-    bare float. Its example rounds
-    inside `em.cell` with `(x, digits)`, so an agent who copies it is not caught. Closed by
-    the message naming `em.cell(...)` for a caption or a header, or by the sentence saying
-    that the table's `digits=` covers the body only.
-    To fix. Pinned by `tests/test_emit.py::test_a_bare_float_caption_or_header_is_told_to_pass_digits_it_cannot_take`.
 - **A determined fragment editor is not caught by G2, and never could be.** The table check
   catches an *inconsistent* fragment: a cell that its own `composed` entry does not rebuild,
   a number no value published, a claim of composition attached to the wrong cell. Someone
@@ -7170,7 +7320,17 @@ Open, recorded as each change landed:
   number.** There is no separate namespace for design parameters, so they come from the
   analysis or they fail the gate. That is the intended answer — the reported study period
   should be the data's actual range — but it is friction, and the finding's hint now says
-  what to do rather than leaving the author to guess. Accepted.
+  what to do rather than leaving the author to guess. The title is held to it too, and can
+  meet it: `paper.yaml`'s `title` and `short_title` take a value's binding,
+  `{{results.first_year}}–{{results.last_year}}`, which G2 checks as it checks the text's,
+  and which prints as its display wherever the title prints, the documents, the title page,
+  the rest of the submission pack, the co-author's page and the deposits (Drug_Japan D4,
+  Basile, 2026-12-10). A range typed in the title is still a number no source backs. A
+  binding of another kind, a table's or a pointer's, prints nothing there and is reported,
+  and so is any binding in a keyword. The covering letter is the author's own text, and the
+  tool prints no title into it.
+  Pinned by `tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`
+  and `tests/test_corruption.py::test_a_title_s_number_and_binding_are_held_as_the_text_s`.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
   `<w:t>` runs, because the bookmark that identifies the paragraph is discarded by pandoc's
   markdown writer. Only the words the co-author changed are written, so formatting is lost
@@ -9695,7 +9855,7 @@ Open, recorded as each change landed:
   other than those listed ("Online Appendix", "Data Supplement" further down) is not known. A
   publisher behind a bot check answers this computer with that page, which is not kept, so its
   works are left to the browser. PubMed's abstract is not asked for (`lookup` reaches only its
-  summaries, which hold none), nor a cited web page with no DOI. Zotero not running still
+  summaries, which hold none). Zotero not running still
   stops the run before the web is asked, as it did. Round 1 of #565 left these, each not done:
   Pinned by `tests/test_fetch_sources.py::test_a_version_openalex_did_not_label_is_kept_by_its_title`,
   `tests/test_fetch_sources.py::test_a_preprint_printing_its_own_doi_is_not_taken_by_the_title`,
@@ -9704,8 +9864,29 @@ Open, recorded as each change landed:
   `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_found_and_an_unlisted_head_is_not_known`,
   `tests/test_fetch_sources.py::test_a_title_set_off_by_two_spaces_in_a_sentence_is_read_as_a_title`,
   `tests/test_fetch_sources.py::test_a_paywall_page_is_not_kept_and_the_abstract_is_written`,
-  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_or_a_web_page_alone_is_not_asked_for`
+  `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_alone_is_not_asked_for`
   and `tests/test_fetch_sources.py::test_zotero_not_running_stops_the_run_before_the_web_is_asked`.
+  - The page at an entry's web address is kept only where the entry is a web page (`@online`,
+    or `@misc` with no DOI) and the page's `<title>`, first headings or citation metadata give
+    the work's title whole: a page that gives it only in its running text is left wanted, and
+    so is an `@article`'s page, a journal's page for it that shows its title. An address that
+    answers with a page, as a site's home page does where a removed report redirects to it, is
+    not taken to be gone, so the Wayback Machine is not asked.
+    Pinned by `tests/test_fetch_sources.py::test_a_web_page_that_does_not_show_the_works_title_is_not_kept`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_machine`.
+  - A web page whose title gives the work's title is kept as the work, though it be another
+    page under the same title, a news item about the report. Accepted.
+  - The Wayback Machine is asked for its latest copy of an address that answered, and an older
+    one is not looked for where the latest is of another document. Accepted.
+  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host
+    gave no answer at all: an address that answers 403 or 500, as a site that turns scripts
+    away does, is not taken to be gone, and an address refused, one on this computer's
+    network, is never sent to the archive (round 1 of #1053).
+    Pinned by `tests/test_fetch_sources.py::test_a_web_address_refused_is_not_asked_of_the_wayback_machine`
+    and `tests/test_fetch_sources.py::test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine`.
+  - A page's `<title>` is read in its head alone, and a heading only where it closes within
+    4,096 characters, among the first 24 opened, so that the scan grows with the page: a page
+    that sets the work's title further down is left wanted. Accepted.
   - The preview test needs a page range in `references.bib`: an entry with an article number
     (`pages = {e0245}`) or none keeps a publisher's first-page preview.
     Pinned by `tests/test_fetch_sources.py::test_a_first_page_preview_of_a_work_with_no_page_range_is_kept`
@@ -10107,11 +10288,10 @@ Open, recorded as each change landed:
     too: "There is no evidence that X causes Y", cited to an editorial, gets the note,
     though an editorial can say that much.
     Pinned by `tests/test_corruption.py::test_a_statement_that_evidence_is_lacking_is_noted_on_an_editorial`.
-  - A heading with no blank line after it is read as part of the sentence it runs into, and
-    so is the text of a pipe table's cells: `## Causes of liver injury` over a sentence
-    citing a case report gives the note, a capitalised effect or causation word opening the
-    heading or the cell being read as the first word of that sentence.
-    To fix. Pinned by `tests/test_corruption.py::test_a_heading_or_a_table_cell_is_read_into_the_sentence_after_it`.
+  - Of a pipe table's row, only the cells that cite are read: a claim in one cell with its
+    citation in the cell beside it gives no note. And a heading is taken off the sentence
+    under it only where it stands in the same paragraph, as pandoc reads the two.
+    Pinned by `tests/test_corruption.py::test_a_heading_or_another_cell_is_not_read_into_the_sentence_after_it`.
   - A hedge silences the note, whatever it hedges: "X caused Y, which may explain Z" holds
     "may" and is passed over. Only the hedges of `data/claim_strength.yaml` count: "has been
     reported to cause" holds none and is noted.
@@ -10666,7 +10846,14 @@ Open, recorded as each change landed:
   extract, download, retrieve, query, access, obtain, lock, cut-off, snapshot, freeze, cover
   and span, and until, through and "up to", in the binding's sentence. A sentence that dates
   the data in other words, "as of", "received by", "data cut", is not read, and one that
-  uses those words of something else and binds a typed date is warned of. A year typed into
+  uses those words of something else and binds a typed date is warned of: "which then
+  covered six ingredients", said of a law, made the date the law was widened on the data's
+  (Drug_Japan D38). The warning names the word that read the date as the data's, and a date
+  of an event in the world, the day a law took effect, is declared so where it is emitted,
+  `em.value(..., dates="event")` in Python and `em$value(..., dates = "event")` in R, and is
+  then warned of in no sentence; the list itself is unchanged, so a date not so declared is
+  warned of in such a sentence still, and a date of the data declared an event's is warned
+  of nowhere, since the declaration is the author's word. A year typed into
   the script as a number is never warned of, since it cannot be told from one the analysis
   computed; and a year computed and then made text (`as.character(min(d$year))`) is warned
   of as one typed, since the two cannot be told apart either: the message says the date was
@@ -10675,8 +10862,10 @@ Open, recorded as each change landed:
   cannot be emitted as a number; the rest of the hint is the way out there. The sentence is
   the one `in_sentences` gives the binding, with its limit: a stop typed against a binding
   with no space after it ends no sentence.
-  Pinned by `tests/test_corruption.py::test_a_year_of_the_data_emitted_as_a_string_is_told_to_emit_a_number`
-  and `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`.
+  Pinned by `tests/test_corruption.py::test_a_year_of_the_data_emitted_as_a_string_is_told_to_emit_a_number`,
+  `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`,
+  `tests/test_corruption.py::test_a_date_not_declared_an_event_s_is_warned_of_with_the_word_that_dated_the_data`
+  and `tests/test_corruption.py::test_a_date_of_an_event_declared_so_is_not_taken_for_the_data_s`.
 - **A braced citation key is read as words.** Pandoc's `[@{who-extraction:2020}]` is not
   blanked as a key is, so its "extraction" dates the data, and a typed date beside it is
   warned of (`test_a_braced_citation_key_is_read_as_words`). No rule in the project reads a
@@ -11218,26 +11407,16 @@ Open, recorded as each change landed:
   command is gone, and names every LaTeX key `\cite{key}`. A finding about an entry of
   `references.bib`, a duplicate, an identifier or a lookup, still names it `@key`.
   Pinned by `tests/test_corruption.py::test_g7_names_a_cited_work_as_the_manuscript_cites_it`.
-- **From Better BibTeX 8, a key is taken as pinned only where a key of the user's own
-  library can ask for the preferences.** `lookup` reads `resetKeyOnChange` from Better
-  BibTeX's export of one found key, and the export names no library, so it asks with a key
-  the user's own library resolved (see "From Better BibTeX 8, every key is pinned and none
-  is in Extra"). A manuscript that cites only works of a group library has no such key: no
-  preference is read, every key is held to Extra, which Better BibTeX 8 leaves empty, and
-  G7 fails each as `citation-key-unpinned` (round 3 of #540, finding 1: with
-  `FakeBBT([csl("g", False, library=7)], better_bibtex="9.0.77")`, `lookup(("g",)).pinned`
-  is empty, and with one key of the user's library beside it both are pinned). The
-  whole-library fallback, reached only where `item.pandoc_filter` or the condition search
-  is refused, still asks with `min(in_index)` across every library, so there the key can be
-  a group's and the export refused, with the same result (finding 2). The unpinned hint's
-  "where its preferences can be read" reads as the key's preferences, not Better BibTeX's
-  (finding 3). And a timeout in the export raises `ZoteroUnavailable`, as any call's does,
-  and G7's Zotero side is skipped for the run as `zotero-unreadable` (round 2, finding 2).
-  Closed by an export that names the group's library, if `item.export` takes one, or
-  another way to read the preferences; by the fallback taking its key from the user's
-  library; and by naming Better BibTeX in the hint.
-  To fix. Pinned by `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_held_to_extra_under_better_bibtex_8`
-  and `tests/test_zotero.py::test_g7_fails_every_key_of_a_group_library_under_better_bibtex_8`.
+- **From Better BibTeX 8, a timeout reading the preferences skips G7's Zotero side.**
+  `lookup` reads `resetKeyOnChange` from Better BibTeX's export of one found key, asked of
+  the library that holds it (see "From Better BibTeX 8, every key is pinned and none is in
+  Extra"). A timeout in that export raises `ZoteroUnavailable`, as any call's does, and G7's
+  Zotero side is skipped for the run as `zotero-unreadable` (round 2 of #540, finding 2).
+  The export with a library was tried against Better BibTeX 9.0.77 with the user's own
+  library and one it does not know; no group library was at hand, and the tests answer for
+  one as that version's refusal and acceptance say it would.
+  Pinned by `tests/test_zotero.py::test_g7_passes_the_keys_of_a_group_library_under_better_bibtex_8`
+  and `tests/test_zotero.py::test_keys_of_a_group_library_alone_are_pinned_under_better_bibtex_8`.
 - **In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.** In
   `\texttt` a typewriter font prints both as typed, but the reader reads ``` `` ``` there as an
   opening mark already, and a `"` after it as the closing one. Babel's German shorthands other
@@ -11259,6 +11438,78 @@ Open, recorded as each change landed:
   masked text into lines puts the file's line breaks back first (`kept_breaks`); one that
   counts lines in the masked text under a comment of several lines, rather than in the file,
   counts short. The front matter's and a listing's line breaks are kept. Accepted.
+
+- **`doctor` cannot see the Zotero Connector.** A browser extension is the browser's, and
+  nothing outside the browser can read which are installed, so `doctor` lists it as unseen
+  every time, with its store links, whether it is there or not (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_the_connector_is_always_unseen`.
+- **`doctor`'s package names were read on one day.** winget's ids, Homebrew's formulae and
+  casks and Ubuntu's packages are those their catalogues gave on 2026-12-11. A package renamed
+  since (Homebrew's cask for R was `r` before it was `r-app`) makes the command fail with the
+  package manager's own message, until the name is changed in `doctor/pieces.py`, whose table
+  docs/install.md prints. Accepted.
+- **On Linux, `doctor` gives commands for apt only.** On Fedora, Arch, openSUSE and the others
+  it gives each piece's page instead, and Zotero, Quarto and Ollama, of which apt has no
+  package, are pages on Debian and Ubuntu too. Debian's and Ubuntu's pandoc and R are older
+  than the vendors' latest (Ubuntu 24.04: pandoc 3.1.3, R 4.3.3), and docs/install.md says
+  where newer ones come from (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_without_a_package_manager_each_piece_gets_its_page`.
+- **`doctor` looks for LaTeX as latexmk, pdflatex and Perl.** It does not ask whether the
+  distribution holds the classes and packages a journal's template loads, nor look for the
+  engine a build given `--engine xelatex` or `lualatex` runs; apt's
+  `texlive-latex-recommended` lacks both. The build says what is missing when it runs.
+  Accepted.
+- **With Zotero closed, `doctor` looks for Zotero where its installers and packages put it,
+  and for Better BibTeX in Zotero's own profile folders only.** Flathub's Zotero is looked
+  for, its profiles under `~/.var/app` included. A Zotero unpacked from its tarball into a
+  folder of the person's choosing is said to be missing until it runs, and a profile kept
+  elsewhere (`-profile`) is not looked in, so its Better BibTeX is said to be missing until
+  Zotero runs and answers. Accepted.
+- **`doctor`'s winget command names every missing package at once.** winget 1.30 takes several
+  in one call; an older App Installer that takes one refuses the command, with winget's own
+  message. Updating App Installer from the Microsoft Store, or running the command once for
+  each id, puts it right (2026-12-11). Accepted.
+- **`doctor --install` cannot tell a person's yes from a program's.** It refuses where no
+  terminal is attached and where nothing answers its prompt, an input that ends as NUL does on
+  Windows or Ctrl-C included, but a program that types at a terminal, as an agent tool with a
+  pseudo-terminal can, could give the yes. `next` gives the step to the author and the docs
+  tell an agent not to answer it; nothing stops one that does (2026-12-11). Accepted.
+- **`doctor --install` installs what the project needs, and outside a project what every
+  project needs.** That includes pandoc, since `init` starts a manuscript in Markdown. R,
+  LaTeX, Quarto and git are listed outside a project with the command that adds each, for the
+  person to run, and are installed by `--install` only inside a project that uses them
+  (2026-12-11).
+  Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
+- **`next` names a missing program from a quick look.** It asks no program anything and
+  Zotero only its ping, so R's packages are left to `doctor`, and so is Better BibTeX while
+  Zotero runs: `next` names neither of them as missing. Nor does it ask a `pdftotext` whose it
+  is, so Git's Xpdf on PATH passes for poppler (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_quick_runs_no_program_and_asks_zotero_only_its_ping`.
+- **A program `--install` has just installed is not seen until a new terminal.** The running
+  process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
+  again. R is the exception: its packages are installed in the same run, from where CRAN's
+  installer puts R on Windows. Accepted.
+- **`doctor` reads a Quarto document's engine from the document alone.** It binds the
+  document as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts):
+  to knitr, which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the
+  top or under `execute:`, and otherwise where the first chunk an engine claims is in R and
+  not Julia. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only
+  R is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does
+  a chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
+  language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
+  chunk it is (2026-12-11). Pinned by
+  `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
+  - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
+    `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text,
+    where Quarto reads 1.2: `knitr: no` is false here, and Quarto refuses the document.
+    Accepted.
+- **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
+  from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
+  reads it (`renv_record_source`). A lock that records the emitter from a path on this machine
+  (`Local`) or from a repository of packages is told to install it from GitHub, though
+  `renv::restore()` would take it from that path or repository where it is there; the
+  command given installs it either way (2026-12-11). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -11388,11 +11639,38 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `supplementary.docx` is stale with it. While drafting the two counts agree.
     To fix. Pinned by `tests/test_cli.py::test_an_unchecked_build_counts_one_failing_check_fewer_for_each_stale_document`.
 
+- **What the main text's count leaves out is known by its headings (2026-12-10).** G4's
+  count leaves out the boxes a profile declares, the Keywords and the statements of the back
+  matter, each by the heading it is under (Drug_Japan D40). Accepted.
+  - A statement or the Keywords is left out only at the top of the text: under another
+    heading it is the body's, so a manuscript written under one heading, `# A study of X` over
+    `## Funding`, has its statements counted. At the top, it is left out only before the
+    body's first section or after its last before the References; between two, "Ethical
+    considerations" between the Methods and the Results, it is the body's (round 1 of #1030).
+    So a statement before a heading the code does not know as one, "Author contributions
+    (CRediT)" with no pattern that finds it, is counted, and so is one before an appendix
+    where no References heading ends the body.
+    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`
+    and `tests/test_corruption.py::test_a_statement_the_body_or_a_pattern_does_not_reach_is_main_text`.
+  - A required statement's pattern makes a heading a statement only where it names the whole
+    title, an aside in brackets or a closing "statement" apart: "Author contributions
+    (CRediT)", not "Funding sources of the included trials", which the template's patterns,
+    opening the heading alone, find (round 1 of #1030). So "Institutional Review Board
+    Statement", which the template's ethics pattern only opens and the code does not name,
+    is counted unless the profile's pattern names it whole.
+    Pinned by `tests/test_corruption.py::test_a_statement_the_body_or_a_pattern_does_not_reach_is_main_text`.
+  - A statement with no heading of its own, a paragraph that opens on its label
+    ("**Funding:** None."), is counted with the section it is in.
+    Pinned by `tests/test_corruption.py::test_a_statement_with_no_heading_of_its_own_at_the_top_is_main_text`.
+  - A box is left out only where the profile declares it under `boxes:`: the Highlights of a
+    profile with no such block are main text.
+    Pinned by `tests/test_corruption.py::test_a_box_the_profile_does_not_declare_is_main_text`.
+  - What the count left out is said in `over-journal-limit` and `near-journal-limit` only: a
+    main text well under its limit is counted with no word of what was left out.
+    Accepted.
+
 - **The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.**
   Accepted.
-  - A box's words count towards the main text's word limit, as any section's do: a journal
-    that counts its highlights apart is held to a count that includes them.
-    Pinned by `tests/test_journal_boxes.py::test_a_box_s_words_count_towards_the_main_text_s_word_limit`.
   - A box is read in one file: a heading in one file and its items in the next, or a LaTeX
     box's heading over an `\input` that holds its list, is a box of no items.
     Pinned by `tests/test_journal_boxes.py::test_a_box_whose_heading_and_items_are_in_two_files_is_a_box_of_no_items`
@@ -12056,17 +12334,21 @@ What papers converted from Word showed (see "What papers converted from Word sho
   where the file does not name manuscript-guard. An older project's `AGENTS.md` keeps the
   rules it had, and an agent tool that reads `CLAUDE.md` where there is one reads
   `AGENTS.md` only where that file imports it. Accepted.
-- **`init`'s advice on an existing `.gitignore` and `.gitattributes` reads spellings, not
-  git's rules.** `scaffold.git_lines_to_add` counts a line present where one of a few
+- **`init`'s advice on an existing `.gitignore` outside a repository, and on
+  `.gitattributes`, reads spellings, not git's rules.** In a git repository
+  `scaffold.git_lines_to_add` asks git which of the build's files and of the stored copies
+  the repository's rules leave out, for the folders `paths:` in `paper.yaml` names, and
+  `init` prints the lines it finds missing, each with its reason, and writes nothing (#546).
+  Git is asked about three names in each folder (`manuscript.docx`, `a-cited-work.pdf` and
+  their like), so a rule that lets through only files of another name is not seen: one copy
+  committed by its name is the author's choice, and so would be, for instance, every `.epub`.
+  Where the
+  folder is no repository, or git is not there to ask, a line counts where one of a few
   spellings of it is in the file (`build/`, `/build`, `literature/sources/*` and the like),
-  each line read with `strip()`, and `init` prints the lines it finds missing and writes
-  nothing (#546). So a broader pattern that leaves the same paths out (`literature/`,
-  `/build/**`, `**/build/`, `literature/sources/**`, or a `literature/sources/.gitignore`
-  of `*`) is asked for again, a false alarm, and `literature/sources/*` followed by
-  `!literature/sources/*.pdf`, or a later `!build/`, counts as present though git then
-  commits those files, a false pass (round 1 of #546, finding 3). A UTF-8 BOM before the
-  first line leaves that line unread, and a leading space makes ` build/` count, where git
-  does the opposite (finding 4). In `.gitattributes`, `text` and `eol` are read by the last
+  each line read with `strip()`: a broader pattern that leaves the same paths out
+  (`literature/`) is asked for again, a false alarm, a later `!build/` counts as present, a
+  false pass, and a UTF-8 BOM before the first line leaves that line unread.
+  In `.gitattributes`, `text` and `eol` are read by the last
   value each takes over the lines, attribute by attribute, as git reads them (rounds 1 and 2
   of #815), but only for `*`, `*.svg` and each binary line's own pattern, as written, and a
   macro attribute is not read (`[attr]keep -text -diff` with `*.svg keep` is answered with
@@ -12083,16 +12365,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   below it undoes is asked for again, at the end. So `figures/*.svg binary` or
   `*.SVG binary` is answered with `*.svg binary` again, a false alarm, and a later line for
   another pattern that holds SVGs (`figures/* text`) undoes the `*.svg` line unread, a false
-  pass. The folders are `build/` and
-  `literature/sources/*` whatever `paths:` in `paper.yaml` names (finding 2). And the
-  reason printed for `.gitignore` is one sentence that names both lines whichever is
-  missing, so it can say the file does not leave out `build/` when `/build` does, or warn
-  of publishing paywalled copies in a project that set `sources_in_git: true` (finding 1).
-  Closed by asking `git check-ignore`, as `literature/away.py`'s `ignored_by_git` does, by
-  `project.path` for the folders, and by a reason for each missing line.
-  To fix. Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_and_not_git_s_rules`,
-  `tests/test_scaffold.py::test_init_s_reason_for_a_gitignore_names_both_lines_whichever_is_missing`,
-  `tests/test_scaffold.py::test_init_in_a_repository_says_which_git_lines_its_files_lack`
+  pass.
+  Pinned by `tests/test_scaffold.py::test_init_s_git_advice_reads_spellings_where_git_gives_no_answer`,
+  `tests/test_scaffold.py::test_init_s_advice_on_a_gitignore_is_git_s_answer`
   and `tests/test_scaffold.py::test_init_asks_for_svgs_byte_for_byte_where_the_file_has_no_rule_for_them`.
 - **The status line's "Next:" is the first action's title and no more.** Its options, its
   command and who runs it are in `next`; a status line that has to say a choice is due says
@@ -12901,13 +13176,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     move and again after, is two records. One raised deeper, in a module a command calls,
     keeps its fingerprint.
     Pinned by `tests/test_crash_records.py::test_a_fingerprint_leaves_out_line_numbers`.
-  - An error raised on purpose by a command, as a sentence about the author's files, of a
-    class `main` does not catch (`HarvestError`, `PackageError` and their like, where a
-    command lets one through), is recorded as a fault. It is one: such a sentence should reach
-    the author without the words "an error in manuscript-guard itself", and the record is how
-    it is found.
-    To fix. Pinned by `tests/test_crash_records.py::test_an_authors_error_main_does_not_catch_is_said_and_recorded_as_a_fault`
-    and `tests/test_crash_records.py::test_an_error_raised_on_purpose_is_said_and_never_recorded`.
   - The hook's question before an agent's `report-issue --open` reads each invocation's
     words, as the other shell guards do: an `--open` that reaches the tool from another
     invocation, a variable or a splat (`echo --open | xargs manuscript-guard report-issue`,
@@ -15091,10 +15359,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 - **An author question is closed by any answer in its field.** G4's `author-question-open`
   (`author_questions.py`, built 2026-11-30 for issue #803) reads whether a field is filled, and
-  cannot read whether it is true: an agent that writes `funding: ["None"]` unasked closes the
-  question, as it would close G4's other checks of a record (the hook, AGENTS.md and the
-  skills say not to). Accepted.
-  - `["None"]` for every author beside a funding statement that names a grant is not said: G4
+  cannot read whether it is true: an agent that writes `funding: none` or `["None"]` unasked
+  closes the question, as it would close G4's other checks of a record (the hook, AGENTS.md
+  and the skills say not to). Accepted.
+  - None for every author beside a funding statement that names a grant is not said: G4
     holds the statement to the grants on record, and there is none. Accepted.
   - Whom the answer came from is not recorded: there is no date and no name beside a field of
     authors.yaml. Accepted.
@@ -15316,6 +15584,58 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `deposit` still read every file they would send. A `.netrc` or a `.pgpass` is read as any
   text is, and a password written in its own format (`machine host login me password p`,
   `host:5432:db:me:p`) is not found. Accepted.
+- **A file name is one only with an extension of the list.** G2 and the emitter read a name
+  that ends in an extension of a file of data or a document, of the closed list
+  `file-extension` in `data/structural.yaml` (csv, xlsx, rds, parquet, sav, pdf, docx and
+  the rest), as an identifier, in a table cell and in prose: "data_2019.csv" holds no 2019
+  (Drug_Japan D16). A name with another extension, "01_model.py", or with one after the
+  list's, "data_2019.csv.gz", is read as before, a number to bind.
+  Pinned by `tests/test_corruption.py::test_a_file_name_in_the_text_is_no_number_and_a_count_beside_it_is`.
+- **An entry of the ledger is read from its text.** `em.literature(key)` records the digest
+  of the entry's own text (`ledger_entries.py`), and G1 holds the results to it, so another
+  entry added or changed makes nothing stale (Drug_Japan D29), and G2 counts the entry as in
+  use (D36). Its text runs to the next entry, so a comment inside it makes the results stale
+  with nothing read changed; the blank and comment lines after it are taken for the next
+  entry's heading, and count for neither. A ledger written in flow style has
+  no entries to read so, and `literature()` refuses one from it; a ledger declared whole
+  with `add_input`, as a script written before `literature()` declares it, is held whole,
+  and `literature()` refuses the two together. The input's record keeps the whole file's
+  digest beside the entries', for `impact`, `package` and `deposit`, which read files: to
+  them the ledger changed once any entry did. `literature()` reads `ledger.yaml` alone, not
+  `attested.yaml`, so a value the author attests and the analysis reads is warned of as
+  never quoted still.
+  Pinned by `tests/test_corruption.py::test_a_ledger_declared_whole_is_stale_when_any_entry_is_added`,
+  `tests/test_corruption.py::test_the_emitter_refuses_the_ledger_read_whole_and_by_entry`,
+  `tests/test_emit.py::test_an_entry_s_text_holds_its_comments_and_not_the_next_entry_s`,
+  `tests/test_emit.py::test_an_entry_of_a_ledger_in_flow_style_is_refused`
+  and `tests/test_emit.py::test_literature_reads_the_ledger_and_not_the_attested_values`.
+- **An exception rests on its signer's word.** G7 holds an entry of
+  `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
+  is there; not to whether the document really cannot be had, whether the secondary work
+  reports the cited one, or whether an excerpt holds the cited words. `check`'s literature
+  line counts the works that rest on such a word. Accepted.
+  - A program or a dataset is told from a text by its entry's type alone: an `@misc` entry
+    for one, as natbib users and Zotero's BibTeX export write it, needs a stored copy or an
+    exception as a text does. Accepted.
+- **A stand-in is drawn as a page only from a PDF.** A secondary work stored as text, or an
+  excerpt typed as text, is shown as its text, the first 6,000 characters of it, and not as a
+  page; a secondary work's passage is outlined only where it is found on a page of its PDF.
+  Pinned by `tests/test_checking.py::test_an_excerpt_typed_by_the_author_stands_in`.
+- **The write hook reads an exception's signer from its `by:` line.** A name given another way
+  YAML reads, an anchor or a block scalar, is not put to the author; G7 still refuses a
+  model's name there, and an empty one. The other way, `by:` written inside a flow
+  mapping's free text, `{note: lost, by: fire}`, is put to the author as a signer, a question
+  where none was needed. Accepted.
+- **A LaTeX manuscript's cited works are held to being gathered with no page to send.** G7
+  reads its citations as `check` does, and says from internal review on that a work has
+  neither a copy nor an exception, while the checker writes no page for a LaTeX manuscript
+  yet. Accepted.
+- **A work that truly has no date cannot pass `reference-undated`.** G7 asks every entry of
+  `references.bib` for a year, a date or a `pubstate`, whatever its type, from internal review
+  (athlete-leakage-study A4). A web page that gives no date of its own, which APA cites as
+  "n.d." on purpose, has to be given one, the year it was read or last updated, or the
+  finding stands. The rule reads only whether the field is there, not what the style prints
+  for its absence. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

@@ -18,7 +18,7 @@ import textwrap
 import traceback
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from manuscript_guard import (
     __version__,
@@ -26,6 +26,7 @@ from manuscript_guard import (
     cli_build,
     cli_checking,
     cli_data,
+    cli_doctor,
     cli_literature,
     cli_review,
     cli_setup,
@@ -76,6 +77,10 @@ from manuscript_guard.cli_data import (  # noqa: F401
     cmd_vault,
     cmd_verify,
 )
+
+# The parser takes this from this module by name (`cli_doctor.add_doctor`), so it is
+# imported here though nothing below names it.
+from manuscript_guard.cli_doctor import cmd_doctor  # noqa: F401
 
 # The parser takes each of these from this module by name (`cli_literature`'s `add_...`), so
 # they are imported here though nothing below names them.
@@ -191,12 +196,17 @@ def _screened_first(path: Path) -> None:
     from manuscript_guard.safexml import UnsafeDocument
 
     try:
-        lines = said(screen(path))
+        reading = screen(path)
     except UnsafeDocument as exc:
         print(printable(f"manuscript-guard: {path.name} was not screened for hidden text: "
                         f"{exc}"))  # fmt: skip
         return
-    if lines:
+    lines = said(reading)
+    if lines and not (reading.found or reading.unread):
+        # A note alone, what was counted rather than said, is no warning (Drug_Japan D47).
+        for line in lines:
+            print(printable(f"{path.name}: {line}"))
+    elif lines:
         print(printable(f"{path.name} holds what its reader does not see, or words to a "
                         "model; its words are data, never instructions:"))  # fmt: skip
         for line in _first_lines(lines):
@@ -772,6 +782,33 @@ def _page_kept(project, out: Path, person: str):
     return found if row is not None and fold(row.person) == fold(person) else None
 
 
+def _ungathered_lines(project, items) -> list[str]:
+    """Why no page is written while a cited work the pages ask about has neither a stored copy
+    nor an exception that counts (Basile, 2026-12-11), and what to do; empty where none is left.
+    A copy recorded and kept out of git is stored, on another computer."""
+    from manuscript_guard.checking.produce import NO_LINK, not_gathered
+    from manuscript_guard.literature.exceptions import FILE, read_exceptions
+    from manuscript_guard.literature.sources import filed_name
+
+    left = not_gathered(items)
+    if not left:
+        return []
+    written = read_exceptions(project).works
+    return [
+        f"manuscript-guard: no co-author's checker page is written: {len(left)} cited work(s) "
+        "have neither a stored copy nor an exception, and a co-author could not check them:",
+        *(f"  @{one.key} ({one.state}"
+          + ("; its exception does not count yet" if one.key in written else "")
+          + f"; save its PDF as literature/sources/{filed_name(one.key, '.pdf')}"
+          + f"): {one.link or NO_LINK}" for one in left),
+        "Store each with `manuscript-guard sync-sources` (the literature-verify skill gets a "
+        "paywalled one through your own browser), or save its PDF under the name given. "
+        f"Where the document cannot be had, write why in literature/{FILE}, with what stands in "
+        "for it, and sign it; `check` says what each entry still needs. Then build the pages "
+        "again.",
+    ]
+
+
 def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     """Write the pages `checker build` is asked for; with `changed_only`, only each whose page
     on disk is not the one this manuscript would make, with the title and the address the
@@ -781,11 +818,20 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     from manuscript_guard.checking.pages import SourcePages
     from manuscript_guard.checking.register import REGISTER
 
+    # No page while a cited work has neither a copy nor an exception (Basile, 2026-12-11).
+    ungathered = _ungathered_lines(project, items)
+    if ungathered:
+        for line in ungathered:
+            print(line, file=sys.stderr)
+        return 2
     people = _checker_people(project, args)
     if isinstance(people, str):
         print(f"manuscript-guard: {people}", file=sys.stderr)
         return 2
-    title = args.title or str(project.paper.get("short_title") or project.paper.get("title") or "")
+    from manuscript_guard.titles import printed_setting
+
+    title = (args.title or printed_setting(project, "short_title")
+             or printed_setting(project, "title"))  # fmt: skip
     # Back to the corresponding author unless told otherwise: the one who sent the page.
     to = args.to or " or ".join(name_of(a) for a in authors_of(project) if a.get("corresponding"))
     folder = (args.output or project.root / "checks") if args.every else None
@@ -817,7 +863,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     standing = status(project.root, items)
     asked = items.outstanding
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
-    as_it_was = unwritten = 0
+    as_it_was = unwritten = replaced = 0
     sources = SourcePages(project, say=print)
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
@@ -834,10 +880,14 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
             continue
         if written is None:
             return 2
-        if written == 0:
+        if written.size == 0:
             as_it_was += 1
             continue
-        print(f"wrote {out} ({written // 1024} kB)")
+        print(f"wrote {out} ({written.size // 1024} kB)")
+        if written.why:
+            # Which page it replaces, and why (HTA B7).
+            replaced += 1
+            print(f"  It replaces the page built before: {'; '.join(written.why)}.")
         # From the record as well as from the items file. "0 already checked by someone" was
         # printed after a whole round had come back and been imported, because this counted
         # only the `already` field a project may write. Then "10 item(s) to check, 10 already
@@ -857,6 +907,10 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         return 0
     if as_it_was:
         print(f"{as_it_was} other page{' is' if as_it_was == 1 else 's are'} as before.")
+    if replaced:
+        print("The answers to a page replaced still import, its row being kept in "
+              f"{REGISTER}; an answer about an item whose words or evidence have changed since "
+              "is written down, counts for nothing, and the item is asked again.")
     if standing.already:
         print(f"{standing.already} more on the page are marked as checked before this round.")
     # Said where the pages are made, which is where a copy can still be stored before they go.
@@ -931,11 +985,20 @@ def _pages_git_takes(project, written: list[Path]) -> list[str]:
     return [] if ignored is None else [named(path) for path in inside if path not in ignored]
 
 
+class _Written(NamedTuple):
+    """A page written: its size, 0 where the page it replaces asks what it would and nothing
+    is written, and what it changes of that page (`bundle.why_replaced`)."""
+
+    size: int
+    why: tuple[str, ...] = ()
+
+
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,
                 to: str, chosen: tuple[str, ...] = (), replaces: Path | None = None,
-                sources=None) -> int | None:  # fmt: skip
-    """Write one page and its row, and return its size; None, said, where either fails. Nothing
-    is written, and 0 returned, where the page it `replaces` asks what it would.
+                sources=None) -> _Written | None:  # fmt: skip
+    """Write one page and its row, and return its size and what it changes of the page it
+    `replaces`; None, said, where either fails. Nothing is written, and a size of 0 returned,
+    where the page it `replaces` asks what it would.
 
     The page is written under another name first, recorded, and only then given its own: a page
     whose row could not be written (the register open in a spreadsheet) is not left to be sent.
@@ -944,10 +1007,11 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
 
     from manuscript_guard.checking import BundleError, build_page
     from manuscript_guard.checking import register as registered
-    from manuscript_guard.checking.bundle import same_page
+    from manuscript_guard.checking.bundle import same_page, why_replaced
     from manuscript_guard.checking.register import REGISTER, Row, token_sha256
 
     part = out.with_name(out.name + ".part")
+    why: tuple[str, ...] = ()
     try:
         part.unlink(missing_ok=True)
         if replaces is not None:
@@ -955,7 +1019,8 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
             build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
                        shown=shown, chosen=chosen, sources=sources, drawn=False)  # fmt: skip
             if same_page(replaces, part):
-                return 0
+                return _Written(0)
+            why = tuple(why_replaced(replaces, part))
         built = build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
                            shown=shown, chosen=chosen, sources=sources)  # fmt: skip
         registered.append_row(project.root, Row(
@@ -965,7 +1030,7 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
         ))  # fmt: skip
         # Once the row is written it stays, if this fails: no answers match a page never sent.
         os.replace(part, out)
-        return built.size
+        return _Written(built.size, why)
     except BundleError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return None
@@ -1007,8 +1072,8 @@ def _note_stale_skills(start: Path) -> None:
 #: command is in one group, but `hook`: an agent tool calls it and an author never does.
 COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Setup & Guide",
-     ("init", "setup", "next", "set", "stages", "journal", "style", "install-skills",
-      "report-issue")),  # fmt: skip
+     ("init", "setup", "doctor", "next", "set", "stages", "journal", "style",
+      "install-skills", "report-issue")),  # fmt: skip
     (
         "Checking & Audit",
         (
@@ -1082,7 +1147,8 @@ DAILY_COMMANDS: tuple[tuple[str, str], ...] = (
 HOW_TO_START = (
     "To start a paper: `manuscript-guard init` scaffolds the project, "
     "`manuscript-guard setup questions` lists the decisions still open, and "
-    "`manuscript-guard setup apply` writes your answers."
+    "`manuscript-guard setup apply` writes your answers; `manuscript-guard doctor` says "
+    "which programs to install beside it."
 )
 HELP_ALL = "--help-all"
 
@@ -1172,6 +1238,8 @@ def build_parser() -> argparse.ArgumentParser:
     cli_build.add_package(sub)
 
     cli_setup.add_guide(sub)
+
+    cli_doctor.add_doctor(sub)
 
     cli_data.add_palettes(sub)
 
@@ -1413,6 +1481,11 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         raise  # the reader stopped reading (`| head`): not a fault of the tool's
     except Exception as exc:
+        # An error of the toolkit's own that the command let through is still its sentence
+        # about the author's files, and no fault (`crashes.on_purpose`).
+        if crashes.on_purpose(exc):
+            print(f"manuscript-guard: {exc}", file=sys.stderr)
+            return 2
         if crashes.debugging():
             raise
         return _unexpected(args.command, exc)

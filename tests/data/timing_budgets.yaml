@@ -170,6 +170,41 @@ reads:
       0.1 to 91 ms against 5 s, measured idle and beside a full suite; the first, cold run is
       the slowest. 55x or more.
 
+  - where: tests/test_corruption.py::test_a_sheet_of_columns_hidden_many_times_over_is_read_in_time
+    kind: budget
+    budget: 3
+    why: >-
+      One fixed sheet of 8,000 `<col>` elements, each hiding all 16,384 columns: 300 KB. Each
+      was walked column by column, 9.1 s for 4,000 of them and linear in the copies (round 1
+      of #1024); kept as runs, they cost what the elements do. No ratio is linear in a
+      column's span.
+    headroom: >-
+      0.18 to 0.48 s against 3 s, five runs beside two seed sweeps and a suite (2026-12-11):
+      6x or more. The base took 42.5 s beside the same load.
+
+  - where: tests/test_corruption.py::test_a_thread_and_many_notes_on_one_cell_are_read_in_time
+    kind: budget
+    budget: 20
+    why: >-
+      One fixed sheet whose cell A1 holds a thread of 1,000 comments of 100 characters and
+      1,000 notes in the shape of Excel's copy of a thread. The thread's whole pattern was
+      built and matched for each note, growing with the square of their number: 2,000 of
+      each took 12.7 s (round 2 of #1024). Each note is read once along its length.
+    headroom: >-
+      1.7 to 2.0 s against 20 s, five runs beside a suite (2026-12-12): 10x or more. The
+      base, 44d61a60f, took 57.7 s beside the same load; the file is 592 KB.
+
+  - where: tests/test_corruption.py::test_a_part_of_notes_linked_many_times_is_read_once
+    kind: budget
+    budget: 10
+    why: >-
+      One fixed workbook whose sheet links one part of 4,000 notes 400 times. The part was
+      read and its notes said once for each link, 218 s for a 3.2 MB part linked 200 times
+      (round 1 of #1024); it is read once.
+    headroom: >-
+      0.38 to 1.1 s against 10 s, five runs beside two seed sweeps and a suite (2026-12-11):
+      9x or more. The base took 55.5 s beside the same load.
+
   - where: tests/test_robustness.py::test_an_enormous_figure_sibling_is_not_read_whole
     kind: budget
     budget: 20.0
@@ -228,6 +263,17 @@ reads:
       paragraphs and 2286 times the time for eight times the input on CI. Text that reads as
       text is timed as a ratio by `test_lining_up_a_proof_takes_time_in_proportion_to_its_length`.
     headroom: 1.75 s against 20 s, about 11x, 2026-10-21 beside other suites.
+
+  - where: tests/test_fetch_sources.py::test_a_page_of_headings_never_closed_does_not_stall_the_title_reader
+    kind: budget
+    budget: 0.5
+    why: >-
+      One fixed page of 84,000 characters, a thousand headings never closed and ten thousand
+      opened. The regression was quadratic: a lazy `(.*?)</h1>` read from each opening to the
+      page's end, 16.9 s here. A ratio cannot time the bounded scan that replaced it: it stops
+      after 24 openings, so no page under the 2 MB read takes the 20 ms `check_linear`
+      starts from (round 1 of #1053, Ubuntu on Python 3.10).
+    headroom: 8.7 ms against 0.5 s, about 57x, 2026-12-11, the worst of five.
 
   - where: tests/test_corruption.py::test_modified_analysis_script_is_caught
     kind: timestamp

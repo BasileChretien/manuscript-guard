@@ -43,6 +43,7 @@ from manuscript_guard.checking.items import SCHEMA
 from manuscript_guard.checking.methods import GROUP as METHODS_GROUP
 from manuscript_guard.literature.bibfile import read_entries as _records_read_here
 from manuscript_guard.text.placeholders import ANCHOR, PLACEHOLDER, without_anchors
+from manuscript_guard.titles import printed_setting
 
 #: What is asked of each kind, in words needing no instructions.
 GROUPS = (
@@ -602,33 +603,47 @@ def _named_copies(project, literature) -> tuple[dict[str, list[Path]], frozenset
 
 
 def _unstored(held: Holdings, keys, shown: set[str],
-              records: dict[str, dict[str, str]] | None = None) -> list[dict]:  # fmt: skip
+              records: dict[str, dict[str, str]] | None = None,
+              excepted: Callable[[str], dict | None] | None = None) -> list[dict]:  # fmt: skip
     """What an item says of each work it cites that this computer holds no full copy of.
 
     `shown` holds the works some of whose words the item quotes (a ledger quote, a passage
     recorded): those words are the author's copy, and nothing on the page holds them to the
     work. A work none of whose words are shown leaves the co-author the reference alone.
     `records` are the entries of references.bib, whose DOI gives the link a work is had by.
+    `excepted` gives the exception of a work whose document cannot be had, as the page shows it
+    (`exception_shown`), or None. A work that is a program or data (`@software`, `@dataset`)
+    needs no copy, and nothing is said of it (Basile, 2026-12-11).
     Outside the item's digest (`items.digest_of`), as how to read an item is: a copy stored
     afterwards changes nothing a person was asked."""
     from manuscript_guard.gates.identifiers import doi_of
+    from manuscript_guard.literature.exceptions import needs_a_copy
     from manuscript_guard.literature.sources import filed_name
 
     said = []
     for key in dict.fromkeys(keys):
+        # The toolkit's own key whether references.bib holds it or not: the build adds its
+        # entry (round 1 of #1051: cited with no entry, it stopped `checker build`).
+        if not needs_a_copy(key, (records or {}).get(key)):
+            continue
         found = held(key)
         if found is None:
             continue
         state, words = found
+        exception = excepted(key) if excepted is not None else None
         then = (", so the words quoted above are as the author copied them, and nothing here "
                 "holds them to the work." if key in shown else
                 ", and this page shows none of its words: to answer, read the work itself, or "
                 'answer "not sure".')  # fmt: skip
         how = (" The author can build the page on the computer that holds it, or store it again "
                "with `manuscript-guard sync-sources`." if state == KEPT_AWAY else
+               " The author says it cannot be had: why, and what stands in for it, is below."
+               if exception else
                " The author adds a copy with `manuscript-guard sync-sources`, or by saving its "
                f"PDF as literature/sources/{filed_name(key, '.pdf')}.")  # fmt: skip
         entry = {"key": key, "state": state, "says": words + then + how}
+        if exception and state != KEPT_AWAY:
+            entry["exception"] = exception
         doi = doi_of((records or {}).get(key, {}))
         if doi:
             entry["link"] = f"https://doi.org/{doi}"
@@ -645,6 +660,8 @@ class Missing:
     state: str
     link: str
     items: int
+    #: Whether an exception the author signed says its document cannot be had.
+    excepted: bool = False
 
 
 def missing_sources(items) -> list[Missing]:
@@ -655,8 +672,139 @@ def missing_sources(items) -> list[Missing]:
             key = str(entry["key"])
             before = found.get(key)
             found[key] = Missing(key, str(entry["state"]), str(entry.get("link") or ""),
-                                 (before.items if before else 0) + 1)  # fmt: skip
+                                 (before.items if before else 0) + 1,
+                                 bool(entry.get("exception")))  # fmt: skip
     return list(found.values())
+
+
+def not_gathered(items) -> list[Missing]:
+    """The works the items cite with neither a full copy stored, here or kept out of git, nor
+    an exception that counts: while one is left, `checker build` writes no page (Basile,
+    2026-12-11)."""
+    return [one for one in missing_sources(items) if one.state != KEPT_AWAY and not one.excepted]
+
+
+@dataclass(frozen=True)
+class Excepts:
+    """The exceptions of the cited works whose document cannot be had and that count
+    (`gates/gathered.gathered`), each as the page shows it."""
+
+    entries: dict
+    shown: dict
+
+    def of(self, key: str) -> dict | None:
+        return self.shown.get(key)
+
+
+def excepts(project, literature=None) -> Excepts:
+    """The exceptions that count, read once for the items: of the works the file names, so that
+    the manuscript is not read again here, and a file of it that cannot be read is the items'
+    to say."""
+    from manuscript_guard.gates.gathered import gathered
+    from manuscript_guard.literature.copies import read_wanted
+    from manuscript_guard.literature.exceptions import read_exceptions
+
+    named = list(read_exceptions(project).works)
+    if not named:
+        return Excepts({}, {})
+    found = gathered(project, literature, keys=named)
+    if not found.excepted:
+        return Excepts({}, {})
+    wanted = read_wanted(project)
+    return Excepts(dict(found.excepted), {
+        key: exception_shown(project, entry, wanted.get(key), found.away, literature)
+        for key, entry in found.excepted.items()})  # fmt: skip
+
+
+#: The most of a stand-in's text a page carries: an abstract, or an excerpt typed by hand.
+_STAND_IN_TEXT = 6000
+
+
+def exception_shown(project, entry, tried: dict | None, away=frozenset(),
+                    literature=None) -> dict:  # fmt: skip
+    """An exception as the page shows it: why, who says so and when, what stands in, its text
+    where it is text, and what `sync-sources` tried."""
+    from manuscript_guard.literature.exceptions import ABSTRACT, EXCERPT, SECONDARY
+
+    shown: dict[str, Any] = {"reason": entry.reason, "why": entry.why(), "by": entry.by,
+                             "signed_on": entry.signed_on}  # fmt: skip
+    if entry.entered_by:
+        shown["entered_by"] = entry.entered_by
+    text = ""
+    if entry.instead == ABSTRACT:
+        abstract = _abstract_file(project, entry.key, literature)
+        text = _text_of(abstract)
+        shown["instead"] = ("Its abstract stands in, below." if text else
+                            "Its abstract stands in; it is not on the computer that built this "
+                            "page.")  # fmt: skip
+    elif entry.instead == SECONDARY:
+        shown["instead"] = (f"@{entry.secondary}, which reports it, stands in: its page is "
+                            "shown below where its PDF is stored.")  # fmt: skip
+    elif entry.instead == EXCERPT:
+        path = project.path("literature") / entry.file
+        text = "" if path.suffix.lower() == ".pdf" else _text_of(path)
+        here = path.is_file() and entry.file not in away
+        shown["instead"] = (f"The author's own copy of the cited words ({entry.file}) stands in, "
+                            "below." if here else
+                            f"The author's own copy of the cited words ({entry.file}) stands in; "
+                            "it is not on the computer that built this page.")  # fmt: skip
+    else:
+        shown["instead"] = "Nothing stands in for it: the reference is all there is to read."
+    if text:
+        shown["text"] = text[:_STAND_IN_TEXT] + (" …" if len(text) > _STAND_IN_TEXT else "")
+    if isinstance(tried, dict) and tried.get("tried"):
+        shown["tried"] = [str(one) for one in tried["tried"]]
+        shown["tried_since"] = str(tried.get("since") or "")
+    return shown
+
+
+def _stand_ins(project, unstored: list[dict], found: Excepts, held: Holdings,
+               stored: Callable[[str], list[Path]]) -> list[tuple[str, list[Path], str]]:
+    """The PDFs the exceptions of an item's works say stand in, for their pages to be drawn as a
+    stored work's are: the secondary work's copy, with the passage that reports the work where
+    the exception gives one, or the author's excerpt."""
+    from manuscript_guard.literature.exceptions import EXCERPT, SECONDARY
+
+    read = []
+    for one in unstored:
+        entry = found.entries.get(str(one["key"])) if one.get("exception") else None
+        if entry is None:
+            continue
+        if entry.instead == SECONDARY and held(entry.secondary) is None:
+            read.append((entry.secondary, stored(entry.secondary), entry.passage))
+        elif entry.instead == EXCERPT:
+            path = project.path("literature") / entry.file
+            if path.suffix.lower() == ".pdf" and path.is_file():
+                read.append((entry.key, [path], ""))
+    return read
+
+
+def _abstract_file(project, key: str, literature=None) -> Path | None:
+    """The work's abstract on this computer, as `holdings` finds it: a file under its filed name
+    `<key>.abstract.<suffix>`, or one every ledger entry naming it reads as the abstract."""
+    from manuscript_guard.literature.sources import is_abstract, stored_files
+
+    folder = project.path("literature") / "sources"
+    named, read_as_abstract = _named_copies(project, literature)
+    filed = stored_files(folder, key) if folder.is_dir() else []
+    found = [path for path in [*filed, *named.get(key, [])]
+             if path.is_file() and (is_abstract(path) or _same(path) in read_as_abstract)]
+    return found[0] if found else None
+
+
+def _text_of(path: Path | None) -> str:
+    """A stand-in's text, "" where there is none here or it cannot be read. A text file is shown
+    with its lines as written; `read_source` joins them, for matching."""
+    from manuscript_guard.literature.sources import UnreadableSource, read_source
+
+    if path is None or not path.is_file():
+        return ""
+    try:
+        if path.suffix.lower() in {".txt", ".md"}:
+            return path.read_text(encoding="utf-8", errors="replace").strip()
+        return read_source(path).strip()
+    except (UnreadableSource, OSError, ValueError):
+        return ""
 
 
 def unstored_lines(items) -> list[str]:
@@ -675,29 +823,38 @@ def unstored_lines(items) -> list[str]:
         # Items, not works: a sentence citing two missing works is one item (round 1 of #810).
         total += 1 if entries else 0
         for entry in entries:
+            exception = entry.get("exception") or {}
             counted = found.setdefault(str(item.get("group")), {}).setdefault(
-                str(entry["key"]), [0, entry["state"]])
+                str(entry["key"]), [0, entry["state"], str(exception.get("reason") or "")])
             counted[0] += 1
     if not found:
         return []
     lines = [f"{total} item(s) on the page cite a work with no copy stored on this computer, and "
              "say so to the co-author:"]  # fmt: skip
 
-    def said(key: str, count: int, state: str) -> str:
+    def said(key: str, count: int, state: str, reason: str) -> str:
         # The name `stored_files` finds it by: a key's characters a file name cannot hold
         # written `_` (round 1 of #810).
         where = ("" if state == KEPT_AWAY else
+                 f"; its exception ({reason}) is shown" if reason else
                  f"; save its PDF as literature/sources/{filed_name(key, '.pdf')}")  # fmt: skip
         return f"@{key}, {count} item{'' if count == 1 else 's'} ({state}{where})"
 
     for group, works in found.items():
-        listed = ", ".join(said(key, count, state) for key, (count, state) in works.items())
+        listed = ", ".join(said(key, *counted) for key, counted in works.items())
         lines.append(f"  {titles.get(group, group)}: {listed}")
     lines.append("The link of each work:")
     lines += [f"  @{one.key}: {one.link or NO_LINK}" for one in missing_sources(items)]
-    lines.append("Store them before the pages are sent, with `manuscript-guard sync-sources` (the "
-                 "literature-verify skill gets a paywalled one through the author's own browser), "
-                 "or save each PDF under the name given; then build the pages again.")  # fmt: skip
+    if any(not one.excepted for one in missing_sources(items)):
+        lines.append("Store them before the pages are sent, with `manuscript-guard sync-sources` "
+                     "(the literature-verify skill gets a paywalled one through the author's own "
+                     "browser), or save each PDF under the name given; then build the pages "
+                     "again. sync-sources looks again at each run for a work with an exception, "
+                     "too.")  # fmt: skip
+    else:
+        lines.append("Each has an exception, which its items show with what stands in for it. "
+                     "sync-sources looks again at each run, and a copy it stores is shown "
+                     "instead.")  # fmt: skip
     return lines
 
 
@@ -715,10 +872,12 @@ def _quoted_pdf(project, detail: dict, stored: Callable[[str], list[Path]]) -> l
     return stored(str(detail.get("citekey") or ""))
 
 
-def _literature_items(project, literature, documents) -> list[dict]:
+def _literature_items(project, literature, documents,
+                      excepted: Excepts | None = None) -> list[dict]:  # fmt: skip
     records = _bib_records(project)
     held = holdings(project, literature)
     stored = stored_pdfs(project, literature)
+    found = excepted if excepted is not None else excepts(project, literature)
     items = []
     for key, value in sorted(literature.values.items()):
         detail = value.detail or {}
@@ -780,19 +939,21 @@ def _literature_items(project, literature, documents) -> list[dict]:
         }
         # An attested value has no stored copy by definition, and its attestation says so.
         cited = str(detail.get("citekey") or "")
-        unstored = (_unstored(held, [cited], {cited} if quote else set(), records)
+        unstored = (_unstored(held, [cited], {cited} if quote else set(), records, found.of)
                     if cited and not detail.get("statement") else [])  # fmt: skip
         if unstored:
             item["unstored"] = unstored
         pdf = _quoted_pdf(project, detail, stored) if quote else []
-        sources = _sources(project, [(cited, pdf, quote)])
+        sources = _sources(project, [(cited, pdf, quote),
+                                     *_stand_ins(project, unstored, found, held, stored)])
         if sources:
             item["sources"] = sources
         items.append(item)
     return items
 
 
-def _claim_items(project, literature, documents, passages=()) -> list[dict]:
+def _claim_items(project, literature, documents, passages=(),
+                 excepted: Excepts | None = None) -> list[dict]:  # fmt: skip
     from manuscript_guard.literature.passages import Belonging
 
     belonging = Belonging(passages)
@@ -809,6 +970,7 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
 
     records = _bib_records(project)
     held = holdings(project, literature)
+    found = excepted if excepted is not None else excepts(project, literature)
     items = []
     seen: set[str] = set()
     for cited in cited_sentences(documents):
@@ -873,10 +1035,10 @@ def _claim_items(project, literature, documents, passages=()) -> list[dict]:
                 "evidence": evidence or [{"kind": "none"}],
             }
         )
-        unstored = _unstored(held, keys, shown, records)
+        unstored = _unstored(held, keys, shown, records, found.of)
         if unstored:
             item["unstored"] = unstored
-        sources = _sources(project, read)
+        sources = _sources(project, read + _stand_ins(project, unstored, found, held, stored))
         if sources:
             item["sources"] = sources
         items.append(item)
@@ -1064,16 +1226,17 @@ def produce_with_notes(
     methods, notes, failed = _method_items(project)
     unavailable = {METHODS_GROUP["id"]: failed} if failed else {}
 
+    found = excepts(project, literature)
     items = (
-        _literature_items(project, literature, documents)
-        + _claim_items(project, literature, documents, passages)
+        _literature_items(project, literature, documents, found)
+        + _claim_items(project, literature, documents, passages, found)
         + methods
         + _reference_items(project, literature)
         + _author_items(project)
     )
     return {
         "schema": SCHEMA,
-        "title": str(project.paper.get("short_title") or project.paper.get("title") or ""),
+        "title": printed_setting(project, "short_title") or printed_setting(project, "title"),
         "groups": [dict(group) for group in GROUPS],
         "items": items,
     }, unread + tuple(f"methods: {why}" for why in unavailable.values()), tuple(notes), unavailable

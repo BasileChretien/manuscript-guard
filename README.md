@@ -403,11 +403,18 @@ uvx manuscript-guard audit paper.docx
 Or, with no terminal at all, [the audit page](docs/audit-page.md) runs `audit` on a .docx or a
 PDF in a web browser, and the paper is not uploaded.
 
-To build a .docx you also need [pandoc](https://pandoc.org/installing.html). Zotero, R, and
-`pdftotext` or pypdf for reading PDFs, are needed only for particular things, and the tool
-says which when you reach it. [Installing and upgrading](docs/install.md) has the table of
-optional tools, the upgrade commands, how to install from the repository, and the R
-emitter.
+Then ask what else your work needs:
+
+```bash
+manuscript-guard doctor
+```
+
+It says which of pandoc, Zotero with Better BibTeX, poppler, R and LaTeX this machine has,
+what each missing one unlocks, and the one command for your system that installs them, with
+the store links of the Zotero Connector, which it cannot see; `manuscript-guard doctor
+--install` runs that command once you type yes.
+[Installing and upgrading](docs/install.md#what-else-you-need-and-when) has the commands for
+each system, the upgrade commands, how to install from the repository, and the R emitter.
 
 ## Quick start
 
@@ -447,8 +454,8 @@ under its group; `manuscript-guard --help-all` and [Commands](docs/commands.md) 
 what it does. Each takes `--help`.
 
 - **[Setup & Guide](docs/commands.md#setup--guide):** start a project (`init`), or start it
-  from the authors' answers (`setup`), say what to do now (`next`), and write a setting of
-  `paper.yaml` (`set`).
+  from the authors' answers (`setup`), say which programs to install beside it (`doctor`),
+  say what to do now (`next`), and write a setting of `paper.yaml` (`set`).
 - **[Checking & Audit](docs/commands.md#checking--audit):** run every gate (`check`), audit a
   paper written some other way (`audit`), and set a revision beside the version before it
   (`compare`).

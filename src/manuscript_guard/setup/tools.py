@@ -35,35 +35,60 @@ class Tool:
     said: str
 
 
-def _r(run: Callable, which: Callable, env: Mapping[str, str]) -> Tool:
-    rscript = env.get(RSCRIPT_VARIABLE) or which("Rscript")
-    if not rscript:
-        return Tool("R", False, f"no Rscript is on PATH: install R, or name the Rscript to run "
-                    f"with {RSCRIPT_VARIABLE} where PATH gives another")  # fmt: skip
+@dataclass(frozen=True)
+class RAnswer:
+    """What an Rscript said of itself: its version and the packages of `R_PACKAGES` it
+    lacks, or `failure`, why it said nothing."""
+
+    rscript: str
+    version: str = ""
+    missing: tuple[str, ...] = ()
+    failure: str | None = None
+
+
+def ask_r(rscript: str, run: Callable = subprocess.run) -> RAnswer:
+    """Ask `rscript` its version and which of `R_PACKAGES` it has, within `R_LIMIT`."""
     try:
         done = run([rscript, "--vanilla", "-e", _ASK_R], capture_output=True, text=True,
                    timeout=R_LIMIT, check=False)  # fmt: skip
     except subprocess.TimeoutExpired:
-        return Tool("R", False, f"{rscript} did not answer in {R_LIMIT} seconds")
+        return RAnswer(rscript, failure=f"{rscript} did not answer in {R_LIMIT} seconds")
     except OSError as exc:
-        return Tool("R", False, f"{rscript} could not be run: {exc.strerror or exc}")
+        return RAnswer(rscript, failure=f"{rscript} could not be run: {exc.strerror or exc}")
     words = (done.stdout or "").split()
     if done.returncode != 0 or len(words) != 2 + len(R_PACKAGES):
-        return Tool("R", False, f"{rscript} did not say which packages it has "
-                    f"(exit {done.returncode})")  # fmt: skip
-    version = f"{words[0]}.{words[1]}"
-    missing = [name for name, held in zip(R_PACKAGES, words[2:], strict=True) if held != "TRUE"]
-    if not missing:
-        return Tool("R", True, f"R {version} at {rscript}, with jsonlite, digest and the "
-                    "emitter manuscriptguard")  # fmt: skip
+        return RAnswer(rscript, failure=f"{rscript} did not say which packages it has "
+                       f"(exit {done.returncode})")  # fmt: skip
+    held = zip(R_PACKAGES, words[2:], strict=True)
+    return RAnswer(rscript, f"{words[0]}.{words[1]}",
+                   tuple(name for name, there in held if there != "TRUE"))  # fmt: skip
+
+
+def r_advice(missing: tuple[str, ...] | list[str]) -> str:
+    """What to type in R to install the packages of `R_PACKAGES` that are `missing`."""
     advice = []
     plain = [name for name in missing if name != "manuscriptguard"]
     if plain:
         advice.append(f"install.packages(c({', '.join(repr(name) for name in plain)}))")
     if "manuscriptguard" in missing:
         advice.append(INSTALL)
+    return "; then ".join(advice)
+
+
+def _r(run: Callable, which: Callable, env: Mapping[str, str]) -> Tool:
+    rscript = env.get(RSCRIPT_VARIABLE) or which("Rscript")
+    if not rscript:
+        return Tool("R", False, f"no Rscript is on PATH: install R, or name the Rscript to run "
+                    f"with {RSCRIPT_VARIABLE} where PATH gives another")  # fmt: skip
+    answer = ask_r(rscript, run)
+    if answer.failure:
+        return Tool("R", False, answer.failure)
+    version, missing = answer.version, answer.missing
+    if not missing:
+        return Tool("R", True, f"R {version} at {rscript}, with jsonlite, digest and the "
+                    "emitter manuscriptguard")  # fmt: skip
     return Tool("R", False, f"R {version} at {rscript} lacks {', '.join(missing)}: in R, "
-                f"{'; then '.join(advice)}")  # fmt: skip
+                f"{r_advice(missing)}")  # fmt: skip
 
 
 def prerequisites(analysis: object, *, run: Callable = subprocess.run,

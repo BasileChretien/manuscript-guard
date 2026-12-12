@@ -33,6 +33,7 @@ from manuscript_guard.digests import (
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.datasets import dataset_of
 from manuscript_guard.gates.harvested import check_harvested, input_at_site, receipted
+from manuscript_guard.ledger_entries import entry_digests_of
 from manuscript_guard.paths import SOURCE_SUFFIXES, lockfiles
 from manuscript_guard.pointers import Pointer, pointer_at
 from manuscript_guard.vault import in_vault
@@ -118,6 +119,11 @@ def check_freshness(project: Project, results: Results) -> Report:
                         hint=f"restore it, or re-run {fragment.generated_by}",
                     )
                 )
+                continue
+            if isinstance(declared.get("entries"), dict):
+                # The ledger read entry by entry: the results hold to those entries, and
+                # another added or changed makes nothing stale (Drug_Japan D29).
+                report = report.merge(_entries_read(declared, input_path, fragment))
                 continue
             # `input_digest_matches` rather than a byte comparison, for the same reason the
             # script check below uses `source_digest_matches`: git rewrites line endings on
@@ -229,6 +235,30 @@ def _dates(fragment, path: str) -> str:
         f", and dataset.{slug(name)}.extracted dates the data as they were "
         f"({record.get('extracted')})"
     )
+
+
+def _entries_read(declared: dict, path: Path, fragment) -> Report:
+    """Each entry of the ledger the analysis read (`Emitter.literature`) that is gone or
+    changed since the results were written, by the digest of its own text. A fragment
+    written before the emitter read entries records the file whole, and is held to it."""
+    now = entry_digests_of(path)
+    report = Report()
+    for key, digest in declared["entries"].items():
+        if now.get(key) == digest:
+            continue
+        said = "is gone from" if key not in now else "changed in"
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="input-changed",
+                message=f"ledger entry {key} {said} {declared['path']} since these results "
+                "were written",
+                path=fragment.path,
+                context=f"written {fragment.generated_at} by {fragment.generated_by}",
+                hint=f"re-run {fragment.generated_by}",
+            )
+        )
+    return report
 
 
 def _pointed(declared: dict, pointer: Pointer, fragment) -> Report:

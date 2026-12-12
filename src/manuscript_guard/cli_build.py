@@ -670,9 +670,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         _superseded_unchecked(project)
     if result.report.findings:
         print(result.report.render(project.root))
-    fields = result.report.counts.get("zotero_fields")
-    if fields:
-        print(f"{fields} live Zotero citation field{'' if fields == 1 else 's'}")
+    _said_live_citations(result.report.counts.get("zotero_fields"))
 
     try:
         supplement = _cli()._build_supplement(project, assembled, mode=mode, csl=style)
@@ -721,8 +719,9 @@ def cmd_build(args: argparse.Namespace) -> int:
             print(f"  {note}")
         for _old, marked in made:
             blind = check_blinded(project, marked)
-            if not blind.ok:
+            if blind.findings:  # a warning too: a family name alone (round 1 of #1014)
                 print(blind.render(project.root))
+            if not blind.ok:
                 named = True
             unseen = check_hidden_text(marked)
             if hides(unseen):
@@ -739,6 +738,19 @@ def cmd_build(args: argparse.Namespace) -> int:
     if report.ok and not (named or hidden) and _cli()._round_begun(project, stage):
         _cli()._round_pages(project)
     return 1 if named or hidden else 0
+
+
+def _said_live_citations(fields: int | None) -> None:
+    """How many live Zotero citation fields the document holds, and that its reader sees them,
+    and its reference list, only once Zotero refreshes them in Word. Sent on as it was built,
+    a co-author's copy showed placeholders and "{Bibliography: in Word, open the Zotero tab and
+    click Refresh}" (athlete-leakage-study A8; Basile, 2026-12-11)."""
+    if not fields:
+        return
+    print(f"{fields} live Zotero citation field{'' if fields == 1 else 's'}")
+    print("  Until Zotero refreshes them in Word (its Zotero tab, Refresh), a reader sees "
+          "placeholders for these citations and for the reference list. For anyone without "
+          "Zotero, build it with --offline.")  # fmt: skip
 
 
 def _said_build_error(exc: BuildError, offline: bool) -> None:
@@ -866,8 +878,9 @@ def cmd_submit(args: argparse.Namespace) -> int:
     packed += [supplement] if wants_supplement else []
     packed += [path for path, _name in marked]
     blind = merge_all([check_blinded(project, path) for path in packed])
-    if not blind.ok:
+    if blind.findings:
         print(blind.render(project.root))
+    if not blind.ok:
         print("\nThe document names an author, or could not be read to tell, and the "
               "journal's review is blind. The pack is not assembled.")  # fmt: skip
         return 1
@@ -932,8 +945,9 @@ def _submit_latex(project, report, args: argparse.Namespace) -> int:
               "where it stands. The pack is not assembled.")  # fmt: skip
         return 1
     blind = check_blinded_latex(project, list(packed.files))
-    if not blind.ok:
+    if blind.findings:
         print(blind.render(project.root))
+    if not blind.ok:
         print("\nThe source names an author, and the journal's review is blind. The pack is "
               "not assembled.")  # fmt: skip
         return 1

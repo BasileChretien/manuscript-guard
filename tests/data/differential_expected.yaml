@@ -369,10 +369,13 @@ expected:
       number as before (Drug_Japan D16)
   - reading: reply numbers
     why: >-
-      an unbound atom of a reply that opens with a letter and holds a digit, "tn+1", is told
-      first that a name, a trial's or a gene's, is declared as written, `terms: [tn+1]`,
-      then to bind it, as `check` tells it (HTA B6), where the base told it only to bind it
-      or add a writing convention. The entry it replaces, of a number after a link, is spent
+      an unbound atom of a reply that opens with a letter, holds a digit and is written in
+      letters, digits and `+./-_` alone, "tn+1", no subscript, superscript or typed
+      citation, is told first that a name, a trial's or a gene's, is declared as written,
+      `terms: [tn+1]`, and then what the base told it: to bind it or add a writing
+      convention, or beside a date or a duration the date's or the duration's hint, as
+      `check` tells it (HTA B6; review round 9 of #1046). Only the hint changes. The entry
+      it replaces, of a number after a link, is spent
   - reading: reworded
     why: >-
       a number after a link on its line is counted among a sentence's numbers, where the
@@ -398,10 +401,13 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      an unbound atom that opens with a letter and holds a digit, "R_0" or a trial's name,
-      "MA.17R", is told first that a name, a trial's or a gene's, is declared as written,
-      `terms: [R_0]`, then to bind it (HTA B6), where the base told it only to bind it or add
-      a writing convention. The entry it replaces, of Drug_Japan D36, is spent
+      an unbound atom that opens with a letter, holds a digit and is written in letters,
+      digits and `+./-_` alone, "R_0" or a trial's name, "MA.17R", no subscript,
+      superscript or typed citation, is told first that a name, a trial's or a gene's, is
+      declared as written, `terms: [R_0]`, and then what the base told it: to bind it or add
+      a writing convention, or beside a date that a date is one placeholder, beside a
+      duration that a follow-up window is a design parameter (HTA B6; review round 9 of
+      #1046). Only the hint changes. The entry it replaces, of Drug_Japan D36, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

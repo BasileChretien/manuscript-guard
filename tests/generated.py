@@ -25160,7 +25160,7 @@ LABEL_LETTERS = "abcd"
 LABEL_COUNTED = ("patients", "women", "cases", "participants", "children", "reports")
 LABEL_COUNTED_MORE = ("volunteers", "adults", "individuals", "respondents", "infants")
 LABEL_MARKED = ("HER2-positive", "newly-diagnosed", "(60%)", "ER+")
-#: The shapes of a list of labels in order (`_listed`), one of each in every text drawn.
+#: The shapes of a list of labels in order (`_label_listed`), one of each in every text drawn.
 LABEL_SHAPES = ("plural", "next", "range", "letters")
 
 
@@ -25205,8 +25205,8 @@ def _label_listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
 def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
     """A text of sixteen sentences in an order drawn, with where its labels and its counts
     start (HTA B6; review rounds 1 to 3 of #1046). Four name a list of labels in order
-    after a label word, one of each of `LABEL_SHAPES` (`_listed`), and one a plural's list a
-    word before another label word, "in arm A". One holds a count in order after a label and
+    after a label word, one of each of `LABEL_SHAPES` (`_label_listed`), and one a plural's
+    list a word before another label word, "in arm A". One holds a count in order after a label and
     "to", a word before its label word again, "from 30 in arm 1 to 6 in arm 2" (round 3).
     The others each hold a count beside a label:
     after a comma, the

@@ -15048,6 +15048,41 @@ def test_a_trial_s_name_unbound_is_told_how_to_declare_it(project: Path) -> None
     assert "terms:" not in hints["23"], hints
 
 
+def test_a_name_beside_a_date_or_a_duration_keeps_that_hint_after_the_name_s(
+    project: Path,
+) -> None:
+    """Review round 9 of #1046: told first how to declare "V3" or "Q3" as a name, a visit's
+    or a quarter's, beside a duration or a date it lost the duration's hint, that a
+    follow-up window is a design parameter, and the date's, that a date is one placeholder,
+    which the base gave it. The name's hint comes first, and then the one it had. `check`
+    does not report "Q3", which the hint of a reply or a mark is still asked for, so it is
+    asked of the hint itself."""
+    def hints() -> dict[str, str]:
+        return {
+            f.message.split("'")[1]: f.hint
+            for f in gate_report(project).failures
+            if f.code == "unclassified-number"
+        }
+
+    visit, dated = ("Each patient had visit V3 at follow-up of 12 weeks.",
+                    "Visit V3 was held in March 2021.")
+    _add_to_results(project, visit)
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "design parameter" in told["V3"], told
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8").replace(visit, dated), encoding="utf-8")
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "one placeholder" in told["V3"], told
+
+    from manuscript_guard.gates.numbers_said import _hint_for
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    quarter = "Data were extracted in Q3 of March 2021."
+    [hint] = [_hint_for(a) for a in find_atoms(quarter, mask(quarter)) if a.text == "Q3"]
+    assert "`terms: [Q3]`" in hint and "one placeholder" in hint, hint
+
+
 def test_a_count_beside_a_label_out_of_order_or_before_what_it_counts_is_a_number(
     project: Path,
 ) -> None:

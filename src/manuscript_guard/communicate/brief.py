@@ -52,6 +52,7 @@ from manuscript_guard.text.placeholders import VALUE_NAMESPACES, parse
 from manuscript_guard.text.section_names import (
     names_abstract,
     names_conclusion,
+    names_discussion,
     names_results,
     plain,
 )
@@ -114,8 +115,12 @@ _UNDERLINE = re.compile(r"[ \t]*(?:=+|-+)[ \t]*")
 #: What opens an item of a list or a quotation, and is no word of a quote.
 _LIST_MARKER = re.compile(r"[ \t]*(?:(?:[-*+]|\d+[.)]|>)[ \t]+)+")
 _LIMITATION = re.compile(r"(?i)\blimitations?\b")
-#: The headings the limitations are taken from, as printed, numbered or not.
-_LIMITS_HEADINGS = frozenset({"limitations", "strengths and limitations"})
+#: The headings the limitations are taken from, as printed, numbered or not: a closed
+#: list (F13 of the Known-gaps triage; Basile, 2026-12-11), each alone or followed by one of
+#: `_OF_THE_STUDY`.
+_LIMITS_HEADINGS = frozenset({"limitations", "study limitations", "strengths and limitations",
+                              "limitations and strengths"})  # fmt: skip
+_OF_THE_STUDY = (" of this study", " of the study")
 #: The words a sentence opens with that no label does: "The main finding: ..." is a
 #: sentence of its part, not a part of its own.
 _OPENS_A_SENTENCE = frozenset({"the", "a", "an", "this", "these", "our", "we", "it", "in",
@@ -123,7 +128,33 @@ _OPENS_A_SENTENCE = frozenset({"the", "a", "an", "this", "these", "our", "we", "
 
 
 def _limits_heading(title: str) -> bool:
-    return " ".join(plain(title).lower().rstrip(" .:").split()) in _LIMITS_HEADINGS
+    said = " ".join(plain(title).lower().rstrip(" .:").split())
+    for ending in _OF_THE_STUDY:
+        said = said.removesuffix(ending)
+    return said in _LIMITS_HEADINGS
+
+
+def _limitations(read: list[_Read]) -> list[_Read]:
+    """The sentences the brief's limitations are scaffolded from. Under a heading of
+    `_limits_heading`, the first paragraph whose own sentences say "limitation" (round 2 of
+    #470). Where the paper has no such heading, the first paragraph of its Discussion whose
+    opening sentence says it, "This study has several limitations." (F13 of the Known-gaps
+    triage; Basile, 2026-12-11). Otherwise none, and the author writes them."""
+    body = [one for one in read if not one.abstract and one.chain]
+    headed = [one for one in body if _limits_heading(one.chain[-1])]
+    if headed:
+        limited = next((one.paragraph for one in headed if _LIMITATION.search(one.quote)), None)
+        return [one for one in headed if limited is not None and one.paragraph == limited]
+    discussed = [one for one in body if any(names_discussion(title) for title in one.chain)]
+    opened: set[tuple[str, tuple[int, int]]] = set()
+    for one in discussed:
+        if (one.file, one.paragraph) in opened:
+            continue
+        opened.add((one.file, one.paragraph))
+        if _LIMITATION.search(one.quote):
+            return [other for other in discussed
+                    if (other.file, other.paragraph) == (one.file, one.paragraph)]  # fmt: skip
+    return []
 
 
 _PARAGRAPH = re.compile(r"\n[ \t]*\n")
@@ -465,17 +496,8 @@ def scaffold(project) -> dict:
         {**_statement("findings", number, one), "keys": list(one.keys), "primary": False}
         for number, one in enumerate(findings, 1)
     ]
-    # The limitations, narrowed to an exact form (round 2 of #470): a section headed
-    # "Limitations" or "Strengths and limitations", and of it the first paragraph whose own
-    # sentences say "limitation". Where there is none, the brief has none, and the author
-    # writes it.
-    limited = next((one.paragraph for one in read if not one.abstract and one.chain
-                    and _limits_heading(one.chain[-1]) and _LIMITATION.search(one.quote)),
-                   None)  # fmt: skip
-    limitations = [one for one in read if limited is not None and one.paragraph == limited
-                   and not one.abstract and _limits_heading(one.chain[-1])]  # fmt: skip
     document["limitations"] = [_statement("limitations", number, one)
-                               for number, one in enumerate(limitations, 1)]  # fmt: skip
+                               for number, one in enumerate(_limitations(read), 1)]  # fmt: skip
     conclusion = [one for one in abstract if one.part == "conclusion"]
     if not conclusion:
         closing = next((one.paragraph for one in read if not one.abstract

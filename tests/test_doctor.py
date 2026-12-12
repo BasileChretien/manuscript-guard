@@ -21,7 +21,7 @@ from manuscript_guard import doctor
 from manuscript_guard.cli import main
 from manuscript_guard.contracts._schema import load_schema
 from manuscript_guard.doctor import install as installing
-from manuscript_guard.doctor import pieces, planning, probe, say
+from manuscript_guard.doctor import pieces, planning, probe, quarto, say
 from manuscript_guard.lookup.http import Response
 from manuscript_guard.zotero import client
 
@@ -312,64 +312,74 @@ PYTHON = "```{python}\nx = 1\n```\n"
 R_CHUNK = "```{r}\nx <- 1\n```\n"
 
 
-@pytest.mark.parametrize(("document", "r"), [
-    (TITLED + PYTHON, False),
-    (TITLED + R_CHUNK, True),
-    (TITLED + "``` {r, echo=FALSE}\n1\n```\n", True),
-    ("> ```{r}\n> 1\n> ```\n", True),
-    (TITLED + "Text about {r} and ```{rust}.\n", False),
-    (TITLED + "```{.r}\nx\n```\n```{{r}}\nx\n```\n", False),
-    # Options holding a brace: Quarto finds no language and renders with the markdown engine
-    # (`quarto inspect`, Quarto 1.10.18; round 1 of the review of #1062).
-    (TITLED + '```{r, fig.cap="Group {A} by year"}\nx <- 1\n```\n', False),
-    (TITLED + "```{ojs}\n1\n```\n```{mermaid}\ngraph TD\n```\n", False),
-    (TITLED + "Call `run()` with `x`.\n", False),
+@pytest.mark.parametrize(("document", "engine"), [
+    (TITLED + PYTHON, "jupyter"),
+    (TITLED + R_CHUNK, "knitr"),
+    (TITLED + "``` {r, echo=FALSE}\n1\n```\n", "knitr"),
+    ("> ```{r}\n> 1\n> ```\n", "knitr"),
+    (TITLED + "Text about {r} and ```{rust}.\n", "markdown"),
+    (TITLED + "```{.r}\nx\n```\n```{{r}}\nx\n```\n", "markdown"),
+    # Options holding a brace: Quarto finds no language (round 1 of the review of #1062).
+    (TITLED + '```{r, fig.cap="Group {A} by year"}\nx <- 1\n```\n', "markdown"),
+    # ojs and a diagram's language bind the markdown engine, any other language Jupyter.
+    (TITLED + "```{ojs}\n1\n```\n```{mermaid}\ngraph TD\n```\n", "markdown"),
+    (TITLED + "```{dot}\ndigraph {}\n```\n" + PYTHON, "jupyter"),
+    (TITLED + "Call `run()` with `x`.\n", "markdown"),
     # Inline code binds no engine: the markdown engine runs none of it.
-    (TITLED + "The mean was `r mean(x)`.\n", False),
-    (TITLED + "The mean was `{r} mean(x)`.\n", False),
+    (TITLED + "The mean was `r mean(x)`.\n", "markdown"),
+    (TITLED + "The mean was `{r} mean(x)`.\n", "markdown"),
     # knitr claims R alone, so a chunk in an engine knitr runs from R binds Jupyter.
-    (TITLED + "```{Rcpp}\nint f() { return 1; }\n```\n", False),
-    (TITLED + "```{sql, connection=db}\nSELECT 1\n```\n", False),
-    (TITLED + "```{stan, output.var='m'}\nparameters {}\n```\n", False),
-    # The first chunk an engine claims decides; Jupyter claims Julia, none claims Python.
-    (TITLED + PYTHON + R_CHUNK, True),
-    (TITLED + "```{julia}\n1\n```\n" + R_CHUNK, False),
-    (TITLED + R_CHUNK + "```{julia}\n1\n```\n", True),
-    # The front matter decides before any chunk, knitr asked about first.
-    ("---\nengine: knitr\n---\nText only.\n", True),
-    ('---\nengine: "knitr"\n---\n' + PYTHON + "The mean was `r mean(x)`.\n", True),
-    ("---\nexecute:\n  engine: knitr\n---\n" + PYTHON, True),
-    ("---\nknitr:\n  opts_chunk:\n    echo: false\n---\n" + PYTHON, True),
-    ("---\nknitr: {}\n---\n" + PYTHON, True),
-    ("---\nknitr: false\n---\n" + PYTHON, False),
-    ("---\njupyter: python3\n---\n" + R_CHUNK, False),
-    ("---\nengine: jupyter\n---\n" + R_CHUNK, False),
-    ("---\nengine: markdown\n---\n" + R_CHUNK, False),
-    ("---\nengine: julia\n---\n" + R_CHUNK, False),
-    ("---\njulia:\n  exeflags: []\n---\n" + R_CHUNK, False),
-    # A date that cannot be is text, as in Quarto, and the rest still reads; front matter
-    # that does not read binds nothing, where Quarto refuses the document (round 1 of the
-    # review of #1062). Each other case is what `quarto inspect` (1.10.18) names.
-    ("---\ntitle: A\ndate: 2024-02-30\n---\n\n" + R_CHUNK, True),
-    ("---\ntitle: A\ndate: 2024-02-30\nengine: knitr\n---\n\nText only.\n", True),
-    ("---\ntitle: A\nn: !!int ''\n---\n\n" + R_CHUNK, True),
-    ("---\nengine: knitr\nexecute:\n  engine: jupyter\n---\n" + R_CHUNK, False),
-    ("---\njupyter: python3\nknitr: true\n---\n" + PYTHON, True),
-    ("\n\n---\nengine: knitr\n---\nText only.\n", True),
+    (TITLED + "```{Rcpp}\nint f() { return 1; }\n```\n", "jupyter"),
+    (TITLED + "```{sql, connection=db}\nSELECT 1\n```\n", "jupyter"),
+    (TITLED + "```{stan, output.var='m'}\nparameters {}\n```\n", "jupyter"),
+    # The first chunk an engine claims decides; the julia engine claims Julia, none Python.
+    (TITLED + PYTHON + R_CHUNK, "knitr"),
+    (TITLED + "```{julia}\n1\n```\n" + R_CHUNK, "julia"),
+    (TITLED + R_CHUNK + "```{julia}\n1\n```\n", "knitr"),
+    # The front matter decides before any chunk, julia asked about first, then knitr.
+    ("---\nengine: knitr\n---\nText only.\n", "knitr"),
+    ('---\nengine: "knitr"\n---\n' + PYTHON + "The mean was `r mean(x)`.\n", "knitr"),
+    ("---\nexecute:\n  engine: knitr\n---\n" + PYTHON, "knitr"),
+    ("---\nknitr:\n  opts_chunk:\n    echo: false\n---\n" + PYTHON, "knitr"),
+    ("---\nknitr: {}\n---\n" + PYTHON, "knitr"),
+    ("---\nknitr: false\n---\n" + PYTHON, "jupyter"),
+    ("---\njupyter: python3\n---\n" + R_CHUNK, "jupyter"),
+    ("---\nengine: jupyter\n---\n" + R_CHUNK, "jupyter"),
+    ("---\nengine: markdown\n---\n" + R_CHUNK, "markdown"),
+    ("---\nengine: julia\n---\n" + R_CHUNK, "julia"),
+    ("---\njulia:\n  exeflags: []\n---\n" + R_CHUNK, "julia"),
+    ("---\njulia:\n  exeflags: []\nknitr: true\n---\n" + R_CHUNK, "julia"),
+    ("---\nknitr: true\njulia:\n  exeflags: []\n---\n" + R_CHUNK, "julia"),
+    ("---\nengine: knitr\njulia:\n  exeflags: []\n---\n" + R_CHUNK, "julia"),
+    ("---\njupyter: python3\njulia:\n  exeflags: []\n---\n" + R_CHUNK, "julia"),
+    ("---\nengine: knitr\nexecute:\n  engine: jupyter\n---\n" + R_CHUNK, "jupyter"),
+    ("---\njupyter: python3\nknitr: true\n---\n" + PYTHON, "knitr"),
+    ("\n\n---\nengine: knitr\n---\nText only.\n", "knitr"),
+    # A date that cannot be is text, as in Quarto, and `!expr` is Quarto's own tag, so the
+    # rest still reads (rounds 1 and 2 of the review of #1062).
+    ("---\ntitle: A\ndate: 2024-02-30\n---\n\n" + R_CHUNK, "knitr"),
+    ("---\ntitle: A\ndate: 2024-02-30\nengine: knitr\n---\n\nText only.\n", "knitr"),
+    ("---\nengine: knitr\nparams:\n  d: !expr Sys.Date()\n---\n\nOn `r params$d`.\n",
+     "knitr"),
+    ("---\nparams:\n  d: !expr Sys.Date()\n---\n\n" + R_CHUNK, "knitr"),
+    # Front matter that does not read binds nothing; Quarto refuses this document.
+    ("---\ntitle: A\nn: !!int ''\n---\n\n" + R_CHUNK, "knitr"),
     # Only the front matter is read: a later block, or one after a blank line, is not.
-    (TITLED + "---\nengine: knitr\n---\nText only.\n", False),
-    ("---\n\nengine: knitr\n---\nText only.\n", False),
+    (TITLED + "---\nengine: knitr\n---\nText only.\n", "markdown"),
+    ("---\n\nengine: knitr\n---\nText only.\n", "markdown"),
 ])  # fmt: skip
 def test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr(
-    tmp_path, document, r
+    tmp_path, document, engine
 ) -> None:
     """A Quarto document runs Python as well as R (review of #1043): R is needed for one only
     where Quarto binds it to knitr, as quarto-cli's `markdownExecutionEngine` does (review of
-    #1056)."""
+    #1056). Each engine but the last `!!int` row's is the one `quarto inspect` names under
+    Quarto 1.10.18 (round 2 of the review of #1062)."""
+    assert quarto.engine(document) == engine
     root = _project(tmp_path, analysis="01.py")
     (root / "analysis" / "report.qmd").write_text(document, "utf-8")
     project = planning.read_project(root)
-    assert project.quarto and ("r" in project.languages) is r
+    assert project.quarto and ("r" in project.languages) is (engine == "knitr")
 
 
 def test_a_quarto_document_that_cannot_be_read_counts_as_r_as_its_suffix_did(

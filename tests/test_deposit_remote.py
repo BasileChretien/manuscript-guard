@@ -382,6 +382,10 @@ def test_a_release_is_published_only_with_every_authors_current_approval(
     from manuscript_guard.findings import Report
 
     monkeypatch.setattr(running, "check_package_doi", lambda *_args, **_kwargs: Report())
+    # The reserved DOI fails the submission check, which `submit` asks; `deposit` leaves it
+    # out for the release it deposits, since publishing it is what registers the DOI.
+    report, *_rest = running.run_all(project, submission=True)
+    assert [one.code for one in report.failures] == ["deposit-unpublished"]
     assert deposit(project, "zenodo", "release", "--stage") == 0, capsys.readouterr()
     assert "ro-crate-preview.html" in hosts.hosts.files
     capsys.readouterr()

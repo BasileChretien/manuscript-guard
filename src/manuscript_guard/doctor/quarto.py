@@ -1,12 +1,13 @@
-"""Whether Quarto renders a document with knitr, and so runs R, as Quarto itself decides it.
+"""Which engine Quarto renders a document with, and so whether it runs R through knitr, as
+Quarto itself decides it.
 
 Quarto reads the document's front matter first. A key named for one of its engines
-(`knitr:`, `jupyter:`, `markdown:`, `julia:`) whose value is not empty, or `engine:` at the
+(`julia:`, `knitr:`, `jupyter:`, `markdown:`) whose value is not empty, or `engine:` at the
 top or under `execute:`, binds the document to that engine, the engines taken in Quarto's
-order, knitr first. Failing that, the first chunk whose language an engine claims binds it:
-knitr claims R and nothing else, Jupyter claims Julia. A document with neither goes to
-Jupyter, or to the markdown engine where its chunks are all in `ojs` or a diagram's language
-(mermaid, dot) or where it has none; neither runs R. Inline code, `` `r x` `` or
+order, julia first. Failing that, the first chunk whose language an engine claims binds it:
+the julia engine claims Julia, knitr claims R and nothing else. A document with neither goes
+to Jupyter, or to the markdown engine where its chunks are all in `ojs` or a diagram's
+language (mermaid, dot) or where it has none; neither runs R. Inline code, `` `r x` `` or
 `` `{r} x` ``, binds nothing.
 
 Taken from quarto-cli: `markdownExecutionEngine` in src/execute/engine.ts,
@@ -22,12 +23,16 @@ import re
 
 import yaml
 
-#: Quarto's own engines, in the order it asks the front matter about them; julia since
-#: Quarto 1.7.
-ENGINES = ("knitr", "jupyter", "markdown", "julia")
+#: Quarto's own engines, in the order it asks the front matter about them: julia, which
+#: Quarto 1.7 added, comes first in 1.10.18, as `quarto inspect` shows.
+ENGINES = ("julia", "knitr", "jupyter", "markdown")
 KNITR = "knitr"
+JUPYTER = "jupyter"
+MARKDOWN = "markdown"
 #: The engine that claims a chunk's language; a language none claims binds nothing.
-CLAIMS = {"r": "knitr", "julia": "jupyter"}
+CLAIMS = {"julia": "julia", "r": KNITR}
+#: The languages of chunks Quarto draws itself rather than runs: ojs, and a diagram's.
+DRAWN = ("ojs", "dot", "mermaid")
 #: A chunk to run and its language, as Quarto finds them: "```{r}", "``` {r, echo=FALSE}",
 #: "> ```{python}". A chunk written as `{.r}` or `{{r}}` is shown, not run, and so is one
 #: whose options hold a brace, `{r, fig.cap="Group {A}"}`: Quarto finds no language in it.
@@ -38,26 +43,34 @@ TIMESTAMP = "tag:yaml.org,2002:timestamp"
 
 
 class _Loader(yaml.SafeLoader):
-    """PyYAML's safe loader with dates left as text. Quarto reads `date: 2024-02-30` and still
-    binds the engine its front matter names, where building that date would fail here."""
+    """PyYAML's safe loader with dates left as text, and with Quarto's own tag, `!expr`, read
+    as Quarto reads it. Quarto reads `date: 2024-02-30` and `d: !expr Sys.Date()` and still
+    binds the engine its front matter names, where either would fail to load here."""
 
 
 _Loader.yaml_implicit_resolvers = {
     first: [(tag, pattern) for tag, pattern in resolvers if tag != TIMESTAMP]
     for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
+_Loader.add_constructor(
+    "!expr", lambda loader, node: {"value": loader.construct_scalar(node), "tag": "!expr"})
 
 
 def runs_r(text: str) -> bool:
     """Whether Quarto renders `text`, a .qmd document, with knitr."""
+    return engine(text) == KNITR
+
+
+def engine(text: str) -> str:
+    """The engine Quarto renders `text`, a .qmd document, with."""
     named = _named(front_matter(text))
     if named is not None:
-        return named == KNITR
-    for match in CHUNK.finditer(text):
-        claimed = CLAIMS.get(match.group(1).lower())
-        if claimed is not None:
-            return claimed == KNITR
-    return False
+        return named
+    languages = [match.group(1).lower() for match in CHUNK.finditer(text)]
+    for language in languages:
+        if language in CLAIMS:
+            return CLAIMS[language]
+    return JUPYTER if any(language not in DRAWN for language in languages) else MARKDOWN
 
 
 def front_matter(text: str) -> dict:

@@ -1023,10 +1023,13 @@ a fix".
   rounded value). Any other pair is still a warning, a series beside a key of another
   among them. The cost: two quantities whose keys differ only in a digit, `ror.ci90_high`
   beside `ror.ci_high`, or one estimate emitted as `model1.or` and again as `model2.or` by
-  mistake, are said only as a note.
+  mistake, are said only as a note. So is a whole number under 100, written whole, that any
+  two keys hold (HTA B8, Basile, 2026-12-11: the counts of a paper's tables shared small
+  numbers by chance, each a warning): one count emitted twice under two names is a note too.
   Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`,
   `tests/test_corruption.py::test_the_years_of_one_series_that_share_a_value_are_a_note` and
-  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning`.
+  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning` and
+  `tests/test_corruption.py::test_a_small_whole_number_two_keys_share_is_a_note`.
   - `same_as` ties two displays of one value (the author's decision on #628), in R as in
     Python: ".47" declared the same as "0.47" passes, and G8 notes nothing of the pair. A
     declared pair still holds one value: any difference of value fails
@@ -2532,8 +2535,9 @@ Added by the adversarial review, verified and **not** fixed:
   and "Design of the topic guide" for its design, false passes a plan of `other` meets on
   main (round 1 of #857). The self-controlled designs have no reporting guideline, and
   their sections come from the methods literature. G5 holds the paper's guidelines to the
-  design, and not the protocol's (SPIRIT, PRISMA-P). A guideline is matched by the start of
-  its name, so a name that begins as another does ("STROBE-anything").
+  design's or to its protocol's (SPIRIT, PRISMA-P), and cannot tell a protocol paper from a
+  report of the study that declares the protocol's guideline alone. A guideline is matched
+  by the start of its name, so a name that begins as another does ("STROBE-anything").
   Pinned by `tests/test_corruption.py::test_a_design_s_section_is_found_by_a_word_of_any_heading`,
   `tests/test_corruption.py::test_the_table_s_designs_are_named_and_another_is_other`,
   `tests/test_corruption.py::test_a_cross_sectional_section_is_found_by_the_headings_a_survey_uses`,
@@ -2557,7 +2561,7 @@ Added by the adversarial review, verified and **not** fixed:
   `tests/test_guide.py::test_a_design_none_of_the_table_s_is_offered_last_and_settles_the_choice`,
   `tests/test_corruption.py::test_a_design_none_of_the_table_s_is_still_asked_for_the_seven`,
   `tests/test_corruption.py::test_a_paper_whose_design_has_none_of_its_guidelines_is_told`
-  and `tests/test_corruption.py::test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone`.
+  and `tests/test_corruption.py::test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not`.
 - **Which blocks are paragraphs is decided by pattern, not by pandoc.** `tag` runs where
   pandoc may be absent, so it reproduces pandoc's rules — two spaces after "C." before it is
   a list, the inline HTML tags a paragraph may open with, what can interrupt a paragraph —
@@ -2847,11 +2851,11 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   "Risk interval", "Events of interest", "Definition of cases", "Case-finding",
   "Comparison", "Reference database", "Control group", "Background population", "Signal
   definition", "Cases/controls" (which finds controls and not cases) and "Case/control
-  selection" are not found. A guideline counts by its name's start, so PRISMA-P or an
-  abstracts checklist counts for PRISMA, and a trial protocol that declares SPIRIT 2025 is
-  told to declare CONSORT.
+  selection" are not found. A guideline counts by its name's start, so "STROBE-anything"
+  counts for a cohort; the guideline of the design's protocol counts as itself, and a
+  checklist for abstracts does not count.
   To fix. Pinned by `tests/test_corruption.py::test_a_design_s_section_is_found_by_some_headings_and_not_others`
-  and `tests/test_corruption.py::test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone`.
+  and `tests/test_corruption.py::test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not`.
 - **Planned results.** A nested subsection also titled "Planned results" is read twice, a
   dotted code span (`data.table`, `table1.csv`) is taken for a key, and a key copied with
   its braces is skipped. At the analysis stage every planned key not yet emitted warns, by
@@ -3091,8 +3095,8 @@ Open, recorded as each change landed:
   Accepted.
 - **A field the literature schemas call blank is one of white space only.** Their `\S` is
   any character that is not white space (a space, a tab, a line break), and a zero-width
-  space (U+200B) or a byte-order mark is one:
-  `attested_by` made of either passes as a signature that shows nothing. Nobody types one by
+  space (U+200B) or a byte-order mark is one. G7 reads `attested_by` the same way, and one
+  made of either passes as a signature that shows nothing. Nobody types one by
   accident, and a name that is there but wrong passes as well.
   Pinned by `tests/test_corruption.py::test_an_attestation_signed_with_an_invisible_character_passes`.
 - **A stored web page is read in the character set it declares, or as UTF-8 or
@@ -4948,7 +4952,12 @@ Open, recorded as each change landed:
   committed. The comparison is of the two version numbers and of nothing else, so it is as
   fine as the numbers are: a copy made from a checkout whose skills later change under the
   same number is not named. An install from `main` between a merge and the bump of the
-  version that follows it is in the same case. Accepted.
+  version that follows it is in the same case. Skills an agent reads straight from a
+  checkout of the tool, as a project's own notes may tell it to, are no copy and carry no
+  stamp, so nothing says when they are newer than the tool the project pins; and no skill
+  marks the release a check or a command it describes needs. `install-skills --project`
+  at the pinned release gives the project skills of that release, stamped (Drug_Japan
+  D46). Accepted.
 - **Two copies run at once into one folder can fail, and the next heals it.** Each stages a
   skill in a folder of its own, but both move it into the same place, and one can find the
   place taken or the old folder gone and stop with an error. Neither loses anything of the
@@ -6293,9 +6302,8 @@ Open, recorded as each change landed:
   writes a result then freezes the plan as it is. A copy an earlier release kept at a feasibility script's write
   (before #808) stays the one the plan is held to. A plan that is not UTF-8 text, or that holds
   a NUL, is not frozen until it is put right; one saved in UTF-16 with no byte-order mark
-  decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8, and the
-  `plan-not-frozen` hint, that the emitter keeps it on the next write of a result, is not true
-  of it.
+  decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8; the
+  `plan-not-frozen` hint says to save it as UTF-8.
   To fix. Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
   and `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
 - **A count named as the data's is taken at its word.** What a key under `feasibility.` or
@@ -9854,12 +9862,20 @@ Open, recorded as each change landed:
   other than the published one that OpenAlex did not label, or a reprint with other page
   numbers, so long as it prints no DOI of its own; a quote then fails G7 where the versions
   differ, which is how it shows. A preprint copy that prints its own DOI (bioRxiv's
-  `10.1101/...`) is refused, and so is a copy that prints the work's DOI where
-  `references.bib` gives the work none: beside another DOI, a title is not evidence. A paper
-  that names another cited work's DOI on its second page only, and no other, is taken for that
-  work where `--inbox` reads it, and so is one that prints a cited work's DOI on its first
-  pages, its metadata naming none. A title set on one line with something else, a running head
-  beside it in a layout pdftotext keeps, is not found, and the work is left as wanted. A head
+  `10.1101/...`) under its title is refused, and so is a copy that prints the work's DOI where
+  `references.bib` gives the work none: beside another DOI, a title is not evidence, but for
+  one printed above it where the work's DOI comes further on (athlete-leakage-study A6), so a
+  preprint whose header prints its own DOI above the title, and the work's DOI on a later
+  page, is kept as the work. What a document is about the work, a supplement or a correction,
+  is read from its head above the title, in the title's lines and in the three lines under
+  them (round 1 of #1067), and, under the end of the article before it, from the line under
+  that article's DOI. A
+  paper that names another cited work's DOI on its second page only, and no other, is taken
+  for that work where `--inbox` reads it, and so is one that prints a cited work's DOI on its
+  first pages, its metadata naming none. A title set two or more spaces from what is beside it
+  is read as a piece of its own (A6), so a justified line that sets the work's title off by two
+  spaces on each side, in a sentence, is read as its title; and pypdf, where pdftotext is not
+  installed, runs a running head beside a title into its line, which is then not found. A head
   other than those listed ("Online Appendix", "Data Supplement" further down) is not known. A
   publisher behind a bot check answers this computer with that page, which is not kept, so its
   works are left to the browser. PubMed's abstract is not asked for (`lookup` reaches only its
@@ -9869,7 +9885,10 @@ Open, recorded as each change landed:
   `tests/test_fetch_sources.py::test_a_preprint_printing_its_own_doi_is_not_taken_by_the_title`,
   `tests/test_fetch_sources.py::test_a_title_is_no_evidence_where_the_first_page_gives_another_doi`,
   `tests/test_fetch_sources.py::test_a_paper_that_names_a_cited_work_s_doi_alone_is_filed_as_that_work`,
-  `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_not_known`,
+  `tests/test_fetch_sources.py::test_a_title_set_beside_a_running_head_is_found_and_an_unlisted_head_is_not_known`,
+  `tests/test_fetch_sources.py::test_a_title_set_off_by_two_spaces_in_a_sentence_is_read_as_a_title`,
+  `tests/test_fetch_sources.py::test_a_supplement_whose_head_is_under_its_title_is_not_the_work`,
+  `tests/test_fetch_sources.py::test_the_end_of_the_article_before_a_report_is_not_its_head`,
   `tests/test_fetch_sources.py::test_a_paywall_page_is_not_kept_and_the_abstract_is_written`,
   `tests/test_fetch_sources.py::test_a_work_known_by_its_pmid_alone_is_not_asked_for`
   and `tests/test_fetch_sources.py::test_zotero_not_running_stops_the_run_before_the_web_is_asked`.
@@ -9883,14 +9902,26 @@ Open, recorded as each change landed:
     and `tests/test_fetch_sources.py::test_a_web_address_that_answers_with_a_page_is_not_asked_of_the_wayback_machine`.
   - A web page whose title gives the work's title is kept as the work, though it be another
     page under the same title, a news item about the report. Accepted.
+  - A head set right of the title on its line, `<title>        ERRATUM`, is not read: a head
+    is read from the start of each line, so such a PDF is kept by its title, where `main`
+    before A6, not finding the title, refused it (round 1 of #1067). Accepted.
+  - A cited work's title that a reference list set in two columns near the top of the first
+    two pages wraps onto lines of its own, the other column's text beside each, is read as
+    that work's title (A6), as one in a single column was before. Accepted.
   - The Wayback Machine is asked for its latest copy of an address that answered, and an older
     one is not looked for where the latest is of another document. Accepted.
-  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or its host
-    gave no answer at all: an address that answers 403 or 500, as a site that turns scripts
+  - The Wayback Machine is asked only where the address answered HTTP 404 or 410, or no answer
+    came from it here: an address that answers 403 or 500, as a site that turns scripts
     away does, is not taken to be gone, and an address refused, one on this computer's
     network, is never sent to the archive (round 1 of #1053).
     Pinned by `tests/test_fetch_sources.py::test_a_web_address_refused_is_not_asked_of_the_wayback_machine`
     and `tests/test_fetch_sources.py::test_a_web_address_that_turns_this_computer_away_is_not_asked_of_the_wayback_machine`.
+  - No answer here is not always a place gone: a host whose certificate is refused, a proxy
+    that refuses the tunnel, a connection broken while the answer is read, a name that cannot
+    be written for DNS, and an intranet name that resolves only on its own network (a VPN
+    down) each send the address, as the paper's bibliography gives it, to the Wayback Machine,
+    though it may answer elsewhere. What the archive gives is still held to being the work
+    (round 2 of #1053). Accepted.
   - A page's `<title>` is read in its head alone, and a heading only where it closes within
     4,096 characters, among the first 24 opened, so that the scan grows with the page: a page
     that sets the work's title further down is left wanted. Accepted.
@@ -9970,8 +10001,8 @@ Open, recorded as each change landed:
   `package.doi`, and left this out. Accepted.
 - **The custodian's minimum is read in the fragments, not in the figures.** A figure drawn
   from a small count shows it in the package as it does in the paper. A table cell is read for
-  a count only where it states one in a shape `count_in_cell` knows: "3", "3/412", "3 (0.7%)",
-  "3/412 [0.7%]", "3 (<1%)", "3 (0.7%)*", "3ᵃ"; "3 of 412", "3 (0.7% to 1.2%)", a count
+  a count only where it states one in a shape `count_in_cell` knows: "3", "3/412", "3 of
+  412", "3 (0.7%)", "3/412 [0.7%]", "3 (<1%)", "3 (0.7%)*", "3ᵃ"; "3 of the 412", "3 (0.7% to 1.2%)", a count
   with thousands separators, a footnote mark other than `*†‡§¶`, ᵃ to ᵉ, the superscript
   digits and Markdown's `^…^`, and a cell in the first column, which names the rows, are not;
   a power written "10³" or "10^3^" is read as the count 10. A decimal comma
@@ -10921,10 +10952,6 @@ Open, recorded as each change landed:
   record lists it as a candidate and chooses it (round 1 of #418). A name is not matched on
   its first part, which would let any name that begins with a chosen id pass.
   Pinned by `tests/test_corruption.py::test_a_second_dataset_of_the_chosen_source_is_warned_of_until_chosen`.
-- **"After today" is the machine's today.** An extraction dated today in one timezone may be
-  tomorrow on the machine that runs the analysis, and is refused there.
-  To fix. Pinned by `tests/test_datasets.py::test_after_today_is_the_machine_s_today`.
-
 - **What filing a co-author's comments does not do.** Each is non-blocking under the bar,
   and none is reached by a document Word 16 saves from a build: Accepted.
   - *A comment saved by a Word that writes no durable id, then by one that does, is filed
@@ -11496,21 +11523,27 @@ Open, recorded as each change landed:
   process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
   again. R is the exception: its packages are installed in the same run, from where CRAN's
   installer puts R on Windows. Accepted.
-- **`doctor` reads a Quarto document's engine from the document alone.** It binds the
-  document as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts):
-  to knitr, which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the
-  top or under `execute:`, and otherwise where the first chunk an engine claims is in R and
-  not Julia. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only
-  R is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does
-  a chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
+- **`doctor` reads a Quarto document's engine from the document alone.** It binds the document
+  as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts): to knitr,
+  which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the top or
+  under `execute:` and no `julia:` key, asked about first, and otherwise where the first chunk
+  an engine claims is in R and not Julia. Each engine `quarto inspect` names for the test's
+  documents under Quarto 1.10.18 is the one `doctor` names, but for front matter Quarto
+  refuses. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only R
+  is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does a
+  chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
   language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
   chunk it is (2026-12-11). Pinned by
   `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
   - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
     `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
-    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text,
-    where Quarto reads 1.2: `knitr: no` is false here, and Quarto refuses the document.
-    Accepted.
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text
+    and Quarto's `!expr` read as Quarto reads it, where Quarto reads 1.2: `knitr: no` is
+    false here, and Quarto refuses the document. Accepted.
+  - The engines are Quarto 1.10.18's, and `doctor` does not ask Quarto its version. Before
+    Quarto 1.7 there is no julia engine, so there `engine: julia` or a `julia:` key binds
+    nothing, and a document with a `julia:` key over an R chunk goes to knitr, where
+    `doctor` says it needs no R. Accepted.
 - **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
   from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
   reads it (`renv_record_source`). A lock that records the emitter from a path on this machine
@@ -12160,7 +12193,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   answers a publication with no DOI or another one, or with a page link that is refused, the
   receipt records the publication as sent (`publish_sent_on`, `publish_answer`) and not as
   published, so `deposit-doi-differs`, which reads `published_on`, says nothing of that
-  release; the author looks at its page (round 2 of #467, finding 3).
+  release; the author looks at its page (round 2 of #467, finding 3). Where the paper gives
+  the DOI, `deposit-unpublished` holds it to submission and says the answer was not the one
+  expected, until a lookup finds it registered, which it does through an entry of the
+  reference list that gives it and that the text cites: a DOI given only as `package.doi`,
+  or by an entry no sentence cites, is looked up once the text cites it, and the hint says
+  so (rounds 1 and 2 of #1055).
   Pinned by `tests/test_deposit_remote.py::test_an_unexpected_answer_to_a_publication_is_recorded_and_never_sent_again`.
 
 - **A patch that renames a key above an unchanged `doi:` line is not put to the person.** The
@@ -12180,6 +12218,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   receipts that parse and name their own target and bundle; one damaged by hand, which the
   write guard refuses to an agent, is passed over, and `deposit` itself refuses to act on it.
   Pinned by `tests/test_corruption.py::test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit`.
+
+- **A reserved DOI given only in the prose is not held to its publication.**
+  `deposit-unpublished` reads `package.doi` and the DOIs of `references.bib`, as
+  `deposit-doi-differs` reads paper.yaml alone; a reserved DOI that the manuscript writes in
+  a sentence, with `package.doi` unset and no entry citing it, is not said to be unpublished.
+  `--reserve-doi` writes `package.doi` for a release, and `data-doi-uncited` asks for a DOI
+  in the statement to be cited, so the DOI reaches one of the two in the tool's own way of
+  working. Accepted.
 
 - **G4 chooses "a" or "an" by the first letter of a name.** A required statement's id or a
   required section's name takes "an" where it opens on a vowel letter, a quotation mark
@@ -12507,14 +12553,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_communicate.py::test_a_part_of_the_abstract_is_ended_by_any_label_and_by_nothing_else`,
     `tests/test_communicate.py::test_a_name_and_a_colon_in_an_abstract_of_no_parts_sends_its_findings_to_the_results`
     and `tests/test_communicate.py::test_a_funding_or_registration_ends_a_part_only_as_a_label`.
-  - The brief's limitations are taken only from a section headed "Limitations" or
-    "Strengths and limitations", numbered or not, at any level, and only its first
-    paragraph whose own sentences say "limitation" (round 2 of #470). A paper whose
-    limitations stand in its Discussion under no such heading, the example's among them, a
-    BMJ Open "Strengths and limitations of this study" box, or one headed "Limitations of
-    the study", has none in its brief, and a press release, a plain-language summary or a
-    pitch then fails `comm-limitation-dropped` until the author writes the statement in.
-    To fix. Pinned by `tests/test_communicate.py::test_limitations_under_no_limitations_heading_leave_the_brief_without_any`.
+  - The brief's limitations are taken from a section whose heading is of a closed list
+    ("Limitations", "Study limitations", "Strengths and limitations", "Limitations and
+    strengths", each alone or with "of this study" or "of the study", numbered or not, at any
+    level), and of it the first paragraph whose own sentences say "limitation" (round 2 of
+    #470); with no such heading, from the first paragraph of the Discussion whose opening
+    sentence says it. Limitations a paragraph of the Discussion does not open on, for
+    instance after a sentence on the study's strengths, or under another heading outside
+    the Discussion, are none of the brief's, and a press release, a plain-language summary
+    or a pitch then fails `comm-limitation-dropped` until the author writes the statement
+    in. The word alone decides: for instance, a paragraph of the Discussion that opens on
+    the limitations of earlier studies would be taken as this one's.
+    Pinned by `tests/test_communicate.py::test_limitations_that_open_no_paragraph_of_the_discussion_leave_the_brief_without_any`
+    and `tests/test_communicate.py::test_limitations_under_a_heading_of_the_list_or_opening_a_discussion_s_paragraph_are_taken`.
   - A heading's line is no statement. A sentence that runs on under it with no blank line,
     "## Results\nOf {{n}} reports ...", keeps what follows the line (the fix-only round of
     #470).
@@ -12596,9 +12647,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_properties.py::test_a_text_is_held_as_english_unless_its_language_is_another_tag`.
   - The data announcement names each licence by its page on the SPDX list
     (`https://spdx.org/licenses/<id>.html`), since an identifier written out, `CC-BY-4.0`,
-    is read as a number typed; a `LicenseRef-` of the project's own has no page there. The
-    page is made from the id as written, so `mit` for `MIT` may lead nowhere.
-    To fix. Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_made_from_its_id_as_written`.
+    is read as a number typed. The page is the one of the list's spelling of the id, looked
+    up without regard to case in the identifiers the package holds (SPDX License List
+    3.29.0). One the list does not hold, a `LicenseRef-` of the project's own, a mistyped
+    one, or a licence added to the list since, is linked as written, which may lead nowhere,
+    and `communicate build` says so in a note.
+    Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_the_one_of_the_spdx_list_s_spelling`.
   - A `language` YAML reads as a boolean, `no` for Norwegian, is no tag, so the text is held
     in full; write `"no"` or `nb`. A tag is taken at its word: `language: fr` on an English
     post lets it off the claim ladder and G6.
@@ -15630,9 +15684,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   Pinned by `tests/test_checking.py::test_an_excerpt_typed_by_the_author_stands_in`.
 - **The write hook reads an exception's signer from its `by:` line.** A name given another way
   YAML reads, an anchor or a block scalar, is not put to the author; G7 still refuses a
-  model's name there, and an empty one. The other way, `by:` written inside a flow
-  mapping's free text, `{note: lost, by: fire}`, is put to the author as a signer, a question
-  where none was needed. Accepted.
+  model's name there, and an empty one. The other way, `by:` written after a comma inside a
+  quoted value, `note: "lost, by: fire"`, is put to the author as a signer, a question where
+  none was needed. Accepted.
 - **A LaTeX manuscript's cited works are held to being gathered with no page to send.** G7
   reads its citations as `check` does, and says from internal review on that a work has
   neither a copy nor an exception, while the checker writes no page for a LaTeX manuscript

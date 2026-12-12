@@ -1,7 +1,7 @@
 # This package's version, as DESCRIPTION gives it, written into each fragment: the release
 # in which the package last changed. Raised by `python tools/r_version.py raise`, at a
 # release, and by nothing else.
-mg_package_version <- "0.2.520"
+mg_package_version <- "0.2.547"
 
 #' Find the project root
 #'
